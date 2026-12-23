@@ -2,7 +2,8 @@
    A booted sidecar, a stand-in model that can stop in the middle of a reply, the real phone client and the real `starnet` command.
      1. a phone's run that was stopped, or failed, ends on the station's own line, on the desk and on the phone, before and after a restart
      2. a Stop pressed before the page knows its run's id is a stop: never "this page closed". A page that did go away still says so
-     3. the same Stop in a terminal, on a run that has not begun: the station is asked to stop it by its id */
+     3. the same Stop in a terminal, on a run that has not begun: the station is asked to stop it by its id, and its chat says how it ended
+     4. a phone's run StarNet was killed under says so too */
 'use strict';
 const A = require('./_assert.js');
 const http = require('node:http'), net = require('node:net'), path = require('node:path'), { spawn } = require('node:child_process');
@@ -34,7 +35,7 @@ const HALF = 'First half,', CLOSED = '■ the run ended when this page closed, r
   try {
     await fx.start();
     await fx.json('POST', '/api/roster', { agents: [{ agentId: 'forge', name: 'FORGE', system: 'You are FORGE.', model: 'test/model' }] });
-    const chats = ['stopped', 'failed', 'fine'].map(n => ({ id: 'ws_' + n, title: n, agentId: 'forge', conversationMode: 'direct', createdAt: 1, lastActiveAt: 1, history: [] }));
+    const chats = ['stopped', 'failed', 'fine', 'killed'].map(n => ({ id: 'ws_' + n, title: n, agentId: 'forge', conversationMode: 'direct', createdAt: 1, lastActiveAt: 1, history: [] }));
     await fx.json('POST', '/api/save', { schema: 'starnet.save', version: 6, agent: { id: 'agent', name: 'ULTRON', createdAt: 1 }, workstreams: chats });
     const desk = async id => (await fx.json('GET', '/api/transcript?stream=' + id + '&limit=200')).body.turns.map(t => t.content);
     const run = async runId => ((await fx.json('GET', '/api/runs?agent=*&limit=50')).body.runs || []).find(r => r.runId === runId && r.reason);
@@ -87,6 +88,17 @@ const HALF = 'First half,', CLOSED = '■ the run ended when this page closed, r
       child.stdout.on('data', d => { said += d; }); child.stderr.on('data', d => { said += d; }); child.on('exit', code => ok({ code, said })); });
     const mine = await until(async () => ((await fx.json('GET', '/api/runs?agent=*&limit=50')).body.runs || []).find(r => /in the terminal/.test(r.title || '') && r.reason), 'the terminal run\'s record: ' + JSON.stringify(out));
     A.eq([asked, mine.reason, !!mine.pageClosed], [[mine.runId], 'cancelled', false], 'a run stopped in the terminal before it began is stopped by its id: ' + JSON.stringify(out).slice(0, 600));
+    A.eq((await desk(mine.streamId)).slice(-1), [STOPPED], 'and its chat says how it ended');
+    const seen = held.length, pipe = http.request({ host: HOST, port: fx.port, method: 'POST', path: '/api/run', headers: { 'Content-Type': 'application/json', 'X-StarNet-Token': fx.token, origin: fx.baseUrl } }); pipe.on('error', () => {}); pipe.on('response', r => r.resume());
+    pipe.end(JSON.stringify(Object.assign(body('cli-shut'), { client: 'terminal' }))); await until(() => held.length > seen, 'the reply in the terminal'); await sleep(300); pipe.destroy();
+    await until(async () => (await desk('cli-shut')).some(t => /■/.test(t)), 'the line of a closed terminal');
+    A.eq((await desk('cli-shut')).slice(-1), ['■ the run ended when its terminal closed or lost the connection before it finished'], 'a terminal that closed is not called a page');
+
+    // 4: StarNet itself is killed under a phone's run
+    const before = held.length, k = await send('ws_killed', 'HANG for ever'); await until(() => held.length > before, 'the reply on the phone'); phone.close(); await fx.crash(); await fx.start(); phone = connect();
+    await until(() => run(k), 'the record of the killed run');
+    const LOST = '⚠ StarNet stopped before it finished';
+    A.eq([(await desk('ws_killed')).slice(-1), (await thread('ws_killed')).slice(-1)], [[LOST], ['ended: ' + LOST]], 'a phone\'s run StarNet died under says so on both');
   } catch (e) { A.ok(false, 'threw: ' + (e && e.stack || e)); } finally {
     try { if (phone) phone.close(); } catch (_) { /* already closed */ }
     for (const s of streams) s.ac.abort();

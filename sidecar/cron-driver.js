@@ -660,11 +660,11 @@
       if (owned) leases.delete(jobId);   // a stale-lock sweep may have reclaimed+replaced it — never delete a successor's lease
     }
 
-    // HELD ON THE RECORD (ops-1115 T1), written once per distinct hold.
-    function noteHold(job, hold, nowMs) {
+    // HELD ON THE RECORD (ops-1115 T1), written once per distinct hold. `dead`: the tick gave up a one-shot's claim as a dead run's; it goes too.
+    function noteHold(job, hold, nowMs, dead) {
       const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
-      if (was && was.binding === hold.binding && was.say === hold.say) return;
-      try { setJobs(cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+      if (!dead && was && was.binding === hold.binding && was.say === hold.say) return;
+      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
     }
     // what a workflow's schedule waits for before it may run (the `hold` of contextFor's refusal), or null. Any other fault is fireJob's to say.
     function workflowHold(job) {
@@ -1160,7 +1160,7 @@
       plan.fire = plan.fire.filter(function (f) {
         const job = cronStore.getJob(getJobs(), f.jobId);
         const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) : null;
-        if (hold) noteHold(job, hold, nowMs);
+        if (hold) noteHold(job, hold, nowMs, job.fireClaim != null);
         return !hold;
       });
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job

@@ -894,17 +894,18 @@ const Harness = (() => {
      provider in the storage all its tabs share, each hand-over carries its number, and the station keeps the newest whatever the order
      they arrive in (engine-credential.js put). The same count decides between two tabs (claim, above). ORDER_SLOT { by, n, key, pool, rev }: this storage's own name, the last number given out, and the
      numbers of the key and spare keys kept here and of the change whose station revision this page holds. */
-  const ORDER_SLOT = 'starnet.byok.order';
+  const ORDER_SLOT = 'starnet.byok.order', orderHeld = {};   // orderHeld: a count the storage would not take (it is full), kept by this page
   function orderOf(p) {
     let o = null;
     try { o = JSON.parse(localStorage.getItem(providerSlot(ORDER_SLOT, p)) || 'null'); } catch (_) { o = null; }
+    if (orderHeld[p] && !(o && o.n > orderHeld[p].n)) o = orderHeld[p];
     if (!o || typeof o !== 'object' || !/^[a-z0-9]{8,32}$/.test(String(o.by || ''))) o = { by: (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '00000000').slice(0, 16) };
     const num = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
     return { by: o.by, n: num(o.n), key: num(o.key), pool: num(o.pool), rev: num(o.rev) };
   }
   function noteOrder(p, change) {
     const o = Object.assign(orderOf(p), change);
-    try { localStorage.setItem(providerSlot(ORDER_SLOT, p), JSON.stringify(o)); } catch (_) { /* no storage: the key itself could not be kept here either */ }
+    try { localStorage.setItem(providerSlot(ORDER_SLOT, p), JSON.stringify(o)); delete orderHeld[p]; } catch (_) { orderHeld[p] = o; }
     return o;
   }
   const nextOrder = p => noteOrder(p, { n: orderOf(p).n + 1 }).n;
@@ -1852,6 +1853,7 @@ const Harness = (() => {
     // the station took the run onto the page's stream (its answer is a small JSON receipt); a station that answered with
     // the run's own NDJSON stream keeps it on this response
     let source = res.body;
+    if (!shared && signal && res.headers && typeof res.headers.get === 'function') signal.runId = res.headers.get('X-StarNet-Run') || '';   // its id before its first line: a Stop in between names it (chat.js stop)
     if (shared) {
       const type = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '');
       if (/json/i.test(type)) { try { await res.json(); } catch (_) {} source = shared.stream; }

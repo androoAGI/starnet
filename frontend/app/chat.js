@@ -9125,15 +9125,16 @@ const Chat = (() => {
     // (the run can end by itself before the station answers, and the next one can already be working: that one is not touched)
     const ac = aborters.get(id);
     const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { if (ac.signal) ac.signal.byYou = true; ac.abort(); } catch (_) {} } };   // byYou: with no run id yet the station learns of this Stop only as the page letting go of the run (harness.js withdraw). Aborts the fetch → reader throws → send()'s catch
-    const rid = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null;
+    const begun = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null, rid = begun || (ac && ac.signal && ac.signal.runId) || null;
     // STOP MEANS STOP (2026-09-04): the local fetch is torn down only AFTER the sidecar confirmed the kill. A
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
     // now a refused/unreachable cancel keeps this stream live and un-stopped and SAYS so (stopFailed). No run id
     // yet (the run.start beat has not landed) = nothing to kill server-side, so the local abort stands alone.
     if (rid) stoppedRuns.add(rid);
+    if (!begun) stopReportHolding(id);
     if (rid && typeof Harness !== 'undefined' && Harness.cancel) {
       Promise.resolve(Harness.cancel(rid)).then(v => { if (v && v.ok) localAbort(); else stopFailed(id, v); }, e => stopFailed(id, { ok: false, error: (e && e.message) || String(e), transport: true }));
-    } else { if (!rid) stopReportHolding(id); localAbort(); }
+    } else localAbort();
   }
   /* A SEND STILL WAITING FOR ITS TURN IS NEVER LEFT ON "CONNECTING" (stall report 2026-10-13). A message with no run id yet waits in the station behind whatever holds this conversation, and the one
      holder this page never started is the overseer's automatic report on delegated work (it takes the same per-conversation turn). STOP never reached that report, so every new message sat on

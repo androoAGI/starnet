@@ -190,8 +190,8 @@ function crew() {
   m.noteSent('cypher', 'hi', 'cli-cypher', T0);
   m.sendFailed('cypher', 'cli-cypher', 'no model selected', T0 + 5);
   A.ok(/not sent: no model selected/.test(m.logOf('cypher').slice(-1)[0].text), 'a refused message says why');
-  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'tool', content: 'x' }]);
-  A.eq(m.logOf('cypher').slice(0, 3).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a'], 'earlier terminal turns come first, under their divider');
+  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'assistant', sys: true, content: '⏹ stopped before it finished' }, { role: 'tool', content: 'x' }]);
+  A.eq(m.logOf('cypher').slice(0, 4).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a', 'sys:⏹ stopped before it finished'], 'earlier terminal turns come first, under their divider, and the station\'s own line is not the agent\'s');
   // a delegated worker's ask is the worker's
   m.apply('permission.prompt', { runId: 'r1', agentId: 'astra', workerAgentId: 'cypher', promptId: 'pw', tool: 'fs.write' }, T0);
   A.eq(m.front().agentId, 'cypher', "a worker's ask is filed under the worker");

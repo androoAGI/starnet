@@ -583,6 +583,16 @@ function stopRig(opts) {
     A.eq(r.lines.filter(l => /also ended the report on your delegated work/i.test(l)).length, 1, 'one line says the report was stopped too: ' + JSON.stringify(r.lines));
   }
   {
+    // a page on its own response knows the run's id from the answer's head, before the run says anything (harness.js, 12-23): STOP names it,
+    // so the station records a stop and not a page that closed
+    const cancels = [], r = stopRig({ Harness: { cancel: rid => { cancels.push(rid); return Promise.resolve({ ok: true, stopped: true }); }, api: { get: async () => ({ reviews: [] }) } } });
+    r.ctx.aborters.get('ws1').signal = { runId: 'run-early' };
+    Channels.begin('ws1', Date.now()); r.ctx.__stop('click');
+    A.eq([cancels, r.aborted], [['run-early'], []], 'a Stop between the head and the first line goes by the id, and lets the response go only once the station answered');
+    for (let i = 0; i < 5; i++) await new Promise(res => setTimeout(res, 0));
+    A.eq([r.aborted, r.ctx.aborters.get('ws1').signal.byYou], [['ws1'], true], 'then the page lets go');
+  }
+  {
     // a send that has its run id is stopped by that id alone: no report lookup, no extra stop
     const gets = [], cancels = [];
     const r = stopRig({ Harness: { cancel: rid => { cancels.push(rid); return Promise.resolve({ ok: true }); }, api: { get: async p => { gets.push(p); return { reviews: [{ status: 'reviewing', parentStreamId: 'ws1', reviewRunId: 'review-run-1' }] }; } } } });

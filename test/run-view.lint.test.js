@@ -74,6 +74,7 @@ const ALLOWED = [
   { file: IDX, anchor: "const row = runStore.list(null, { limit: 1000 }).find(r => String(r.runId) === String(rid));", reason: 'a timestamp only' },
   { file: IDX, anchor: "body && body.connectorContinuationOf ? runStore.all() : []", reason: 'continuation scope (ids and agents)' },
   { file: IDX, anchor: "const was = runStore.latest(retryOf);", reason: 'recipeId only' },
+  { file: IDX, anchor: "scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId,", reason: 'the id of the schedule a cut-off run belongs to' },
   { file: IDX, anchor: "record = runStore.latest(runId); } catch (e) { failNote('run.steer.status.record', e);", reason: 'note ids and flags of the steer status' },
   { file: IDX, anchor: "const recent = (() => { try { return runStore.list(null, { limit: 1 })[0] || null;", reason: 'diagnostics: provider and model of the last run (the census-sliced lastRun literal reads runId, status and ts)' },
   { file: IDX, anchor: "const rows = runStore.list(null, { limit: 500 }).filter(r => r && r.recipeId", reason: 'recipe drift counts, no title' },

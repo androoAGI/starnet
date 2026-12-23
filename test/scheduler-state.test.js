@@ -65,7 +65,7 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     const phoneSays = new Function('j', 'return [' + pick(/el\('i', ('dot' \+ [^;]*?)\)\);/) + ', ' + pick(/const when = (.*);/) + ']');
     const flow = { trigger: { propId: 'i' }, order: ['p1'], docks: { p1: { agentId: 'nova', col: 0, routed: true } } };
     const station = async (kind, over) => {
-      const jobs = make(null, Object.assign({ runsLine: true, dockId: 'p1' }, over)), state = schedulerState({ enabled: true, jobs, waits: () => kind }), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
+      const jobs = make(null, Object.assign({ runsLine: true, dockId: 'p1' }, over)), state = schedulerState({ enabled: true, jobs, waits: () => (kind ? typeof kind === 'string' ? { kind } : kind : null) }), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
       const tools = makeRoutineTools({ roster: () => new Map([['nova', { id: 'nova', name: 'Nova' }]]), listJobs: () => jobs, scheduler: () => state, describeSchedule: () => ({ when: 'hourly', next: 'soon' }), triggerRoutine: async () => { throw new Error('it was started'); } });
       const listed = JSON.parse((await tools.listTool.run({}, { agentId: 'nova' })).content), mine = (listed.jobs || listed.routines || listed)[0];
       let started = ''; try { await tools.manageTool.run({ action: 'run_now', id: 'j1' }, { agentId: 'nova' }); } catch (e) { started = e.message; }
@@ -85,7 +85,17 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     A.ok(/a person reviews them: open the workflow in WORK and press Review steps/.test(steps.tool) && /press Redo in Build Mode to bring it back, or delete the schedule/.test(gone.tool) && !/[Rr]eview/.test(gone.tool), 'the agent\'s routines tool: why, and the way out: ' + JSON.stringify([steps.tool, gone.tool]));
     A.ok(/was not started: the steps of its workflow changed/.test(steps.started) && /was not started: its workflow is not on the station/.test(gone.started), 'and it queues no run that would not start: ' + JSON.stringify([steps.started, gone.started]));
     A.eq([fine.next[0] !== null, fine.tool, fine.started, fine.phone, fine.chat.replace(/next .*/, 'next'), fine.starts, fine.sent.includes('waits')], [true, undefined, 'it was started', ['dot ok', 'every 1h'], 'scheduled, next', [['every 1h'], []], false], 'one that waits for nobody reads as before');
-    const off = schedulerState({ enabled: true, waits: () => 'steps' }), paused1 = store.pauseJob(make(null), 'j1', { now });
+    // three more that kept it from running and were only met at its time (0.17 reread, 2 and 3): the same word on every surface, and no "its steps changed"
+    for (const [kind, word, why, at] of [[{ kind: 'desk', who: 'KAI' }, 'KAI needs a desk or computer', 'KAI has no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', 'WORK'],
+      [{ kind: 'desk', who: 'KAI and MIRA', many: true }, 'KAI and MIRA need a desk or computer', 'KAI and MIRA have no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', 'WORK'],
+      [{ kind: 'crew', step: 2 }, 'step 2 needs another agent', 'the agent of step 2 is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', 'WORK'],
+      [{ kind: 'agent', who: 'KAI', was: 'NOVA' }, 'step 1 is KAI now, not NOVA', 'step 1 of its workflow is KAI now and this schedule still names NOVA, so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', 'SCHEDULES']]) {
+      const s = await station(kind), row = waitRow({ enabled: true, waits: () => kind }, { id: 'j1' });
+      A.eq([s.next, s.automations, s.starts, s.phone, s.chat, s.tool, s.started], [[null, null, null, null], word.charAt(0).toUpperCase() + word.slice(1), [[], ['every 1h (' + word + ')']], ['dot', word], 'scheduled, ' + word, why, '"Board note" was not started: ' + why + '.'], word + ': on every page, with its way out');
+      A.eq(row, { waits: word, waitsWhy: why, waitsAt: at, nextFireAt: null }, word + ': its row');
+    }
+    A.eq(['steps', 'gone'].map(kind => { const r = waitRow({ enabled: true, waits: () => ({ kind }) }, { id: 'j1' }); return [r.waitsAt, r.stepsChanged, r.workflowGone]; }), [['WORK', true, undefined], ['SCHEDULES', undefined, true]], 'the two before them keep their own flag, and each names the window its way out is in');
+    const off = schedulerState({ enabled: true, waits: () => ({ kind: 'steps' }) }), paused1 = store.pauseJob(make(null), 'j1', { now });
     A.eq([(await makeSlashActions({ now: () => now, cron: { jobs: () => paused1, armed: () => true, halted: () => false, scheduler: () => off } }).run('routine', '', { agentId: 'nova' })).text || '', waitOf({ enabled: true }, paused1[0])].map(x => /review/.test(String(x))), [false, false], 'a paused one is paused, and a host that says nothing about it claims nothing');
 
     /* A ONE-TIME SCHEDULE THE STATION STOPPED UNDER (0.17 hold): it runs again by itself, from step 1, once its claim has run out (cron.js
@@ -118,7 +128,8 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     A.ok(cut.card.includes('next ' + end) && /⚠ did not finish/.test(cut.card) && /Its last run did not finish\. It runs again from the start by itself\./.test(cut.card) && !/never run/.test(cut.card) && !cut.history, 'its card: ' + cut.card);
     A.ok(cut.chat.includes('[scheduled, next ' + end + ']; last run did not finish, it runs again from the start by itself'), '/routine: ' + cut.chat);
     A.eq(cut.tool, 'its last run did not finish, so it runs again from the start by itself', 'the agent\'s tool, so it does not start it a second time');
-    for (const [over, when] of [[{ enabled: false }, 'once scheduling is on again'], [{ halted: true }, 'once the E-STOP is lifted'], [{ degraded: true }, 'once the scheduler storage is recovered'], [{ waits: () => 'steps' }, 'after the review it waits for in WORK'], [{ waits: () => 'gone' }, 'once its workflow is back']]) {
+    for (const [over, when] of [[{ enabled: false }, 'once scheduling is on again'], [{ halted: true }, 'once the E-STOP is lifted'], [{ degraded: true }, 'once the scheduler storage is recovered'], [{ waits: () => ({ kind: 'steps' }) }, 'after the review it waits for in WORK'], [{ waits: () => ({ kind: 'gone' }) }, 'once its workflow is back'],
+      [{ waits: () => ({ kind: 'agent', who: 'Vela', was: 'Nova' }) }, 'once the schedule names the right agent'], [{ waits: () => ({ kind: 'desk', who: 'Nova' }) }, 'once every agent of its workflow has a desk or computer'], [{ waits: () => ({ kind: 'crew', step: 2 }) }, 'once every step has an agent']]) {
       const r = await lists(over);
       A.eq([r.next, r.tool.endsWith('from the start ' + when)], [[null, null, null, null], true], when + ': no time is promised');
     }

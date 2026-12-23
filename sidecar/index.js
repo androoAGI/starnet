@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js');   // one authority for whether a stored routine time may fire
+const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job);   // one authority for whether a stored routine time may fire, and what a workflow's schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -5620,7 +5620,7 @@ const pendingSummonByRun = new Map();      // runId -> Map(requestId -> resolve(
    at all: the run just vanished. handleRun notes here, at the moment its stream closes, which of the run's OWN approvals
    were still open; the run record keeps it (runStore `pageClosed`) and the conversation projection turns it into one
    station line (transcriptstore projectConversation). Read once at the run's record, dropped in handleRun's finally. */
-const pageClosedRuns = new Map();          // runId -> { at, waitingOn: [what each open approval asked, in plain words] }
+const startedFromOf = o => (o.taskSource === 'remote' ? 'phone' : o.viewer === 'terminal' ? 'terminal' : ''), pageClosedRuns = new Map();   // runId -> { at, waitingOn: [what each open approval asked, in plain words] }; startedFrom: no desk page watched that run (transcriptstore.js awayLine)
 function notePageClosed(runId, pending) {
   const waitingOn = [];
   for (const f of pending.values()) {
@@ -7916,7 +7916,7 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
      every file the work carries (receiptFor) and vouches that the floor is still that floor before anything is written (authority). */
   hold: { originOf: (record, facts) => holdOriginOf(record, facts), planHash: () => holdPlanHash(), receiptFor: file => holdFileReceipt(file),
     authority: q => holdAuthority(q) },
-  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation())(id, ran, next),
+  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation(), stepName)(id, ran, next),
   emit: chanEmit });
 /* ---- THE HOLD'S HOST PROOFS (line-hold lane, S3) — read-only, synchronous, no spend, no clock. They are the four things a walk that
    stopped at a reviewer's gate needs the station to say before it is saved as a held continuation (line-runner.js parkLine). ---- */
@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now());
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now(), stepName);
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -18571,7 +18571,7 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job), again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null, again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
 const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
@@ -19128,7 +19128,7 @@ function handleCronUpdate(req, res) {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
@@ -26055,7 +26055,7 @@ async function runOnceCore(o) {
         turnId: runStartExtra.turnId || '', directiveTitle: TurnDirective.title(directive, ''),   // turn identity: a continuation answers this turn and inherits its title, and an interrupted record names both
         runId, agentId, streamId: o.streamId || 'global', trigger, model,
         provider: activeProviderId, surface, parentRunId: o.parentRunId || '',   // additive: lets an interrupted-run history row name them truthfully
-        recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '',
+        recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', startedFrom: startedFromOf(o),
         userTitle: o.syntheticTrigger ? '' : latestUserText(msgs), startedAt: Date.now(),
         cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '',
         cronJobName: isRoutineTrigger(trigger) ? String(o.cronJobName || '').slice(0, 200) : '',
@@ -26582,7 +26582,7 @@ async function runOnceCore(o) {
       }
       try { if (o.streamId && kinds.directiveKind !== 'station') { const files = TurnDelivery.fileRows(transcriptStore, { streamId: o.streamId, agentId, runId, turnId: runStartExtra.turnId, root: o.projectRoot || '', artifacts: execution.artifactList(), note: deliverableNotes.get(runId), quotes: execution.quotes(), taint: execution.rowTaint() || (typeof o.connectorAuthority?.taintedBy === 'function' ? o.connectorAuthority.taintedBy() : null) }); if (files.skipped.length) failNote('turn.files.skipped', new Error(files.skipped.length + ' artifact(s) not published as file rows: ' + files.skipped.map(s => s.why).join(','))); } } catch (e) { failNote('turn.files', e); }   // the run's files, as rows of their own (turn identity commit 10): get, never take, and a failure here skips nothing below (runStore.record, the final drain)
       const runEndedAt = entryEndedAt === null ? Date.now() : entryEndedAt;
-      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, phone: o.taskSource === 'remote', steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
+      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, startedFrom: startedFromOf(o), steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
 
       // P0.1/H1.1: persist the full DIALOGUE (not just the outcome) — a durable server-side transcript for EVERY
       // run, incl. headless ones (cron/Telegram/delegated). Append the triggering user directive, then EVERY new
@@ -31084,7 +31084,7 @@ function syncInterruptedRunHistory(r) {
     reason: 'interrupted', turns: Number((r.checkpoint && r.checkpoint.turn) || 0) || 0, tokens: 0,
     usd: settled ? settled.usd : 0, spendUnknown: !settled, spendSettled: settled ? settled.attestedAs : '',
     title: TurnDirective.interruptedTitle(meta, liveServiceKeys()), streamId: String(meta.streamId || ''), model: String(meta.model || ''),
-    surface: meta.surface, recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''),
+    surface: meta.surface, recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''), startedFrom: meta.startedFrom,
     startedAt, endedAt, durationMs: endedAt - startedAt,
     recoveryStatus: next.status, continuedRunId, continuedReason, closedNote: closed ? closedRunNote(r) : '',
     // `error` is the plain line consumers already surface for a run that did not complete (e.g. a cron session's

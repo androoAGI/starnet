@@ -46,7 +46,7 @@ function profileFor(rig, kind, policy) {
     A.eq(wanted, { preloadSkills: ['skill-a', 'skill-b'], requiredPreloads: true, workdir: 'C:/work/routine-dir', enabledToolsets: ['web'] }, 'a routine\'s configuration: its skills, required preloads, folder and tool families');
     A.eq(rig.ports.routinePolicyOf({ id: 'x' }), { preloadSkills: [], requiredPreloads: true, workdir: null, enabledToolsets: null }, 'a routine with none of them runs unrestricted, as it always did');
     const cron = fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'cron-driver.js'), 'utf8');
-    const props = Source.objectProps(Source.callRegion(cron, 'Promise.resolve(advanceChain({', '})).then('));
+    const props = Source.objectProps(Source.callRegion(cron, 'ok(advanceChain({', '}))).then('));
     const scheduled = {};
     for (const k of ['preloadSkills', 'requiredPreloads', 'workdir', 'enabledToolsets']) {
       const p = props.find(x => x.key === k);

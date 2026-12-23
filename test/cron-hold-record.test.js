@@ -163,6 +163,14 @@ const okRun = (o) => { o.emit('agent.token', { delta: 'tidied' }); o.emit('agent
     const y = rig([job('daily', 'every 1h', { retryCount: 1, retryAnchorAt: iso(T0 + 60 * MIN), nextRunAt: iso(T0 + 2 * MIN), occurrenceScope: 'cron:daily:1' })], () => null);
     y.waits = () => true; y.tick(T0 + 2 * MIN);
     A.eq([y.job('daily').retryCount, y.job('daily').retryAnchorAt, y.job('daily').occurrenceScope, y.job('daily').nextRunAt], [0, null, null, iso(T0 + 60 * MIN)], 'and is no second try of the one before');
+    // the station died during its run and the steps changed: the claim of the dead run stayed for good, and the review was refused for it
+    const x = rig([job('once', 'in 5m', { fireClaim: T0 + 5 * MIN, heartbeatAt: T0 + 6 * MIN, lastHold: { at: iso(T0), binding: 'workflow-review', say: 'Its steps had changed, so it did not run.' } })], () => null);
+    x.settle = okRun; x.waits = () => true;
+    A.eq([x.tick(T0 + 13 * MIN).writes, x.job('once').fireClaim, x.job('once').heartbeatAt], [0, T0 + 5 * MIN, T0 + 6 * MIN], 'a claim that may still be a live run is left alone');
+    A.eq([x.tick(T0 + 14 * MIN).writes, x.job('once').fireClaim, x.job('once').heartbeatAt, x.job('once').lastHold.at, x.runs.length], [1, null, null, iso(T0), 0], 'given up as dead: it is let go, in one write, and nothing starts');
+    A.eq(x.tick(T0 + 15 * MIN).writes, 0, 'and not written again');
+    x.waits = () => false; x.tick(T0 + 16 * MIN); for (let i = 0; i < 10; i++) await flush();
+    A.eq([x.runs.length, x.job('once').state], [1, 'completed'], 'reviewed: it runs once');
   }
 
   /* ---- the workflow is taken off the floor while its first step runs (0.17 hold, A5): the host refuses while it still builds the line's

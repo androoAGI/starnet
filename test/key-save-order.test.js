@@ -46,7 +46,7 @@ function page(o) {
   const win = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   if (o.shell) win.__TAURI__ = { core: { invoke: (cmd, args) => o.shell(cmd, args || {}) } };
   const localStorage = {
-    getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); },
+    getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => { if (o && o.full && o.full(k)) throw new Error('QuotaExceededError'); store.set(k, String(v)); }, removeItem: k => { store.delete(k); },
     key: i => [...store.keys()][i] || null, get length() { return store.size; }
   };
   const scope = {
@@ -277,6 +277,11 @@ const told = p => p.then(r => (r && r.replaced ? 'replaced' : 'saved'), e => 'no
     const by = JSON.parse(p.store.get('starnet.byok.order.openai')).by;
     const behind = () => page({ fetch: s.fetch, storage: Object.assign(Object.fromEntries(p.store), { 'starnet.byok.order.openai': JSON.stringify({ by, n: 1, key: 1, pool: 0, rev: '' }) }) });
     const back = behind(); A.eq([await told(back.api.setKey('after', 'openai')), back.api.getKey('openai'), s.key('openai')], ['saved', 'after', 'after'], 'after a crash: the new key is the one the station has too');
+    //      … also when the storage is full and cannot take the longer count: one more try, not one after another for ever
+    let sent = 0; const full = page({ fetch: (u, b, r) => { if (u === '/api/providers/engine-key' && ++sent > 9) throw new Error('it never stops'); return s.fetch(u, b, r); }, full: k => /byok\.order/.test(k),
+      storage: Object.assign(Object.fromEntries(p.store), { 'starnet.byok.order.openai': JSON.stringify({ by, n: 1, key: 1, pool: 0, rev: '' }) }) });
+    A.eq([await told(full.api.setKey('full', 'openai')), s.key('openai'), sent], ['saved', 'full', 2], 'a count the storage would not take: the key reaches the station with the second try');
+    const next = behind(); await told(next.api.setKey('after', 'openai'));
     const old = behind(); old.store.set('skynet.byok.key.openai', 'older'); old.api.init(); await old.time.pass(100);
     A.eq(s.key('openai'), 'after', 'while a page that only opens never pushes its older key over it');
   }

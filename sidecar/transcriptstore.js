@@ -226,23 +226,23 @@
     return out;
   }
   // the line a run's own thread owes it, or null: its page closed before it finished, StarNet stopped under an outside agent and will
-  // not start it again (runstore `closedNote`: what that agent had already done), or it ran from a phone. Never one for a run still going.
+  // not start it again (runstore `closedNote`: what that agent had already done), or no desk page watched it. Never one for a run still going.
   function stationLine(run) {
     const closed = run && run.reason === 'interrupted' && run.recoveryStatus === 'closed' ? str(run.closedNote) : '';
     if (closed) return { state: 'interrupted', closed: true, at: num(run.endedAt), content: closed };
     const page = pageClosedLine(run);
-    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : phoneLine(run);
+    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : awayLine(run);
   }
-  // A run from a phone that did not finish: the desk's page keeps how its own runs ended, nothing kept it for this one, and half a reply
-  // read as a whole one on both (12-23). Who stopped it is not known here (that phone, the desk, E-STOP), so the line does not say.
-  function phoneLine(run) {
-    if (!run || run.phone !== true || !RunOutcome || !StopReason || run.continuedRunId) return null;
+  // A run from a phone or a terminal that did not finish: the desk's page keeps how its own runs ended, nothing kept it for this one, and
+  // half a reply read as a whole one (12-23). Who stopped it is not known here (that phone, the desk, E-STOP), so the line does not say.
+  function awayLine(run) {
+    if (!run || !run.startedFrom || !RunOutcome || !StopReason || run.continuedRunId) return null;
     const oc = RunOutcome.ofRow(run).outcome;
     if (oc === 'succeeded' || oc === 'asked') return null;
     const ran = Array.isArray(run.toolTrace) ? run.toolTrace.length : 0;
     const words = oc === 'stopped' ? 'stopped before it finished' : oc === 'interrupted' ? 'StarNet stopped before it finished'
       : oc === 'cut_short' ? 'the reply was cut short' : StopReason.stopSentence(oc === 'refused' ? 'refusal' : run.reason, { toolsRan: ran });
-    return { state: 'phone-ended', closed: true, at: num(run.endedAt), content: ({ bad: '✕ ', stop: '⏹ ' }[RunOutcome.look(oc).tone] || '⚠ ') + words };
+    return { state: 'away-ended', closed: true, at: num(run.endedAt), content: ({ bad: '✕ ', stop: '⏹ ' }[RunOutcome.look(oc).tone] || '⚠ ') + words };
   }
   // the line for a desk run cancelled because its page closed ('' = no line: that is not what ended it). What it had written by
   // then stands above it: without the line a reply cut in half read as a finished one after a reload (12-23). Words come from the run record only (runstore `pageClosed`), never from the page.
@@ -251,7 +251,7 @@
     if (!pc) return '';
     const waiting = Array.isArray(pc.waitingOn) ? pc.waitingOn.map(str).filter(Boolean) : [];
     // "reconnected": the page's own teardown (App.disconnect → Chat.abort, then re-entry) drops the stream like a reload does
-    return '■ the run ended when this page closed, reloaded or reconnected ' + (waiting.length ? 'while it waited for ' + waiting.join(' and ') + ' — nothing was approved' : 'before it finished');
+    return '■ the run ended when ' + (run.startedFrom === 'terminal' ? 'its terminal closed or lost the connection ' : 'this page closed, reloaded or reconnected ') + (waiting.length ? 'while it waited for ' + waiting.join(' and ') + ' — nothing was approved' : 'before it finished');
   }
 
   function makeTranscriptStore(opts) {

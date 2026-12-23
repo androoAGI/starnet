@@ -86,7 +86,7 @@ const ENDS = [
     await page.go(chat); await page.settle();
     const host = hostOf(station, () => [JSON.parse(JSON.stringify(page.Workstreams.get(chat.id)))], { credentials: () => ({ ok: true, model: 'm', provider: 'p', system: '' }), classify: () => false, runOnce: async o => {
       const writer = makeRunTranscript({ store: station.store, streamId: o.streamId, agentId: o.agentId, runId: o.runId, turnId: () => o.turnId, stamp: true, onFailure: (_a, e) => { throw e; } }), messages = o.messages.slice();
-      station.runs.push({ id: o.runId, agent: o.agentId, chat: o.streamId, record: Object.assign({ phone: true }, record) });
+      station.runs.push({ id: o.runId, agent: o.agentId, chat: o.streamId, record: Object.assign({ startedFrom: 'phone' }, record) });
       writer.setDirective({ text: messages[messages.length - 1].content, kind: 'turn' }); station.store.markPersisted(messages); writer.start(messages);
       if (words) messages.push({ role: 'assistant', content: HALF }); writer.drain(messages); o.emit('agent.run.end', { runId: o.runId, reason: record.reason }); return { text: words ? HALF : '', outcome: record.outcome };
     } });

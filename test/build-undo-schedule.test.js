@@ -87,6 +87,12 @@ function fixture() {
     s.jobs[0].name = 'List three facts.'; await s.redo(); await s.undo(); A.ok(/^List three facts: The workflow of this/.test(s.notes[s.notes.length - 1].text), 'a name that is a sentence: ' + s.notes[s.notes.length - 1].text.slice(0, 60)); s.notes.length = 1;
     s.jobs = []; await s.redo(); A.eq(s.notes.length, 1, 'its schedule was deleted meanwhile: nothing is claimed about it');
   }
+  // an undo that leaves it waiting for something else: the station's own words, not "it does not wait" (0.17 reread, 2 and 3)
+  {
+    const s = fixture(); s.brief('Collect the sales by city.'); s.jobs = [s.job('a', { agentId: 'luna' })];
+    await s.undo();
+    A.eq(s.notes.map(n => [n.text, n.tone]), [['Weekly digest: Step 1 of its workflow is orion now and this schedule still names luna, so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES.', 'warn']], 'it names another agent than step 1');
+  }
   // an undo of anything else asks nothing
   {
     const s = fixture(); s.jobs = [s.job('a')]; s.tie();
