@@ -5,7 +5,7 @@
    schedule after that. When nothing runs it again, the chat still offers what it always did: the schedule was switched off, its second run was
    turned away, or it was RUN NOW on a schedule for another day. When its second run was stopped by hand it asks first. A real station, stopped while the answers are out. */
 'use strict';
-const A = require('./_assert.js'), http = require('node:http'), { SidecarFixture } = require('./helpers/sidecar-fixture.js');
+const A = require('./_assert.js'), http = require('node:http'), fs = require('node:fs'), path = require('node:path'), { SidecarFixture } = require('./helpers/sidecar-fixture.js');
 const MODEL = 'practice/model', CLAIM = 20000, sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) { const r = await ask(); if (r) return r; } throw new Error('timed out waiting for ' + what); };
 
@@ -36,7 +36,11 @@ const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.
     server.deskJson('POST', '/api/cron/run', { id: press }).catch(() => {});   // it is cut off too
     const row = async (it = id) => (await get('/api/cron')).jobs.find(j => j.id === it);
     await until('the four calls', 30000, () => calls === 1 && others === 3); await sleep(500);
-    await server.crash(); hang = false; await server.start();
+    await server.crash(); hang = false;
+    // meanwhile one schedule's date is damaged on the disk, as a station of 0.16.0 can hold it: RUN NOW still runs it
+    const broken = path.join(server.workspace, 'cron.jobs.json'), saved = JSON.parse(fs.readFileSync(broken, 'utf8')), all = saved.jobs || (saved.doc && saved.doc.jobs) || saved;
+    A.ok(Array.isArray(all) && all.some(j => j.id === press), 'the saved schedules: ' + Object.keys(saved)); all.push(Object.assign({}, all.find(j => j.id === press), { id: 'damaged-1', name: 'Library', prompt: 'Say when the dentist library opens.', schedule: null, nextRunAt: null, fireClaim: null }));
+    fs.writeFileSync(broken, JSON.stringify(saved)); await server.start();
 
     const cutOf = it => until('the record of the run', 15000, async () => (await get('/api/runs?agent=*&limit=20')).runs.find(r => r.cronJobId === it && r.reason === 'interrupted')), cut = await cutOf(id);
     const of = async (c = cut) => (await get('/api/run-recoveries?streamId=' + encodeURIComponent(c.streamId))).recoveries.find(r => r.runId === c.runId), says = async c => (await get('/api/runs?agent=*&runId=' + c.runId)).runs[0].error;
@@ -75,7 +79,9 @@ const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.
     await server.crash(); await server.start(); await sleep(1500);
     A.eq((await server.deskJson('POST', '/api/cron/remove', { id })).status, 200, 'after a restart it is deleted'); r = await of();
     A.eq([r ? may(r) : null, await says(cut), (await go(r)).status], [[false, false, false, false, 'completed'], WORDS + 'has run it again since', 409], 'nor does that');
-    await sleep(1500); A.eq(calls, 2, 'and nothing else called the model');
+    const was = others, ran = await server.deskJson('POST', '/api/cron/run', { id: 'damaged-1' }).then(r => r.status, e => String(e)); await sleep(1500);
+    A.eq([ran, others - was, ((await row('damaged-1')).lastFire || {}).outcome], [200, 1, 'succeeded'], 'RUN NOW on the schedule whose date is damaged');
+    A.eq(calls, 2, 'and nothing else called the model');
   } finally { await server.dispose(); model.closeAllConnections(); model.close(); }
   A.report('once-cut-chat.http.test');
 })().catch(e => { console.error(e.stack || e); process.exitCode = 1; });

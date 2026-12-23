@@ -19398,7 +19398,7 @@ async function handleCronRun(req, res) {
   if (runsAsCommand(assembledPrompt, job.script)) {
     const runIdC = crypto.randomUUID();
     openRunAnswer(res, sink, { runId: runIdC });
-    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, once: job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
+    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, once: !!job.schedule && job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
     const busC = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
     const emitC = wrapEmitDiag(makeEmitter(busC, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
     try { cronEmit('cron.fire', { jobId: job.id, runId: runIdC, scheduledFor: firedAt }); } catch (_) {}
@@ -19421,7 +19421,7 @@ async function handleCronRun(req, res) {
   // firing a concurrent duplicate. Heartbeat renews off the tee below; the driver's stale sweep governs a
   // silent manual run by exactly the same rule as a scheduled one. Removed in the finally.
   // pausedAtStart (review 7.1): a press on a routine the Commander had already paused — its result goes out, never held for a resume
-  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, once: job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
+  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, once: !!job.schedule && job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
   // res 'close', not req 'close' — same disconnect-detection law as handleRun: readBody() already consumed the
   // request, so req 'close' has fired before this listener attaches and a dead watcher was never noticed (F1).
   // DETACHED (additive, APPS 2026-09-30): an app's REFRESH is the routine's own job, not the watcher's — closing the
@@ -31065,7 +31065,7 @@ function syncInterruptedRunHistory(r) {
   let settled = null;
   if (!(existing && existing.spendSettled)) { try { settled = ledger.attestedFor(r.runId); } catch (e) { failNote('run-history.settled', e); } }
   if (existing && existing.recoveryStatus === next.status && String(existing.continuedRunId || '') === continuedRunId
-    && String(existing.continuedReason || '') === continuedReason && !settled) return null;
+    && String(existing.continuedReason || '') === continuedReason && !settled && (existing.pressed === true || meta.trigger !== 'manual')) return null;   // (a record from before 0.17.0 does not say that it was a press)
   const startedAt = Number(meta.startedAt || r.firstTs || 0) || 0;
   const endedAt = Math.max(startedAt, Number(r.lastTs || 0) || 0);   // the last durable journal record = last proof of life
   // A ROUTINE RUN THAT DIED BETWEEN FIRE AND SETTLEMENT (sweep/autonomy 2026-10-20): the row carries the journal's

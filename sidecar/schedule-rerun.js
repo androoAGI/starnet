@@ -29,9 +29,10 @@ const RAN = Object.freeze({ state: 'ran', at: null, say: 'Its schedule has run i
 function makeScheduleRerun(d) {
   function rerunOf(job) {
     const run = job && job.status === 'interrupted' && job.entry === 'schedule' && /^cron-(.+)$/.exec(String(job.streamId || ''));
-    if (run && [run[1], job.runId].concat((job.runs || d.runsOf(job.id) || []).map(r => r.runId)).some(id => id && d.redone(id))) return RAN;
+    const ids = run ? [run[1], job.runId].concat((job.runs || d.runsOf(job.id) || []).map(r => r.runId)).filter(Boolean) : [];   // the run, or the steps of the job
+    if (ids.some(id => d.redone(id))) return RAN;
     const id = run && (job.cronJobId || d.scheduleOf(run[1])), sched = id ? d.schedule(id) : null;   // the schedule whose fire this job was
-    if (!sched || !sched.schedule || sched.schedule.kind !== 'once' || ((job.pressed || d.pressed(run[1])) && extra(sched, job.startedAt))) return null;
+    if (!sched || !sched.schedule || sched.schedule.kind !== 'once' || ((job.pressed || ids.some(id => d.pressed(id))) && extra(sched, job.startedAt))) return null;
     const live = d.liveRun(id);
     if (live && live !== run[1] && live !== sched.lastRunId) return { state: 'running', at: null, say: 'Its schedule is running it again now' };
     if (sched.lastRunAt) return sched.lastRunId !== run[1] && Date.parse(sched.lastRunAt) > job.startedAt && !undone(lastFire(sched), d.worked) ? RAN : null;
@@ -40,7 +41,7 @@ function makeScheduleRerun(d) {
     return owes ? { state: 'owed', at: SchedulerState.nextFireOf(scheduler, sched), say: 'Its schedule runs it again from the start ' + SchedulerState.whenOwed(scheduler, sched) } : null;
   }
   // a later step of a workflow names only the stream of its fire; a message somebody typed into that chat is interactive, and stays theirs
-  const ofRun = r => (r && (r.cronJobId || r.surface === 'autonomous') ? rerunOf({ status: 'interrupted', entry: 'schedule', runId: r.runId, cronJobId: String(r.cronJobId || ''), streamId: r.streamId, startedAt: Number(r.startedAt) || 0, pressed: r.trigger === 'manual' }) : null);
+  const ofRun = r => (r && (r.cronJobId || r.surface === 'autonomous') ? rerunOf({ status: 'interrupted', entry: 'schedule', runId: r.runId, cronJobId: String(r.cronJobId || ''), streamId: r.streamId, startedAt: Number(r.startedAt) || 0, pressed: r.trigger === 'manual' || r.pressed === true }) : null);
   const CONTINUES = /(; it can continue from its last durable step| and needs review before continuing)$/;   // index.js INTERRUPTED_HISTORY_LINES
   const scheduleIdOf = r => String(r.cronJobId || (/^cron-(.+)$/.test(String(r.streamId || '')) && d.scheduleOf(r.streamId.slice(5))) || '');
   function row(r) {

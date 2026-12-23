@@ -45,6 +45,9 @@ for (const [how, jobs] of Object.entries({ deleted: [], 'made yearly': store.upd
   for (const id of ['r1', 'r5']) A.eq(read(jobs, { redone: id, job: Object.assign({}, cut, { runs: [{ runId: 'r5' }] }) }), [OUT + '. Its schedule has run it again since', { state: 'ran', at: null }], how + ' afterwards, by the record of its ' + (id === 'r1' ? 'first' : 'cut-off') + ' step');
 // RUN NOW before its date is an extra run: the schedule's own is still to come, and it does not make this one up
 A.eq([read(make('2027-12-24T09:00:00Z'), { pressed: true }), read(store.markRun(make('2027-12-24T09:00:00Z'), 'c1', { runId: 'r2', status: 'ok', manual: true, manualAt: due + MIN }, { now: due + 2 * MIN }), { pressed: true })], [SAID, SAID], 'pressed for next year, and once more after that');
+// (cut off in its second step: the first step's run is done, and only the run that was cut off says that it was a press)
+const step2 = Object.assign({}, cut, { runs: [{ runId: 'r1' }, { runId: 'r5' }] });
+A.eq(makeScheduleRerun({ scheduleOf: () => 'c1', worked: () => false, pressed: id => id === 'r5', runsOf: () => undefined, redone: () => false, schedule: () => make('2027-12-24T09:00:00Z')[0], liveRun: () => null, scheduler: () => schedulerState({ enabled: true, jobs: make('2027-12-24T09:00:00Z') }) })(step2).error, SAID[0], 'pressed, and cut off in its second step');
 // its own run, turned away the second time and then given another date: that date makes it up, so the chat does not do it as well
 const NEXT = { schedule: cron.parseSchedule('2027-12-24T09:00:00Z', now) }, turned = store.markRun(claimed, 'c1', { runId: 'r2', status: 'error', reason: 'error', error: 'no' }, { now: due + 9 * MIN });
 const dated = store.updateJob(turned, 'c1', NEXT, { now: due + 10 * MIN });
@@ -75,6 +78,7 @@ A.eq(run(store.pauseJob(claimed, 'c1', { now: due + MIN })), [undefined, REVIEW]
 A.eq(run(claimed, { runId: 'r5', cronJobId: '', surface: 'autonomous' }), ['owed', 'an action may already have happened'], 'a later step of its workflow');
 A.eq(run(claimed, { runId: 'r5', cronJobId: '', surface: 'interactive' }), [undefined, REVIEW], 'a message somebody typed into its chat');
 A.eq(run(claimed, { streamId: 'work-1' }), [undefined, REVIEW], 'a run that is not its fire');
+for (const said of [{ trigger: 'manual' }, { pressed: true }]) A.eq(run(make('2027-12-24T09:00:00Z'), Object.assign({ runId: 'r5', cronJobId: '', surface: 'autonomous' }, said)), [undefined, REVIEW], 'the second step of a press for another day, by its ' + (said.pressed ? 'record' : 'journal') + ': chat and record both offer to go on');
 A.eq(run(every), [undefined, REVIEW], 'a repeating schedule never makes it up');
 // WHAT IS KEPT WHEN IT HAS DONE IT AGAIN (noteRan), on the station's own store of run records
 const runs = require('../sidecar/runstore.js').makeRunStore({ io: { load: () => [], append() {} }, clock: { now: () => due + 9 * MIN } });
