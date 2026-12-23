@@ -280,7 +280,7 @@
       if (!(n > 0)) return '';
       const k = n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
       const of = Number(t.starts) > 0 ? Number(t.starts) : 1;
-      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth, so the model read more than this. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
+      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth' + (t.cached ? ', so the model read more than this' : '') + '. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
     }
     // TYPED OUTCOMES: a run that did not succeed reads as the outcome the station recorded for it (RunOutcome.line: "the reply
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"

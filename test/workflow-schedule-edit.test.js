@@ -87,6 +87,8 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]') && !f.has('[data-edit-request]') && !f.own, 'an ordinary schedule keeps both');
   }
 
+    const more = cached => /read more than this/.test(open({ ...flowJob, tokensPerFire: { tokens: 26400, starts: 3, ...cached } }).spend);
+    A.eq([more({ cached: true }), more({})], [true, false], 'the model read more than that only when cached text was in it');
   // a fire refused before it began says so, never the station's own word for it
   const ended = new Function(cut('    function failedAs(', '\n    }\n') + '\n    }\nreturn failedAs;')();
   A.eq([ended(null, '', 'context-error'), ended(null, '', 'timeout')], ['could not start', 'timeout'], 'the row says it could not start');
