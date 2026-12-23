@@ -4,10 +4,10 @@ slug: routine-list-still-shows-unattended-grants-after
 title: Routine list still shows unattended grants after an agent model change withholds them
 surface: autonomy
 severity: P2
-status: open
+status: fixed
 found: 2026-12-06
 lane: op10-decisions-b1-b3
-fix:
+fix: 30c0a8ea4 0643f3294
 origin: audit
 ---
 
@@ -32,4 +32,4 @@ When the Commander changes an agent's model, the station intentionally withholds
 
 ## Verdict
 
-Open. Withholding the unattended grant on model change is intentional (`docs/DECISIONS.md`, 2026-12-05). This record tracks the truthful-telemetry UI follow-up to display stale/paused grant status whenever a routine's grant-pinned model differs from the agent's current model.
+Fixed in 0.17.0. The schedule's row says its extra access is paused after a model change, and REVIEW ACCESS gives it back (upgrade scenarios model-change-is-shown and one-yes-gives-it-back in test/upgrade/scenarios/routine-grants.js). A Full Access agent's script schedule keeps running (script-routine-runs-after-model-change). Withholding an ask-first agent's grant stays intentional (docs/DECISIONS.md, 2026-12-05).
