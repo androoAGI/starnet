@@ -166,5 +166,42 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
       A.eq([await up.looks(), OLDER.test(up.R.view(id).lastError || '')], [['new.txt'], true], 'without a created time an old copy cannot be told from it: left alone, and said');
     } finally { s.end(); }
   }
+  /* ---- A RECORD THAT IS FULL (5,000 files that fired) drops its oldest entries. Those were the files that were there when the rule was made,
+     still in the folder: each one then started a job ---- */
+  const ID = 'trg_abcdef012345', FULL = T.SEEN_MAX;
+  // a long life: files that came, started their job and were moved out again
+  const fill = (row, after, to = FULL) => { for (let i = 0; Object.keys(row).length < to; i++) row[T.fileKey('done' + i + '.txt', { size: 9, mtimeMs: after + i })] = after + i + 1; };
+  for (const v016 of [false, true]) {
+    const s = await station(['a.txt', 'b.txt'], { fresh: !v016, wrote: 0 }), how = v016 ? 'a record 0.16.0 left full, its oldest already gone: ' : 'a full record: ';
+    try {
+      const id = v016 ? ID : await s.start().make(), row = s.disk.seen[id];
+      A.eq(Object.keys(row).length, v016 ? 0 : 2, how + 'fixture'); fill(row, Date.now()); await wait(30);
+      const up = s.start();
+      A.eq(await up.looks(), [], how + 'the two old files start nothing');
+      s.put('new.txt');
+      A.eq([await up.looks(8), Object.keys(s.disk.seen[id]).length], [['new.txt'], FULL], how + 'one new file starts one job, and the record stays as long as it was');
+      s.drop('new.txt'); s.moveIn('moved.txt');
+      A.eq(await up.looks(8), ['moved.txt'], how + 'a file moved in is new too, whatever its own dates');
+      s.drop('moved.txt'); for (let i = 0; i < 4; i++) { s.put('again.txt'); fs.appendFileSync(s.at('again.txt'), ' '.repeat(i)); await up.looks(2); }
+      A.eq([Object.keys(s.disk.seen[id]).length, Object.keys(s.disk.seen[id]).filter(k => /^again/.test(k)).length], [FULL, 4], how + 'a file saved over and over takes the place of files that are gone');
+      A.eq([await s.start().looks(8), up.R.view(id).lastError], [[], null], how + 'nothing starts after a restart either');
+    } finally { s.end(); }
+  }
+  // more files still in the folder than the record is long: none of them is forgotten, also not by a restart
+  {
+    let extra = [];
+    const s = await station(['a.txt', 'b.txt'], { fresh: true, fsp: p => Object.assign({}, p, { readdir: async (...x) => (await p.readdir(...x)).concat(extra.map(name => ({ name, isFile: () => true }))) }) });
+    try {
+      const id = await s.start().make(), row = s.disk.seen[id]; fill(row, Date.now()); extra = Object.keys(row).map(T.nameOfKey).filter(n => /^done/.test(n)); await wait(30);
+      const up = s.start(); s.put('c-new.txt');
+      A.eq([await up.looks(8), Object.keys(s.disk.seen[id]).length], [['c-new.txt'], FULL + 1], 'every file of a full record is still there: the new one starts its job and nothing is forgotten');
+      extra = extra.slice(0, 10);
+      A.eq([await s.start().looks(8), Object.keys(s.disk.seen[id]).length], [[], FULL + 1], 'after a restart nothing starts');
+      const next = s.start(); s.put('c-new.txt'); fs.appendFileSync(s.at('c-new.txt'), '!');
+      A.eq([await next.looks(8), Object.keys(s.disk.seen[id]).length], [['c-new.txt!'], FULL], 'and once files have left, the record is short again');
+      // resumed: the files there are written down again, and what has left goes first
+      A.eq([await next.again(id), await next.looks(8), Object.keys(s.disk.seen[id]).length, ['a.txt', 'b.txt', 'c-new.txt'].every(n => Object.keys(s.disk.seen[id]).some(k => T.nameOfKey(k) === n))], [true, [], FULL, true], 'PAUSE, then RESUME: nothing starts, and the files in the folder are all on record');
+    } finally { s.end(); }
+  }
   A.report('trigger-folder-upgrade.test');
 })().catch(e => { console.log('FAIL: trigger-folder-upgrade.test threw - ' + (e && e.stack || e)); process.exit(1); });
