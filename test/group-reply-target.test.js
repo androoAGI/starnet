@@ -6,7 +6,7 @@ const A = require('./_assert.js');
 const { open } = require('./helpers/chat-rig.js');
 
 (async () => {
-  const p = await open(), mira = p.chat('Trip', 'mira'), notes = p.chat('Notes', 'agent');
+  let p = await open(); const mira = p.chat('Trip', 'mira'), notes = p.chat('Notes', 'agent');
   await p.go(mira); await p.send('@finn join us');
   const group = p.now().id, sent = () => p.station.asked.filter(a => a.route === '/api/groups' && a.body && a.body.op === 'send').at(-1).body;
   const to = () => p.document.getElementById('gc-recipients').textContent;
@@ -30,5 +30,21 @@ const { open } = require('./helpers/chat-rig.js');
   // sent, and the chat left before the station answers: it went, so nobody is picked on the way back
   aim(); p.type('see you there'); p.press('Enter'); await p.go(notes); await p.go(group);
   A.eq([sent().text, sent().recipients, to()], ['see you there', ['finn'], ''], 'a message on its way is not aimed again');
+  // closed and opened again (second review 12-23): the words came back without FINN and went to the lead
+  await p.go(p.Workstreams.get(notes.id)); p.station.groups.get(group).messages.push({ id: 'f9', author: 'finn', content: 'Anything for me?', at: Date.now() }); await p.go(p.Workstreams.get(group));
+  aim(); p.type('just for you'); await p.settle();
+  p = await p.reopen(); await p.go(p.Workstreams.get(group)); await p.settle();
+  A.eq([p.box(), to()], ['just for you', 'toFINN✕'], 'after a restart the words are still for FINN');
+  await p.send(null); A.eq([sent().text, sent().recipients, !!sent().replyTo], ['just for you', ['finn'], true], 'and go to FINN alone, as the answer they were');
+  p = await p.reopen(); await p.go(p.Workstreams.get(group)); await p.settle();
+  A.eq([p.box(), to()], ['', ''], 'once gone, neither is there after the next restart');
+  // taken back with ✕ after it was saved: a restart does not bring FINN back
+  aim(); p.type('for all of you'); await p.settle(); p.document.getElementById('gc-recipients').querySelector('button').click(); await p.settle();
+  p = await p.reopen(); await p.go(p.Workstreams.get(group)); await p.settle();
+  A.eq([p.box(), to()], ['for all of you', ''], 'words let go of FINN stay for everyone');
+  // it went, and StarNet died before the save after it: the chat shows it as said, so neither the words nor FINN come back
+  p.type(''); aim(); p.type('on my way'); await p.settle(); const saved = new Map(p.disk);
+  await p.send(null); p = await open({ disk: saved, station: p.station }); await p.go(p.Workstreams.get(group)); await p.settle();
+  A.eq([p.box(), to()], ['', ''], 'a message that went leaves nobody picked');
   A.report('group-reply-target');
 })();

@@ -67,9 +67,11 @@
       ? '<b>PROJECT ROOT</b> · ' + esc(String(r.workTree)) : '<b>AGENT WORKSPACE</b> · ' + esc(nm + '\'s agent workspace');
     // a row belongs to a root by scopeId ('' = the agent workspace); a never-authorized project root has no rows
     const ownsRow = (r, s) => (r && r.kind === 'project') ? !!r.scopeId && String(s.scopeId || '') === String(r.scopeId) : !s.scopeId;
-    // what the station does about a missing point (sidecar/save-first.js): a file tool copies first, a command cannot
-    const KEPT = ' A file the agent replaced meanwhile with its file tools was copied first, to kept-originals in its workspace; what a command changed was not.';
-    function healthNote(h, snaps) {
+    // what the station does about a missing point (sidecar/save-first.js): a file tool copies first, a command cannot. With restore points for
+    // file edits switched off (enabled false) a file tool asks for none and copies nothing, so nothing of the kind is said then
+    const KEPT = ' Before the agent\'s file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. What a command changed was not copied.';
+    const NOT_KEPT = ' Restore points for file edits are off here, so nothing was copied first either.';
+    function healthNote(h, snaps, kept) {
       if (!h || !h.lastFailure) return '';
       // fmtRel reads 'now' / '5m ago': keep each time in parentheses so every value reads as a sentence
       const failureOf = r => {
@@ -90,10 +92,10 @@
             : 'It has no restore point yet, so nothing done there can be rolled back until one saves.';
           return '<div data-kind="' + (r.kind === 'project' ? 'project' : 'workspace') + '">' + rootLabel(r) + ' · last attempt' + failureOf(r) + '. ' + tail + '</div>';
         });
-        return '<div class="mc-detail" id="rw-health" data-state="failing">RESTORE POINTS ARE NOT SAVING' + lines.join('') + '<div>' + KEPT.trim() + '</div></div>';
+        return '<div class="mc-detail" id="rw-health" data-state="failing">RESTORE POINTS ARE NOT SAVING' + lines.join('') + '<div>' + kept.trim() + '</div></div>';
       }
       return '<div class="mc-url dim" id="rw-health" data-state="missed">A restore point could not be saved for ' + rootLabel(h.lastFailure) + failureOf(h) +
-        '. The change made right after it has no restore point of its own.' + KEPT + '</div>';
+        '. The change made right after it has no restore point of its own.' + kept + '</div>';
     }
     async function refresh() {
       try {
@@ -105,7 +107,7 @@
         const content = snaps.length
           ? '<div class="mc-detail rec-warning">' + triggers + ' Restoring undoes all later changes and removes new files in the listed location.</div>' + snaps.map(row).join('')
           : '<div class="fb-empty">NO RESTORE POINTS YET. <span>' + triggers + '</span></div>';
-        listEl.innerHTML = healthNote(j && j.health, snaps) + content;
+        listEl.innerHTML = healthNote(j && j.health, snaps, j && j.enabled ? KEPT : NOT_KEPT) + content;
       } catch (_) { listEl.innerHTML = '<div class="mc-detail">The station is not answering. Restore points show here once it is back.</div>'; }
     }
     let armTimer = 0;

@@ -1286,10 +1286,10 @@
     if (!turns && !S.thread.retry) log.appendChild(el('div', 'empty', 'Loading…'));
     if (turns) {
       const hasPics = (t) => Array.isArray(t.attachments) && t.attachments.length > 0;
-      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path));
+      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path) || (t.line === 'ended' && !!t.content));
       if (!shown.length && !S.thread.retry && !streamLive(S.thread.streamId)) log.appendChild(el('div', 'empty', 'No messages here yet.'));   // a chat holding only the desk's own notes opened as a blank screen
       let lastProse = -1;
-      shown.forEach((t, i) => { if (!t.deliverable) lastProse = i; });
+      shown.forEach((t, i) => { if (!t.deliverable && t.line !== 'ended') lastProse = i; });
       shown.forEach((t, i) => {
         const who = t.agentId || S.thread.agentId;
         if (t.deliverable) {   // a file a run wrote: the picture itself, or a chip that opens the file
@@ -1297,6 +1297,7 @@
           m.appendChild(deliverableNode(t.deliverable, who));
           log.appendChild(m); return;
         }
+        if (t.line === 'ended') { log.appendChild(el('div', 'note-line', t.content)); return; }   // how a run ended: the station's line, never the agent's words
         const m = el('div', 'msg ' + (t.role === 'user' ? 'user' : 'agent'));
         m.appendChild(el('span', 'who', t.station ? (t.line && t.line !== 'step' ? 'STATION' : 'WORKFLOW') : t.from ? agentName(t.from).toUpperCase() + ' · BRIEF' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
         if (hasPics(t)) {   // the pictures sent with this turn (from the phone or the desk), kept in the agent's workspace

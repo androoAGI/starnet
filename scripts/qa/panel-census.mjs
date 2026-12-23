@@ -30,7 +30,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, capture, sleep } from '../lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, capture, sleep } from '../lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../lib/seed.mjs';
 
 const require = createRequire(import.meta.url);
@@ -182,7 +182,7 @@ export async function runCensus({ shots = '', log = () => {}, afterWalk } = {}) 
   // the model base points at a closed local port: nothing in this walk may reach a real provider
   // Measure ordinary first-run controls. A launch override intentionally locks and hides individual reach settings.
   const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, fullAccess: false, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: 'http://127.0.0.1:9/api/v1' }, iso) });
-  const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+  const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
     '--remote-debugging-port=' + cdpPort, '--window-size=' + VIEW.width + ',' + VIEW.height, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
   let cdp = null;

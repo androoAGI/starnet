@@ -8,7 +8,7 @@ import { readFileSync, mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
 import { stopChrome } from './helpers/chrome-stop.mjs';
 
 const source = readFileSync(new URL('../frontend/app/worldlight.js', import.meta.url), 'utf8');
@@ -130,7 +130,7 @@ let chrome, cdp, profile, failed = false;
 try {
   const executable = findChrome(), port = await freePort();
   profile = mkdtempSync(join(tmpdir(), 'starnet-wall-receiver-'));
-  chrome = spawn(executable, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(executable, ['--headless=new', ...HOME_ONLY, '--no-first-run', '--no-default-browser-check', '--mute-audio',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
   cdp = await connectCDP(port);
   const result = await evalJS(cdp, '(' + probe.toString() + ')(' + JSON.stringify(source) + ',' + JSON.stringify(lighting) + ')');

@@ -223,22 +223,22 @@
     }
     return out;
   }
-  // the line a run's own thread owes it, or null: its page closed while approvals waited, or StarNet stopped under an outside
+  // the line a run's own thread owes it, or null: its page closed before it finished, or StarNet stopped under an outside
   // agent and will not start it again (runstore `closedNote`: what that agent had already done). Never one for a run still going.
   function stationLine(run) {
     const closed = run && run.reason === 'interrupted' && run.recoveryStatus === 'closed' ? str(run.closedNote) : '';
     if (closed) return { state: 'interrupted', closed: true, at: num(run.endedAt), content: closed };
     const page = pageClosedLine(run);
-    return page ? { state: 'page-closed', at: num(run.pageClosed.at) || num(run.endedAt), content: page } : null;
+    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : null;
   }
-  // the line for a desk run cancelled because its page closed while approvals waited ('' = no line: nothing waited,
-  // or the run was not cancelled). Words come from the run record only (runstore `pageClosed`), never from the page.
+  // the line for a desk run cancelled because its page closed ('' = no line: that is not what ended it). What it had written by
+  // then stands above it: without the line a reply cut in half read as a finished one after a reload (12-23). Words come from the run record only (runstore `pageClosed`), never from the page.
   function pageClosedLine(run) {
     const pc = run && run.reason === 'cancelled' && run.pageClosed;
-    const waiting = pc && Array.isArray(pc.waitingOn) ? pc.waitingOn.map(str).filter(Boolean) : [];
-    if (!waiting.length) return '';
+    if (!pc) return '';
+    const waiting = Array.isArray(pc.waitingOn) ? pc.waitingOn.map(str).filter(Boolean) : [];
     // "reconnected": the page's own teardown (App.disconnect → Chat.abort, then re-entry) drops the stream like a reload does
-    return '■ the run ended when this page closed, reloaded or reconnected while it waited for ' + waiting.join(' and ') + ' — nothing was approved';
+    return '■ the run ended when this page closed, reloaded or reconnected ' + (waiting.length ? 'while it waited for ' + waiting.join(' and ') + ' — nothing was approved' : 'before it finished');
   }
 
   function makeTranscriptStore(opts) {

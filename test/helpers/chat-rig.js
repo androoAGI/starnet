@@ -56,7 +56,9 @@ const reply = (body, status = 200) => new Response(JSON.stringify(body), { statu
 function makeStation(opts) {
   const s = { uploads: [], removed: [], runs: [], groups: new Map(), asked: [], refuse: new Map(), crew: [], skills: [], late: 0 }, held = new Map();   // late: how far its clock was moved on (page.pass)
   const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex'), env: opts && opts.env });
-  s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, redact, live: () => live, pick: dual.pick });
+  // run.record: the station's own record of a run, once a test files one
+  const runOf = id => { const r = s.runs.find(one => one.id === id); return r && r.record ? Object.assign({ runId: r.id, agentId: r.agent, streamId: r.chat, reason: 'done' }, r.record) : null; };
+  s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, redact, live: () => live, pick: dual.pick, runOf });
   const project = (chat, rows) => dual.project(chat, rows, { liveRunIds: live });
   Object.assign(s, { dual, project, live });   // what a phone's host reads beside the store
   // hold(route) -> release(): requests to that route wait until then

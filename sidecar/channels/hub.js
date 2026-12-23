@@ -244,6 +244,19 @@
     return { cmd: head, arg: arg };
   }
 
+  // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
+  // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
+  function carriesThirdPartyText(msg) {
+    return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
+  }
+  /* A message that starts no run whichever hub reads it: a built-in command, an overheard line, an admission or pairing message. The
+     hub's own rule (deferrable) knows more: the Commander's commands, the run its chat has working. The delivery ledger asks this one
+     about a channel that has no hub right now (haltKept). */
+  function startsNoRun(msg) {
+    if (!msg || msg.tap) return false;
+    return !!(msg.directReply || msg.admissionOnly || msg.observeOnly) || (!carriesThirdPartyText(msg) && !!parseCommand(msg.text));
+  }
+
   /* parseUserCommand(text, names) — recognise one of the Commander's OWN commands (`names` = what the sidecar's
      usercommands.json defines). Returns { name, line }, where `line` is the canonical "/name args" the slash
      registry can read, or null when the text is not one of them.
@@ -918,12 +931,11 @@
        message. Everything else may start a run, and waits its turn. Read at intake, before the receipt is written. */
     function deferrable(msg) {
       if (!msg || msg.tap) return true;
-      if (msg.directReply || msg.admissionOnly || msg.observeOnly) return false;
+      if (startsNoRun(msg)) return false;
       if (msg.edited && !editIsCurrent(msg) && !corrects(msg)) return false;
       const text = String(msg.text || '');
       const third = carriesThirdPartyText(msg);
       if (!third && text.trim().charAt(0) === '/') {
-        if (parseCommand(text)) return false;
         let names = [];
         try { names = userCommandNames() || []; } catch (e) { failNote('channels.hub.userCommandNames', e); names = []; }
         if (parseUserCommand(text, names)) return false;
@@ -1488,12 +1500,6 @@
       if (gid) return albumInbound(msg, gid, intake);
       if (TEXT_BATCH_WAIT_MS > 0 && textBatchable(msg)) return textInbound(msg, intake);
       return processInbound(msg, intake);
-    }
-
-    // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
-    // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
-    function carriesThirdPartyText(msg) {
-      return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
     }
 
     function textBatchable(msg) {
@@ -2833,5 +2839,5 @@
     };
   }
 
-  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
+  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, startsNoRun, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
 });

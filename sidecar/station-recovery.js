@@ -44,7 +44,7 @@ const EPHEMERAL_TOP = new Set(['.browser-profile', '.browsers', '.starnet-worksp
 // they say what happened to THIS workspace, so a bundle never carries them and a restore never writes one an older bundle
 // still holds. The restored station's first boot records it from its own files.
 const LIFECYCLE = new Set(LIFECYCLE_FILES);
-const EPHEMERAL_FILES = new Set(['cron.lock', 'proc-ledger.json', '.starnet-workspace-owner.json', '.migration-pending'].concat(LIFECYCLE_FILES));
+const EPHEMERAL_FILES = new Set(['cron.lock', 'cron.lock.break', 'proc-ledger.json', '.starnet-workspace-owner.json', '.migration-pending'].concat(LIFECYCLE_FILES));
 const SYSTEM_SECRET_TOP = new Set(['.secrets', 'codex', 'grok', 'kimi', 'gemini-oauth']);
 
 function sha256(data) { return crypto.createHash('sha256').update(data).digest('hex'); }

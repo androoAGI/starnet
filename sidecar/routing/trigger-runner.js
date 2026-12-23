@@ -479,14 +479,14 @@ function makeTriggerRunner(deps) {
   function list(nowMs) { const n = nowMs == null ? now() : nowMs; return records.map(t => liveView(t, n)); }
   function view(id) { const t = get(id); return t ? liveView(t, now()) : null; }
 
-  /* create(fields, { secretHash, baselineKeys }) -> { ok, trigger } | { ok:false, error } */
+  /* create(fields, { secretHash, baselineKeys, oldBefore }) -> { ok, trigger } | { ok:false, error }   (the last two: the watcher's baseline) */
   function create(fields, extra) {
     if (records.length >= T.MAX_TRIGGERS) return { ok: false, error: 'at most ' + T.MAX_TRIGGERS + ' triggers per station' };
     const at = now();
     const id = 'trg_' + String(newId()).replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 12);
     const raw = Object.assign({ id, enabled: true, createdAt: at, updatedAt: at, fires: 0, recent: [] }, fields);
     if (raw.kind === 'webhook') { raw.secretHash = extra && extra.secretHash; raw.secretSetAt = at; }
-    if (raw.kind === 'folder') raw.allRecorded = true;
+    if (raw.kind === 'folder') { raw.allRecorded = true; raw.oldBefore = extra && extra.oldBefore; }
     const t = T.normalizeTrigger(raw);
     if (!t) return { ok: false, error: 'invalid trigger' };
     if (t.kind === 'folder') {
@@ -498,7 +498,7 @@ function makeTriggerRunner(deps) {
     return { ok: true, trigger: view(t.id) };
   }
 
-  /* update(id, fields, { secretHash?, baselineKeys? }) — a folder that is re-pointed, re-enabled or given other conditions is
+  /* update(id, fields, { secretHash?, baselineKeys?, oldBefore? }) — a folder that is re-pointed, re-enabled or given other conditions is
      re-baselined. In the SAME folder what fired stays on record (a file away for a moment must not fire again when it is back),
      and a file already admitted is not marked: it keeps its turn, also when it has to wait in the folder again (releaseQueued). */
   function update(id, fields, extra) {
@@ -520,7 +520,7 @@ function makeTriggerRunner(deps) {
        new mail after a change (trigger-mail.js revision). A new name or hourly limit leaves what starts, and what is asked, as it was:
        the rule stays the same one, so mail waiting for its turn is not skipped (0.17 hold). */
     const starts = r => r && JSON.stringify([r.enabled, r.lineId, r.config, r.secretHash]);
-    if (rebase) changes.allRecorded = true;
+    if (rebase) { changes.allRecorded = true; changes.oldBefore = extra.oldBefore; }
     if (rebase || starts(T.normalizeTrigger(Object.assign({}, t, changes))) !== starts(t)) changes.updatedAt = Math.max(now(), t.updatedAt + 1);
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
@@ -562,7 +562,7 @@ function makeTriggerRunner(deps) {
     if (!left.ok) return true;   // unreadable: the scan says so, and it is asked again
     if (left.at) {
       for (const k of left.keys) mine[k] = left.at;
-      if (!saveSeen() || !patch(t.id, () => ({ allRecorded: true }))) {
+      if (!saveSeen() || !patch(t.id, () => ({ allRecorded: true, oldBefore: left.oldBefore }))) {
         for (const k of left.keys) delete mine[k];
         recordError(t.id, UNRECORDED);
         return false;
@@ -585,14 +585,14 @@ function makeTriggerRunner(deps) {
       try {
         const mine = seen[t.id] || (seen[t.id] = {});
         if (!t.allRecorded && !s.allRecorded && !await recordLeftOut(t, s, mine)) continue;
-        const res = await d.watcher.scan(t.config.path, mine, s.pending, now());
+        const res = await d.watcher.scan(t.config.path, mine, s.pending, now(), (get(t.id) || t).oldBefore);
         if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) continue;
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }
         // the folder is readable again: a scan failure on record is no longer true — clear it (a fire error stays)
         if (s.scanError || /^(the folder no longer exists|cannot read the folder)/.test(t.lastError || '')) { s.scanError = null; clearError(t.id); }
-        // over the limit of one look (trigger-folder.js): the rule still runs for the files it sees, and says what it can miss. A real
-        // failure is never painted over, and the note goes when the folder is back under the limit.
-        { const last = get(t.id).lastError; if (res.over ? !last : OVER_RE.test(last || '')) { if (res.over) recordError(t.id, res.over); else clearError(t.id); } }
+        // over the limit of one look, or with old files that start nothing (trigger-folder.js): the rule still runs for the other files, and
+        // says what it can miss. A real failure is never painted over, and the note goes when there is nothing to say any more.
+        { const last = get(t.id).lastError; if (!last || OVER_RE.test(last)) { if (res.over) recordError(t.id, res.over); else if (last) clearError(t.id); } }
         s.pending = res.pending;
         /* NO prune on absence (live proof 2026-09-23): a folder moved by copy+delete, a cloud-sync placeholder or a
            flaky share makes files vanish for a moment — forgetting them would refire every one of them (real spend)

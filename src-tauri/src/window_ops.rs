@@ -604,9 +604,58 @@ pub(crate) fn on_tray_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// The tray's tooltip and status line for what the station just answered.
+fn tray_words(probe: &LifecycleProbe, close_to_tray: bool) -> (String, String) {
+    let both = |tip: &str, line: &str| (format!("StarNet — {tip}"), format!("Background: {line}"));
+    match probe {
+        LifecycleProbe::Armed(l) if l.armed => {
+            let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
+            both(&summary, &summary)
+        }
+        LifecycleProbe::Armed(l) if l.working > 0 => {
+            let who = if l.working == 1 { "1 agent working".to_string() } else { format!("{} agents working", l.working) };
+            if close_to_tray {
+                both(&who, &format!("{who} — close keeps StarNet running"))
+            } else {
+                both(&format!("{who} (closing asks first)"), &format!("{who} — closing asks first"))
+            }
+        }
+        LifecycleProbe::Armed(_) if close_to_tray => both("idle in tray", "idle — close keeps StarNet running"),
+        LifecycleProbe::NotRunning if close_to_tray => both("engine offline (kept in tray)", "engine offline — close keeps StarNet running"),
+        LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => both("idle (closing quits)", "idle — closing quits"),
+        LifecycleProbe::Ambiguous => both("status unavailable (close keeps it running)", "status unavailable — close keeps it running"),
+    }
+}
+
+#[cfg(test)]
+mod tray_words_tests {
+    use super::*;
+
+    fn station(armed: bool, working: u64) -> LifecycleProbe {
+        let reasons = if armed { vec!["2 routines armed".to_string()] } else { Vec::new() };
+        LifecycleProbe::Armed(LifecycleArmed { armed, reasons, working })
+    }
+
+    #[test]
+    fn a_station_with_agents_at_work_is_never_called_idle() {
+        assert_eq!(tray_words(&station(false, 1), false).0, "StarNet — 1 agent working (closing asks first)");
+        assert_eq!(tray_words(&station(false, 3), false).1, "Background: 3 agents working — closing asks first");
+        assert_eq!(tray_words(&station(false, 2), true).1, "Background: 2 agents working — close keeps StarNet running");
+    }
+
+    #[test]
+    fn the_other_states_read_as_before() {
+        assert_eq!(tray_words(&station(true, 1), false), ("StarNet — 2 routines armed".to_string(), "Background: 2 routines armed".to_string()));
+        assert_eq!(tray_words(&station(false, 0), false), ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()));
+        assert_eq!(tray_words(&LifecycleProbe::NotRunning, false).0, "StarNet — idle (closing quits)");
+        assert_eq!(tray_words(&station(false, 0), true).1, "Background: idle — close keeps StarNet running");
+        assert_eq!(tray_words(&LifecycleProbe::Ambiguous, false).1, "Background: status unavailable — close keeps it running");
+    }
+}
+
 /// Background thread keeping the tray tooltip + status line HONEST: every few seconds it re-polls the sidecar's
-/// armed truth and re-renders the tray. When idle it says so ("closing quits"); when armed it lists the real
-/// reasons. Stops when the app is shutting down. A poll failure renders the idle/unknown state, never a stale
+/// armed truth and re-renders the tray. When idle it says so ("closing quits"); while agents work it says that, and
+/// that a close asks first; when armed it lists the real reasons. Stops when the app is shutting down. A poll failure renders the idle/unknown state, never a stale
 /// "still working" claim.
 pub(crate) fn spawn_tray_updater(app: AppHandle) {
     std::thread::spawn(move || {
@@ -617,17 +666,8 @@ pub(crate) fn spawn_tray_updater(app: AppHandle) {
                 if state.shutting_down.load(Ordering::SeqCst) { break; }
                 let close_to_tray = lifecycle_preferences_snapshot(state.inner()).close_to_tray;
                 let probe = probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
-                let (tooltip, status_text) = match probe {
-                    LifecycleProbe::Armed(l) if l.armed => {
-                        active = true;
-                        let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
-                        (format!("StarNet — {summary}"), format!("Background: {summary}"))
-                    }
-                    LifecycleProbe::Armed(_) if close_to_tray => ("StarNet — idle in tray".to_string(), "Background: idle — close keeps StarNet running".to_string()),
-                    LifecycleProbe::NotRunning if close_to_tray => ("StarNet — engine offline (kept in tray)".to_string(), "Background: engine offline — close keeps StarNet running".to_string()),
-                    LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()),
-                    LifecycleProbe::Ambiguous => ("StarNet — status unavailable (close keeps it running)".to_string(), "Background: status unavailable — close keeps it running".to_string()),
-                };
+                active = matches!(&probe, LifecycleProbe::Armed(l) if l.armed || l.working > 0);
+                let (tooltip, status_text) = tray_words(&probe, close_to_tray);
                 if last_tooltip.as_deref() != Some(tooltip.as_str()) {
                     if let Some(tray) = app.tray_by_id("starnet-tray") { let _ = tray.set_tooltip(Some(tooltip.as_str())); }
                     last_tooltip = Some(tooltip);

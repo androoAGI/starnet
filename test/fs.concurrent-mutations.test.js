@@ -364,11 +364,11 @@ async function rejection(p) {
     A.ok(we && we.name === 'AbortError', 'the queued waiter rejects with AbortError');
     A.eq(overlapped, 1, 'a newcomer after an aborted waiter waits for the live holder (it once ran beside it: 2 inside at once)');
 
-    // end to end: run A's slow writeFile holds the lock, run W's append is cancelled while queued, run N appends
+    // end to end: run A's slow write holds the lock, run W's append is cancelled while queued, run N appends
     const proj = await project({ 'log.txt': 'start\n' });
     let slowNext = false;
     const slowFsp = new Proxy(fsp, { get(tg, p) {
-      if (p === 'writeFile') return async (...a) => { if (slowNext) { slowNext = false; await sleep(150); } return tg.writeFile(...a); };
+      if (p === 'appendFile') return async (...a) => { if (slowNext) { slowNext = false; await sleep(150); } return tg.appendFile(...a); };
       return tg[p];
     } });
     const pathTrust = async (abs) => ({ base: proj, abs });
@@ -376,7 +376,7 @@ async function rejection(p) {
     const ctx = { agentId: 'ag', projectRoot: proj };
     slowNext = true;
     const pa = A_.appendTool.run({ path: 'log.txt', content: 'A\n' }, ctx);
-    await sleep(30);                                      // A is inside its locked, slow writeFile
+    await sleep(30);                                      // A is inside its locked, slow write
     const ac2 = new AbortController();
     const pw = rejection(W_.appendTool.run({ path: 'log.txt', content: 'W\n' }, Object.assign({ signal: ac2.signal }, ctx)));
     await sleep(10); ac2.abort();

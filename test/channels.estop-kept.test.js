@@ -95,6 +95,22 @@ const dm = (text, over) => Object.assign({ chatId: '42', chatType: 'dm', userId:
     A.eq(p.estop().kept, 1, 'what a crash left before it began is stopped; a command starts no run'); await waitFor(() => p.sends.length === 1, 'the notice');
     A.eq([p.said(), p.pending()], [[GONE('write the report')], ['/status']], 'and only that one is named'); p.hub.close();
   }
+  // the same, pressed before the channel is up (or while it is switched off): nobody is there to ask what would run, so all but what starts no
+  // run anywhere is taken back, and the chat is told once, when the channel connects
+  for (const busy of [false, true]) {
+    const disk = memFs(), wait = { on: false }, p = boot(disk, wait); p.hub.close();
+    const left = (text, over) => { const m = dm(text, over); p.store.ledger.receive({ id: 'telegram|' + m.chatId + '|' + m.messageId, channel: 'telegram', chatId: m.chatId, message: m }); return 'telegram|' + m.chatId + '|' + m.messageId; };
+    left('send the newsletter'); left('/status'); left('/queue and post it'); left('/status of the shop', { forwarded: true }); left('overheard', { observeOnly: true }); left('admit me', { admissionOnly: true });
+    left('Paint it blue', { messageId: '', tap: { callbackId: 'cb9', messageId: '55' } });
+    p.store.ledger.markAttempt([left('half done', { chatId: '7' })], { runId: 'r-old', tools: 2 });
+    const read = disk.readFileSync; if (busy) disk.readFileSync = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); };
+    const store = makeChannelStore({ fs: disk, pathMod, root: '/ws/channels', clock: { now: () => clk++ }, updating: () => false });
+    A.eq(store.ledger.haltKept(), busy ? { kept: 0, durable: false } : { kept: 4, durable: true }, 'no hub yet' + (busy ? ', and the file cannot be read' : '') + ': E-STOP takes back what would run'); disk.readFileSync = read;
+    A.eq([store.ledger.pending().map(r => r.message.text), store.ledger.haltKept().kept, store.ledger.haltSaved()], [['/status', 'overheard', 'admit me', 'half done'], 0, true], 'a command and an overheard line stay, work that began is its own notice\'s, and a second press finds nothing');
+    const q = boot(disk, wait); q.hub.onStatus({ state: 'up' }); await waitFor(() => q.said('7').length && q.said().length > 1, 'the channel is up'); await quiet();
+    A.eq([q.asked(), q.said().filter(t => /E-STOP/.test(t)), q.said('7').length], [[], [GONE('send the newsletter', '/queue and post it', '/status of the shop', 'Paint it blue')], 1], 'when it connects nothing runs and the chat is told, once'); q.hub.close();
+    const again = boot(disk, wait); again.hub.onStatus({ state: 'up' }); await quiet(); await quiet(); A.eq([again.asked(), again.sends], [[], []], 'and never again'); again.hub.close();
+  }
   // nothing waits: nothing is written and nobody is told
   { const disk = memFs(), p = boot(disk, { on: false }), before = JSON.stringify([...disk.files]); A.eq(p.estop(), { kept: 0, durable: true }, 'nothing waits'); await quiet(); A.eq([p.sends, JSON.stringify([...disk.files])], [[], before], 'then E-STOP says and writes nothing'); p.hub.close(); }
   // a disk that takes no write: it is stopped now, and the answer says it is not kept yet

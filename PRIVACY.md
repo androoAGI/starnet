@@ -276,6 +276,8 @@ always under the service name `ai.skynet.harness`.
 | Grok sign-in token | `grok/tokens.json` | **Plaintext** JSON on disk |
 | Kimi sign-in token | `kimi/tokens.json` | **Plaintext** JSON on disk |
 | Extra ChatGPT, Grok or Kimi accounts you add | `.secrets/accounts/` | **Plaintext** JSON on disk |
+| Extra Claude accounts you add | `.secrets/accounts/claude-cli/` | One folder per account. Claude Code writes its own sign-in there, on Windows as a **plaintext** file; StarNet never reads it |
+| Websites you signed in to in the agents' browser | `.browser-profile/` | A Chrome profile folder (cookies, site data, history), protected only as far as that browser protects it itself |
 | Remote pairing (this station's private key and your paired phones) | `.secrets/remote.json` | **Plaintext** JSON on disk |
 | The link to your StarNet account, if you made one | OS keychain (desktop) | **OS keychain** (Windows Credential Manager); plaintext fallback in bare/dev mode |
 | Channel message history (Discord/Telegram chats the bot saw) | `channels/*.history.json` | **Plaintext** JSON on disk |
@@ -314,7 +316,8 @@ those integrations off. (Transcripts are run through a redaction step at write-t
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)
 
 Because this data sits in plaintext files under your user profile, anyone with access to your
-Windows user account can read it. Protect your machine account accordingly.
+Windows user account can read it. The same goes for the agents' browser: whoever can copy its profile folder may
+be able to use the sites you signed in to there. Protect your machine account accordingly.
 
 ## What we do NOT do
 

@@ -3,6 +3,16 @@
 const GroupChat = (() => {
   let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
   const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
+  // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
+  function aimOf(id) {
+    const a = active?.id === id ? { replyTo, selected } : aims.get(id);
+    return a && a.selected.length ? { replyTo: a.replyTo || null, selected: a.selected.slice() } : null;
+  }
+  function aimAt(id, to) {
+    const who = to && Array.isArray(to.selected) ? to.selected.map(String) : [], a = { replyTo: who.length && to.replyTo ? String(to.replyTo) : null, selected: who };
+    aims.set(id, a);
+    if (active?.id === id) { ({ replyTo, selected } = a); recipientLabel(); }
+  }
   let generation = 0, lastPaint = '', notice = '', draftKey = null;
   let openedFileUrl = null, openedFile = null;
   // the ADD AGENTS window: which session it edits, and its repaint (so a member who joins by @mention shows in it)
@@ -1098,6 +1108,7 @@ const GroupChat = (() => {
   function recipientLabel() {
     const e = $('gc-recipients'); e.replaceChildren();
     showMode();
+    if (typeof Composer !== 'undefined') Composer.touched();   // whom the words are for is saved with them
     if (!selected.length) return;
     e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, selected.map(name).join(', ')));
     e.append(button('✕', () => { selected = []; replyTo = null; recipientLabel(); }));
@@ -1700,5 +1711,5 @@ const GroupChat = (() => {
   const goneOk = e => { if (!/not found/i.test(e.message || '')) throw e; };
   async function remove(id) { await api({ op: 'control', id, action: 'delete' }).catch(goneOk); states.delete(id); }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, aimOf, aimAt, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

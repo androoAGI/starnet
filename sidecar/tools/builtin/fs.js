@@ -179,17 +179,20 @@ const { note: failNote } = require('../../failopen');
     }
     /* THE OLD VERSION FIRST. When no restore point holds the bytes this mutation destroys (spec.net.missed: one is still being made, or it
        failed; spec.net.holds: it leaves this file out, or an older version is in it), they are saved in the agent's own workspace before
-       anything changes, and a copy that cannot be saved stops the mutation. Not for bytes that stay in the file (an append), nor for what this
-       run itself wrote last. All of that takes time, so the file and the stop button are looked at once more: stillThere. */
-    const lastWritten = new Map();   // abs -> sha256 of what this run left there
+       anything changes, and a copy that cannot be saved stops the mutation. Not for what this run itself wrote last, nor for an append
+       (spec.addsOnly), which writes only after them. All of that takes time, so the file and the stop button are looked at once more: stillThere.
+       spec.safe says afterwards whether the earlier bytes can still be had without this file. Only then does what the run leaves there count as its
+       own (lastWritten). An append onto a file that nothing holds leaves the original in it, so the next writer copies the whole file first. */
+    const lastWritten = new Map();   // abs -> sha256 of what this run left there, over a version that was safe
     async function keepBeforeDestroying(aid, spec) {
-      const net = spec.net || {}, original = spec.original, expected = spec.expected;
-      if ((!net.missed && !net.holds) || original == null || !original.length) return '';
-      if (expected != null && expected.length >= original.length && Buffer.from(expected).subarray(0, original.length).equals(original)) return '';
-      if (lastWritten.get(spec.abs) === sha256(original)) return '';
-      if (net.holds && await net.holds(spec.abs, original)) return '';
-      try { return await require('../../save-first.js').keepOriginal({ fsp, pathMod: P, jail: await workspaceRoot(aid), abs: spec.abs, bytes: original }); }
-      catch (e) {
+      const net = spec.net || {}, original = spec.original;
+      spec.safe = original == null || !original.length || lastWritten.get(spec.abs) === sha256(original);
+      if (spec.safe || spec.addsOnly || (!net.missed && !net.holds)) return '';
+      if (net.holds && await net.holds(spec.abs, original)) { spec.safe = true; return ''; }
+      try {
+        const kept = await require('../../save-first.js').keepOriginal({ fsp, pathMod: P, jail: await workspaceRoot(aid), abs: spec.abs, bytes: original });
+        spec.safe = true; return kept;
+      } catch (e) {
         throw new Error('nothing was changed: no restore point holds the present version of ' + spec.path + ', and a copy of it could not be saved either (' + ((e && e.message) || e) + '). Try again in a minute, or save a copy of it under another name first.');
       }
     }
@@ -210,10 +213,22 @@ const { note: failNote } = require('../../failopen');
     async function verifiedMutation(spec) {
       const kept = await keepBeforeDestroying(spec.aid, spec);
       await stillThere(spec);
-      const receipt = await mutateAndVerify(spec);
-      lastWritten.set(spec.abs, receipt.actualSha256);
+      let receipt;
+      try { receipt = await mutateAndVerify(spec); }
+      catch (e) { if (kept) e.message += keptLine([{ kept }], spec.ctx); throw e; }   // the file may stand half written: the copy is what is left of it
+      if (spec.safe) lastWritten.set(spec.abs, receipt.actualSha256);
       if (kept) receipt.kept = kept;
       return receipt;
+    }
+    // what a failed append left on the disk, told from the bytes read back
+    function afterFailedAppend(initial, added, actual) {
+      const was = initial ? initial.length : 0, start = was ? 'The ' + was + ' bytes it held before are unchanged' : 'It held nothing before';
+      if (actual == null) return initial == null ? 'Nothing was written: there is no such file.' : 'The file is not there any more, and this append did not remove it.';
+      if (was && !actual.subarray(0, was).equals(initial)) return 'The file no longer starts with the ' + was + ' bytes it held before: something else changed it meanwhile.';
+      const tail = actual.subarray(was);
+      if (!tail.length) return start + ', and nothing was added.';
+      if (tail.equals(added.subarray(0, tail.length))) return start + ', and it now ends with the first ' + tail.length + ' of the ' + added.length + ' bytes you sent. fs.read its end and add only what is missing.';
+      return start + ', but what follows is not only your text: something else wrote to it meanwhile. fs.read it before you go on.';
     }
     async function mutateAndVerify(spec) {
       const expected = spec.expected == null ? null : Buffer.from(spec.expected);
@@ -259,7 +274,8 @@ const { note: failNote } = require('../../failopen');
         receipt.state = !inspectFailed && !sameBytes(actual, initial) ? 'partially-applied' : 'failed';
         receipt.phases.push(receipt.state);
         receipt.writtenBytes = actual ? actual.length : 0;
-        throw receiptError('filesystem mutation ' + receipt.state + ' for ' + spec.path + ': ' + ((cause && cause.message) || cause), receipt);
+        throw receiptError('filesystem mutation ' + receipt.state + ' for ' + spec.path + ': ' + ((cause && cause.message) || cause)
+          + (!spec.addsOnly ? '' : '. ' + (inspectFailed ? 'The file could not be read back, so what it holds now is not known.' : afterFailedAppend(initial, spec.addsOnly, actual))), receipt);
       }
     }
 
@@ -483,7 +499,7 @@ const { note: failNote } = require('../../failopen');
             initial = current;
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
           }
-          const r = await verifiedMutation({ operation: 'write', path: args.path, abs, expected: data, initial, aid, net, signal, original: current, mutate: () => fsp.writeFile(abs, data) });
+          const r = await verifiedMutation({ operation: 'write', path: args.path, abs, expected: data, initial, aid, net, ctx, signal, original: current, mutate: () => fsp.writeFile(abs, data) });
           stampSeen(aid, abs, data);                // our own write is the new baseline, so a rewrite never self-trips
           return r;
         }).catch(resyncThenThrow(diagnosticTicket, ctx));
@@ -811,27 +827,28 @@ const { note: failNote } = require('../../failopen');
         // A run that only wrote or appended it appends onto the current bytes, as trunk did.
         const moved = changedSinceSeen(aid, abs, existingBytes);
         if (moved && moved.read) throw changedSinceReadError('append', args.path, moved);
-        const existing = existingBytes ? existingBytes.toString('utf8') : '';
-        const combined = existing + String(args.content);
-        let bytes = Buffer.byteLength(combined, 'utf8');
-        if (bytes > WRITE_BYTES) throw new Error('file too large after append (' + bytes + ' > ' + WRITE_BYTES + ' bytes)');
-        const diagnosticTicket = await beginEditDiagnostics(aid, [{ abs, base, rel: String(args.path), text: existing }], ctx);
+        // what is there is never written again, only added to: a full disk or a stop halfway cannot cost the earlier bytes, whatever their encoding
+        const addition = Buffer.from(String(args.content), 'utf8');
+        const grown = (before) => {
+          const all = before ? Buffer.concat([before, addition]) : addition;
+          if (all.length > WRITE_BYTES) throw new Error('file too large after append (' + all.length + ' > ' + WRITE_BYTES + ' bytes)');
+          return all;
+        };
+        let expected = grown(existingBytes);
+        const diagnosticTicket = await beginEditDiagnostics(aid, [{ abs, base, rel: String(args.path), text: existingBytes ? existingBytes.toString('utf8') : '' }], ctx);
         await fsp.mkdir(P.dirname(abs), { recursive: true });
         let drifted = false;
         const receipt = await withFileLocks([lk], signal, async () => {
-          // re-read under the lock and append to what is there NOW: another run's line written during our LSP
-          // baseline used to be erased by a whole-file write composed from the older read
+          // re-read under the lock: another run's line written during our LSP baseline is part of what has to be
+          // found again when the file is read back
           const current = await readBytesOrMissing(abs);
-          let initial = existingBytes, all = combined;
+          let initial = existingBytes;
           if (!sameBytes(current, existingBytes)) {
-            all = (current ? current.toString('utf8') : '') + String(args.content);
-            bytes = Buffer.byteLength(all, 'utf8');
-            if (bytes > WRITE_BYTES) throw new Error('file too large after append (' + bytes + ' > ' + WRITE_BYTES + ' bytes)');
+            expected = grown(current);
             initial = current; drifted = true;
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
           }
-          const expected = Buffer.from(all, 'utf8');
-          const r = await verifiedMutation({ operation: 'append', path: args.path, abs, expected, initial, aid, net, signal, original: current, mutate: () => fsp.writeFile(abs, expected) });
+          const r = await verifiedMutation({ operation: 'append', path: args.path, abs, expected, initial, aid, net, ctx, signal, original: current, addsOnly: addition, mutate: () => fsp.appendFile(abs, addition) });
           // our own append is the new baseline — a later fs.write must not read as a third-party race — when this
           // agent knew every byte it went on after: a missing file, the bytes of its stamp, or (no stamp, no drift)
           // a first touch, as trunk. Otherwise the file holds another writer's bytes it never saw: the stamp keeps
@@ -842,9 +859,9 @@ const { note: failNote } = require('../../failopen');
           return r;
         }).catch(resyncThenThrow(diagnosticTicket, ctx));
         emitDeliverable(ctx, aid, args.path);
-        const added = Buffer.byteLength(String(args.content), 'utf8');
+        const added = addition.length;
         return finishEditDiagnostics(diagnosticTicket,
-          { content: 'Appended to ' + args.path + ' (+' + added + ' bytes, now ' + bytes + ').\n' + receiptLine(receipt) + locationLine(args.path, abs, ctx) + keptLine([receipt], ctx)
+          { content: 'Appended to ' + args.path + ' (+' + added + ' bytes, now ' + expected.length + ').\n' + receiptLine(receipt) + locationLine(args.path, abs, ctx) + keptLine([receipt], ctx)
               + (drifted ? driftNote('fs.append', args.path, 'your text went on after their changes') : ''),
             summary: 'appended ' + args.path + ' (+' + kb(added) + ')', mutationReceipt: receipt, receipt }, ctx);
       }
@@ -916,7 +933,7 @@ const { note: failNote } = require('../../failopen');
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
           }
           const expected = Buffer.from(plan.next, 'utf8');
-          const r = await verifiedMutation({ operation: 'edit', path: args.path, abs, expected, initial, aid, net, signal, original: current, mutate: () => fsp.writeFile(abs, expected) });
+          const r = await verifiedMutation({ operation: 'edit', path: args.path, abs, expected, initial, aid, net, ctx, signal, original: current, mutate: () => fsp.writeFile(abs, expected) });
           // our own edit is the new baseline: read -> edit -> write used to refuse with a FABRICATED "someone else
           // edited it" story. NOT after a drift: the agent never saw the other writer's bytes now in the file, so
           // its old stamp stays (marked drifted) and a later fs.write from its stale view is refused until it reads the file again
@@ -1074,7 +1091,9 @@ const { note: failNote } = require('../../failopen');
           // every copy is made before the first file changes: a copy that cannot be saved leaves the whole patch undone
           patchReceipt.kept = [];
           for (const plan of touched) {
-            const kept = await keepBeforeDestroying(aid, { net: plan.net, original: plan.original, abs: plan.abs, path: plan.rel, expected: plan.content == null ? null : Buffer.from(plan.content, 'utf8') });
+            const spec = { net: plan.net, original: plan.original, abs: plan.abs, path: plan.rel };
+            const kept = await keepBeforeDestroying(aid, spec);
+            plan.safe = spec.safe;
             if (kept) patchReceipt.kept.push(kept);
           }
           for (const plan of touched) await stillThere({ net: plan.net, original: plan.original, abs: plan.abs, path: plan.rel, signal: ctx && ctx.signal });
@@ -1096,7 +1115,7 @@ const { note: failNote } = require('../../failopen');
               attempted.add(plan.abs);
               let fileReceipt;
               try {
-                fileReceipt = await verifiedMutation({
+                fileReceipt = await mutateAndVerify({
                   operation: expected ? 'patch-write' : 'patch-delete', path: plan.rel, abs: plan.abs,
                   expected, initial, exclusive,
                   mutate: () => expected
@@ -1107,6 +1126,7 @@ const { note: failNote } = require('../../failopen');
                 if (exclusive && err && err.code === 'EEXIST') failedExclusiveAbs = plan.abs;
                 throw err;
               }
+              if (plan.safe) lastWritten.set(plan.abs, fileReceipt.actualSha256);
               stampSeen(aid, plan.abs, expected);   // our own patch is the new baseline for the stale-write guard (deletes drop the stamp)
               patchReceipt.files.push(fileReceipt);
             }
@@ -1142,6 +1162,7 @@ const { note: failNote } = require('../../failopen');
             patchReceipt.writtenBytes = patchReceipt.files.reduce((n, r) => n + r.writtenBytes, 0);
             patchReceipt.verifiedBytes = patchReceipt.files.reduce((n, r) => n + r.verifiedBytes, 0);
             const err = receiptError('filesystem patch ' + patchReceipt.state + ': ' + ((cause && cause.message) || cause), patchReceipt);
+            err.message += keptLine((patchReceipt.kept || []).map(kept => ({ kept })), ctx);
             if (cause && cause.code) err.code = cause.code;
             throw err;
           }

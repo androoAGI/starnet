@@ -502,10 +502,10 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         stillWanted(ctx, 'no timeline was saved');   // the media checks and the restore point took time
         await fsp.mkdir(P.dirname(abs), { recursive: true });
         // no restore point holds a timeline that is already there: a copy of it is saved before it is replaced, as for every file tool
-        const original = await jail.readBytesOrMissing(abs), kept = await jail.keepBeforeDestroying(aid, { net, abs, path: rel, expected: Buffer.from(built.xml, 'utf8'), original });
+        const original = await jail.readBytesOrMissing(abs), kept = await jail.keepBeforeDestroying(aid, { net, abs, path: rel, original });
         stillWanted(ctx, 'no timeline was saved');
         await jail.stillThere({ net, abs, path: rel, original, signal: ctx && ctx.signal });
-        await fsp.writeFile(abs, built.xml, 'utf8');
+        await fsp.writeFile(abs, built.xml, 'utf8').catch(e => { e.message += jail.keptLine([{ kept }], ctx); throw e; });   // it may stand half written: name the copy
         emitDeliverable(ctx, aid, rel);
         const s = built.stats;
         return {
@@ -610,10 +610,13 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
           const dirRel = str(args.target_dir) || 'renders';
           const { abs, missed, holds } = await jail.resolveInside(aid, dirRel, { scope: 'write', ctx });
           const out = str(args.name).replace(/[\\/:*?"<>|]+/g, '_');
-          // Resolve writes this file itself, and one of that name may be replaced: not while no restore point holds it
+          // Resolve writes this file itself and picks the ending, so any file of that name may be the one it replaces: a restore point has to hold them all
           if (missed || holds) {
-            const there = (await fsp.readdir(abs).catch(e => { if (e && e.code === 'ENOENT') return []; throw e; })).find(f => f.toLowerCase().startsWith(out.toLowerCase() + '.'));
-            if (there && !(holds && (await fsp.stat(P.join(abs, there))).size < 256 * 1048576 && await holds(P.join(abs, there), await fsp.readFile(P.join(abs, there))))) throw new Error('nothing was rendered: ' + there + ' is already in ' + dirRel + ' and no restore point holds it. Give the render another name, or try again in a minute.');
+            const taken = (await fsp.readdir(abs, { withFileTypes: true }).catch(e => { if (e && e.code === 'ENOENT') return []; throw e; }))
+              .filter(f => !f.isDirectory() && (f.name + '.').toLowerCase().startsWith(out.toLowerCase() + '.')).map(f => f.name);
+            for (const there of taken) {
+              if (!(holds && (await fsp.stat(P.join(abs, there))).size < 256 * 1048576 && await holds(P.join(abs, there), await fsp.readFile(P.join(abs, there))))) throw new Error('nothing was rendered: ' + there + ' is already in ' + dirRel + ' and no restore point holds it. Give the render another name, or try again in a minute.');
+            }
           }
           payload = { name: out, target_dir: abs, preset: str(args.preset) || null,
             format: str(args.format) || null, codec: str(args.codec) || null, start: args.start !== false };

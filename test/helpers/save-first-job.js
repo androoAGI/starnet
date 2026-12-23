@@ -28,7 +28,7 @@ function job(git, opts) {
   const f = makeFsTools({ fsp: disk, pathMod: path, root }), voice = makeVoiceTools({ fsp: disk, pathMod: path, root, synth: async () => ({ ok: true, buf: Buffer.from('new take'), ext: 'mp3' }) }).generateTool;
   const shell = makeShellTool({ spawn: require('node:child_process').spawn, fs, pathMod: path, root }).execTool;
   return { store, events, checkpointMutation, home, skip: ms => { ahead += ms; }, put: (n, b) => { fs.mkdirSync(path.dirname(path.join(home, n)), { recursive: true }); fs.writeFileSync(path.join(home, n), b); }, get: n => fs.readFileSync(path.join(home, n), 'utf8'), has: n => fs.existsSync(path.join(home, n)),
-    write: (p, content) => f.writeTool.run({ path: p, content }, ctx), read: p => f.readTool.run({ path: p }, ctx), patch: text => f.patchTool.run({ patch: '*** Begin Patch\n' + text + '\n*** End Patch' }, ctx), edit: (p, find, replace) => f.editTool.run({ path: p, find, replace }, ctx),
+    write: (p, content) => f.writeTool.run({ path: p, content }, ctx), append: (p, content) => f.appendTool.run({ path: p, content }, ctx), read: p => f.readTool.run({ path: p }, ctx), patch: text => f.patchTool.run({ patch: '*** Begin Patch\n' + text + '\n*** End Patch' }, ctx), edit: (p, find, replace) => f.editTool.run({ path: p, find, replace }, ctx),
     speak: p => voice.run({ text: 'hello', path: p }, ctx), sh: cmd => shell.run({ cmd }, ctx), points: () => store.list('hero').snapshots,
     kept: () => { const d = path.join(home, 'kept-originals'); return fs.existsSync(d) ? fs.readdirSync(d).map(n => fs.readFileSync(path.join(d, n), 'utf8')).sort() : []; } };
 }
