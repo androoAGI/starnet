@@ -932,6 +932,7 @@ test/capprop-map.contract.test.js
 test/dock-terms-open.test.js
 test/settings-p1-ui.test.js
 test/look-from-chat.test.js
+test/record-words.test.js
 test/dossier-persona-ui.test.js
 test/dossier-persona-toggle-skin.test.js
 test/skinstage-idle-loop.test.js

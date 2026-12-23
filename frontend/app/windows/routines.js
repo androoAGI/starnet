@@ -1189,7 +1189,8 @@
         agentId = line.agentId;
       }
       // Inherit the selected agent's provider; the station's chat selection is not an override.
-      if ((!prompt && !(body.querySelector('#rt-script').value || '').trim()) || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = 'a prompt or script and a schedule are required'; return; }
+      const nothingToDo = !prompt && !(body.querySelector('#rt-script').value || '').trim();   // a pre-check script alone is a job too
+      if (nothingToDo || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = nothingToDo ? 'Fill in Task first: what should it do?' : 'Say when it runs first.'; return; }
       addBtn.disabled = true;
       // a save's own lines read in the success ink (.msg.ok); refusals below paint their own --bad span
       msgEl.className = 'msg ok'; msgEl.textContent = 'saving…';

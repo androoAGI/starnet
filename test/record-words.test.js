@@ -1,0 +1,62 @@
+'use strict';
+/* node test/record-words.test.js: WHAT A PAGE TELLS SOMEONE TO DO FITS THE PAGE THEY ARE ON (0.17 list, 2026-12-23).
+
+   RECORD's RUN ISSUES said "Open the agent's RECORD tab" to someone already in it. RECORD listed the newest 100 runs and counted up to a
+   thousand, runs of deleted chats among them, and said neither. The schedule form asked for "a prompt or script" where the field is called
+   Task. The terminal's help still said "full-power agent". The real page code, the real station route, on made-up runs. */
+const A = require('./_assert.js');
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const { page } = require('./helpers/page-dom.js');
+const { readSidecarSource } = require('./helpers/source.js');
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const SlagLog = require('../frontend/app/slaglog.js'), { foldInsights } = require('../sidecar/insights.js');
+
+// GET /api/insights as the station answers it, over `rows` (gone: a run of a chat that was deleted)
+function insights(rows, agent) {
+  let sent = null;
+  new Function('respondJson', 'refuseBadAgentId', 'runStore', 'isStationErrand', 'runView', 'Outcomes', 'ratingVerdictMap', 'foldInsights', 'readRouteFailure',
+    A.fnBody(readSidecarSource(), 'function serveInsights(req, res)') + '\nreturn serveInsights;')(
+    (res, code, body) => { sent = body; }, () => false, { list: (id, o) => rows.slice(0, o.limit), all: () => rows }, r => !!r.internal, (name, r) => (r.gone ? null : r),
+    { fold: () => ({}), summary: () => [], lines: () => [] }, () => null, foldInsights, (w, e) => { throw e; })({ url: '/api/insights?internal=0' + (agent ? '&agent=' + agent : '') }, {});
+  return JSON.parse(JSON.stringify(sent));
+}
+const runs = (n, x) => Array.from({ length: n }, (_, i) => Object.assign({ runId: 'r' + i, title: 'Job ' + i, reason: 'done', toolsOk: 1, turns: 1, model: 'm', agentId: 'nova', ts: 1 }, typeof x === 'function' ? x(i) : x));
+
+(async () => {
+  // RECORD, opened on NOVA
+  async function record(rows, issues) {
+    const { document } = page('<div id="b"><div id="lb-list"></div><div id="lb-slag"></div><div id="lb-insights"></div></div>'), body = document.querySelector('#b'), lanes = [];
+    vm.runInNewContext(read('frontend/app/windows/logbook.js'), { window: { DossierLanes: lanes, getSelection: () => '' }, document, console, encodeURIComponent, JSON, Array, TurnKinds: require('../frontend/app/turnkinds.js'),
+      World: { slagLog: () => issues || [] }, StationUI: { h: { esc: String, fmtRel: String, present: [{ id: 'nova', name: 'NOVA' }, { id: 'vesper', name: 'VESPER' }], sel: 0 } },
+      Harness: { api: { get: async url => (/insights/.test(url) ? insights(rows, 'nova') : { runs: rows.filter(r => !r.gone).slice(0, 300) }) } } });
+    lanes[0](body).wire(); await new Promise(r => setTimeout(r, 10));
+    const text = s => document.querySelector(s).textContent;
+    return { list: text('#lb-list'), issues: text('#lb-slag'), counts: text('#lb-insights') };
+  }
+  const log = SlagLog.create();
+  for (const agentId of ['nova', 'vesper', 'removed']) log.record('error', { agentId });
+  const said = (await record(runs(3), log.recent())).issues;
+  A.ok(/Open that run under RUNS above to see which step failed, then send the request again/.test(said), 'its own run: it is on this page, under RUNS: ' + said);
+  A.ok(/Open VESPER’s RECORD tab to see which step failed/.test(said), 'another agent\'s run (the list is the whole station\'s): that agent is named');
+  A.ok(/Open the RECORD tab of the agent that ran it/.test(said) && !/Open the agent’s RECORD tab/.test(said), 'an agent no longer there: whose tab, without a name');
+  A.ok(/Open the agent’s RECORD tab/.test(SlagLog.line(log.recent()[0])), 'the notice, read outside RECORD, still says where to go');
+
+  const few = await record(runs(3));
+  A.ok(!/newest/.test(few.list + few.counts) && /3 runs/.test(few.counts), 'three runs: all listed, all counted, nothing to explain: ' + few.counts);
+  const gone = await record(runs(5, i => ({ gone: i < 2 })));
+  A.ok(/5 runs/.test(gone.counts) && /2 from chats you deleted/.test(gone.counts) && !/Job 1\b/.test(gone.list), 'two runs of a deleted chat are counted, not listed, and it says so: ' + gone.counts);
+  const many = await record(runs(1200));
+  A.ok(/These are the newest 100 runs\. INSIGHTS counts older ones too\./.test(many.list) && !/Job 100\b/.test(many.list), 'more than a hundred: the list says it is the newest hundred');
+  A.ok(/1000 runs/.test(many.counts) && /of the newest 1000/.test(many.counts), 'and the counts say how far back they go: ' + many.counts);
+  A.eq(insights(runs(1200)).newest, 0, 'the whole station\'s count has no such end');
+
+  // SCHEDULES › SAVE SCHEDULE with something missing names the field on the form
+  const src = read('frontend/app/windows/routines.js'), at = src.indexOf('      const nothingToDo = '), check = src.slice(at, src.indexOf('\n', src.indexOf('if (nothingToDo', at)));
+  A.ok(at > 0 && /Task<textarea id="rt-prompt"/.test(src), 'fixture: the check, and the field called Task');
+  const save = (prompt, schedule, script) => { const msgEl = {}; new Function('prompt', 'schedule', 'body', 'msgEl', 'sfx', check + '\nmsgEl.passed = true;')(prompt, schedule, { querySelector: () => ({ value: script || '' }) }, msgEl, () => {}); return msgEl.textContent || msgEl.passed; };
+  A.eq([save('', 'every 1h'), save('Write it', ''), save('', ''), save('', '', 'check.js')], ['Fill in Task first: what should it do?', 'Say when it runs first.', 'Fill in Task first: what should it do?', 'Say when it runs first.'], 'no task, no time, neither, a check script without a time');
+  A.eq([save('Write it', 'every 1h'), save('', 'every 1h', 'check.js')], [true, true], 'a task or a check script with a time is saved');
+
+  A.ok(/one agent with Full Access/.test(read('bin/lib/cli-core.js')) && !/full-power agent/.test(read('bin/lib/cli-core.js')), 'the terminal\'s help calls it what the app calls it');
+  A.report('record-words.test');
+})();

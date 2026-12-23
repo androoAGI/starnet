@@ -31479,7 +31479,7 @@ function serveInsights(req, res) {
        is paused even though the prompts stop citing it. What a prompt may cite ≠ what the Commander may see. */
     let trackRecord = null;
     try { const rec = Outcomes.fold(rows.filter(r => runView('insights', r)), { now: Date.now(), verdicts: ratingVerdictMap() }); trackRecord = { decided: rec.decided, windowMs: rec.windowMs, patterns: Outcomes.summary(rec), lines: Outcomes.lines(rec) }; } catch (_) { trackRecord = null; }
-    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord }));
+    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord, forgotten: counted.filter(r => !runView('insights', r)).length, newest: agent && rows.length >= 1000 ? 1000 : 0 }));   // forgotten: counted, never listed (GET /api/runs leaves them out)
   } catch (e) { json(500, readRouteFailure('insights', e)); }   // a zeroed fold would read as "0 runs, $0" — a fabricated telemetry claim
 }
 
