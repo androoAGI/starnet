@@ -1002,13 +1002,12 @@ const WorkflowPanel = (() => {
   LIVE.to = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).to) + '</b>' : ''; };
   LIVE.compute = () => computeHTML(prop(S.sel));
   const computeHTML = p => deskHTML(p) + outsideHTML(p);
-  // a start from outside gives a step only what its room holds: said on the step once this workflow has such a start (0.17 review D8)
+  // which starts leave this step without the web, said on the step once this workflow has one (0.17 review D8; equipmenthelp.js webGaps)
   function outsideHTML(p) {
     const a = p && agentOf(p.agentId);
-    if (!a || a.approvalMode === 'full' || typeof EquipmentHelp === 'undefined') return '';   // Full Access has the web in every start
-    const sentHere = Object.values(H.plan?.()?.sendTo || {}).some(s => s.toLine === S.lineKey);   // SEND TO: another workflow starts this one
-    if (!ltMine().length && !sentHere && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
-    const said = EquipmentHelp.outsideWeb(H.station(), p, nameOf(p.agentId));
+    if (!a || typeof EquipmentHelp === 'undefined') return '';
+    const fed = Object.values(H.plan?.()?.sendTo || {}).some(s => s.toLine === S.lineKey), f = flow();   // SEND TO: another workflow starts this one
+    const said = EquipmentHelp.stepWeb({ station: H.station(), step: p, agent: a, agentName: nameOf(p.agentId), flow: f, starts: triggers(f), rules: ltMine().length, fed, prop });
     return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
   }
   function deskHTML(p) {

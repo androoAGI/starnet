@@ -69,13 +69,32 @@
   /* WHAT STARTED A WORKFLOW DECIDES THE WEB (0.17 review D8). Run and a schedule give every step public web research. A start from
      outside (a file, a webhook, Gmail, a chat message, another workflow's SEND TO) gives a step only what its room holds (sidecar project-tools.js
      workflowWebAllowed), and nothing said so. The room is the one the station counts for this step: the agent's own desk's, else the
-     workstation's (worldmodel agentRoomId), with what a connected room shares. '' = a DISH is there, or nobody works the step. */
-  function outsideWeb(station, step, agentName) {
+     workstation's (worldmodel agentRoomId), with what a connected room shares. '' = a DISH is there, or nobody works the step.
+     Two more starts leave it out (0.17 hold): FULL ACCESS brings the web to every start but a chat message that is not the owner's own
+     (run-origin.js hostPowerWithheldFor), and never on another computer (REMOTE SSH); and a job that waited for a person goes on under
+     the resume owner's origin (index.js resumeProfileFor), without a schedule's web and without Full Access. Only Run's keeps it.
+     why = { outside, chat, waited } (webGaps): which of these this step can meet. */
+  function outsideWeb(station, step, agentName, why) {
     if (!step || !step.agentId) return '';
+    const gap = why || { outside: true }, run = 'in a job that waited for your decision', but = ', unless you started that job with Run.';
+    const from = gap.outside ? 'a file, webhook, Gmail, chat or another workflow starts this workflow' : gap.chat ? 'a group chat, or a chat with anyone but you, starts this workflow' : '';
+    if (!from && !gap.waited) return '';
     if (station.bayObjects(step.agentId, step.id).some(o => (typeof o === 'string' ? o : o.objectType) === 'dish')) return '';
     const room = named(station, station.agentRoomId(step.agentId, step.id));
-    return 'When a file, webhook, Gmail, chat or another workflow starts this workflow, this step cannot search the web. To allow it, place a DISH in '
+    return (from ? 'When ' + from + ', this step cannot search the web.' + (gap.waited ? ' Nor can it ' + run + but : '') : 'I' + run.slice(1) + ', this step cannot search the web' + but) + ' To allow it, place a DISH in '
       + (room && (room.name || room.label) || 'the room with ' + (agentName || 'this agent') + '’s desk') + '.';
   }
-  return { inspect, status, PURPOSE, ABILITY_NAMES, kind, label, access, outsideWeb };
+  /* o = { step, agent, flow, starts (WorkflowLine.lineStarts), rules (how many triggers it has), fed (another workflow sends here), prop(id) } */
+  function webGaps(o) {
+    const full = o.agent.approvalMode === 'full' && o.agent.executionProfile !== 'remote-ssh', starts = o.starts || {}, flow = o.flow || {}, docks = flow.docks || {};
+    const feeds = (starts.chanRows || []).filter(c => c.feeds === true), outside = !!(o.rules || o.fed || feeds.length);
+    const clock = (starts.routines || []).some(r => r.runsLine && r.atEntry), at = (docks[o.step.id] || {}).col;
+    // the steps that can still run once a person decided: from the one the gate sends the work back to
+    const waits = (flow.gates || []).some(g => g.kind === 'loop' && at >= (docks[g.backTo] ? docks[g.backTo].col : g.col + 1)
+      && (Verdict().isVerdictWord(g.when) || (o.prop(g.propId) || {}).onSpent === 'hold'));
+    return { outside: outside && !full, chat: full && feeds.some(c => !c.filtered), waited: waits && (clock || (full && outside)) };
+  }
+  const Verdict = () => (typeof LineVerdict !== 'undefined' ? LineVerdict : require('./line-verdict.js'));
+  const stepWeb = o => o.step && o.agent ? outsideWeb(o.station, o.step, o.agentName, webGaps(o)) : '';
+  return { inspect, status, PURPOSE, ABILITY_NAMES, kind, label, access, outsideWeb, stepWeb };
 });

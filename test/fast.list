@@ -1854,6 +1854,7 @@ test/workflows-window.test.js
 test/workflow-strip.test.js
 test/work-job-page.test.js
 test/work-stale-draft.test.js
+test/work-step-web.test.js
 test/work-two-windows.test.js
 test/work-needs-desk.test.js
 test/work-keeps-place.test.js

@@ -850,13 +850,13 @@ const WorkflowStrip = (() => {
       }
       return '<div class="ws-room-context">'+field+other+'</div>';
     }
-    function editor(t, live, issue) {
+    function editor(t, live, issue, l) {
       const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
       const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
         (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
-      const next=d.tasks[d.i+1],who=name(t.aid);
+      const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
       const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
       const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
@@ -875,6 +875,7 @@ const WorkflowStrip = (() => {
         '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
+        (web?'<div class="ws-flow">'+esc(web)+'</div>':'')+
         (d.others?.[t.id]?'<div class="ws-received"><b>Other version of this step · '+esc(name(d.others[t.id].aid))+'</b>'+
           '<div class="ws-value" tabindex="0">'+esc(d.others[t.id].text)+'</div></div>':'')+
         test+receive;
@@ -1025,7 +1026,7 @@ const WorkflowStrip = (() => {
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
-            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue))+'</div></div>')+homeBanner(issue,f.st)+
+            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
         ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
           (!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
