@@ -255,8 +255,8 @@ const copy = x => JSON.parse(JSON.stringify(x));
     /* ---- 5. RUN NOW. Pressed during the wait it says so, and leaves the schedule as it was ---- */
     {
       const now = Date.parse('2026-12-21T09:00:00Z'), job = cronStore.makeJob({ id: 'r1', prompt: 'p', schedule: cron.parseSchedule('in 1h', now) }, { id: 'r1', now }), before = copy(job);
-      const run = new Function('readBody', 'cronStore', 'cronJobs', 'updateHolding', 'cronDriver', A.fnBody(src, 'async function handleCronRun(') + '\nreturn handleCronRun;')(async () => '{"id":"r1"}', cronStore, [job], () => true,
-        { leases: new Map(), settleRun: () => { throw new Error('settled'); } });
+      const run = new Function('readBody', 'cronStore', 'cronJobs', 'updateHolding', 'cronDriver', 'SchedulerState', 'spendWait', A.fnBody(src, 'async function handleCronRun(') + '\nreturn handleCronRun;')(async () => '{"id":"r1"}', cronStore, [job], () => true,
+        { leases: new Map(), settleRun: () => { throw new Error('settled'); } }, require('../sidecar/scheduler-state.js'), { press: async () => null });
       const res = { writeHead(status) { res.status = status; }, end(text) { res.body = JSON.parse(text); } };
       let threw = null;
       try { await run({}, res); } catch (e) { threw = e.message; }
