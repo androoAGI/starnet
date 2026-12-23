@@ -1,7 +1,7 @@
 /* In-place schedule review. The only screen is the existing Work strip. */
 const WorkflowEdit=(()=>{
   'use strict';
-  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved,kept}) {
+  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved,kept,notice}) {
     let review=null;
     // A SCHEDULE'S OWN REQUEST goes out along with step 1. The review shows it beside that step, and when the step changes, somebody
     // chooses what runs ask for. Words typed here stand on the draft (requests: schedule → {from, text}), taken in as they are typed:
@@ -10,7 +10,10 @@ const WorkflowEdit=(()=>{
     // A text box turns a Windows line break into its own. That is nobody's edit (sidecar/workflow-edit.js words() reads it the same way).
     const lines=s=>String(s||'').replace(/\r\n?/g,'\n');
     const own=r=>r.receipt.summary.filter(j=>j.custom);
-    const wordsFor=(r,j)=>{const t=r.view.requests?.[j.id];return t?.from===j.request?t.text:j.request;};
+    // What is kept on this computer has no key in it, neither the typed words nor the request they were typed for (Workstreams.cutKeys).
+    const cut=s=>typeof Workstreams!=='undefined' && Workstreams.cutKeys?Workstreams.cutKeys(s):String(s||'');
+    const typedFor=(t,j)=>!!t && (t.from===j.request || cut(t.from)===cut(j.request));
+    const wordsFor=(r,j)=>{const t=r.view.requests?.[j.id];return typedFor(t,j)?t.text:j.request;};
     function readTyped(r) {
       if(typeof document==='undefined') return;
       own(r).forEach((j,i)=>{
@@ -35,7 +38,10 @@ const WorkflowEdit=(()=>{
         const pick=r.pick.get(j.id);
         if(pick==='step') requests[j.id]={use:'step'};
         else if(!wordsFor(r,j).trim()) return {left:i,say:'Write the request, or use step 1 only.'};
-        else if(!same(j)) requests[j.id]={use:'own',text:wordsFor(r,j)};
+        else if(!same(j)) {
+          if(typeof Workstreams!=='undefined' && Workstreams.KEY_GONE && wordsFor(r,j).includes(Workstreams.KEY_GONE)) return {left:i,say:'A key is missing in this request. Paste it again.'};
+          requests[j.id]={use:'own',text:wordsFor(r,j)};
+        }
         else if(pick==='own') requests[j.id]={use:'own'};
         else if(j.ask) return {left:i,say:'Choose what runs ask for first.'};
       }
@@ -75,12 +81,15 @@ const WorkflowEdit=(()=>{
           if(!await overtaken(r,row) || !moved || !valid(r)) throw refused;
           review=null; return moved(d);
         }
-        if(!receipt.summary.length) {review=null;return apply();}
+        if(!receipt.summary.length) {   // no schedule is left to ask it
+          if(d.requests) {d.requests=undefined;kept?.();}
+          review=null;return apply();
+        }
         if(!receipt.stamp || (d.appId||'')!==(row.appId||'') || d.appCreatedAt!==row.appCreatedAt)
           throw Error('Keep the current app while editing a schedule. Change the app separately.');
         Object.assign(r,{receipt,busy:false});
         // words typed for a request that was changed or removed since are asked nowhere any more
-        const now=Object.entries(d.requests||{}).filter(([id,t])=>own(r).some(j=>j.id===id && j.request===t.from));
+        const now=Object.entries(d.requests||{}).filter(([id,t])=>own(r).some(j=>j.id===id && typedFor(t,j)));
         if(d.requests) d.requests=now.length?Object.fromEntries(now):undefined;
         const settled=autoConfirm?.(receipt);
         if(settled && !own(r).some(j=>j.ask))return confirm(r);
@@ -94,6 +103,7 @@ const WorkflowEdit=(()=>{
       const {requests,left,say}=choices(r);
       if(say) {r.say=say;ui.paint();ui.focus('#ws-request-'+left);return;}
       r.busy=true; ui.paint();
+      const sent=JSON.stringify(r.view.requests);
       let ticket,applied=false;
       try {
         const held=await send({op:'hold',id:r.view.key,tasks:r.tasks,stamp:r.receipt.stamp,requests});
@@ -103,7 +113,7 @@ const WorkflowEdit=(()=>{
         if(!applied) throw Error('Could not confirm this save.');
         const done=await send({op:'finish',ticket});
         ticket=null;
-        delete r.view.requests;
+        if(JSON.stringify(r.view.requests)===sent) r.view.requests=undefined;   // not what another window typed meanwhile
         if(review===r) review=null;
         finished?.(r.view,done);
         ui.poll();
@@ -152,7 +162,7 @@ const WorkflowEdit=(()=>{
       if(jobs.some(j=>j.ask)) info.push('Step 1 changes: choose what runs ask for.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');
       return '<section class="ws-strip ws-floor-review"><div class="ws-toolbar">'+btn('edit-back','‹ Back')+
-        '<strong>Apply to future runs?</strong></div><div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>'+
+        '<strong>Apply to future runs?</strong></div>'+(notice?.()||'')+'<div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>'+
         (r.say?'<div class="ws-floor-summary ws-own-missing" role="alert">'+esc(r.say)+'</div>':'')+
         '<ol class="ws-scheduled-steps" tabindex="0" aria-label="Steps for future runs">'+
         r.tasks.map((t,i)=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+(i?'':requestHTML(r))+'</li>').join('')+'</ol><div class="ws-actions">'+
@@ -169,7 +179,7 @@ const WorkflowEdit=(()=>{
       if(!review?.busy && action==='edit-apply') {readTyped(review);confirm(review);}
       return true;
     }
-    return {check,html,click,wire};
+    return {check,html,click,wire,open:v=>!!review && review.view===v};
   }
   return {create};
 })();

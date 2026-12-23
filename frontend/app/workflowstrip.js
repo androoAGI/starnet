@@ -79,7 +79,9 @@ const WorkflowStrip = (() => {
         if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
       }
       const before=unkept;
-      unkept=new Set([...work.unkept,...words.unkept]);
+      // A request typed for a schedule that no review shows any more has no key that could save it: nobody is asked about it.
+      const asked=v=>{ const l=v.key && lineOf(floor(),v.key); return reusable(l) && !!ui.waits?.(l) || v===d && (!!edits?.open?.(v) || !!commit?.open?.(v)); };
+      unkept=new Set([...work.unkept.filter(v=>v.dirty || asked(v)),...words.unkept]);
       if (unkept.size!==before.size || [...unkept].some(v=>!before.has(v))) moved=true;
       if (typeof QuitGuard!=='undefined') QuitGuard.hold('work',unkept.size>0,()=>{ file(); return unkept.size>0; });
       return moved;
@@ -138,7 +140,7 @@ const WorkflowStrip = (() => {
         loadLine(l,i<0?view.i:i);
         if(d.dirty && !d.note) {d.note=KEPT;paint();}
       },
-      kept:()=>soon()
+      kept:()=>soon(),notice:()=>notKept()
     });
     const notKept=()=>unkept.has(d)?'<div role="alert" class="ws-save-notice ws-warn">'+NOT_KEPT+'</div>':'';
     const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
@@ -147,7 +149,7 @@ const WorkflowStrip = (() => {
     const testing=()=>!!trials?.busy(d);
     const previewLimit=steps=>trials?.limit?.(steps)||'';
     const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
-      ui,active:canImprove,btn,warn,kept:()=>soon(),changed(view,{undo,warning,index}){
+      ui,active:canImprove,btn,warn,kept:()=>soon(),notice:()=>notKept(),changed(view,{undo,warning,index}){
         if(!M.typedIn(view))drop(view);
         receipt=null;S.msg=null;
         improve?.forget(view,index); trials?.reset(view);
@@ -217,7 +219,7 @@ const WorkflowStrip = (() => {
     // Words with no saved workflow behind them: a new one, or one that was removed or archived while they waited.
     // (An archived one with unsaved steps keeps its own row: saving them brings it back.)
     function loose(f) {
-      const all=new Map([...drafts].filter(([slot,v])=>v.dirty || !v.key || slot!==v.key));
+      const all=new Map([...drafts].filter(([,v])=>v.dirty || !v.key));
       for (const [slot,{view}] of inboxes) if (view?.key && !all.has(slot) && unsent(slot)) all.set(slot,view);
       return new Map([...all].filter(([slot,v])=>!v.key || slot!==v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || unsavedIn(l.key)))));
     }
@@ -310,7 +312,7 @@ const WorkflowStrip = (() => {
     function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
       if (!station) recall(floor()?.st);
-      const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
+      const old = d?.key === l.key && (M.typedIn(d) || d.version===M.sig(l)) ? d : drafts.get(l.key) || [...drafts.values()].find(v=>v.key===l.key && !v.dirty);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
       catchUp(next,l);
       if (!next.dirty && next.version!==M.sig(l)) Object.assign(next,{tasks:M.tasksOf(l),name:title(l),room:l.roomId,version:M.sig(l)});
@@ -1050,7 +1052,7 @@ const WorkflowStrip = (() => {
       d.locked=!!l && !M.simple(l);
       const timing=S.when?.strip;
       const applying=commit?.html?.(d);
-      if(applying)return notKept()+applying;
+      if(applying)return applying;
       const coaching=improve?.html(d);
       if(coaching)return coaching;
       const review=edits?.html?.(d);

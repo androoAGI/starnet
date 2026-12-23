@@ -30,7 +30,7 @@ async function open(setup) {
       if (tell) for (const o of windows) if (o !== w) setTimeout(() => o.heard.storage({ key: k }), 0);
     }
   };
-  w = workWindow({ scripts: ['workflowedit'], globals: { StripModel: model(localStorage, Workstreams), QuitGuard: { hold: (who, on) => { w.unkept = on; } }, addEventListener: (n, f) => { heard[n] = f; } } });
+  w = workWindow({ scripts: ['workflowedit'], globals: { Workstreams, StripModel: model(localStorage, Workstreams), QuitGuard: { hold: (who, on) => { w.unkept = on; } }, addEventListener: (n, f) => { heard[n] = f; } } });
   w.heard = heard; w.writes = 0; w.pickedRoom = null; windows.add(w);
   w.close = () => { heard.pagehide(); w.over = true; windows.delete(w); };
   w.key = w.save('Weekly digest', TASKS);
@@ -42,10 +42,11 @@ async function open(setup) {
 function scheduled(w) {
   jobs ||= [{ id: 'job1', name: 'Monday sales', agentId: 'orion', dockId: w.line(w.key).steps[0].id, runsLine: true, prompt: 'Include sales for New York.',
     schedule: { kind: 'cron', expr: '0 9 * * 1' }, nextRunAt: new Date(Date.now() + 864e5).toISOString(), enabled: true, state: 'scheduled' }];
-  const read = () => ({ status: 'ok', doc: { station: w.st.serialize() } }), plan = () => w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry());
+  const read = () => ({ status: 'ok', doc: { station: w.elsewhere || w.st.serialize() } }), plan = () => w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry());
   const ctx = { now: Date.now, running: () => false, jobs: () => jobs, read, scan: () => ({ ok: true }), degraded: () => false, hasAgent: () => true, parseAgent: v => v, leases: new Map(),
     withCronWrite: async f => { jobs = Edit.bind(f(jobs), read, plan); } };
-  w.reply = (u, b) => b?.workflowEdit ? new Promise((done, no) => Edit.handle(b.workflowEdit, { ...ctx, json: (status, j) => done({ __status: status, ...j }) }).catch(no)) : null;
+  w.reply = (u, b) => b?.workflowEdit ? new Promise((done, no) => Edit.handle(b.workflowEdit, { ...ctx, json: (status, j) => done({ __status: status, ...j }) }).catch(no)) :
+    w.elsewhere && u.includes('/api/save') ? { ok: true, save: { station: w.elsewhere } } : null;   // what another window saved there
   w.changed = text => {   // the steps change on the floor, without a review
     jobs = Edit.bind(jobs, read, plan);
     const row = w.line(w.key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: row.tasks.map((t, i) => i ? t : { ...t, text }) }, 'saved', w.key);
@@ -111,6 +112,48 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     limit = size(); await a.type('#ws-request-0', 'Include sales for Boston, Denver and every other place in the list.'); await wait(500);
     assert.equal(a.unkept, true); await a.press('Keep this request');
     assert.match(a.text(), /Could not keep your changes on this computer\. Save them before you close StarNet\.[\s\S]*Apply to future runs\?/, 'said where it was typed');
+  }
+
+  /* ---- a request with a key in it, a schedule that is gone, another window's save ---- */
+  {
+    const keyed = w => { scheduled(w); jobs[0].prompt = 'Fetch sales with api_key=sk-ant-' + 'abcdefgh12345678 for New York.'; w.changed('Summarize only the Boston notes.'); };
+    fresh(); tell = true;
+    let a = await open(keyed); const b = await open(keyed); await row(a); await a.press('Review steps');
+    const typed = box(a).replace('New York', 'Boston');
+    await a.type('#ws-request-0', typed); await wait(600);
+    await row(b); await b.press('Review steps'); await wait(600);
+    assert.equal(box(a), typed, 'opening the review in a second window leaves the words in the first');
+    assert.equal(box(b), 'Fetch sales with api_key=' + Workstreams.KEY_GONE + ' for Boston.', 'which are there too, without the key');
+    await b.press('Keep this request'); await b.press('Apply changes'); await b.settle();
+    assert.match(b.text(), /A key is missing in this request\. Paste it again\./); assert.match(jobs[0].prompt, /New York/, 'a request without its key is not saved');
+    for (const w of [b, a]) { w.close(); await wait(50); }
+    a = await open(keyed); await row(a); await a.press('Review steps');
+    assert.match(box(a), /for Boston\.$/, 'and after a restart');
+
+    // the schedule was removed while the words could not be kept: nothing is left to save, so nothing is asked
+    fresh();
+    a = await open(scheduled); await editStep(a, 'Summarize only the Boston notes.'); await wait(600); await a.press('Save changes');
+    limit = size(); await a.type('#ws-request-0', 'Include sales for Boston and every other place in the list.'); await wait(600);
+    assert.equal(a.unkept, true); await a.press('‹ Back');
+    jobs = []; await a.press('Save changes'); await a.settle(); await wait(600);
+    assert.equal(a.unkept, false, 'saved: no words are left that a person could still save');
+    assert.doesNotMatch(a.text(), /Could not keep your changes/);
+
+    // another window saves the workflow while a typed request waits for its review
+    fresh();
+    const waits = w => { scheduled(w); w.changed('Summarize only the Boston notes.'); };
+    a = await open(waits); await row(a); await a.press('Review steps'); await a.type('#ws-request-0', 'Include sales for Boston.'); await a.press('‹ Back'); await wait(600);
+    a.elsewhere = a.st.serialize(); a.elsewhere.meta.workflows.find(r => r.id === a.key).tasks[1].text = 'Polish it twice.';
+    await a.press('Review steps'); await a.settle(); await wait(100);   // the page takes that save in first
+    if (box(a) == null) await a.press('Review steps');
+    assert.match(a.text(), /Polish it twice\./, 'the steps as the other window saved them');
+    assert.equal(box(a), 'Include sales for Boston.', 'with the words typed before');
+    fresh(); tell = true;
+    a = await open(waits); const c = await open(waits); await row(a); await a.press('Review steps');
+    await a.type('#ws-request-0', 'Include sales for Boston.'); await editStep(c, 'Summarize only the Denver notes.'); await wait(1200);   // both at once
+    c.win.openHome(); await c.settle();
+    assert.match(status(c), /Unsaved changes/);
+    assert.doesNotMatch(c.text(), /Other version/, 'a mere request is no other version of the workflow');
   }
 
   /* ---- the Inbox choice ---- */

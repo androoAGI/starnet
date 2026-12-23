@@ -61,8 +61,11 @@ async function requestWords() {
   assert.deepEqual([d.requests?.morning.text,d.dirty],['Include sales for Boston.',false],'on the draft, whose steps are as saved');
   c.click('edit-back',d); await change();
   assert.equal(box(),'Include sales for Boston.','Back and the same review again: the words are there');
+  // another window's newer words come in on the open draft: the review shows them, and Apply sends what it shows
+  el=null; d.requests={morning:{from:'Include sales for New York.',text:'Include sales for Denver.'}};
+  assert.equal(box(),'Include sales for Denver.','never an older copy');
   c.click('edit-apply',d); for(let i=0;i<60;i++)await tick();
-  assert.deepEqual([state.jobs[0].prompt,d.requests,state.warnings],['Include sales for Boston.',undefined,[]],'applied once, and nothing left over');
+  assert.deepEqual([state.jobs[0].prompt,d.requests,state.warnings],['Include sales for Denver.',undefined,[]],'applied once, and nothing left over');
   delete global.document;
 }
 async function main() {
