@@ -226,13 +226,18 @@ const AgyCard = (() => {
      renderHistory). This files the session's end as what it was, for the rail and the board (the page that lost its connection filed a
      failure), and reads the chat again when it does not hold that line yet: the connection just came back, or the chat's open read was
      answered before the station had written it.
-       run: the session's newest unfinished run · reading(): the history read in flight · again(): reads it once more */
+       run: the session's newest unfinished run · reading(): the history read in flight · again(): reads it once more
+     Its record is kept, so it is still the newest one when the connection drops again days later: a run this page has already answered for,
+     and whose line the chat holds, is old news (false), and that later drop says "connection restored" like any other. */
   const asked = new Set();   // runs whose line this page has read again for
+  const answered = new Set();   // runs this page has already answered for
   async function closedRun(ws, run, reading, again) {
     if (!run || run.status !== 'closed') return false;
     if (ws.lastRunReason !== 'interrupted' && Workstreams.noteRunEnd(ws.id, run.runId, null, 'interrupted')) { App.refreshRail(); App.persist(); }
     await Promise.resolve(reading()).catch(() => false);
     const told = (ws.history || []).some(m => m && m.closed && m.sourceRunId === run.runId);
+    if (told && answered.has(run.runId)) return false;
+    answered.add(run.runId);
     if (!told && !asked.has(run.runId) && await Promise.resolve(again()).catch(() => false)) asked.add(run.runId);
     return true;
   }
