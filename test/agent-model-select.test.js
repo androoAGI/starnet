@@ -131,6 +131,13 @@ A.ok(/Workstreams\.create\(a\.name,\s*\{\s*agentId:\s*id/.test(selectAgentSrc), 
 A.ok(/switchWorkstream\(ws\.id\)/.test(selectAgentSrc), 'selectAgent switches to the agent\'s own workstream when the current one has content');
 // the header model readout stays truthful when the model changes via the footer dock or the dossier pin.
 A.ok(/refreshIdBar:\s*renderIdBar/.test(chat), 'chat.js exposes refreshIdBar so other surfaces can re-sync the header model');
+// a roster warning is wider than its slot on a laptop: its tip says it whole, never "NOVA always runs on …" (12-23)
+{
+  const slot = { textContent: 'pinned', title: 'NOVA always runs on X', classList: { add() {}, remove() {} } }, WARN = 'agent unavailable — roster out of sync';
+  const page = new Function('el', 'GroupChat', "let rosterStatusMsg = '', activeWs = null;" + functionSourceIn(chat, 'setRosterStatus') + functionSourceIn(chat, 'renderIdBar') + 'return { setRosterStatus, renderIdBar };')(id => id === 'comms-idbar' ? null : slot, undefined);
+  page.setRosterStatus(WARN); A.eq([slot.textContent, slot.title], [WARN, WARN], 'the warning is its own tip');
+  slot.title = 'pinned'; page.renderIdBar(); A.eq(slot.title, WARN, 'after a redraw too');
+}
 // These two read each function's OWN body (sliced to its closing brace), never a char window from its declaration: the
 // window broke when the run-wire lane's effort-rule comment lines pushed setAgentModelPin's refreshIdBar call past 1500.
 const applyQuickModelSrc = functionSourceIn(appjs, 'applyQuickModel');

@@ -1980,7 +1980,7 @@ const Chat = (() => {
   function setRosterStatus(msg) {
     rosterStatusMsg = String(msg == null ? '' : msg);
     const modelEl = el('comms-agent-model');
-    if (modelEl && rosterStatusMsg) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }
+    if (modelEl && rosterStatusMsg) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }   // the tip too: the slot cuts the line on a laptop, and its tip named the agent before
     else if (modelEl) { modelEl.classList.remove('comms-agent-warn'); renderIdBar(); }
   }
   function renderIdBar() {
@@ -1989,7 +1989,7 @@ const Chat = (() => {
     if (!sel) return;
     // an active roster-out-of-sync notice wins the model slot: don't overwrite the honest state with a stale
     // model readout while the focused id can't be resolved (focusAgent clears it once a real agent is focused).
-    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
+    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
     if (modelEl) modelEl.classList.remove('comms-agent-warn');
     const list = (typeof App !== 'undefined' && App.agents) ? (App.agents() || []) : [];
     const duplicateAgentName = a => {
