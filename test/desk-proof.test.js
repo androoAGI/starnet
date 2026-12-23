@@ -591,6 +591,10 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.ok(asks[1].scope !== asks[0].scope && /all 55 crew members/.test(asks[1].words.summary) &&
       /Autonomy and paused schedules/.test(asks[1].words.summary), 'a late change in a large crew invalidates the proof and limits never truncate the authority');
     roster.get('mate54').system = 'role 54';
+    roster.get('mate54').track = '12 runs, 11 done';
+    applyCrewAccess(body, opts);
+    A.eq(asks.pop().scope, asks[0].scope, 'an agent that finishes a run while the question is open does not void the yes');
+    delete roster.get('mate54').track;
     A.ok(!writes && JSON.stringify([...roster]) === original, 'neither pending nor cancelled consent changes a single agent');
     const torn = applyCrewAccess(body, {...opts, confirm: () => true});
     A.ok(torn.status === 500 && writes === 1 && JSON.stringify([...roster]) === original &&

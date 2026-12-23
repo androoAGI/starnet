@@ -93,7 +93,10 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
     return approvalMode !== a.approvalMode || executionProfile !== a.executionProfile;
   });
   if (changed.length && (full || projects)) {
-    const scope = createHash('sha256').update(JSON.stringify([agentId, preset, [...targets], [...next]])).digest('hex');
+    // The yes is for these agents as they are, so a change to one of them asks again. The line that counts its runs (track) is
+    // no part of that: an agent that finished a run while the question was open voided the answer (12-23).
+    const asked = [...targets].map(([id, a]) => [id, { ...a, track: undefined }]);
+    const scope = createHash('sha256').update(JSON.stringify([agentId, preset, asked, [...next]])).digest('hex');
     if (!confirm(scope, question(full, targets, next, fits))) return;
   }
 
