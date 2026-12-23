@@ -108,7 +108,7 @@ function waitOf(job,id,station,nameOf=aid=>aid,bays=[],round=false) {
 // A saved station without a plan: the compiler refuses a floor for a circle and for nothing else (pipeline.js, its errors without `warn`).
 // A line drawn in Build Mode waits for it too: its schedule ran the first step alone and was called done.
 function circular(getPlan,getStation) {
-  try { return !!getPlan && !!getStation() && getPlan()===null; } catch (_) { return false; }   // a held floor: the run says why it waits
+  try { return !!getPlan && getPlan()===null && !!getStation(); } catch (_) { return false; }   // a held floor: the run says why it waits
 }
 const REFUSED={
   steps:()=>[changed], gone:()=>[gone], agent:()=>[renamed],

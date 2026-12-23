@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now(), stepName, () => admit.getPlan());
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => { const r = saveStore.loadPrimaryState('agent'); return { status: r.status, doc: r.wrapper && r.wrapper.doc }; }, Date.now(), stepName, () => admit.getPlan());
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
