@@ -29,6 +29,8 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 
 - Search Crew for an agent, chat title or words in a conversation. Select a result with the mouse or keyboard. A match from delegated work opens in the conversation that requested it.
 - If some saved history is still loading, search says so. Results update as those chats arrive. The agent whose row you opened and the room you selected limit which conversations appear. A line above the results names that agent. Press it to search everyone.
+- The chat with the name you searched for comes first, then the chats that mention it.
+- In older chats a message could show twice after the station and the page had both saved it. It shows once now, and the instructions StarNet hands to the next step of a workflow read “Step 2 of the workflow” instead of a wall of text.
 - Comms groups consecutive reports from your time away by date. Long previews end at a sentence or word. Expand an action to see what happened.
 - Words and files you have not sent stay with their own chat. They are still there after you reopen StarNet. A key you pasted is left out, so paste that again.
 - Tap the open Work, Crew, Connect or Apps button again to close it. Work keeps what you typed. Crew, Connect and Apps ask before they drop unsaved changes. Long notifications, and long descriptions on an agent’s desk, fold behind a short summary.
@@ -37,6 +39,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 ### Talk to your crew
 
 - In a group, **Lead** keeps one agent in charge of replies. Choose **Discussion** to hear everyone in order, or **Independent** to get separate answers followed by a comparison from the lead. These modes use one turn per member, plus a turn for the comparison in Independent mode. Type **@name** to ask just one member.
+- The effort level you pick for a model is still there after you reopen StarNet, and after you try a model that has no levels.
 - Choose **Make lead** in the agent list. Follow each agent’s progress, jump to new replies and retry a failed answer even when someone else finishes later.
 - Group chats can use their approved project folder. Each agent keeps its own permissions. Share files up to 8 MiB each, including screenshots for models that support images.
 
@@ -51,6 +54,8 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - On supported models, choose **Improve** to tell the agent what went wrong. Draft new instructions, use **Test cold** to try them without the coaching conversation, then compare and save. These previews use text and model quota. They cannot open files, run tools or deliver results. Use **Run** to check actual files or work with Antigravity.
 - Build Mode’s **Watch it** previews the selected line without running agents. **Step through** uses real agents and pauses at handoffs. A real job can use tools and deliver work.
 - In Build Mode, press **Belt** and drag from one machine to the next. The belt finds its own way. Press **Belt** again to go back to moving things: drag any piece and its belts follow.
+- A workflow you have not saved yet is still there after StarNet restarts.
+- A workflow’s schedule goes by the workflow’s name, and its runs sit under the agent that did them. A run that could not start says why. A failed run leaves **Needs you** once its schedule has run well again or was deleted.
 - Start a workflow on a schedule or from a configured event. Work distinguishes a result that has been delivered from one that still needs your review.
 - When spending records are incomplete, affected unattended runs wait for reconciliation. A refused interval stays on its original schedule instead of drifting with each delay.
 - A finished picture or voice clip is saved even when the project’s restore point is slow. Before, it could be lost with “image_generate timed out after 125000ms”. Pictures made with a ChatGPT plan now get up to four minutes.
