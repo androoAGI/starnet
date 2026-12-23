@@ -261,24 +261,60 @@ async function open(over = {}, more = []) {
     A.ok(/Wait for the current scheduled run or retry to finish\./.test(await s.approve()), 'one that is on and between two tries still has to be waited for');
   }
 
+  /* ---- WHAT THE RUN REFUSES AND WHAT EVERY LIST SAYS IS ONE ANSWER (0.17 reread, 2 and 3). A one-time schedule lost its one run to a desk that
+     was away, and a schedule that names somebody else than step 1 was listed with a time while each of its runs was held. ---- */
+  {
+    const NAMES = { orion: 'ORION', luna: 'LUNA', sage: 'SAGE' }, crew = { ...NAMES }, nameOf = id => crew[id] || '';
+    const away = (s, ...ids) => { for (const p of s.w.st.serialize().props) if (ids.includes(p.agentId)) A.ok(s.w.st.removeProp(p.id).ok, 'fixture: the desk of ' + p.agentId + ' is removed'); };
+    const shown = why => require('../frontend/app/friendlyerror.js').friendlyError(why).userMessage;   // what a screen makes of a refusal or of the record's reason
+    const look = s => { const w = Edit.waitsFor(() => s.plan(), () => s.w.st.serialize(), nameOf)(s.jobs[0]); let e = {}; try { Edit.assertReady(s.jobs[0], s.cron.read, Date.now(), nameOf); } catch (x) { e = x; } if (e.message) A.eq(shown(e.message), e.message, 'every screen says it as it is'); return [w, e.message || '', e.hold ? e.hold.binding + ': ' + e.hold.say : '']; };
+    const made = async (over, tied = true) => { const s = (await open({ prompt: FIRST, ...over })).station(); if (tied) s.jobs = s.cron.tie(s.jobs); return s; };
+    const DESK = ' no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.', OUT = ' no desk or computer on the station, so it did not run.';
+    const s = await made(), whole = JSON.stringify(s.w.st.serialize());
+    A.eq(look(s), [null, '', ''], 'as it was approved: nothing to wait for, and it runs');
+    away(s, 'luna');
+    A.eq(look(s), [{ kind: 'desk', many: false, who: 'LUNA' }, 'LUNA has' + DESK, 'workflow-review: LUNA had' + OUT], 'the desk of step 2 is away: held, and who it is about');
+    away(s, 'orion');
+    A.eq(look(s), [{ kind: 'desk', many: true, who: 'ORION and LUNA' }, 'ORION and LUNA have' + DESK, 'workflow-review: ORION and LUNA had' + OUT], 'both');
+    delete crew.luna;
+    A.eq(look(s), [{ kind: 'crew', step: 2 }, 'The agent of step 2 is not on the station any more, so this workflow cannot run. Open it in WORK and choose another agent for that step.', 'workflow-review: The agent of step 2 was not on the station any more, so it did not run.'], 'the agent itself was deleted: a desk would not help');
+    crew.luna = NAMES.luna;
+    s.cron.read = () => ({ status: 'ok', doc: { station: JSON.parse(whole) } });
+    A.eq(look(s)[1], '', 'the desks are back and the steps are the approved ones: no review is asked for');
+    const other = await made({ agentId: 'luna' }, false), [names, refused, noted] = look(other);
+    A.eq(names, { kind: 'agent', who: 'ORION', was: 'LUNA' }, 'it names another agent than step 1');
+    A.ok(/^This schedule names another agent than the first step/.test(refused) && /^workflow-review: It named another agent/.test(noted), 'refused for it: ' + refused);
+    other.jobs = other.jobs.map(j => ({ ...j, workflowBinding: s.jobs[0].workflowBinding })); other.floor(NEXT);
+    A.eq(look(other)[0], { kind: 'steps' }, 'and its steps changed too: the review puts both right');
+    // over is over: a one-time schedule that ran, or was stopped by a quit, waits for nothing whatever became of its workflow
+    const over = await made({ schedule: { kind: 'once', runAt: 1 }, lastRunAt: new Date().toISOString(), state: 'stopped', enabled: false }); over.floor(NEXT);
+    A.eq(look(over)[0], null, 'one that is over waits for nothing');
+    // put away in Work: the station refuses it in its own words (routing/saved-hold.js), and no desk is asked for
+    const put = await made(); away(put, 'luna'); put.w.st.setWorkflows(put.w.st.doc().meta.workflows.map(r => ({ ...r, mode: 'archived' })));
+    A.eq(look(put), [null, '', ''], 'archived: neither a review nor a desk');
+  }
+
   /* ---- the steps change WHILE a scheduled run is under way (0.17 hold, A5): an Undo or a floor edit put words in the later steps that nobody
      had reviewed, and they ran. The line asks again before each later step and ends there; what already ran is kept. The real line runner
      and chain on the real compiled plan. ---- */
   {
     const { makeChainRunner } = require('../sidecar/routing/chain.js'), { makeRouter } = require('../sidecar/routing/router.js'), { makeLineRunner, profiles } = require('../sidecar/routing/line-runner.js');
     // change(step) runs while that step does; the run starts as the timer and Run Now start it (assertReady), or by a person in WORK
-    const run = async (change, person) => {
-      const s = (await open({ prompt: FIRST }, [{ aid: 'sage', text: 'Send it.' }])).station(); s.jobs = s.cron.tie(s.jobs);
+    const run = async (change, person, over) => {
+      const s = (await open({ prompt: FIRST, ...over }, [{ aid: 'sage', text: 'Send it.' }])).station(); if (!over) s.jobs = s.cron.tie(s.jobs);
       const router = makeRouter(), ran = []; let n = 0; const id = () => 'r' + (++n), plan = () => router.setPlan(s.plan()); plan();
       const station = () => s.w.st.serialize(), dockId = s.jobs[0].dockId;
       if (!person) A.eq(s.ready(), '', 'fixture: it starts');
       const chain = makeChainRunner({ nextAgent: (a, c) => router.chainNext(a, c), stepDock: (d, c) => router.chainStepDock(d, c), entryDockOf: a => router.entryDockOf(a), stageBrief: (a, d) => router.stageBrief(a, d),
         lineOfAgent: (a, d) => router.lineOfAgent(a, d), lastStage: (a, d) => router.chainShipsToOutbox(a, d), now: () => 1, newId: id });
       const runOnce = async o => { ran.push(o.agentId); change(ran.length, s); plan(); const row = { runId: o.runId, agentId: o.agentId, reason: 'done', outcome: 'succeeded' }; o.emit('agent.run.end', row); return { text: 'by ' + o.agentId, ...row }; };
-      const runner = makeLineRunner({ chain, runOnce, newId: id, now: () => 1, restHeld: Edit.restHeld(() => s.plan(), station) }), config = () => ({ key: 'k', model: 'm' });
+      const runner = makeLineRunner({ chain, runOnce, newId: id, now: () => 1, restHeld: Edit.restHeld(() => s.plan(), station, id => id.toUpperCase()) }), config = () => ({ key: 'k', model: 'm' });
       const profile = person ? profiles.channel({ config }) : profiles.schedule({ config, system: () => '', station: () => null });
       const first = await runner.hopRunner(profile)({ agentId: 'orion', dockId, entry: true, text: FIRST });
       const line = await runner.runLineJob({ seed: { ...first, agentId: 'orion', dockId, lineId: router.lineOfAgent('orion', dockId), originalText: FIRST, ...(person ? {} : { origin: { routineId: 'job1' } }) }, profile });
+      // the record of the fire, as the timer and Run Now both write it
+      const fire = require('../sidecar/routing/line-fire.js').foldLineIntoFire({ buf: first.text, errMsg: null, reason: 'done', end: { reason: 'done' }, usd: 0 }, line, first.text), o = require('../sidecar/cron-driver.js').fireOutcome(fire, null);
+      run.fire = [o.outcome, o.errMsg, o.crate];
       return [ran.join(' '), line.stop ? line.stop.code + ': ' + line.stopped : '', line.text];
     };
     const third = text => ([a, b, c]) => [a, b, { ...c, text }], REST = 'stage_incomplete: the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps';

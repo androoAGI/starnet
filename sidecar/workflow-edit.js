@@ -6,6 +6,8 @@ const crypto=require('node:crypto');
 const Store=require('./cron-store');
 const Mint=require('./mint-ledger');
 const Pipeline=require('../frontend/app/pipeline');
+const {homeSeat}=require('../frontend/app/worldmodel');
+const {heldWhy}=require('./routing/saved-hold.js');
 const {note:failNote}=require('./failopen.js');
 const key=/^wf_[a-f0-9]{24}$/;
 const changed='The workflow or schedule changed. Reopen it in Work and review the steps.';
@@ -26,7 +28,7 @@ const HOLD='workflow-review', HELD=new Map([
 const reservations=new Map();
 const started=new Map();   // schedule id -> the schedule as its last run started, and the steps it was approved for
 const stale=()=>{ throw new Refusal(changed); };
-class Refusal extends Error {}
+class Refusal extends Error { constructor(message,say) { super(message); this.say=say; } }   // say: the record's sentence for one that names somebody
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 // Intake receipts are regenerated when the host writes the jobs file. They are never dispatch inputs.
 const frozen=jobs=>jobs.map(({intakeBinding,...job})=>job);
@@ -46,35 +48,57 @@ function expire(now) {
 }
 // Called by the common Run Now and timer preflight. A floor-only change,
 // rename or app selection does not change what an operator is asked to do.
-function assertReady(job,read,now) {
-  try { ready(job,read,now); }
-  catch(e) { if(e instanceof Refusal) e.hold={binding:HOLD,say:HELD.get(e.message) || e.message}; throw e; }
+function assertReady(job,read,now,nameOf) {
+  try { ready(job,read,now,nameOf); }
+  catch(e) { if(e instanceof Refusal) e.hold={binding:HOLD,say:e.say || HELD.get(e.message) || e.message}; throw e; }
 }
-function ready(job,read,now) {
+function ready(job,read,now,nameOf) {
   started.delete(job?.id);
   if(!job?.runsLine) return;
   const id=lineOf(job);
   if(!key.test(id)) { if(job.workflowBinding) stale(); return; }
-  const state=read(), row=Pipeline.workflowRows(state?.doc?.station?.meta?.workflows).find(r=>r.id===id);
+  const state=read(), station=state?.doc?.station;
+  if(state?.status!=='ok') { if(job.workflowBinding) throw new Refusal(unread); return; }
+  const wait=waitOf(job,id,station,nameOf);
+  if(wait) throw new Refusal(...REFUSED[wait.kind](wait));
+  const row=rowOf(station,id);
   // Put away in Work: there is nothing to review. The station refuses the run and says that it was archived.
-  if(row?.mode==='archived') return;
-  if(job.workflowBinding && state?.status!=='ok') throw new Refusal(unread);
-  if(state?.status==='ok' && isGone(state.doc?.station,id)) throw new Refusal(gone);
-  // Steps that are not the approved ones come first: the review in Work puts all of it right, the agent too.
-  if(job.workflowBinding && job.workflowBinding!==fingerprint(saved(id,()=>state))) stale();
-  // The step decides who starts. A schedule that names somebody else can never run: say so before it spends a run on it.
-  const first=row?.tasks[0];
-  if(first && first.id===job.dockId && first.aid!==job.agentId) throw new Refusal(renamed);
-  if(!job.workflowBinding) {
-    // A schedule starts at the first step. If an Undo put another step in
-    // front of the one it names, never run the workflow from the middle.
-    if(row?.tasks.findIndex(t=>t.id===job.dockId)>0) stale();
-    return;
+  if(!row || row.mode==='archived') return;
+  if(job.workflowBinding) {
+    saved(id,()=>state);
+    expire(now);
+    if([...reservations.values()].some(r=>r.id===id)) throw new Refusal(beingSaved);
   }
-  expire(now);
-  if([...reservations.values()].some(r=>r.id===id)) throw new Refusal(beingSaved);
-  started.set(job.id,{job,ids:row.tasks.map(t=>t.id)});
+  started.set(job.id,{job:{...job,workflowBinding:fingerprint(row)},ids:row.tasks.map(t=>t.id)});
 }
+const rowOf=(station,id)=>Pipeline.workflowRows(station?.meta?.workflows).find(r=>r.id===id);
+/* WHAT KEEPS A WORKFLOW'S SCHEDULE FROM STARTING, asked one way by its run (ready), by every page that lists it (waitsFor) and between the
+   steps of a run (restHeld). null for nothing, or its kind:
+     gone   its workflow is not on the station any more
+     steps  the steps are not the ones approved for it. First of the rest: the review in Work puts all of it right, the agent too
+     agent  it names somebody else (was) than the one who starts step 1 (who), so it can never run
+     desk   an agent of the steps (who) has no desk or computer: the station has no route for the workflow until there is one
+     crew   the agent of a step (step) was deleted: a desk would not help
+   bays: the steps as the station's plan has them. It has none in the last two cases, and then they are read from the workflow itself. */
+function waitOf(job,id,station,nameOf=aid=>aid,bays=[]) {
+  if(isGone(station,id)) return {kind:'gone'};
+  const row=rowOf(station,id), tasks=bays.length?bays:row?.mode==='saved'?row.tasks:null;
+  if(!tasks) return null;
+  // Without a record of its steps: a schedule starts at the first step. If an Undo put another step in front of the one it names, never run
+  // the workflow from the middle.
+  if(job.workflowBinding?job.workflowBinding!==fingerprint({id,tasks}):tasks.findIndex(t=>t.id===job.dockId)>0) return {kind:'steps'};
+  const other='another agent', first=tasks[0];
+  if(first.id===job.dockId && first.aid!==job.agentId) return {kind:'agent',who:nameOf(first.aid) || other,was:nameOf(job.agentId) || other};
+  const away=Array.isArray(station?.props)?tasks.filter(t=>!homeSeat(station.props,t.aid)):[], left=away.find(t=>!nameOf(t.aid));
+  if(left) return {kind:'crew',step:tasks.indexOf(left)+1};
+  const who=[...new Set(away.map(t=>nameOf(t.aid)))];
+  return who.length?{kind:'desk',many:who.length>1,who:who.length>1?who.slice(0,-1).join(', ')+' and '+who[who.length-1]:who[0]}:null;
+}
+const REFUSED={
+  steps:()=>[changed], gone:()=>[gone], agent:()=>[renamed],
+  desk:w=>[w.who+(w.many?' have':' has')+' no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.',w.who+' had no desk or computer on the station, so it did not run.'],
+  crew:w=>['The agent of step '+w.step+' is not on the station any more, so this workflow cannot run. Open it in WORK and choose another agent for that step.','The agent of step '+w.step+' was not on the station any more, so it did not run.']
+};
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
 const isGone=(station,id)=>!!station && !(Array.isArray(station.meta?.workflows)?station.meta.workflows:[]).some(w=>w?.id===id);
 // Manual submissions and schedule saves share one per-line exclusion boundary.
@@ -316,33 +340,36 @@ function shownNames(getPlan) {
     return auto.some(text=>text && Store.autoName(text)===name) && plan?.lines?.find(l=>l.lineId===id)?.name || job.name;
   };
 }
-/* WHAT A WORKFLOW'S SCHEDULE WAITS FOR, '' for nothing. 'steps': its workflow's steps, as the station's plan has them, are not the ones
-   approved for it. 'gone': its workflow is not on the station any more. The run refuses either (assertReady) and names the way out, so
-   every page that lists the schedule says it too, and Work offers the review. */
-function waitsFor(getPlan,getStation) {
+/* WHAT A WORKFLOW'S SCHEDULE WAITS FOR (waitOf), as the station's plan has its workflow now. The run refuses each of them (assertReady) and
+   names the way out, so every page that lists the schedule says it too (scheduler-state.js has the words), and Work offers the review. */
+function waitsFor(getPlan,getStation,nameOf) {
   return job=>{
     const id=lineOf(job);
-    if(job?.runsLine!==true || job.state==='completed' || !key.test(id)) return '';
+    if(job?.runsLine!==true || job.state==='completed' || job.schedule?.kind==='once' && job.lastRunAt || !key.test(id)) return null;   // one that is over waits for nothing
     let plan,station;
-    try { plan=getPlan(); station=getStation(); } catch (_) { return ''; }   // a held floor: the run says why it waits
-    const tasks=armed(plan,id);
-    if(!tasks.length) return isGone(station,id)?'gone':'';
-    return (job.workflowBinding?job.workflowBinding!==fingerprint({id,tasks}):tasks.findIndex(t=>t.id===job.dockId)>0)?'steps':'';
+    try { plan=getPlan(); station=getStation(); } catch (_) { return null; }   // a held floor: the run says why it waits
+    return waitOf(job,id,station,nameOf,armed(plan,id));
   };
 }
 /* A SCHEDULE'S RUN KEEPS TO THE STEPS IT STARTED WITH. An Undo or a floor edit while it runs changes the steps still to come, and nobody
    has reviewed those. The line asks before each later step (`next`), and once more at its end, where a step that was taken away would just
    be missing from a run that reads as finished. '' = go on; the words end the line (routing/line-runner.js). What already ran is kept. */
 const MIDRUN={
-  steps:'the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps',
-  gone:'this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule'
+  steps:()=>'the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps',
+  gone:()=>'this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule',
+  desk:w=>w.who+(w.many?' have':' has')+' no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one',
+  crew:w=>'the agent of step '+w.step+' is not on the station any more, so the rest was not started. Open the workflow in WORK and choose another agent for that step'
 };
-function restHeld(getPlan,getStation) {
-  const waits=waitsFor(getPlan,getStation);
+MIDRUN.agent=MIDRUN.steps;   // another agent for step 1 is another step
+function restHeld(getPlan,getStation,nameOf) {
   return (id,ran,next)=>{
-    const run=started.get(id), why=run?waits(run.job):'';
-    return why && (next || run.ids.some(step=>!ran.includes(step)))?MIDRUN[why]:'';
+    const run=started.get(id);
+    if(!run || !next && run.ids.every(step=>ran.includes(step))) return '';
+    try {
+      const line=lineOf(run.job), bays=armed(getPlan(),line), w=waitOf(run.job,line,getStation(),nameOf,bays);
+      return w?MIDRUN[w.kind](w):bays.length?'':heldWhy('workflow-changed');   // no route and nothing of that: it was archived
+    } catch(e) { return e?.why || heldWhy('unreadable'); }   // the saved floor cannot be read now
   };
 }
-const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)==='steps'; };
+const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)?.kind==='steps'; };
 module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied};

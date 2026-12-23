@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js'), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job);   // one authority for whether a stored routine time may fire, and what a workflow's schedule waits for a person to do (routineWaits)
+const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job);   // one authority for whether a stored routine time may fire, and what a workflow's schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -7916,7 +7916,7 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
      every file the work carries (receiptFor) and vouches that the floor is still that floor before anything is written (authority). */
   hold: { originOf: (record, facts) => holdOriginOf(record, facts), planHash: () => holdPlanHash(), receiptFor: file => holdFileReceipt(file),
     authority: q => holdAuthority(q) },
-  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation())(id, ran, next),
+  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation(), stepName)(id, ran, next),
   emit: chanEmit });
 /* ---- THE HOLD'S HOST PROOFS (line-hold lane, S3) — read-only, synchronous, no spend, no clock. They are the four things a walk that
    stopped at a reviewer's gate needs the station to say before it is saved as a held continuation (line-runner.js parkLine). ---- */
@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now());
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now(), stepName);
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;

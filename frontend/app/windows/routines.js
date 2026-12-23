@@ -235,7 +235,7 @@
     function runsLine(j) {
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
-      if (j.workflowGone) return 'starts a workflow';   // there is no step to check: its own line below says what happened
+      if (j.waits && !j.stepsChanged) return 'starts a workflow';   // its own line below says what keeps it from running
       // A missing personal workflow cannot be identified by an agent's other bay.
       const other = stepAgent(j);
       if (other) return '<b>Check schedule</b> · Step 1 is ' + esc(agentLabel(other)) + ' now, and this schedule still names ' + who + '. Open MANAGE › EDIT TASK and save to put it right';
@@ -429,7 +429,7 @@
       // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
       // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const next = nextFireAt && !j.stepsChanged ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a review would not run then
+      const next = nextFireAt && !j.waits ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a person would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
       // an absent meta (every pre-R3 job) — no badge then.
@@ -488,14 +488,15 @@
       const waits = j.stepsChanged ? 'The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' +
         (owed ? ' Its time has passed, so it runs once after your review.' : '') :
         j.workflowGone ? 'Its workflow is not on the station any more, so this schedule cannot run. Press Redo in Build Mode to bring it back, or delete the schedule.' +
-        (owed ? ' Its time has passed, so it runs once when the workflow is back.' : '') : '';
+        (owed ? ' Its time has passed, so it runs once when the workflow is back.' : '') :
+        j.waits && j.waitsWhy ? esc(j.waitsWhy.charAt(0).toUpperCase() + j.waitsWhy.slice(1)) + '.' + (owed ? ' Its time has passed, so it runs once when that is done.' : '') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
         (waits ? '<div class="mc-detail">' + waits + '</div>' : '') +
-        (j.lastError && !(waits && /review the steps|not on the station any more/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
+        (j.lastError && !(waits && /review the steps|not on the station any more|no desk or computer on the station|names another agent/.test(j.lastError) && !/the rest was not started/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +
