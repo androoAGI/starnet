@@ -87,6 +87,43 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     A.eq([fine.next[0] !== null, fine.tool, fine.started, fine.phone, fine.chat.replace(/next .*/, 'next'), fine.starts, fine.sent.includes('waits')], [true, undefined, 'it was started', ['dot ok', 'every 1h'], 'scheduled, next', [['every 1h'], []], false], 'one that waits for nobody reads as before');
     const off = schedulerState({ enabled: true, waits: () => 'steps' }), paused1 = store.pauseJob(make(null), 'j1', { now });
     A.eq([(await makeSlashActions({ now: () => now, cron: { jobs: () => paused1, armed: () => true, halted: () => false, scheduler: () => off } }).run('routine', '', { agentId: 'nova' })).text || '', waitOf({ enabled: true }, paused1[0])].map(x => /review/.test(String(x))), [false, false], 'a paused one is paused, and a host that says nothing about it claims nothing');
+
+    /* A ONE-TIME SCHEDULE THE STATION STOPPED UNDER (0.17 hold): it runs again by itself, from step 1, once its claim has run out (cron.js
+       planTick, unchanged and the same in 0.16.0). Until then every list said "scheduled", a time already gone and "never run". */
+    const MIN = 6e4, due = now + 5 * MIN, limits = { maxRunMs: 8 * MIN, heartbeatStaleMs: 6 * MIN };
+    const fresh = store.createJob([], { name: 'Board note', prompt: 'write it', agentId: 'nova', runsLine: true, schedule: cron.parseSchedule('in 5m', now) }, { now, id: 'j1' });
+    const claimed = store.claimOnceFire(fresh, 'j1', { now: due }), beat = at => store.renewOnceHeartbeat(claimed, 'j1', { now: due + at });
+    // the time it names is the scheduler's own: planTick fires at that instant and not a millisecond sooner
+    for (const [name, jobs] of Object.entries({ silent: claimed, 'last sign of life at 1m': beat(MIN), 'at 7m': beat(7 * MIN), 'given a later time': store.updateJob(claimed, 'j1', { schedule: cron.parseSchedule('in 30m', due) }, { now: due }),
+      'given a later time after an outside agent began': store.updateJob(store.noteOutsideStart(claimed, 'j1', 'r1'), 'j1', { schedule: cron.parseSchedule('in 30m', due) }, { now: due }) })) {
+      const at = cron.claimEndsAt(jobs[0], limits), fires = t => cron.planTick(jobs, t, limits).fire.length;
+      A.eq([fires(at - 1), fires(at)], [0, 1], name + ': fired exactly then (' + (at - due) / MIN + 'm after it began)');
+    }
+    for (const [name, jobs] of Object.entries({ unclaimed: fresh, paused: store.pauseJob(claimed, 'j1', { now: due }), settled: store.markRun(claimed, 'j1', { status: 'ok', runId: 'r1' }, { now: due + MIN }), 'an outside agent began it': store.noteOutsideStart(claimed, 'j1', 'r1') }))
+      A.eq([cron.claimEndsAt(jobs[0], limits), name === 'unclaimed' ? 0 : cron.planTick(jobs, due + 60 * MIN, limits).fire.length], [null, 0], name + ': no second run to name');
+    const lists = async (over, going) => {
+      const jobs = claimed, state = schedulerState(Object.assign({ enabled: true, jobs, again: j => (going ? null : cron.claimEndsAt(j, limits)) }, over)), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
+      const tools = makeRoutineTools({ roster: () => new Map([['nova', { id: 'nova', name: 'Nova' }]]), listJobs: () => jobs, scheduler: () => state, describeSchedule: () => ({ when: 'once', next: 'soon' }) });
+      const listed = JSON.parse((await tools.listTool.run({}, { agentId: 'nova' })).content), mine = (listed.jobs || listed.routines || listed)[0];
+      const host = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [], liveRuns: () => [], routines: () => [row], scheduler: () => state });
+      const chat = await makeSlashActions({ now: () => now, cron: { jobs: () => jobs, armed: () => true, halted: () => false, scheduler: () => state } }).run('routine', '', { agentId: 'nova' });
+      const last = new Function('RunOutcome', 'esc', 'fmtRel', 'recordOutcome', 'endMark', A.fnBody(read('frontend/app/windows/routines.js'), 'function lastResult(j)') + '\nreturn lastResult;')(undefined, String, String, () => '', () => '');
+      const drawn = new Function('esc', 'human', 'fmtRel', 'schedulerArmed', 'runsLine', 'askedLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine', 'failureWords', A.fnBody(read('frontend/app/windows/routines.js'), 'function row(j)') + '\nreturn row;')(String, String, String, true, () => '', () => '', last, ...Array(4).fill(() => ''))(row);
+      return { next: [state.nextFireAt, row.nextFireAt, mine.nextFireAt, (await host.routines())[0].nextRunAt], tool: mine.runsAgain, chat: (chat.lines || [chat.text]).join('\n'), home: require('../frontend/app/workview.js').routineView(row, { enabled: true }).last,
+        automations: WorkActivity.records({ cron: { enabled: true, jobs: [row] } }, String, due + 2 * MIN)[0].status, card: drawn.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), history: /data-act="history"[^>]*disabled/.test(drawn) };
+    };
+    const end = new Date(due + 8 * MIN).toISOString(), cut = await lists();
+    A.eq(cut.next, [end, end, end, end], 'the schedule, its row, the agent\'s tool and the phone: the time it really starts again');
+    A.ok(/^Next /.test(cut.automations) && cut.home === 'Last run did not finish', 'Automations and Work: ' + JSON.stringify([cut.automations, cut.home]));
+    A.ok(cut.card.includes('next ' + end) && /⚠ did not finish/.test(cut.card) && /Its last run did not finish\. It runs again from the start by itself\./.test(cut.card) && !/never run/.test(cut.card) && !cut.history, 'its card: ' + cut.card);
+    A.ok(cut.chat.includes('[scheduled, next ' + end + ']; last run did not finish, it runs again from the start by itself'), '/routine: ' + cut.chat);
+    A.eq(cut.tool, 'its last run did not finish, so it runs again from the start by itself', 'the agent\'s tool, so it does not start it a second time');
+    for (const [over, when] of [[{ enabled: false }, 'once scheduling is on again'], [{ halted: true }, 'once the E-STOP is lifted'], [{ degraded: true }, 'once the scheduler storage is recovered'], [{ waits: () => 'steps' }, 'after the review it waits for in WORK'], [{ waits: () => 'gone' }, 'once its workflow is back']]) {
+      const r = await lists(over);
+      A.eq([r.next, r.tool.endsWith('from the start ' + when)], [[null, null, null, null], true], when + ': no time is promised');
+    }
+    const again = await lists({}, true);
+    A.eq([again.tool, /did not finish/.test(again.card + again.chat + again.home)], [undefined, false], 'while its second run is going nothing says it is still to come');
     A.report('scheduler-state.test');
   })();
 }

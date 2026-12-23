@@ -15652,17 +15652,17 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
-  lineJobsRefreshForRead();
-  const u = new URL(req.url, 'http://127.0.0.1');
-  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }) });
+  lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
+  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
 }
 async function handleLineJobId(req, res, gm) {
   if (req.method === 'GET') lineJobsRefreshForRead();
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: LineJobs.withBill(job, id => billedRow(runStore.latest(id))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15712,7 +15712,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: kept });
+      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -18571,7 +18571,7 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job) });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job), again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
 const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
@@ -23552,7 +23552,7 @@ async function runOnceCore(o) {
     describeSchedule: (job) => {
       const tz = (job && job.schedule && job.schedule.tz) || CRON_HOST_TZ;
       const when = CronHumanMod.describeDisplay(job && job.scheduleDisplay, { tz });
-      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + job.nextRunAt, { tz }).replace(/^once — /, '') : null;
+      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + (SchedulerState.nextFireOf(schedulerState(), job) || job.nextRunAt), { tz }).replace(/^once — /, '') : null;
       return { when: when ? when + (job.schedule && job.schedule.kind === 'cron' ? ' (' + tz + ')' : '') : null, next };
     },
     listJobs: () => cronJobs,

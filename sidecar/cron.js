@@ -868,6 +868,18 @@
     return cut.length ? { fire: fire, skipped: skipped, next: next, cut: cut } : { fire: fire, skipped: skipped, next: next };
   }
 
+  /* claimEndsAt(job, opts) — planTick's one-shot claim rule, read as a time: when a one-shot whose run never settled is fired again (ms).
+     null = it will not be: nothing is claimed, it settled, it is switched off, or an outside agent had begun the work (`cut`). It decides
+     nothing: planTick alone fires, and test/scheduler-state.test.js holds the two together. */
+  function claimEndsAt(job, opts) {
+    if (!job || job.enabled === false || job.fireClaim == null || job.lastRunAt || !(job.schedule && job.schedule.kind === 'once')) return null;
+    const maxRunMs = opts && opts.maxRunMs != null ? opts.maxRunMs : (8 * 60 * 1000);
+    const staleMs = opts && opts.heartbeatStaleMs != null ? opts.heartbeatStaleMs : maxRunMs;
+    const due = dueAtOf(job, 0, null);
+    if (due == null || !isFinite(due) || (job.claimOutside && !(due > job.fireClaim))) return null;
+    return Math.max(due, job.fireClaim + maxRunMs, job.heartbeatAt != null ? job.heartbeatAt + staleMs : 0);
+  }
+
   /* dueJobs(jobs, now, opts?) — the no-backlog PAIR: the fire set AND the advanced next-fire that must be
      persisted together (advancing nextFireAt without the planTick fast-forward loses the guarantee). */
   function dueJobs(jobs, now, opts) {
@@ -881,6 +893,7 @@
     onceAt: onceAt,
     planTick: planTick,
     dueJobs: dueJobs,
+    claimEndsAt: claimEndsAt,
     computeGraceMs: computeGraceMs,
     misfirePolicy: misfirePolicy,
     periodMs: periodMs,
