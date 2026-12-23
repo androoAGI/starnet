@@ -20923,7 +20923,7 @@ async function handleAgentApproval(req, res) {
   // the station's runs ask first from now). Taking it away also goes into the app's save, the copy the app hydrates its
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
-  agentRoster.set(agentId, require('./access-words.js').restated(Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {})));   // its instructions say the new access too
+  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {})); agentRoster.set(agentId, require('./access-words.js').restated(agentRoster.get(agentId)));   // its instructions say the new access too
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveCrewRow(agentId, { approvalMode: mode }) : null;
   return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
