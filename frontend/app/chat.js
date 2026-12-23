@@ -10639,7 +10639,7 @@ const Chat = (() => {
     // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
     // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
     // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
-    ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }) : Object.assign({}, m));
+    const named = m => (src.conversationMode === 'group' && m && m.role === 'assistant' && m.agentId && typeof m.content === 'string') ? { content: '**' + ((typeof App !== 'undefined' && App.agentName && App.agentName(m.agentId)) || m.agentId) + ':** ' + m.content } : null;   ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }, named(m)) : Object.assign({}, m, named(m)));   // named: a group's replies say who said each one, else they read as one voice
     ws.lane = 'todo';
     load(ws); refreshWorkflowViews();
     localLine('Branched from ' + streamLabel(src) + '.');
