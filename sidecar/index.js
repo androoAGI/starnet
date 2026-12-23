@@ -9524,7 +9524,7 @@ const cronDriver = makeCronDriver({
   // crate arrives at the agent's bay and (with the run-lifecycle binding in world.js) the agent goes to work.
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
-  settleWorkitem: settleCronWorkitem, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
+  settleWorkitem: settleCronWorkitem, afterFinalizationCommitted: job => { try { withRerun.noteRan(job, () => runStore.all(), r => runStore.record(r)); } catch (e) { failNote('run-history.redone', e); } }, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
   cutLine: (e, jobId, runId, text) => lineRunner.cutLine(e, { routineId: jobId, job: (cronItems.get(runId) || {}).job, text }), contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
@@ -15652,7 +15652,7 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
-const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.turns > 0); }, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.toolsOk > 0 || r.turns > 1); }, redone: runId => !!(runStore.latest(runId) || {}).redoneBy, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
   lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
   respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
