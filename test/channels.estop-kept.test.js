@@ -99,10 +99,18 @@ const dm = (text, over) => Object.assign({ chatId: '42', chatType: 'dm', userId:
   { const disk = memFs(), p = boot(disk, { on: false }), before = JSON.stringify([...disk.files]); A.eq(p.estop(), { kept: 0, durable: true }, 'nothing waits'); await quiet(); A.eq([p.sends, JSON.stringify([...disk.files])], [[], before], 'then E-STOP says and writes nothing'); p.hub.close(); }
   // a disk that takes no write: it is stopped now, and the answer says it is not kept yet
   { const disk = memFs(), wait = { on: true }, p = boot(disk, wait); p.hub.onInbound(dm('one')); await waitFor(() => p.sends.length === 1, 'kept'); disk.full = true;
-    A.eq(p.estop(), { kept: 1, durable: false }, 'a full disk'); A.eq(p.pending(), [], 'does not keep it from being stopped'); disk.full = false; p.hub.close(); }
+    A.eq(p.estop(), { kept: 1, durable: false }, 'a full disk'); A.eq(p.pending(), [], 'does not keep it from being stopped'); A.eq(p.store.ledger.haltSaved(), false, 'GET /api/halt can say so for as long as it is true');
+    disk.full = false; p.store.ledger.flush({ probe: true }); A.eq(p.store.ledger.haltSaved(), true, 'and stops saying it once it is on the disk'); p.hub.close(); }
+  // the file cannot be read when the stop comes: what it holds is stopped as soon as it can be, before anything replays
+  { const disk = memFs(), wait = { on: true }, p = boot(disk, wait); p.hub.onInbound(dm('sell the car')); await waitFor(() => p.sends.length === 1, 'kept'); p.hub.close();
+    const read = disk.readFileSync; disk.readFileSync = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }; wait.on = false;
+    const q = boot(disk, wait); A.eq([q.estop(), q.store.ledger.haltSaved()], [{ kept: 0, durable: false }, false], 'a file that cannot be read'); disk.readFileSync = read;
+    await q.hub._internals.recoverInbox(); await waitFor(() => q.sends.length === 1, 'the notice'); await quiet();
+    A.eq([q.asked(), q.said(), q.store.ledger.haltSaved()], [[], [GONE('sell the car')], true], 'its message does not run once the file is back, and its chat is told'); q.hub.close(); }
 
   const halt = sidecarFunctionSource('handleHalt');
   A.ok(/channelStore\.ledger\.haltKept\(\)/.test(halt), 'POST /api/halt takes back what the chats wait for');
+  A.ok(/keptStopPersisted: channelStore\.ledger\.haltSaved\(\)/.test(sidecarFunctionSource('haltStatus')), 'GET /api/halt says when that is not saved');
   A.ok(halt.indexOf('killAll(') < halt.indexOf('haltKept('), 'after the live runs are marked: what waited behind an outside agent\'s job is named with it, once');
   A.report('channels.estop-kept');
   process.exit(process.exitCode || 0);

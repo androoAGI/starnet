@@ -316,6 +316,9 @@ function makeHandoffRunner(deps) {
       try { files = mergeFiles(files, (await d.handoffFiles(x.agentId, list, { projectRoot: x.projectRoot || '' }) || []).map(f => f.abs)); }
       catch (e) { warn('[handoff] produced files unavailable: ' + ((e && e.message) || e)); }
     }
+    // the look-ups above took time and nothing of this job could be stopped meanwhile: the gates once more (an E-STOP, the cap)
+    const late = preflight(plan, item.toLine, detail);
+    if (late) return refuse(item, late, detail.code);
     const input = Pipeline.handoffInput({ fromName: item.fromName, original: item.original, output: item.output, files, unapproved: item.unapproved });
 
     const startedAt = now(), streamId = newStream();

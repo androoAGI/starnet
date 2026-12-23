@@ -375,6 +375,18 @@ function station(n) {
     A.eq(lookedUp.map(x => [x.agentId, x.where.projectRoot]), sourceRuns.map(x => [x.agentId, x.projectRoot || '']), 'the locator receives each producing run\'s own root');
   }
 
+  /* E-STOP WHILE THE FILES ARE LOOKED UP (0.17.0 release hold 26b): the hand-off has left the queue and its line has no run yet, so the stop
+     finds nothing to stop; the gates are asked once more before the line is entered */
+  {
+    let stopped = false; const handed = [];
+    const runner = makeHandoffRunner({ makeHub: () => ({ onInbound(msg) { handed.push(msg.text); return Promise.resolve(); } }), plan: () => plan, jobs: {}, now: () => 20, newId: () => 'estopfiles1234', halted: () => stopped,
+      runsFor: () => [{ agentId: 'ag_' + lastA, reason: 'done', startedAt: 10, artifacts: [{ kind: 'file', path: 'result.md' }] }],
+      handoffFiles: async () => { runner.haltAll(); stopped = true; return [{ abs: '/w/result.md' }]; }, warn: () => {} });
+    A.ok(runner.onShipped({ lineId: LA, dockId: lastA, text: 'work product', originalText: 'make files', streamId: 'estop-files', since: 0 }).ok, 'fixture: the hand-off is on its way');
+    await tick(30);
+    A.eq([handed, runner.status().refused.map(r => r.error)], [[], ['automation is stopped (E-STOP)']], 'E-STOP while its files are looked up: the next line never starts, and the record says why');
+  }
+
   /* THE SENDING JOB'S RUNS STOP AT ITS SHIP TIME: a channel chat's stream carries the NEXT message's runs too — a later run that
      ended cancelled must not refuse this job, and its files must not ride in this job's hand-off */
   {

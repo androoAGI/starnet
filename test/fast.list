@@ -1405,6 +1405,7 @@ test/channels.outbox.test.js
 test/channels.inbox-recovery.test.js
 test/channels.outside-next-turn.test.js
 test/channels.estop-kept.test.js
+test/channels.estop-claimed.test.js
 test/channels.delivery.golden.test.js
 test/channels.commands.test.js
 test/channels.desktop-commands.test.js

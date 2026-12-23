@@ -907,7 +907,7 @@
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
       maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeAndBack,
-      deferrable: deferrable, editIsCurrent, corrects, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
+      deferrable: deferrable, editIsCurrent, corrects, dropJoins, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
        kept (deferred) until its lane drains: it starts no new paid run meanwhile. A message that starts no run is never held
@@ -1557,12 +1557,19 @@
       rec.resolve();
     }
 
+    // E-STOP took back a message that was still being joined: that batch ends here, every bubble's wait with it. What the person sends next starts
+    // one of its own and never carries the stopped words along
+    function dropJoins() {
+      for (const joins of [textBatches, albums]) for (const [key, rec] of joins) if (delivery.ledger.claimHalted(rec.inboxIds)) { joins.delete(key); rec.resolve(); }
+    }
+
     // a message the ledger's write failure holds back (processInbound): thrown out with its receipt still pending
     function ledgerHeld() { return Object.assign(new Error('the delivery ledger cannot be written right now: this message waits, and runs once it can'), { code: 'LEDGER_HELD' }); }
 
     async function processInbound(msg, intake) {
       // the durable receipts this message stands for, and how far an earlier run of it got (attemptOf, hub-delivery.js)
       const inboxIds = inboxIdsOf(intake);
+      if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP took it back while it waited to be processed, and its chat was told (delivery-ledger.js haltKept)
       const priorAttempt = (intake && intake.priorAttempt) || null;
       const turnFor = (intake && intake.turnFor) || null;   // { agentId, who }: it waited for that outside agent, and its turn has come
       // how far this message's run got, on its receipts (the ledger write each mark is): the run's id, the steps it began.
@@ -1901,6 +1908,7 @@
         let steered = false;
         try { const r = await steerRun(liveRun.runId, note); steered = !!(r && r.ok); letPrevFinish = !steered && !!r && r.status === 409; }
         catch (e) { failNote('channels.hub.steer', e); steered = false; }
+        if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP pressed meanwhile: the run it was offered to is over, and its chat was told this one will not run
         const afterSteer = inflight.get(chatId);
         if (steered) {
           settleNow();   // joined the working run: this message ends here, before its ack is on the wire
@@ -2070,6 +2078,7 @@
       const prev = inflight.get(chatId);
       if (prev && !(letPrevFinish && prev === liveRun)) { markEnd(prev, 'superseded'); try { prev.abort.abort(); } catch (_) {} }
       inflight.set(chatId, myRec);
+      delivery.ledger.claimBegan(inboxIds);   // a stop reaches this record now
 
       try { emit('channel.inbound', { channel, chatId, agentId, userId: msg.userId || '', kind: msg.chatType === 'group' ? 'group' : 'dm' }); } catch (_) {}
 
@@ -2455,7 +2464,8 @@
         } catch (e) {
           // the update began to wait while this message was being prepared (a photo coming in), and refused its run: nothing has happened yet
           const kept = !lineJob && !priorAttempt && !attemptTools && /^UPDATE_/.test(String((e && e.code) || '')) ? delivery.keepForUpdate(msg, inboxIds, true) : null;
-          if (kept) { withdrawn = true; await kept; return; }
+          // it waits like any other kept message now, so it leaves the live runs before its line goes: an E-STOP meanwhile takes it back and says so
+          if (kept) { withdrawn = true; if (inflight.get(chatId) === myRec) { inflight.delete(chatId); nextTurn.over(chatId); } await kept; return; }
           state.errMsg = state.errMsg || ('run failed: ' + ((e && e.message) || e));
         }
 

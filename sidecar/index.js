@@ -9106,7 +9106,7 @@ function saveCronHalted(halted) {
   const r = saveJsonVerified({ save: () => saveResilient(CRON_HALT_FILE, intended), load: () => loadResilient(CRON_HALT_FILE, 'cron-halt'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
   if (!r.ok) throw new Error('cron halt durable read-back failed: ' + r.error);
 }
-let cronHalted = loadCronHalted();
+let cronHalted = loadCronHalted(), estops = 0;   // estops: how many E-STOPs this process took; a run whose request came in before one never starts after it (handleRun)
 // a station booted while E-STOPped starts its plugins with background jobs paused (their hooks still guard)
 pluginRuntime.setJobsPaused(cronHalted);
 // The ONE resume seam: clear the durable halt and re-arm the live timer when the user's arm intent says so.
@@ -21562,7 +21562,7 @@ function openRunAnswer(res, sink, receipt) {
 }
 
 async function handleRun(req, res) {
-  const receivedAt = Date.now();   // when the request arrived: the read time of the session a page-composed internal prompt quotes (quotesStream)
+  const receivedAt = Date.now(), estopsBefore = estops;   // when the request arrived: the read time of the session a page-composed internal prompt quotes (quotesStream)
   let body;
   try { body = JSON.parse(await readBody(req, 2 << 20, res)); }
   catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }   // over-limit already answered 413
@@ -21711,7 +21711,7 @@ async function handleRun(req, res) {
   const kaOff = sink ? () => {} : attachStreamKeepAlive(res);
 
   const ac = new AbortController();
-  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort() });
+  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort() }); if (estops !== estopsBefore) ac.abort();   // E-STOP came while this request was still being read or set up: it ends as any stopped run does
   // NS-1 AWAY DETECTION: a browser /api/run is genuinely user-triggered work — stamp the away clock so the
   // night-shift driver treats the Commander as PRESENT. Cron/workshop/night-shift runs go through runOnce with
   // surface:'autonomous' and NEVER reach this route, so they can't reset the away clock (which would make the
@@ -28343,7 +28343,7 @@ function haltStatus() {
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, keptStopPersisted: channelStore.ledger.haltSaved() };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -28451,7 +28451,7 @@ function handleHalt(req, res) {
   {
     // Immediate safety is RAM-owned and must never depend on disk. Retry the durable stamp on every E-STOP while
     // armed, including after an earlier failed attempt left cronHalted=true only in this process.
-    cronHalted = true;
+    cronHalted = true; estops += 1;
     triggerSources.poll().catch(e => failNote('triggers.mail.halt', e)); // abort and reset even if resumed before the next tick
     disarmCron();
     try { saveCronHalted(true); }

@@ -2000,7 +2000,10 @@ const Harness = (() => {
         halted: n('halted') + n('cronAborted') + n('beatAborted'),
         nightshiftHaltPersisted: j.nightshiftHaltPersisted,
         cronHaltPersisted: j.cronHaltPersisted,
-        loopsHaltPersisted: j.loopsHaltPersisted
+        loopsHaltPersisted: j.loopsHaltPersisted,
+        // chat messages that waited (an update, a full lane): how many it took back, and whether a restart could still bring them back
+        keptStopped: n('keptStopped'),
+        keptStopPersisted: j.keptStopPersisted
       };
     } catch (_) { return { halted: 0 }; }
   }

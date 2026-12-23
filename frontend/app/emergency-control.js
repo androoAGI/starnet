@@ -3,8 +3,9 @@
 (() => {
   const recovery = document.getElementById('automation-resume');
   if (!recovery) return;
+  const UNSAVED = 'E-STOP stopped the messages waiting in your chats, but this could not be saved. If StarNet restarts before it can save, they may still run. Check that the disk is not full.';
   const names = { cron: 'routines', nightshift: 'autonomy', loops: 'loops' };
-  let state = null, busy = false, sequence = 0, failure = '';
+  let state = null, busy = false, sequence = 0, failure = '', toldUnsaved = false;
 
   async function request(path, body) {
     const response = await fetch(path, {
@@ -15,11 +16,15 @@
     });
     return { response, data: await response.json() };
   }
+  function tell(text, kind) { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, kind); }
   function accept(data) {
     if (!data || !data.subsystems || !Object.keys(names).every(k =>
       typeof data.subsystems[k]?.halted === 'boolean')) throw new Error('Pause state could not be verified');
     // Derive from the individual receipts, including partially recovered saves.
-    state = { stopped: Object.keys(names).filter(k => data.subsystems[k].halted) };
+    const unsaved = data.keptStopPersisted === false, known = toldUnsaved;
+    state = { stopped: Object.keys(names).filter(k => data.subsystems[k].halted), unsaved };
+    toldUnsaved = unsaved;
+    if (unsaved && !known) tell(UNSAVED, 'bad');
   }
   function render() {
     recovery.hidden = !!state && !state.stopped.length;
@@ -32,7 +37,7 @@
     const detail = !state ? 'Pause state unavailable — click to retry'
       : 'Resume previously paused ' + state.stopped.map(k => names[k]).join(', ')
         + (partial ? '. Not paused by E-STOP: ' + outside.map(k => names[k]).join(', ') : '');
-    recovery.setAttribute('data-tip', failure ? failure + '. ' + detail : detail);
+    recovery.setAttribute('data-tip', (failure ? failure + '. ' : '') + (state && state.unsaved ? UNSAVED + ' ' : '') + detail);
   }
   async function refresh() {
     if (busy) return;
@@ -60,8 +65,7 @@
       if (!checked.response.ok) throw new Error('Pause state unavailable');
       accept(checked.data);
       if (state.stopped.length && !failure) failure = 'Some automation remains paused — retry Resume';
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(failure ||
-        'AUTOMATION RESUMED: existing permissions and job settings preserved', failure ? 'bad' : 'good');
+      tell(failure || 'AUTOMATION RESUMED: existing permissions and job settings preserved', failure ? 'bad' : 'good');
     } catch (_) {
       state = null; failure = 'Could not verify the result — check the connection and retry';
     } finally { busy = false; render(); }
