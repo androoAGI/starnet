@@ -2543,7 +2543,7 @@ const App = (() => {
         if (Harness.setBaseUrl) Harness.setBaseUrl(baseInput.value.trim(), pickedProvider);
         loadModels(pickedProvider);
       };
-      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (genesisFrom !== genesisRoute()) loadModels(pickedProvider); onWake(); } };
+      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (genesisFrom !== genesisRoute()) baseInput.onchange(); onWake(); } };   // the change itself: the list is read from the SAVED address
     }
     // The OPENAI card is a TWO-PATH card: ChatGPT sign-in (device-code, no key) or an API key. The shared
     // sign-in block shows there alongside the key box; grok/kimi keep it as their only path.

@@ -277,6 +277,16 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
         () => seen.push(field.value, said.button), { click() {} }, false, true, () => {});
       return seen;
     };
+    // Enter in the custom address box: the address is kept first, then its list is asked for (it was asked at the address before it)
+    const enter = (app.match(/baseInput\.onkeydown = (e => \{.*?onWake\(\); \} \});/) || [])[1] || '';
+    const typed = was => {
+      const did = [];
+      const key = new Function('baseInput', 'genesisFrom', 'genesisRoute', 'loadModels', 'onWake', 'pickedProvider', 'return ' + enter)(   // eslint-disable-line no-new-func
+        { onchange: () => did.push('address kept, list asked') }, was, () => 'custom  http://127.0.0.1:2/v1', () => did.push('list asked'), () => did.push('wake'), 'custom');
+      key({ key: 'Enter', preventDefault() {} }); return did;
+    };
+    A.eq(typed('custom  http://127.0.0.1:1/v1'), ['address kept, list asked', 'wake'], 'E: a new custom address and Enter: kept, its list asked for, then WAKE');
+    A.eq(typed('custom  http://127.0.0.1:2/v1'), ['wake'], 'E: ...an address already read is not read again');
     A.ok(press.length > 100, 'E: the press on a provider card is found in the page');
     A.eq(run('openai', 'ollama'), ['', ''], 'E: another provider: neither the field nor the model button keeps the last card\'s model while its list loads');
     A.eq(run('openai', 'openai'), ['gpt-6-sol', 'gpt-6-sol'], 'E: the same provider again: the chosen model stays');
