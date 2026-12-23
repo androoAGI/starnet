@@ -20,7 +20,7 @@
        surface) stops the asking at once; an ask the harness let run out (expired:true) leaves "No answer in time —
        denied" on that work's card, where it used to read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
-       GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
+       GET /api/runs (the run history), with the station's own errands (housekeeping) left out; scheduled work counts.
      · a failing poll says so; before the first answer lands the feed claims nothing.
    Everything is event/interval driven; the HUD adds no animation loop of its own.
 
@@ -565,7 +565,8 @@
     let shown = 0;
     const rows = finished.slice().sort((a, b) => ((b && (b.endedAt || b.ts)) || 0) - ((a && (a.endedAt || a.ts)) || 0));
     for (const row of rows) {
-      if (!row || !row.runId || row.internal || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
+      // `internal` on a history row also marks scheduled and overnight work: a routine's live card vanished at its end (0.17 list)
+      if (!row || !row.runId || row.housekeeping || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
       const endAt = row.endedAt || row.ts || 0;
       if (!endAt) continue;
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at

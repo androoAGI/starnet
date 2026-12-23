@@ -213,7 +213,7 @@ const Widgets = (() => {
     runs24: {
       stats: true,
       lbl: 'RUNS · 24H',
-      tip: 'Runs across the whole station in the last 24h — folded from the real run history (/api/insights), ticking live on each run end.',
+      tip: 'Runs across the whole station in the last 24h, the station\'s own small jobs (titles, summaries) included. Ticks live on each run end.',
       paint() {
         if (!insights) return { val: null, sub: '' };
         const f = foldRuns(insights);

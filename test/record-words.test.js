@@ -58,5 +58,11 @@ const runs = (n, x) => Array.from({ length: n }, (_, i) => Object.assign({ runId
   A.eq([save('Write it', 'every 1h'), save('', 'every 1h', 'check.js')], [true, true], 'a task or a check script with a time is saved');
 
   A.ok(/one agent with Full Access/.test(read('bin/lib/cli-core.js')) && !/full-power agent/.test(read('bin/lib/cli-core.js')), 'the terminal\'s help calls it what the app calls it');
+  /* one agent's runs are counted the same way everywhere, or the place says what else it counts */
+  const row = (runId, more) => Object.assign({ runId, agentId: 'agent', title: runId, reason: 'done', ts: 1, internal: false, housekeeping: false }, more);
+  const bridge = require('../sidecar/mcp/bridge-core.js').makeBridge({ callSidecar: async () => ({ ok: true, status: 200, json: { runs: [
+    row('title-errand', { internal: true, housekeeping: true }), row('scheduled', { internal: true, streamId: 'cron-1' }), row('chat')] } }) });
+  A.eq((await bridge.callTool('conversations_list', {})).conversations.map(c => c.session_key), ['scheduled', 'chat'], 'an outside tool is given conversations, never the station\'s own errands');
+  A.ok(/small jobs included\): '/.test(read('frontend/app/chat.js')) && /small jobs \(titles, summaries\) included/.test(read('frontend/app/widgets.js')), '/insights and the RUNS widget say they count the station\'s own small jobs');
   A.report('record-words.test');
 })();
