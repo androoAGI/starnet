@@ -385,7 +385,7 @@
         // a completed one-shot a dead promise ("next in 3d" about a fire that could never happen). A plain
         // re-enable WITHOUT a new schedule stays refused (resumeJob's settled-one-shot guard).
         if (next.schedule && next.schedule.kind === 'once' && next.lastRunAt) {
-          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null;
+          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null; delete next.cutOffAt;
           if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
