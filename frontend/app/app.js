@@ -3753,12 +3753,17 @@ const App = (() => {
 
   // The model for a WAKE pressed with an empty field: the newest one on the provider's own list; when a connected provider's
   // list cannot be read, a current name, which the key check and the wire test then prove or refuse in their own words.
-  // '' = said on screen what is missing.
-  async function modelForWake(msg) {
+  // '' = said on screen what is missing, or `door` (onWakeAttempt's) closed during a read: a newer attempt owns the screen, so
+  // nothing is written on it.
+  async function modelForWake(msg, door) {
     const inp = el('in-model');
     msg.className = 'msg info'; msg.textContent = 'reading your models…';
     // a sign-in answering meanwhile starts a newer load, which owns the field: wait for that one instead
-    for (let i = 0; i < 3; i++) { const turn = genesisLoad + 1; await loadPickedModels(); if (turn === genesisLoad) break; }
+    for (let i = 0; i < 3; i++) {
+      const turn = genesisLoad + 1; await loadPickedModels();
+      if (door && !door.open()) return '';
+      if (turn === genesisLoad) break;
+    }
     msg.className = 'msg'; msg.textContent = '';
     if (!inp.value.trim() && genesisOffline) { inp.value = genesisAutoFill = defaultModelFor(onChatGPT() ? 'codex' : pickedProvider); updateHint(); }
     if (!inp.value.trim()) {
@@ -3804,7 +3809,7 @@ const App = (() => {
     // not connected has none: the checks below name the missing key or link first, before any model is used.
     const typedKey = el('in-key').value.trim();
     if (!model && (isOAuthProviderId(pickedProvider) || onChatGPT() || modelsReadable(pickedProvider, typedKey))) {
-      model = await modelForWake(msg);
+      model = await modelForWake(msg, door);
       if (door && !door.open()) return true;
       if (!model) return false;
     }
@@ -3828,7 +3833,7 @@ const App = (() => {
       if (!creditState.linked) { msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
       if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
       if (!model) {   // the account was linked after this screen last looked: its models can be read now
-        model = await modelForWake(msg);
+        model = await modelForWake(msg, door);
         if (door && !door.open()) return true;
         if (!model) return false;
       }

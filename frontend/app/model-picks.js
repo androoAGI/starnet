@@ -14,19 +14,19 @@ const ModelPicks = (() => {
   // {v} = the version: "5-6" and "4p1" read as 5.6 and 4.1. A pattern names the plain model only: "-pro", dated and region
   // variants of a line are one search away in the list, never the suggestion.
   const V = '(\\d{1,2}(?:[.p-]\\d{1,2})?)';
-  const line = (pattern, tag, steady) => ({ re: new RegExp('^' + pattern.replace('{v}', V) + '$', 'i'), tag: tag || '', steady: !!steady });
+  const line = (pattern, tag, more) => Object.assign({ re: new RegExp('^' + pattern.replace('{v}', V) + '$', 'i'), tag: tag || '' }, more);
   const LINES = {
     openai: [line('gpt-{v}-sol', 'balanced'), line('gpt-{v}-astra', 'deepest'), line('gpt-{v}-luna', 'cheap')],
     anthropic: [line('claude-sonnet-{v}(?:-\\d{8})?', 'balanced'), line('claude-opus-{v}(?:-\\d{8})?', 'deepest')],
     gemini: [line('gemini-(?:{v}-)?neon', 'balanced'), line('gemini-(?:{v}-)?carbon', 'deepest'), line('gemini-(?:{v}-)?helium', 'fast')],
-    xai: [line('grok-{v}')],
+    xai: [line('grok-{v}', '', { decimal: true })],   // xAI counts in decimals: Grok 4.20 came before 4.3
     groq: [line('openai/gpt-oss-120b', 'fast'), line('qwen/qwen{v}-27b')],
     mistral: [line('mistral-large-latest'), line('mistral-medium-latest'), line('mistral-small-latest', 'fast')],
     deepseek: [line('deepseek-flash', 'cheap'), line('deepseek-v{v}-pro', 'deepest')],
     together: [line('moonshotai/kimi-k{v}-pro'), line('deepseek-ai/deepseek-v{v}-flash', 'cheap')],
     fireworks: [line('accounts/fireworks/models/kimi-k{v}-pro'), line('accounts/fireworks/models/deepseek-v{v}-flash', 'cheap')],
     // Perplexity publishes no list to read; these two names are the ones it keeps on its newest models (steady)
-    perplexity: [line('sonar-pro', 'search', true), line('sonar', '', true)],
+    perplexity: [line('sonar-pro', 'search', { steady: true }), line('sonar', '', { steady: true })],
     cerebras: [line('gpt-oss-120b', 'fast'), line('qwen-{v}-27b')],
     openrouter: [line('anthropic/claude-opus-{v}', 'deepest'), line('anthropic/claude-sonnet-{v}', 'balanced'), line('openai/gpt-{v}-sol'), line('google/gemini-(?:{v}-)?neon')],
     // StarNet credit reads the cloud's tier list first (app.js tierPicksFrom); this row is for when that list cannot be read
@@ -59,7 +59,8 @@ const ModelPicks = (() => {
   });
 
   const rowsOf = list => (Array.isArray(list) ? list : []).filter(m => m && m.id);
-  const versionOf = text => { const n = parseFloat(String(text || '').replace(/[p-]/i, '.')); return isFinite(n) ? n : 0; };
+  // major and minor are whole numbers (6.10 is newer than 6.2), at most two digits each, so one number orders them
+  const versionOf = (text, decimal) => { const [major, minor] = String(text).split(/[.p-]/i); return Number(major) + (minor ? Number(decimal ? '0.' + minor : minor / 100) : 0); };
   // the list's own name without its vendor prefix ("Anthropic: Claude Sonnet 5.6"); '' when the list has none (the page words the id)
   function nameOf(m) {
     const name = String(m.displayName || m.name || '');
@@ -73,7 +74,7 @@ const ModelPicks = (() => {
         if (m.fallback === true && !l.steady) continue;
         if (m.supportsTools === false && !l.steady) continue;   // every task sends tools: GPT-6.1 and newer on an OpenAI API key
         const hit = l.re.exec(String(m.id)); if (!hit) continue;
-        const v = hit[1] ? versionOf(hit[1]) : 99;   // a name with no number is the one its vendor keeps on the newest (gemini-helium)
+        const v = hit[1] ? versionOf(hit[1], l.decimal) : 99;   // a name with no number is the one its vendor keeps on the newest (gemini-helium)
         // the same version listed twice (a plain id and its dated copy): the shorter id, the one that keeps following the line
         if (v > at || (v === at && String(m.id).length < String(top.id).length)) { top = m; at = v; }
       }

@@ -72,7 +72,10 @@ A.eq(ids(ModelPicks.newest('codex', rows(ids(rows(LIVE.openai))))), ['gpt-6.2-so
 A.eq(ids(ModelPicks.newest('perplexity', [row('sonar', { supportsTools: false, fallback: true }), row('sonar-pro', { supportsTools: false, fallback: true })])), ['sonar-pro', 'sonar'], 'A: Perplexity has no model with tools and keeps its two names');
 A.eq(ids(ModelPicks.newest('anthropic', rows(['claude-sonnet-5-6-20261221', 'claude-sonnet-5-5']))), ['claude-sonnet-5-6-20261221'], 'A: a dated id still counts as its line');
 A.eq(ids(ModelPicks.newest('anthropic', rows(['claude-sonnet-5-6-20261221', 'claude-sonnet-5-6']))), ['claude-sonnet-5-6'], 'A: ...and gives way to the plain id of the same version');
-A.eq(ids(ModelPicks.newest('xai', rows(['grok-4.20', 'grok-4.7']))), ['grok-4.7'], 'A: 4.20 is an older version than 4.7');
+A.eq(ids(ModelPicks.newest('xai', rows(['grok-4.20', 'grok-4.3']))), ['grok-4.3'], 'A: xAI counts in decimals: Grok 4.20 came before 4.3');
+for (const [p, older, newer] of [['openai', 'gpt-6.2-sol', 'gpt-6.10-sol'], ['anthropic', 'claude-sonnet-5-6', 'claude-sonnet-5-10'], ['fireworks', 'accounts/fireworks/models/kimi-k3p9-pro', 'accounts/fireworks/models/kimi-k3p10-pro'], ['openai', 'gpt-6.10-sol', 'gpt-7-sol']]) {
+  A.eq([ids(ModelPicks.newest(p, rows([older, newer]))), ids(ModelPicks.newest(p, rows([newer, older])))], [[newer], [newer]], 'A: ' + newer + ' is newer than ' + older);
+}
 A.eq([ModelPicks.newest('openai', undefined), ModelPicks.newest('openai', null), ModelPicks.newest('openai', { id: 'gpt-6.2-sol' }), ModelPicks.newest('openai', [null, { name: 'x' }]), ModelPicks.newest('nobody', rows(LIVE.openai))],
   [[], [], [], [], []], 'A: no list, a junk list or an unknown provider: nothing');
 A.eq(ModelPicks.newest('openai', rows(['gpt-5.5', 'gpt-5.4', 'gpt-4.1'])), [], 'A: a list without a line we know suggests nothing (the Commander picks from it)');
@@ -199,13 +202,23 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     const msg = {}, pg = setupPage({ openai: async () => { pg.api.signIn('codex'); pg.api.loadCodexModels(); return []; } }, { provider: 'openai', stored: ['openai'], accounts: { codex: CHATGPT } });
     A.eq([await pg.api.modelForWake(msg), msg.textContent], ['gpt-6.2-sol', ''], 'E: a sign-in that answers while WAKE reads the list is waited for');
   }
+  {
+    // an attempt overtaken while its list is read: whatever the newer attempt put on the screen stays, and no further load starts
+    for (const listed of [[], openaiRows(LIVE.openai)]) {
+      let open = true;
+      const msg = {}, pg = setupPage({ openai: async () => { open = false; msg.className = 'msg bad'; msg.textContent = 'the newer attempt'; pg.els['in-model'].value = 'typed-since'; return listed; } }, { provider: 'openai', key: 'k' });
+      A.eq([await pg.api.modelForWake(msg, { open: () => open }), msg.className, msg.textContent, pg.field(), pg.listed.length], ['', 'msg bad', 'the newer attempt', 'typed-since', 1], 'E: an overtaken WAKE writes nothing (' + listed.length + ' listed)');
+      const again = {}; const same = setupPage({ openai: listed }, { provider: 'openai', key: 'k' });
+      A.eq([await same.api.modelForWake(again, { open: () => true }), again.textContent], ['gpt-6-sol', ''], 'E: ...one still in front fills the field as before (' + listed.length + ' listed)');
+    }
+  }
   A.eq(await wake({}, { provider: 'custom' }), ['', '', 'type the model name your endpoint serves above, then WAKE.'], 'E: a custom endpoint that lists nothing: no name of ours is right');
   A.eq(await wake({}, { provider: 'ollama' }), ['', '', 'no model is installed in Ollama yet. pull one first, then WAKE.'], 'E: Ollama with nothing installed says so');
   A.eq(await wake({ openai: rows(['gpt-5.5']) }, { provider: 'openai', key: 'k' }), ['', '', 'choose a model above, then WAKE.'], 'E: a live list with no line we know: the Commander chooses');
   const wakeSrc = functionSourceIn(app, 'onWakeAttempt');
-  A.ok(/if \(!model && \(isOAuthProviderId\(pickedProvider\) \|\| onChatGPT\(\) \|\| modelsReadable\(pickedProvider, typedKey\)\)\) \{\s*\n\s*model = await modelForWake\(msg\);\s*\n\s*if \(door && !door\.open\(\)\) return true;\s*\n\s*if \(!model\) return false;/.test(wakeSrc),
+  A.ok(/if \(!model && \(isOAuthProviderId\(pickedProvider\) \|\| onChatGPT\(\) \|\| modelsReadable\(pickedProvider, typedKey\)\)\) \{\s*\n\s*model = await modelForWake\(msg, door\);\s*\n\s*if \(door && !door\.open\(\)\) return true;\s*\n\s*if \(!model\) return false;/.test(wakeSrc),
     'E: WAKE asks for it only when the field is empty and the provider can be read, and honours its one door after the wait');
-  A.ok((wakeSrc.match(/modelForWake\(msg\)/g) || []).length === 2 && wakeSrc.lastIndexOf('modelForWake(msg)') < wakeSrc.indexOf("Harness.setProv('starnet')"), 'E: ...and once more for a StarNet account linked since the screen last looked');
+  A.ok((wakeSrc.match(/modelForWake\(msg, door\)/g) || []).length === 2 && wakeSrc.lastIndexOf('modelForWake(msg, door)') < wakeSrc.indexOf("Harness.setProv('starnet')"), 'E: ...and once more for a StarNet account linked since the screen last looked');
 
   /* ---- F. ONE HAND-WRITTEN LIST ------------------------------------------------------------------------------------------- */
   const OFF = ModelPicks.OFFLINE;
