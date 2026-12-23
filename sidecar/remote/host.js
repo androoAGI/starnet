@@ -90,12 +90,12 @@ function makeRemoteHost(d) {
   /* A NOTE THE RUN READ is a row of the thread too (commit 10): the station's canonical steer row (kind steer, the Commander's words),
      shown as a display row and, outside the rollback window, replayed to the model as the user line '[steering] <words>' that the
      station's own replay makes of it. Never prose of the agent's. keeps(true) is the thread (prose, file rows, steer rows); keeps('steer')
-     is a replay window outside window:legacy (prose and steer rows); anything else is prose only, byte for byte as before. */
+     is a replay window outside window:legacy (prose and steer rows, never a failure's line: the page wrote that); anything else is prose only, byte for byte as before. */
   const isSteerRow = (m) => !!m && m.role === 'system' && m.kind === 'steer' && typeof m.content === 'string' && !!m.content.trim();
   // HOW A RUN ENDED without finishing (12-23) is a line of the thread too: TurnMerge.shownRows makes it, from what the desk saved and from the
   // station's own last line of a run (a `sys` row with a synthId). Never prose, never a row a model reads
   const isEndRow = (m) => !!m && (m.station === 'ended' || (m.sys === true && !!m.synthId)) && typeof m.content === 'string' && !!m.content.trim();
-  const keeps = (more) => (more === true ? (m) => isProse(m) || isFileRow(m) || isSteerRow(m) || isEndRow(m) : more === 'steer' ? (m) => isProse(m) || isSteerRow(m) : isProse);
+  const keeps = (more) => (more === true ? (m) => isProse(m) || isFileRow(m) || isSteerRow(m) || isEndRow(m) : more === 'steer' ? (m) => isProse(m) && !m.error || isSteerRow(m) : isProse);
   const steerLine = (m) => (isSteerRow(m) ? Object.assign({}, m, { role: 'user', content: m.content.startsWith('[steering] ') ? m.content : '[steering] ' + m.content }) : m);
   // the window mode the phone's replay is built under ('legacy' = the rollback: today's bytes, no note rows, no split)
   const windowMode = () => { try { return d.turnDual && typeof d.turnDual.modes === 'function' ? d.turnDual.modes().window : 'legacy'; } catch (e) { note('remote.host.windowMode', e); return 'legacy'; } };
@@ -190,7 +190,7 @@ function makeRemoteHost(d) {
       projection.identity = Object.assign({ streamId }, projection.identity, { retracted });
     }
     const merged = mergeCanonical(local, projection.turns, projection.identity);
-    const all = (more === true ? TurnMerge.shownRows(merged) : SteeringMessage.displayRows(merged).filter(r => !r.error)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
+    const all = (more === true ? TurnMerge.shownRows(merged) : SteeringMessage.displayRows(merged)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
     return Number(limit) > 0 ? all.slice(-Number(limit)) : all;
   }
   // a workflow's hand-off is the station's text, not words somebody typed: its line in the list is the request it carries
