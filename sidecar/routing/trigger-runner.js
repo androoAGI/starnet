@@ -123,13 +123,18 @@ function makeTriggerRunner(deps) {
   function saveSeen() {
     /* bound each trigger's record in place (callers hold references to the inner maps): drop the OLDEST stamps, but never the one a file
        that is still in the folder goes by. Those were the first to go: the files that were there when the rule was armed carry the oldest
-       stamps of all, and each of them then started a job (0.17 hold). What was there at the last look is `names`; before a look nothing goes. */
+       stamps of all, and each of them then started a job (0.17 hold). What was there at the last look is `names`; before a look nothing goes.
+       A look can miss a file for a moment (a network drive, a sync). So once the oldest entries go, the rule goes by the dates of what it has
+       no record of, as after an arming that could not record everything: older than those entries is old and starts nothing (`oldBefore`). */
     for (const id of Object.keys(seen)) {
       const m = seen[id], keys = m ? Object.keys(m) : [], names = (live.get(id) || {}).names;
       if (keys.length <= T.SEEN_MAX || !names) continue;
       const here = new Set(names), current = new Map();   // a file saved again has a key per version: only its newest is kept for it
       keys.sort((a, b) => m[a] - m[b]).forEach(k => current.set(T.nameOfKey(k), k));
-      keys.filter(k => { const name = T.nameOfKey(k); return !here.has(name) || current.get(name) !== k; }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
+      const go = new Set(keys.filter(k => { const name = T.nameOfKey(k); return !here.has(name) || current.get(name) !== k; }).slice(0, keys.length - T.SEEN_MAX));
+      const low = m[keys.find(k => !go.has(k))], past = Math.max(0, ...Array.from(go, k => m[k]).filter(at => at <= low));   // the oldest that stays; the newest that goes and is as old
+      if (past && !patch(id, t => ({ oldBefore: Math.max(t.oldBefore || 0, past + 1) }))) continue;   // that is on disk first, or nothing goes
+      go.forEach(k => { delete m[k]; });
     }
     try { seenStore.save(seen); return true; } catch (e) { warn('[triggers] fired-file record persist failed: ' + ((e && e.message) || e)); return false; }
   }
@@ -582,7 +587,7 @@ function makeTriggerRunner(deps) {
     if (left.at) {
       s.names = left.names;
       for (const k of left.keys) mine[k] = left.at;
-      if (!saveSeen() || !patch(t.id, () => ({ allRecorded: true, oldBefore: left.oldBefore }))) {
+      if (!saveSeen() || !patch(t.id, cur => ({ allRecorded: true, oldBefore: Math.max(cur.oldBefore || 0, left.oldBefore) }))) {
         for (const k of left.keys) delete mine[k];
         recordError(t.id, UNRECORDED);
         return false;
