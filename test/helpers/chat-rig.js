@@ -157,7 +157,7 @@ async function open(opts) {
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} }, IntersectionObserver: class { observe() {} disconnect() {} },
     FileReader: class { readAsDataURL(f) { f.arrayBuffer().then(b => { this.result = 'data:' + (f.type || 'text/plain') + ';base64,' + Buffer.from(b).toString('base64'); this.onload(); }, () => this.onerror()); } },
     Event: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } }, CustomEvent: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } },
-    SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {} },
+    SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {}, say() {} },
     StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, focusProvider: id => { page.windows.push('provider:' + id); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
     __crew: crew, __page: page
   }));

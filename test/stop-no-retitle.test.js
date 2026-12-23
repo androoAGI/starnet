@@ -95,7 +95,7 @@ function rig() {
     streamingAgent: () => liveRow, ensureHistoryReady: async () => ({ repaint: false }), renderHistory: noop,
     HistoryFit: require('../frontend/app/historyfit.js'), stationCaps: null,
     windowModelOf: () => ({ limit: 0, window: 'legacy' }),
-    retirePriorRatings: noop, recClaimRun: () => null, steerEchoesOf: () => [], markSentNowLanded: noop, fileRunSteers: noop,
+    retirePriorRatings: noop, retireRetry: noop, recClaimRun: () => null, steerEchoesOf: () => [], markSentNowLanded: noop, fileRunSteers: noop,
     presenceToolCall: noop, presenceToolResult: noop, toolChip: noop, resolveChip: noop, skillFlavor: () => false, recentInRunSkill: 0,
     breakLive: noop, toolLine: noop, endLogLine: noop, budgetStopLine: () => '', stoppedByLine: by => 'stopped by ' + by,
     markStoppedTurn: (w, t) => stoppedTurns.push(t),
