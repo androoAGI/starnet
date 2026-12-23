@@ -20,7 +20,8 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
 (async () => {
   // ---- the form and the row, lifted as they are ----
   const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); A.ok(i > 0 && j > i, 'fixture: ' + a.trim()); return src.slice(i, j); };
-  const lines = [{ key: ID, name: 'Shop <digest>', dockId: DOCK, agentId: 'orion', ready: true, task: 'Collect three facts.' }];
+  const lines = [{ key: ID, name: 'Shop <digest>', dockId: DOCK, agentId: 'orion', ready: true, task: 'Collect three facts.' },
+    { key: 'p7', name: 'Daily digest', dockId: 'p7', agentId: 'orion', ready: true, task: 'Write the digest.' }];
   const doc = require('./helpers/work-window')().doc;
   const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function perFireLine(', '\n    }\n') + '\n    }\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
   const page = new Function('esc', 'scheduleLines', 'roster', 'document', 'listedJobs', 'Harness', 'agentLabel', 'WorkflowsWindow', 'closeEdit', 'let editSaving = false; const EDIT_PROMPT_MAX = 8000, EDIT_BODY_MAX = 65536, human = String, notify = () => {}, sfx = () => {}, refresh = () => {}, utf8Bytes = s => s.length;\n' +
@@ -71,6 +72,8 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     const gone = open({ ...own, dockId: 'wf_' + 'b'.repeat(24) + '_d0' });
     A.eq([gone.of('[data-edit-prompt]'), gone.has('[data-edit-request]'), gone.own], ['Include sales for New York.', false, ''], 'a step this page cannot read: the request is shown, nothing is said about step 1');
   }
+  // a conveyor drawn in Build Mode: its step 1 is changed without a review, so the row says what else its runs are sent (12-23)
+  A.eq(['Include sales for New York.', ' Write the digest.\r\n'].map(prompt => open({ ...flowJob, dockId: 'p7', prompt }).asked), ['Also sends its own request: “Include sales for New York.” · change it in MANAGE › EDIT TASK', ''], 'a drawn conveyor\'s schedule');
   // words that were step 1's before it changed are no request of its own, and nobody is said to have written them (second review)
   {
     const old = { ...flowJob, prompt: 'Collect two facts.' }, asked = job => open(job).asked;

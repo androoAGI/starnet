@@ -248,19 +248,19 @@
       return 'runs the <b>' + esc((info.name || 'unnamed').toUpperCase()) + '</b> line from ' + who + ' (' + info.docks + ' dock' + (info.docks === 1 ? '' : 's') + ')';
     }
     const savedFlow = j => j.runsLine === true && /^wf_/.test(String(j.dockId || ''));   // a schedule of a workflow made in WORK
-    const flowOf = j => savedFlow(j) ? scheduleLines.find(l => l.dockId === j.dockId) : null;
+    const startOf = j => j.runsLine === true ? scheduleLines.find(l => l.dockId === j.dockId) : null, flowOf = j => savedFlow(j) ? startOf(j) : null;
     // who the workflow's first step has now, when that is not who its schedule names ('' = they agree, or the floor does not say)
     const stepAgent = j => { const l = flowOf(j); return l && l.agentId && l.agentId !== (j.agentId || 'agent') ? l.agentId : ''; };
     /* WHAT ITS RUNS ASK FOR. A schedule made in WORK asks for its first step's words. One can carry a request of its own, sent along with
        that step: `own` says so when the floor says what step 1 is. Never a guess: '' for a step this page cannot read. */
     const plainText = t => String(t || '').replace(/\r\n?/g, '\n').trim();
     const stepText = j => plainText(flowOf(j)?.task);
-    const ownRequest = j => { const step = stepText(j), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
+    const ownRequest = j => { const step = plainText(startOf(j)?.task), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
     const clip = (t, n) => { t = t.replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
     // The words step 1 had when the schedule was made are nobody's own request: they follow step 1 once its steps are reviewed ('step'). Of an
     // older schedule's nobody knows who wrote them ('earlier'), so they are quoted and no more. (GET /api/cron stepWords)
     const askedLine = j => {
-      const asks = savedFlow(j) && j.stepWords !== 'step' ? ownRequest(j) : '';
+      const asks = j.stepWords !== 'step' ? ownRequest(j) : '';   // a conveyor drawn in Build says it too
       return !asks ? '' : '<div class="mc-url dim" data-own-request>' + (j.stepWords ? 'Also asks for' : 'Also sends its own request') + ': “' + esc(clip(asks, 160)) + '” · change it in MANAGE › EDIT TASK</div>';
     };
     const requestNote = (j, asks) => {
