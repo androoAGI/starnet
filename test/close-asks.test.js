@@ -63,16 +63,18 @@ function page() {
   A.ok(/decide_close\(&app2, st, true\)/.test(main) && /decide_close\(app, st, false\)/.test(A.fnBody(main, 'pub(crate) fn terminal_sessions_over(')), 'a person closing the window is asked; the end of a terminal session never opens a window');
   A.ok(new RegExp('CLOSE_ASK_EVENT: &str = "' + Q.SHELL_ASKS + '"').test(main), 'the shell and the page name the same event');
   A.ok(/commands_lifecycle::starnet_close_asked,/.test(main) && /close_ask\.shown\(\)/.test(A.fnBody(main, 'fn starnet_close_asked(')), 'and the page can answer');
+  A.ok(/commands_lifecycle::starnet_unsaved_work,/.test(main) && /close_ask\.set_unsaved\(unsaved\)/.test(A.fnBody(main, 'fn starnet_unsaved_work(')) && /"unsaved": unsaved/.test(ask) && close.indexOf('LifecycleProbe::NotRunning if person && ask_before_quit(app, st, 0) => {}') > 0, 'and can say in advance that it holds words nobody could keep, also while the station is down');
 
   // ---- 3. the page, wired as the app wires it ----
   const doc = page(), calls = []; let shellAsks = null, onClose = null, destroyed = 0;
   const win = { __TAURI__: {
-    core: { invoke: async cmd => { calls.push(cmd); } },
+    core: { invoke: async (cmd, args) => { calls.push(args ? cmd + ' ' + JSON.stringify(args) : cmd); } },
     event: { listen: async (name, fn) => { if (name === Q.SHELL_ASKS) shellAsks = fn; } },
     window: { getCurrentWindow: () => ({ onCloseRequested: async fn => { onClose = fn; }, destroy: async () => { destroyed += 1; } }) } } };
   globalThis.document = Object.assign(doc, { readyState: 'complete' });
   try {
     A.eq(await Q.install(win), true, 'the guard installs in the desktop app');
+    A.eq(calls.splice(0), ['starnet_unsaved_work {"unsaved":false}'], 'and says first that this page holds nothing unkept, whatever the page before a reload had said');
     // the X: this page knows of no run (a phone started it), so it draws nothing; the shell asks
     const ev = { prevented: false, preventDefault() { this.prevented = true; } };
     await onClose(ev);
@@ -86,6 +88,29 @@ function page() {
     A.eq(doc.shown().length, 1, 'asked again: one card, never two');
     doc.shown()[0].querySelector('#qg-stay').on.click();
     A.eq([doc.shown().length, destroyed], [0, 0], 'STAY: the card goes and StarNet stays');
+    // words this computer could not keep (R12-3): the shell knows before any close, and the card says what would be lost
+    calls.length = 0; destroyed = 0; let there = true;
+    Q.hold('work', true, () => there); Q.hold('work', true, () => there);
+    A.eq(calls.splice(0), ['starnet_unsaved_work {"unsaved":true}'], 'the shell is told once');
+    shellAsks({ payload: { working: 0, unsaved: true } });
+    const lost = doc.shown()[0].innerHTML;
+    A.ok(/UNSAVED WORK COULD NOT BE KEPT ON THIS COMPUTER - CLOSING STARNET LOSES IT\./.test(lost) && !/AGENT/.test(lost.replace(/aria-label="[^"]*"/, '')), 'the card names the words and no agent: ' + lost);
+    doc.shown()[0].querySelector('#qg-stay').on.click();
+    const ev2 = { prevented: false, preventDefault() { this.prevented = true; } };
+    await onClose(ev2);
+    A.eq([ev2.prevented, doc.shown().length], [true, 1], 'the page asks by itself too');
+    shellAsks({ payload: { working: 2, unsaved: true } });
+    A.ok(doc.shown().length === 1 && /2 AGENTS ARE STILL WORKING/.test(doc.shown()[0].innerHTML) && /UNSAVED WORK/.test(doc.shown()[0].innerHTML), 'both reasons on one card');
+    doc.shown()[0].querySelector('#qg-stay').on.click(); calls.length = 0;
+    // a browser tab: the browser's own question, only while there is something to lose
+    const leave = () => { const e = { asked: false, preventDefault() { this.asked = true; } }; Q.askBeforeUnload(e); return e.asked; };
+    A.eq(leave(), true, 'a tab asks before it goes'); there = false;
+    A.eq(leave(), false, 'not when a last look finds the words are safe');
+    Q.hold('work', false);
+    A.eq([calls, leave()], [['starnet_unsaved_work {"unsaved":false}'], false], 'safe again: the shell knows, and nothing asks');
+    const ev3 = { prevented: false, preventDefault() { this.prevented = true; } };
+    await onClose(ev3);
+    A.eq(doc.shown().length, 0, 'nor does the X');
     shellAsks({ payload: { working: 1 } });
     doc.shown()[0].querySelector('#qg-close').on.click();
     await wait(20);

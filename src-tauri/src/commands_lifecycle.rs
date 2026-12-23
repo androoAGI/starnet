@@ -844,6 +844,12 @@ pub(crate) fn starnet_close_asked(state: State<'_, AppState>) {
     state.close_ask.shown();
 }
 
+/// The page holds words this computer could not keep, or they are safe now (quitguard.js hold).
+#[tauri::command]
+pub(crate) fn starnet_unsaved_work(state: State<'_, AppState>, unsaved: bool) {
+    state.close_ask.set_unsaved(unsaved);
+}
+
 #[tauri::command]
 pub(crate) async fn starnet_lifecycle_status(app: AppHandle) -> Result<LifecycleView, String> {
     tauri::async_runtime::spawn_blocking(move || {

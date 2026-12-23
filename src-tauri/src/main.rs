@@ -931,6 +931,7 @@ fn main() {
             commands_lifecycle::starnet_set_autostart,
             commands_lifecycle::starnet_lifecycle_status,
             commands_lifecycle::starnet_close_asked,
+            commands_lifecycle::starnet_unsaved_work,
             commands_lifecycle::starnet_sidecar_status,
             commands_lifecycle::starnet_boot_report,
             commands_lifecycle::starnet_start_report,

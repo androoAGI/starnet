@@ -18,7 +18,11 @@ const WorkflowStrip = (() => {
     }
     // Unsaved work survives a restart, and a second window never puts older words over newer ones (StripModel.shelf). Filed a moment
     // after a change, when another window filed something, and as this one closes.
-    let station=null, filing=0, shelves=null;
+    let station=null, filing=0, retry=0, shelves=null;
+    // What this computer would not take (its storage is full, or there is too much of it): on this page only, so Work says so, the
+    // close asks (quitguard.js), and it is tried again every few seconds.
+    let unkept=new Set();
+    const versions=input=>input?.others||[], written=input=>!!input && (!!input.text.trim() || versions(input).length>0);
     const drop=v=>{ if (drafts.get(v.slot)===v) drafts.delete(v.slot); };
     const slotFor=key=>drafts.has(key) || d?.slot===key && d.dirty ? 'draft-'+(++draftNo) : key;
     // A second version of a workflow's draft waits under a slot of its own (slot is not its key).
@@ -57,10 +61,10 @@ const WorkflowStrip = (() => {
       }
       if (d && held()) held().view=d;
       for (const [slot,input] of inboxes) input.slot=slot;
-      const words=shelves.inbox.sync([...inboxes.values()].filter(v=>v.typed && !v.sent && v.text.trim()),closing);
+      const words=shelves.inbox.sync([...inboxes.values()].filter(v=>v.typed && !v.sent && written(v)),closing);
       if (words.replace.length) moved=true;
       for (const v of words.gone) {
-        moved=true; v.text='';
+        moved=true; v.text=''; v.others=null;
         const alone=drafts.get(v.slot);
         if (alone && alone!==d && !alone.dirty) drafts.delete(v.slot);
       }
@@ -72,11 +76,16 @@ const WorkflowStrip = (() => {
         inboxes.set(row.slot,shelves.inbox.take(input || {view},row));
         if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
       }
+      const before=unkept;
+      unkept=new Set([...work.unkept,...words.unkept]);
+      if (unkept.size!==before.size || [...unkept].some(v=>!before.has(v))) moved=true;
+      if (typeof QuitGuard!=='undefined') QuitGuard.hold('work',unkept.size>0,()=>{ file(); return unkept.size>0; });
       return moved;
     }
     function file(closing) {
-      clearTimeout(filing); filing=0;
+      clearTimeout(filing); clearTimeout(retry); filing=retry=0;
       if (station && settle(closing===true) && current()) schedule();
+      if (unkept.size && closing!==true) retry=setTimeout(file,5000);
     }
     const soon=()=>{ if (typeof setTimeout==='function') filing ||= setTimeout(file,400); };
     if (typeof addEventListener==='function') {
@@ -126,7 +135,8 @@ const WorkflowStrip = (() => {
         const l=line(), i=l.steps.findIndex(s=>s.id===view.tasks[view.i].id);
         loadLine(l,i<0?view.i:i);
         if(d.dirty && !d.note) {d.note=KEPT;paint();}
-      }
+      },
+      kept:()=>soon()
     });
     const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
       !ui.building() && !S.when && !checking.has(view.key);
@@ -173,7 +183,7 @@ const WorkflowStrip = (() => {
     // Run input belongs to its workflow, never to a saved step or schedule. It outlives
     // the open view: only a run that took it, or the person, clears it.
     const held=()=>d && inboxes.get(d.slot);
-    const unsent=key=>{const input=inboxes.get(key);return !!input && !input.sent && !!input.text.trim();};
+    const unsent=key=>{const input=inboxes.get(key);return !!input && !input.sent && written(input);};
     function openInput() {
       const input=held() || {text:'',sent:false};
       inboxes.set(d.slot,input);
@@ -188,7 +198,7 @@ const WorkflowStrip = (() => {
     }
     function park() {
       if (d) {
-        const input=held(), kept=!!input && (input.sent || !!input.text.trim());
+        const input=held(), kept=!!input && (input.sent || written(input));
         if (kept) input.view=d; else inboxes.delete(d.slot);
         // A new workflow with nothing but Inbox text still needs a way back to it.
         if (!d.key && !d.pendingId && !d.dirty) kept?drafts.set(d.slot,d):drop(d);
@@ -273,6 +283,7 @@ const WorkflowStrip = (() => {
       if (opts.runNow) run(); else ui.focus('#ws-purpose');
     }
     const KEPT='This workflow changed after you started editing. Your edits are kept.';
+    const NOT_KEPT='Could not keep your changes on this computer. Save them before you close StarNet.';
     // The saved workflow changed since these edits began. Bring that change in, keep the edits, and say where the two met.
     function catchUp(v,l) {
       const version=M.sig(l), row=l.route && JSON.stringify(l.route.row), before=v.others;
@@ -607,8 +618,9 @@ const WorkflowStrip = (() => {
         const l=lineOf(f,j.line);
         return l?.route && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
       });
+      const kept=unkept.size?'<div role="alert" class="ws-save-notice ws-warn"><span>'+NOT_KEPT+'</span></div>':'';
       const last=recent && !notice && !undo ? '<button class="ws-last" data-result="'+esc(recent.id)+'"><span>Last run · '+esc(lineOf(f,recent.line).name)+'</span><b>View result ›</b></button>' : '';
-      return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
+      return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+kept+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
         (rows.map(r=>r.html).join('') || '<div class="ws-empty"><b>'+(matchKeys?'No matching workflows':roomId?'No workflows here yet':'No saved workflows yet')+'</b>'+
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+'</div>'+foot;
@@ -985,20 +997,37 @@ const WorkflowStrip = (() => {
       d.mode='inbox';
       paint(); ui.focus('#ws-run-input');
     }
+    // Typed in this Inbox in another window at the same time. The two may ask for opposite things, so nothing runs until one is chosen.
+    const CHOOSE='Choose which Inbox text to use first.';
+    function otherTexts(others,text,waiting) {
+      return !others.length?'':'<div class="ws-received"><b>Also typed in another window</b>'+others.map((s,i)=>
+        '<div class="ws-value" tabindex="0">'+esc(s)+'</div><div class="ws-own-choice">'+btn('inbox-use:'+i,'Use this text','',waiting)+'</div>').join('')+
+        '<div class="ws-own-choice">'+btn('inbox-mine','Keep the text above','',waiting||!text.trim())+btn('inbox-all',text.trim()?'Use both':'Use all','',waiting||!text.trim()&&others.length<2)+'</div></div>';
+    }
+    function chooseText(action) {
+      const input=held(), others=versions(input), pick=/^inbox-use:(\d+)$/.exec(action);
+      if (!others.length || input.sent) return;
+      if (pick && others[pick[1]]!=null) input.text=others[pick[1]];
+      else if (action==='inbox-all') input.text=[input.text,...others].filter(s=>s.trim()).join('\n\n');
+      else if (action!=='inbox-mine') return;
+      input.others=null; input.typed=true; d.bad=false; d.note='';
+      soon(); trials?.reset(d); paint(); ui.focus('#ws-run-input');
+    }
     function runPanel(l) {
       const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput;
       const waiting=running()||!!manual(d.key)||checking.has(d.key);
       const team=d.tasks.map(t=>esc(name(t.aid))).join(' → ');
-      const reuse=lastInput();
+      const others=versions(held()), reuse=others.length?'':lastInput();
       const needSave=d.dirty&&reusable(l);
       return '<div class="ws-run-review"><div class="ws-actions"><b>Inbox</b>'+
-        (reuse?btn('reuse-input','Use last Inbox','',waiting||!!text):'')+btn('cancel-run','Clear & back','',!text||waiting)+'</div>'+
+        (reuse?btn('reuse-input','Use last Inbox','',waiting||!!text):'')+btn('cancel-run','Clear & back','',!text||waiting||others.length>0)+'</div>'+
         '<label for="ws-run-input">What should the team work on? <span id="ws-run-count" aria-live="polite">'+count+'</span></label>'+
         '<textarea id="ws-run-input" data-kept aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
         (waiting?' readonly':'')+(required?' required':'')+' placeholder="Paste feedback or describe this run…">'+esc(text)+'</textarea>'+
+        otherTexts(others,text,waiting)+
         '<div class="ws-actions">'+(auto()?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
           (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
-        (needSave?'<span>Save changes before running.</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
+        (needSave?'<span>Save changes before running.</span>':others.length?'<span>'+CHOOSE+'</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
         '<div id="ws-run-help">'+(required?'Inbox text is required. ':'Leave blank to use the first step’s instructions. ')+
         'Runs use your model. Stop cancels the rest when it can.</div>'+
         '<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
@@ -1090,6 +1119,7 @@ const WorkflowStrip = (() => {
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
+        (unkept.has(d) || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkept.has(d)?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
@@ -1279,6 +1309,7 @@ const WorkflowStrip = (() => {
       const entry=held();
       const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
       if (confirm && (!review || !entry || entry.sent || d.mode!=='inbox')) return;
+      if (confirm && versions(entry).length) return warn(CHOOSE);
       if (confirm && d.requireInput && !inboxText().trim()) return warn('Add Inbox text first.');
       const input=confirm && reviewedInput(entry.text);
       if (input?.over) return;
@@ -1319,6 +1350,7 @@ const WorkflowStrip = (() => {
       soon();
       const strip=body.querySelector('.ws-strip');
       if (!strip) return;
+      edits?.wire?.(strip); commit?.wire?.(strip);
       // The in-flight handler only accepts Stop. Match that in the rendered
       // controls, including keyboard edits that could cancel a draft test.
       if (testing()) {
@@ -1351,7 +1383,7 @@ const WorkflowStrip = (() => {
           const start=strip.querySelector('[data-strip="start-run"]');
           if(start)start.disabled=over || !!d.requireInput&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
           const clear=strip.querySelector('[data-strip="cancel-run"]');
-          if(clear)clear.disabled=!n.value;
+          if(clear)clear.disabled=!n.value || versions(input).length>0;
           const reuse=strip.querySelector('[data-strip="reuse-input"]');
           if(reuse)reuse.disabled=!!n.value;
         });
@@ -1506,6 +1538,7 @@ const WorkflowStrip = (() => {
         if(a==='skip-test'){d.testTo=null;return paint();}
         if(a==='test-here'||a==='go-test'||a==='go-live'){
           if(!trials||!canImprove(d)||d.locked||demo())return;
+          if(versions(held()).length){inbox();return warn(CHOOSE);}
           const input=reviewedInput(inboxText());
           if(input.over||!input.text||(d.requireInput&&!inboxText().trim())){
             inbox();return warn(input.over?'Shorten the Inbox text.':'Add Inbox text, then select the step to test.');
@@ -1568,6 +1601,7 @@ const WorkflowStrip = (() => {
         if(a==='reuse-input' && held() && !inboxText() && lastInput()){
           trials?.reset(d);Object.assign(held(),{text:lastInput(),typed:true});paint();return ui.focus('#ws-run-input');
         }
+        if (a==='inbox-mine' || a==='inbox-all' || /^inbox-use:/.test(a)) return chooseText(a);
         if (a==='cancel-run') { inboxes.delete(d.slot);trials?.reset(d);return select(d.i); }
         if (a==='start-run') return run(true);
         if (a==='place-desk' || a==='build-desk') return placeDesk(b.dataset);
@@ -1609,8 +1643,8 @@ const WorkflowStrip = (() => {
       },
       // Given words fill an empty Inbox. They never replace what is typed in it.
       write(l,text='') {
-        const typed=inboxes.get(l.key)?.text.trim();
-        if (text && typed && typed!==text.trim()) return false;
+        const there=inboxes.get(l.key), typed=there?.text.trim();
+        if (text && (typed && typed!==text.trim() || versions(there).length)) return false;
         loadLine(l);
         if (!current() || d?.key!==l.key) return true;
         if (!demo()) inbox();

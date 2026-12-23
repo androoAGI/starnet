@@ -7,6 +7,9 @@
    The shell hides the window the moment the X is pressed and then decides. When the station says agents are working and
    nothing else would keep it running, the shell brings the window back and asks for this same card (SHELL_ASKS), with the
    station's own count: a run this page never started (a phone, a routine run by hand) is counted too.
+   WORDS NOBODY COULD KEEP (0.17.0 release hold, R12-3): a window whose unsaved words this computer would not take (its storage
+   is full) says so here (hold). The same card then asks before they are lost, the shell is told in advance because it decides a
+   close without the page, and a browser tab asks in the browser's own words.
    Browser preview has no __TAURI__ → install() no-ops and the page behaves as before. */
 'use strict';
 
@@ -22,6 +25,23 @@
       const c = channels || (typeof root.Channels !== 'undefined' ? root.Channels : null);
       return (c && typeof c.busyCount === 'function') ? c.busyCount() : 0;
     } catch (_) { return 0; }
+  }
+
+  // key → a look at whether that owner still holds words that exist on this page only
+  const holds = new Map();
+  let tellShell = null, leaving = false;
+  function hold(key, on, look) {
+    const had = holds.size > 0;
+    if (on) holds.set(key, look || (() => true)); else holds.delete(key);
+    if (had !== holds.size > 0 && tellShell) tellShell(holds.size > 0);
+  }
+  function unsaved() {
+    for (const look of [...holds.values()]) { try { if (look()) return true; } catch (_) { return true; } }
+    return false;
+  }
+  function askBeforeUnload(ev) {
+    if (leaving || updateInstalling() || !unsaved()) return;
+    ev.preventDefault(); ev.returnValue = '';
   }
 
   function tauriWindow(win) {
@@ -50,15 +70,17 @@
     overlay = null;
   }
 
-  function showConfirm(doc, n, onCloseAnyway) {
+  const LOST = 'UNSAVED WORK COULD NOT BE KEPT ON THIS COMPUTER - CLOSING STARNET LOSES IT.';
+  function showConfirm(doc, n, onCloseAnyway, lost) {
     removeOverlay();
     overlay = doc.createElement('div');
     overlay.className = 'quit-guard-backdrop';
     overlay.innerHTML =
-      '<div class="quit-guard-card" role="alertdialog" aria-label="Agents still working">' +
-      '<div class="up-guard">' +
+      '<div class="quit-guard-card" role="alertdialog" aria-label="' + (n ? 'Agents still working' : 'Unsaved work') + '">' +
+      (n ? '<div class="up-guard">' +
       (n === 1 ? '1 AGENT IS STILL WORKING' : n + ' AGENTS ARE STILL WORKING') +
-      ' - CLOSING STARNET KILLS ' + (n === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' +
+      ' - CLOSING STARNET KILLS ' + (n === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' : '') +
+      (lost ? '<div class="up-guard">' + LOST + '</div>' : '') +
       '<div class="up-actions">' +
       '<button class="bb sm" id="qg-stay">STAY</button>' +
       '<button class="bb sm danger" id="qg-close">CLOSE ANYWAY</button>' +
@@ -69,12 +91,13 @@
     doc.body.appendChild(overlay);
   }
 
-  /* The shell's "ask them" (window_ops.rs CLOSE_ASK_EVENT, { working }). The page answers that the card is up
+  /* The shell's "ask them" (window_ops.rs CLOSE_ASK_EVENT, { working, unsaved }). The page answers that the card is up
      (starnet_close_asked): a page that cannot draw it never answers, and the shell lets the next close through. */
   const SHELL_ASKS = 'starnet-close-asks';
   function handleShellAsks(payload, deps) {
-    const n = Math.max(1, Math.floor(Number(payload && payload.working)) || 1);
-    (deps.show || showConfirm)(deps.doc || root.document, n, () => { if (typeof deps.destroy === 'function') deps.destroy(); });
+    const lost = !!(payload && payload.unsaved);
+    const n = Math.max(lost ? 0 : 1, Math.floor(Number(payload && payload.working)) || 0);
+    (deps.show || showConfirm)(deps.doc || root.document, n, () => { if (typeof deps.destroy === 'function') deps.destroy(); }, lost);
     if (typeof deps.asked === 'function') deps.asked();
   }
 
@@ -113,8 +136,8 @@
       ev.preventDefault();
       return;
     }
-    const n = liveRunCount(deps.channels);
-    if (!n) {
+    const n = liveRunCount(deps.channels), lost = (deps.unsaved || unsaved)();
+    if (!n && !lost) {
       // Nothing live: flush state, then STILL prevent the JS-side default. Tauri's onCloseRequested
       // wrapper destroys the webview window when the event is un-prevented — but the native
       // supervisor already intercepted this close (hid the window) and owns the outcome: full quit
@@ -126,7 +149,7 @@
       return;
     }
     ev.preventDefault();                                                          // block; ask first
-    (deps.show || showConfirm)(doc, n, () => { if (typeof deps.destroy === 'function') deps.destroy(); });
+    (deps.show || showConfirm)(doc, n, () => { if (typeof deps.destroy === 'function') deps.destroy(); }, lost);
   }
 
   async function install(win) {
@@ -145,7 +168,7 @@
         return !!(state && state.supervised && (state.closeToTray || state.armed));
       },
       destroy: async () => {
-        confirmed = true;
+        confirmed = leaving = true;
         await drainState(null);
         // destroy() tears the window down directly (close() would loop back through this
         // guard); the drain above already ran, and the guard card was an explicit consent.
@@ -155,6 +178,8 @@
     try {
       const api = win.__TAURI__;
       deps.asked = () => { try { Promise.resolve(api.core.invoke('starnet_close_asked')).catch(() => {}); } catch (_) {} };
+      tellShell = on => { try { Promise.resolve(api.core.invoke('starnet_unsaved_work', { unsaved: on })).catch(() => {}); } catch (_) {} };
+      tellShell(holds.size > 0);   // also after a reload: what the page before this one said no longer holds
       if (api.event && typeof api.event.listen === 'function') await api.event.listen(SHELL_ASKS, e => handleShellAsks(e && e.payload, deps));
     } catch (_) {}   // no shell event: the card this page draws itself still stands
     try {
@@ -168,6 +193,7 @@
   }
 
   if (root && root.document) {
+    if (typeof root.addEventListener === 'function') root.addEventListener('beforeunload', askBeforeUnload);
     if (root.document.readyState === 'loading') {
       root.document.addEventListener('DOMContentLoaded', () => { install(root); }, { once: true });
     } else {
@@ -175,5 +201,5 @@
     }
   }
 
-  return { liveRunCount, keepsRunningAfterClose, handleCloseRequested, handleShellAsks, SHELL_ASKS, install, _removeOverlay: removeOverlay };
+  return { hold, unsaved, askBeforeUnload, liveRunCount, keepsRunningAfterClose, handleCloseRequested, handleShellAsks, SHELL_ASKS, install, _removeOverlay: removeOverlay };
 });

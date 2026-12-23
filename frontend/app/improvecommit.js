@@ -219,8 +219,9 @@ const ImproveCommit=(()=>{
       }
       return true;
     }
+    const wire=strip=>pending?.edit?.wire(strip);
     function reset() {pending=null;last=null;}
-    return {capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset};
+    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset};
   }
   return {create};
 })();

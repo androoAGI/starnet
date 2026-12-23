@@ -42,6 +42,7 @@ const Updates = (() => {
     preparationReceipt: null,
     lastCheckedAt: prefs.lastCheckAt || 0,
     confirmRuns: 0,
+    confirmLost: false,
     // THE GRACEFUL DRAIN (sidecar/update-preparation.js): WAIT FOR AGENTS asks the sidecar to let the live runs finish
     // and refuse new ones, then await this window’s final save. Everything here is what GET /api/update/status
     // last SAID (the live runs it names, its count, whether the station has gone quiet); null while no drain is waiting.
@@ -385,6 +386,7 @@ const Updates = (() => {
     } catch (_) { return 0; }
   }
 
+  let lostAccepted = false;   // INSTALL ANYWAY was pressed on the card that names those words
   async function install(opts) {
     opts = opts || {};
     if (!TAURI || !CORE || busy || !state.update) {
@@ -402,13 +404,16 @@ const Updates = (() => {
     const running = liveRunCount();
     // WAIT FOR AGENTS (opts.wait) is the answer to this guard: the sidecar drains instead of refusing
     const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force || !!opts.wait) : null;
-    if (blockReason) {
-      state.confirmRuns = running;
-      notify('Update paused - ' + blockReason, 'warn');
+    // words this computer could not keep are on this page only (quitguard.js hold): the restart would lose them
+    const lost = !opts.force && !lostAccepted && typeof QuitGuard !== 'undefined' && !!QuitGuard.unsaved && QuitGuard.unsaved();
+    if (blockReason || lost) {
+      state.confirmRuns = blockReason ? running : 0;
+      state.confirmLost = lost;
+      notify('Update paused - ' + (blockReason || 'unsaved work could not be kept on this computer'), 'warn');
       emit();
       return snapshot();
     }
-    state.confirmRuns = 0;
+    state.confirmRuns = 0; state.confirmLost = false;
     busy = true;
     state.phase = 'preparing';
     state.downloaded = 0;
@@ -764,14 +769,15 @@ const Updates = (() => {
         (notes ? '<pre class="up-notes">' + esc(notes) + '</pre>' : '<div class="up-meta">No release notes were provided.</div>');
       if (state.phase === 'draining' && state.drain) {
         out += drainHtml(state.drain) + '</div>';
-      } else if (guardN > 0) {
+      } else if (guardN > 0 || state.confirmLost) {
         // GB-4 guard card: install was clicked while agents are live. The count is
         // Channels-confirmed, and the choice is the Commander's, not a side effect.
-        out += '<div class="up-guard">' +
+        out += (state.confirmLost ? '<div class="up-guard">UNSAVED WORK COULD NOT BE KEPT ON THIS COMPUTER - INSTALLING RESTARTS STARNET AND LOSES IT.</div>' : '') +
+          (guardN > 0 ? '<div class="up-guard">' +
           esc(guardN === 1 ? '1 AGENT IS STILL WORKING' : guardN + ' AGENTS ARE STILL WORKING') +
-          ' - INSTALLING RESTARTS STARNET AND KILLS ' + (guardN === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' +
+          ' - INSTALLING RESTARTS STARNET AND KILLS ' + (guardN === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' : '') +
           '<div class="up-actions">' +
-          '<button class="bb sm" id="up-guard-wait">WAIT FOR AGENTS</button>' +
+          (guardN > 0 ? '<button class="bb sm" id="up-guard-wait">WAIT FOR AGENTS</button>' : '<button class="bb sm" id="up-guard-back">GO BACK</button>') +
           '<button class="bb sm danger" id="up-install-force" ' + (busy ? 'disabled' : '') + '>INSTALL ANYWAY</button>' +
           '</div></div>';
       } else {
@@ -865,7 +871,9 @@ const Updates = (() => {
     const installBtn = body.querySelector('#up-install');
     if (installBtn) installBtn.addEventListener('click', () => install());
     const forceBtn = body.querySelector('#up-install-force');
-    if (forceBtn) forceBtn.addEventListener('click', () => install({ force: true }));
+    if (forceBtn) forceBtn.addEventListener('click', () => { lostAccepted = lostAccepted || state.confirmLost; return install(state.confirmRuns > 0 ? { force: true } : {}); });
+    const backBtn = body.querySelector('#up-guard-back');
+    if (backBtn) backBtn.addEventListener('click', () => { state.confirmLost = false; emit(); });
     const waitBtn = body.querySelector('#up-guard-wait');
     // WAIT FOR AGENTS: the update waits for the live runs (the sidecar drains), then installs by itself
     if (waitBtn) waitBtn.addEventListener('click', () => { state.confirmRuns = 0; return install({ wait: true }); });

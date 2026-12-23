@@ -107,9 +107,10 @@ const StripModel = (() => {
      back over the newer ones. Each draft now remembers the row it came from (`kept`), and a row is written only by the window whose
      words differ from that row:
        changed here only → written;   changed there only → taken over;   gone there, untouched here → gone here;
-       changed in both → both are kept, this window's under an id of its own. */
+       changed in both → both are kept: this window's under an id of its own, or, in one Inbox, beside the other until a person
+       chooses (nothing runs before that). */
   const KEPT='starnet.workflow-drafts.v1', KEPT_INBOX='starnet.workflow-inbox.v1';
-  const KEPT_FIELDS=['key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned'];
+  const KEPT_FIELDS=['key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned','requests'];
   const stationKey = st => st?.doc?.()?.meta?.createdAt || 0;
   const text = s => typeof s==='string';
   const wholeDraft = v => {
@@ -122,23 +123,36 @@ const StripModel = (() => {
     } catch (_) { return false; }
   };
   const clean = (k,v) => !text(v) ? v : /ersion$/.test(k) ? JSON.stringify(JSON.parse(v),clean) : Workstreams.cutKeys(v);
+  // What was typed for a schedule's own request while its new steps were being reviewed (workflowedit.js).
+  const asked = v => v && typeof v==='object' && Object.values(v).length && Object.values(v).every(t=>text(t?.from) && text(t.text)) ? v : null;
+  // The words of one Inbox, one text for each version of them.
+  const versions = v => [v.text,...(v.others||[])].filter(s=>s.trim());
+  const alike = (a,b) => Workstreams.cutKeys(a).trim()===Workstreams.cutKeys(b).trim();
   const fields = (v,names) => Object.fromEntries(names.map(k=>[k,v[k]]));
   const SHELVES={
     drafts:{ key:KEPT, max:20, chars:300000,
-      whole:v=>wholeDraft(v) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1))},
+      whole:v=>wholeDraft(v) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1)),...(v.requests?{requests:asked(v.requests)||undefined}:{})},
       row:v=>fields(v,KEPT_FIELDS),
       // what a person wrote or chose. The open step and the version the edits started from are carried along, never compared.
-      words:v=>JSON.stringify([v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true]),
+      words:v=>JSON.stringify([v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true,asked(v.requests)]),
       take:(v,row)=>Object.assign(v,fields(row,KEPT_FIELDS),{i:Math.min(v.i|0,row.tasks.length-1),dirty:true}),
       same:(v,row)=>(v.key||null)===(row.key||null) },   // saved, or taken off its workflow, since: another draft now
-    // slot: the draft or workflow these words were typed in; view: enough of it to show them when nothing else of it is left
+    // slot: the draft or workflow these words were typed in; view: enough of it to show them when nothing else of it is left;
+    // others: what was typed in the same Inbox in another window at the same time
     inbox:{ key:KEPT_INBOX, max:40, chars:300000,
-      whole:v=>v && text(v.slot) && text(v.text) && !!v.text.trim() && (!v.view || wholeDraft({slot:v.slot,...v.view,key:null})) && v,
-      row:v=>({text:v.text,view:v.view && !v.view.pendingId ? fields(v.view,['key','room','name','tasks']) : undefined}),
-      take:(v,row)=>Object.assign(v,{text:row.text,typed:true,sent:false}),
-      words:v=>v.text, same:(v,row)=>v.slot===row.slot,
-      // one Inbox is one box: the words of both windows stand in it, one below the other
-      join:(mine,theirs)=>mine.includes(theirs)?mine:theirs.includes(mine)?theirs:theirs+'\n\n'+mine }
+      whole:v=>v && text(v.slot) && text(v.text) && (v.others==null || Array.isArray(v.others) && v.others.every(text)) && versions(v).length>0 && (!v.view || wholeDraft({slot:v.slot,...v.view,key:null})) && v,
+      row:v=>{ const [first,...rest]=versions(v); return {text:first||'',others:rest.length?rest:undefined,view:v.view && !v.view.pendingId ? fields(v.view,['key','room','name','tasks']) : undefined}; },
+      // the box keeps the words typed in it while they are still one of the versions
+      take:(v,row)=>{ const all=versions(row), mine=v.typed && text(v.text) ? all.findIndex(s=>alike(s,v.text)) : -1;
+        return Object.assign(v,{text:mine<0?all[0]:v.text,others:all.filter((_,i)=>i!==Math.max(0,mine)),typed:true,sent:false}); },
+      words:v=>JSON.stringify(versions(v).map(s=>s.trim()).sort()), same:(v,row)=>v.slot===row.slot,
+      // Changed in both windows: every version either of them wrote stays, and one that either of them dropped goes.
+      join:(v,row,base)=>{
+        const mine=versions(v), theirs=versions(row), was=base?versions(base):[], has=(l,s)=>l.some(x=>alike(x,s));
+        let all=mine.filter(s=>has(theirs,s) || !has(was,s)).concat(theirs.filter(s=>!has(mine,s) && !has(was,s)));
+        if (!all.length) all=mine.concat(theirs);   // each chose its own at the same moment: that is not settled yet
+        const box=Math.max(0,all.findIndex(s=>alike(s,v.text)));
+        return Object.assign(v,{text:all[box]||'',others:all.filter((_,i)=>i!==box)}); } }
   };
   function shelf(st, kind) {
     const {key,max,chars,whole,row:pack,words,same,join,take:copy}=SHELVES[kind];
@@ -153,9 +167,10 @@ const StripModel = (() => {
       } catch (_) { return null; }
     };
     /* `live`: everything this window holds of this kind. `closing`: the last chance to note the open step too.
-       → what changed for the page: add [row], to take() · replace [draft], already taken over · gone [draft] · forked [draft] */
+       → what changed for the page: add [row], to take() · replace [draft], already taken over · gone [draft] · forked [draft] ·
+         unkept [draft], whose words are on this page only: closing it would lose them */
     function sync(live=[], closing=false) {
-      const out={add:[],replace:[],gone:[],forked:[]};
+      const out={add:[],replace:[],gone:[],forked:[],unkept:[]};
       if (typeof Workstreams==='undefined' || !Workstreams.cutKeys) return out;
       let raw=null;
       try { raw=localStorage.getItem(key); } catch (_) {}
@@ -175,8 +190,7 @@ const StripModel = (() => {
         else if (free && theirs && !changed) { out.replace.push(take(v,theirs)); mine.set(id,{v,row:theirs}); }
         else if (!theirs || free && base && words(theirs)===words(base)) put(v,row);
         else if (join) {
-          v.text=join(v.text,theirs.text);
-          out.replace.push(v); put(v,{...packed(v,id),at:Date.now()});
+          out.replace.push(join(v,theirs,base)); put(v,{...packed(v,id),at:Date.now()});
         } else {
           left.add(id);   // both are kept. A plan waiting for space is saved once, so this one becomes a new workflow
           v.pendingId=v.pendingVersion=null; out.forked.push(v);
@@ -201,6 +215,7 @@ const StripModel = (() => {
         else if (ok) v.kept=null;
       }
       seen=next;
+      out.unkept=live.filter(v=>!out.gone.includes(v) && !(v.kept && words(packed(v,v.kept.slot))===words(v.kept)));
       return out;
     }
     // `pass`: the page has no place for that row now. It stays where it is and is offered again.

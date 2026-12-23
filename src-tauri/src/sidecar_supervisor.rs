@@ -1399,27 +1399,29 @@ pub(crate) fn stay_resident_or_quit(app: &AppHandle, st: &AppState, why: &str) {
 }
 
 /// This close would end the runs of `working` agents: bring the window back and let the page ask (quitguard.js: STAY /
-/// CLOSE ANYWAY, which destroys the window and quits through ExitRequested). False = go on and quit: nobody is working,
+/// CLOSE ANYWAY, which destroys the window and quits through ExitRequested). The same for words nobody could keep
+/// (close_ask.rs). False = go on and quit: nobody is working and nothing would be lost,
 /// there is no window to ask in, or the last ask was never answered.
 fn ask_before_quit(app: &AppHandle, st: &AppState, working: u64) -> bool {
     use tauri::Emitter;
+    let unsaved = st.close_ask.unsaved();
     if app.get_webview_window("main").is_none() || !st.close_ask.begin(working) {
-        if working > 0 {
+        if working > 0 || unsaved {
             log_startup(
                 &st.startup_log,
-                format!("close-request: {working} agent(s) working, but the window could not ask; quitting"),
+                format!("close-request: {working} agent(s) working, unsaved words: {unsaved}, but the window could not ask; quitting"),
             );
         }
         return false;
     }
     log_startup(
         &st.startup_log,
-        format!("close-request: {working} agent(s) working; asking before StarNet closes"),
+        format!("close-request: {working} agent(s) working, unsaved words: {unsaved}; asking before StarNet closes"),
     );
     // decided: CLOSE ANYWAY's own exit must not be held back as this close's would have been
     st.close_exit_pending.store(false, Ordering::SeqCst);
     show_main_window(app);
-    let _ = app.emit_to("main", close_ask::CLOSE_ASK_EVENT, serde_json::json!({ "working": working }));
+    let _ = app.emit_to("main", close_ask::CLOSE_ASK_EVENT, serde_json::json!({ "working": working, "unsaved": unsaved }));
     true
 }
 
@@ -1465,6 +1467,7 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState, person: bool) {
             stay_resident_or_quit(app, st, "armed state ambiguous");
         }
         LifecycleProbe::Armed(l) if person && ask_before_quit(app, st, l.working) => {}
+        LifecycleProbe::NotRunning if person && ask_before_quit(app, st, 0) => {}
         _ => {
             // Armed{armed:false} or NotRunning: window-close is a full quit.
             drain_and_kill_sidecar(st);
