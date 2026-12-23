@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f1fe9317e732d7e9e33ef27704156f510b807926",
+    "sourceCommit": "27ec74d7fedddd8b0eb7b5a9690ade1f6289fc97",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 544789,
-        "sha256": "7152551e70dcd3c82f3d07bd8b608c937acc676726e1cae75aa1feecc1b440cb"
+        "bytes": 547568,
+        "sha256": "3caeef96b4654dab413cea8820ad5ea5931e46be14753fbca374f2bfdaf2ccd5"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2800,8 +2800,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 64302,
-        "sha256": "a4151749d46ca7c2281d3f674f1c8603b9ec2d0c8a9f89754ae68f1821f94134"
+        "bytes": 64341,
+        "sha256": "f37970961d6aaaa8dec53b145c321242f4c46c576b6b554c1cbaf7af6db1cb0b"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -2845,8 +2845,8 @@
       },
       {
         "path": "frontend/app/overseer-setup.js",
-        "bytes": 11275,
-        "sha256": "14d8ca26e4f481d670de745735973a8523e49f6a82457bf1901135728489cec3"
+        "bytes": 11285,
+        "sha256": "b9486bde777959b5fa5a793b4cfef85b6e4602fab5384f0b59ea4c1298919e2d"
       },
       {
         "path": "frontend/app/overseer.js",
