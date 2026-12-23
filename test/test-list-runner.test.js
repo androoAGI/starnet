@@ -13,6 +13,7 @@
                      the named case, or a crash with no FAIL line, is never retried.
      R5 env        — ambient variables (provider keys, NODE_OPTIONS, STARNET_/SKYNET_ overrides, GIT_DIR) never
                      reach a step; PATH and the CI Chrome knob do; the hermetic profile beats the real APPDATA.
+                     A step, and a node process it starts, reach this computer only, and the run names what was refused.
      R6 summary    — per-step timing lines, and a green run ends on the exact line release-preflight accepts.
      R7 shards     — K/N shards cover every step exactly once, in declared order.
      R8 interrupt  — a SIGINT during a step ends the run non-green (130, an INTERRUPTED last line release-preflight
@@ -164,9 +165,19 @@ function alive(pid) {
     A.eq(r5.code, 0, 'R5: the env probe step ran');
     const seen = JSON.parse(fs.readFileSync(envOut, 'utf8'));
     const keys = Object.keys(seen).map(k => k.toUpperCase());
-    for (const k of ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'NODE_OPTIONS', 'STARNET_WORKSPACES', 'SKYNET_WORKSPACES', 'GIT_DIR']) {
+    for (const k of ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'STARNET_WORKSPACES', 'SKYNET_WORKSPACES', 'GIT_DIR']) {
       A.ok(!keys.includes(k), 'R5: the ambient ' + k + ' never reaches a step');
     }
+    A.ok(/^--require "[^"]+\/scripts\/lib\/loopback-only\.cjs"$/.test(seen.NODE_OPTIONS || ''), 'R5: the ambient NODE_OPTIONS never reaches a step: it holds the guard and nothing else');
+    // a step stays on this computer, and so does a node process it starts (192.0.2.1 and .invalid belong to nobody)
+    const ask = 'const net = require("net"); net.connect({ host: "192.0.2.1", port: 9 }).on("error", e => { if (e.code !== "ENETUNREACH") process.exitCode = 1; });' +
+      'require("dns").lookup("station.invalid", e => { if (!e || !/loopback-only/.test(e.message)) process.exitCode = 1; });';
+    const askStep = step('ask.js', ask), kidStep = step('kid.js', 'process.exitCode = require("child_process").spawnSync(process.execPath, [' + lit(path.join(dir, 'ask.js')) + ']).status;');
+    const r5net = await run({ listFile: list('r5net.list', [askStep, kidStep, pass1]) });
+    A.eq(r5net.code, 0, 'R5: an address off this computer is refused in a step and in a process it starts');
+    const named = r5net.lines.slice(r5net.lines.findIndex(l => /2 step\(s\) asked for an address off this computer/.test(l)));
+    A.ok(named.length < r5net.lines.length && [askStep, kidStep].every(s => named.some(l => l.includes('node ' + s + ': ') && l.includes('192.0.2.1') && l.includes('station.invalid'))), 'R5: the run names each step that asked, and for what');
+    A.ok(/: OK — 3 step\(s\) green$/.test(r5net.lines.filter(Boolean).pop()), 'R5: and its last line stays the summary');
     A.ok(keys.includes('PATH'), 'R5: PATH reaches the step');
     A.eq(seen.SKYNET_CHROME, '/usr/local/bin/ci-chrome', 'R5: the CI Chrome wrapper reaches the step');
     A.eq(seen.CI, 'true', 'R5: CI reaches the step');
