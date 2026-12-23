@@ -134,6 +134,25 @@ A.ok(!EC.normalizeInput({ key: 'x'.repeat(5000) }).ok, 'an absurd key is refused
   A.eq(store.put('mistral', { key: '' }, { boot: true, ifRev: m1 }).stale, true, 'a pending REMOVE never deletes a key saved after it');
   A.eq(store.get('mistral').key, 'sk-m-2', 'the newer key stays');
 }
+/* ---------- the changes of ONE browser count in the order they were made, not the order they arrive ---------- */
+{
+  let revs = 0, disk = null;
+  const make = () => EC.makeEngineKeys({ load: () => disk && JSON.parse(disk), persist: e => { disk = JSON.stringify(e); return true; }, verify: e => disk === JSON.stringify(e), newRev: () => 'o' + (++revs) });
+  const store = make(), at = (n, by) => ({ order: { by: by || 'browser00000001a', n } });
+  A.eq(store.put('groq', { key: 'k3' }, at(3)).applied, true, 'the newest change arrives first');
+  A.eq(store.put('groq', { key: 'k2' }, at(2)), { ok: true, changed: false, applied: false, superseded: true }, 'an older one after it is not written');
+  A.eq([store.get('groq').key, JSON.parse(disk).providers.groq.key], ['k3', 'k3'], 'the newest stays, in memory and on disk');
+  A.eq(make().put('groq', { key: '' }, at(2)).superseded, true, 'nor after a restart');
+  A.eq(store.put('groq', { key: '' }, at(4)).changed, true, 'a later REMOVE applies');
+  A.eq(store.put('groq', { key: 'k3' }, at(3)).superseded, true, 'and an older save never undoes it');
+  A.eq(store.put('groq', { key: 'k5' }, Object.assign({ boot: true, ifRev: 'gone' }, at(5))).changed, true, 'the change its closing page could not send is made good at boot');
+  A.eq(store.put('groq', { key: 'other' }, Object.assign({ boot: true, ifRev: 'gone' }, at(9, 'browser00000002b'))).stale, true, 'another browser\'s boot still never replaces it');
+  A.eq(store.put('groq', { key: 'other' }, at(1, 'browser00000002b')).changed, true, 'another browser\'s explicit save does, whatever its own count says');
+  A.eq(store.put('groq', { key: 'k6' }, Object.assign({ boot: true, ifRev: 'gone' }, at(6))).stale, true, 'and then the first browser\'s boot is the stale one');
+  A.eq(store.put('groq', { key: 'typed in the terminal' }).changed, true, 'a save with no number (the terminal) applies as before');
+  A.eq(store.put('groq', { key: 'k7' }, { order: { by: 'x y', n: 'no' } }).changed, true, 'a number that is none is ignored, never an error');
+  A.eq(make().get('groq'), { key: 'k7' }, 'and a restart reads the file back');
+}
 {
   const loaded = EC.makeEngineKeys({ load: () => ({ version: 1, providers: { openrouter: { key: KEY }, groq: { key: 'gsk-x', rev: 'abc123' }, xai: { rev: 'd1', removed: true }, custom: { baseUrl: 'javascript:alert(1)' }, 'bad id': { key: 'x' }, anthropic: 'nope' } }) });
   A.eq(loaded.get('openrouter'), { key: KEY }, 'a saved record loads at boot');
@@ -434,9 +453,9 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
   A.ok(!/TOKEN_EXEMPT[^\n]*engine-key/.test(fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'apiauth.js'), 'utf8')), 'and it is NOT token-exempt');
   const h = body('handleEngineKeySet');
   A.ok(!/\.key\b[^\n]*json\(200/.test(h) && /engineKeyPresence\(id\)/.test(h), 'the answer is presence only');
-  A.ok(/\{ boot: body\.boot === true, ifRev: typeof body\.ifRev === 'string' \? body\.ifRev : '' \}/.test(h), 'a page boot hand-over is marked, with the revision that page last saw');
+  A.ok(/\{ boot: body\.boot === true, ifRev: typeof body\.ifRev === 'string' \? body\.ifRev : '', order: body\.order \}/.test(h), 'a page boot hand-over is marked, with the revision that page last saw');
   A.ok(/r\.held \? 'the station could not delete its copy of this ' \+ label \+ ' connection \(its log has the reason\) — routines and other unattended runs will KEEP using it until a retry succeeds'/.test(h), 'a failed REMOVE says the station keeps using its copy (never "chat still works")');
-  A.ok(/if \(r\.stale\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, stale: true, changed: false \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale boot hand-over is answered without the current revision');
+  A.ok(/if \(r\.stale \|\| r\.superseded\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, changed: false \}, r\.stale \? \{ stale: true \} : \{ superseded: true \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale or superseded hand-over is answered without the current revision');
   A.ok(/verify: \(envelope\) => bothCopiesHold\(ENGINE_KEYS_FILE, envelope\)/.test(src) && /\[file, file \+ '\.bak'\]\.every/.test(body('bothCopiesHold')), 'an unchanged push re-checks both copies on disk');
   A.ok(/credentialError: \(provider\) => engineCredentialError\(provider, 'this scheduled routine'\)/.test(src), 'the scheduled fire says the shared sentence');
   A.ok(/return engineCredentialError\(provider, what \|\| 'this routine'\);/.test(body('cronCredentialError')), 'Run Now / quest refresh say the shared sentence');

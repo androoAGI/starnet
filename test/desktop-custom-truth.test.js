@@ -22,7 +22,7 @@ const helpers = slice('  function normalizeProviderId(provider) {', '  function 
 const credential = slice('  function hasStoredCredential(provider) {', '  // getKey() returns the real key in the browser');
 const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args, orElse\) \{[\s\S]*?\n  \}\n/) || [''])[0];
 A.ok(queue, 'harness.js saves keys, endpoints and bot tokens through one queue');
-const baseUrl = slice('  function desktopEndpointFailed(p, e) {', '  function defaultReasoningEffortForProvider(provider) {');
+const baseUrl = slice('  function desktopEndpointFailed(p, e, cleared) {', '  function defaultReasoningEffortForProvider(provider) {');
 
 const saveKey = slice('  const setKey = (k, provider) => {', '  function keyPoolSize(provider) {');
 
@@ -78,6 +78,8 @@ function sandbox(opts) {
     A.eq([s.invokes[0].cmd, s.invokes[0].args.provider, s.invokes[0].args.baseUrl], ['harness_store_provider_key', 'custom', 'http://localhost:1234/v1'],
       'the desktop store carries the provider and its endpoint');
     A.ok(s.warns.some(w => /desktop endpoint store failed: keychain locked/.test(w)), 'the failure is logged, never swallowed');
+    const cleared = await s.api.setBaseUrl('', 'custom');
+    A.ok(cleared.engine.ok === false && !/ENDPOINT URL/.test(cleared.engine.error) && /may go on using it/.test(cleared.engine.error), 'a REMOVE the station refused names no key that is gone with the endpoint: ' + cleared.engine.error);
   }
   {
     const answer = { ok: true };

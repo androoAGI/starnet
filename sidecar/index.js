@@ -18070,7 +18070,7 @@ async function handleEngineKeySet(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad json' }); }
   const id = normalizeProviderIdFromRegistry(body.provider, '');
   if (!id || !getProviderProfile(id) || id === 'starnet' || providerUsesCodex(id) || providerUsesDeviceOAuth(id)) return json(400, { ok: false, error: 'this provider does not take a key from the page' });
-  const r = credStore.putPage(id, { key: body.key, keyPool: body.keyPool, baseUrl: body.baseUrl }, { boot: body.boot === true, ifRev: typeof body.ifRev === 'string' ? body.ifRev : '' });
+  const r = credStore.putPage(id, { key: body.key, keyPool: body.keyPool, baseUrl: body.baseUrl }, { boot: body.boot === true, ifRev: typeof body.ifRev === 'string' ? body.ifRev : '', order: body.order });
   if (r.invalid) return json(400, { ok: false, provider: id, error: r.error });
   if (!r.ok) {
     const label = providerLabelOf(id);
@@ -18081,7 +18081,7 @@ async function handleEngineKeySet(req, res) {
   }
   // stale: a boot hand-over the station did not take, because another page changed this provider since — its rev is
   // not handed out, so this page's older config can never be pushed over the newer one
-  if (r.stale) return json(200, Object.assign({ ok: true, provider: id, applied: false, stale: true, changed: false }, engineKeyPresence(id)));
+  if (r.stale || r.superseded) return json(200, Object.assign({ ok: true, provider: id, applied: false, changed: false }, r.stale ? { stale: true } : { superseded: true }, engineKeyPresence(id)));
   return json(200, Object.assign({ ok: true, provider: id, applied: true, persisted: true, changed: !!r.changed, rev: engineKeys.revOf(id) }, engineKeyPresence(id)));
 }
 function providerLabelOf(id) { const p = getProviderProfile(id); return (p && p.label) || id; }

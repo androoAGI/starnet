@@ -83,7 +83,7 @@ A.eq([C.normEndpoint('localhost:1234/v1'), C.normEndpoint('api.example.com/v1'),
       Harness: o.harness === null ? undefined : {
         isDesktop: () => !!o.desktopPage,
         setBaseUrl: (u, p) => { log.base.push([u, p]); return Promise.resolve(o.endpoint || {}); },
-        validateAndSetKey: async (k, p) => { if (o.refuse) throw new Error(o.refuse); log.saved.push([k, p]); return { credentialVerified: true, stored: true }; }
+        validateAndSetKey: async (k, p, m, url) => { if (o.refuse) throw new Error(o.refuse); log.saved.push(url ? [k, p, url] : [k, p]); return { credentialVerified: true, stored: true }; }
       },
       fetch: async (u, init) => {
         const b = JSON.parse(init.body);
@@ -113,9 +113,16 @@ A.eq([C.normEndpoint('localhost:1234/v1'), C.normEndpoint('api.example.com/v1'),
   pg = page({ desktopPage: false, take: { provider: 'custom', key: '', baseUrl: 'http://localhost:1234/v1' } });
   await pg.run({ provider: 'custom', slot: 's1', desktop: false });
   A.eq([pg.log.base, pg.log.saved, pg.log.acks[0].result.endpointOnly, pg.log.acks[0].result.store], [[['http://localhost:1234/v1', 'custom']], [], true, 'browser'], 'a browser station\'s page: a keyless custom endpoint is saved as the card saves it');
-  pg = page({ desktopPage: true, endpoint: { engine: { ok: false, error: 'the desktop could not apply it to the station' } }, take: { provider: 'custom', key: 'k', baseUrl: 'http://localhost:1234/v1' } });
+  pg = page({ desktopPage: true, endpoint: { engine: { ok: false, error: 'the desktop could not apply it to the station' } }, take: { provider: 'custom', key: '', baseUrl: 'http://localhost:1234/v1' } });
   await pg.run({ provider: 'custom', slot: 's1', desktop: true });
-  A.eq([pg.log.saved, pg.log.acks], [[], [{ id: 'c1', ok: false, error: 'the desktop could not apply it to the station' }]], 'an endpoint that was not saved: the terminal is told so, and no key goes to it');
+  A.eq([pg.log.saved, pg.log.acks], [[], [{ id: 'c1', ok: false, error: 'the desktop could not apply it to the station' }]], 'an endpoint that was not saved: the terminal is told so');
+  // (second review 12-23) the address was saved before its key was checked: a refused key said "nothing was saved" with the address changed
+  pg = page({ desktopPage: true, refuse: 'provider rejected this key (HTTP 401) — nothing was saved', take: { provider: 'custom', key: 'bad', baseUrl: 'http://localhost:1234/v1' } });
+  await pg.run({ provider: 'custom', slot: 's1', desktop: true });
+  A.eq([pg.log.base, pg.log.acks[0].ok], [[], false], 'a custom endpoint whose key is refused: the saved address is not touched');
+  pg = page({ desktopPage: true, take: { provider: 'custom', key: 'k', baseUrl: 'http://localhost:1234/v1' } });
+  await pg.run({ provider: 'custom', slot: 's1', desktop: true });
+  A.eq([pg.log.base, pg.log.saved, pg.log.acks[0].ok], [[], [['k', 'custom', 'http://localhost:1234/v1']], true], 'a key with its address: both go through the one checked save');
   pg = page({ harness: null, take: { provider: 'anthropic', key: 'k' } });
   await pg.run({ provider: 'anthropic', slot: 's1', desktop: false });
   A.eq(pg.log.fetches, [], 'a page with no provider keys loaded stays quiet');

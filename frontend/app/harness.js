@@ -814,11 +814,24 @@ const Harness = (() => {
   const poolOf = keys => JSON.stringify((Array.isArray(keys) ? keys : []).map(k => String(k || '').trim()).filter(Boolean));
   // what the rest of the page calls (exported as setKey / validateAndSetKey / setKeyPool / validateAndSetKeyPool)
   function changeKey(k, provider, work) {
-    const p = normalizeProviderId(provider || getProv()), value = String(k == null ? '' : k).trim();
+    const p = normalizeProviderId(provider || getProv()), value = String(k == null ? '' : k).trim(), mine = claim(p, 'key', () => readScoped(LS.key, p) || '', value, keyReplaced);
     // a REMOVE that a newer key replaced ends quietly: there is nothing left to say about it
-    return lastChange('key ' + p, value, keyReplaced, work).catch(e => { if (e && e.replaced && !value) return { replaced: true }; throw e; });
+    return lastChange('key ' + p, value, keyReplaced, newest => work(async () => { await newest(); mine(); }, mine)).catch(e => { if (e && e.replaced && !value) return { replaced: true }; throw e; });
   }
-  const changePool = (keys, provider, work) => lastChange('pool ' + normalizeProviderId(provider || getProv()), poolOf(keys), poolReplaced, work);
+  const changePool = (keys, provider, work) => {
+    const p = normalizeProviderId(provider || getProv()), mine = claim(p, 'pool', () => readScoped(LS.keyPool, p) || '[]', poolOf(keys), poolReplaced);
+    return lastChange('pool ' + p, poolOf(keys), poolReplaced, newest => work(async () => { await newest(); mine(); }, mine));
+  };
+  // TWO TABS OF ONE BROWSER keep one key between them (they share the storage). The number is taken when the change is made; `mine()`, right
+  // before it is stored, stops it when a change made after it, in any tab, was stored already. The desktop has one window: nothing to ask.
+  function claim(p, slot, stored, value, replacedLine) {
+    const made = DESKTOP ? 0 : nextOrder(p);
+    return () => {
+      if (DESKTOP) return;
+      if (orderOf(p)[slot] > made && stored() !== value) throw Object.assign(new Error(replacedLine(stored())), { replaced: true });
+      noteOrder(p, { [slot]: Math.max(made, orderOf(p)[slot]) });
+    };
+  }
   function keyPoolSize(provider) {
     const p = normalizeProviderId(provider || getProv());
     if (DESKTOP) return Math.max(0, Number(_alternateCountByProvider[p]) || 0);
@@ -876,24 +889,41 @@ const Harness = (() => {
       else localStorage.setItem(providerSlot(ENGINE_SYNC_SLOT, p), JSON.stringify({ rev: s.rev || '', pending: !!s.pending }));
     } catch (_) { /* storage full/blocked: the next explicit save still hands the station its copy */ }
   }
-  // one hand-over per provider at a time, each reading the config when its turn comes: the last one to arrive is the newest
-  const engineSyncs = new Map();
+  /* EVERY CHANGE LEAVES AT ONCE, WITH ITS NUMBER (second review 12-23). Waiting in line behind a slow answer lost the change when the page
+     was closed meanwhile: the page showed no key while schedules went on with the old one. So one browser counts its changes of a
+     provider in the storage all its tabs share, each hand-over carries its number, and the station keeps the newest whatever the order
+     they arrive in (engine-credential.js put). The same count decides between two tabs (claim, above). ORDER_SLOT { by, n, key, pool, rev }: this storage's own name, the last number given out, and the
+     numbers of the key and spare keys kept here and of the change whose station revision this page holds. */
+  const ORDER_SLOT = 'starnet.byok.order';
+  function orderOf(p) {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(providerSlot(ORDER_SLOT, p)) || 'null'); } catch (_) { o = null; }
+    if (!o || typeof o !== 'object' || !/^[a-z0-9]{8,32}$/.test(String(o.by || ''))) o = { by: (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '00000000').slice(0, 16) };
+    const num = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+    return { by: o.by, n: num(o.n), key: num(o.key), pool: num(o.pool), rev: num(o.rev) };
+  }
+  function noteOrder(p, change) {
+    const o = Object.assign(orderOf(p), change);
+    try { localStorage.setItem(providerSlot(ORDER_SLOT, p), JSON.stringify(o)); } catch (_) { /* no storage: the key itself could not be kept here either */ }
+    return o;
+  }
+  const nextOrder = p => noteOrder(p, { n: orderOf(p).n + 1 }).n;
   function syncEngineKey(provider, boot) {
     const p = normalizeProviderId(provider || getProv());
     if (DESKTOP || DEVMODE || ENGINE_SYNC_SKIP[p]) return Promise.resolve({ ok: true, skipped: true });
-    const before = engineSyncs.get(p), run = before ? before.then(() => handEngineKey(p, boot)) : handEngineKey(p, boot);
-    const end = run.then(() => {}, () => {}).then(() => { if (engineSyncs.get(p) === end) engineSyncs.delete(p); });
-    engineSyncs.set(p, end);
-    return run;
+    return handEngineKey(p, boot);
   }
   async function handEngineKey(p, boot) {
     const config = engineConfigOf(p);
     const removing = !(config.key || config.keyPool.length || config.baseUrl);
-    const state = engineSyncState(p);
-    const body = boot ? Object.assign({}, config, { boot: true, ifRev: state.rev }) : config;
+    const state = engineSyncState(p), order = noteOrder(p, boot ? {} : { n: orderOf(p).n + 1 }), n = order.n;
+    const newest = () => orderOf(p).n <= n;   // no later change was made since, in any tab of this browser
+    if (!boot) setEngineSyncState(p, { rev: state.rev, pending: true });   // until the station says so: a page closed before then retries at its next load
+    const body = JSON.stringify(Object.assign({}, config, { order: { by: order.by, n } }, boot ? { boot: true, ifRev: state.rev } : {}));
     let out, retry = false;
     try {
-      const r = await fetch('/api/providers/engine-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // keepalive: a page that closes right after the change still sends it (browsers allow it for small bodies)
+      const r = await fetch('/api/providers/engine-key', Object.assign({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, boot || body.length > 16000 ? {} : { keepalive: true }));
       const text = await r.text().catch(() => '');
       let j = {}; try { j = JSON.parse(text) || {}; } catch (_) { j = {}; }
       if (r.ok && j.ok) {
@@ -901,7 +931,12 @@ const Harness = (() => {
         // stale = another page changed this provider on the station since this one last did: keep the revision this
         // page proved (never the newer one — that would let this page's older config win its next boot)
         if (j.stale) out.stale = true;
-        setEngineSyncState(p, { rev: j.stale ? state.rev : String(j.rev || ''), pending: false });
+        if (j.superseded) out.superseded = true;   // a newer change of this browser got there first: its answer settles the state
+        else if (j.stale || orderOf(p).rev <= n) {
+          if (!j.stale) noteOrder(p, { rev: n });
+          const now = engineSyncState(p);
+          setEngineSyncState(p, { rev: j.stale ? now.rev : String(j.rev || ''), pending: !newest() && now.pending });
+        }
       } else {
         retry = r.status >= 500;
         out = { ok: false, error: j.error ? String(j.error) : removing
@@ -915,7 +950,8 @@ const Harness = (() => {
         : 'the station could not be reached to keep a copy for routines — chat in this browser still works' };
     }
     if (!out.ok) {
-      if (retry) { setEngineSyncState(p, { rev: state.rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      if (retry) { setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      else if (newest()) setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: state.pending });   // refused for good: a retry cannot fix it
       console.warn('[harness] ' + p + ': ' + out.error);
     }
     return out;
@@ -1123,8 +1159,10 @@ const Harness = (() => {
   const getBaseUrl = provider => readScoped(LS.baseUrl, provider);
   // GitHub #111: a rejected desktop endpoint store used to be swallowed, so SETTINGS said "saved" while the station never
   // got the endpoint. setBaseUrl still never rejects; it resolves the failure in the { engine } shape warnIfStationLacksKey reads.
-  function desktopEndpointFailed(p, e) {
+  function desktopEndpointFailed(p, e, cleared) {
     console.warn('[harness] ' + p + ': desktop endpoint store failed: ' + ((e && e.message) || e));
+    // a removed endpoint has no row left to retry on: init() hands the cleared slot over again
+    if (cleared) return { engine: { ok: false, error: 'the endpoint is removed in this window, but the station did not take the change and may go on using it — StarNet tells it again the next time it starts' } };
     return { engine: { ok: false, error: 'the endpoint change is saved in this window, but the desktop could not apply it to the station — retry ✎ ENDPOINT URL before running' } };
   }
   const setBaseUrl = (u, provider) => {
@@ -1133,7 +1171,7 @@ const Harness = (() => {
     writeScoped(LS.baseUrl, p, u || '');
     readinessCache.invalidate(p);
     if (DESKTOP) return store('harness_store_provider_key', { provider: p, baseUrl: u || '' })
-      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e));
+      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e, !u));
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: an endpoint saved here reaches unattended runs too (resolves { engine } like setKey)
   };
   function defaultReasoningEffortForProvider(provider) {
@@ -1394,7 +1432,7 @@ const Harness = (() => {
   async function validateAndSetKey(key, provider, model, baseUrlOverride, newest) {
     const p = normalizeProviderId(provider || getProv());
     const candidate = cleanKey(key);
-    if (!candidate) return setKey('', p);
+    if (!candidate) { if (newest) await newest(); return setKey('', p); }
     const hadKey = hasStoredCredential(p);   // a first-time WAKE has no previous key to keep — never claim one
     // a key no header can carry is named here, before the station or the provider is asked (wake-key-guard)
     const badChar = keyCharProblem(candidate);
@@ -1406,8 +1444,14 @@ const Harness = (() => {
       throw new Error(keyCheckLine(keyCheckFailure(r.status, j, text, code)) + (hadKey ? ' — your previous key is unchanged' : ' — nothing was saved'));
     }
     if (newest) await newest();   // a key entered after this one, while this one was being checked, is the one to keep
+    const before = baseUrlOverride ? getBaseUrl(p) || '' : '';
     if (baseUrlOverride && typeof setBaseUrl === 'function') await Promise.resolve(setBaseUrl(checkBase, p));
-    const stored = await Promise.resolve(setKey(candidate, p));
+    let stored;
+    try { stored = await Promise.resolve(setKey(candidate, p)); }
+    catch (e) {   // the key was not kept: the previous one goes on with its own address, never with the new one (a save still being written keeps both)
+      if (baseUrlOverride && !(e && e.stillSaving) && getBaseUrl(p) === checkBase) await Promise.resolve(setBaseUrl(before, p));
+      throw e;
+    }
     return Object.assign({}, j, { stored: true }, (stored && stored.engine) ? { engine: stored.engine } : {});
   }
 
@@ -2528,9 +2572,9 @@ const Harness = (() => {
     // stationcommands.js station.desk_confirm): the same confirmation a click on that setting gets
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
     getSelectionRevision, getKey, keyPoolSize,
-    setKey: (k, provider) => changeKey(k, provider, () => setKey(k, provider)),
+    setKey: (k, provider) => changeKey(k, provider, (_, mine) => { mine(); return setKey(k, provider); }),
     validateAndSetKey: (k, provider, model, baseUrl) => changeKey(cleanKey(k), provider, newest => validateAndSetKey(k, provider, model, baseUrl, newest)),
-    setKeyPool: (keys, provider) => changePool(keys, provider, () => setKeyPool(keys, provider)),
+    setKeyPool: (keys, provider) => changePool(keys, provider, (_, mine) => { mine(); return setKeyPool(keys, provider); }),
     validateAndSetKeyPool: (keys, provider) => changePool(keys, provider, newest => validateAndSetKeyPool(keys, provider, newest)),
     storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
     listModels, probeProvider, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,

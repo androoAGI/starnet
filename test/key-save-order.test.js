@@ -41,7 +41,7 @@ function clock() {
 /* the page with the real harness.js; `shell(cmd, args)` is the desktop's invoke, absent for a browser page */
 function page(o) {
   o = o || {};
-  const store = new Map(Object.entries(o.storage || {})), notes = [], time = clock();
+  const store = o.shared || new Map(Object.entries(o.storage || {})), notes = [], time = clock();
   const reply = (status, body) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
   const win = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   if (o.shell) win.__TAURI__ = { core: { invoke: (cmd, args) => o.shell(cmd, args || {}) } };
@@ -209,20 +209,73 @@ const told = p => p.then(r => (r && r.replaced ? 'replaced' : 'saved'), e => 'no
     sh.release('wait'); await p.time.pass(10); await k; await u;
     A.eq(sh.station['custom endpoint'], 'http://127.0.0.1:19339/v1', 'and lands after it');
   }
+  // the station's side of a browser page: its real store behind the route's own answers. `late` keys reach it only when released, `slow` ones are answered then
+  function station(o) {
+    const EC = require('../sidecar/engine-credential.js'), gates = new Map();
+    let revs = 0;
+    const st = EC.makeEngineKeys({ load: () => undefined, persist: () => true, verify: () => true, newRev: () => 'r' + (++revs) });
+    const wait = v => new Promise(r => gates.set(v, r));
+    return {
+      key: p => (st.get(p) || {}).key || '', release: v => { const g = gates.get(v); gates.delete(v); g(); },
+      async fetch(url, body, reply) {
+        if (url === '/api/providers/validate') { if ((o.check || []).includes(body.key)) await wait(body.key); return reply(200, { ok: true, credentialVerified: true }); }
+        if (url !== '/api/providers/engine-key') return null;
+        if ((o.late || []).includes(body.key)) await wait(body.key);
+        const r = st.put(body.provider, body, { boot: body.boot === true, ifRev: body.ifRev || '', order: body.order });
+        if ((o.slow || []).includes(body.key)) await wait(body.key);
+        if (r.stale || r.superseded) return reply(200, Object.assign({ ok: true }, r));
+        return reply(200, { ok: true, rev: st.revOf(body.provider), unattendedReady: true });
+      }
+    };
+  }
   // 10. BROWSER page: two saves race to the station; its copy for routines ends on the newer key
   {
-    const copies = [], hold = new Map(), have = {};
-    const p = page({ fetch: async (url, body, reply) => {
-      if (url !== '/api/providers/engine-key') return null;
-      copies.push(body.key);
-      if (body.key === 'wrong') await new Promise(r => hold.set('wrong', r));
-      have[body.provider] = body.key;
-      return reply(200, { ok: true, rev: 'r' + copies.length, unattendedReady: true });
-    } });
+    const s = station({ late: ['wrong'] }), p = page({ fetch: s.fetch });
     const first = told(p.api.setKey('wrong', 'openai')), second = told(p.api.setKey('right', 'openai'));
-    await p.time.pass(10); hold.get('wrong')(); await p.time.pass(10);
-    A.eq([p.api.getKey('openai'), have.openai, await second], ['right', 'right', 'saved'], 'browser: this page and the station\'s copy both end on the newer key');
+    await p.time.pass(10); s.release('wrong'); await p.time.pass(10);
+    A.eq([p.api.getKey('openai'), s.key('openai'), await second], ['right', 'right', 'saved'], 'browser: this page and the station\'s copy both end on the newer key');
     A.ok(/^not saved: /.test(await first), 'browser: the replaced key is not told "saved"');
+  }
+  // 11. BROWSER page closed while the station still answers an earlier change: a REMOVE or a newer key made meanwhile was waiting its turn
+  //     and never left the page, and the next load's own hand-over was refused as old: schedules went on with the earlier key
+  for (const last of ['', 'newest']) {
+    const s = station({ slow: ['second'] }), p = page({ fetch: s.fetch });
+    p.api.setKey('first', 'openai'); await p.time.pass(20);
+    p.api.setKey('second', 'openai').catch(() => {}); await flush();
+    p.api.setKey(last, 'openai').catch(() => {}); await flush();
+    const again = page({ fetch: s.fetch, storage: Object.fromEntries(p.store) });
+    again.api.init(); await again.time.pass(100);
+    A.eq([again.api.getKey('openai'), s.key('openai')], [last, last], 'browser: ' + (last ? 'a newer key' : 'a REMOVE') + ' made while the station was slow survives a reload, in the page and in the station');
+  }
+  //     … and one that never reached the station at all (the page closed first) is handed over by the next load
+  {
+    const s = station({ slow: ['second'], late: ['lost'] }), p = page({ fetch: s.fetch });
+    p.api.setKey('first', 'openai'); await p.time.pass(20);
+    p.api.setKey('second', 'openai').catch(() => {}); await flush();
+    p.api.setKey('lost', 'openai').catch(() => {}); await flush();
+    const storage = Object.fromEntries(p.store), next = station({}), again = page({ fetch: (u, b, r) => (b && b.key === 'lost' && !b.boot ? s : next).fetch(u, b, r), storage });
+    await next.fetch('/api/providers/engine-key', { provider: 'openai', key: 'zero' }, () => ({}));   // the revision it now holds is not one this page saw
+    await next.fetch('/api/providers/engine-key', { provider: 'openai', key: 'second', order: { by: JSON.parse(storage['starnet.byok.order.openai'] || '{}').by, n: 1 } }, () => ({}));
+    again.api.init(); await again.time.pass(100);
+    A.eq(next.key('openai'), 'lost', 'browser: a change its closing page could not send is made good at the next load');
+  }
+  // 12. TWO TABS of one browser: the check of an older key answers after a newer key was saved in the other tab
+  {
+    const s = station({ check: ['older'] }), shared = new Map(), a = page({ fetch: s.fetch, shared }), b = page({ fetch: s.fetch, shared });
+    const first = told(a.api.validateAndSetKey('older', 'openai')); await a.time.pass(5);
+    const second = told(b.api.validateAndSetKey('newer', 'openai')); await b.time.pass(5);
+    s.release('older'); await a.time.pass(10);
+    A.eq([a.api.getKey('openai'), s.key('openai'), await second], ['newer', 'newer', 'saved'], 'two tabs: the newer key stays, in the browser and in the station');
+    A.eq(await first, 'not saved: This key was not kept: the one you entered after it was saved instead.', 'two tabs: the older one is told so');
+    a.api.setKeyPool(['s1'], 'openai'); await a.time.pass(5);
+    A.eq(await told(b.api.setKey('last', 'openai')), 'saved', 'two tabs: a change made later in the other tab is kept as usual');
+  }
+  // 13. DESKTOP: a CUSTOM key the keychain refuses leaves the previous key with ITS address
+  {
+    const sh = shell({ refuse: ['bad'] }), p = page({ shell: sh.invoke });
+    await p.api.validateAndSetKey('good', 'custom', '', 'http://127.0.0.1:19340/v1');
+    const r = told(p.api.validateAndSetKey('bad', 'custom', '', 'http://127.0.0.1:19341/v1')); await p.time.pass(10);
+    A.eq([await r, p.api.getBaseUrl('custom'), sh.station['custom endpoint'], sh.keychain.custom], ['not saved: the station refused bad', 'http://127.0.0.1:19340/v1', 'http://127.0.0.1:19340/v1', 'good'], 'a key that was not kept takes its address back with it');
   }
   {   // REMOVE on a key card (frontend/app/stationui.js, its own lines): "removed" is said once it is true
     const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
@@ -236,6 +289,8 @@ const told = p => p.then(r => (r && r.replaced ? 'replaced' : 'saved'), e => 'no
     };
     A.eq(await press({}), [0, [['removed OPENAI key — paste a new one here to reconnect', 'warn']]], 'REMOVE: said after the shell answered, not before');
     A.eq(await press(new Error('the keychain refused')), [0, [['✕ the keychain refused', 'bad']]], 'REMOVE: a removal that failed never reads as removed');
+    A.eq(await press({ engine: { ok: false, error: 'the station could not delete its copy' } }), [0, []], 'REMOVE: a station that kept its copy is not told as removed (its own words follow)');
+    A.eq(await press({ engine: { ok: true } }), [0, [['removed OPENAI key — paste a new one here to reconnect', 'warn']]], 'REMOVE: one the station confirmed is');
     A.eq(await press({ replaced: true }), [0, []], 'REMOVE: replaced by a newer change, it says nothing');
     A.eq(await press({}, true), [0, [['removed the custom endpoint — add it again anytime from the CUSTOM card', 'warn']]], 'REMOVE: a keyless custom endpoint the same way');
   }

@@ -147,6 +147,12 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     for (const usd of [5, 9.9, 9.91]) { s.state.status = Object.assign({}, s.state.status, { balanceUsd: usd, history: [{ ts: 1_000_200, kind: 'credit', usd: 4.9 }].concat(s.state.status.history) }); await s.clock.advance(5000); }
     assert.deepEqual(s.said, [], 'what a run gives back is never announced as credits added');
     assert.equal(s.watching(), true, 'and the payment is still waited for');
+    assert.equal(row(s.host.html, 'BALANCE'), '$9.91', 'the card follows the balance up');
+    // credits that are no payment (a price change, a referral, a correction) were read, and the card and the model dock went on with the old number
+    { const g = fixture(); await g.paint(); await g.click('#credits-buy'); const before = Object.assign({}, g.told);
+      g.state.status = Object.assign({}, g.state.status, { balanceUsd: 16, history: [{ ts: 1_000_500, kind: 'credit', label: 'price change credit', usd: 15 }] }); await g.clock.advance(5000);
+      assert.equal(row(g.host.html, 'BALANCE'), '$16.00', 'money that came another way shows on the card'); assert.deepEqual(g.said, [], 'and is not called a payment');
+      assert.ok(g.told.provider > before.provider && g.told.dock > before.dock && g.told.cta > before.cta && g.told.repaint > before.repaint, 'every balance surface is told: ' + JSON.stringify(g.told)); assert.equal(g.watching(), true); }
     paid(s, 29.91); await s.clock.advance(5000);
     assert.deepEqual(s.said, [['✓ credits added — your balance is now $29.91', 'good']], 'the payment is, once');
     // a payment smaller than what runs spent meanwhile: the balance fell, and the payment is announced all the same
@@ -157,7 +163,7 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     const blind = fixture(); Object.assign(blind.state.status, { historyIncluded: false }); await blind.paint(); await blind.click('#credits-buy');
     blind.state.status = Object.assign({}, blind.state.status, { balanceUsd: 21 }); await blind.clock.advance(5000);
     assert.deepEqual(blind.said, [['your credit balance is now $21.00', '']], 'with no history nothing is called a payment');
-    assert.equal(blind.watching(), true); assert.equal(row(blind.host.html, 'BALANCE'), '$1.00');
+    assert.equal(blind.watching(), true); assert.equal(row(blind.host.html, 'BALANCE'), '$21.00', 'and the card shows the number that was said'); assert.match(blind.host.html, /watching your balance/);
     blind.state.status = Object.assign({}, blind.state.status, { historyIncluded: true }); paid(blind, 22); await blind.clock.advance(5000);
     assert.equal(blind.said.length, 2); assert.equal(blind.watching(), false, 'a payment that shows later ends it');
     // the card could not read the balance: the first number this watch sees may already hold the payment

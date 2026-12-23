@@ -6652,7 +6652,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const keylessCustomRm = row.provider === 'custom' && !row.key && !!row.baseUrl;
           if (b.dataset.armed) {
             // said once it is true: a removal that failed, or that a newer change replaced, never reads as removed
-            const gone = said => r => { if (r && r.replaced) return; notify(said, 'warn'); rerender('settings'); return warnIfStationLacksKey(r); };
+            // … nor does one the station refused: its own words say what it still holds, and nothing says "removed" beside them
+            const gone = said => r => { if (r && r.replaced) return; if (!(r && r.engine && r.engine.ok === false)) notify(said, 'warn'); rerender('settings'); return warnIfStationLacksKey(r); };
             const kept = e => { if (e && e.replaced) return; notify('✕ ' + ((e && e.message) || ('could not remove the ' + provName(row.provider) + ' key')), 'bad'); rerender('settings'); };
             if (keylessCustomRm && h.setBaseUrl) Promise.resolve(h.setBaseUrl('', 'custom')).then(gone('removed the custom endpoint — add it again anytime from the CUSTOM card'), kept);
             else if (h.setKey) Promise.resolve(h.setKey('', row.provider)).then(gone('removed ' + provName(row.provider) + ' key — paste a new one here to reconnect'), kept);
@@ -7141,8 +7142,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('credits.low', () => { creditsChanged(); });   // the alert names the balance as it is now: a card read before it may not say another
   // Provider probes preserve the live store. Re-read it when its own watch
   // finishes, without touching any new pairing session in the same window.
-  function finishTopupWatch() {
-    stopTopupWatch();
+  function finishTopupWatch() { stopTopupWatch(); return showWatchedBalance(); }
+  function showWatchedBalance() {
     const win = open.settings;
     if (win && win.querySelector('#credits-store .credits-watch')) { forgetCreditsReads(); wireCredits(win); }
     return creditsChanged();
@@ -7177,9 +7178,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             return finishTopupWatch();
           }
           watch.from = now;                                            // runs spend and give back meanwhile: the payment is still to come
-          if (paid || !rose) return;
-          if (typeof notify === 'function') notify('your credit balance is now ' + fmtUsd(now), '');   // the history did not answer: only the number is known
-          return creditsChanged();
+          if (!rose) return;                                           // credits that came another way (a price change, a referral) show too, without a word about a payment
+          if (!paid && typeof notify === 'function') notify('your credit balance is now ' + fmtUsd(now), '');   // the history did not answer: only the number is known
+          return showWatchedBalance();
         });
       }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
         watch.busy = false;

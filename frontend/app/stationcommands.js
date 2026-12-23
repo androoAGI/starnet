@@ -1218,12 +1218,14 @@ const StationCommands = (() => {
       if (!r.ok) throw quiet();
       const got = await r.json();
       const provider = String(got.provider || '');
-      if (provider === 'custom' && got.baseUrl) {
+      const url = provider === 'custom' ? String(got.baseUrl || '') : '';
+      if (url && !got.key) {
         if (!h.setBaseUrl) throw new Error('this page cannot save a custom endpoint');
-        const put = await Promise.resolve(h.setBaseUrl(String(got.baseUrl), 'custom'));
+        const put = await Promise.resolve(h.setBaseUrl(url, 'custom'));
         if (put && put.engine && put.engine.ok === false) throw new Error(put.engine.error || 'the endpoint could not be saved');   // never answered as saved
       }
-      const res = got.key ? await h.validateAndSetKey(String(got.key), provider) : null;
+      // the address is saved with the key, after the provider took them: saved first, a refused key left the old key with the new address
+      const res = got.key ? await h.validateAndSetKey(String(got.key), provider, '', url) : null;
       try { if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); } catch (_) {}
       try { if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh(); } catch (_) {}
       try { if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('settings'); } catch (_) {}
