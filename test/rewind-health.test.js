@@ -70,6 +70,15 @@ const snap = (id, ts) => ({ id: id.repeat(40).slice(0, 40), ts, label: 'shell.ex
   A.ok(r.list.indexOf('rw-health') < r.list.indexOf('mc-row'), 'the note sits above the restore points');
   A.eq((r.list.match(/data-act="restore"/g) || []).length, 2, 'the real restore points stay listed');
 
+  // what became of the files meanwhile, as sidecar/save-first.js does it: copied first by the file tools, never by a command, and not at all while
+  // restore points for file edits are switched off (then a file tool asks for none: test/save-first-held.test.js)
+  const KEPT = "Before the agent's file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. What a command changed was not copied.";
+  A.ok(r.list.indexOf(KEPT) >= 0, 'it says which files were copied first, and which were not');
+  for (const ok of [false, true]) {
+    r = await render({ enabled: false, snapshots, health: Object.assign({}, failing, { ok }) });
+    A.ok(/id="rw-health"/.test(r.list) && !/copied to kept-originals/.test(r.list) && /Restore points for file edits are off here, so nothing was copied first either\./.test(r.list), 'file edits without a net: no copy is claimed (' + (ok ? 'missed' : 'failing') + ')');
+  }
+
   // per ROOT: a project root that keeps failing while the agent workspace saves fine is still an alarm, about THAT root
   const app = '/work/app', appScope = 'c'.repeat(24);
   const appSnap = Object.assign(snap('c', t0 + 30000), { scopeId: appScope, workTree: app, id: appScope + ':' + 'c'.repeat(40) });
