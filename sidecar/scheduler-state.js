@@ -25,19 +25,26 @@ function againAt(state, job) {
 }
 const AGAIN = Object.freeze({ halted: 'once the E-STOP is lifted', off: 'once scheduling is on again', degraded: 'once the scheduler storage is recovered',
   steps: 'after the review it waits for in WORK', gone: 'once its workflow is back', agent: 'once the schedule names the right agent',
-  desk: 'once every agent of its workflow has a desk or computer', crew: 'once every step has an agent' });
+  desk: 'once every agent of its workflow has a desk or computer', crew: 'once every step has an agent',
+  charge: 'once the charge of an earlier call is settled', record: 'once its spending can be checked', limit: 'once its spending limit has room' });
 function whenOwed(state, job) { const w = waitOf(state, job); return AGAIN[holdOf(state)] || (w && AGAIN[w.kind]) || 'by itself'; }
 function runsAgain(state, job) { return againAt(state, job) == null ? '' : whenOwed(state, job); }
 
-/* A WORKFLOW'S SCHEDULE THAT WAITS FOR A PERSON (workflow-edit.js waitsFor, handed in as the host's `waits`): it is on and has a time, and no
-   run starts. It has no next fire, and every page and tool that lists it says why, in these words. say = one line; why = with the way out. */
+/* A SCHEDULE THAT WAITS FOR A PERSON (a workflow's: workflow-edit.js waitsFor; any one-time one the spending check would refuse:
+   spend-wait.js; handed in as the host's `waits`): it is on and has a time, and no run starts. It has no next fire, and every page and tool
+   that lists it says why, in these words. say = one line; why = with the way out. */
+const UNCHECKED = { damaged: 'a line of the spend record is damaged', write: 'the spend record could not be saved', read: 'the spend record could not be read', check: 'its spending check failed' };
 const WAITS = Object.freeze({
   steps: () => ({ say: 'waits for a review in WORK', why: 'the steps of its workflow changed after it was set, so it does not run until a person reviews them: open the workflow in WORK and press Review steps', at: 'WORK' }),
   gone: () => ({ say: 'its workflow is gone', why: 'its workflow is not on the station any more, so it cannot run: press Redo in Build Mode to bring it back, or delete the schedule', at: 'SCHEDULES' }),
   agent: w => ({ say: 'step 1 is ' + w.who + ' now, not ' + w.was, why: 'step 1 of its workflow is ' + w.who + ' now and this schedule still names ' + w.was + ', so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', at: 'SCHEDULES' }),
   desk: w => ({ say: w.who + (w.many ? ' need' : ' needs') + ' a desk or computer', why: w.who + (w.many ? ' have' : ' has') + ' no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', at: 'WORK' }),
-  crew: w => ({ say: 'step ' + w.step + ' needs another agent', why: 'the agent of step ' + w.step + ' is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', at: 'WORK' })
+  crew: w => ({ say: 'step ' + w.step + ' needs another agent', why: 'the agent of step ' + w.step + ' is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', at: 'WORK' }),
+  charge: w => ({ say: 'waits for a charge to be settled', why: (UNCHECKED[w.cause] || 'an earlier call has no settled charge') + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
+  record: w => ({ say: 'waits for its spending check', why: (UNCHECKED[w.cause] || UNCHECKED.check) + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
+  limit: w => { const it = 'the ' + w.limit + ' limit ' + (w.who ? 'of ' + w.who + ' ' : '') + 'is reached'; return { say: it, why: it + ', so this schedule does not run until there is room: ' + w.exit, at: 'USAGE' }; }
 });
+const whyOf = w => { const why = w && WAITS[w.kind] ? WAITS[w.kind](w).why : ''; return why && why.charAt(0).toUpperCase() + why.slice(1) + '.'; };   // a wait as a sentence of its own, for a RUN NOW that is refused
 function waitOf(state, job) {
   const w = state && typeof state.waits === 'function' && job ? state.waits(job) : null, words = w && WAITS[w.kind];
   return words ? Object.assign({ kind: w.kind }, words(w)) : null;
@@ -79,4 +86,4 @@ function schedulerState(input) {
   return state;
 }
 
-module.exports = { schedulerState, nextFireOf, runsAgain, whenOwed, waitOf, waitRow, holdOf, doneOf, overSay, DONE_SAY };
+module.exports = { schedulerState, nextFireOf, runsAgain, whenOwed, waitOf, waitRow, whyOf, holdOf, doneOf, overSay, DONE_SAY };

@@ -16,7 +16,7 @@
      WorkshopStore.pendingAll — DELIVERABLES' NEEDS A DECISION), a quest an agent says is done (QuestLedgerStore.pendingAttests),
      and goal-loop results waiting on review (LoopsReview.waiting — the loops watcher's own GET /api/loops). TO REVIEW (an
      optional rating pile) and PROPOSALS (optional, in QUESTS) are not waits and are never listed;
-   - a workflow's schedule that does not run until you act (its steps changed, an agent of it has no desk, …): the station's own word on
+   - a schedule that does not run until you act (the steps of its workflow changed, a charge is to be settled, …): the station's own word on
      its row of GET /api/cron (scheduler-state.js waitRow), read with every other page that lists schedules (QuerySpine 'cron').
    - (org P01) a wait with NO live source — above all a background conversation whose finished reply asked you a question
      ("NOVA has a question for you", chat.js) — is the station's own stored wait (StationUI.storedWaits: unsettled, and not
@@ -117,7 +117,7 @@ const NeedsYou = (() => {
   function readSchedules(snap) {
     const d = snap && snap.hasData && !snap.error && !snap.pending && snap.data;
     if (!d || !Array.isArray(d.jobs) || (d.degraded && !d.jobs.length)) return;
-    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, why: j.waitsWhy || '', at: j.waitsAt === 'WORK' ? 'WORK' : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
+    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
     if (JSON.stringify(next) === JSON.stringify(waiting)) return;
     waiting = next;
     render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
@@ -559,6 +559,7 @@ const NeedsYou = (() => {
     if (i.schedule) {
       const j = i.schedule;
       if (j.at === 'WORK' && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openLine) WorkflowsWindow.openLine(j.line);
+      else if (j.at === 'USAGE' && ui && ui.openTerm) ui.openTerm('settings', 'budget');   // the charge to settle, or the limit that is reached
       else if (typeof AutomationWindow !== 'undefined' && AutomationWindow.manage) AutomationWindow.manage('routines', j.id);
       return true;
     }

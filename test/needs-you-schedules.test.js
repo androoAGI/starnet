@@ -18,7 +18,7 @@ global.Workstreams = { get: id => sessions.find(w => w.id === id) || null, list:
 global.App = { agentName: id => ({ nova: 'NOVA', kai: 'KAI' })[id] || id, railView: () => 'sessions' };
 global.Chat = { consentPhrase: p => String(p.tool), consentInspect: () => null };
 global.Channels = { allPending: () => [] };
-let badged = 0; global.StationUI = { badges() { badged++; }, notify() {}, storedWaits: () => [] };
+let badged = 0; global.StationUI = { badges() { badged++; }, notify() {}, storedWaits: () => [], openTerm: (key, section) => opened.push([key, section]) };
 global.WorkflowsWindow = { openLine: k => opened.push(['WORK', k]) };
 global.AutomationWindow = { manage: (section, id) => opened.push(['SCHEDULES', section, id]) };
 global.Delegated = require('../frontend/app/delegated.js');
@@ -46,6 +46,8 @@ const say = async a => { answer = a; await QuerySpine.invalidate('cron', { refre
   // each opens the window its way out is in
   for (const id of ['a', 'b', 'c', 'd']) A.eq(NY.openKey('schedule:' + id), { conversation: false }, 'it opens');
   A.eq(opened, [['WORK', LINE], ['WORK', LINE], ['SCHEDULES', 'routines', 'c'], ['SCHEDULES', 'routines', 'd']], 'WORK on its workflow, or SCHEDULES on its row');
+  opened.length = 0; const [charge] = await say({ enabled: true, jobs: [job('g', 'Once', { kind: 'charge', exit: 'press COUNT AS $2.00' }, { runsLine: false, dockId: null })] });
+  A.eq([charge.what, charge.where, NY.openKey('schedule:g'), opened], ['has a schedule waiting for you: "Once" (waits for a charge to be settled)', 'USAGE', { conversation: false }, [['settings', 'budget']]], 'one that waits for a charge opens SETTINGS › USAGE');
   // CREW lists it under its agent too
   const ctx = vm.createContext({ Workstreams: { homeOf: () => null, get: () => null }, NeedsYou: NY, App: global.App, RoomScope: { showsAgent: () => true }, String, Map, Set });
   vm.runInContext(read('frontend/app/crewactivity.js') + '\nthis.CrewActivity = CrewActivity;', ctx);

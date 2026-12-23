@@ -229,6 +229,8 @@ async function open(over = {}, more = []) {
     A.eq([late.asked(), late.jobs[0].enabled, late.jobs[0].state, Date.parse(late.jobs[0].nextRunAt) <= Date.now(), late.ready(), late.jobs[0].lastHold], ['', true, 'scheduled', true, '', undefined], 'reviewed: on, due now, ready, and its hold is over');
     late.cron.off = () => true; late.floor(FIRST);
     A.ok(/it runs once scheduling is on again\./.test(await review(late)), 'and nothing is promised while scheduling is off');
+    late.cron.off = null; late.cron.spend = j => (j.agentId ? { kind: 'charge' } : null);
+    A.ok(/it runs once the spending check in SETTINGS › USAGE allows it./.test(await review(late)), 'nor while the spending check would refuse it');
     const early = await once(3600000), due = early.jobs[0].nextRunAt, soon = await review(early);
     A.ok(/Scheduled for/.test(soon) && !/as soon as you apply/.test(soon), 'before its time: it keeps it: ' + soon.slice(-200));
     await early.w.press('Apply changes');
@@ -241,10 +243,32 @@ async function open(over = {}, more = []) {
     const WAIT = 'Wait for the current scheduled run or retry to finish.';
     for (const [over, why] of [[{ fireClaim: Date.now() - MIN }, 'a new claim'], [{ fireClaim: Date.now() - 60 * MIN, heartbeatAt: Date.now() - MIN }, 'an old one that still beats']]) { const [asked, ready] = await claimed(over); A.ok(asked.includes(WAIT) && ready, why + ': refused: ' + asked); }
     for (const [over, why] of [[{ fireClaim: Date.now() - 9 * MIN, heartbeatAt: Date.now() - 9 * MIN }, 'a dead one'], [{ fireClaim: Date.now() - 9 * MIN, enabled: false, state: 'paused' }, 'a dead one on a paused schedule, which no tick looks at']]) A.eq(await claimed(over), ['', ''], why + ': reviewed');
+    /* an outside agent had the work when the station died (0.17 reread): the next tick closes that run and never does it again, but a review
+       pressed after the claim ran out and before that tick (scheduling off, the E-STOP) started the work a second time. It closes it first now. */
+    const outside = async over => { const c = await once(-60 * MIN), jobs = c.jobs, limits = { maxRunMs: 8 * MIN, heartbeatStaleMs: 8 * MIN }; c.cron.claimLive = j => Cron.claimLive(j, Date.now(), limits); c.jobs = [{ ...jobs[0], claimOutside: 'fire-1', ...over }];
+      const driver = require('../sidecar/cron-driver.js').makeCronDriver({ getJobs: () => c.jobs, setJobs: j => { c.jobs = j; return true; }, runOnce: async () => { c.runs = 1; return { text: '' }; }, emit() {}, newId: () => 'r9', newAbort: () => new AbortController(), now: Date.now, getKey: () => 'k', defaultModel: 'm', persona: 'P', closedNote: () => 'it had written a file', ...limits });
+      c.cron.cut = j => driver.closeCut(j, Date.now()); const asked = await c.approve(), j = c.jobs[0]; driver.applyTick(Date.now()); return [asked, j.enabled, j.state, j.lastError, c.runs]; };
+    const dead = { fireClaim: Date.now() - 9 * MIN, heartbeatAt: Date.now() - 9 * MIN };
+    A.eq(await outside(dead), ['', false, 'error', 'it had written a file', undefined], 'closed as interrupted with what it had done, and not started again');
+    A.eq((await outside({ fireClaim: Date.now() - MIN }))[0], WAIT, 'that agent may still be at it: refused');
+    A.eq((await outside({ ...dead, nextRunAt: at(-MIN) })).slice(0, 3), ['', true, 'scheduled'], 'given a new time since: a new word to run it, as the tick has it');
     // a review given up leaves it waiting, not switched off
     const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
     const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });
     A.ok(kept.jobs[0].enabled && /review the steps/.test(kept.ready()), 'cancelled: it waits as before');
+    /* it waits for something else than a review (0.17 reread): the agent of step 2 was deleted, and past its time the way out it names, another
+       agent for that step in WORK, was refused with "A schedule is due. Wait for it to finish or pause it first." */
+    const NAMES = { orion: 'ORION', sage: 'SAGE' }, put = async (s, aid) => { const [a, b] = s.w.line(s.key).route.row.tasks, spec = { id: s.key, tasks: [a, { ...b, aid }] }, seen = await s.send({ ...spec, op: 'review' }); if (seen.error) return [seen.error];
+      const h = await s.send({ ...spec, op: 'hold', stamp: seen.stamp }); s.put(([x, y]) => [x, { ...y, aid }]); return [(await s.send({ op: 'finish', ticket: h.ticket })).error || '', seen.summary[0].owed]; };
+    const waiting = async (over, own) => { const runAt = at(over), s = (await open({ prompt: FIRST, schedule: { kind: 'once', runAt }, nextRunAt: runAt, ...own })).station(); s.jobs = s.cron.tie(s.jobs);
+      s.cron.waits = Edit.waitsFor(() => s.plan(), () => s.w.st.serialize(), id => NAMES[id] || ''); for (const p of s.w.st.serialize().props) if (p.agentId === 'luna') s.w.st.removeProp(p.id); return s; };
+    const crew = await waiting(-60000);
+    A.eq(crew.cron.waits(crew.jobs[0]), { kind: 'crew', step: 2 }, 'fixture: it waits for another agent');
+    A.eq([await put(crew, 'sage'), crew.jobs[0].enabled, Date.parse(crew.jobs[0].nextRunAt) <= Date.now(), crew.ready()], [['', 'now'], true, true, ''], 'another agent is saved: on, due and ready, as the review said');
+    NAMES.mira = 'MIRA'; const desk = await waiting(-60000); A.eq([(await put(desk, 'mira'))[1], desk.jobs[0].enabled], ['desk', true], 'an agent without a desk or computer: the review does not promise a run at once');
+    const back = await waiting(-60000, { retryCount: 1, retryAnchorAt: at(-60000) }); NAMES.luna = 'LUNA'; A.eq(back.cron.waits(back.jobs[0]).kind, 'desk', 'fixture: a desk is away'); A.eq((await put(back, 'sage'))[0], '', 'a desk away, between two tries: saved too');
+    const none = await waiting(-60000); none.cron.waits = () => null; A.ok(/A schedule is due/.test((await put(none, 'sage'))[0]), 'one that waits for nothing is about to run: refused as before');
+    const over = await waiting(-60000, { lastRunAt: at(-1000) }); over.cron.waits = () => ({ kind: 'charge' }); A.ok(/A schedule is due/.test((await put(over, 'sage'))[0]), 'and so is one that has had its run');
   }
 
   /* ---- refused with words that were not true (0.17 reread, 6): one PAUSED between two tries has nothing under way, and one stopped for a

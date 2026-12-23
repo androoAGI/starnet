@@ -326,9 +326,9 @@
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
-          (fl.why && !(j.waits && j.lastHold?.binding === 'workflow-review') ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
+          (fl.why && !(j.waits && ['workflow-review', 'spend'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
-      if (!j.lastRunAt) return j.runsAgain ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
+      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
       const ok = j.lastStatus === 'ok';
       // a fire someone STOPPED (review r7: lastStatus 'stopped'; an older record's 'error' beside lastOutcome 'stopped', or a pre-lane one's beside
       // its 'cancelled') is no failure — never the red ✕ a crash gets — and no success: said as the stop, in the neutral colour
@@ -505,7 +505,7 @@
           '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per routine"' : '') + '>▶ RUN NOW</button>' +
           // A settled one-shot can be rescheduled, never switched on again.
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
-          '<button class="bb xs" data-act="history"' + (j.lastRunAt || j.runsAgain ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
+          '<button class="bb xs" data-act="history"' + (j.lastRunAt || j.runsAgain || j.cutOffAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           '<span class="rt-access" style="display:contents">' +
           (paused ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
             j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
