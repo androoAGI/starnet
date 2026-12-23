@@ -8837,7 +8837,7 @@ const Chat = (() => {
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
     try {
-    for (const m of h) {
+    for (const m of h) { if (!m || typeof m !== 'object' || (m.content != null && typeof m.content !== 'string')) continue;   // a damaged saved row hides itself, never the rest of the chat
       if (m && m.truncated) {   // E3: the local history-cap marker — render it as a dim centered SYSTEM line (not a dropped record)
         if ((m.content || '').trim()) trimMarkerLine(m.content);
         continue;
