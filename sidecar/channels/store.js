@@ -260,6 +260,7 @@
           return result.value;
         } },
       clock: clock, timers: timers, bootId: bootId, limits: d.ledgerLimits, holding: d.holding, updating: d.updating, onHealth: d.onLedgerHealth,
+      startsNoRun: msg => require('./hub.js').startsNoRun(msg),   // for a channel that has no hub right now (loaded on use: it is asked only at an E-STOP)
       beforeDrive: () => { if (!migration.done) migrateV1(); }   // an unfinished migration retries before any lane sends
     }) : null;
     let ephemeralSeq = 0;
