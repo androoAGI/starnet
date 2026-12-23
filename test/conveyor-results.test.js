@@ -24,8 +24,8 @@ const world = read('frontend/app/world.js'), outbox = read('frontend/app/windows
   const vm = require('vm');
   const a = panel.indexOf('  const TKEY = '), z = panel.indexOf('  const testOf = pid');
   A.ok(a > 0 && z > a && z - a < 4000, 'sliced the panel\'s test store');
-  const page = store => vm.runInNewContext('let H = { stationKey: () => "one" }; const S = { testJob: {} };' + panel.slice(a, z)
-    + '\n({ S, load: loadTests, save: saveTests, inboxFor, tests: () => tests })', { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Workstreams: require('../frontend/app/workstreams.js') });
+  const page = store => vm.runInNewContext('let H = { stationKey: () => "one" }, el = null; const S = { testJob: {} }, $ = () => null;' + panel.slice(a, z)
+    + '\n({ S, load: loadTests, save: saveTests, inboxFor, tests: () => tests, told: () => storedElsewhere({ key: TKEY("one") }) })', { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, Workstreams: require('../frontend/app/workstreams.js') });
   const KEY = 'starnet.refit.wftests.one', old = { bay1: { text: 'hello', output: 'done' }, __jobs: { lineA: 'Compare our prices' } };
   const store = { [KEY]: JSON.stringify(old), 'starnet.refit.wftests.two': JSON.stringify({ __jobs: { lineB: 'other station' } }) };
   let p = page(store);
@@ -39,6 +39,18 @@ const world = read('frontend/app/world.js'), outbox = read('frontend/app/windows
   A.eq([p.S.testJob.lineC, JSON.parse(store[KEY]).__jobs.lineC], ['use ' + key, 'use ' + require('../frontend/app/workstreams.js').KEY_GONE], 'a pasted key stays in the box and is left out of the save');
   p.S.testJob.lineA = ''; p.save(); p = page(store); p.load();
   A.eq([p.S.testJob.lineA, Object.keys(JSON.parse(store[KEY]).__jobs)], [undefined, ['lineC']], 'an emptied Inbox stays empty');
+  /* two windows over it (12-23): each wrote the whole store, so a save in one put its old copy of everything back over the other's words */
+  store[KEY] = JSON.stringify(old);
+  const one = page(store), two = page(store); one.load(); two.load();
+  one.S.testJob.lineA = 'Compare our prices with last week'; one.save();
+  two.S.testJob.lineB = 'Write the digest'; two.save();
+  one.tests().bay2 = { text: 'second bay', output: 'done' }; one.save();
+  two.save();
+  A.eq(JSON.parse(store[KEY]), { bay1: old.bay1, __jobs: { lineA: 'Compare our prices with last week', lineB: 'Write the digest' }, bay2: { text: 'second bay', output: 'done' } }, 'each window writes what changed in it, and nothing old');
+  two.told();
+  A.eq([two.S.testJob.lineA, two.S.testJob.lineB, two.tests().bay2.text], ['Compare our prices with last week', 'Write the digest', 'second bay'], 'and takes over what the other wrote');
+  one.told(); one.S.testJob.lineB = ''; one.save(); two.told(); two.save();
+  A.eq([two.S.testJob.lineB, Object.keys(JSON.parse(store[KEY]).__jobs)], [undefined, ['lineA']], 'an Inbox emptied in one window stays empty');
   store[KEY] = '{broken'; p = page(store); p.load();
   A.eq([Object.keys(p.S.testJob).length, p.inboxFor('one', 'lineA')], [0, ''], 'a broken save is an empty Inbox, not an error');
   A.ok(/job\.addEventListener\('input', \(\) => \{ S\.testJob\[S\.lineKey\] = job\.value; saveTests\(\); \}\);/.test(panel), 'every change is saved as it is typed');

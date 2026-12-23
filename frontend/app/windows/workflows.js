@@ -877,7 +877,7 @@ const WorkflowsWindow = (() => {
       stationFile,
       async confirmWorkflow(record) {
         const doc = await stationFile();
-        return !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow) : StripModel.recorded(doc,record));
+        return !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow,record.was) : StripModel.recorded(doc,record));
       },
       details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
       manage: (section='routines',id) => AutomationWindow.manage(section,id),

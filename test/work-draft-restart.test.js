@@ -77,7 +77,7 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   store.clear();
   const st = d.st, many = new Map();
   for (let i = 0; i < 40; i++) many.set('new:' + i, { ...whole.drafts[0], slot: 'new:' + i, id: undefined, name: 'Draft ' + i, dirty: true });
-  SM.keepDrafts(st, new Set(), [...many.values()]);
+  SM.shelf(st, 'drafts').sync([...many.values()]);
   assert.deepEqual([kept().length, kept()[19].name], [20, "Draft 39"]);
 
   // "Last run" is the newest run that ended, a saved workflow's too

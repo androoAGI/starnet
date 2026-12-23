@@ -96,6 +96,26 @@ const step2 = text => row => ({ tasks: row.tasks.map((t, i) => i ? { ...t, text 
     assert.deepEqual(w.onDisk().tasks.map(t => t.text), [TASKS[0].text, 'Polish it for customers.']);
   }
 
+  // this window changed only the name, the other one a step: both are stored, and the page says so
+  for (const change of [step2('Check the names.'), () => ({ requireInput: true })]) {
+    const w = await start({ scheduled: false });
+    await w.type('#ws-name', 'Digest for the board');
+    w.elsewhere(change);
+    await w.press('Save changes'); await w.settle();
+    const row = w.onDisk();
+    assert.deepEqual([row.name, row.tasks[1].text, row.requireInput], ['Digest for the board', change({ tasks: TASKS }).tasks?.[1].text || TASKS[1].text, change({ tasks: TASKS }).requireInput]);
+    assert.match(w.status(), /^(✓ )?Saved/, 'not "Save unconfirmed"');
+  }
+  // but a name that did not arrive is not called saved
+  {
+    const w = await start({ scheduled: false });
+    await w.type('#ws-name', 'Digest for the board');
+    const land = w.host.a.land;
+    w.host.a.land = () => { land(); w.host.file.station.meta.workflows[0].name = 'Someone else'; };
+    await w.press('Save changes'); await w.settle();
+    assert.match(w.status(), /^Save unconfirmed/);
+  }
+
   // a change with nothing to compare still says why Save did not go through yet; one that was archived is saved again
   for (const change of [() => ({ requireInput: true }), null]) {
     const w = await start({ scheduled: !!change });
