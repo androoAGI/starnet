@@ -61,7 +61,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - Start a workflow on a schedule or from a configured event. Work distinguishes a result that has been delivered from one that still needs your review.
 - When spending records are incomplete, affected unattended runs wait for reconciliation. A refused interval stays on its original schedule instead of drifting with each delay. Token counts for unattended work count cached text at a tenth.
 - A finished picture or voice clip is saved even when the project’s restore point is slow. Before, it could be lost with “image_generate timed out after 125000ms”. Pictures made with a ChatGPT plan now get up to four minutes. When a file of that name can’t be kept safe first, the new one is saved beside it, for example as fox-2.png.
-- An agent’s file tools no longer replace a file whose old version isn’t kept. If the restore point is slow, fails or leaves the file out (one your .gitignore lists, for example), the old version is copied to **kept-originals** in the agent’s workspace first, and if that fails too, nothing is changed. If you change the file yourself in that moment, your change stays. A command waits for a restore point that is still running, and says on its first line when none could be made or how old the newest one is. What a command itself changes is not copied.
+- An agent’s file tools no longer replace a file whose old version isn’t kept. If the restore point is slow, fails or leaves the file out (one your .gitignore lists, for example), the old version is copied to **kept-originals** in the agent’s workspace first, and if that fails too, nothing is changed. Of each file, the first copy and the newest five stay there. If you change the file yourself in that moment, your change stays. A command waits for a restore point that is still running, and says on its first line when none could be made or how old the newest one is. What a command itself changes is not copied.
 
 ### Around the station
 
@@ -74,7 +74,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - During setup, a local model no longer shows another provider’s price or memory size.
 - Crew search, Build Mode and the Apps window fit smaller displays and larger text. If a provider sends back a broken reply, StarNet asks once more, then tries your fallback model or shows the failure. In Schedules, you can see when a model change has paused unattended access and review the grant.
 - After you press **Add credits**, the payment shows by itself, also when an agent spends while you pay.
-- Closing the StarNet window while an agent works asks first.
+- If closing the StarNet window would end an agent’s work, StarNet asks first.
 - On the phone, an answered question no longer appears again, and the chat list no longer shows a screen capture’s header.
 - **E-STOP** also takes back messages from your chat apps that were waiting for an update, and stops one that has just arrived. The chat is told it will not run.
 - **Reach** in Settings › Autonomy now says what each level does. Crew access decides what an agent can send.

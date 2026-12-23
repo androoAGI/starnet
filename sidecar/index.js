@@ -15652,17 +15652,17 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
-  lineJobsRefreshForRead();
-  const u = new URL(req.url, 'http://127.0.0.1');
-  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }) });
+  lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
+  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
 }
 async function handleLineJobId(req, res, gm) {
   if (req.method === 'GET') lineJobsRefreshForRead();
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: LineJobs.withBill(job, id => billedRow(runStore.latest(id))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15712,7 +15712,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: kept });
+      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -18081,7 +18081,7 @@ async function handleEngineKeySet(req, res) {
   }
   // stale: a boot hand-over the station did not take, because another page changed this provider since — its rev is
   // not handed out, so this page's older config can never be pushed over the newer one
-  if (r.stale || r.superseded) return json(200, Object.assign({ ok: true, provider: id, applied: false, changed: false }, r.stale ? { stale: true } : { superseded: true }, engineKeyPresence(id)));
+  if (r.stale || r.superseded) return json(200, Object.assign({ ok: true, provider: id, applied: false, changed: false }, r.stale ? { stale: true } : { superseded: true, n: r.n }, engineKeyPresence(id)));
   return json(200, Object.assign({ ok: true, provider: id, applied: true, persisted: true, changed: !!r.changed, rev: engineKeys.revOf(id) }, engineKeyPresence(id)));
 }
 function providerLabelOf(id) { const p = getProviderProfile(id); return (p && p.label) || id; }
@@ -18571,7 +18571,7 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null, again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
 const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
@@ -21531,7 +21531,7 @@ function handleRunStream(req, res) {
 async function handleRunStreamWithdraw(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { res.writeHead(400); return res.end('bad json'); }
-  respondJson(res, 200, runStreams.withdraw(body.stream, body.key));
+  respondJson(res, 200, runStreams.withdraw(body.stream, body.key, body.stop === true));
 }
 /* The run a POST starts rides the page's stream when the body names one ({ stream: { id, key } }): every route that streams
    a run to the page (/api/run, a routine's Run now, a workshop build) answers its POST at once and writes the run's lines
@@ -21558,7 +21558,7 @@ function runLineWriter(res, sink) {
 // open a streaming route's answer: a receipt when the run rides the page's stream, else this response's NDJSON head
 function openRunAnswer(res, sink, receipt) {
   if (sink) return respondJson(res, 200, Object.assign({ ok: true, stream: sink.streamId }, receipt || {}));
-  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...(receipt && receipt.runId ? { 'X-StarNet-Run': receipt.runId } : null) }); res.flushHeaders();   // the run's id at once: a terminal can stop a run that has not begun (bin/starnet.js)
 }
 
 async function handleRun(req, res) {
@@ -21735,10 +21735,10 @@ async function handleRun(req, res) {
   if (!sink) {
     res.on('close', () => { if (!leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } } });
     res.on('close', () => { ac.abort(); });
-  } else sink.onGone(() => {
+  } else sink.onGone(stopped => {
     // on the page's shared stream (run-streams.js) the page leaving is that stream closing, or this run withdrawn: the same two
     // steps in the same order. Never this POST's own response, which closes as soon as its receipt is sent.
-    if (!leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } }
+    if (!stopped && !leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } }   // stopped: the page's Stop, before it knew this run's id
     ac.abort();
   });
 
@@ -23552,7 +23552,7 @@ async function runOnceCore(o) {
     describeSchedule: (job) => {
       const tz = (job && job.schedule && job.schedule.tz) || CRON_HOST_TZ;
       const when = CronHumanMod.describeDisplay(job && job.scheduleDisplay, { tz });
-      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + job.nextRunAt, { tz }).replace(/^once — /, '') : null;
+      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + (SchedulerState.nextFireOf(schedulerState(), job) || job.nextRunAt), { tz }).replace(/^once — /, '') : null;
       return { when: when ? when + (job.schedule && job.schedule.kind === 'cron' ? ' (' + tz + ')' : '') : null, next };
     },
     listJobs: () => cronJobs,
@@ -26582,7 +26582,7 @@ async function runOnceCore(o) {
       }
       try { if (o.streamId && kinds.directiveKind !== 'station') { const files = TurnDelivery.fileRows(transcriptStore, { streamId: o.streamId, agentId, runId, turnId: runStartExtra.turnId, root: o.projectRoot || '', artifacts: execution.artifactList(), note: deliverableNotes.get(runId), quotes: execution.quotes(), taint: execution.rowTaint() || (typeof o.connectorAuthority?.taintedBy === 'function' ? o.connectorAuthority.taintedBy() : null) }); if (files.skipped.length) failNote('turn.files.skipped', new Error(files.skipped.length + ' artifact(s) not published as file rows: ' + files.skipped.map(s => s.why).join(','))); } } catch (e) { failNote('turn.files', e); }   // the run's files, as rows of their own (turn identity commit 10): get, never take, and a failure here skips nothing below (runStore.record, the final drain)
       const runEndedAt = entryEndedAt === null ? Date.now() : entryEndedAt;
-      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
+      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, phone: o.taskSource === 'remote', steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
 
       // P0.1/H1.1: persist the full DIALOGUE (not just the outcome) — a durable server-side transcript for EVERY
       // run, incl. headless ones (cron/Telegram/delegated). Append the triggering user directive, then EVERY new

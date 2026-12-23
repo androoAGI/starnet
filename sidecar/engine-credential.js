@@ -188,7 +188,7 @@ function makeEngineKeys(deps) {
     const o = opts || {};
     const cur = map[id] || null;
     const order = orderOf(o.order), last = order && cur && cur.order && cur.order.by === order.by ? cur.order.n : -1;   // -1: the change held here is not this store's
-    if (order && order.n < last) return { ok: true, changed: false, applied: false, superseded: true };
+    if (order && order.n < last) return { ok: true, changed: false, applied: false, superseded: true, n: last };
     // a boot hand-over never overwrites a change made since this page last saw the station's copy
     if (o.boot && cur && last < 0 && cur.rev !== String(o.ifRev || '')) return { ok: true, changed: false, applied: false, stale: true };
     const want = n.record || { removed: true };

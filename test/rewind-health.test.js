@@ -72,7 +72,7 @@ const snap = (id, ts) => ({ id: id.repeat(40).slice(0, 40), ts, label: 'shell.ex
 
   // what became of the files meanwhile, as sidecar/save-first.js does it: copied first by the file tools, never by a command, and not at all while
   // restore points for file edits are switched off (then a file tool asks for none: test/save-first-held.test.js)
-  const KEPT = "Before the agent's file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. What a command changed was not copied.";
+  const KEPT = "Before the agent's file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. Of each file the first copy and the newest five stay there. What a command changed was not copied.";
   A.ok(r.list.indexOf(KEPT) >= 0, 'it says which files were copied first, and which were not');
   for (const ok of [false, true]) {
     r = await render({ enabled: false, snapshots, health: Object.assign({}, failing, { ok }) });

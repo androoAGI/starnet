@@ -7151,12 +7151,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   /* A higher balance is not a payment: a finished run gives back what it reserved and did not spend, and a correction can be a cent up. The
      account's own history says which it was, so it is read whenever the balance moved, and only a payment row that was not there when
      the person left to pay is announced as one. */
-  const PAYMENT_LABELS = { topup: 1, autoreload: 1, sub_init: 1, sub_renewal: 1 };
+  const PAYMENT_LABELS = { topup: 'own', autoreload: 'auto', sub_init: 'own', sub_renewal: 'auto' };   // auto: it came by itself, the one they left to make can still be on its way
   const paymentRows = j => (j && j.historyIncluded === true && Array.isArray(j.history)
-    ? j.history.filter(e => e && PAYMENT_LABELS[e.label] && Number(e.usd) > 0).map(e => ({ ts: Number(e.ts) || 0, key: e.ts + '|' + e.label + '|' + e.usd })) : null);
+    ? j.history.filter(e => e && PAYMENT_LABELS[e.label] && Number(e.usd) > 0).map(e => ({ ts: Number(e.ts) || 0, key: e.ts + '|' + e.label + '|' + e.usd, own: PAYMENT_LABELS[e.label] === 'own' })) : null);
   function startTopupWatch(shown) {
     stopTopupWatch();
-    const fromUsd = shown && shown.balanceUsd, known = paymentRows(shown), begun = Date.now();
+    const fromUsd = shown && shown.balanceUsd, begun = Date.now(); let known = paymentRows(shown);
     const isNew = row => (known ? !known.some(k => k.key === row.key) : row.ts > begun - 60000);
     const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: begun + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
     const tick = () => {
@@ -7172,10 +7172,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return Harness.api.get('/api/credits', { timeoutMs: 26000 }).then(full => {
           if (_topupWatch !== watch) return;
           const paid = paymentRows(full), rose = watch.from != null && now > watch.from;
-          if (paid && paid.some(isNew)) {
+          const news = paid ? paid.filter(isNew) : [];
+          if (news.length) {
             const usd = typeof full.balanceUsd === 'number' && isFinite(full.balanceUsd) ? full.balanceUsd : now;
             if (typeof notify === 'function') notify('✓ credits added — your balance is now ' + fmtUsd(usd), 'good');
-            return finishTopupWatch();
+            if (news.some(row => row.own)) return finishTopupWatch();
+            known = paid; watch.from = now;
+            return showWatchedBalance();
           }
           watch.from = now;                                            // runs spend and give back meanwhile: the payment is still to come
           if (!rose) return;                                           // credits that came another way (a price change, a referral) show too, without a word about a payment

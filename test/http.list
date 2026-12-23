@@ -353,6 +353,7 @@ test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
 test/phone-list.e2e.test.js
+test/run-ending-words.e2e.test.js
 test/remote.relay.e2e.test.js
 test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js
@@ -453,6 +454,7 @@ test/budget-desk.http.test.js
 test/routine-drive.http.test.js
 test/routine-access.http.test.js
 test/routine-refused.http.test.js
+test/once-cut-short.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js
 test/channel-owner-seal.http.test.js

@@ -11,9 +11,23 @@ function holdOf(state) {
 
 function nextFireOf(state, job) {
   if (holdOf(state) || !job || job.enabled === false) return null;
-  const at = job.nextRunAt;
+  const again = againAt(state, job), at = again == null ? job.nextRunAt : new Date(again).toISOString();
   return typeof at === 'string' && Number.isFinite(Date.parse(at)) && !waitOf(state, job) ? at : null;
 }
+
+/* A ONE-TIME SCHEDULE WHOSE RUN NEVER FINISHED (the station stopped under it): it still owes that run and starts it again from step 1, once
+   its claim has run out (cron.js claimEndsAt, handed in as the host's `again`: ms, or null for any other schedule and while a run of it is
+   going). Until then every page showed "scheduled" with a time already gone. runsAgain = when, in words ('' = it owes no such run);
+   whenOwed = the same words for a run it is known to owe. */
+function againAt(state, job) {
+  const ms = state && typeof state.again === 'function' && job ? state.again(job) : null;
+  return Number.isFinite(ms) ? ms : null;
+}
+const AGAIN = Object.freeze({ halted: 'once the E-STOP is lifted', off: 'once scheduling is on again', degraded: 'once the scheduler storage is recovered',
+  steps: 'after the review it waits for in WORK', gone: 'once its workflow is back', agent: 'once the schedule names the right agent',
+  desk: 'once every agent of its workflow has a desk or computer', crew: 'once every step has an agent' });
+function whenOwed(state, job) { const w = waitOf(state, job); return AGAIN[holdOf(state)] || (w && AGAIN[w.kind]) || 'by itself'; }
+function runsAgain(state, job) { return againAt(state, job) == null ? '' : whenOwed(state, job); }
 
 /* A WORKFLOW'S SCHEDULE THAT WAITS FOR A PERSON (workflow-edit.js waitsFor, handed in as the host's `waits`): it is on and has a time, and no
    run starts. It has no next fire, and every page and tool that lists it says why, in these words. say = one line; why = with the way out. */
@@ -28,10 +42,11 @@ function waitOf(state, job) {
   const w = state && typeof state.waits === 'function' && job ? state.waits(job) : null, words = w && WAITS[w.kind];
   return words ? Object.assign({ kind: w.kind }, words(w)) : null;
 }
-// …as it rides a schedule's row (GET /api/cron): nothing on a schedule that waits for nobody. waitsAt: the window its way out is in
+// …as it rides a schedule's row (GET /api/cron), with the run it still owes: nothing on a schedule that waits for nobody and owes none.
+// waitsAt: the window its way out is in
 function waitRow(state, job) {
-  const w = waitOf(state, job), flag = w && { gone: 'workflowGone', steps: 'stepsChanged' }[w.kind];
-  return w ? Object.assign({ waits: w.say, waitsWhy: w.why, waitsAt: w.at, nextFireAt: null }, flag ? { [flag]: true } : {}) : {};
+  const w = waitOf(state, job), flag = w && { gone: 'workflowGone', steps: 'stepsChanged' }[w.kind], again = runsAgain(state, job);
+  return Object.assign(again ? { runsAgain: again } : {}, w ? Object.assign({ waits: w.say, waitsWhy: w.why, waitsAt: w.at, nextFireAt: null }, flag ? { [flag]: true } : {}) : null);
 }
 
 /* A ONE-TIME schedule that is over: 'completed' | 'stopped' | 'failed', the SCHEDULES panel's own three words, else ''. It never fires
@@ -56,7 +71,7 @@ function schedulerState(input) {
     degraded: !!source.degraded, held: null, nextFireAt: null };
   state.held = holdOf(state);
   // not enumerable: a question to ask, never a part of the state that is sent or compared
-  if (typeof source.waits === 'function') Object.defineProperty(state, 'waits', { value: source.waits });
+  for (const ask of ['waits', 'again']) if (typeof source[ask] === 'function') Object.defineProperty(state, ask, { value: source[ask] });
   for (const job of Array.isArray(source.jobs) ? source.jobs : []) {
     const at = nextFireOf(state, job);
     if (at && (!state.nextFireAt || Date.parse(at) < Date.parse(state.nextFireAt))) state.nextFireAt = at;
@@ -64,4 +79,4 @@ function schedulerState(input) {
   return state;
 }
 
-module.exports = { schedulerState, nextFireOf, waitOf, waitRow, holdOf, doneOf, overSay, DONE_SAY };
+module.exports = { schedulerState, nextFireOf, runsAgain, whenOwed, waitOf, waitRow, holdOf, doneOf, overSay, DONE_SAY };

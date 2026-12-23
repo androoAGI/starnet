@@ -149,6 +149,7 @@
     }
     const nextFireAt = scheduler && Scheduler ? Scheduler.nextFireOf(scheduler, job) : job.nextRunAt;
     const waits = scheduler && Scheduler ? Scheduler.waitOf(scheduler, job) : null;   // on, with a time, and no run starts until a person acts
+    const again = scheduler && Scheduler ? Scheduler.runsAgain(scheduler, job) : '';   // a one-time schedule the station stopped under
     // lane T6: the last fire's one verdict (RunOutcome.fireLook), said when lastStatus alone would mislead: a fire the unattended hold refused, or
     // whose work line stopped mid-way (lastStatus stays 'ok' by the line law). Every other record lists exactly as before.
     const fl = RunOutcome && typeof RunOutcome.fireLook === 'function' ? RunOutcome.fireLook(job) : null;
@@ -166,6 +167,7 @@
       nextFireAt,
       held: scheduler && Scheduler ? Scheduler.holdOf(scheduler) : undefined,
       ...(waits ? { waits: waits.why } : {}),
+      ...(again ? { runsAgain: 'its last run did not finish, so it runs again from the start ' + again } : {}),
       lastRunAt: job.lastRunAt || job.lastPressAt || null,   // lastPressAt: a RUN NOW on a one-shot still owed its own fire
       // a fire someone STOPPED is 'stopped' (review r7), never 'error' — an older record kept 'error' beside its outcome 'stopped', and a
       // record a pre-lane station settled kept it beside the stop's own end word 'cancelled', with no outcome at all (review 9.3)

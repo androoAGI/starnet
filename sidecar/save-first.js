@@ -24,6 +24,7 @@
 'use strict';
 const { note: failNote } = require('./failopen.js');
 const { writeAtomicAsync } = require('./persist/write-async.js');
+const { makeKeyedMutex } = require('./durable-store.js');
 const { existsSync, statSync, renameSync, promises: disk } = require('node:fs');
 const { createHash } = require('node:crypto');
 
@@ -34,6 +35,7 @@ const DEAD_MS = 300000;            // past this a restore point counts as failed
 const QUICK_MS = 1000;             // a restore point this quick is made before every command
 const VERSIONS_MS = 5000;          // a folder that does not answer: nothing is known about it, so nothing in it is replaced
 const KEPT_DIR = 'kept-originals';
+const KEPT_NEWEST = 5;             // of one file, beside the first copy ever made of it
 
 // run `work` with the tool's own timeout paused, never for longer than the ceiling
 async function offTheClock(ctx, work) {
@@ -119,19 +121,43 @@ function fitName(stem, tail) {
   while (chars.length > 1 && Buffer.byteLength(chars.join('') + tail) > 200) chars.pop();
   return chars.join('') + tail;
 }
-// Save the bytes a file tool is about to destroy, in the agent's own workspace, and prove the copy. Throws when it cannot.
-async function keepOriginal({ fsp, pathMod: P, jail, abs, bytes }) {
+/* Save the bytes a file tool is about to destroy, in the agent's own workspace, and prove the copy. Throws when it cannot.
+   A job that replaces the same file every day must not fill the disk: of each file the FIRST copy stays (it can be the person's own version)
+   and the newest KEPT_NEWEST of the later ones. The names say which is which: <name>-first-<file>-<content>.<ext>, then <name>-<file>-<content>.<ext>. */
+const keeping = makeKeyedMutex();   // one at a time per folder: what one call was just told is safe is never what another is dropping
+const digest = (value, n) => createHash('sha256').update(value).digest('hex').slice(0, n);
+async function keepOriginal(o) { return keeping.run(o.jail, () => keepOne(o)); }
+async function keepOne({ fsp, pathMod: P, jail, abs, bytes }) {
   const ext = P.extname(abs), dir = P.join(jail, KEPT_DIR);
   await fsp.mkdir(dir, { recursive: true });
   const inside = P.relative(await fsp.realpath(jail), await fsp.realpath(dir));
   if (inside !== KEPT_DIR) throw new Error('the folder for kept copies leads somewhere else');
   // named by its content: the same version is kept once
-  const name = fitName(P.basename(abs, ext), '-' + createHash('sha256').update(bytes).digest('hex').slice(0, 12) + ext), file = P.join(dir, name);
+  const which = digest(process.platform === 'linux' ? abs : keyOf(abs), 8), hash = digest(bytes, 12), all = await fsp.readdir(dir);
+  const named = (mark, h) => fitName(P.basename(abs, ext), '-' + mark + which + '-' + h + ext);
+  const hashIn = name => name.slice(name.length - ext.length - 12, name.length - ext.length);
+  const copies = mark => all.filter(name => /^[0-9a-f]{12}$/.test(hashIn(name)) && name === named(mark, hashIn(name)));
   const same = async f => { try { return (await fsp.readFile(f)).equals(bytes); } catch (e) { if (e && e.code === 'ENOENT') return false; throw e; } };
-  if (await same(file)) return KEPT_DIR + '/' + name;
-  await writeAtomicAsync({ fsp, path: P }, file, bytes);   // on the disk before the old version goes
+  const first = named('first-', hash), firsts = copies('first-'), later = copies('');
+  if (firsts.includes(first) && await same(P.join(dir, first))) return KEPT_DIR + '/' + first;
+  const name = firsts.length || later.length ? named('', hash) : first, file = P.join(dir, name), there = await same(file);
+  try { await writeAtomicAsync({ fsp, path: P }, file, bytes); }   // on the disk before the old version goes; one kept earlier becomes the newest
+  catch (e) { if (!there) throw e; failNote('savefirst.kept.again', e); }
   if (!(await same(file))) throw new Error('the saved copy does not match the file');
+  await dropBetween({ fsp, P, dir, hashIn, others: later.filter(n => n !== name), keep: KEPT_NEWEST - 1 });
   return KEPT_DIR + '/' + name;
+}
+// The later copies past the newest `keep`. Only what is still exactly what was written here goes: a copy somebody changed is theirs.
+async function dropBetween({ fsp, P, dir, hashIn, others, keep }) {
+  if (others.length <= keep) return;
+  const rows = [];
+  for (const name of others) {
+    try {
+      const file = P.join(dir, name), st = await fsp.lstat(file);
+      if (st.isFile() && digest(await fsp.readFile(file), 12) === hashIn(name)) rows.push({ file, at: st.mtimeMs });
+    } catch (e) { failNote('savefirst.kept.read', e); }
+  }
+  for (const row of rows.sort((a, b) => b.at - a.at).slice(keep)) { try { await fsp.unlink(row.file); } catch (e) { failNote('savefirst.kept.drop', e); } }
 }
 
 // the version of a file: enough to see that it was replaced or edited. '' = not there, '?' = nothing is known, or it is no file

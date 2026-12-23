@@ -17,8 +17,9 @@
 
    makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, armEntries?, readCap? })
      baseline(dir, nowMs)                  -> Promise<{ ok, keys[], oldBefore, error? }>   oldBefore: nowMs when keys are not all of them, else 0
-     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at, oldBefore }>   the old files an arming before 0.17 did not record
-     scan(dir, seen, pending, nowMs, oldBefore) -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, error? }>
+     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at, oldBefore, names[] }>   the old files a rule of before 0.17 has no record of
+     scan(dir, seen, pending, nowMs, oldBefore) -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, names[], error? }>
+       names: everything in the folder, also past the look (what the record of fired files must not forget: trigger-runner.js saveSeen)
        over: the words for a folder with more files than one look reads, or with old files that start nothing (null when there is nothing to say)
      readItem(abs, name)                   -> Promise<{ ok, binary, content, truncated, error? }> */
 'use strict';
@@ -42,7 +43,7 @@ function makeFolderWatcher(deps) {
 
   async function listFiles(dir, limit) {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
-    const out = [];
+    const out = []; out.names = entries.map(e => e.name);
     for (const e of entries) {
       if (!e.isFile() || T.isIgnoredName(e.name)) continue;
       if (out.length >= limit) { out.over = overWords(limit); break; }
@@ -62,16 +63,17 @@ function makeFolderWatcher(deps) {
   /* AN ARMING BEFORE 0.17 RECORDED ONLY THE FILES OF ONE LOOK, and the rest would each start a job once room is made: what the over note
      asks for. Such an arming left `maxEntries` files under one stamp, the moment it was made. Past the look, a file is old when it was
      neither written nor created (a copy is) after that moment; nobody saw it land, and the note says those can be missed. Inside the
-     look, only when nothing at all happened to it since: a move changes changedMs, so a file moved in still starts. */
+     look, only when nothing at all happened to it since: a move changes changedMs, so a file moved in still starts.
+     A RECORD THAT IS FULL has lost keys as well: 0.16 dropped the oldest, also of files still in the folder. All it lost was stamped
+     before the oldest it still has, so that is the moment to go by. */
   async function leftOut(dir, seen) {
-    const same = new Map(); let at = 0;
-    for (const stamp of Object.values(seen || {})) { const n = (same.get(stamp) || 0) + 1; same.set(stamp, n); if (n >= maxEntries && stamp > at) at = stamp; }
+    const same = new Map(), stamps = Object.values(seen || {}); let at = stamps.length >= T.SEEN_MAX ? stamps.reduce((a, b) => Math.min(a, b)) : 0;
+    for (const stamp of stamps) { const n = (same.get(stamp) || 0) + 1; same.set(stamp, n); if (n >= maxEntries && stamp > at) at = stamp; }
     if (!at) return { ok: true, keys: [], at, oldBefore: 0 };
     let files;
     try { files = await listFiles(dir, armEntries); } catch (e) { void e; return { ok: false, keys: [], at, oldBefore: 0 }; }   // the scan that follows says why
     const old = files.filter((f, i) => Math.max(f.mtimeMs, f.bornMs, i < maxEntries ? f.changedMs : 0) <= at).map(f => T.fileKey(f.name, f)).filter(k => !Object.prototype.hasOwnProperty.call(seen, k));
-    const room = Math.max(0, T.SEEN_MAX - Object.keys(seen).length);
-    return { ok: true, at, keys: old.slice(0, room), oldBefore: files.over || files.unread || old.length > room ? at : 0 };
+    return { ok: true, at, keys: old, oldBefore: files.over || files.unread ? at : 0, names: files.names };
   }
 
   /* scan — `seen` is a key->firedAt map (read-only here), `pending` the previous scan's name->{size,mtimeMs,since}.
@@ -92,7 +94,7 @@ function makeFolderWatcher(deps) {
       next.set(f.name, { size: f.size, mtimeMs: f.mtimeMs, since });
       if (same && (nowMs - since) >= settleMs && (nowMs - f.mtimeMs) >= settleMs) ready.push({ name: f.name, abs: f.abs, size: f.size, mtimeMs: f.mtimeMs, key });
     }
-    return { ok: true, ready, pending: next, over: left ? (files.over ? files.over + ' S' : 's') + oldWords(armEntries) : files.over || null };
+    return { ok: true, ready, pending: next, names: files.names, over: left ? (files.over ? files.over + ' S' : 's') + oldWords(armEntries) : files.over || null };
   }
 
   async function readItem(abs, name) {

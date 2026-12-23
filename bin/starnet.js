@@ -505,6 +505,7 @@ function streamRun(client, body, handlers) {
           });
           return;
         }
+        if (res.headers['x-starnet-run']) handlers.onRunId(String(res.headers['x-starnet-run']));
         res.setEncoding('utf8');
         let buf = '';
         res.on('data', chunk => {
@@ -561,11 +562,12 @@ async function runCommand(opts, station) {
   if (untrusted) log('· ' + untrusted + ' is not a trusted project, so ' + sel.name + ' works in its own workspace — run `starnet` there once and press y to trust it, or pass --cwd');
 
   let abortSocket = null, cancelSent = false, graceTimer = null, timeoutTimer = null;
+  const stopRun = runId => client.request('POST', '/api/cancel', { runId }).catch(() => {});
   async function cancel(why) {
     if (cancelSent) return;
     cancelSent = true; tracker.markCancel(why);
     closePrompt();   // --timeout (or any cancel) closes a prompt still open: the run is stopping, nobody is left asked about it
-    if (tracker.state.runId) await client.request('POST', '/api/cancel', { runId: tracker.state.runId }).catch(() => {});
+    if (tracker.state.runId) await stopRun(tracker.state.runId);
     graceTimer = setTimeout(() => { if (abortSocket) abortSocket(); }, CANCEL_GRACE_MS);
     if (graceTimer.unref) graceTimer.unref();
   }
@@ -590,6 +592,8 @@ async function runCommand(opts, station) {
     sawEnd: () => tracker.state.sawEnd,
     cancelled: () => cancelSent,
     bindAbort: (fn) => { abortSocket = fn; },
+    // the station names the run as it takes it: Ctrl+C on one that has not begun is a stop too, not a connection that went away
+    onRunId: (id) => { if (tracker.state.runId) return; tracker.state.runId = id; if (cancelSent) stopRun(id); },
     onEvent: (ev) => {
       if (ev.name === 'permission.response' && ev.payload && ev.payload.promptId) {
         const id = String(ev.payload.promptId);

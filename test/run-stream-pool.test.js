@@ -293,11 +293,21 @@ async function answer(st, c, decision) {
     A.ok(c.error && c.error.name === 'AbortError', 'a Stop rejects with the AbortError, as an aborted fetch did');
     A.ok(c.error && !c.error.starnetTransport, 'a Stop is never marked as a transport loss');
     A.ok(await until(() => st.withdraws.length === 1), 'the page withdrew the stopped run on the station');
+    A.eq(st.withdraws[0].stop, undefined, 'a run let go without a Stop is not called one');
     const run = [...st.runs.values()].find(r => r.agentId === 'crew1');
     A.ok(run && run.gone, 'the station let the stopped run go (the page-gone path its own response closing took)');
     A.ok(!other.settled, 'the other run on the stream is untouched');
     await answer(st, other, 'once');
     A.ok(await until(() => other.settled) && other.result && other.result.text === 'reply from crew2', 'the other run finishes normally');
+  }
+
+  // ================= the person's own Stop, before the page knows the run's id, is named as one =================
+  {
+    const st = makeStation(), pg = page(st), ac = new AbortController(), c = converse(pg, 'crew1', ac.signal);
+    A.ok(await until(() => c.prompt), 'a run paused');
+    ac.signal.byYou = true; ac.abort();
+    A.ok(await until(() => c.settled && st.withdraws.length === 1), 'it is withdrawn');
+    A.eq(st.withdraws[0].stop, true, 'and the station is told it was a Stop, not a page that went away');
   }
 
   // ================= a Stop that beats the station: no run is sent at all =================

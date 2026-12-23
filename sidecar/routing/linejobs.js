@@ -464,7 +464,8 @@ function note(state, id, n) {
    step test's own boot finishes one whose session is gone).
    closedNote(runId) -> text (optional): a stage an OUTSIDE AGENT was working on has perhaps done part of its job with its own tools, so the
    job says what the station recorded of it instead of a bare "send it again" ('' = any other stage; sidecar/agy/steps.js). */
-const BOOT_WHY = 'the station stopped while this job was out — send it again';
+const SEND_AGAIN = ' — send it again';   // sidecar/schedule-rerun.js takes it back while the job's own schedule runs it again
+const BOOT_WHY = 'the station stopped while this job was out' + SEND_AGAIN;
 function boot(state, at, ownedIds, closedNote) {
   // Do not replace original bytes while boot-normalizing another row beside an
   // oversized/uncapturable payload. Every public mutation helper refuses it too.
@@ -503,7 +504,7 @@ function boot(state, at, ownedIds, closedNote) {
     const open = saved && saved.ok && saved.value.phase === 'intent' ? saved.value.attempts.filter(a => a.state === 'intent').pop() : null;
     const why = open ? 'the station stopped while ' + open.node.agentId + ' was working on this job, so it is not known whether that stage was paid for and nothing runs it again — STOP closes the job; what already ran is counted'
       : continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing'
-      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : ' — send it again')) : BOOT_WHY;
+      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : SEND_AGAIN)) : BOOT_WHY;
     const where = open ? { agentId: open.node.agentId, dockId: open.node.dockId } : at0 ? { agentId: at0.agentId, dockId: at0.dockId } : null;
     const stop = Object.assign({ code: 'restart', why }, where && where.agentId ? { agentId: where.agentId } : null, where && where.dockId ? { dockId: where.dockId } : null);
     /* (line-hold lane, S4) a resumed job's stage was written down as an INTENT before it was bought. If the station died before its result
@@ -767,6 +768,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

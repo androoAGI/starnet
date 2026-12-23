@@ -328,7 +328,7 @@
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
           (fl.why && !(j.waits && j.lastHold?.binding === 'workflow-review') ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
-      if (!j.lastRunAt) return '<span class="dim">never run</span>';
+      if (!j.lastRunAt) return j.runsAgain ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
       const ok = j.lastStatus === 'ok';
       // a fire someone STOPPED (review r7: lastStatus 'stopped'; an older record's 'error' beside lastOutcome 'stopped', or a pre-lane one's beside
       // its 'cancelled') is no failure — never the red ✕ a crash gets — and no success: said as the stop, in the neutral colour
@@ -490,12 +490,14 @@
         j.workflowGone ? 'Its workflow is not on the station any more, so this schedule cannot run. Press Redo in Build Mode to bring it back, or delete the schedule.' +
         (owed ? ' Its time has passed, so it runs once when the workflow is back.' : '') :
         j.waits && j.waitsWhy ? esc(j.waitsWhy.charAt(0).toUpperCase() + j.waitsWhy.slice(1)) + '.' + (owed ? ' Its time has passed, so it runs once when that is done.' : '') : '';
+      // a one-time run the station stopped under: the schedule starts it again by itself, so nobody has to
+      const cutOff = j.runsAgain ? 'Its last run did not finish.' + (waits ? '' : ' It runs again from the start ' + esc(j.runsAgain) + '.') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
-        (waits ? '<div class="mc-detail">' + waits + '</div>' : '') +
+        (cutOff || waits ? '<div class="mc-detail">' + [cutOff, waits].filter(Boolean).join(' ') + '</div>' : '') +
         (j.lastError && !(waits && /review the steps|not on the station any more|no desk or computer on the station|names another agent/.test(j.lastError) && !/the rest was not started/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
@@ -503,7 +505,7 @@
           '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per routine"' : '') + '>▶ RUN NOW</button>' +
           // A settled one-shot can be rescheduled, never switched on again.
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
-          '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
+          '<button class="bb xs" data-act="history"' + (j.lastRunAt || j.runsAgain ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           '<span class="rt-access" style="display:contents">' +
           (paused ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
             j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +

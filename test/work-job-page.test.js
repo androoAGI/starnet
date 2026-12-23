@@ -115,6 +115,21 @@ async function every(mode, steps, kind, expected) {
   assert.match((await page('saved', 2, 'interrupted')).text(), /The station stopped while this job was out\. Send it again\./);
   assert.equal((await page('past', 2, 'delivered')).$('.wf-more .wfw-acts'), null);
 
+  // A job its own one-time schedule runs again by itself (sidecar/schedule-rerun.js): the page says so and when, and does not offer to send it too
+  {
+    const why = 'the station stopped while LUNA was working on this job. ', at = new Date(Date.now() + 5 * 60000).toISOString();
+    const cut = (state, said, time) => { JOBS.cut = { ...JOBS.interrupted, entry: 'schedule', rerun: { state, at: time || null }, error: why + said, stop: { code: 'restart', why: why + said } }; return page('saved', 2, 'cut'); };
+    const owed = await cut('owed', 'Its schedule runs it again from the start by itself', at), clock = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    assert.ok(!owed.keys('.wfw-result button').includes(again), 'no second way to run the same work');
+    assert.ok(owed.text().includes('Its schedule runs it again from the start by itself at about ') && owed.text().includes(clock + '.'), owed.text());
+    const held = await cut('owed', 'Its schedule runs it again from the start once scheduling is on again');
+    assert.match(held.text(), /once scheduling is on again\./);
+    assert.ok(!held.keys('.wfw-result button').includes(again));
+    assert.ok(!(await cut('running', 'Its schedule is running it again now')).keys('.wfw-result button').includes(again));
+    assert.ok((await cut('ran', 'Its schedule has run it again since')).keys('.wfw-result button').includes(again), 'it had its turn: it can be repeated like any other job');
+    delete JOBS.cut;
+  }
+
   // EDIT WORKFLOW opens the step that was picked. Words typed in Work are still there from every way in.
   {
     const w = await page('saved', 2, 'delivered');
