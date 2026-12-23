@@ -52,6 +52,30 @@ const write = (f, content, over) => makeFsTools({ fsp: Object.assign({}, fsp, ov
     put('out/report.html', 'day 23');
     A.ok(/saved a copy of it first/.test(await write('out/report.html', 'day 26', { rename: async (a, b) => { if (/kept-originals/.test(b)) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); return fsp.rename(a, b); } })), 'a version already kept needs no room');
 
+    // the clock ran a year ahead and was put right: the copies of that time are still older than the ones made since
+    put('plan.md', 'plan 0'); for (let n = 1; n <= 6; n++) await write('plan.md', 'plan ' + n);
+    const ahead = new Date(Date.now() + 365 * 864e5), plans = () => kept().filter(w => /^plan/.test(w)), files = () => fs.readdirSync(dir).filter(f => /^plan-/.test(f));
+    for (const [i, f] of files().entries()) fs.utimesSync(path.join(dir, f), ahead, new Date(+ahead + Number(/\d+/.exec(fs.readFileSync(path.join(dir, f), 'utf8'))[0]) * 1000));
+    const seen = []; for (let n = 7; n <= 10; n++) { await write('plan.md', 'plan ' + n); seen.push(plans().join()); }
+    A.eq(seen, [['plan 0', 'plan 2', 'plan 3', 'plan 4', 'plan 5', 'plan 6'], ['plan 0', 'plan 3', 'plan 4', 'plan 5', 'plan 6', 'plan 7'], ['plan 0', 'plan 4', 'plan 5', 'plan 6', 'plan 7', 'plan 8'], ['plan 0', 'plan 5', 'plan 6', 'plan 7', 'plan 8', 'plan 9']].map(x => x.join()), 'after the clock is put right the oldest go, in their order, not the new ones');
+
+    // the same with only two copies of that time: the ones that follow are newer from the first one on
+    put('few.md', 'few 0'); for (let n = 1; n <= 3; n++) await write('few.md', 'few ' + n);
+    for (const f of fs.readdirSync(dir).filter(x => /^few-/.test(x))) fs.utimesSync(path.join(dir, f), ahead, ahead);
+    for (let n = 4; n <= 9; n++) await write('few.md', 'few ' + n);
+    A.eq(kept().filter(w => /^few/.test(w)), ['few 0', 'few 4', 'few 5', 'few 6', 'few 7', 'few 8'], 'also when there were only a few of them');
+
+    // a copy somebody changed is not written over when that same version is kept again, the first copy included
+    for (const [version, where] of [['plan 8', /^plan-(?!first)/], ['plan 0', /^plan-first-/]]) {
+      const f = files().find(x => where.test(x) && fs.readFileSync(path.join(dir, x), 'utf8') === version);
+      for (const notes of [' with my notes', ' with more notes']) {
+        const mine = files().find(x => fs.readFileSync(path.join(dir, x), 'utf8') === version); fs.appendFileSync(path.join(dir, mine), notes);
+        put('plan.md', version); const told = /kept-originals\/(plan-[^\]]+)/.exec(await write('plan.md', 'plan ' + version + ' again' + notes));
+        A.eq([told && fs.readFileSync(path.join(home, told[0]), 'utf8'), fs.readFileSync(path.join(dir, mine), 'utf8')], [version, version + notes], version + ': the copy somebody changed stays as they left it, and the version is kept under another name');
+      }
+      A.ok(fs.readFileSync(path.join(dir, f), 'utf8') === version + ' with my notes', 'and the first of them is still theirs');
+    }
+
     // two that keep the same file at the same moment: each copy is there when its caller goes on
     const abs = path.join(home, 'edits', 'cut.fcpxml'), saw = [];
     await Promise.all(Array.from({ length: 5 }, async (_, i) => { const at = await keepOriginal({ fsp, pathMod: path, jail: home, abs, bytes: Buffer.from('cut ' + (i % 3)) }); saw.push(fs.readFileSync(path.join(home, at), 'utf8') === 'cut ' + (i % 3)); }));
