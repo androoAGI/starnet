@@ -743,17 +743,28 @@ const Harness = (() => {
   function providerSlot(base, provider) {
     return base + '.' + normalizeProviderId(provider || getProv());
   }
+  /* A FULL STORAGE MUST NOT STOP THE STATION (0.17.0 release hold, R12-10). Opening a saved station writes its model, provider and effort
+     here. With this computer's storage for StarNet full, the first of them threw and StarNet did not start at all. What the storage will
+     not take is held by this page and goes in with the next change that fits. A key or an address is never held like that: whoever
+     saves one is told that it was not kept. */
+  const heldSlots = new Map();
+  const readSlot = k => heldSlots.has(k) ? heldSlots.get(k) : localStorage.getItem(k);
+  function holdSlot(k, v) {
+    try { localStorage.setItem(k, v); heldSlots.delete(k); } catch (_) { heldSlots.set(k, String(v)); return; }
+    for (const [was, value] of [...heldSlots]) { try { localStorage.setItem(was, value); heldSlots.delete(was); } catch (_) { return; } }
+  }
   function readScoped(base, provider) {
     const p = normalizeProviderId(provider || getProv());
-    const scoped = localStorage.getItem(providerSlot(base, p));
+    const scoped = readSlot(providerSlot(base, p));
     if (scoped != null) return scoped;
-    return p === 'openrouter' ? (localStorage.getItem(base) || '') : '';
+    return p === 'openrouter' ? (readSlot(base) || '') : '';
   }
   function writeScoped(base, provider, value) {
     const p = normalizeProviderId(provider || getProv());
     const v = value == null ? '' : String(value);
-    localStorage.setItem(providerSlot(base, p), v);
-    if (p === 'openrouter') localStorage.setItem(base, v);
+    const put = base === LS.effort ? holdSlot : (k, x) => localStorage.setItem(k, x);
+    put(providerSlot(base, p), v);
+    if (p === 'openrouter') put(base, v);
   }
   function setDesktopConfigured(provider, value) {
     // A keychain/OAuth callback means state changed; its boolean is not a provider readiness verdict.
@@ -1146,19 +1157,19 @@ const Harness = (() => {
   // Explicit writes invalidate pending catalog reconciliation, including A -> B -> A.
   let selectionRevision = 0;
   const getSelectionRevision = () => selectionRevision;
-  const getModel = () => localStorage.getItem(LS.model) || '';
+  const getModel = () => readSlot(LS.model) || '';
   const setModel = m => {
     selectionRevision++;
-    const prev = localStorage.getItem(LS.model) || '';
-    localStorage.setItem(LS.model, m || '');
+    const prev = readSlot(LS.model) || '';
+    holdSlot(LS.model, m || '');
     // A deliberate model switch invalidates every context-occupancy reading (a different window,
     // and the next prompt re-measures): blank the gauge honestly rather than show a stale fill.
     // The learned overheads survive — they are keyed BY MODEL, so switching back re-uses the
     // calibration that model already earned instead of going blind again.
     if ((m || '') !== prev) { contextByKey = {}; runConv = {}; contextRev++; }
   };
-  const getProv = () => normalizeProviderId(localStorage.getItem(LS.prov) || 'openrouter');
-  const setProv = p => { selectionRevision++; localStorage.setItem(LS.prov, normalizeProviderId(p || 'openrouter')); };
+  const getProv = () => normalizeProviderId(readSlot(LS.prov) || 'openrouter');
+  const setProv = p => { selectionRevision++; holdSlot(LS.prov, normalizeProviderId(p || 'openrouter')); };
   const getBaseUrl = provider => readScoped(LS.baseUrl, provider);
   // GitHub #111: a rejected desktop endpoint store used to be swallowed, so SETTINGS said "saved" while the station never
   // got the endpoint. setBaseUrl still never rejects; it resolves the failure in the { engine } shape warnIfStationLacksKey reads.
