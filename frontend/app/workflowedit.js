@@ -1,28 +1,37 @@
 /* In-place schedule review. The only screen is the existing Work strip. */
 const WorkflowEdit=(()=>{
   'use strict';
-  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved}) {
+  function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved,kept}) {
     let review=null;
     // A SCHEDULE'S OWN REQUEST goes out along with step 1. The review shows it beside that step, and when the step changes, somebody
-    // chooses what runs ask for. Words typed here outlive a repaint, Back and a refused save.
-    const typed=new Map(), WORDS=8000;
+    // chooses what runs ask for. Words typed here stand on the draft (requests: schedule → {from, text}), taken in as they are typed:
+    // they outlive a repaint, Back, a refused save and, with the draft, a restart (StripModel.shelf).
+    const WORDS=8000;
+    // A text box turns a Windows line break into its own. That is nobody's edit (sidecar/workflow-edit.js words() reads it the same way).
+    const lines=s=>String(s||'').replace(/\r\n?/g,'\n');
     const own=r=>r.receipt.summary.filter(j=>j.custom);
-    const wordsFor=j=>{const t=typed.get(j.id);return t?.from===j.request?t.text:j.request;};
+    const wordsFor=(r,j)=>{const t=r.view.requests?.[j.id];return t?.from===j.request?t.text:j.request;};
     function readTyped(r) {
       if(typeof document==='undefined') return;
       own(r).forEach((j,i)=>{
         const n=document.getElementById('ws-request-'+i);
-        if(n && n.dataset.job===j.id) typed.set(j.id,{from:j.request,text:n.value});
+        if(!n || n.dataset.job!==j.id || lines(n.value)===lines(wordsFor(r,j))) return;
+        r.view.requests={...r.view.requests,[j.id]:{from:j.request,text:n.value}};
+        kept?.();
       });
+    }
+    function wire(strip) {
+      const r=review;
+      if(r?.receipt && !r.busy) for(const n of strip.querySelectorAll('.ws-own-request textarea')) n.oninput=()=>{if(review===r && !r.busy) readTyped(r);};
     }
     // What the save sends for each one: {requests}, or the one still to choose: {left, say}.
     function choices(r) {
-      const requests={}, same=j=>wordsFor(j).trim()===j.request.trim();
+      const requests={}, same=j=>lines(wordsFor(r,j)).trim()===lines(j.request).trim();
       for(const [i,j] of own(r).entries()) {
         const pick=r.pick.get(j.id);
         if(pick==='step') requests[j.id]={use:'step'};
-        else if(!wordsFor(j).trim()) return {left:i,say:'Write the request, or use step 1 only.'};
-        else if(!same(j)) requests[j.id]={use:'own',text:wordsFor(j)};
+        else if(!wordsFor(r,j).trim()) return {left:i,say:'Write the request, or use step 1 only.'};
+        else if(!same(j)) requests[j.id]={use:'own',text:wordsFor(r,j)};
         else if(pick==='own') requests[j.id]={use:'own'};
         else if(j.ask) return {left:i,say:'Choose what runs ask for first.'};
       }
@@ -87,7 +96,7 @@ const WorkflowEdit=(()=>{
         if(!applied) throw Error('Could not confirm this save.');
         const done=await send({op:'finish',ticket});
         ticket=null;
-        typed.clear();
+        delete r.view.requests;
         if(review===r) review=null;
         finished?.(r.view,done);
         ui.poll();
@@ -113,7 +122,7 @@ const WorkflowEdit=(()=>{
         const who=r.receipt.summary.length===1?'Your schedule':'“'+j.name+'”';
         return '<div class="ws-own-request">'+(step?'<div>'+esc(who+' asks for step 1 only.')+'</div>':
           '<label for="'+id+'">'+esc(who+(j.earlier?' also asks for:':' also sends its own request:'))+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
-          '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(j))+'</textarea>')+
+          '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(r,j))+'</textarea>')+
           '<div class="ws-own-choice">'+toggle('edit-own:'+i,'Keep this request',r.pick.get(j.id)==='own')+
           toggle('edit-step:'+i,'Use step 1 only',step)+'</div></div>';
       }).join('');
@@ -144,7 +153,7 @@ const WorkflowEdit=(()=>{
     }
     function click(action,d) {
       if(!review || review.view!==d) return false;
-      if(!review.busy && action==='edit-back') back();
+      if(!review.busy && action==='edit-back') {readTyped(review);back();}
       const pick=!review?.busy && /^edit-(own|step):(\d+)$/.exec(action), job=pick && own(review)[pick[2]];
       if(job) {
         readTyped(review); review.pick.set(job.id,pick[1]); review.say='';
@@ -153,7 +162,7 @@ const WorkflowEdit=(()=>{
       if(!review?.busy && action==='edit-apply') {readTyped(review);confirm(review);}
       return true;
     }
-    return {check,html,click};
+    return {check,html,click,wire};
   }
   return {create};
 })();

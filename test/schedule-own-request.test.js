@@ -13,8 +13,8 @@ const Store = require('../sidecar/cron-store');
 const { makeRoutineTools } = require('../sidecar/tools/builtin/routines.js');
 const OWN = 'Include sales for New York.', FIRST = 'Summarize the notes.', NEXT = 'Summarize only the Boston notes.';
 
-async function open(over = {}, more = []) {
-  const w = workWindow({ scripts: ['workflowedit'] });
+async function open(over = {}, more = [], globals) {
+  const w = workWindow({ scripts: ['workflowedit'], globals });
   w.pickedRoom = null;
   const key = w.save('Weekly digest', [{ aid: 'orion', text: FIRST }, { aid: 'luna', text: 'Polish the summary.' }, ...more]);
   const job = { id: 'job1', name: 'Monday sales', agentId: 'orion', dockId: w.line(key).steps[0].id, runsLine: true, prompt: OWN,
@@ -87,6 +87,43 @@ async function open(over = {}, more = []) {
     await w.type('#ws-request-0', 'Include sales for Boston.');
     await w.press('Apply changes');
     A.eq([s.step1(), s.jobs[0].prompt, s.ready()], [NEXT, 'Include sales for Boston.', ''], 'typing it is the choice: the next run asks for the new words');
+  }
+  // typed, and Back pressed at once: nothing drew the page in between (Codex follow-up, 12-23: the words were gone)
+  {
+    const s = await open(), { w } = s;
+    await s.edit(NEXT);
+    await w.type('#ws-request-0', 'Include sales for Boston.');
+    await w.press('‹ Back'); await w.press('Save changes');
+    A.eq(w.$('#ws-request-0').value, 'Include sales for Boston.', 'Back at once keeps the typed request');
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt], [NEXT, 'Include sales for Boston.'], 'and it is what the next run asks for');
+  }
+  // a browser's text box turns a Windows line break into its own. That is nobody's edit, so it is no choice either
+  for (const brk of ['\r\n', '\r']) {
+    const own = OWN + brk + 'Only New York.', s = await open({ prompt: own }), { w } = s;
+    await s.edit(NEXT);
+    const box = w.$('#ws-request-0'); box.value = box.value.replace(/\r\n?/g, '\n');
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt], [FIRST, own], 'nothing was saved: only the line breaks differ');
+    A.ok(/Choose what runs ask for/.test(s.asked()), 'the choice is asked for: ' + s.asked());
+    const again = w.$('#ws-request-0'); again.value = again.value.replace(/\r\n?/g, '\n');
+    await w.press('Keep this request'); await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt], [NEXT, own], 'kept is kept to the letter, line breaks too');
+  }
+  // the typed request is part of the unsaved draft: it is there after StarNet was closed and opened again, and gone once saved
+  {
+    const store = new Map(), localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+    const Kept = new Function('localStorage', 'Workstreams', 'module', require('node:fs').readFileSync(require('node:path').join(__dirname, '../frontend/app/stripmodel.js'), 'utf8') + ';return StripModel;');
+    const all = () => ({ StripModel: Kept(localStorage, require('../frontend/app/workstreams.js')) }), rest = () => new Promise(r => setTimeout(r, 600));
+    let s = await open({}, [], all());
+    await s.edit(NEXT); await s.w.type('#ws-request-0', 'Include sales for Boston.'); await rest();
+    s = await open({}, [], all()); const { w } = s;
+    w.win.openHome(); await w.settle(); await w.press(w.$('[data-resume]') ? '[data-resume]' : '[data-route="' + s.key + '"]');
+    await w.press('Save changes');
+    A.eq(w.$('#ws-request-0')?.value, 'Include sales for Boston.', 'the typed request survives a restart');
+    await w.press('Apply changes'); await rest();
+    A.eq(s.jobs[0].prompt, 'Include sales for Boston.', 'saved');
+    A.ok(![...store.values()].some(v => /Boston/.test(v)), 'and nothing of it is left behind');
   }
   // another step changes: the request is shown and stays, with nothing to choose
   {
