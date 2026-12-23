@@ -846,13 +846,14 @@ const ModelDock = (() => {
   }
 
   /* The level a newly picked model starts on. A model with no levels runs at 'none', which is not a choice: the level held
-     before it comes back with the next model that has levels (never the 'none', which stuck as OFF). */
-  let heldEffort = '';
+     before it comes back with the next model that has levels (never the 'none', which stuck as OFF). Held for each agent on its
+     own: one agent's level is never handed to another. */
+  const heldEffort = new Map();
   const hasLevels = item => effortOptionsFor(item).some(e => e !== 'none');
   function carriedEffort(picked) {
-    const from = currentModelItem(), now = currentEffort();
-    if (now !== 'none' || hasLevels(from)) heldEffort = now;
-    return clampEffortForModel(now === 'none' && !hasLevels(from) && hasLevels(picked) ? (heldEffort || 'medium') : now, picked);
+    const from = currentModelItem(), now = currentEffort(), who = opts.identity ? opts.identity() : '';
+    if (now !== 'none' || hasLevels(from)) heldEffort.set(who, now);
+    return clampEffortForModel(now === 'none' && !hasLevels(from) && hasLevels(picked) ? (heldEffort.get(who) || 'medium') : now, picked);
   }
 
   function applyModel(item) {

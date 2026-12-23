@@ -87,7 +87,7 @@ for (const [file, src, name] of NORMALIZERS) {
     require: require('node:module').createRequire(path.join(__dirname, '..', 'frontend', 'app', 'modeldock.js')) };
   vm.runInNewContext(dockSrc, dockContext);
   const Dock = dockContext.module.exports;
-  const handler = dockSrc.slice(dockSrc.indexOf("  let heldEffort = '';"), dockSrc.indexOf('  function applyEffort(id)'));
+  const handler = dockSrc.slice(dockSrc.indexOf('  const heldEffort = new Map();'), dockSrc.indexOf('  function applyEffort(id)'));
   A.ok(handler.includes('function applyModel(item)'), 'quick-picker selection handler is exercised');
   for (const id of OAUTH_IDS) {
     const picked = { id: id + '/catalog-model', provider: id, supportsReasoning: false };

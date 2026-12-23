@@ -271,7 +271,7 @@ const WorkflowPanel = (() => {
       const c0 = comp();
       const next = c0 && ((c0.intakes || [])[0] || ((c0.bays || [])[0] || {}).propId);
       if (!next) { close(); return; }
-      S.sel = next; H.highlight(next); paint(true); return;
+      S.sel = next; H.highlight(next, false); paint(true); return;   // lit, never picked: a held Delete key would take the INBOX next
     }
     const c = S.sel ? H.lineOfProp(S.sel) : null;
     if (c && c.key !== S.lineKey) { S.lineKey = c.key; S.lone = null; }

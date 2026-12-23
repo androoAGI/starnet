@@ -18,7 +18,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'model
 const Dock = require('../frontend/app/modeldock.js');
 const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); A.ok(a > 0 && b > a, 'found ' + from.trim().slice(0, 40)); return src.slice(a, b); };
 const ensure = cut('  const cataloged = item', '  async function fetchProviderModels(');
-const pick = cut("  let heldEffort = '';", '  function applyEffort(id)');
+const pick = cut('  const heldEffort = new Map();', '  function applyEffort(id)');
 
 const LEVELS = { id: 'moonshotai/kimi-k3', provider: 'openrouter', reasoningEfforts: ['low', 'high'] };
 const OTHER = { id: 'openai/gpt-5', provider: 'openrouter', reasoningEfforts: ['none', 'low', 'medium', 'high'] };
@@ -32,7 +32,7 @@ function dock(stored, current, models) {
     currentModelItem: () => st.models.find(m => m.id === st.current.id) || { id: st.current.id, name: st.current.id, provider: st.current.provider },
     normalizeProvider: Dock.labels.normProvider, provider: () => 'openrouter',
     Harness: { setReasoningEffort: e => { st.saved.push(e); st.effort = e; }, setProv() {}, setModel(id) { st.current = { id, provider: 'openrouter' }; } },
-    opts: { apply: sel => { st.effort = sel.effort; } }, reflect() {}, renderList() {}, closeDock() {}
+    opts: { apply: sel => { st.effort = sel.effort; }, identity: () => st.who || 'nova' }, reflect() {}, renderList() {}, closeDock() {}
   };
   vm.runInNewContext(ensure + '\n' + pick + '\nthis.ensure = ensureCurrentEffort; this.choose = applyModel;', box);
   return { st, ensure: () => box.ensure(), choose: m => { box.choose(m); return st.effort; } };
@@ -66,5 +66,13 @@ for (const level of ['high', 'low', 'medium', 'none']) {
   A.eq(d.choose(Object.assign({}, OTHER, { id: 'openai/gpt-5-mini' })), 'none', 'OFF the person picked on a model with levels stays OFF');
   d.st.effort = 'none'; d.st.current = OTHER;
   A.eq([d.choose(PLAIN), d.choose(OTHER)], ['none', 'none'], 'also across a model without levels');
+}
+{   // the level held for one agent never reaches another (12-23)
+  const d = dock('high', OTHER, [LEVELS, OTHER, PLAIN]);
+  A.eq(d.choose(PLAIN), 'none', 'NOVA goes to a model without levels, HIGH is held for that agent');
+  d.st.who = 'pixel'; d.st.effort = 'none'; d.st.current = PLAIN;
+  A.eq(d.choose(OTHER), 'medium', 'PIXEL, who never chose a level, starts on the usual one, not on NOVA\'s HIGH');
+  d.st.who = 'nova'; d.st.effort = 'none'; d.st.current = PLAIN;
+  A.eq(d.choose(OTHER), 'high', 'and NOVA still gets that own level back');
 }
 A.report('effort-survives-reopen.test');
