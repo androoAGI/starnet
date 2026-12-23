@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "880550e900ef6ef9390b1ef8251efafdce8b836a",
+    "sourceCommit": "8b3d3de028737d71808f29fe78173866e14a1e22",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -3970,8 +3970,8 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 50030,
-        "sha256": "3f86036b7fb3384e53624eaa02a327b0d650a2c0c2207a21b8f9535ba77ba336"
+        "bytes": 50092,
+        "sha256": "8cae6f10108c950d445fcb6f81340ef99a2551d4ed57e77a0b5e8dc896fb1a0a"
       },
       {
         "path": "frontend/css/crew-rail.css",
