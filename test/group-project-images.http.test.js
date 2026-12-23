@@ -40,6 +40,7 @@ const server = http.createServer((req, res) => {
     const used = name => messages.some(m => (m.tool_calls || []).some(c => c.function.name === name));
     const tools = (request.tools || []).map(t => t.function.name);
     requests.push({ identity, instructions: sys.includes('ONLY_FOR_THIS_PROJECT'), converted: text.includes('BEFORE_CONVERSION'),
+      contexts: text.split('Shared conversation context (JSON records').length - 1,
       images: images.length, exact: images.length === 1 && images[0].image_url.url === 'data:image/png;base64,' + base64 });
     let call = null;
     if (identity === 'agent' && text.includes('WRITE_FIXTURE') && !text.includes('IMAGE_FIXTURE')) {
@@ -140,6 +141,7 @@ const server = http.createServer((req, res) => {
     const runs = requests.slice(before).filter(r => r.identity);
     assert.deepEqual([...new Set(runs.map(r => r.identity))].sort(), members);
     assert.ok(runs.every(r => r.exact && r.instructions && r.converted), JSON.stringify(runs));
+    assert.ok(runs.every(r => r.contexts === 1), 'each agent gets one attributed group history, without another copy in the original request: ' + JSON.stringify(runs));
     const after = requests.length;
     await groups({ op: 'send', key: 'plain', text: 'Thanks for your help.' });
     const plain = await complete(4);
