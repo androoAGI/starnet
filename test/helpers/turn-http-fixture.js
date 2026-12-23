@@ -31,9 +31,10 @@ class TurnHttpFixture {
       let raw = ''; req.on('data', chunk => { raw += chunk; }); req.on('end', () => {
         let body; try { body = JSON.parse(raw); } catch (_) { res.writeHead(400); return res.end(); }
         this.requests.push(body);
-        if (this.failNext) { this.failNext = false; res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { message: 'fixture controlled permanent failure' } })); }
         const messages = body.messages || [], last = [...messages].reverse().find(m => m.role === 'user');
         const words = last ? userWords(last) : '';
+        // failNext holds the words of the message to fail: a background pass (the quest writer) may ask in between, and took the failure meant for it
+        if (this.failNext && words === this.failNext) { this.failNext = false; res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { message: 'fixture controlled permanent failure' } })); }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         const emit = delta => res.write('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n');
         const finish = reason => { res.write('data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: reason }], usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 } }) + '\n\n'); res.end('data: [DONE]\n\n'); };
