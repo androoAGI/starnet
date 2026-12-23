@@ -328,6 +328,16 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
+<td>Extra Claude accounts you add</td>
+<td><code>.secrets/accounts/claude-cli/</code></td>
+<td>One folder per account. Claude Code writes its own sign-in there, on Windows as a <strong>plaintext</strong> file; StarNet never reads it</td>
+</tr>
+<tr>
+<td>Websites you signed in to in the agents' browser</td>
+<td><code>.browser-profile/</code></td>
+<td>A Chrome profile folder (cookies, site data, history), protected only as far as that browser protects it itself</td>
+</tr>
+<tr>
 <td>Remote pairing (this station's private key and your paired phones)</td>
 <td><code>.secrets/remote.json</code></td>
 <td><strong>Plaintext</strong> JSON on disk</td>
@@ -385,7 +395,8 @@ save for other services</strong> (<code>connectors/servicekeys.json</code>), and
 those integrations off. (Transcripts are run through a redaction step at write-time to avoid
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)</p>
 <p>Because this data sits in plaintext files under your user profile, anyone with access to your
-Windows user account can read it. Protect your machine account accordingly.</p>
+Windows user account can read it. The same goes for the agents' browser: whoever can copy its profile folder may
+be able to use the sites you signed in to there. Protect your machine account accordingly.</p>
 <h2>What we do NOT do</h2>
 <ul>
 <li>We do <strong>not</strong> run analytics or telemetry of any kind.</li>
