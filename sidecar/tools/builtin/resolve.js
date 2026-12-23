@@ -610,10 +610,12 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
           const dirRel = str(args.target_dir) || 'renders';
           const { abs, missed, holds } = await jail.resolveInside(aid, dirRel, { scope: 'write', ctx });
           const out = str(args.name).replace(/[\\/:*?"<>|]+/g, '_');
-          // Resolve writes this file itself and picks the ending, so any file of that name may be the one it replaces: a restore point has to hold them all
+          /* Resolve writes this file itself and picks the ending, so any file of that name may be the one it replaces: a restore point has to hold
+             them all. A sequence gets the frame number behind the name (cut00086400.exr), and macOS may list an accent as two characters. */
+          const plain = s => s.normalize('NFC').toLowerCase(), mine = f => f.startsWith(plain(out)) && /^(?:(?:\d+|_\d{4,})?\.|$)/.test(f.slice(plain(out).length));
           if (missed || holds) {
             const taken = (await fsp.readdir(abs, { withFileTypes: true }).catch(e => { if (e && e.code === 'ENOENT') return []; throw e; }))
-              .filter(f => !f.isDirectory() && (f.name + '.').toLowerCase().startsWith(out.toLowerCase() + '.')).map(f => f.name);
+              .filter(f => !f.isDirectory() && mine(plain(f.name))).map(f => f.name);
             for (const there of taken) {
               if (!(holds && (await fsp.stat(P.join(abs, there))).size < 256 * 1048576 && await holds(P.join(abs, there), await fsp.readFile(P.join(abs, there))))) throw new Error('nothing was rendered: ' + there + ' is already in ' + dirRel + ' and no restore point holds it. Give the render another name, or try again in a minute.');
             }
