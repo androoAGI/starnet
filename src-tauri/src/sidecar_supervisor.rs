@@ -1102,15 +1102,15 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
             // first-run spawn failure left the app permanently dead with no background recovery.
             let mut needs_respawn = false;
             let mut from_none = false;
-            // Some(pid, code) when a child is found exited; the pid lets us count each exit ONCE even
+            // Some(pid, code, signal) when a child is found exited; the pid lets us count each exit ONCE even
             // though the dead child stays in the slot while we back off / after a halt.
-            let mut exited: Option<(u32, Option<i32>)> = None;
+            let mut exited: Option<(u32, Option<i32>, Option<i32>)> = None;
             if let Ok(mut guard) = st.sidecar.lock() {
                 match guard.as_mut() {
                     Some(child) => {
                         if let Ok(Some(status)) = child.try_wait() {
                             needs_respawn = true; // (a) crashed
-                            exited = Some((child.id(), status.code()));
+                            exited = Some((child.id(), status.code(), sidecar_startup::signal_of(&status)));
                         } else {
                             consecutive_failures = 0; // alive and running
                             first_crash_at = None;
@@ -1149,7 +1149,8 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                     }
                 }
                 // (a) classify the exit exactly once per child.
-                if let Some((pid, code)) = exited {
+                if let Some((pid, code, signal)) = exited {
+                    let how = sidecar_startup::exit_words(code, signal);
                     // A user restart (starnet_restart_sidecar) clears the shared halt/count; mirror that
                     // into the thread-local crash window so the next crash starts a fresh count.
                     let (halted, shared_count) = st
@@ -1215,7 +1216,7 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                             log_startup(
                                 &st.startup_log,
                                 format!(
-                                    "watchdog: sidecar exited unexpectedly (code {code:?}) — crash {count}/{GUARDIAN_MAX_CONSECUTIVE_CRASHES} in window; respawning in {}s",
+                                    "watchdog: sidecar exited unexpectedly ({how}) — crash {count}/{GUARDIAN_MAX_CONSECUTIVE_CRASHES} in window; respawning in {}s",
                                     backoff.as_secs()
                                 ),
                             );
@@ -1226,7 +1227,7 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                                 g.last_exit_at_ms = Some(now_ms());
                                 g.next_respawn_in_ms = Some(backoff.as_millis() as u64);
                                 g.reason = Some(format!(
-                                    "station service exited unexpectedly (code {code:?}) — restart {count} of {GUARDIAN_MAX_CONSECUTIVE_CRASHES} in {}s",
+                                    "station service exited unexpectedly ({how}) — restart {count} of {GUARDIAN_MAX_CONSECUTIVE_CRASHES} in {}s",
                                     backoff.as_secs()
                                 ));
                             }
