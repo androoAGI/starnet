@@ -149,6 +149,8 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     const off1 = await lists({}, false, store.pauseJob(dropped, 'j1', { now: due + 9 * MIN }));
     A.eq([/⚠ did not finish 2026/.test(off1.card), off1.history, off1.tool], [true, false, undefined], 'switched off meanwhile: it did begin, and nothing is promised');
     A.eq(store.markRun(dropped, 'j1', { status: 'ok', runId: 'r2' }, { now: due + 20 * MIN })[0].cutOffAt, undefined, 'a run that settles ends it');
+    const ended = store.markInterrupted(store.claimOnceFire(dropped, 'j1', { now: due + 10 * MIN }), 'j1', { runId: 'r3', startedAt: due + 10 * MIN, closed: true }), moved = store.resumeJob(store.updateJob(ended, 'j1', { schedule: { kind: 'once', runAt: due + 60 * MIN } }, { now: due + 20 * MIN }), 'j1', { now: due + 20 * MIN });
+    A.eq([ended[0].lastStatus, moved[0].enabled, moved[0].lastRunAt, (await lists({}, false, moved)).tool], ['error', true, null, undefined], 'one that was ended and then given a new time owes no earlier run');
     const again = await lists({}, true);
     A.eq([again.tool, /did not finish/.test(again.card + again.chat + again.home)], [undefined, false], 'while its second run is going nothing says it is still to come');
     A.report('scheduler-state.test');
