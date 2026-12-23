@@ -11,7 +11,8 @@
         and a status that answered "not configured" while a link was still saved offered no UNLINK.
    Locks:
      - the watch: started by ＋ ADD CREDITS and MANAGE PLAN from the balance on screen; reads fresh every 5 s; a
-       changed balance is announced, every balance surface is told, and the watch ends; a read that fails or has no
+       higher balance is announced, every balance surface is told, and the watch ends; a lower one (a run spent some
+       meanwhile) keeps it going; a read that fails or has no
        balance keeps it going; it ends by itself after 15 min, and at once when the station is no longer linked;
      - ↻ REFRESH tells every surface;
      - AVAILABLE NOW is drawn only from a hold the cloud reported, with the cloud's own numbers;
@@ -47,7 +48,7 @@ const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(setIm
 
 // a station with a clock the test moves: every timer the STORE sets runs only when time is advanced past it
 function fixture(o = {}) {
-  const host = new Host(), calls = [], opened = [], said = [], told = { provider: 0, dock: 0, cta: 0, repaint: 0 };
+  const heard = {}, host = new Host(), calls = [], opened = [], said = [], told = { provider: 0, dock: 0, cta: 0, repaint: 0 };
   let t = 1_000_000, seq = 0;
   const timers = new Map();
   const clock = {
@@ -66,7 +67,7 @@ function fixture(o = {}) {
   class FakeDate extends Date { static now() { return t; } }
   const state = { status: o.status || { configured: true, linkSaved: true, linked: true, accountId: 'acct', balanceUsd: 1, purchaseUrl: 'https://account.test/account', history: [] } };
   const body = { querySelector: selector => selector === '#credits-store' || (selector === '#credits-store .credits-watch' && host.html.includes('credits-watch')) ? host : null };
-  const context = vm.createContext({ open: { settings: body }, console, Promise, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval, clearInterval, Date: FakeDate, Math, isFinite,
+  const context = vm.createContext({ U: { bus: { on: (name, fn) => { heard[name] = fn; } } }, open: { settings: body }, console, Promise, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval, clearInterval, Date: FakeDate, Math, isFinite,
     ArmConfirm, esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), fmtUsd: n => '$' + Number(n).toFixed(2),
     sfx() {}, openExternal: url => { opened.push(url); }, scheduleSettingsRepaint: () => { told.repaint++; },
     notify: (text, tone) => { said.push([text, tone]); },
@@ -82,7 +83,7 @@ function fixture(o = {}) {
   // ArmConfirm's own timers ride the real clock; the STORE's ride the test's
   vm.runInContext(source.slice(readStart, readEnd) + source.slice(start, end) + // (a build without the watch reads as "not watching", so this file fails there on its assertions, not on a missing name)
     '\nthis.store = { wireCredits, forgetCreditsReads, topupWatching: typeof topupWatching === "function" ? topupWatching : () => false };', context);
-  return { host, calls, opened, said, told, state, clock, context,
+  return { heard, host, calls, opened, said, told, state, clock, context,
     paint: async () => { await context.store.wireCredits(body); await flush(); },
     fresh: async () => { context.store.forgetCreditsReads(); await context.store.wireCredits(body); await flush(); },
     watching: () => context.store.topupWatching(),
@@ -122,13 +123,30 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     await s.clock.advance(60000);
     assert.equal(s.reads(), settled, 'no read after the watch ended');
   }
-  // a balance that went DOWN (a plan change, an expiry) is reported as what it is, not as credits added
+  // a run that spends while the person is paying used to end the watch, and the payment then never showed (0.17 review, item 17)
   {
     const s = fixture();
     await s.paint(); await s.click('#credits-buy');
-    s.state.status = Object.assign({}, s.state.status, { balanceUsd: 0.4 });
+    s.state.status = Object.assign({}, s.state.status, { balanceUsd: 0.9 });
     await s.clock.advance(5000);
-    assert.deepEqual(s.said, [['your StarNet balance is now $0.40', 'good']], 'a lower balance is not announced as a top-up');
+    assert.equal(s.said.length, 0, 'a lower balance is not announced as a top-up');
+    assert.equal(s.watching(), true, 'and the payment is still waited for');
+    s.state.status = Object.assign({}, s.state.status, { balanceUsd: 20.9 });
+    await s.clock.advance(5000);
+    assert.deepEqual(s.said, [['✓ credits added — your balance is now $20.90', 'good']], 'the payment is announced when it lands');
+    assert.equal(row(s.host.html, 'BALANCE'), '$20.90', 'and the card shows it');
+    assert.equal(s.watching(), false);
+  }
+  // "out of credits, $0.00 left" while a card read a minute ago still said $30.90: the alert makes every surface read again
+  {
+    const s = fixture();
+    await s.paint();
+    const before = Object.assign({}, s.told);
+    assert.equal(typeof s.heard['credits.low'], 'function', 'the low credit alert is heard');
+    s.heard['credits.low']({ balanceUsd: 0, exhausted: true }); await flush();
+    assert.ok(s.told.provider > before.provider && s.told.dock > before.dock && s.told.cta > before.cta && s.told.repaint > before.repaint, 'every balance surface is told: ' + JSON.stringify(s.told));
+    const n = s.reads(); await s.paint();
+    assert.equal(s.reads(), n + 1, 'and the card asks the station again instead of keeping its last answer');
   }
   // MANAGE PLAN leaves for the browser the same way
   {

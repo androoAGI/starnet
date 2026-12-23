@@ -7135,6 +7135,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       scheduleSettingsRepaint();
     });
   }
+  if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('credits.low', () => { creditsChanged(); });   // the alert names the balance as it is now: a card read before it may not say another
   // Provider probes preserve the live store. Re-read it when its own watch
   // finishes, without touching any new pairing session in the same window.
   function finishTopupWatch() {
@@ -7157,9 +7158,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (now == null) return;                                         // the cloud did not answer this time: keep watching
         if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
         if (Math.abs(now - watch.from) < 0.000001) return;
-        if (typeof notify === 'function') notify(now > watch.from
-          ? '✓ credits added — your balance is now ' + fmtUsd(now)
-          : 'your StarNet balance is now ' + fmtUsd(now), 'good');
+        if (now < watch.from) { watch.from = now; return; }   // a run spent some while the person pays: the payment is still to come
+        if (typeof notify === 'function') notify('✓ credits added — your balance is now ' + fmtUsd(now), 'good');
         return finishTopupWatch();
       }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
         watch.busy = false;
