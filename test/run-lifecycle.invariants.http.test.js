@@ -478,7 +478,7 @@ function rowsOnDisk(fx, runId) {
     const nid = ((noTools.find(e => e.name === 'agent.run.start') || {}).payload || {}).runId;
     A.ok(nid, 'golden model_no_tools: the refused run started on its stream');
     A.eq(JSON.stringify(triple(noTools, nid)), JSON.stringify(base(nid, 'forge', 'test/notools', { agentId: 'forge', runId: nid, transient: false,
-      message: 'The model "test/notools" does not support tool calls, so it can\'t run tasks. Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.', failureCode: 'model_no_tools' }, 'rl-gold-notools')),
+      message: 'The model "test/notools" does not support tool calls, so it can\'t run tasks. Pick a model that can use tools on the connect screen.', failureCode: 'model_no_tools' }, 'rl-gold-notools')),
       'golden model_no_tools: the refusal reaches COMMS byte for byte as the base triple');
   } catch (e) {
     A.ok(false, 'run-lifecycle golden threw: ' + (e && e.stack || e) + '\n--- sidecar output (tail) ---\n' + gx.output().slice(-4000));

@@ -35,7 +35,7 @@ const counter = () => { let n = 0; return () => 'child_' + (++n); };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const roster = new Map([['atlas', { system: 'A' }], ['researcher', { system: 'R' }]]);
 
-const NO_TOOLS = 'The model "m" does not support tool calls, so it can\'t run tasks. Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.';
+const NO_TOOLS = 'The model "m" does not support tool calls, so it can\'t run tasks. Pick a model that can use tools on the connect screen.';
 const CAP = 'Too many agents are working at once (limit 3). Wait for one to finish, or raise STARNET_MAX_CONCURRENT_AGENTS.';
 const RELOGIN = 'ChatGPT sign-in needed: the refresh token was revoked — sign in again';
 const BROKE = 'Out of managed credit — add credits in the STORE to keep running (or connect your own provider key).';

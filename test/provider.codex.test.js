@@ -285,7 +285,7 @@ async function collect(provider, req) { const out = []; for await (const e of pr
   // J. discovery failure (offline / 500) falls back to the curated static list — never an empty menu
   {
     const ids = (await makeCodexProvider({ fetch: async () => new Response('nope', { status: 500 }), token: 'acc' }).listModels()).map(m => m.id);
-    A.ok(ids.length > 0 && ids.indexOf('gpt-5.5') >= 0, 'falls back to curated models on discovery failure');
+    A.ok(ids.length > 0 && ids.indexOf('gpt-6.2-sol') >= 0 && ids.indexOf('gpt-5.5') < 0, 'falls back to curated models on discovery failure');
   }
 
   // K. 401 RENEW HANDSHAKE (the 2026-08-10 stale-token-loop escape): the SERVER's "token is expired" verdict
@@ -361,8 +361,8 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     A.eq(liveModelIds([{ id: 'gpt-5.5', fallback: true }, { id: 'gpt-5.4', fallback: true }]), [], 'the curated offline list proves nothing about the account');
     A.eq(liveModelIds(null), [], 'no answer, no ids');
     const json = obj => async () => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    const live = makeCodexProvider({ fetch: json({ models: [{ slug: 'gpt-5.5', priority: 2 }, { slug: 'gpt-5.6-luna', priority: 1 }, { slug: 'gpt-old', priority: 0, visibility: 'hide' }] }), token: 'acc' });
-    A.eq(liveModelIds(await live.listModels()), ['gpt-5.6-luna', 'gpt-5.5'], 'live ids follow the backend priority and skip hidden slugs');
+    const live = makeCodexProvider({ fetch: json({ models: [{ slug: DEFAULT_MODEL, priority: 2 }, { slug: 'gpt-5.6-luna', priority: 1 }, { slug: 'gpt-old', priority: 0, visibility: 'hide' }] }), token: 'acc' });
+    A.eq(liveModelIds(await live.listModels()), ['gpt-5.6-luna', DEFAULT_MODEL], 'live ids follow the backend priority and skip hidden slugs');
     // the pinned slug stays while the account still offers it: an aux pass never moves to a newer flagship by itself
     A.eq(await liveDefaultModel(() => live.listModels(), DEFAULT_MODEL, 1000), DEFAULT_MODEL, 'the pinned slug stays while the live list still offers it');
     const dropped = makeCodexProvider({ fetch: json({ models: [{ slug: 'gpt-5.6-luna', priority: 1 }, { slug: 'gpt-5.4', priority: 2 }] }), token: 'acc' });
@@ -381,8 +381,8 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     A.eq(await memo().then(() => 'resolved', e => 'rejected: ' + e.message), 'rejected: no sign-in', 'a failed read rejects (the image tool records it)');
     A.eq(await memo(), [], 'an offline answer yields no ids');
     const [one, two] = await Promise.all([memo(), memo()]);
-    A.eq([one, two, reads], [['gpt-5.6-luna', 'gpt-5.5'], ['gpt-5.6-luna', 'gpt-5.5'], 3], 'a failed or offline read is asked again; concurrent asks share ONE read');
-    A.eq([await memo(), reads], [['gpt-5.6-luna', 'gpt-5.5'], 3], 'a live list is kept for the run');
+    A.eq([one, two, reads], [['gpt-5.6-luna', DEFAULT_MODEL], ['gpt-5.6-luna', DEFAULT_MODEL], 3], 'a failed or offline read is asked again; concurrent asks share ONE read');
+    A.eq([await memo(), reads], [['gpt-5.6-luna', DEFAULT_MODEL], 3], 'a live list is kept for the run');
     // Composition root: the quest refresh's Codex pass rides the SAME sign-in's live list (built after its provider),
     // and an explicit aux model still wins. Source pin only: requiring index.js boots a sidecar.
     const fs = require('node:fs'), path = require('node:path');

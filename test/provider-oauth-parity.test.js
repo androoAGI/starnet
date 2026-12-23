@@ -148,20 +148,15 @@ for (const p of OAUTH) {
   }
 }
 
-// Anthropic picks + offline fallback name only SERVED models: claude-opus-4-1 retired 2026-08-05 and Haiku 3.5 is
-// retired, so a chip or fallback naming either 404s on the first send (2026-10-07 report).
+// Anthropic's suggestions + offline names hold only SERVED models: claude-opus-4-1 retired 2026-08-05 and Haiku 3.5 is
+// retired, so naming either 404s on the first send (2026-10-07 report). The suggestions are read off the live list since
+// 2026-12-23 (model-picks.js); a retired id still on some list must not become one.
 {
-  const picks = (appSrc.match(/const MODEL_PICKS = Object\.freeze\(\{[\s\S]*?\n  \}\);/) || [''])[0];
-  const fallback = (appSrc.match(/const FALLBACK_MODELS = Object\.freeze\(\{[\s\S]*?\n  \}\);/) || [''])[0];
-  const anthPicks = (picks.match(/\n    anthropic: \[[\s\S]*?\n    \],/) || [''])[0];
-  const anthFallback = (fallback.match(/\n    anthropic: \[[^\]]*\]/) || [''])[0];
-  A.ok(anthPicks && anthFallback, 'app.js still declares the Anthropic picks + fallback');
-  for (const dead of ['claude-opus-4-1', 'claude-3-5-haiku']) {
-    A.ok(!anthPicks.includes(dead) && !anthFallback.includes(dead), 'no retired Anthropic id (' + dead + ') in the picks or fallback');
-  }
-  for (const id of (anthPicks.match(/id: '([^']+)'/g) || []).map(s => s.slice(5, -1))) {
-    A.ok(anthFallback.includes("'" + id + "'"), 'Anthropic pick ' + id + ' is also in the offline fallback list');
-  }
+  const ModelPicks = require('../frontend/app/model-picks.js');
+  const dead = ['claude-opus-4-1', 'claude-3-5-haiku', 'claude-3-5-haiku-20241022'];
+  A.ok(ModelPicks.OFFLINE.anthropic.length > 0 && !ModelPicks.OFFLINE.anthropic.some(id => dead.includes(id)), 'no retired Anthropic id in the offline names');
+  const picks = ModelPicks.newest('anthropic', dead.concat(ModelPicks.OFFLINE.anthropic).map(id => ({ id }))).map(m => m.id);
+  A.ok(picks.length === 2 && picks.every(id => ModelPicks.OFFLINE.anthropic.includes(id)), 'a retired id on the list is never the suggestion: ' + picks.join(', '));
 }
 
 A.report('provider-oauth-parity.test');

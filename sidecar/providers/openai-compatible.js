@@ -529,6 +529,7 @@
       let re; try { re = r.match instanceof RegExp ? r.match : new RegExp(String(r.match), 'i'); } catch (_) { return null; }
       return { re, efforts: declaredEffortList(r.efforts) || [], defaultLevel: canonicalEffort(r.default),
         supportsReasoning: typeof r.supportsReasoning === 'boolean' ? r.supportsReasoning : null,
+        supportsTools: typeof r.supportsTools === 'boolean' ? r.supportsTools : null,
         note: (typeof r.note === 'string' && r.note) ? r.note : null };
     }).filter(Boolean);
     function ruleFor(id) { const s = String(id || ''); return reasoningRules.find(r => r.re.test(s)) || null; }
@@ -540,6 +541,7 @@
     const replayReasoning = opts.replayReasoningContent === true;
     function declare(m) {
       if (!m) return m;
+      if (m.supportsTools == null) { const r = ruleFor(m.id); if (r) m.supportsTools = r.supportsTools; }   // the catalog's own word wins
       if (!m.reasoningEffortsDeclared) {
         const r = ruleFor(m.id);
         if (r) {
@@ -1551,8 +1553,12 @@
       if (m && typeof m.supportsTools === 'boolean') return m.supportsTools;
       const f = nativeWire ? knownFacts.get(String(id || '')) : null;
       if (f && typeof f.supportsTools === 'boolean') return f.supportsTools;
+      const r = m ? null : ruleFor(id);   // before the catalog has answered, the documented row is still known
+      if (r && r.supportsTools !== null) return r.supportsTools;
       return profileSupportsTools;
     }
+    // why a model this profile documents as unable to use tools cannot, in the words the refusal shows; '' = no such row
+    function toolsNote(id) { const r = ruleFor(id); return (r && r.supportsTools === false && r.note) || ''; }
     // Image input: false once this model refused an image on this endpoint, else the catalog row's word, else null —
     // unknown, and an unknown model is sent images exactly as before.
     function supportsImages(id) {
@@ -1666,7 +1672,7 @@
 
     // localRuntime names the Ollama server this instance talks to, so the loop never fails a local out-of-memory
     // over to another model on the same server.
-    return { stream, listModels, verifyCredential, warmCatalog, localFit, contextLimit, outputLimit, priceOf, supportsTools, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
+    return { stream, listModels, verifyCredential, warmCatalog, localFit, contextLimit, outputLimit, priceOf, supportsTools, toolsNote, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
   }
 
   return { makeOpenAICompatibleProvider, _internals: { normalizeModel, reportedWindow, cleanBaseUrl, responseErrorDetail, safeErrorField, makeArgsTracker, clampToDeclared, canonicalEffort, paramNamed, supportedEffortsFrom, toolsForceNone, replayReasoningContent } };

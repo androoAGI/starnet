@@ -110,17 +110,9 @@ module.exports = (async () => {
     } finally { t.restore(); }
   }
   {
-    // STARNET's own default is catalog-shaped (no more borrowing openrouter's bare 'gpt-5.5')
-    const app = read('frontend', 'app', 'app.js');
-    const fallback = (app.match(/const FALLBACK_MODELS = Object\.freeze\(\{[\s\S]*?\n  \}\);/) || [''])[0];
-    const picks = (app.match(/const MODEL_PICKS = Object\.freeze\(\{[\s\S]*?\n  \}\);/) || [''])[0];
-    const sf = (fallback.match(/\n    starnet: \[([^\]]*)\]/) || [, ''])[1];
-    const sp = (picks.match(/\n    starnet: \[[\s\S]*?\n    \],/) || [''])[0];
-    const fIds = (sf.match(/'([^']+)'/g) || []).map(s => s.slice(1, -1));
-    const pIds = (sp.match(/id: '([^']+)'/g) || []).map(s => s.slice(5, -1));
-    A.ok(fIds.length > 0 && pIds.length > 0, 'STARNET has its own FALLBACK_MODELS + MODEL_PICKS entries');
-    A.ok(fIds.concat(pIds).every(id => /^[a-z0-9-]+\/[^/]+$/.test(id)), 'every STARNET default is a vendor/model id: ' + fIds.concat(pIds).join(', '));
-    A.eq(pIds[0], fIds[0], 'the first pick (the genesis default) matches defaultModelFor(starnet)');
+    // STARNET's own offline names are catalog-shaped (no more borrowing openrouter's bare 'gpt-5.5')
+    const ids = require('../frontend/app/model-picks.js').OFFLINE.starnet;
+    A.ok(ids.length > 0 && ids.every(id => /^[a-z0-9-]+\/[^/]+$/.test(id)), 'every STARNET offline name is a vendor/model id: ' + ids.join(', '));
   }
 
   /* ---------- 2. the opening press's click does not close the dock ---------- */

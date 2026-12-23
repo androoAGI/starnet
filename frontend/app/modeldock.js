@@ -9,31 +9,11 @@ const ModelDock = (() => {
   // Delegates to the one complete implementation (U.esc escapes & < > " ' — quotes included, so the id="…"
   // / title="…" attribute contexts this dock builds are injection-safe); keep the null-guard the local had.
   const esc = s => U.esc(s == null ? '' : s);
-  const CODEX_MODELS = ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex-spark'];
-  // Fallback seed only (used when the live /api/models fetch fails) — real, current model ids only.
-  // A missing fallback id is honest; an invented one is a lie. claude-3-5-haiku retired 2026-02-19,
-  // so it's dropped here; opus-4-8 / sonnet-5 / haiku-4-5 are the current confirmed-real set.
-  const ANTHROPIC_MODELS = ['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5'];
-  const GEMINI_MODELS = ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
-  const HOSTED_FALLBACKS = {
-    xai: ['grok-4.3', 'grok-4-fast', 'grok-4'],
-    groq: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct'],
-    mistral: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
-    deepseek: ['deepseek-chat', 'deepseek-reasoner'],   // dropped 'deepseek-v4-pro' — unconfirmed/invented; real line is chat + reasoner (+ v3 snapshots)
-    together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8', 'deepseek-ai/DeepSeek-V3'],
-    fireworks: ['accounts/fireworks/models/deepseek-v3p1', 'accounts/fireworks/models/kimi-k2p5', 'accounts/fireworks/models/llama-v3p3-70b-instruct'],
-    perplexity: ['sonar-pro', 'sonar', 'sonar-reasoning-pro'],
-    cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b']
-  };
-  // OpenRouter fallback seed — real slugs only (shown labelled "(catalog offline)" when the live fetch fails).
-  // 2026-12-10: Gemini 2.5 Pro and Grok 4 had left the catalog; their current lines take their places.
-  const OPENROUTER_FALLBACK = [
-    'anthropic/claude-opus-4.8',
-    'anthropic/claude-sonnet-5',
-    'openai/gpt-5',
-    'google/gemini-4-carbon',
-    'x-ai/grok-4.7'
-  ];
+  // What the picker shows, labelled "(catalog offline)", when a connected provider's live list cannot be read: the one
+  // hand-written list (model-picks.js). A provider whose own list is an account's (StarNet credit, Grok, Kimi) or a
+  // machine's (Ollama, Claude Code, a custom endpoint) is never given names of ours here.
+  const NEVER_SEEDED = ['starnet', 'grok', 'kimi', 'claude-cli'];
+  const offlineSeed = p => (typeof ModelPicks !== 'undefined' && NEVER_SEEDED.indexOf(p) < 0 && ModelPicks.OFFLINE[p]) || [];
   const EFFORTS = [
     { id: 'none', label: 'OFF', title: 'Reasoning off' },
     { id: 'minimal', label: 'MIN', title: 'Minimal reasoning' },
@@ -610,13 +590,13 @@ const ModelDock = (() => {
     catalogState[p] = { confirmed: confirmed, reason: confirmed ? '' : 'catalog unavailable' };
     if (!confirmed) list.forEach(m => { m.fallback = true; });
     seeded[p] = false;
-    if (!list.length && !confirmed && (p === 'codex' || p === 'openrouter' || p === 'anthropic' || p === 'gemini' || HOSTED_FALLBACKS[p])) {
+    if (!list.length && !confirmed && offlineSeed(p).length) {
       seeded[p] = true;
       // E4: the live catalog fetch found nothing (sidecar/provider unreachable) — fall back to the
       // hardcoded seed list, but MARK each item so the UI can label it "(catalog offline)". Without the
       // flag a seed list renders indistinguishably from a verified live catalog, asserting models the
       // harness never confirmed exist.
-      list = (p === 'codex' ? CODEX_MODELS : p === 'anthropic' ? ANTHROPIC_MODELS : p === 'gemini' ? GEMINI_MODELS : HOSTED_FALLBACKS[p] || OPENROUTER_FALLBACK).map(m => { const item = asModel(m, p); item.fallback = true; return item; });
+      list = offlineSeed(p).map(m => { const item = asModel(m, p); item.fallback = true; return item; });
     }
     list = list.filter(isAgentModel);
     list.sort((a, b) => {

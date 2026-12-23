@@ -43,20 +43,21 @@
   // catalog) and the lineup drifts — slugs like gpt-5.1-codex* that the Codex CLI's public catalog still
   // lists are 400-rejected by the OAuth backend ("model is not supported when using Codex with a ChatGPT
   // account"). So the real list is DISCOVERED live (listModels -> GET /models, per the reference harness' codex model discovery); this
-  // static list is only the OFFLINE FALLBACK (curated to the slugs verified accepted as of 2026-05/06). All
+  // static list is only the OFFLINE FALLBACK. All
   // Codex models are tool-capable; a subscription is flat-rate, so per-token price is null (cost = $0).
   const CLIENT_VERSION = '1.0.0';   // chatgpt.com/backend-api/codex/models?client_version=…
-  // The ChatGPT-account Codex backend accepts EXACTLY these slugs (verified live 2026-07-02); every model
-  // exposes the four reasoning levels low/medium/high/xhigh (no 'none', no 'minimal'). The Codex CLI's
-  // "Fast mode" is just the 'low' level surfaced as a variant — there is no separate fast slug.
+  // Each of these exposes at least the four levels low/medium/high/xhigh (no 'none', no 'minimal'); a live list says more. The
+  // Codex CLI's "Fast mode" is just the 'low' level surfaced as a variant — there is no separate fast slug.
+  // Read off a live ChatGPT account's own list on 2026-12-23. The four before them (gpt-5.5, 5.4, 5.4-mini, 5.3-codex-spark)
+  // had left it: OpenAI retired GPT-5.5 for ChatGPT sign-ins on 2026-10-14 (API keys keep it) and names GPT-6.2 Sol instead.
   const CODEX_EFFORT_LIST = ['low', 'medium', 'high', 'xhigh'];
   const STATIC_MODELS = [
-    { id: 'gpt-5.5',             displayName: 'GPT-5.5',             context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
-    { id: 'gpt-5.4',             displayName: 'GPT-5.4',             context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
-    { id: 'gpt-5.4-mini',        displayName: 'GPT-5.4 mini',        context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
-    { id: 'gpt-5.3-codex-spark', displayName: 'GPT-5.3 Codex Spark', context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'high' }
+    { id: 'gpt-6.2-sol',   displayName: 'GPT-6.2 Sol',   context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
+    { id: 'gpt-6.3-astra', displayName: 'GPT-6.3 Astra', context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
+    { id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra', context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
+    { id: 'gpt-6-luna',    displayName: 'GPT-6 Luna',    context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' }
   ];
-  const DEFAULT_MODEL = 'gpt-5.5';
+  const DEFAULT_MODEL = 'gpt-6.2-sol';
 
   const RETRY_DELAYS = [400, 1200];   // up to 2 pre-stream retries (no jitter -> determinism)
 

@@ -155,7 +155,7 @@ module.exports = (async () => {
     const kimiProv = factory.selectProvider({ provider: 'kimi', token: 'oauth-access-tok', headers: { 'X-Msh-Device-Id': 'dev-123' }, fetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200 }) });
     A.ok(kimiProv && typeof kimiProv.stream === 'function', 'kimi selects an OpenAI-compatible adapter on an OAuth token');
     const grokRoster = await factory.selectProvider({ provider: 'grok', token: 't', fetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200 }) }).listModels();
-    A.ok(grokRoster.find(m => m.id === 'grok-4'), 'grok static roster fills the empty catalog');
+    A.ok(grokRoster.find(m => m.id === 'grok-4.7'), 'grok static roster fills the empty catalog');
   }
 
   /* ---- starnet endpoint truth (2026-08-25 stranded-user incident) ----

@@ -391,9 +391,9 @@ const forbiddenToken = () => new Response('forbidden token', { status: 403 });
   A.ok(/could not check again — ' \+ \(refusedPageLine\(\) \|\| 'the station service did not answer'\)/.test(gate),
     'RETRY names a refused page instead of "the station service did not answer"');
   // the connect screen: a stale session is not an offline catalog, and not the user's network.
-  const models = A.fnBody(app, 'async function loadModels(');
-  A.ok(/const refused = refusedPageLine\(\);\s*countEl\.textContent = refused \? '\(' \+ refused \+ '\)' : '\(catalog offline — type or pick a slug\)'/.test(models),
-    'loadModels names a refused page (withheld key or stale session), "catalog offline" only otherwise');
+  const models = A.fnBody(app, 'function showNoModels(');
+  A.ok(/refused = refusedPageLine\(\);[\s\S]*'model-count'\)\.textContent = refused \? '\(' \+ refused \+ '\)' : readable \? '\(your models could not be read — type or pick one\)'/.test(models),
+    'a list setup could not read names a refused page (withheld key or stale session), an unread list only otherwise');
   const wake = A.fnBody(app, 'async function onWake(');
   A.ok(/const refused = refusedPageLine\(\);[\s\S]{0,300}'could not start — ' \+ \(refused \|\| /.test(wake), 'WAKE names a refused page instead of "Failed to fetch"');
   // ONE phrase for "why this page is refused": a page the station kept its key from is checked FIRST, so no surface
