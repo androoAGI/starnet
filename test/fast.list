@@ -974,6 +974,7 @@ test/composer-dictation-enter.test.js
 test/composer-new-chat.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js
+test/group-reply-target.test.js
 test/comms-station-lines.test.js
 test/comms-error-doors.test.js
 test/attach-chip-contrast.test.js
