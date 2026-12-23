@@ -111,6 +111,25 @@ const dm = (text, over) => Object.assign({ chatId: '42', chatType: 'dm', userId:
     A.eq([q.asked(), q.said().filter(t => /E-STOP/.test(t)), q.said('7').length], [[], [GONE('send the newsletter', '/queue and post it', '/status of the shop', 'Paint it blue')], 1], 'when it connects nothing runs and the chat is told, once'); q.hub.close();
     const again = boot(disk, wait); again.hub.onStatus({ state: 'up' }); await quiet(); await quiet(); A.eq([again.asked(), again.sends], [[], []], 'and never again'); again.hub.close();
   }
+  // a bare "stop" that waits would start a run on that word later: it goes too, but there is nothing to say about it. An edit of an older message starts nothing
+  for (const up of [true, false]) {
+    const disk = memFs(), wait = { on: false }, p = boot(disk, wait), l = p.store.ledger, how = up ? 'left by a crash: ' : 'left by a crash, no hub yet: '; if (!up) p.hub.close();
+    const left = (text, over) => { const m = dm(text, over); l.receive({ id: 'telegram|' + m.chatId + '|' + m.messageId, channel: 'telegram', chatId: m.chatId, message: m }); };
+    left('stop'); left('old words, corrected', { edited: true });
+    A.eq([l.haltKept(), l.pending().map(r => r.message.text), l.haltSaved()], [{ kept: 0, durable: true }, ['old words, corrected'], true], how + '"stop" is taken back and not counted, an edit of an older message is no waiting work');
+    left('Never mind.'); left('stop', { forwarded: true }); left('do it'); A.eq(l.haltKept().kept, 2, how + 'beside a task only the task counts, and a "stop" somebody else wrote'); p.hub.close();
+    const q = boot(disk, wait); q.hub.onStatus({ state: 'up' }); await waitFor(() => p.sends.concat(q.sends).length > 0, 'the notice'); await quiet();
+    A.eq([q.asked(), p.said().concat(q.said()), q.pending()], [[], [GONE('stop', 'do it')], []], how + 'nothing of it runs after a restart, and the chat hears only about those'); q.hub.close();
+  }
+  // kept for an update, the same; an edit that would run (it corrects what still waits) is taken back and named with its new words
+  {
+    const disk = memFs(), wait = { on: true }, p = boot(disk, wait);
+    p.hub.onInbound(dm('stop', { chatId: '9' })); const m = dm('paint it bleu'); p.hub.onInbound(m); await waitFor(() => p.sends.length === 2, 'kept');
+    p.hub.onInbound(Object.assign({}, m, { text: 'paint it blue', edited: true, editDate: '5' })); await quiet();
+    A.eq(p.estop(), { kept: 1, durable: true }, 'kept for an update: the task counts, the "stop" does not'); await waitFor(() => p.sends.length >= 3, 'the notice'); await quiet();
+    wait.on = false; p.hub._internals.recoverInbox(); await quiet();
+    A.eq([p.asked(), p.said().filter(t => /E-STOP/.test(t)), p.said('9').filter(t => /E-STOP/.test(t)), p.pending()], [[], [GONE('paint it blue')], [], []], 'and neither runs when the update is over'); p.hub.close();
+  }
   // nothing waits: nothing is written and nobody is told
   { const disk = memFs(), p = boot(disk, { on: false }), before = JSON.stringify([...disk.files]); A.eq(p.estop(), { kept: 0, durable: true }, 'nothing waits'); await quiet(); A.eq([p.sends, JSON.stringify([...disk.files])], [[], before], 'then E-STOP says and writes nothing'); p.hub.close(); }
   // a disk that takes no write: it is stopped now, and the answer says it is not kept yet

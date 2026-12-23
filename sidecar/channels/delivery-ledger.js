@@ -8,7 +8,7 @@
    could never succeed for ever. Here every transition is ONE synchronous durable write of one document, and the
    reply a message earned enters its chat's lane in the same write that takes the message's receipt away.
 
-     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, updating?, startsNoRun?, log?, beforeDrive?, onHealth? }) -> ledger
+     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, updating?, startsNoRun?, bareStop?, log?, beforeDrive?, onHealth? }) -> ledger
        io       = { read() -> doc | undefined (THROWS when the file cannot be read: EBUSY, EPERM), write(doc) (throws) }
        holding  = () -> true while the update barrier is up: no lane starts a part then (the process may die any moment)
        updating = () -> true for longer: from the moment an update waits for live runs, when no new run may start. Replies still go
@@ -322,6 +322,7 @@ function makeDeliveryLedger(deps) {
   const log = typeof d0.log === 'function' ? d0.log : (line) => console.error(line);
   const holding = () => { if (typeof d0.holding !== 'function') return false; try { return d0.holding() === true; } catch (e) { failNote('channels.ledger.holding', e); return false; } };
   const startsNoRun = (msg) => { try { return typeof d0.startsNoRun === 'function' && d0.startsNoRun(msg) === true; } catch (e) { failNote('channels.ledger.startsNoRun', e); return false; } };
+  const bareStop = (msg) => { try { return typeof d0.bareStop === 'function' && d0.bareStop(msg) === true; } catch (e) { failNote('channels.ledger.bareStop', e); return false; } };
   const updating = () => { if (typeof d0.updating !== 'function') return false; try { return d0.updating() === true; } catch (e) { failNote('channels.ledger.updating', e); return false; } };
 
   let doc = emptyDoc();
@@ -1093,12 +1094,15 @@ function makeDeliveryLedger(deps) {
        is switched off, has no sender to ask: there all but a message that starts no run anywhere (startsNoRun) counts, since it would run as
        soon as the channel connects, and that is when the chat is told. So does one this process is
        holding whose run is not registered yet (quick messages being joined, an album coming in, a follow-up on offer, a tap being
-       answered, "your message is kept" on its way): its claim is marked halted, and the hub starts nothing for it (claimHalted). */
+       answered, "your message is kept" on its way): its claim is marked halted, and the hub starts nothing for it (claimHalted).
+       A bare "stop" goes as well, but without a word: it has what it asked for. An edit of an older message starts nothing anywhere
+       (hub.js), so it is no waiting work and is left alone. */
     haltKept() {
       if (!ready()) { haltUnsaved = haltUnread = true; return { kept: 0, durable: false }; }
       const waiting = new Map();
       for (const r of doc.receipts) {
         const a = r.attempt, sender = senders.get(r.channel), claim = claims.get(r.id);
+        if (!r.deferred && r.message.edited === true && (r.editAdmission || {}).state !== 'accepted') continue;
         if ((claim && claim.began && !r.deferred) || (a && (a.tools > 0 || a.outside || a.replays > 0))) continue;
         if (!r.deferred && !(sender && typeof sender.mayRun === 'function' ? sender.mayRun(r.message) : !startsNoRun(r.message))) continue;
         const chat = chatKeyOf(r.channel, r.chatId);
@@ -1106,15 +1110,16 @@ function makeDeliveryLedger(deps) {
       }
       let kept = 0;
       for (const [chat, rows] of waiting) {
-        const c = doc.chats[chat], first = rows[0];
-        kept += removeReceipts(rows.map(r => r.id));
+        const c = doc.chats[chat], first = rows[0], told = rows.filter(r => !bareStop(r.message));
+        removeReceipts(rows.map(r => r.id));
         for (const r of rows) if (claims.has(r.id)) claims.get(r.id).halted = true;
-        placeDelivery(newDelivery({ id: 'notice:estop:' + chat + ':' + now(), channel: first.channel, chatId: first.chatId, kind: 'notice', reason: 'interrupted',
-          route: c && c.route ? c.route : null, parts: [estopped(rows.map(r => r.message.text))] }));
+        kept += told.length;
+        if (told.length) placeDelivery(newDelivery({ id: 'notice:estop:' + chat + ':' + now(), channel: first.channel, chatId: first.chatId, kind: 'notice', reason: 'interrupted',
+          route: c && c.route ? c.route : null, parts: [estopped(told.map(r => r.message.text))] }));
         const sender = senders.get(first.channel);
         if (sender && typeof sender.keptGone === 'function') sender.keptGone(first.chatId);
       }
-      const durable = kept ? commit('estop') : true;
+      const durable = waiting.size ? commit('estop') : true;
       if (!durable) haltUnsaved = true;
       for (const chat of waiting.keys()) drive(chat).catch(swallow('channels.ledger.estop'));
       return { kept, durable };

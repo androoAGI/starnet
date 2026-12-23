@@ -112,7 +112,7 @@ const FULL = () => Object.assign(new Error('ENOSPC: no space left on device, wri
       const none = await fails(j.append('log.md', 'one more line\n'));
       A.eq([j.get('log.md') === long, /ENOSPC.*The 60000 bytes it held before are unchanged, and nothing was added\./.test(none)], [true, true], 'full disk: an append costs nothing, and says what is there (' + none + ')');
       left = 4; const some = await fails(j.append('log.md', 'one more line\n'));
-      A.eq([j.get('log.md') === long + 'one ', /unchanged, and it now ends with the first 4 of the 14 bytes you sent\. fs\.read its end and add only what is missing\./.test(some)], [true, true], 'full disk: an append cut short keeps what was there, and says how far it got (' + some + ')');
+      A.eq([j.get('log.md') === long + 'one ', /unchanged, and it now ends with the first 4 of the 14 bytes of your text\. fs\.read its end and add only what is missing\./.test(some)], [true, true], 'full disk: an append cut short keeps what was there, and says how far it got (' + some + ')');
       j.put('new.md', ''); mine = only(j, 'new.md'); left = 0;
       A.ok(/It held nothing before, and nothing was added\./.test(await fails(j.append('new.md', 'x'))), 'full disk: an empty file too');
       j.put('plan.md', long); mine = only(j, 'plan.md'); left = 4096;
@@ -127,10 +127,30 @@ const FULL = () => Object.assign(new Error('ENOSPC: no space left on device, wri
       A.eq([j.kept(), /kept-originals/.test(w.content), j.get('notes.md')], [[], false, 'by the agent'], 'switched off: replaced as ever, and no copy is claimed');
     })(),
     (async () => {   // an append adds bytes and touches none: whatever the file's encoding or line ends
-      const j = job(noPoint), file = path.join(j.home, 'old.txt'), was = Buffer.from([0xff, 0xfe, 0x41, 0, 200, 13, 10, 0xe9]);
+      const j = job(noPoint), file = path.join(j.home, 'old.txt'), was = Buffer.from([0xfd, 0xfe, 0x41, 0, 200, 13, 10, 0xe9]);
       j.put('old.txt', was); const r = await j.append('old.txt', 'über\r\n');
       A.eq(fs.readFileSync(file).toString('hex'), Buffer.concat([was, Buffer.from('über\r\n')]).toString('hex'), 'append: the bytes that were there are the same ones after it');
-      A.ok(/^Appended to old\.txt \(\+7 bytes, now 15\)\.\n\[mutation receipt: read-back-verified; attempted 15 bytes; written 15; verified 15;/.test(r.content), 'append: verified against the whole file (' + r.content.split('\n')[1] + ')');
+      A.ok(/^Appended to old\.txt \(\+7 bytes, now 15\)\.\n\[mutation receipt: read-back-verified; attempted 7 bytes; written 7; verified 7;/.test(r.content), 'append: the receipt says what was added (' + r.content.split('\n')[1] + ')');
+    })(),
+    (async () => {   // a file of UTF-16 text goes on in UTF-16, and one that is cut off inside a character is left alone
+      const j = job(noPoint), file = path.join(j.home, 'log.txt'), text = 'line one\r\nline two', more = ' über 👍\n', le = s => Buffer.from(s, 'utf16le'), be = s => le(s).swap16();
+      for (const [name, as] of [['UTF-16', le], ['UTF-16, high byte first', be]]) {
+        fs.writeFileSync(file, as('\ufeff' + text)); const r = await j.append('log.txt', more);
+        A.eq(fs.readFileSync(file).toString('hex'), as('\ufeff' + text + more).toString('hex'), name + ': the added text is readable, and the mark stands once');
+        A.ok(/^Appended to log\.txt \(\+18 bytes of UTF-16 text, as the file is, now 56\)\.\n\[mutation receipt: read-back-verified; attempted 18 bytes; written 18; verified 18;/.test(r.content), name + ': and the receipt says so (' + r.content.split('\n')[0] + ')');
+      }
+      const half = Buffer.concat([le('\ufeff' + text), Buffer.from([0x41])]); fs.writeFileSync(file, half);
+      const no = await fails(j.append('log.txt', more));
+      A.eq([no, fs.readFileSync(file).equals(half)], ['nothing was added: log.txt is UTF-16 text that ends in half a character, so anything added after it could not be read. Put your text in a new file.', true], 'UTF-16 cut off inside a character: nothing is added, and it says why');
+    })(),
+    (async () => {   // a mutation that changed nothing wrote nothing, whatever the file holds
+      const shut = async () => { throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); };
+      const j = job(noPoint, { fsp: { appendFile: shut } }); j.put('ro.md', 'ORIGINAL');
+      A.ok(/The 8 bytes it held before are unchanged, and nothing was added\. \[mutation receipt: failed; attempted 2 bytes; written 0; verified 0;/.test(await fails(j.append('ro.md', 'xy'))), 'an append that added nothing says written 0');
+      const k = job(noPoint, { fsp: { writeFile: (f, ...x) => (/ro\.md$/.test(String(f)) ? shut() : fs.promises.writeFile(f, ...x)) } }); k.put('ro.md', 'ORIGINAL');
+      A.ok(/\[mutation receipt: failed; attempted 3 bytes; written 0; verified 0;/.test(await fails(k.write('ro.md', 'new'))), 'so does a write that left the file as it was');
+      const cut = job(noPoint, { fsp: { appendFile: async (f, b) => { await fs.promises.appendFile(f, b.subarray(0, 3)); await shut(); } } }); cut.put('log.md', 'ORIGINAL');
+      A.ok(/\[mutation receipt: partially-applied; attempted 9 bytes; written 3; verified 0;/.test(await fails(cut.append('log.md', 'more text'))), 'an append cut short says how much of it is there');
     })(),
     ...[['cut.mp4'], ['cut.fcpxml', 'cut.mp4'], ['Cut.MP4', 'cut.txt'], ['cut'], ['cut00086400.exr'], ['cut_00086400.exr'], ['Cafe\u0301 1.mp4']].map(names => (async () => {   // Resolve picks the ending of a render itself
       const { EventEmitter } = require('node:events'), Resolve = require('../sidecar/tools/builtin/resolve.js');

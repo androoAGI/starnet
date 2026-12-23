@@ -257,6 +257,11 @@
     return !!(msg.directReply || msg.admissionOnly || msg.observeOnly) || (!carriesThirdPartyText(msg) && !!parseCommand(msg.text));
   }
 
+  // Somebody's own bare "stop". Kept past its moment it is read as any other message and starts a run, but there is nothing in it to send again (haltKept)
+  function bareStop(msg) {
+    return !!msg && !msg.tap && !carriesThirdPartyText(msg) && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
+  }
+
   /* parseUserCommand(text, names) — recognise one of the Commander's OWN commands (`names` = what the sidecar's
      usercommands.json defines). Returns { name, line }, where `line` is the canonical "/name args" the slash
      registry can read, or null when the text is not one of them.
@@ -2839,5 +2844,5 @@
     };
   }
 
-  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, startsNoRun, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
+  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, startsNoRun, bareStop, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
 });
