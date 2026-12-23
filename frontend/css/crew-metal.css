@@ -316,7 +316,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
     }
     /* A shut foot is the end of the card. (Asked of the box around it: a :has that looks at siblings slows every chat line.) */
-    & .cf-clip:has(> .cf-rest[hidden]) > button[data-cf=older]:not([hidden]) { border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px); }
+    & .cf-clip:has(> .cf-rest[hidden]) > [data-cf=older]:not([hidden]) { border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px); }
     & .cf-open > .cf-clip:has(> [data-cf=older]:not([hidden]) ~ .cf-rest[hidden]) { padding-bottom: 1px; }
     /* Session Overview shares that foot: the same rule, the same quiet print, no box of its own. */
     & .cf-clip > button[data-cf=bench] {
