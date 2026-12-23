@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "5781b16af2059978ac99692938760aae8623bc03",
+    "sourceCommit": "fbec9622039d64651e5e8c1531a6fd411c0fa5e2",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 11351,
-        "sha256": "51e703fed2f6225b585b2e010816486ff30e7b4bf4f150b5c5ace2992662a060"
+        "bytes": 11619,
+        "sha256": "5ec2c29ec7ff9508407b5c89afa69e95e74e0915d6376705d759be0e1311ff76"
       },
       {
         "path": "TERMS.md",
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 542676,
-        "sha256": "1319f8761767983ea3513a4dd3b1179fc99ff449e8081fc808fd98436873e588"
+        "bytes": 542740,
+        "sha256": "7f90603cc3a9eeaa66ffca7b3ac3a464d026f1c147396756225bef5364fad44d"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2285,8 +2285,8 @@
       },
       {
         "path": "frontend/app/cloudsave.js",
-        "bytes": 96843,
-        "sha256": "11143b61090a0650973b684b94388fdc811fd5b448ce908e66791e168da1c8bd"
+        "bytes": 97730,
+        "sha256": "20cf83b8e0fa44bca6e9d146d38edca1de9f94a8d6200fd9e7ad54a6c0114861"
       },
       {
         "path": "frontend/app/cloudsavecore.js",
@@ -2600,8 +2600,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 177815,
-        "sha256": "c93c90eeb8f35680df647afce3d15bf6e23c75ed3a43772758ee57ba53393178"
+        "bytes": 178009,
+        "sha256": "1c9e4bb965113282beab6513339ac6eaeb87f73d6a2a0c9d1a1ce39d4756b57c"
       },
       {
         "path": "frontend/app/hint.js",
