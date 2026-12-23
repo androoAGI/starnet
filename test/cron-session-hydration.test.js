@@ -107,5 +107,25 @@ const A = require('./_assert.js');
   A.eq(followed.lastRunOk, false, 'scheduled completion cannot overwrite a newer attended failure');
   A.eq(followed.lastActiveAt, lastActivity, 'old backfill never rewrites newer activity time');
 
+  /* A SCHEDULE THAT RAN WELL AGAIN (0.17 list): the chat of its earlier failed run stops reading Failed on the crew rail, in the crew card and
+     on the big chat tile, from the schedule's own record. A failure nothing came after, an older success and an unanswered list keep it. */
+  const src = f => require('./helpers/frontend-source.js').readFrontendFile('frontend/app/' + f);
+  global.Channels = require('../frontend/app/channels.js'); global.AutoSessions = AutoSessions; global.RunOutcome = require('../frontend/app/runoutcome.js'); global.railRelTime = () => '1m';
+  const lamp = new Function(A.fnBody(src('app.js'), 'function railRowState(w)') + '\nreturn railRowState;')();
+  global.App.railRowState = lamp;
+  const card = new Function(src('crewactivity.js') + '\nreturn CrewActivity;')();
+  const tile = new Function('liveTool', 'filesFor', 'compact', A.fnBody(src('contextstrip.js'), 'function snapshot(w,needs)') + '\nreturn snapshot;')(() => '', () => [], x => x);
+  const at = 1700000000100, routine = { id: 'job-mail', name: 'Morning mail', agentId: 'agent' };
+  const bad = W.adopt({ id: 'cron-mail-1', title: 'Morning mail', lastRunOk: false, lastRunReason: 'error', lastActiveAt: at, lastReadAt: 1, automation: { kind: 'routine', id: routine.id, name: routine.name }, history: [{ role: 'user', content: 'Write the mail' }] });
+  const reads = () => { const s = lamp(bad); return [s.dot, card.resultState(bad, s), tile(bad, []).failed].join(' / '); };
+  const list = async job => { global.fetch = async () => ({ ok: true, json: async () => ({ jobs: [Object.assign({}, routine, job)] }) }); await AutoSessions.refresh(); return reads(); };
+  const FAILED = 'ws-dot failed / failed / true';
+  A.eq(await list({ lastStatus: 'error', lastRunAt: new Date(at).toISOString(), lastOkAt: new Date(at - 5000).toISOString() }), FAILED, 'its last run failed: the chat says so, whatever ran well before it');
+  A.eq(await list({ lastStatus: 'ok', lastRunAt: new Date(at + 5000).toISOString(), lastOkAt: new Date(at + 5000).toISOString() }), 'ws-dot unseen / new / false', 'the schedule ran well since: an unread chat, no longer a failure');
+  bad.lastReadAt = at + 1;
+  A.eq(reads(), 'ws-dot seen /  / false', 'and a read one is quiet');
+  bad.automation = null; bad.lastReadAt = 1;
+  A.eq(reads(), FAILED, 'a chat that belongs to no schedule keeps its failure');
+
   A.report('cron-session-hydration.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

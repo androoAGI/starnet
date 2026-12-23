@@ -4956,8 +4956,8 @@ const App = (() => {
     // …a ledger the station has stopped answering for cannot vouch that they still run: say unknown, never "working"
     if (crew && Overseer.fresh && !Overseer.fresh()) return { dot: 'ws-dot', meta: 'crew · unknown', busy: false, attn: false, status: 'station unreachable — crew state unknown' };
     if (crew) return { dot: 'ws-dot working', meta: crew + ' working', busy: true, attn: false, status: crew + ' of the crew working on what you delegated' };
-    // A settled failure uses the crossed lamp; only a live approval/question earns the action row.
-    if (w.lastRunOk === false) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
+    // A settled failure uses the crossed lamp until its schedule ran well since; only a live approval/question earns the action row.
+    if (w.lastRunOk === false && !(typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(w))) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
     // a DELIVERY session ('workshop-<runId>' — idle-built work) that hasn't been reviewed is a decision the
     // Commander owes: its lamp is unseen like any new reply, and its hover/label says what is waiting. The row
     // itself keeps the time — a "⚒ REVIEW" tag there read as clutter (Andrew 10-27).

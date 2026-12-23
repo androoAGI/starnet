@@ -18,7 +18,8 @@ const CrewActivity = (() => {
     if (state.attn) return 'needs';
     if (state.busy) return state.dot.includes('connecting') ? 'connecting' : 'working';
     if (!Workstreams.unread(w)) return '';
-    if (w.lastRunOk === false) return 'failed';
+    // its row's own lamp says whether the failure still stands: not once its schedule ran well since, or is gone (AutoSessions.overtaken)
+    if (w.lastRunOk === false) return state.dot.includes('failed') ? 'failed' : 'new';
     const last = w.runIds?.at(-1);
     return last && w.lastRunOk === true && RunOutcome.ofWord(w.lastRunReason).outcome === 'succeeded' &&
       w.deliverables?.some(d => d.runId === last && d.title &&
