@@ -914,7 +914,9 @@
     [/Saved routing authority is held: workflow-changed/, 'This workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right.'],
     [/this workflow has changed: it was archived, or one of its agents or computers is gone\. Open it in WORK to put it right/i],
     [/The workflow or schedule changed\. Reopen it in Work and review the steps\./],
-    [/This schedule names another agent than the first step of its workflow has now\. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right\./]
+    [/This schedule names another agent than the first step of its workflow has now\. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right\./],
+    [/The workflow of this schedule is not on the station any more\. Press Redo in Build Mode to bring it back, or delete the schedule\./],
+    [/The saved station could not be read, so the steps of this workflow could not be checked\./]
   ];
   function workflowSaid(raw) {
     for (const [re, words] of WORKFLOW_SAID) {

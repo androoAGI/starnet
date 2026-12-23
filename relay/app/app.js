@@ -1503,11 +1503,11 @@
       for (const j of S.routines) {
         const row = el('div', 'row');
         // `held`: the station's scheduling is OFF or E-STOPped — no routine fires, so no live dot and no cadence for it
-        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held) ? ' ok' : '')));
+        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held && !j.waits) ? ' ok' : '')));
         const t = el('span', 't');
         t.appendChild(el('b', null, j.name || j.prompt || j.id));
         // `done`: a one-time schedule that is over ('completed', 'stopped', 'failed'): it cannot be resumed (an older station does not send it)
-        const when = j.done ? j.done : j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.schedule || 'scheduled') : 'paused';
+        const when = j.done ? j.done : j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.waits || j.schedule || 'scheduled') : 'paused';
         t.appendChild(el('span', null, when + (j.agentId ? ' · ' + agentName(j.agentId) : '')));
         row.appendChild(t);
         const b = el('button', 'btn', j.enabled ? 'Pause' : 'Resume'); b.type = 'button';

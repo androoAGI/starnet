@@ -771,9 +771,10 @@ function runDashboard(station, opts) {
     const nameOf = id => { const a = model.state.agents.get(String(id || '')); return a ? a.name : ''; };
     const jobs = (Array.isArray(r.json.jobs) ? r.json.jobs : []).filter(j => j && j.id).map(j => {
       const shown = String(j.scheduleDisplay || j.schedule || '');
-      const next = Date.parse(j.nextRunAt) || Number(j.nextRunAt) || 0;
+      // nextFireAt: what the station will really start (null while scheduling is off, or while the schedule waits for a person); an older one sends no such field
+      const at = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : j.nextRunAt, next = Date.parse(at) || Number(at) || 0;
       return { name: String(j.name || j.id), when: (CronHuman ? CronHuman.describeDisplay(shown) : shown) || 'no schedule', agent: nameOf(j.agentId),
-        enabled: j.enabled !== false, inFlight: !!j.inFlight, next: next > now() ? 'in ' + require('./station-model.js').fmtShort(next - now()) : '' };
+        enabled: j.enabled !== false, inFlight: !!j.inFlight, waits: String(j.waits || ''), next: next > now() ? 'in ' + require('./station-model.js').fmtShort(next - now()) : '' };
     });
     ui.pageData.cron = { enabled: !!r.json.enabled, halted: !!r.json.halted, jobs };
   }
@@ -1135,7 +1136,7 @@ function runDashboard(station, opts) {
     const r = await get('/api/cron');
     if (!(r.ok && r.status === 200 && r.json)) return say('Could not read the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ') — its real state is unknown.', false);
     const j = r.json, jobs = Array.isArray(j.jobs) ? j.jobs : [];
-    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : ''));
+    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
     say('Routines: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
       (bits.length ? ' - ' + bits.join(' | ') : '.') + (j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
   }

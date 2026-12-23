@@ -18571,10 +18571,10 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job) });
 }
 
-const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepsChanged = require('./workflow-edit.js').stepsChanged(() => admit.getPlan()), routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
+const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
 function cronStateSnapshot(now) {
   now = Number(now) || Date.now();
   // TICKER HEALTH (additive, 2026-07-15 audit): armed alone can't prove ticks are completing. `healthy`
@@ -18598,7 +18598,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepWords === 'function' && routineStepWords(j) ? { stepWords: routineStepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, typeof routineStepsChanged === 'function' && routineStepsChanged(j) ? { stepsChanged: true, nextFireAt: null } : {}, SchedulerState.overSay(j) ? { done: SchedulerState.overSay(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepWords === 'function' && routineStepWords(j) ? { stepWords: routineStepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.waitRow(scheduler, j), SchedulerState.overSay(j) ? { done: SchedulerState.overSay(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -23552,7 +23552,7 @@ async function runOnceCore(o) {
     describeSchedule: (job) => {
       const tz = (job && job.schedule && job.schedule.tz) || CRON_HOST_TZ;
       const when = CronHumanMod.describeDisplay(job && job.scheduleDisplay, { tz });
-      const next = job && job.enabled && job.nextRunAt ? CronHumanMod.describeDisplay('once at ' + job.nextRunAt, { tz }).replace(/^once — /, '') : null;
+      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + job.nextRunAt, { tz }).replace(/^once — /, '') : null;
       return { when: when ? when + (job.schedule && job.schedule.kind === 'cron' ? ' (' + tz + ')' : '') : null, next };
     },
     listJobs: () => cronJobs,

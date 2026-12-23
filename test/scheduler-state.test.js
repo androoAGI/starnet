@@ -55,6 +55,38 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     const paused = store.pauseJob(jobs, 'j1', { now: now + 4e6 });
     A.eq(await said(paused), ['○ paused', 'Paused', true, 'paused, paused'], 'one that a person paused half way is still paused');
     A.eq((await said(store.pauseJob(make(null), 'j1', { now })))[0], '○ paused', 'and so is one that repeats for ever');
+
+    /* A WORKFLOW'S SCHEDULE THAT WAITS FOR A PERSON (0.17 hold, B1 and B2): its steps changed without a review, or its workflow is not on the
+       station any more. It is on, no run starts, and only its card and WORK's review said so: the WORK list, Automations, the terminal, the
+       phone and the agent's own tool still showed it as scheduled, with a time. One word from the station (waitRow), read by all of them. */
+    const { waitOf, waitRow } = require('../sidecar/scheduler-state.js'), { makeRoutineTools } = require('../sidecar/tools/builtin/routines.js'), { makeRemoteHost } = require('../sidecar/remote/host.js');
+    const tui = require('../bin/lib/tui.js'), at = iso => new Date(Date.parse(iso) + 36e5).toISOString();
+    const phone = read('relay/app/app.js'), pick = re => { const m = re.exec(phone); A.ok(m, 'the phone\'s row code is found: ' + re); return m[1]; };
+    const phoneSays = new Function('j', 'return [' + pick(/el\('i', ('dot' \+ [^;]*?)\)\);/) + ', ' + pick(/const when = (.*);/) + ']');
+    const flow = { trigger: { propId: 'i' }, order: ['p1'], docks: { p1: { agentId: 'nova', col: 0, routed: true } } };
+    const station = async (kind, over) => {
+      const jobs = make(null, Object.assign({ runsLine: true, dockId: 'p1' }, over)), state = schedulerState({ enabled: true, jobs, waits: () => kind }), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
+      const tools = makeRoutineTools({ roster: () => new Map([['nova', { id: 'nova', name: 'Nova' }]]), listJobs: () => jobs, scheduler: () => state, describeSchedule: () => ({ when: 'hourly', next: 'soon' }), triggerRoutine: async () => { throw new Error('it was started'); } });
+      const listed = JSON.parse((await tools.listTool.run({}, { agentId: 'nova' })).content), mine = (listed.jobs || listed.routines || listed)[0];
+      let started = ''; try { await tools.manageTool.run({ action: 'run_now', id: 'j1' }, { agentId: 'nova' }); } catch (e) { started = e.message; }
+      const host = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [], liveRuns: () => [], routines: () => [row], scheduler: () => state });
+      const chat = makeSlashActions({ now: () => now, cron: { jobs: () => jobs, armed: () => true, halted: () => false, scheduler: () => state } });
+      const listedChat = await chat.run('routine', '', { agentId: 'nova' });
+      const starts = Line.lineStarts(flow, { cron: { enabled: true, jobs: [row] } });
+      return { next: [state.nextFireAt, row.nextFireAt, mine.nextFireAt, mine.nextRunLocal], tool: mine.waits, started, phone: phoneSays((await host.routines())[0]),
+        automations: WorkActivity.records({ cron: { enabled: true, jobs: [row] } }, String, now)[0].status, chat: /\[([^\]]*)\]/.exec((listedChat.lines || [listedChat.text]).join('\n'))[1], starts: [starts.schedules, starts.held], sent: JSON.stringify(state) };
+    };
+    const steps = await station('steps'), gone = await station('gone'), fine = await station('');
+    A.eq([steps.next, gone.next], [[null, null, null, null], [null, null, null, null]], 'one that waits has no next run, anywhere');
+    A.eq([steps.automations, gone.automations], ['Waits for a review in WORK', 'Its workflow is gone'], 'Automations');
+    A.eq([steps.starts, gone.starts], [[[], ['every 1h (waits for a review in WORK)']], [[], ['every 1h (its workflow is gone)']]], 'WORK\'s list, the Workflow panel and the lead\'s floor tool: held, with its reason');
+    A.eq([steps.phone, gone.phone], [['dot', 'waits for a review in WORK'], ['dot', 'its workflow is gone']], 'the phone: no live dot, and why');
+    A.eq([steps.chat, gone.chat], ['scheduled, waits for a review in WORK', 'scheduled, its workflow is gone'], '/routine');
+    A.ok(/a person reviews them: open the workflow in WORK and press Review steps/.test(steps.tool) && /press Redo in Build Mode to bring it back, or delete the schedule/.test(gone.tool) && !/[Rr]eview/.test(gone.tool), 'the agent\'s routines tool: why, and the way out: ' + JSON.stringify([steps.tool, gone.tool]));
+    A.ok(/was not started: the steps of its workflow changed/.test(steps.started) && /was not started: its workflow is not on the station/.test(gone.started), 'and it queues no run that would not start: ' + JSON.stringify([steps.started, gone.started]));
+    A.eq([fine.next[0] !== null, fine.tool, fine.started, fine.phone, fine.chat.replace(/next .*/, 'next'), fine.starts, fine.sent.includes('waits')], [true, undefined, 'it was started', ['dot ok', 'every 1h'], 'scheduled, next', [['every 1h'], []], false], 'one that waits for nobody reads as before');
+    const off = schedulerState({ enabled: true, waits: () => 'steps' }), paused1 = store.pauseJob(make(null), 'j1', { now });
+    A.eq([(await makeSlashActions({ now: () => now, cron: { jobs: () => paused1, armed: () => true, halted: () => false, scheduler: () => off } }).run('routine', '', { agentId: 'nova' })).text || '', waitOf({ enabled: true }, paused1[0])].map(x => /review/.test(String(x))), [false, false], 'a paused one is paused, and a host that says nothing about it claims nothing');
     A.report('scheduler-state.test');
   })();
 }

@@ -608,7 +608,7 @@ function makeRemoteHost(d) {
       lastRunAt: j.lastRunAt || null, lastStatus: (j.lastStatus === 'error' && j.lastOutcome === 'stopped') ? 'stopped' : (j.lastStatus || null),
       // (additive, lane T6) the last fire's ONE verdict, the one the desk's card, /routine and the agent's routines tool read (RunOutcome.fireLook):
       // a held fire and a work line that stopped mid-way show here though lastStatus stays as stored. The phone page does not read it yet.
-      look: fireLookOf(j), done: SchedulerState.doneOf(j) || undefined,   // done: a one-time schedule that is over (the phone offers no Resume)
+      look: fireLookOf(j), done: SchedulerState.doneOf(j) || undefined, waits: j.waits || undefined,   // done: a one-time schedule that is over (the phone offers no Resume); waits: on, but no run starts until a person acts at the desk
       prompt: clip(j.prompt, 200)
     }, held === undefined ? null : { held: held }));
   }
