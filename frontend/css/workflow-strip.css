@@ -434,6 +434,16 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
   color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere;
 }
 #terms .ws-scheduled-steps li b { margin-right:6px; font-size:inherit; line-height:inherit !important; color:var(--ph-bright,var(--text)); }
+/* A schedule's own request, under the step it is sent along with. */
+#terms .ws-own-request { display:flex; flex-direction:column; gap:4px; margin:4px 0 6px; padding:6px 8px; border-left:2px solid var(--ws-accent); white-space:normal; }
+#terms .ws-own-request :is(label,div,textarea) { font-size:18px; line-height:1.2 !important; color:var(--text); }
+#terms .ws-own-request textarea { width:100%; box-sizing:border-box; min-height:3em; resize:vertical; }
+#terms .ws-own-choice { display:flex; flex-wrap:wrap; gap:8px; }
+#terms .ws-own-choice button { min-height:32px; padding-inline:10px; }
+.ws-floor-review .ws-own-missing { color:var(--ws-accent); }
+.term.wfw-win.ws-docked:not(.term-suspended,.gd-sized):is(.gd-docked,:not(.gd-sheet)):has(.ws-floor-review .ws-own-request) {
+  height:clamp(292px,calc(54vh * var(--sn-unzoom,1)),470px) !important;
+}
 .ws-strip.ws-floor-review { gap:10px; overflow-y:auto; }
 .ws-strip.ws-floor-review .ws-actions { flex-wrap:wrap; }
 .ws-floor-review .ws-primary { margin-left:auto; }

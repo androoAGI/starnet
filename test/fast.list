@@ -1865,6 +1865,7 @@ test/improve-chat.test.js
 test/workflow-improve.test.js
 test/workflow-schedule-summary.test.js
 test/workflow-schedule-edit.test.js
+test/schedule-own-request.test.js
 test/crew-focus.test.js
 test/crew-search.test.js
 test/crew-search-names.test.js

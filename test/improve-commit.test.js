@@ -122,14 +122,25 @@ async function main() {
     const {state,c,d,apply}=fixture();
     state.jobs=[{...schedule,prompt:'Custom request'}];
     await apply('Revised');
+    // Step 1 changes under a schedule with its own request: shown, and saved only with a choice (12-23, release hold 4a).
+    assert.match(c.html(d),/also sends its own request:[^]*>Custom request<\/textarea>/);
     c.click('edit-apply',d);await tick();
+    assert.equal(state.writes,0,'nothing is saved without a choice');
+    assert.match(c.html(d),/Choose what runs ask for/);
+    c.click('edit-own:0',d);c.click('edit-apply',d);await tick();
+    assert.equal(state.writes,1);
     assert.equal(state.jobs[0].prompt,'Custom request');
+    await c.undo(d);
+    assert.match(c.html(d),/Apply to future runs/,'Undo changes step 1 again, so it asks again');
+    assert.doesNotMatch(c.html(d),/role="alert"/,'and has not pressed Apply for anybody');
+    assert.equal(state.writes,1);
+    assert.ok(c.click('edit-back',d));
     state.jobs[0].enabled=false;
     await c.undo(d);
     assert.match(c.html(d),/Apply to future runs/);
     assert.equal(state.writes,1);
     state.jobs[0].enabled=true;
-    c.click('edit-apply',d);await tick();
+    c.click('edit-own:0',d);c.click('edit-apply',d);await tick();
     assert.equal(state.writes,1);
     assert.match(state.warnings.at(-1),/changed/);
   }
@@ -168,7 +179,7 @@ async function main() {
     c.click('edit-back',d);
     job.enabled=true;job.nextFireAt=later;
     await apply('Revised <review>');
-    assert.match(c.html(d),/Scheduled requests stay as written/);
+    assert.match(c.html(d),/Scheduled requests stay as written: “First”\./,'and which words those are');
     assert.match(c.html(d),/&lt;review/);
     state.jobs[0].inFlight=true;
     c.click('edit-apply',d);await tick();

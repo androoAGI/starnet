@@ -3,6 +3,31 @@ const WorkflowEdit=(()=>{
   'use strict';
   function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved}) {
     let review=null;
+    // A SCHEDULE'S OWN REQUEST goes out along with step 1. The review shows it beside that step, and when the step changes, somebody
+    // chooses what runs ask for. Words typed here outlive a repaint, Back and a refused save.
+    const typed=new Map(), WORDS=8000;
+    const own=r=>r.receipt.summary.filter(j=>j.custom);
+    const wordsFor=j=>{const t=typed.get(j.id);return t?.from===j.request?t.text:j.request;};
+    function readTyped(r) {
+      if(typeof document==='undefined') return;
+      own(r).forEach((j,i)=>{
+        const n=document.getElementById('ws-request-'+i);
+        if(n && n.dataset.job===j.id) typed.set(j.id,{from:j.request,text:n.value});
+      });
+    }
+    // What the save sends for each one: {requests}, or the one still to choose: {left, say}.
+    function choices(r) {
+      const requests={}, same=j=>wordsFor(j).trim()===j.request.trim();
+      for(const [i,j] of own(r).entries()) {
+        const pick=r.pick.get(j.id);
+        if(pick==='step') requests[j.id]={use:'step'};
+        else if(!wordsFor(j).trim()) return {left:i,say:'Write the request, or use step 1 only.'};
+        else if(!same(j)) requests[j.id]={use:'own',text:wordsFor(j)};
+        else if(pick==='own') requests[j.id]={use:'own'};
+        else if(j.ask) return {left:i,say:'Choose what runs ask for first.'};
+      }
+      return {requests};
+    }
     const taskList=d=>d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}));
     const stamp=d=>JSON.stringify([d.routeVersion,d.key,d.room,d.name,taskList(d),d.appId,d.appCreatedAt]);
     const valid=r=>review===r && active(r.view) && stamp(r.view)===r.version;
@@ -27,7 +52,7 @@ const WorkflowEdit=(()=>{
       if(review?.busy) return;
       const tasks=taskList(d);
       if(row.tasks[0].id===d.tasks[0].id && JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
-      const r=review={view:d,version:stamp(d),tasks,apply,busy:true};
+      const r=review={view:d,version:stamp(d),tasks,apply,busy:true,pick:new Map(),say:''};
       ui.paint();
       try {
         let refused=Error('This workflow changed. Open it again in Work.');
@@ -40,7 +65,8 @@ const WorkflowEdit=(()=>{
         if(!receipt.stamp || (d.appId||'')!==(row.appId||'') || d.appCreatedAt!==row.appCreatedAt)
           throw Error('Keep the current app while editing a schedule. Change the app separately.');
         Object.assign(r,{receipt,busy:false});
-        if(autoConfirm?.(receipt))return confirm(r);
+        const settled=autoConfirm?.(receipt);
+        if(settled && !own(r).some(j=>j.ask))return confirm(r);
         ui.paint(); ui.focus('[data-strip="edit-back"]');
       } catch(e) {
         if(review===r) {review=null;if(active(d)) warn(e.message || 'Check the schedule before saving.');}
@@ -48,16 +74,19 @@ const WorkflowEdit=(()=>{
     }
     async function confirm(r) {
       if(!valid(r) || !r.receipt || r.busy) return;
+      const {requests,left,say}=choices(r);
+      if(say) {r.say=say;ui.paint();ui.focus('#ws-request-'+left);return;}
       r.busy=true; ui.paint();
       let ticket,applied=false;
       try {
-        const held=await send({op:'hold',id:r.view.key,tasks:r.tasks,stamp:r.receipt.stamp});
+        const held=await send({op:'hold',id:r.view.key,tasks:r.tasks,stamp:r.receipt.stamp,requests});
         ticket=held.ticket;
         if(!ticket || !valid(r)) throw Error('The workflow changed. Review it again.');
         applied=!!(await r.apply());
         if(!applied) throw Error('Could not confirm this save.');
         const done=await send({op:'finish',ticket});
         ticket=null;
+        typed.clear();
         if(review===r) review=null;
         finished?.(r.view,done);
         ui.poll();
@@ -74,29 +103,50 @@ const WorkflowEdit=(()=>{
         if(active(r.view)) warn(ticket?'Check the schedule before resuming. Its update could not be confirmed.':e.message);
       }
     }
+    const toggle=(action,label,on)=>btn(action,label).replace('<button','<button aria-pressed="'+on+'"');
+    // The request of each schedule that has one, under step 1.
+    function requestHTML(r) {
+      const all=own(r);
+      return all.map((j,i)=>{
+        const step=r.pick.get(j.id)==='step', id='ws-request-'+i;
+        const who=r.receipt.summary.length===1?'Your schedule':'“'+j.name+'”';
+        return '<div class="ws-own-request">'+(step?'<div>'+esc(who+' asks for step 1 only.')+'</div>':
+          '<label for="'+id+'">'+esc(who+' also sends its own request:')+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
+          '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(j))+'</textarea>')+
+          '<div class="ws-own-choice">'+toggle('edit-own:'+i,'Keep this request',r.pick.get(j.id)==='own')+
+          toggle('edit-step:'+i,'Use step 1 only',step)+'</div></div>';
+      }).join('');
+    }
     function html(d) {
       if(!review || review.view!==d) return '';
       const r=review;
       if(r.busy) return '<section class="ws-strip ws-floor-review"><div role="status" class="ws-floor-summary">'+
         (r.receipt?'Updating future runs…':'Checking schedules…')+'</div></section>';
+      readTyped(r);
       const jobs=r.receipt.summary, paused=jobs.filter(j=>!j.enabled).length;
       const times=jobs.filter(j=>j.enabled && j.at).map(j=>Date.parse(j.at));
       const soon=times.length?new Date(Math.min(...times)).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       const info=[jobs.length===1?'Keeps your schedule.':'Keeps all '+jobs.length+' schedules.'];
       if(soon) info.push('Scheduled for '+soon+'.');
       if(paused) info.push(paused===1?'One stays paused.':paused+' stay paused.');
-      if(jobs.some(j=>j.custom)) info.push('Custom requests stay as written.');
+      if(jobs.some(j=>j.ask)) info.push('Step 1 changes: choose what runs ask for.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');
       return '<section class="ws-strip ws-floor-review"><div class="ws-toolbar">'+btn('edit-back','‹ Back')+
         '<strong>Apply to future runs?</strong></div><div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>'+
+        (r.say?'<div class="ws-floor-summary ws-own-missing" role="alert">'+esc(r.say)+'</div>':'')+
         '<ol class="ws-scheduled-steps" tabindex="0" aria-label="Steps for future runs">'+
-        r.tasks.map(t=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+'</li>').join('')+'</ol><div class="ws-actions">'+
+        r.tasks.map((t,i)=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+(i?'':requestHTML(r))+'</li>').join('')+'</ol><div class="ws-actions">'+
         btn('edit-apply','Apply changes','ws-primary')+'</div></section>';
     }
     function click(action,d) {
       if(!review || review.view!==d) return false;
       if(!review.busy && action==='edit-back') back();
-      if(!review?.busy && action==='edit-apply') confirm(review);
+      const pick=!review?.busy && /^edit-(own|step):(\d+)$/.exec(action), job=pick && own(review)[pick[2]];
+      if(job) {
+        readTyped(review); review.pick.set(job.id,pick[1]); review.say='';
+        ui.paint(); ui.focus('[data-strip="'+action+'"]');
+      }
+      if(!review?.busy && action==='edit-apply') {readTyped(review);confirm(review);}
       return true;
     }
     return {check,html,click};

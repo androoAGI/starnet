@@ -2478,7 +2478,7 @@ const WorkflowsWindow = (() => {
   }
   /* every workflow and where a schedule would start it (org P16 — SCHEDULES' RUN BY): the line's first routed step with an agent
      (WorkflowLine.entryDocksOf — the same entry the INBOX form's schedule fires at). dockId/agentId are null when no agent works
-     its first step yet: the form offers that line disabled, never a guess. */
+     its first step yet: the form offers that line disabled, never a guess. `task` is that step's own text. */
   function startLines() {
     const f = floor(), Wl = W();
     if (!f || !Wl) return [];
@@ -2495,7 +2495,7 @@ const WorkflowsWindow = (() => {
       const path = !d?.agentId || (l.route && l.route.row.mode !== 'saved') ? '' :
         !ready || l.steps.some(s => !agentOf(s.agentId)) ? 'Check setup in Work' :
         linear ? l.steps.map(s => NAME(s.agentId)).join(' → ') : 'Starts with ' + NAME(d.agentId);
-      return { key: l.key, name: l.name, dockId: d?.agentId ? entry : null, agentId: d?.agentId || null, ready, path };
+      return { key: l.key, name: l.name, dockId: d?.agentId ? entry : null, agentId: d?.agentId || null, ready, path, task: l.steps.find(s => s.id === entry)?.brief || '' };
     });
   }
   function scheduleSummary(job, timing, lines = startLines()) {

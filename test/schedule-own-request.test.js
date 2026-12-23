@@ -1,0 +1,150 @@
+'use strict';
+/* node test/schedule-own-request.test.js: a schedule's own request is never hidden (0.17 release hold, items 4a and 4b).
+
+   A schedule that starts a workflow can carry a request of its own, sent along with step 1. The review said "Custom requests stay as
+   written" and showed none of it, SCHEDULES had no field for it, and after step 1 changed the next run still sent the old words. Now the
+   review shows it beside step 1, a changed step 1 is saved only with a choice, and the station refuses a save that brings none, whatever
+   sent it. A schedule made before its automatic name was recorded also keeps going by its workflow's name.
+   The real Work window, the real review and the real station handler; what is checked is the schedule the next run reads. */
+const A = require('./_assert.js');
+const workWindow = require('./helpers/work-window');
+const Edit = require('../sidecar/workflow-edit');
+const Store = require('../sidecar/cron-store');
+const { makeRoutineTools } = require('../sidecar/tools/builtin/routines.js');
+const OWN = 'Include sales for New York.', FIRST = 'Summarize the notes.', NEXT = 'Summarize only the Boston notes.';
+
+async function open(over = {}) {
+  const w = workWindow({ scripts: ['workflowedit'] });
+  w.pickedRoom = null;
+  const key = w.save('Weekly digest', [{ aid: 'orion', text: FIRST }, { aid: 'luna', text: 'Polish the summary.' }]);
+  const job = { id: 'job1', name: 'Monday sales', agentId: 'orion', dockId: w.line(key).steps[0].id, runsLine: true, prompt: OWN,
+    schedule: { kind: 'cron', expr: '0 9 * * 1' }, nextRunAt: new Date(Date.now() + 864e5).toISOString(), enabled: true, state: 'scheduled' };
+  const s = { jobs: [].concat(over).map((o, i) => ({ ...job, id: 'job' + (i + 1), ...o })) };
+  const cron = { now: Date.now, running: () => false, jobs: () => s.jobs, read: () => ({ status: 'ok', doc: { station: w.st.serialize() } }),
+    scan: t => ({ ok: !/unsafe/.test(t) }), degraded: () => false, hasAgent: () => true, parseAgent: v => v, leases: new Map(), withCronWrite: async f => { s.jobs = f(s.jobs); } };
+  s.send = req => new Promise((done, no) => Edit.handle(req, { ...cron, json: (status, j) => done({ __status: status, ...j }) }).catch(no));
+  w.reply = (url, body) => body?.workflowEdit ? s.send(body.workflowEdit) : null;
+  s.ready = i => { try { Edit.assertReady(s.jobs[i || 0], cron.read, Date.now()); return ''; } catch (e) { return e.message; } };
+  s.step1 = () => w.line(key).steps[0].brief;
+  s.edit = async (text, i = 0) => { w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]'); if (i) await w.press('[data-pos="' + i + '"]'); await w.type('#ws-purpose', text); await w.press('Save changes'); };
+  s.asked = () => w.$('[role="alert"]')?.textContent || '';
+  return Object.assign(s, { w, key });
+}
+
+(async () => {
+  // ---- the review shows it, and nothing is saved until it is chosen ----
+  {
+    const s = await open(), { w } = s;
+    await s.edit(NEXT);
+    const li = w.$('.ws-scheduled-steps').querySelectorAll('li')[0];
+    A.ok(li && li.textContent.includes(NEXT) && li.querySelector('textarea')?.value === OWN, 'the request stands beside step 1, in a field: ' + w.text().slice(-300));
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt, s.jobs[0].enabled], [FIRST, OWN, true], 'nothing was saved without a choice');
+    A.ok(/Choose what runs ask for/.test(s.asked()) && w.doc.activeElement?.id === 'ws-request-0', 'it says what is missing, and where: ' + s.asked());
+    await w.press('Keep this request');
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt, s.jobs[0].enabled, s.ready()], [NEXT, OWN, true, ''], 'kept on purpose: exactly as it was, and the next run starts');
+  }
+  {
+    const s = await open(), { w } = s;
+    await s.edit(NEXT);
+    await w.press('Use step 1 only');
+    A.ok(!w.$('#ws-request-0') && /asks for step 1 only/.test(w.text()), 'the choice reads back');
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt, s.ready()], [NEXT, NEXT, ''], 'back to step 1: the next run asks for step 1\'s words');
+    await s.edit('Three bullets.');
+    A.ok(!w.$('#ws-request-0'), 'and it follows step 1 again');
+    await w.press('Apply changes');
+    A.eq(s.jobs[0].prompt, 'Three bullets.', 'as any other schedule');
+  }
+  // rewritten there: the words outlive a repaint, a changed mind and Back
+  {
+    const s = await open(), { w } = s;
+    await s.edit(NEXT);
+    await w.type('#ws-request-0', 'Include sales for Boston <b>.');
+    const before = w.$('#ws-request-0');
+    w.win.refresh(); for (let i = 0; i < 40 && w.$('#ws-request-0') === before; i++) await new Promise(r => setTimeout(r, 25));
+    A.ok(w.$('#ws-request-0') !== before, 'fixture: the page was drawn again');
+    A.eq(w.$('#ws-request-0').value, 'Include sales for Boston <b>.', 'a repaint keeps the typed words');
+    await w.press('Use step 1 only'); await w.press('Keep this request');
+    A.eq(w.$('#ws-request-0').value, 'Include sales for Boston <b>.', 'so does a changed mind');
+    await w.press('‹ Back');
+    A.eq([s.step1(), s.jobs[0].prompt], [FIRST, OWN], 'Back saves nothing');
+    await w.press('Save changes');
+    A.eq(w.$('#ws-request-0').value, 'Include sales for Boston <b>.', 'and Back keeps them for the next look');
+    await w.type('#ws-request-0', '   ');
+    await w.press('Apply changes');
+    A.ok(/Write the request/.test(s.asked()) && s.step1() === FIRST, 'an empty request is not a choice');
+    await w.type('#ws-request-0', 'Include sales for Boston.');
+    await w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt, s.ready()], [NEXT, 'Include sales for Boston.', ''], 'typing it is the choice: the next run asks for the new words');
+  }
+  // another step changes: the request is shown and stays, with nothing to choose
+  {
+    const s = await open(), { w } = s;
+    await s.edit('Check the names.', 1);
+    A.eq(w.$('#ws-request-0')?.value, OWN, 'shown');
+    await w.press('Apply changes');
+    A.eq([s.jobs[0].prompt, s.step1(), s.ready()], [OWN, FIRST, ''], 'kept');
+  }
+  // two schedules, one with a request of its own: each is told apart by its name
+  {
+    const s = await open([{ name: 'Daily', prompt: FIRST }, { name: 'New York' }]), { w } = s;
+    await s.edit(NEXT);
+    A.ok(/“New York” also sends its own request:/.test(w.text()) && !/“Daily”/.test(w.text()), 'named: ' + w.text().slice(-260));
+    await w.press('Keep this request'); await w.press('Apply changes');
+    A.eq(s.jobs.map(j => j.prompt), [NEXT, OWN], 'one follows, one was kept');
+  }
+
+  // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----
+  {
+    const s = await open(), tasks = [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }], spec = { id: s.key, tasks };
+    const seen = await s.send({ ...spec, op: 'review' });
+    A.eq([seen.summary[0].custom, seen.summary[0].ask, seen.summary[0].request], [true, true, OWN], 'the review names the request');
+    const hold = requests => s.send({ ...spec, op: 'hold', stamp: seen.stamp, requests });
+    for (const [bad, why] of [[undefined, /its own request/], [{ job1: { use: 'own', text: ' ' } }, /1 to 8,000/], [{ job1: { use: 'own', text: 'x'.repeat(8001) } }, /1 to 8,000/],
+      [{ job1: { use: 'own', text: 'unsafe words' } }, /Check the schedule/], [{ job1: { use: 'other' } }, /changed/]]) {
+      const r = await hold(bad);
+      A.ok(r.__status === 409 && why.test(r.error) && s.jobs[0].enabled && s.jobs[0].prompt === OWN, 'refused, and the schedule is as it was: ' + JSON.stringify([bad, r.error]).slice(0, 160));
+    }
+  }
+
+  // ---- the name of a schedule made before its automatic name was recorded ----
+  {
+    const shown = s => Edit.shownNames(() => ({ lines: [{ lineId: s.key, name: 'Weekly digest' }], dockBays: s.w.line(s.key).steps.map(t => ({ propId: t.id, brief: t.brief })) }))(s.jobs[0]);
+    const s = await open({ name: FIRST, prompt: FIRST });
+    A.eq(shown(s), 'Weekly digest', 'before: its workflow\'s name');
+    await s.edit(NEXT); await s.w.press('Apply changes');
+    A.eq([s.jobs[0].prompt, shown(s)], [NEXT, 'Weekly digest'], 'after step 1 changed');
+    await s.edit('Three bullets.'); await s.w.press('Apply changes');
+    A.eq(shown(s), 'Weekly digest', 'and after the next change');
+    const own = await open({ name: FIRST });
+    A.eq(shown(own), 'Weekly digest', 'one with a request of its own still has its step\'s words for a name');
+    await own.edit(NEXT); await own.w.press('Keep this request'); await own.w.press('Apply changes');
+    A.eq([own.jobs[0].prompt, shown(own)], [OWN, 'Weekly digest'], 'and keeps going by its workflow\'s name');
+    const typed = await open({ name: 'Monday sales', prompt: FIRST });
+    await typed.edit(NEXT); await typed.w.press('Apply changes');
+    A.eq(shown(typed), 'Monday sales', 'a name somebody typed stays');
+    // the other doors that change its words: SCHEDULES' editor and an agent's edit, both through the store
+    const e = await open({ name: FIRST, prompt: FIRST });
+    e.jobs = Store.updateJob(e.jobs, 'job1', { prompt: OWN }, { now: 1 });
+    A.eq([e.jobs[0].prompt, shown(e)], [OWN, 'Weekly digest'], 'a new request in SCHEDULES keeps it too');
+    e.jobs = Store.updateJob(e.jobs, 'job1', { name: 'Mine' }, { now: 1 });
+    A.eq(shown(e), 'Mine', 'until somebody names it');
+    const u = await open({ name: 'Old words.', prompt: 'Old words.' });
+    u.jobs = Store.updateJob(u.jobs, 'job1', { prompt: FIRST }, { now: 1 });
+    A.eq(shown(u), 'Weekly digest', 'and so does going back to step 1 after an Undo on the floor changed it');
+    A.eq(Store.updateJob([{ id: 'x', name: FIRST, prompt: FIRST }], 'x', { prompt: OWN }, { now: 1 })[0].meta, undefined, 'an ordinary schedule gets no mark');
+  }
+
+  // ---- an agent that rewrites it is told what it changed ----
+  {
+    const job = { id: 'job1', name: 'Monday sales', runsLine: true, dockId: 'wf_' + 'a'.repeat(24) + '_d0', prompt: FIRST, schedule: {} };
+    const tool = j => makeRoutineTools({ createJob: async () => ({}), listJobs: () => [j], schedulerState: () => true, updateRoutine: async (id, patch) => ({ ...j, ...patch }) }).manageTool;
+    const said = JSON.parse((await tool(job).run({ action: 'update', id: 'job1', prompt: OWN })).content);
+    A.ok(/own request/.test(said.note) && /did not change step 1/.test(said.note), 'the schedule\'s own request, never step 1: ' + said.note);
+    A.eq(JSON.parse((await tool({ ...job, runsLine: false }).run({ action: 'update', id: 'job1', prompt: OWN })).content).note, undefined, 'an ordinary schedule: nothing to add');
+  }
+  A.report('schedule-own-request.test');
+
+})().catch(e => { console.error(e); process.exit(1); });

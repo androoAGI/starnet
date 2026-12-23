@@ -332,13 +332,22 @@
     return jobs.concat([job]);
   }
 
+  /* THE NAME NOBODY TYPED. A schedule made in WORK is named with its first step's words and shown under its workflow's name
+     (workflow-edit.js shownNames) for as long as it has them. meta.autoName records that. A schedule made before the record was
+     kept is known by its words alone, so the record is made before those words change. */
+  const autoName = text => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 64).trim();
+  function keepAutoName(job, words) {
+    if (!job || job.runsLine !== true || (job.meta && job.meta.autoName) || !autoName(words) || String(job.name || '').trim() !== autoName(words)) return job;
+    return Object.assign({}, job, { meta: Object.assign({}, job.meta, { autoName: autoName(words) }) });
+  }
+
   /* updateJob — patch the EDITABLE fields (and repeat.times). `id` is immutable: a patch.id is ignored,
      never copied. Changing the schedule re-anchors nextRunAt at `now` (unless the job is paused). */
   function updateJob(jobs, id, patch, ctx) {
     ctx = ctx || {}; patch = patch || {};
     const now = ctx.now || 0;
     return mapJob(jobs, id, (job) => {
-      const next = Object.assign({}, job);
+      const next = Object.assign({}, Object.prototype.hasOwnProperty.call(patch, 'prompt') ? keepAutoName(job, job.prompt) : job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
       if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
       if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) { next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null; delete next.imagesDrive; }   // a yes for everything covers images too
@@ -1122,6 +1131,8 @@
     makeJob: makeJob,
     createJob: createJob,
     updateJob: updateJob,
+    autoName: autoName,
+    keepAutoName: keepAutoName,
     grantsRevokedByAgentEdit: grantsRevokedByAgentEdit,
     grantsRevokedByEdit: grantsRevokedByEdit,
     RUN_FIELDS: RUN_FIELDS,
