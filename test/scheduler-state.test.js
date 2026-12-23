@@ -107,16 +107,17 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     const MIN = 6e4, due = now + 5 * MIN, limits = { maxRunMs: 8 * MIN, heartbeatStaleMs: 6 * MIN };
     const fresh = store.createJob([], { name: 'Board note', prompt: 'write it', agentId: 'nova', runsLine: true, schedule: cron.parseSchedule('in 5m', now) }, { now, id: 'j1' });
     const claimed = store.claimOnceFire(fresh, 'j1', { now: due }), beat = at => store.renewOnceHeartbeat(claimed, 'j1', { now: due + at });
+    const dropped = store.releaseHeldOnce(claimed, 'j1', { dead: true, hold: { binding: 'workflow-review', say: 'It waited.' }, now: due + 9 * MIN });
     // the time it names is the scheduler's own: planTick fires at that instant and not a millisecond sooner
     for (const [name, jobs] of Object.entries({ silent: claimed, 'last sign of life at 1m': beat(MIN), 'at 7m': beat(7 * MIN), 'given a later time': store.updateJob(claimed, 'j1', { schedule: cron.parseSchedule('in 30m', due) }, { now: due }),
-      'given a later time after an outside agent began': store.updateJob(store.noteOutsideStart(claimed, 'j1', 'r1'), 'j1', { schedule: cron.parseSchedule('in 30m', due) }, { now: due }) })) {
+      'given a later time after an outside agent began': store.updateJob(store.noteOutsideStart(claimed, 'j1', 'r1'), 'j1', { schedule: cron.parseSchedule('in 30m', due) }, { now: due }), 'its dead claim given up while it waited': dropped })) {
       const at = cron.claimEndsAt(jobs[0], limits), fires = t => cron.planTick(jobs, t, limits).fire.length;
       A.eq([fires(at - 1), fires(at)], [0, 1], name + ': fired exactly then (' + (at - due) / MIN + 'm after it began)');
     }
     for (const [name, jobs] of Object.entries({ unclaimed: fresh, paused: store.pauseJob(claimed, 'j1', { now: due }), settled: store.markRun(claimed, 'j1', { status: 'ok', runId: 'r1' }, { now: due + MIN }), 'an outside agent began it': store.noteOutsideStart(claimed, 'j1', 'r1') }))
       A.eq([cron.claimEndsAt(jobs[0], limits), name === 'unclaimed' ? 0 : cron.planTick(jobs, due + 60 * MIN, limits).fire.length], [null, 0], name + ': no second run to name');
-    const lists = async (over, going) => {
-      const jobs = claimed, state = schedulerState(Object.assign({ enabled: true, jobs, again: j => (going ? null : cron.claimEndsAt(j, limits)) }, over)), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
+    const lists = async (over, going, jobs = claimed) => {
+      const state = schedulerState(Object.assign({ enabled: true, jobs, again: j => (going ? null : cron.claimEndsAt(j, limits)) }, over)), row = Object.assign({}, jobs[0], { nextFireAt: nextFireOf(state, jobs[0]) }, waitRow(state, jobs[0]));
       const tools = makeRoutineTools({ roster: () => new Map([['nova', { id: 'nova', name: 'Nova' }]]), listJobs: () => jobs, scheduler: () => state, describeSchedule: () => ({ when: 'once', next: 'soon' }) });
       const listed = JSON.parse((await tools.listTool.run({}, { agentId: 'nova' })).content), mine = (listed.jobs || listed.routines || listed)[0];
       const host = makeRemoteHost({ now: () => 1, newId: () => 'x', broadcast: () => {}, roster: () => [], liveRuns: () => [], routines: () => [row], scheduler: () => state });
@@ -138,6 +139,15 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
       const r = await lists(over);
       A.eq([r.next, r.tool.endsWith('from the start ' + when)], [[null, null, null, null], true], when + ': no time is promised');
     }
+    // its claim was given up while it waited (0.17 reread): that run had still begun, and SCHEDULES said "never run" with HISTORY switched off
+    for (const [jobs, over, when, card] of [[dropped, { waits: () => ({ kind: 'steps' }) }, 'after the review it waits for in WORK', /Its last run did not finish\. The steps of its workflow changed/], [dropped, { halted: true }, 'once the E-STOP is lifted', /It runs again from the start once the E-STOP is lifted\./],
+      [store.claimOnceFire(claimed, 'j1', { now: due + 9 * MIN }).map(j => store.releaseHeldOnce([j], 'j1', { retryAt: due + 10 * MIN, now: due + 9 * MIN })[0]), {}, 'by itself', /It runs again from the start by itself\./]]) {
+      const r = await lists(over, false, jobs);
+      A.eq([/never run/.test(r.card), r.history, r.home, String(r.tool).endsWith('from the start ' + when), card.test(r.card), jobs[0].fireClaim, jobs[0].cutOffAt], [false, false, 'Last run did not finish', true, true, null, new Date(due).toISOString()], when + ', its claim given up: ' + r.card);
+    }
+    const off1 = await lists({}, false, store.pauseJob(dropped, 'j1', { now: due + 9 * MIN }));
+    A.eq([/⚠ did not finish 2026/.test(off1.card), off1.history, off1.tool], [true, false, undefined], 'switched off meanwhile: it did begin, and nothing is promised');
+    A.eq(store.markRun(dropped, 'j1', { status: 'ok', runId: 'r2' }, { now: due + 20 * MIN })[0].cutOffAt, undefined, 'a run that settles ends it');
     const again = await lists({}, true);
     A.eq([again.tool, /did not finish/.test(again.card + again.chat + again.home)], [undefined, false], 'while its second run is going nothing says it is still to come');
     A.report('scheduler-state.test');

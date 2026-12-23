@@ -668,7 +668,7 @@
     function noteHold(job, hold, nowMs, dead) {
       const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
       if (!dead && was && was.binding === hold.binding && was.say === hold.say) return;
-      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { dead: true, hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
     }
     // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history scan
     // usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal. The tick asks

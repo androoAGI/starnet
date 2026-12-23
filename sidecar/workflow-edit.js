@@ -249,7 +249,7 @@ function prepare(spec,ctx,all,saving=false) {
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
   // The note of a hold can come while the review is open (its time passed), and a dead run's claim can go: that changes nothing that was reviewed.
-  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,fireClaim,heartbeatAt,...j})=>j)])};
+  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,fireClaim,heartbeatAt,cutOffAt,...j})=>j)])};
 }
 function checkDuplicates(old,planned) {
   const prior=new Set(Mint.sweepDuplicates(old).removed.map(j=>j.id));

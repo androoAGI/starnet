@@ -869,13 +869,15 @@
   }
 
   /* claimEndsAt(job, opts) — planTick's one-shot claim rule, read as a time: when a one-shot whose run never settled is fired again (ms).
-     null = it will not be: nothing is claimed, it settled, it is switched off, or an outside agent had begun the work (`cut`). It decides
+     One whose dead claim was given up while it waited for a person or for room (cron-store cutOffAt) is due as it stands.
+     null = it will not be: no run of it was cut off, it settled, it is switched off, or an outside agent had begun the work (`cut`). It decides
      nothing: planTick alone fires, and test/scheduler-state.test.js holds the two together. */
   function claimEndsAt(job, opts) {
-    if (!job || job.enabled === false || job.fireClaim == null || job.lastRunAt || !(job.schedule && job.schedule.kind === 'once')) return null;
+    if (!job || job.enabled === false || (job.fireClaim == null && !job.cutOffAt) || job.lastRunAt || !(job.schedule && job.schedule.kind === 'once')) return null;
     const maxRunMs = opts && opts.maxRunMs != null ? opts.maxRunMs : (8 * 60 * 1000);
     const staleMs = opts && opts.heartbeatStaleMs != null ? opts.heartbeatStaleMs : maxRunMs;
     const due = dueAtOf(job, 0, null);
+    if (job.fireClaim == null) return due != null && isFinite(due) ? due : null;
     if (due == null || !isFinite(due) || (job.claimOutside && !(due > job.fireClaim))) return null;
     return Math.max(due, job.fireClaim + maxRunMs, job.heartbeatAt != null ? job.heartbeatAt + staleMs : 0);
   }

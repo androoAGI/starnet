@@ -76,7 +76,7 @@
     return { id: text(job.id), title: text(job.name) || 'Recurring work',
       status: job.inFlight === true ? 'Working' : held === 'halted' ? 'Stopped by E-STOP' : held === 'degraded' ? 'Scheduler storage needs recovery' : job.enabled === false ? 'Paused' : healthy ? 'Scheduled' : (shared ? shared.enabled : state.enabled) ? 'Scheduler health unconfirmed' : 'Scheduler paused',
       next: Object.prototype.hasOwnProperty.call(job, 'nextFireAt') ? text(job.nextFireAt) : job.enabled !== false && healthy ? text(job.nextRunAt) : '',
-      last: job.lastRunAt ? (job.lastStatus === 'ok' ? 'Last run completed' : 'Last run: ' + lastRunSaid(job)) : job.runsAgain ? 'Last run did not finish' : 'Has not run yet',
+      last: job.lastRunAt ? (job.lastStatus === 'ok' ? 'Last run completed' : 'Last run: ' + lastRunSaid(job)) : job.runsAgain || job.cutOffAt ? 'Last run did not finish' : 'Has not run yet',
       agentId: job.agentId, recipeId: job.meta && job.meta.recipeId || null };
   }
   function stationView(journey) {
