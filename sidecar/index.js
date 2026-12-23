@@ -22758,7 +22758,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants: unattendedGrants.concat(access.withheld.filter(g => g === 'workbench' && !access.missing.includes(g))), scriptTimeoutMs: o.scriptTimeoutMs }, signal); }   // Full Access needs no saved access (routine-access.js `covered`): its script runs on, as its commands do, after a model change
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;
