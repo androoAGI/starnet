@@ -505,6 +505,9 @@ pub(crate) fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Co
             cmd.env_remove("STARNET_BREAKAWAY_EXE");
         }
     }
+    // A key being saved right now: read after it (and its rollback) ended, so the station starts on what the keychain
+    // keeps. Bounded: a keychain waiting on a prompt must not hold the station's start.
+    let _keys_at_rest = save_order::SAVES.hold(Duration::from_secs(6));
     if let Some(key) = read_key() {
         set_sidecar_branded_env(&mut cmd, "SKYNET_OPENROUTER_KEY", key);
     }

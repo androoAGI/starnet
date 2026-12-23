@@ -24,6 +24,7 @@ mod install_manifest;
 mod lifecycle_preferences;
 mod process_identity;
 mod process_job;
+mod save_order;
 mod sidecar_output;
 mod sidecar_reap;
 mod sidecar_startup;
@@ -73,7 +74,7 @@ use credentials::{
     keychain_pool_entry_for, known_provider, migrate_channel_tokens_from_plaintext,
     migrate_credits_token_from_plaintext, normalize_provider, read_channel_token,
     read_credits_token, read_key, read_key_for, read_key_pool_for, read_telegram_bot_tokens,
-    restore_credential, rollback_error, KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS,
+    KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS,
     SIDECAR_PROVIDER_KEY_ENVS,
 };
 use lifecycle_preferences::{

@@ -625,13 +625,29 @@
       return ok;
     }
 
+    /* The shell numbers its pushes (patch.seq). One it gave up on, because this station was too busy to answer, was rolled back
+       over there and can still arrive here after the pushes that followed it: a part a higher number has set, a lower one never
+       changes (release hold 12-23: the replaced key came back as the one the next request used). */
+    const pushedAt = Object.create(null);   // 'openai key' -> the highest number that set it
+    function currentParts(id, patch) {
+      if (!Number.isSafeInteger(patch.seq)) return patch;
+      const out = Object.assign({}, patch);
+      for (const part of ['key', 'baseUrl', 'keyPool']) {
+        if (!own(patch, part)) continue;
+        const slot = id + ' ' + part;
+        if (pushedAt[slot] > patch.seq) delete out[part];
+        else pushedAt[slot] = patch.seq;
+      }
+      return out;
+    }
+
     /* ---- the desktop shell's push (POST /api/key) ----
        `report` (optional): alternateCount, the size of the pool the shell pushed (S4: kept as the shell's slot, ridden only
        by the keychain key); endpointPersisted when the patch moved an endpoint — false = live now, NOT kept on disk */
     function push(provider, patch, report) {
       const id = normalizeId(provider);
       if (!id || !profileOf(id)) return null;
-      patch = patch || {};
+      patch = currentParts(id, patch || {});
       const before = heldKeys(id);   // what a REMOVE or a rotation takes out of a layer is remembered as let go (S3, below)
       if (own(patch, 'key')) {
         const k = String(patch.key || '').trim();

@@ -18031,7 +18031,7 @@ async function handleSetKey(req, res) {
       const body = JSON.parse(trimmed);
       if (body && typeof body === 'object' && !Array.isArray(body)) {
         provider = body.provider || body.id || provider;
-        patch = {};
+        patch = { seq: body.seq };
         if (Object.prototype.hasOwnProperty.call(body, 'key')) patch.key = body.key;
         if (Object.prototype.hasOwnProperty.call(body, 'apiKey')) patch.key = body.apiKey;
         if (Object.prototype.hasOwnProperty.call(body, 'api_key')) patch.key = body.api_key;
@@ -18116,15 +18116,16 @@ async function handleProviderConnect(req, res) {
   for (const [s, v] of connectSlots) if (Date.now() - v.at > CONNECT_SLOT_MS) connectSlots.delete(s);
   const slot = crypto.randomUUID();
   connectSlots.set(slot, { provider: id, key, baseUrl, at: Date.now() });
-  let out;
+  let out, taken = false;
   try { out = await stationBridge.request('provider.key', { provider: id, slot, desktop: DESKTOP_SHELL }, { timeoutMs: 45000 }); }
-  finally { connectSlots.delete(slot); }
+  finally { taken = !connectSlots.delete(slot); }
   if (out && out.ok) {
     const r = out.result || {};
     return json(200, { ok: true, provider: id, via: 'page', store: r.store || (DESKTOP_SHELL ? 'keychain' : 'browser'), verified: r.verified !== false,
       configured: providerHasCredential(id, providerRuntimeKey(id, ''), providerRuntimeBaseUrl(id, '')) });
   }
   if (out && out.unattended) {
+    if (taken) return json(504, { ok: false, provider: id, code: 'unconfirmed', error: 'StarNet has the key but has not said yet that it is saved — look under SETTINGS › AI & MODELS before you try again' });   // a slow check, a keychain prompt: "nothing was saved" would be a guess
     if (DESKTOP_SHELL) return json(409, { ok: false, provider: id, code: 'open-app', error: 'the StarNet window did not answer — open StarNet, then try again (nothing was saved)' });
     return json(409, { ok: false, provider: id, code: 'no-page' });
   }
@@ -18146,6 +18147,7 @@ function engineKeyPresence(id) { return credStore.presence(id); }
 /* desktop channel-token push (T1.4): the parent shell stores a bot token in the OS keychain and pushes it here
    (token-gated, mirrors /api/key) so a token change never restarts the sidecar. Body: { channel, token }. An
    empty token CLEARS the runtime token for that channel. Never echoes the token back — only booleans. */
+const channelPushedAt = Object.create(null);   // channel -> the number of the push that set its token
 async function handleSetChannelToken(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!ipcTokenOk(req)) { res.writeHead(403); return res.end('forbidden'); }
@@ -18155,6 +18157,8 @@ async function handleSetChannelToken(req, res) {
     && channelSecretsMod.telegramBotSecretId(channel.slice('telegram:'.length)) === channel;
   if (channelSecretsMod.CHANNEL_IDS.indexOf(channel) < 0 && !dynamicTelegram) return json(400, { error: 'unknown channel' });
   const tok = String(body.token || '').trim();
+  if (body.seq < channelPushedAt[channel]) return json(200, { ok: true, channel: channel, configured: !!channelTokenRuntime[channel] });   // a push the shell gave up on, arriving late (credential-store.js pushedAt)
+  if (Number.isSafeInteger(body.seq)) channelPushedAt[channel] = body.seq;
   if (tok) {
     channelTokenRuntime[channel] = tok;
     // The shell only reaches this endpoint AFTER a successful keychain set_password, so a pushed token IS durable.

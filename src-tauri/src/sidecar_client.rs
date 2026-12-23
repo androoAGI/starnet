@@ -1,6 +1,14 @@
 //! Unified loopback HTTP/1.1 client for sidecar mutations, lifecycle probes, and graceful shutdown (Wave 6A).
 use super::*;
 
+/// The number of this push, rising for as long as the app runs. A push the station was too busy to answer is given up on
+/// here and rolled back, but the station still reads it later: it drops one that arrives after a higher number
+/// (sidecar/credential-store.js `push`, handleSetChannelToken), so a given-up key never lands on the one after it.
+fn push_number() -> serde_json::Value {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::SeqCst).into()
+}
+
 /// Push the live provider config to the already-running sidecar (no restart). The JSON body is
 /// authenticated by the per-launch IPC token. Blocks until the sidecar acks, so the config is live
 /// before the caller proceeds to a run.
@@ -11,6 +19,7 @@ pub(crate) fn push_provider_config(
     base_url: Option<&str>,
 ) -> Result<(), String> {
     let mut payload = serde_json::Map::new();
+    payload.insert("seq".to_string(), push_number());
     payload.insert(
         "provider".to_string(),
         serde_json::Value::String(normalize_provider(provider).to_string()),
@@ -37,6 +46,7 @@ pub(crate) fn push_key(state: &AppState, key: &str) -> Result<(), String> {
 
 pub(crate) fn push_provider_key_pool(state: &AppState, provider: &str, keys: &[String]) -> Result<(), String> {
     let body = serde_json::json!({
+        "seq": push_number(),
         "provider": normalize_provider(provider),
         "keyPool": keys,
     })
@@ -205,6 +215,7 @@ mod sidecar_ack_tests {
 /// token — mirrors push_provider_config. An empty token clears it on the sidecar.
 pub(crate) fn push_channel_token(state: &AppState, channel: &str, token: &str) {
     let mut payload = serde_json::Map::new();
+    payload.insert("seq".to_string(), push_number());
     payload.insert(
         "channel".to_string(),
         serde_json::Value::String(channel.to_string()),
