@@ -127,11 +127,14 @@ sends there. A command an agent runs on your computer can use the network the wa
 <h3>5. Voice — speaking and listening</h3>
 <p><strong>Spoken lines.</strong> When StarNet speaks a line, the text of that line goes to the voice that makes it. In an
 ordinary chat that is your own OpenRouter, Google Gemini or OpenAI key if you hold one, and otherwise
-Microsoft's free Edge Read Aloud service, which sends the line of text to Microsoft. If you pick a
+Microsoft's free Edge Read Aloud service, which sends the line of text to Microsoft. If your key's service
+fails or refuses, for example because its balance is used up, the same line goes to Microsoft as well. If you pick a
 built-in voice, in hands-free Live Voice, and on a paired voice device, the built-in Kokoro engine speaks on
 your machine and nothing is sent; when Kokoro is not available, Edge Read Aloud speaks instead, and for a
 paired voice device your own key after that. If you configure an <strong>ElevenLabs</strong> voice with your own ElevenLabs
-key, the line goes to <code>api.elevenlabs.io</code>. With voices off, no line is sent to be spoken.</p>
+key, the line goes to <code>api.elevenlabs.io</code>. With voices off, no line is sent to be spoken.
+An audio clip an agent makes for you is separate from that setting: its words go to the same services, to each
+key you hold in turn until one works and then to Microsoft, or to Microsoft first if the agent picks a Microsoft voice.</p>
 <p><strong>Speech-to-text.</strong> Audio you record with the mic, voice notes and audio files that arrive on a chat
 channel you connected, and audio from a paired voice device are turned into text. A Groq, OpenAI or
 OpenRouter key you hold is asked first (<code>api.groq.com</code>, <code>api.openai.com</code>, or the OpenRouter address
@@ -231,7 +234,8 @@ request, the service sees the internet address it came from.</p>
 <li><strong>Voice check.</strong> Shortly after each start, the app asks Microsoft's free Edge Read Aloud service to speak the
   fixed words "StarNet voice check.", so it can tell you when that voice is down. This happens even with voices off.</li>
 <li><strong>Downloads a feature needs.</strong> If your computer has no Chrome, Edge or Chromium, the app downloads Google's
-  Chrome for Testing the first time a browser is needed (<code>googlechromelabs.github.io</code>, <code>storage.googleapis.com</code>).
+  Chrome for Testing by itself shortly after the first start, before any agent needs a browser
+  (<code>googlechromelabs.github.io</code>, <code>storage.googleapis.com</code>).
   Voice models come from <code>huggingface.co</code> when a local voice is first used. The optional computer-control helper
   comes from <code>github.com</code> when you press install.</li>
 <li><strong>Update check.</strong> Described in section 6.</li>
@@ -410,8 +414,6 @@ tracking scripts. Two things are worth stating plainly:</p>
   to look up the latest release version and exact installer links. GitHub sees that request the same
   way it would if you visited the releases page yourself.</li>
 </ul>
-<p>The "live preview" on the homepage is the real app running entirely in your browser from a
-seeded demo save; anything you do in it stays in your browser's local storage and goes nowhere.</p>
 <h2>Changes</h2>
 <p>If this changes, we'll update this document. Questions: androo.agi@gmail.com.</p>
   </main>

@@ -631,6 +631,7 @@ test/turn-dual.test.js
 test/save-merge.identity.test.js
 test/turnmerge.phone.test.js
 test/phone-desk-agree.test.js
+test/phone-list-proof.test.js
 test/privacy-pages-agree.test.js
 test/turn-identity.property.test.js
 test/turn-view.matrix.test.js
@@ -972,6 +973,7 @@ test/old-try-again.test.js
 test/stop-from-outside.test.js
 test/steer-note-not-read.test.js
 test/damaged-chat-row.test.js
+test/ended-run-reopened.test.js
 test/retry-user-transcript.http.test.js
 test/comms-history-pin.test.js
 test/comms-deliverable-replay.test.js
@@ -1408,6 +1410,7 @@ test/channels.outbox.test.js
 test/channels.inbox-recovery.test.js
 test/channels.outside-next-turn.test.js
 test/channels.estop-kept.test.js
+test/channels.estop-claimed.test.js
 test/channels.delivery.golden.test.js
 test/channels.commands.test.js
 test/channels.desktop-commands.test.js

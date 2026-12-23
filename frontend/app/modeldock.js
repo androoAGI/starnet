@@ -1174,7 +1174,7 @@ const ModelDock = (() => {
     catalogIds: (p) => { const k = normalizeProvider(p); return (!seeded[k] && Array.isArray(cache[k]) && cache[k].length) ? cache[k].map(m => m.id) : null; },
     starnetDry,
     labels: { model: modelLabel, provider: providerLabel, group: groupOf, short: shortModelName, normProvider: normalizeProvider, orGroup: openRouterGroupName },
-    efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },
+    efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, chosen: chosenEffort, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },
     _internals: { tierIndexFrom, tiersFor, reasoningPresetsFor, reasoningPresetFor, effortForPreset, effortOptionsFor, clampEffortForModel, modelFamily, supportsReasoning, selectorLabel, catalogEquivalent, isAgentModel, asModel, dialLess, currentModelItem, cataloged,
       // the levels the model in use takes, or null while the list has not said
       knownEfforts: () => { const item = currentModelItem(); return cataloged(item) ? effortOptionsFor(item) : null; }, effortShown, effortMeaning }

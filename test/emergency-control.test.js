@@ -56,6 +56,17 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
   assert.match(recovery.tip, /Could not resume: loops/);
   assert.match(recovery.tip, /not paused by E-STOP: routines, autonomy/i);
   assert.match(notices.at(-1), /loops/);
+  /* E-STOP took back what waited in the chats, and the disk would not keep that (GET /api/halt keptStopPersisted: false): the page says so once
+     where it words the stop's result, for as long as it is so (0.17.0 release hold 26b) */
+  const told = notices.length;
+  current = Object.assign(snapshot(true), { keptStopPersisted: false });
+  await focus(); await focus();
+  assert.deepEqual(notices.slice(told), ['E-STOP stopped the messages waiting in your chats, but this could not be saved. If StarNet restarts before it can save, they may still run. Check that the disk is not full.'], 'said once, in plain words');
+  assert.match(recovery.tip, /^E-STOP stopped the messages waiting in your chats, but this could not be saved\./, 'and on the control while it is so');
+  current = Object.assign(snapshot(true), { keptStopPersisted: true });
+  await focus();
+  assert.doesNotMatch(recovery.tip, /could not be saved/, 'gone once it is saved');
+  current = snapshot(true);
   failRead = true;
   await recovery.listeners.click();
   assert.equal(recovery.textContent, 'CHECK AUTOMATION', 'unknown is never described as resumed');

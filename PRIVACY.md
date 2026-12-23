@@ -119,11 +119,14 @@ sends there. A command an agent runs on your computer can use the network the wa
 
 **Spoken lines.** When StarNet speaks a line, the text of that line goes to the voice that makes it. In an
 ordinary chat that is your own OpenRouter, Google Gemini or OpenAI key if you hold one, and otherwise
-Microsoft's free Edge Read Aloud service, which sends the line of text to Microsoft. If you pick a
+Microsoft's free Edge Read Aloud service, which sends the line of text to Microsoft. If your key's service
+fails or refuses, for example because its balance is used up, the same line goes to Microsoft as well. If you pick a
 built-in voice, in hands-free Live Voice, and on a paired voice device, the built-in Kokoro engine speaks on
 your machine and nothing is sent; when Kokoro is not available, Edge Read Aloud speaks instead, and for a
 paired voice device your own key after that. If you configure an **ElevenLabs** voice with your own ElevenLabs
 key, the line goes to `api.elevenlabs.io`. With voices off, no line is sent to be spoken.
+An audio clip an agent makes for you is separate from that setting: its words go to the same services, to each
+key you hold in turn until one works and then to Microsoft, or to Microsoft first if the agent picks a Microsoft voice.
 
 **Speech-to-text.** Audio you record with the mic, voice notes and audio files that arrive on a chat
 channel you connected, and audio from a paired voice device are turned into text. A Groq, OpenAI or
@@ -244,7 +247,8 @@ request, the service sees the internet address it came from.
 - **Voice check.** Shortly after each start, the app asks Microsoft's free Edge Read Aloud service to speak the
   fixed words "StarNet voice check.", so it can tell you when that voice is down. This happens even with voices off.
 - **Downloads a feature needs.** If your computer has no Chrome, Edge or Chromium, the app downloads Google's
-  Chrome for Testing the first time a browser is needed (`googlechromelabs.github.io`, `storage.googleapis.com`).
+  Chrome for Testing by itself shortly after the first start, before any agent needs a browser
+  (`googlechromelabs.github.io`, `storage.googleapis.com`).
   Voice models come from `huggingface.co` when a local voice is first used. The optional computer-control helper
   comes from `github.com` when you press install.
 - **Update check.** Described in section 6.
@@ -344,7 +348,14 @@ become true:
   provider, because that is the only way we can pay for the call on your behalf. We relay them; we
   do **not** store their contents, and we do **not** train on them. What we keep is the metering —
   model name, token counts, cost, timestamp — which is what your balance is computed from.
-  **If you use your own key instead, none of this traffic touches us at all.**
+  **If you use your own key or sign-in instead, those runs go straight to that provider and not through us.
+  Pictures are the exception, if this station is linked to a StarNet account.** When an agent uses its picture
+  tools to look at a picture (a screenshot of a web page it is browsing, for example), the picture and the
+  question about it go through our gateway. So do the description of a picture it makes and any picture it starts
+  from. This happens whenever the chat runs on anything other than an OpenRouter key, an OpenAI key or a ChatGPT
+  sign-in, for example on an Anthropic or Gemini key or your Claude Code sign-in, even if you also saved an
+  OpenRouter key. It uses your credits and is handled like the model runs above. A station that is not linked
+  never does this.
 - **Props you ask for.** If you use MAKE A PROP, the few words you type go to StarNet's servers, which
   draw the prop through a model provider. We keep the finished picture for two weeks and the job's record,
   with your words, for ninety days, so a prop you paid for can still reach you.

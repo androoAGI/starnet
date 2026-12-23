@@ -26,6 +26,8 @@
 
    makeRunTable({ now, note }) -> table
      admit(meta, owner?) -> run  owner may supply { stop, signal } for pre-core host work; its callback stays with this lease.
+                              { askedAt } (the table's clock) is when the run was asked for: a stopAll between then and this admission
+                              found nothing here to stop, so its callback is called at once and the run ends as a stopped one.
                               meta as metaOf() builds it. Idempotent per runId and refcounted: admitting a runId that is already
                               live JOINS its entry (the first admit's facts stand; a later admit only fills what was left blank,
                               and a flag either admit knows is kept), and every admit owes exactly one run.release(). A meta with
@@ -173,6 +175,7 @@ function makeRunTable(opts) {
   const note = typeof o.note === 'function' ? o.note : () => {};
   const entries = new Set();        // every live entry, anonymous ones included (size() counts these)
   const byRunId = new Map();        // caller runId -> entry
+  let stoppedAllAt = -Infinity;     // when stopAll last ran
 
   function terminal(entry) {
     entry.started = false; entry.ended = false;   // this run's one start and one end have passed
@@ -245,6 +248,8 @@ function makeRunTable(opts) {
     if (blocksGroup) entry.groupRefs++;
     const registration = owner && typeof owner.stop === 'function' ? { stop: owner.stop, signal: owner.signal || null } : null;
     if (registration) entry.owners.add(registration);
+    // a stop from the future is a clock set back since, and says nothing about this run
+    if (registration && Number.isFinite(owner.askedAt) && owner.askedAt <= stoppedAllAt && stoppedAllAt <= now()) stopEntry(entry, 'on-its-way');
     let released = false, joined = false;
     return {
       entry: entry,
@@ -351,6 +356,7 @@ function makeRunTable(opts) {
   }
   function stopAll(cause) {
     let fresh = 0;
+    stoppedAllAt = now();
     for (const e of Array.from(entries)) {
       // Count a run once even when its host callback and joined core controller both receive the stop.
       // An already-aborted run or a stop that entirely throws adds no fresh count.

@@ -72,5 +72,34 @@ const md = sections(MD, /^#{2,3} /m), page = sections(PAGE, /<h[23][^>]*>/), hel
     A.ok(/connectors\/state\.json[\s\S]{0,120}AES-256-GCM encrypted on desktop/i.test(doc), label + ' says connector sign-ins are encrypted on desktop');
     A.ok(doc.includes('.secrets/provider-keys.json'), label + ' names the file a provider key falls back to outside the desktop app');
   }
+
+  // ---- 3. what the second review of 0.17.0 measured (12-23)
+  // pictures: a linked station's own-key chat has its pictures looked at through StarNet's gateway, unless the key is one of these
+  const { resolveRoute } = require('../sidecar/image-task.js');
+  const picturesGo = (providerId, more) => resolveRoute(Object.assign({ providerId, runKey: 'k', managedKey: 'm', managedBaseUrl: 'https://gateway.test', stationOpenRouterKey: 'o', stationOpenRouterRank: 'primary' }, more)).provider;
+  A.eq(['anthropic', 'gemini', 'claude-code'].map(p => picturesGo(p)), ['starnet', 'starnet', 'starnet'], 'an Anthropic, Gemini or Claude Code chat sends its pictures to the gateway, a saved OpenRouter key or not');
+  A.eq([picturesGo('openrouter'), picturesGo('openai'), picturesGo('codex', { codexSignedIn: true }), picturesGo('anthropic', { managedKey: '' })], ['openrouter', 'openai', 'codex', 'openrouter'], 'an OpenRouter, OpenAI or ChatGPT chat does not, nor does an unlinked station');
+  const PRICING = squeeze(read('website/pricing.html').replace(/<[^>]+>/g, ''));
+  for (const [label, words] of [['PRIVACY.md', mdWords(md.get('StarNet Credits — only if you buy them') || '')], ['privacy.html', htmlWords(page.get('StarNet Credits — only if you buy them') || '')], ['pricing.html', PRICING]]) {
+    A.ok(/exception/i.test(words) && /linked to a StarNet account/.test(words) && /pictures?/i.test(words) && /unless the chat runs on|anything other than/.test(words), label + ' says so');
+    A.ok(!/touches us at all|nothing goes through us/i.test(words), label + ' does not say nothing reaches StarNet');
+  }
+  // speech: a line whose key fails is spoken by Microsoft's voice, a clip an agent makes too
+  const SL = require('../sidecar/speech-ladder.js');
+  const legs = surface => SL.plan({ identity: { engine: 'keyed' }, policy: SL.policyFor(surface), keyed: [{ provider: 'openrouter', key: 'a' }, { provider: 'openai', key: 'b' }] }).map(l => l.engine);
+  A.eq([legs('desk'), legs('agent')], [['openrouter', 'edge'], ['openrouter', 'openai', 'edge']], 'who is sent a line, in turn: the chat\'s, and a clip\'s');
+  for (const [label, map, plain] of [['PRIVACY.md', md, mdWords], ['privacy.html', page, htmlWords], ['the held variant', held, htmlWords]]) {
+    const voice = plain(map.get('5. Voice — speaking and listening') || ''), auto = plain(map.get('11. Small requests the app makes by itself') || '');
+    A.ok(/fails or refuses[^.]*the same line goes to Microsoft as well/.test(voice), label + ' says a failed key\'s line goes to Microsoft too');
+    A.ok(/audio clip an agent makes[^.]*to each key you hold in turn[^.]*then to Microsoft/.test(voice), label + ' says the same of a clip');
+    A.ok(/Chrome for Testing by itself shortly after the first start/.test(auto) && !/first time a browser is needed/.test(auto), label + ' says when the browser is downloaded');
+  }
+  A.ok(/browserInternals\.resolveChrome\(false\)[\s\S]{0,120}chromiumInstaller\.ensure\(\)[\s\S]{0,90}\}, 5000\)/.test(src), 'the station starts that download by itself, seconds after it starts');
+  if (!/<iframe/.test(read('website/index.html'))) for (const [label, doc] of [['privacy.html', PAGE], ['the held variant', HELD]]) A.ok(!/live preview/i.test(doc), label + ' describes no homepage preview: there is none');
+  // away jobs: what asking first stops is a message or a request; a page is opened without a yes
+  const tools = []; require('../sidecar/tools/builtin/browser.js').makeBrowserTools({}).register({ register: d => tools.push(d) });
+  const asks = name => tools.find(d => d.name === name).requiresConsent;
+  A.eq([asks('browser.navigate'), asks('browser.click'), asks('browser.type')], [false, true, true], 'opening a page needs no yes; using it does');
+  A.ok(/asks first can&rsquo;t send messages or make API requests while you are away[^<]*It can still open web pages/.test(read('website/docs/guides/night-shift.html')), 'the away guide says so');
   A.report('privacy-pages-agree.test');
 })().catch(e => { A.ok(false, 'threw: ' + (e && e.stack || e)); A.report('privacy-pages-agree.test'); });

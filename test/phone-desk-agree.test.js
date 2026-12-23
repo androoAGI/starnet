@@ -60,6 +60,8 @@ function turn(st, n, ask, answer, extra) {
   const a = answer == null ? null : st.write('s', 'assistant', answer, Object.assign({ ts: at + 1000, kind: 'turn' }, base));
   return [q, a].filter(Boolean).map(r => Object.assign({}, r));
 }
+// a note a run read, as the page files it: it names the run and nothing else
+const echo = (n, words, ts, extra) => Object.assign({ role: 'system', sys: true, steerEcho: true, content: '[steering] ' + words, sourceRunId: 'run-0000-' + n, ts }, extra);
 const you = (content, ts, extra) => Object.assign({ role: 'user', content, ts }, extra), nova = (content, ts, extra) => Object.assign({ role: 'assistant', content, ts }, extra);
 
 /* build(station) -> the saved rows. screen: what both screens show; list: the list's line (default: the last YOU line). */
@@ -98,6 +100,17 @@ const CASES = [
     st.write('s', 'assistant', 'Blue and shiny.', { ts: T0 + 61000, kind: 'turn', turnId: turnOf(1), sourceRunId: 'run-0000-1' });
     return [q];
   }, screen: ['YOU: paint the wall', 'YOU: make it blue', 'YOU: and shiny', 'NOVA: Blue and shiny.'], list: 'and shiny', rollback: ['YOU: paint the wall', 'NOVA: Blue and shiny.'] },   // the rollback merge knows no note rows, at the desk either
+  // the page files a note at the end of its run (chat.js fileRunSteers); the desk and the phone put it back where the agent read it
+  { name: 'a note read between two steps, filed at the end of its run', build: st => {
+    const more = { kind: 'turn', turnId: turnOf(1), sourceRunId: 'run-0000-1' }, [q] = turn(st, 1, 'paint the wall', null);
+    st.write('s', 'assistant', 'Starting.', Object.assign({ ts: T0 + 61000 }, more));
+    const a = Object.assign({}, st.write('s', 'assistant', 'Blue it is.', Object.assign({ ts: T0 + 63000 }, more)));
+    return [q, a, echo(1, 'make it blue', T0 + 62000)];
+  }, screen: ['YOU: paint the wall', 'NOVA: Starting.', 'YOU: make it blue', 'NOVA: Blue it is.'], list: 'make it blue' },
+  { name: 'a note an older undo left behind', build: st => { const kept = turn(st, 1, 'keep this', 'kept'); turn(st, 2, 'take this back', 'gone'); st.store.retract({ streamId: 's', agentId: 'agent', turnId: turnOf(2), reason: 'undo' }); return [...kept, echo(2, 'taken back too', T0 + 120500)]; },
+    screen: ['YOU: keep this', 'NOVA: kept'] },
+  { name: 'a note read by a run that is still working', build: st => { const old = turn(st, 1, 'first', 'one'), now = turn(st, 2, 'and now?', null); st.live.add('run-0000-2'); return [...old, ...now, echo(2, 'be quick', T0 + 120500)]; },
+    screen: ['YOU: first', 'NOVA: one', 'YOU: and now?', 'YOU: be quick'] },
   { name: 'a brief another agent handed over', build: () => [you('ask Mira', T0), nova('asked', T0 + 1), you('please read this', T0 + 2, { from: 'MIRA' }), nova('read', T0 + 3)],
     screen: ['YOU: ask Mira', 'NOVA: asked', 'MIRA · BRIEF: please read this', 'NOVA: read'] },
   { name: 'the desk\'s own status lines and an empty reply', build: () => [you('go', T0), nova('', T0 + 1, { stopped: true }), { role: 'assistant', sys: true, content: 'Stopped by you.', ts: T0 + 2 }], screen: ['YOU: go'] },
@@ -146,6 +159,33 @@ const CASES = [
     desks[0].history = [...mine, you('what I asked', T0 + 59999, { sourceRunId: 'run-0000-1' })];
     await host.send({ streamId: 's', agentId: 'agent', text: 'and next?' }); await rig.settle();
     A.eq((ran.pop() || []).filter(m => m.role !== 'system').map(m => m.content), ['what I asked', 'the answer', 'and next?'], merge + ': a phone message sends each question once');
+  }
+  /* UNDO TAKES THE NOTES OF THAT TURN WITH IT (0.17.0 review, 12-23): send a task, send a note while it works, let the run read it, use a
+     tool and answer, then /undo. The desk said "Undid the turn." and drew the note on; the phone's chat showed it and the list quoted it. */
+  for (const merge of ['id', 'legacy']) for (const older of [false, true]) {
+    const at = 'undo · ' + merge + (older ? ' · undone by an older StarNet' : ''), station = rig.makeStation({ env: key => (key === 'STARNET_TURNID_MERGE' ? merge : undefined) });
+    const page = await rig.open({ station }), w = page.chat('Paint', 'agent'); await page.go(w);
+    const saved = () => [JSON.parse(JSON.stringify(page.Workstreams.get(w.id)))], host = hostOf(station, saved);
+    await page.send('paint it'); const run = station.runs[0];
+    await run.line('agent.token', { delta: 'Starting.' });
+    station.write(w.id, 'system', 'make it blue', { kind: 'steer', turnId: run.body.turnId, sourceRunId: run.id });
+    await run.line('agent.token', { delta: '\n[steering] make it blue\n' });
+    await run.line('agent.tool_call', { callId: 'c1', name: 'fs.write', argsSummary: 'x' }); await run.line('agent.tool_result', { callId: 'c1', ok: true, ms: 1, summary: 'ok' });
+    await run.end('Blue it is.');
+    const seen = async () => [deskScreen(page).join(' | '), phoneScreen(await host.thread({ streamId: w.id })).join(' | '), (await host.threads({ limit: 9 })).find(r => r.streamId === w.id).preview];
+    const before = await seen();
+    A.ok(before.every(s => s.includes('make it blue')), at + ': the note stands on the desk, on the phone and in its list: ' + before);
+    const note = page.Workstreams.get(w.id).history.find(r => r.steerEcho);
+    A.ok(note && !note.rowId && !note.turnId, at + ': the page kept the note by its run alone');
+    await page.send('/undo'); await page.settle();
+    if (older) { page.Workstreams.get(w.id).history.push(note); await page.go(page.chat('Other', 'mira')); }
+    const hello = ['YOU: hello', 'NOVA: hi'].join(' | ');
+    if (older) A.eq((await seen()).slice(1), [hello, 'hello'], at + ': the phone copes with the note that StarNet left in the save');
+    if (older) { await page.go(w); await page.settle(); }
+    A.ok(/Undid the turn/.test(page.lines().join(' ')) || older, at + ': the desk says so');
+    A.eq(await seen(), [hello, hello, 'hello'], at + ': the turn and its note are gone from the desk, the phone and its list');
+    A.ok(!page.Workstreams.get(w.id).history.some(r => r.steerEcho), at + ': and from the save');
+    await page.close();
   }
   A.report('phone-desk-agree');
   process.exit(process.exitCode || 0);

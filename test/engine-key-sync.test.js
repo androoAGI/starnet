@@ -182,8 +182,9 @@ function sandbox(opts) {
   const station = read('frontend', 'app', 'stationui.js');
   A.ok(/function warnIfStationLacksKey\(res\) \{[\s\S]{0,200}e\.ok === false && e\.error\) notify\('⚠ ' \+ e\.error, 'warn', undefined, \{ key: 'engine-key' \}\)/.test(station), 'SETTINGS shows the station\'s refusal as a warning (one toast slot)');
   A.eq((station.match(/warnIfStationLacksKey\(res\);/g) || []).length, 6, 'beside each key save (add, edit, inline), the backup pool, the endpoint editor and the CUSTOM endpoint add (GitHub #113)');
-  A.ok(/Promise\.resolve\(h\.setKey\('', row\.provider\)\)\.then\(warnIfStationLacksKey\)/.test(station), 'after REMOVE');
-  A.ok(/Promise\.resolve\(h\.setBaseUrl\('', 'custom'\)\)\.then\(warnIfStationLacksKey\)/.test(station), 'and after the keyless CUSTOM endpoint REMOVE');
+  A.ok(/const gone = said => r => \{ [^\n]*return warnIfStationLacksKey\(r\); \};/.test(station), 'REMOVE says so once the station has answered, and hands that answer to the warning');
+  A.ok(/Promise\.resolve\(h\.setKey\('', row\.provider\)\)\.then\(gone\(/.test(station), 'after REMOVE');
+  A.ok(/Promise\.resolve\(h\.setBaseUrl\('', 'custom'\)\)\.then\(gone\(/.test(station), 'and after the keyless CUSTOM endpoint REMOVE');
   A.ok(/const count = \(res && typeof res === 'object'\) \? Number\(res\.count\) \|\| 0 : res;/.test(station), 'the backup-pool toast reads the count out of { count, engine }');
   A.ok(/'stored in this browser and on this station, so routines can use it'/.test(station) && /keyStoreClause\(res\)/.test(station) && !/keyStoreClause\(\)/.test(station),
     'a key the station proved it holds is never described as "stored locally in this browser" only');

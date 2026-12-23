@@ -258,7 +258,7 @@
   }
   // Only fetch on a deliberate click. An unverified, missing or switched run never borrows another turn.
   function chatButton(el, ws, turn, text) {
-    if (!ws || !turn || !turn.sourceRunId || turn.error || turn.stopped || !clean(text) || ws.conversationMode === 'group' || ws.automation) return;
+    if (!ws || !turn || !turn.sourceRunId || turn.error || turn.stopped || turn.ended || !clean(text) || ws.conversationMode === 'group' || ws.automation) return;
     const source = { streamId: ws.id, runId: turn.sourceRunId, agentId: turn.agentId || ws.agentId || 'agent', title: ws.title, text };
     const b = document.createElement('button');
     b.dataset.sourceRunId = source.runId;   // Match the transcript's own receipt, even with interleaved turns.

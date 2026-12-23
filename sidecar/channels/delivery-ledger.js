@@ -340,7 +340,8 @@ function makeDeliveryLedger(deps) {
   const partHandlers = {};                // part kind ('file', 'note') -> the host's handler (attachParts)
   const authHeld = new Set();             // channels whose credential was refused, until their next 'up'
   const waiters = new Map();              // delivery id -> { resolve, extras } — a delivery's FIRST attempt in this process
-  const claims = new Map();               // receipt id -> the live processing promise (a reconnect's new hub never re-runs it)
+  let haltUnsaved = false, haltUnread = false;   // an E-STOP the disk does not hold yet (haltSaved); one that came while the file could not be read (load)
+  const claims = new Map();               // receipt id -> { promise: its live processing (a reconnect's new hub never re-runs it), began: its run was registered, halted: E-STOP took it back }
   const fresh = new Set();                // pending receipts this process took in (the others were left by an earlier one)
   let lastHealth = '';
 
@@ -396,6 +397,7 @@ function makeDeliveryLedger(deps) {
     if (loadTimer) { clearTimer(loadTimer); loadTimer = null; }
     prune();
     if (hadChanges) commit('load-merge'); else healthChanged();
+    if (haltUnread) { haltUnread = false; ledger.haltKept(); }   // before anything replays (every replay loads first)
     return true;
   }
 
@@ -1085,14 +1087,16 @@ function makeDeliveryLedger(deps) {
     /* E-STOP TAKES BACK WHAT WAITS (12-23). A message kept for the end of an update, a backup or a full lane had no run to stop, so it
        ran after an emergency stop once the wait was over, also after a restart. It leaves for good, its chat is told in the same write
        (words quoted, send it again), and it is the store's step, not a hub's: a channel that is offline right now is stopped too. A
-       message being worked on is its own run's to end (halt.js markEnd); one that can never run again keeps its own notice (attemptOf).
-       One a crash left before it began waits the same way, if it would start a run (the sender's mayRun). */
+       message whose run began is that run's to end (halt.js markEnd); one that can never run again keeps its own notice (attemptOf).
+       One a crash left before it began waits the same way, if it would start a run (the sender's mayRun). So does one this process is
+       holding whose run is not registered yet (quick messages being joined, an album coming in, a follow-up on offer, a tap being
+       answered, "your message is kept" on its way): its claim is marked halted, and the hub starts nothing for it (claimHalted). */
     haltKept() {
-      if (!ready()) return { kept: 0, durable: false };
+      if (!ready()) { haltUnsaved = haltUnread = true; return { kept: 0, durable: false }; }
       const waiting = new Map();
       for (const r of doc.receipts) {
-        const a = r.attempt, sender = senders.get(r.channel);
-        if (claims.get(r.id) || (a && (a.tools > 0 || a.outside || a.replays > 0))) continue;
+        const a = r.attempt, sender = senders.get(r.channel), claim = claims.get(r.id);
+        if ((claim && claim.began && !r.deferred) || (a && (a.tools > 0 || a.outside || a.replays > 0))) continue;
         if (!r.deferred && !(sender && typeof sender.mayRun === 'function' && sender.mayRun(r.message))) continue;
         const chat = chatKeyOf(r.channel, r.chatId);
         waiting.set(chat, (waiting.get(chat) || []).concat(r));
@@ -1101,15 +1105,19 @@ function makeDeliveryLedger(deps) {
       for (const [chat, rows] of waiting) {
         const c = doc.chats[chat], first = rows[0];
         kept += removeReceipts(rows.map(r => r.id));
+        for (const r of rows) if (claims.has(r.id)) claims.get(r.id).halted = true;
         placeDelivery(newDelivery({ id: 'notice:estop:' + chat + ':' + now(), channel: first.channel, chatId: first.chatId, kind: 'notice', reason: 'interrupted',
           route: c && c.route ? c.route : null, parts: [estopped(rows.map(r => r.message.text))] }));
         const sender = senders.get(first.channel);
         if (sender && typeof sender.keptGone === 'function') sender.keptGone(first.chatId);
       }
       const durable = kept ? commit('estop') : true;
+      if (!durable) haltUnsaved = true;
       for (const chat of waiting.keys()) drive(chat).catch(swallow('channels.ledger.estop'));
       return { kept, durable };
     },
+    // false while an E-STOP's word on what waited is not on the disk: a crash now would bring those messages back (GET /api/halt)
+    haltSaved() { if (loaded && !dirty) haltUnsaved = false; return !haltUnsaved; },
     delivery(id) { return deliveryById(String(id)); },
     publication(id) {
       if (!ready() || dirty) Publication.refuse('The delivery completion has not been saved');
@@ -1283,11 +1291,16 @@ function makeDeliveryLedger(deps) {
     },
 
     // ---- the live claim: a receipt being processed in THIS process (store-wide, so a reconnect's new hub never re-runs it)
-    liveClaim(id) { return claims.get(String(id)) || null; },
+    liveClaim(id) { const c = claims.get(String(id)); return c ? c.promise : null; },
+    // its run is registered with its hub: from here on a stop reaches that run, not the receipt (haltKept)
+    claimBegan(ids) { for (const id of arr(ids)) { const c = claims.get(String(id)); if (c) c.began = true; } },
+    // an E-STOP took one of these back while it was being held: nothing may start for them any more
+    claimHalted(ids) { return arr(ids).some(id => { const c = claims.get(String(id)); return !!c && c.halted; }); },
     holdClaim(id, promise) {
       const key = String(id);
-      claims.set(key, promise);
-      const done = () => { if (claims.get(key) === promise) claims.delete(key); };
+      const claim = { promise: promise, began: false, halted: false };
+      claims.set(key, claim);
+      const done = () => { if (claims.get(key) === claim) claims.delete(key); };
       Promise.resolve(promise).then(done, done);
       return promise;
     },

@@ -87,7 +87,7 @@ const EasyPanel = (() => {
       '<span class="set-summary" id="' + value + '">…</span><span class="ez-chev" aria-hidden="true"></span></summary>';
   }
   function autonomySummary(line, limits, a, sync, description) {
-    const reach = { observe: 'Read only', sandbox: 'Local only', reach: 'Send & publish' }[a.reach];
+    const reach = { observe: 'Draft only', sandbox: 'Local only', reach: 'Send & publish' }[a.reach];
     const state = !sync.loaded ? 'Unavailable' : reach + ' · ' + a.leashPerDay + '/day';
     if (limits) limits.textContent = sync.saving ? 'Saving…' : sync.pending ? 'Checking…' : state;
     if (!line) return;

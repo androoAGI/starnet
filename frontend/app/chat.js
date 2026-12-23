@@ -2303,7 +2303,7 @@ const Chat = (() => {
             proof.retracted.some(id => !provedIds.has(id))) throw new Error('Cached transcript identity could not be proved');
         const retracted = new Set(proof.retracted);
         turns = turns.filter(row => !retracted.has(row.rowId));
-        identity = Object.assign({ streamId: ws.id }, identity, { retracted: proof.retracted });
+        identity = TurnMerge.withProof(ws.id, identity, proof);
         if (typeof Workstreams !== 'undefined' && Workstreams.unseal) Workstreams.unseal(ws.id, proof.retracted);   // a turn the station says is undone is no longer kept as proven
       } catch (_) {
         read.serverFailed = true; read.retryable = false;
@@ -8887,9 +8887,9 @@ const Chat = (() => {
         else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
-      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
-      lastReal = m;
+      lastReal = m.ended ? { role: 'assistant', stopped: true } : m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
@@ -9615,28 +9615,8 @@ const Chat = (() => {
     const hit = (sentNow.get(wsId) || []).find(n => n && n.runId === runId && n.wire === text && !used.has(n.id));
     return hit ? hit.id : '';
   }
-  /* A NOTE SITS WHERE THE AGENT READ IT. A filed note lands at its run's end, ahead of the turns the station's transcript
-     adds when the conversation is read back, so the merge leaves it after the agent's reply to it. Each note moves to just
-     after the last row of its own run stamped no later than the note (the run's middle turns carry the station's time of
-     writing, the note the time it was read). A run with no stamped row before it leaves it where it is. The station's own steer
-     row for a note (kind 'steer', turn identity commit 10) is never moved: it sits where the run wrote it, at its own row id
-     among the station's rows, and the merge has already replaced this page's echo of the same note with it (by the note's id,
-     else by the run's words); only an echo with no station row yet is placed here. Pure. */
-  function placeSteerNotes(rows) {
-    const list = Array.isArray(rows) ? rows.slice() : [];
-    const tsOf = r => Number(r && r.ts) || 0;
-    for (const note of list.filter(r => r && r.steerEcho && r.sourceRunId && tsOf(r) > 0)) {
-      const from = list.indexOf(note);
-      list.splice(from, 1);
-      let at = -1;
-      for (let j = 0; j < list.length; j++) {
-        const r = list[j];
-        if (r && String(r.sourceRunId || '') === String(note.sourceRunId) && tsOf(r) > 0 && tsOf(r) <= tsOf(note)) at = j;
-      }
-      list.splice(at >= 0 ? at + 1 : from, 0, note);
-    }
-    return list;
-  }
+  // A note sits where the agent read it: the rule the phone's read of the same chat follows too (TurnMerge.placeNotes)
+  function placeSteerNotes(rows) { return TurnMerge.placeNotes(rows); }
   // that echo on this stream's own run is the proof the agent has it — a STOP no longer gives it back
   function markSentNowLanded(id, runId, delta) {
     const list = sentNow.get(id); if (!list || !list.length) return;
@@ -10861,7 +10841,7 @@ const Chat = (() => {
       if (!response.ok || !result || result.ok !== true || !Array.isArray(result.targets)) throw new Error(result && result.error || Harness.api.why(response) || 'The undo could not be confirmed.');
       if (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws) return;
       const targets = new Set(result.targets);
-      ws.history = (ws.history || []).filter(row => !own(row) || !(targets.has(row.rowId) || (body.turnId && row.turnId === body.turnId)));
+      ws.history = TurnMerge.withoutTurn(ws.history, row => own(row) && (targets.has(row.rowId) || (body.turnId && row.turnId === body.turnId)));   // the notes that turn's run read go with it
       if (typeof Workstreams !== 'undefined' && Workstreams.unseal) Workstreams.unseal(ws.id, result.targets);   // an undone turn's text is not kept as proven either
       if (typeof App !== 'undefined' && App.persist) App.persist();
       if (activeWs === ws) { load(ws); refreshWorkflowViews(); localLine('Undid the turn.'); }

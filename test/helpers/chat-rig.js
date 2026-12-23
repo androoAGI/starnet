@@ -97,7 +97,8 @@ function makeStation(opts) {
     if (route === '/api/slash/dispatch') { const out = Slash.dispatch(body.input, { skills: s.skills }); return reply(out, out.status || 200); }
     if (route === '/api/transcript') { const chat = at.searchParams.get('stream'); return reply(project(chat, s.store.view('display', chat, { limit: 200 }))); }
     if (route === '/api/turn-identity') return reply(dual.status());
-    if (route === '/api/turn-identity/retractions') return reply({ streamId: body.streamId, retracted: s.store.cacheRetractions(body.streamId, body.rowIds).retracted });
+    if (route === '/api/turn-identity/retract') { const r = s.store.retract({ streamId: body.streamId, turnId: body.turnId, rowIds: body.rowIds, reason: 'undo' }); return r.state === 'done' ? reply({ ok: true, targets: r.targets, rowId: r.rowId }) : reply({ error: r.why }, 409); }
+    if (route === '/api/turn-identity/retractions') { const p = s.store.cacheRetractions(body.streamId, body.rowIds); return p.retracted ? reply(Object.assign({ streamId: body.streamId, retracted: p.retracted }, p.unproved && { unproved: p.unproved })) : reply({ error: 'unproved', code: 'TRANSCRIPT_UNVOUCHED' }, 503); }
     // a saved history names its rows by id: the page reads them back here
     if (route === '/api/transcript/rows') return reply({ streams: s.store.rowsByIdsBatch(body.streams).map((one, i) => Object.assign({}, one, { streamId: body.streams[i].streamId, turns: project(body.streams[i].streamId, one.rows).turns })) });
     // the station's own record of a finished run (run.record), read for the run's line and receipt

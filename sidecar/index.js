@@ -21711,7 +21711,7 @@ async function handleRun(req, res) {
   const kaOff = sink ? () => {} : attachStreamKeepAlive(res);
 
   const ac = new AbortController();
-  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort() });
+  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort(), askedAt: receivedAt });   // askedAt: an E-STOP while this request was still being read or set up reaches it here
   // NS-1 AWAY DETECTION: a browser /api/run is genuinely user-triggered work — stamp the away clock so the
   // night-shift driver treats the Commander as PRESENT. Cron/workshop/night-shift runs go through runOnce with
   // surface:'autonomous' and NEVER reach this route, so they can't reset the away clock (which would make the
@@ -28343,7 +28343,7 @@ function haltStatus() {
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, keptStopPersisted: channelStore.ledger.haltSaved() };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -31557,12 +31557,12 @@ async function handleTurnIdentityRetractions(req, res) {
   catch (_) { return respondJson(res, 400, { error: 'bad json' }); }
   const result = transcriptStore.cacheRetractions(body && body.streamId, body && body.rowIds);
   if (result.state === 'invalid') return respondJson(res, 400, { error: 'invalid stream or row ids' });
-  if (result.state !== 'done') {
+  if (result.state !== 'done' && !result.unproved) {
     readRouteFailure('turn-identity.retractions', new Error('cached transcript identity could not be proved'));   // shows in the diagnostics (#178)
     return respondJson(res, 503, { error: 'Cached transcript identity could not be proved.', code: 'TRANSCRIPT_UNVOUCHED' });
   }
   if (result.retracted && (Array.isArray(result.retracted) ? result.retracted.length : result.retracted)) forgetStreamSummaries(body.streamId);
-  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted });
+  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted, ...(result.unproved ? { unproved: result.unproved } : null) });   // unproved: rows of the page this chat's record does not hold; they alone lose their id
 }
 /* POST /api/transcript/rows { agent?, streams: [{ streamId, rowIds }] } -> { streams: [{ streamId, turns, missing,
    retracted, forgotten }] }: the rows a page names, by id, as the display view shows them (the same turn objects a GET
