@@ -459,6 +459,27 @@ function tmpFile(name) { const f = path.join(tmpRoot, name); cleanup.push(f); re
     A.eq(lock.withLock(() => 'y'), { ran: true, result: 'y' }, 'the very next pass acquires normally (no maxRunMs outage)');
   }
 
+  // ---- KILLED BETWEEN MAKING THE FILE AND WRITING ITS NAME (12-23: 4 of 109 real kills) ----
+  // The file stays empty: no pid to prove dead, and every schedule change was refused for the full maxRunMs.
+  {
+    const lf = path.join(tmpRoot, 'nameless.lock');
+    cleanup.push(lf);
+    const clock = makeClock(T0), at = ms => realFs.utimesSync(lf, new Date(ms), new Date(ms));
+    const mk = (pid, fs) => makeCronLock({ fs: fs || realFs, path, lockfile: lf, now: () => clock.now(), maxRunMs: 480000, pid, nonce: () => 'n' + pid, pidAlive: () => true });
+    realFs.writeFileSync(lf, ''); at(T0 - 1000);
+    A.eq(mk(71).withLock(() => 'x').ran, false, 'an empty lock made a second ago may still get its name: it is left alone');
+    at(T0 - 6000);
+    A.eq(mk(72).withLock(() => 'x'), { ran: true, result: 'x' }, 'one that stayed empty was left by a killed program and is taken over');
+    realFs.writeFileSync(lf, 'no name'); at(T0 - 6000);
+    A.eq(mk(73).withLock(() => 'x').ran, false, 'a lock with words nobody can read is still respected');
+    realFs.unlinkSync(lf);
+    // a writer that only slept between the two steps: its name lands in the file that was moved away, and its read-back says so
+    let other = null;
+    const slow = Object.assign(Object.create(realFs), { writeSync: (...a) => { at(T0 - 6000); if (!other) other = mk(75).withLock(() => mk(76).withLock(() => 'both').ran); return realFs.writeSync(...a); } });
+    A.eq(mk(74, slow).withLock(() => 'late').ran, false, 'the late writer does not think that it holds the lock');
+    A.eq(other, { ran: true, result: false }, 'only the one that took over ran');
+  }
+
   // tidy up the temp dir (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 

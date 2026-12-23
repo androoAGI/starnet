@@ -175,6 +175,15 @@ function makeCronLock(deps) {
     } catch (_) { return false; }
   }
 
+  /* stayedEmpty — tryCreateOwn makes the file and writes its stamp in two steps a few microseconds apart. A program killed between them
+     leaves an EMPTY file: no pid to prove dead, so every schedule change was refused for the full maxRunMs (12-23: 4 of 109 real kills).
+     A live holder never leaves it empty. One that only slept there is safe too: its stamp lands in the file we moved away, and its own
+     read-back then says that the lock is not its own. */
+  const EMPTY_MS = 5000;
+  function stayedEmpty() {
+    try { return now() - fs.statSync(lockfile).mtimeMs > EMPTY_MS; } catch (e) { return false; }
+  }
+
   // deadHolder — is the CURRENT lockfile held by a pid we can prove is no longer alive? Reads the stamp
   // (pid:nonce), parses the pid, and probes it. A missing/unreadable/malformed lockfile, OR a live/unprovable
   // pid, returns false (fall back to the mtime stale break — never reclaim a lock we can't prove is dead).
@@ -183,6 +192,7 @@ function makeCronLock(deps) {
     if (predatesBoot()) return true;                // a pre-boot lockfile's holder is gone by definition (torn stamp included)
     let raw = '';
     try { raw = String(fs.readFileSync(lockfile, 'utf8')); } catch (_) { return false; }
+    if (raw === '') return stayedEmpty();
     const i = raw.indexOf(':');
     if (i <= 0) return false;                       // no pid segment -> can't prove dead
     const holderPid = Number(raw.slice(0, i));
