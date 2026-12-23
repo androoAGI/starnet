@@ -167,7 +167,7 @@ function makeRepo() {
       method: 'POST', headers,
       body: JSON.stringify({
         name: 'add features', objective: 'add one feature per pass', workdir: repo,
-        queueCap: 2, exitOn: 'never',   // two waiting for a verdict stop it, so it is idle when the first one is rejected model: 'test/model', provider: 'openrouter'
+        queueCap: 2, exitOn: 'never', model: 'test/model', provider: 'openrouter'   // two waiting for a verdict stop it, so it is idle when the first one is rejected
       })
     });
     A.eq(created.status, 200, 'the loop is created');

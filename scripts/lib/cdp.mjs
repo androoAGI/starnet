@@ -11,6 +11,10 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import homeNetwork from './home-network.cjs';
+
+// for a caller that starts its own browser: it reaches this computer only
+export const HOME_ONLY = homeNetwork.CHROME_ARGS;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,13 +32,13 @@ export function findChrome() {
 
 // Launch a headless Chrome with the CDP endpoint open. Returns the child process.
 // scrollbars: true keeps the real ones, which take room from the text beside them (every picture tool hides them).
-// args: extra command-line switches.
+// args: extra command-line switches. It opens the station's page and nothing further away, whatever that page asks for.
 export function launchChrome({ cdpPort, win = '1440,900', profileDir, scrollbars = false, args = [] }) {
   const chrome = findChrome();
   const proc = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     ...(scrollbars ? [] : ['--hide-scrollbars']), '--mute-audio', `--remote-debugging-port=${cdpPort}`,
-    `--window-size=${win}`, `--user-data-dir=${profileDir}`, ...args,
+    `--window-size=${win}`, `--user-data-dir=${profileDir}`, ...HOME_ONLY, ...args,
     'about:blank',
   ], { stdio: 'ignore' });
   return { proc, chrome };

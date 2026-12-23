@@ -2,11 +2,11 @@
    station once asked the public account service for a pairing code).
 
    Preloaded with `node --require`: every connection and every name lookup that leaves this computer fails as if there were no
-   network, and is written down. seed.mjs loads it into every seeded station unless the caller says net. An
-   exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host", or allow('host') in the one test that needs it. STARNET_TEST_NET=log refuses nothing and only writes down,
+   network, and is written down. seed.mjs loads it into every seeded station unless the caller says net; run-test-list.mjs into every
+   test step. A station gets it through NODE_OPTIONS (home-network.cjs), so the node programs it starts have it too. An exception is named, never silent: STARNET_TEST_NET_ALLOW="host,host", or allow('host') in the one test that needs it. STARNET_TEST_NET=log refuses nothing and only writes down,
    to find out what a run asks for. STARNET_TEST_NET_LOG=<file> takes the lines (stderr without it).
-   Limit: Node only. A program the station starts (git, curl, a browser) is not covered; the test browsers get
-   --host-resolver-rules from cdp.mjs' callers. */
+   Limit: Node only. Another program that a station starts (git, curl) is not covered. The browsers of the tests are started with
+   home-network.cjs' CHROME_ARGS, which know no other name than this computer's; a station's own agent browser goes out through the station. */
 'use strict';
 const net = require('node:net'), dns = require('node:dns'), dgram = require('node:dgram'), fs = require('node:fs');
 
@@ -43,19 +43,40 @@ net.Socket.prototype.connect = function (...args) {
   return connect.apply(this, args);
 };
 
-for (const name of ['lookup', 'resolve', 'resolve4', 'resolve6', 'resolveAny', 'resolveCname', 'resolveMx', 'resolveNs', 'resolveSrv', 'resolveTxt']) {
-  const plain = dns[name], promised = dns.promises[name];
-  dns[name] = function (host, ...rest) {
+// `where`: the module itself, or a Resolver of its own, which has the same methods and asks the network by itself
+const NAMES = ['lookup', 'resolve', 'resolve4', 'resolve6', 'resolveAny', 'resolveCaa', 'resolveCname', 'resolveMx', 'resolveNaptr', 'resolveNs', 'resolvePtr', 'resolveSoa', 'resolveSrv', 'resolveTlsa', 'resolveTxt'];
+for (const [where, whereP] of [[dns, dns.promises], [dns.Resolver.prototype, dns.promises.Resolver.prototype]]) for (const name of NAMES) {
+  const plain = where[name], promised = whereP[name];
+  if (plain) where[name] = function (host, ...rest) {
     const cb = rest[rest.length - 1];
     if (typeof cb === 'function' && !net.isIP(bare(host)) && outside('lookup of', host)) return void process.nextTick(cb, refusal('ENOTFOUND', host));
     return plain.call(this, host, ...rest);
   };
-  dns.promises[name] = function (host, ...rest) {
+  if (promised) whereP[name] = function (host, ...rest) {
     if (!net.isIP(bare(host)) && outside('lookup of', host)) return Promise.reject(refusal('ENOTFOUND', host));
     return promised.call(this, host, ...rest);
   };
 }
 
+// asking for the name of an address goes out as well
+for (const [where, whereP] of [[dns, dns.promises], [dns.Resolver.prototype, dns.promises.Resolver.prototype]]) for (const name of ['reverse', 'lookupService']) {
+  const plain = where[name], promised = whereP[name];
+  if (plain) where[name] = function (address, ...rest) {
+    if (outside('name of', address)) return void process.nextTick(rest[rest.length - 1], refusal('ENOTFOUND', address));
+    return plain.call(this, address, ...rest);
+  };
+  if (promised) whereP[name] = function (address, ...rest) {
+    if (outside('name of', address)) return Promise.reject(refusal('ENOTFOUND', address));
+    return promised.call(this, address, ...rest);
+  };
+}
+
+const pair = dgram.Socket.prototype.connect;
+dgram.Socket.prototype.connect = function (port, ...rest) {
+  const host = typeof rest[0] === 'string' ? rest[0] : '', cb = rest[rest.length - 1];
+  if (!outside('datagram to', host)) return pair.call(this, port, ...rest);
+  process.nextTick(() => { const e = refusal('ENETUNREACH', host); if (typeof cb === 'function') cb.call(this, e); else this.emit('error', e); });
+};
 const send = dgram.Socket.prototype.send;
 dgram.Socket.prototype.send = function (...args) {
   const host = args.slice(1).find(a => typeof a === 'string');

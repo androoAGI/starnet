@@ -7,7 +7,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, isAbsolute } from 'node:path';
-import { findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
 
 const sharedSource = [
   'frontend/js/util.js',
@@ -157,7 +157,7 @@ function probe(current, legacy) {
 let chrome, cdp, profile, failed = false;
 try {
   const port = await freePort(); profile = mkdtempSync(join(tmpdir(), 'starnet-connection-render-'));
-  chrome = spawn(findChrome(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(findChrome(), ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--remote-debugging-port='+port, '--user-data-dir='+profile, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   cdp = await connectCDP(port);
   const result = await evalJS(cdp, '(()=>{'+sharedSource+'\nconst current=(()=>{'+source+';return StationBake;})();\n'+

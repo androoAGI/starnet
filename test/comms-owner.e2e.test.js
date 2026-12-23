@@ -28,7 +28,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 
 (async () => {
-  const { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } = await import('../scripts/lib/cdp.mjs');
+  const { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } = await import('../scripts/lib/cdp.mjs');
   const { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } = await import('../scripts/lib/seed.mjs');
   let chromePath = null;
   try { chromePath = findChrome(); } catch (_) { chromePath = null; }
@@ -78,7 +78,7 @@ const path = require('node:path');
   const SHOTS = process.env.COMMS_OWNER_SHOTS || '';
   materializeSeedWorkspace(workspace, 'test/model');
   const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mockBase, STARNET_PORT: String(appPort) }, iso) });
-  const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+  const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
     '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
   const DRAFT = 'Sort my inbox into three piles';

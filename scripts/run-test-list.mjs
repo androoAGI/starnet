@@ -25,7 +25,7 @@
      What the profile does NOT isolate, on Windows: the home directory (see buildStepEnv).
    - EVERY step stays on this computer (2026-12-23): node and every node process it starts loads scripts/lib/loopback-only.cjs,
      which refuses an address anywhere else. The run names at the end which step asked for which address. Its limits are in that
-     file; a test that gives its station its own NODE_OPTIONS takes the guard off there.
+     file; a test that gives its station NODE_OPTIONS of its own keeps it through home-network.cjs carry (loopback-only.test.js looks).
    - An INTERRUPTED run (SIGINT / SIGTERM) is never green: the current step is killed, no later step starts, and
      the last line says INTERRUPTED with how many steps ran, whatever the step that was running exited with.
 
@@ -36,6 +36,7 @@ import { spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import homeNetwork from './lib/home-network.cjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -255,10 +256,9 @@ export function withStepTemp(env, dir) {
 }
 
 /* Loads the guard into the step and every node process that inherits its environment. What it refused goes to `file`, never to the
-   step's own output, which many tests read word for word. Forward slashes: NODE_OPTIONS reads a backslash in quotes as an escape. */
-const NET_GUARD = join(ROOT, 'scripts', 'lib', 'loopback-only.cjs').replace(/\\/g, '/');
+   step's own output, which many tests read word for word. */
 export function withHomeNetwork(env, file) {
-  return Object.assign({}, env, { NODE_OPTIONS: '--require "' + NET_GUARD + '"', STARNET_TEST_NET_LOG: file });
+  return Object.assign({}, env, { NODE_OPTIONS: homeNetwork.GUARD, STARNET_TEST_NET_LOG: file });
 }
 function refusedAddresses(file) {
   try { return [...new Set(readFileSync(file, 'utf8').split('\n').map(l => l.replace(/^\[loopback-only\] /, '')).filter(Boolean))]; } catch (_) { return []; }

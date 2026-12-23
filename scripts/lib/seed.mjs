@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { cpSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync, openSync, closeSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { sleep } from './cdp.mjs';
+import homeNetwork from './home-network.cjs';
 
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURE = join(HERE, 'dev', 'fixtures', 'seed-workspace');
@@ -61,9 +62,20 @@ export async function isUp(url) { try { const r = await fetch(url); return r.ok;
 // A seeded station reaches this computer only (loopback-only.cjs), whatever key it was given: made-up keys come in many spellings, and a practice
 // station once asked the public account service for a pairing code. The few tools that prove something against the real provider say so:
 // net: true opens it all, net: ['host'] opens those hosts, and the station's log names each one that was used.
+// It is also nobody's own station: without net: true it gets none of the caller's keys, no app-data folder and no signed-in command-line
+// program (Claude Code, Antigravity) of the person at this computer. What a caller wants it to have goes in `env`.
+const THEIRS = /^(ANTHROPIC|CLAUDE|OPENAI|OPENROUTER|CODEX|GEMINI|GOOGLE|HERMES)|KEY$|TOKEN|SECRET|PASSWORD/i;
+function practiceEnv(scratchDir) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !THEIRS.test(k)));
+  const own = join(scratchDir, '.os-profile');
+  mkdirSync(own, { recursive: true });
+  Object.assign(env, { APPDATA: own, LOCALAPPDATA: own, XDG_DATA_HOME: own, HERMES_HOME: own, SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: join(own, 'no-claude.cmd'), STARNET_AGY_BIN: join(own, 'no-agy.cmd') });
+  if (process.platform !== 'win32') env.HOME = own;   // Windows keeps its own profile folder: node and npm need one there
+  return env;
+}
 export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLDER_KEY, scratchDir, fullAccess = true, dev = true, env: extraEnv = {}, logFile = '', net = false }) {
-  const env = {
-    ...process.env,
+  let env = {
+    ...(net === true ? process.env : practiceEnv(scratchDir)),
     ...extraEnv,
     SKYNET_DEV: '1',
     SKYNET_WORKSPACES: scratchDir,
@@ -76,7 +88,8 @@ export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLD
   if (!dev) delete env.SKYNET_DEV;
   if (!existsSync(SIDECAR)) throw new Error('no station code at ' + SIDECAR);
   if (Array.isArray(net)) env.STARNET_TEST_NET_ALLOW = net.join(',');
-  const args = net === true ? [SIDECAR] : ['--require', join(HERE, 'scripts', 'lib', 'loopback-only.cjs'), SIDECAR];
+  if (net !== true) env = homeNetwork.carry(env);   // through the environment: the node programs the station starts keep it
+  const args = [SIDECAR];
   if (!logFile) return spawn(process.execPath, args, { cwd: REPO, env, stdio: 'ignore' });
   mkdirSync(dirname(logFile), { recursive: true });
   const fd = openSync(logFile, 'w');
