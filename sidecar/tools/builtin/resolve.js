@@ -387,6 +387,10 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         audioChannels: a && a.channels, audioRate: a && Number(a.sample_rate), width: v && v.width, height: v && v.height };
     }
 
+    // the call was stopped while it waited (media checks, a restore point, a copy): nothing is done late
+    function stillWanted(ctx, nothing) {
+      if (ctx && ctx.signal && ctx.signal.aborted) throw Object.assign(new Error('this was stopped, so ' + nothing), { toolSummary: 'cancelled' });
+    }
     // a media path from the model: workspace-relative stays in the jail; absolute goes through path-trust (read).
     async function mediaPath(aid, p, ctx) {
       const raw = str(p);
@@ -495,9 +499,11 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         let rel = str(args.path) || ('edits/' + (plan.name.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'timeline') + '.fcpxml');
         if (!/\.fcpxml$/i.test(rel)) rel += '.fcpxml';
         const { abs, missed } = await jail.resolveInside(aid, rel, { scope: 'write', ctx });
+        stillWanted(ctx, 'no timeline was saved');   // the media checks and the restore point took time
         await fsp.mkdir(P.dirname(abs), { recursive: true });
         // no restore point holds a timeline that is already there: a copy of it is saved before it is replaced, as for every file tool
         const kept = await jail.keepBeforeDestroying(aid, { missed, abs, path: rel, expected: Buffer.from(built.xml, 'utf8'), original: missed ? await jail.readBytesOrMissing(abs) : null });
+        stillWanted(ctx, 'no timeline was saved');
         await fsp.writeFile(abs, built.xml, 'utf8');
         emitDeliverable(ctx, aid, rel);
         const s = built.stats;
@@ -613,6 +619,7 @@ out(dict(base, ok=False, error="unknown action " + str(act)))
         } else if (action === 'render_status') {
           payload = { job_id: str(args.job_id) || null };
         }
+        stillWanted(ctx, 'nothing was sent to Resolve');
         const r = await bridge(action, payload);
         if (!r.reachable) throw new Error('Resolve is not reachable for live control: ' + (r.error || 'unknown') + ' — on free Resolve use resolve_timeline_file.');
         if (!r.ok) throw new Error('Resolve ' + action + ' failed: ' + (r.error || 'no detail'));
