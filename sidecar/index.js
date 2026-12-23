@@ -9525,7 +9525,7 @@ const cronDriver = makeCronDriver({
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
   settleWorkitem: settleCronWorkitem, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
-  contextFor: cronContextFor,
+  contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
   preflightConfig: (job, ctx) => {
@@ -19128,7 +19128,7 @@ function handleCronUpdate(req, res) {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });

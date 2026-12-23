@@ -31,7 +31,10 @@ async function open(over = {}) {
   s.step1 = () => w.line(key).steps[0].brief;
   s.edit = async (text, i = 0) => { w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]'); if (i) await w.press('[data-pos="' + i + '"]'); await w.type('#ws-purpose', text); await w.press('Save changes'); };
   s.asked = () => w.$('[role="alert"]')?.textContent || '';
-  return Object.assign(s, { w, key });
+  // the station's own write, as sidecar/index.js has it: every write ties the schedules to their steps
+  s.station = () => { cron.tie = jobs => Edit.bind(jobs, cron.read, () => s.plan()); cron.withCronWrite = async f => { s.jobs = cron.tie(f(s.jobs)); }; return s; };
+  s.floor = (text, aid = 'orion') => { const row = w.line(key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: [{ ...row.tasks[0], text, aid }, row.tasks[1]] }, 'saved', key); if (!r.ok) throw Error(r.msg); };
+  return Object.assign(s, { w, key, cron });
 }
 
 (async () => {
@@ -192,6 +195,48 @@ async function open(over = {}) {
     A.eq(Edit.stepWords(e.jobs[0]), 'earlier'); await e.edit(NEXT);
     A.ok(e.w.$('#ws-request-0')?.value === 'Summarize everything.' && /Your schedule also asks for:/.test(e.w.text()) && !/its own request/.test(e.w.text()), 'the review: ' + e.w.text().slice(-260));
     await e.w.press('Apply changes'); A.ok(/Choose what runs ask for/.test(e.asked()) && e.jobs[0].prompt === 'Summarize everything.', 'only a choice changes them');
+  }
+
+  /* ---- the station's write adds to the rows the review has just frozen (0.17 hold, A8): one that a build before the words' mark reviewed, or
+     one made while its floor was being saved. The save was refused with "Could not confirm the schedule" and the schedule stayed off. ---- */
+  for (const [tieFirst, why] of [[true, 'tied, its words not marked'], [false, 'not tied yet']]) {
+    const s = (await open({ prompt: FIRST })).station();
+    if (tieFirst) s.jobs = s.cron.tie(s.jobs).map(({ workflowWords, ...j }) => j);
+    await s.edit(NEXT); await s.w.press('Apply changes');
+    A.eq([s.step1(), s.jobs[0].prompt, s.jobs[0].enabled, s.jobs[0].state, s.ready()], [NEXT, NEXT, true, 'scheduled', ''], why + ': saved, on, and it runs');
+    A.eq(s.asked(), '', why + ': nothing refused');
+    // a save given up after the hold: the schedule is put back as it was, and stays on
+    const c = (await open({ prompt: FIRST })).station(), spec = { id: c.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] };
+    if (tieFirst) c.jobs = c.cron.tie(c.jobs).map(({ workflowWords, ...j }) => j);
+    const seen = await c.send({ ...spec, op: 'review' }), held = await c.send({ ...spec, op: 'hold', stamp: seen.stamp }), back = await c.send({ op: 'finish', ticket: held.ticket, cancel: true });
+    A.eq([held.__status, back.__status, c.jobs[0].prompt, c.jobs[0].enabled, c.ready()], [200, 200, FIRST, true, ''], why + ': cancelled, it is on again: ' + JSON.stringify([held.error, back.error]));
+  }
+
+  /* ---- a ONE-TIME schedule whose steps changed still owes its run (0.17 hold, A1): the review is what starts it, also after its time, and says so ---- */
+  {
+    const at = ms => new Date(Date.now() + ms).toISOString();
+    const once = async over => { const runAt = at(over); const s = (await open({ prompt: FIRST, schedule: { kind: 'once', runAt }, nextRunAt: runAt })).station(); s.jobs = s.cron.tie(s.jobs); s.floor(NEXT); return s; };
+    const review = async s => { s.w.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs: s.listed() } }); s.w.win.openHome(); await s.w.settle(); await s.w.press('[data-route="' + s.key + '"]'); await s.w.press('Review steps'); return s.w.text(); };
+    const late = await once(-60000);
+    A.ok(/review the steps/.test(late.ready()), 'fixture: it waits');
+    // the tick notes the hold while the review is open
+    const text = await review(late); late.jobs = Store.markHeld(late.jobs, 'job1', { binding: 'workflow-review', say: 'x' }, { now: Date.now() });
+    A.ok(/Its time passed while it waited: it runs as soon as you apply this\./.test(text) && !/Scheduled for/.test(text), 'the review says that it starts it: ' + text.slice(-260));
+    await late.w.press('Apply changes');
+    A.eq([late.asked(), late.jobs[0].enabled, late.jobs[0].state, Date.parse(late.jobs[0].nextRunAt) <= Date.now(), late.ready(), late.jobs[0].lastHold], ['', true, 'scheduled', true, '', undefined], 'reviewed: on, due now, ready, and its hold is over');
+    late.cron.off = () => true; late.floor(FIRST);
+    A.ok(/it runs once scheduling is on again\./.test(await review(late)), 'and nothing is promised while scheduling is off');
+    const early = await once(3600000), due = early.jobs[0].nextRunAt, soon = await review(early);
+    A.ok(/Scheduled for/.test(soon) && !/as soon as you apply/.test(soon), 'before its time: it keeps it: ' + soon.slice(-200));
+    await early.w.press('Apply changes');
+    A.eq([early.jobs[0].enabled, early.jobs[0].nextRunAt, early.ready()], [true, due, ''], 'and it runs at that time');
+    // between two tries when its steps changed: nothing left to wait for, so the review is not refused for it
+    const retry = await once(-60000); retry.jobs = [{ ...retry.jobs[0], retryCount: 1, retryAnchorAt: retry.jobs[0].nextRunAt }];
+    await review(retry); await retry.w.press('Apply changes'); A.eq([retry.asked(), retry.jobs[0].enabled, retry.ready()], ['', true, ''], 'one between two tries can be reviewed too');
+    // a review given up leaves it waiting, not switched off
+    const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
+    const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });
+    A.ok(kept.jobs[0].enabled && /review the steps/.test(kept.ready()), 'cancelled: it waits as before');
   }
 
   // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----

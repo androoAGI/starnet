@@ -125,10 +125,13 @@ const WorkflowEdit=(()=>{
         (r.receipt?'Updating future runs…':'Checking schedules…')+'</div></section>';
       readTyped(r);
       const jobs=r.receipt.summary, paused=jobs.filter(j=>!j.enabled).length;
-      const times=jobs.filter(j=>j.enabled && j.at).map(j=>Date.parse(j.at));
+      const owed=jobs.filter(j=>j.owed), times=jobs.filter(j=>j.enabled && j.at && !j.owed).map(j=>Date.parse(j.at));
       const soon=times.length?new Date(Math.min(...times)).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       const info=[jobs.length===1?'Keeps your schedule.':'Keeps all '+jobs.length+' schedules.'];
       if(soon) info.push('Scheduled for '+soon+'.');
+      // a one-time schedule whose time passed while it waited: applying the review is what starts it
+      if(owed.length) info.push((jobs.length===1?'Its time passed while it waited: it runs ':owed.length===1?'One was due while it waited: it runs ':owed.length+' were due while they waited: they run ')+
+        (owed[0].owed==='off'?'once scheduling is on again.':'as soon as you apply this.'));
       if(paused) info.push(paused===1?'One stays paused.':paused+' stay paused.');
       if(jobs.some(j=>j.ask)) info.push('Step 1 changes: choose what runs ask for.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');

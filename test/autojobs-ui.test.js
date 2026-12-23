@@ -43,6 +43,10 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
   A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
   A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
+  // a one-time one whose time came while it waited still owes its run, so the card says when it comes (0.17 hold, A1)
+  const oneTime = { ...job, stepsChanged: true, schedule: { kind: 'once' } }, past = '2020-01-01T09:00:00Z';
+  A.ok(/Its time has passed, so it runs once after your review\./.test(ctx.row({ ...oneTime, nextRunAt: past })), 'overdue: it runs after the review');
+  A.ok(![{ ...oneTime, nextRunAt: '2999-01-01T09:00:00Z' }, { ...oneTime, nextRunAt: past, enabled: false }, { ...oneTime, nextRunAt: past, schedule: { kind: 'cron' } }].some(j => /Its time has passed/.test(ctx.row(j))), 'not before its time, not while paused, and not a repeating one');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');

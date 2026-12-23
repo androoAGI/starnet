@@ -121,7 +121,7 @@ const ImproveCommit=(()=>{
         autoConfirm:receipt=>{
           op.held=true;
           op.summary=JSON.stringify(receipt.summary.map(({id,enabled,at,custom})=>[id,enabled,at,custom]));
-          return op.undo && current(op) && last?.summary===op.summary && !receipt.summary.some(j=>j.approvals);
+          return op.undo && current(op) && last?.summary===op.summary && !receipt.summary.some(j=>j.approvals || j.owed);
         }
       });
       await op.edit.check(op.draft,l.route.row,()=>write(op));
