@@ -13,12 +13,14 @@
 const fs = require('fs');
 const path = require('path');
 const { APPROVAL_LINE } = require('./granted-context.js');
-const { liftFunction, APP_DIR } = require('../bin/lib/app-modules.js');
 const { note: failNote } = require('./failopen.js');
 
 let clause = null;
 function approvalClause(row) {
-  if (!clause) clause = new Function(liftFunction(fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8'), 'approvalClause') + '\nreturn approvalClause;')();
+  if (!clause) {
+    const { liftFunction, APP_DIR } = require('../bin/lib/app-modules.js');   // here, not at the top: a station without the terminal's files keeps the change and says so
+    clause = new Function(liftFunction(fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8'), 'approvalClause') + '\nreturn approvalClause;')();
+  }
   return clause(row);
 }
 

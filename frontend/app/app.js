@@ -3754,7 +3754,7 @@ const App = (() => {
      startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). A page that is leaving
      (pageLeaving) keeps the draft: any reload cuts the wire test's own request, and that read as a failed test and cleared it. */
   const WAKE_DRAFT_KEY = 'starnet.wakeDraft.v1', WAKE_DRAFT_MS = 15 * 60 * 1000, WEBVIEW_RECOVERED_FRAGMENT = 'webview-recovered';
-  let pageRecoveredByHost = false, pageLeaving = 0; for (const type of ['beforeunload', 'pagehide']) addEventListener(type, () => { pageLeaving = Date.now(); });
+  let pageRecoveredByHost = false, pageLeaving = 0; if (typeof addEventListener === 'function') for (const type of ['beforeunload', 'pagehide']) addEventListener(type, () => { pageLeaving = Date.now(); });
   function takeRecoveryMarker() {
     try { if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
       history.replaceState(null, '', location.pathname + location.search);
