@@ -80,6 +80,7 @@ function makeStation() {
       // the run's own rows, written by the real writer: what was asked as it starts, what was answered as it ends
       const writer = body.streamId && makeRunTranscript({ store: s.store, streamId: body.streamId, agentId: body.agentId, runId: id, turnId: () => body.turnId, stamp: true, onFailure: (_at, e) => { throw e; } });
       const run = { id, body, agent: body.agentId, chat: body.streamId, said: String(last.content), files: (last.attachments || []).map(a => a.path), line, writer, messages,
+        drop() { live.delete(id); try { out.error(new TypeError('network error')); } catch (_) {} return settle(); },   // the station vanished: the stream dies with no end
         async end(text, reason) { if (text) { await line('agent.token', { delta: text }); run.messages.push({ role: 'assistant', content: text }); } live.delete(id); if (writer) writer.drain(run.messages); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
       if (init.signal) init.signal.addEventListener('abort', () => { live.delete(id); try { out.error(init.signal.reason); } catch (_) {} });
       s.runs.push(run); live.add(id);
