@@ -88,6 +88,14 @@ const WorkflowStrip = (() => {
     const reusable=l=>routeMode(l)==='saved';
     // Its schedule names this page as the way out: the steps are not the ones approved for it, so the save key opens their review.
     const reviewWaits=l=>!!l && auto() && reusable(l) && !demo() && !!edits && !!ui.waits?.(l);
+    // Those steps are the floor's, also on a page that stood open while they changed. Typed words are never replaced.
+    function showWaiting(l) {
+      const row=l?.route?.row;
+      if (!row || d.dirty || running() || testing() || S.when?.strip || !reviewWaits(l) || d.routeVersion===JSON.stringify(row)) return;
+      Object.assign(d,{tasks:M.tasksOf(l),name:title(l),version:M.sig(l),routeVersion:JSON.stringify(row),requireInput:row.requireInput===true,
+        appId:row.appId,appCreatedAt:row.appCreatedAt,bad:false,note:''});
+      d.i=Math.min(d.i,d.tasks.length-1);
+    }
     const projection=()=>typeof FloorRoutes==='undefined'?null:FloorRoutes;
     const rooms = () => RoomScope.rooms();
     // Resolve only for display. A saved draft still addresses its original floor section.
@@ -999,7 +1007,9 @@ const WorkflowStrip = (() => {
     function html(f) {
       recall(f?.st);
       if (!d) return '<section class="ws-strip">'+(page==='activity'?WorkActivity.html(activity,esc,name,btn):directory(f))+'</section>';
-      const l=lineOf(f,d.key), live=running(), t=d.tasks[d.i];
+      const l=lineOf(f,d.key), live=running();
+      showWaiting(l);
+      const t=d.tasks[d.i];
       if (!t || d.key && !l) {
         improve?.hide();
         return '<section class="ws-strip">'+btn('home','‹ Work')+' This workflow is no longer on the floor.</section>';
@@ -1068,10 +1078,10 @@ const WorkflowStrip = (() => {
       const testNote=tested && (tested.cut || (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.'));
-      const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (waits?'The steps changed after you approved them for the schedule, so it waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&

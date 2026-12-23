@@ -256,9 +256,16 @@
     const stepText = j => plainText(flowOf(j)?.task);
     const ownRequest = j => { const step = stepText(j), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
     const clip = (t, n) => { t = t.replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
+    // The words step 1 had when the schedule was made are nobody's own request: they follow step 1 once its steps are reviewed ('step'). Of an
+    // older schedule's nobody knows who wrote them ('earlier'), so they are quoted and no more. (GET /api/cron stepWords)
+    const askedLine = j => {
+      const asks = savedFlow(j) && j.stepWords !== 'step' ? ownRequest(j) : '';
+      return !asks ? '' : '<div class="mc-url dim" data-own-request>' + (j.stepWords ? 'Also asks for' : 'Also sends its own request') + ': “' + esc(clip(asks, 160)) + '” · change it in MANAGE › EDIT TASK</div>';
+    };
     const requestNote = (j, asks) => {
-      const step = stepText(j);
-      return !step ? '' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
+      const step = stepText(j), kept = j.stepWords && plainText(asks) === plainText(j.prompt) && plainText(asks) !== step ? j.stepWords : '';
+      return !step ? '' : kept === 'step' ? 'Step 1 said this before it changed. Review the steps in WORK, and runs ask for step 1 as it is now.'
+        : kept ? 'Sent along with step 1, which says: “' + clip(step, 240) + '”' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
         : 'This schedule’s own request. It is sent along with step 1, which says: “' + clip(step, 240) + '”';
     };
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
@@ -280,7 +287,7 @@
       if (!(n > 0)) return '';
       const k = n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
       const of = Number(t.starts) > 0 ? Number(t.starts) : 1;
-      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth, so the model read more than this. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
+      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth' + (t.cached ? ', so the model read more than this' : '') + '. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
     }
     // TYPED OUTCOMES: a run that did not succeed reads as the outcome the station recorded for it (RunOutcome.line: "the reply
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
@@ -421,7 +428,7 @@
       // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
       // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const next = nextFireAt ? esc(fmtRel(nextFireAt)) : '—';
+      const next = nextFireAt && !j.stepsChanged ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a review would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
       // an absent meta (every pre-R3 job) — no badge then.
@@ -479,8 +486,8 @@
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
-        (j.runsLine === true && ownRequest(j) ? '<div class="mc-url dim" data-own-request>Also sends its own request: “' + esc(clip(ownRequest(j), 160)) + '” · change it in MANAGE › EDIT TASK</div>' : '') +
-        (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after you approved them. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
+        (j.runsLine === true ? askedLine(j) : '') +
+        (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
         (j.lastError && !(j.stepsChanged && /review the steps/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +

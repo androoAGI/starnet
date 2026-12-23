@@ -4161,7 +4161,7 @@ const WorldModel = (() => {
       const d = editDiff(cur, back);
       restore(back);
       restoreEmit(cur, back, d);
-      return { ok: true, label: back._label || d.word, rects: d.rects.length ? d.rects : d.at };   // a room-only edit floats over its room
+      return { ok: true, label: back._label || d.word, rects: d.rects.length ? d.rects : d.at, ...flowsMoved(cur, back) };   // a room-only edit floats over its room
     }
     function redo() {
       if (!redoStack.length) return fail('NOTHING', 'nothing to redo');
@@ -4171,9 +4171,9 @@ const WorldModel = (() => {
       const d = editDiff(cur, fwd);
       restore(fwd);
       restoreEmit(cur, fwd, d);
-      return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at };
+      return { ok: true, label: fwd._label || d.word, rects: d.rects.length ? d.rects : d.at, ...flowsMoved(cur, fwd) };
     }
-    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0;
+    const canUndo = () => undoStack.length > 0, canRedo = () => redoStack.length > 0, flowsMoved = (a, b) => JSON.stringify(a.meta?.workflows || []) === JSON.stringify(b.meta?.workflows || []) ? {} : { flows: true };   // flows: workflows made in WORK changed, so a schedule may wait now
 
     /* ---------- projection → the v7 MAP-shaped geometry the bake consumes ---------- */
     function projectGeometry(walls = {}, walkOnly = false) {

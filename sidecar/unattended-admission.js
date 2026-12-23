@@ -185,7 +185,8 @@ function railTally(receipts, now, resumedAt, t) {
      provider    the route's provider id; signIn: the route may sign in (the rail counts and holds only those)
      readings    windowReading's input; rail: railTally's result; now; thresholds (THRESHOLDS or thresholds(...))
    -> { admit: true } | { admit: false, binding: 'window-reserve', why: { provider, account, window, usedPct, resetsAt, seenAt, source } }
-                      | { admit: false, binding: 'unattended-rail', why: { tokens, limit, since, liftsAt } }
+                      | { admit: false, binding: 'unattended-rail', why: { tokens, limit, since, liftsAt, resumed? } }
+   `resumed`: when RESUME started the count, only while that is less than railMs ago (the count is then not the last 24 hours).
    `since` is the oldest call the count holds: like every field of a hold it stays the same while nothing changes, so a
    hold is ledgered once, not once per tick. */
 function admit(inp) {
@@ -199,7 +200,8 @@ function admit(inp) {
   const rail = i.rail || {};
   if (t.railTokens > 0 && i.signIn === true && isNum(rail.tokens) && rail.tokens >= t.railTokens) {
     return { admit: false, binding: UNATTENDED_RAIL, why: { tokens: Math.round(rail.tokens), limit: t.railTokens,
-      since: isNum(rail.first) ? rail.first : isNum(rail.from) ? rail.from : null, liftsAt: isNum(rail.liftsAt) ? rail.liftsAt : null } };
+      since: isNum(rail.first) ? rail.first : isNum(rail.from) ? rail.from : null, liftsAt: isNum(rail.liftsAt) ? rail.liftsAt : null,
+      ...(isNum(rail.from) && rail.from > i.now - t.railMs ? { resumed: rail.from } : {}) } };
   }
   return { admit: true };
 }
@@ -224,7 +226,8 @@ function say(d, t) {
 
 /* tokensPerStart — the weighted tokens one start of `origin`/`ref` spent (an away-shift beat, a routine's fire), the mean
    over its newest `last` starts (default 10) on the receipts. `exclude`: the starts still running (one id, an array, or
-   anything with has(): a Set, a Map) — a start not finished is not a start's cost yet. null when none is recorded. */
+   anything with has(): a Set, a Map) — a start not finished is not a start's cost yet. null when none is recorded.
+   `cached`: cached text was in what those starts read, so the model read more than the number. */
 function tokensPerStart(receipts, q) {
   const o = q || {};
   const x = o.exclude;
@@ -237,12 +240,13 @@ function tokensPerStart(receipts, q) {
     if (!r || r.origin !== o.origin || str(r.ref) !== str(o.ref) || !str(r.start) || running(str(r.start))) continue;
     const s = by.get(r.start) || { tokens: 0, at: 0 };
     s.tokens += weigh(r);
+    s.cached = s.cached || r.cacheRead > 0;
     s.at = Math.max(s.at, isNum(r.at) ? r.at : 0);
     by.set(r.start, s);
   }
   const list = Array.from(by.values()).sort((a, b) => b.at - a.at).slice(0, o.last > 0 ? o.last : 10);
   if (!list.length) return null;
-  return { tokens: Math.round(list.reduce((s, x) => s + x.tokens, 0) / list.length), starts: list.length };
+  return { tokens: Math.round(list.reduce((s, x) => s + x.tokens, 0) / list.length), starts: list.length, ...(list.some(x => x.cached) ? { cached: true } : {}) };
 }
 
 module.exports = { fingerprint, settle, decide, canonical, AWAITING_VERDICT, DEAD_END,

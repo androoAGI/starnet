@@ -1027,6 +1027,7 @@ const WorkflowPanel = (() => {
   LIVE.gets = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).gets) + '</b>' : ''; };
   LIVE.to = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).to) + '</b>' : ''; };
   LIVE.compute = () => computeHTML(prop(S.sel));
+  LIVE.asks = () => asksHTML(prop(S.sel));
   const computeHTML = p => deskHTML(p) + outsideHTML(p);
   // which starts leave this step without the web, said on the step once this workflow has one (0.17 review D8; equipmenthelp.js webGaps)
   function outsideHTML(p) {
@@ -1035,6 +1036,15 @@ const WorkflowPanel = (() => {
     const fed = Object.values(H.plan?.()?.sendTo || {}).some(s => s.toLine === S.lineKey), f = flow();   // SEND TO: another workflow starts this one
     const said = EquipmentHelp.stepWeb({ station: H.station(), step: p, agent: a, agentName: nameOf(p.agentId), flow: f, starts: triggers(f), rules: ltMine().length, fed, prop });
     return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
+  }
+  /* WHAT ITS SCHEDULES ASK FOR (0.17 hold): the job somebody typed for the schedule goes out with this step's instructions at every run, so it is
+     in the schedule's row and beside the instructions. Changing one never changes the other. */
+  const quoted = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return !t ? '' : '“' + esc(t.length > 160 ? t.slice(0, 159).trim() + '…' : t) + '”'; };
+  function asksHTML(p) {
+    const f = flow(), at = r => r.dockId ? r.dockId === p.id : r.agentId === p.agentId && entryDocks(f).includes(p.id);
+    const mine = p && S.cron ? triggers(f).routines.filter(r => r.runsLine && (r.enabled || r.paused) && quoted(r.prompt) && at(r)) : [], more = mine.length - 3;
+    return mine.slice(0, 3).map(r => '<p class="wf-help">Along with these instructions, the schedule “' + esc(r.name) + '” asks for: ' + quoted(r.prompt) + '</p>').join('')
+      + (more > 0 ? '<p class="wf-help">…and ' + more + ' more schedule' + (more === 1 ? ' starts' : 's start') + ' this step.</p>' : '');
   }
   function deskHTML(p) {
     if (!p || !p.agentId) return '';
@@ -1115,6 +1125,7 @@ const WorkflowPanel = (() => {
       + '<div class="row"><label class="lab" for="wf-hands">OUTPUT</label><span class="val"><input id="wf-hands" data-keep="hands:' + esc(p.id) + '" type="text" maxlength="160" placeholder="optional — e.g. a 200-word draft" value="' + esc(p.hands || '') + '" /></span></div>'
       + '<div class="row"><span class="lab">TO</span><span class="val ro" data-live="to">→ <b>' + esc(cr.to) + '</b></span></div></div>'
       + '<p class="wf-help wf-adds">' + addsOnTopHTML(p) + '</p>'
+      + '<div class="wf-asks" data-live="asks">' + asksHTML(p) + '</div>'
       + '<details class="wf-more"><summary>How handoffs work</summary><p class="wf-help dim">The output instruction is added as <i>' + esc((typeof Pipeline !== 'undefined' && Pipeline.HANDS_LEAD) || "When you're done, hand off: ") + '…</i></p>'
       + (f && f.order.length > 1 ? '<p class="wf-help dim">A direct COMMS message to this agent runs only this step. The whole line runs from its INBOX: send it a job there, or let a schedule or channel start it.</p>' : '')
       + '</details></section>' + shapeHTML(p) + tr.html;
@@ -1305,7 +1316,8 @@ const WorkflowPanel = (() => {
           + '<div class="trg-row-meta"><span' + (said !== r.display ? ' data-tip="' + esc(r.display) + '"' : '') + '>' + esc(said) + '</span> · fires at ' + thumb(r.agentId, 16, 20, 'wf-ithumb') + esc(nameOf(r.agentId))
           + (r.startsLine ? (armed ? ' · <b class="wf-okc">runs the whole line</b>' : ' · <span class="trg-warn">saved — scheduler OFF</span>')
             : r.runsLine ? ' · <span class="trg-warn">runs from a mid-line step</span>' : ' · <span class="dim">runs only that agent</span>')
-          + (r.enabled ? '' : ' · paused') + '</div></div>';
+          + (r.enabled ? '' : ' · paused') + '</div>'
+          + (r.runsLine && quoted(r.prompt) && !r.name.includes(r.prompt.trim()) ? '<div class="trg-row-meta">Asks for: ' + quoted(r.prompt) + '</div>' : '') + '</div>';
       }).join('');
     // the switch next to the schedule it blocks: the same POST /api/cron/arm the AUTOMATION panel uses, then re-read the truth
     const wireArm = () => { const b = $('#trg-arm'); if (!b || b._wired) return; b._wired = true; b.onclick = () => {

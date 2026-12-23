@@ -6,6 +6,7 @@ const crypto=require('node:crypto');
 const Store=require('./cron-store');
 const Mint=require('./mint-ledger');
 const Pipeline=require('../frontend/app/pipeline');
+const {note:failNote}=require('./failopen.js');
 const key=/^wf_[a-f0-9]{24}$/;
 const changed='The workflow or schedule changed. Reopen it in Work and review the steps.';
 const renamed='This schedule names another agent than the first step of its workflow has now. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right.';
@@ -18,6 +19,7 @@ const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).di
 const frozen=jobs=>jobs.map(({intakeBinding,...job})=>job);
 const steps=tasks=>tasks.map(t=>({aid:t.aid,text:t.text}));
 const fingerprint=row=>digest([row.id,steps(row.tasks)]);
+const lineOf=job=>String(job?.dockId||'').slice(0,27);
 const forLine=(jobs,id)=>jobs.filter(j=>j.runsLine===true && j.state!=='completed' && String(j.dockId||'').startsWith(id+'_d'));
 function saved(id,read) {
   const state=read(), raw=state?.doc?.station?.meta?.workflows;
@@ -34,6 +36,8 @@ function expire(now) {
 function assertReady(job,read,now) {
   if(!job?.runsLine) return;
   const id=String(job.dockId||'').slice(0,27);
+  // Put away in Work: there is nothing to review. The station refuses the run and says that it was archived.
+  if(key.test(id) && Pipeline.workflowRows(read()?.doc?.station?.meta?.workflows).find(r=>r.id===id)?.mode==='archived') return;
   // Steps that are not the approved ones come first: the review in Work puts all of it right, the agent too.
   if(job.workflowBinding && (!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read)))) stale();
   if(key.test(id)) {
@@ -75,6 +79,49 @@ function manualConflict(line,plan,expectedSteps,now) {
    review shows the request, and the save is refused until its choice comes with it, whatever sent it. */
 const MAX_REQUEST=8000;
 const words=text=>String(text||'').replace(/\r\n?/g,'\n').trim();
+/* Words that were step 1's when the schedule was tied to its steps are no request of its own: they follow step 1 at the next review.
+   workflowWords marks them ('step'). One from before that mark was kept may only have its automatic name, which was made of its words: whether
+   somebody wrote them is not known ('earlier'), so the pages do not say it, and what it sends changes only by a choice. */
+const mark=(job,first)=>{
+  const {workflowWords,...rest}=job;
+  return words(job.prompt)===words(first.text)?{...rest,workflowWords:digest(words(job.prompt))}:rest;
+};
+const follows=job=>!!job.workflowWords && job.workflowWords===digest(words(job.prompt));
+const stepWords=job=>job?.runsLine!==true || !key.test(lineOf(job))?'':follows(job)?'step':
+  Store.autoName(job.prompt) && Store.autoName(job.prompt)===(job.meta?.autoName || String(job.name||'').trim())?'earlier':'';
+/* EVERY SCHEDULE IS TIED TO THE STEPS IT WAS MADE FOR, not only one that went through a review: at the write that makes it, and at the first
+   start for one an older build made. What it sends stays as it is. While the saved floor and the station's plan differ, an edit is on its way
+   and it is tied a moment later (keepTied). One that cannot start (another first step, another agent) is left for the words that say so.
+   A request put back to step 1's own words in EDIT TASK is marked as those words again. */
+const untied=job=>job?.runsLine===true && !job.workflowBinding && job.state!=='completed' && key.test(lineOf(job));
+function bind(jobs,read,getPlan) {
+  const open=j=>untied(j) || j?.runsLine===true && !!j.workflowBinding && !follows(j);
+  if(!Array.isArray(jobs) || !jobs.some(open)) return jobs;
+  let rows=[],plan=null;
+  try {
+    plan=getPlan();
+    if(jobs.some(j=>untied(j) && ours(j,armed(plan,lineOf(j))[0]))) { const state=read(); if(state?.status==='ok') rows=Pipeline.workflowRows(state.doc?.station?.meta?.workflows); }
+  } catch (_) { return jobs; }   // a held floor, or a save that could not be read: looked at again
+  return jobs.map(j=>{
+    if(!open(j)) return j;
+    const id=lineOf(j), bays=armed(plan,id);
+    if(j.workflowBinding) return bays.length && j.workflowBinding===fingerprint({id,tasks:bays}) && words(j.prompt)===words(bays[0].text)?mark(j,bays[0]):j;
+    const row=rows.find(r=>r.id===id && r.mode==='saved');
+    return row && ours(j,row.tasks[0]) && fingerprint({id,tasks:bays})===fingerprint(row)?mark({...j,workflowBinding:fingerprint(row)},row.tasks[0]):j;
+  });
+}
+const ours=(job,first)=>!!first && first.id===job.dockId && first.aid===job.agentId;
+// From the station's start on: the schedules an older build made, and one made while its floor could not be read or was still being saved.
+function keepTied({jobs,tie,write,every=5000}) {
+  const look=async()=>{
+    const now=jobs();
+    if(Array.isArray(now) && now.some(untied) && tie(now).some((j,i)=>j!==now[i])) await write(list=>list);
+  };
+  const go=()=>look().catch(e=>failNote('cron.tie-schedules',e));
+  setInterval(go,every).unref();
+  return go();
+}
+const armed=(plan,id)=>(plan?.dockBays||[]).filter(b=>b.workflow && b.lineId===id).map(b=>({id:b.propId,aid:b.agentId,text:b.brief}));
 function requestFor(j,next,ask,choice,ctx) {
   if(!choice) {
     if(ask) throw new Refusal('This workflow has a schedule with its own request. Choose what its runs ask for before changing step 1.');
@@ -125,13 +172,13 @@ function prepare(spec,ctx,jobs,saving=false) {
       throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
     if(j.enabled && !(Date.parse(j.nextRunAt)>ctx.now()+15000))
       throw new Refusal('A schedule is due. Wait for it to finish or pause it first.');
-    const custom=![old?.text,next.text].some(text=>words(text)===words(j.prompt));
+    const custom=!follows(j) && ![old?.text,next.text].some(text=>words(text)===words(j.prompt));
     const ask=custom && (waits || old.text!==next.text || old.aid!==next.aid);
     const prompt=custom?requestFor(j,next,ask && saving,saving && spec.requests?.[j.id],ctx):next.text;
     prompts.set(j.id,prompt);
     nextById.set(j.id,{...j,agentId:next.aid,prompt});
     return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
-      ...(custom?{ask,name:named(j) || '',request:j.prompt}:{}),
+      ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
   // A collision on the boot sweep's exact key would delete a schedule on restart.
@@ -186,7 +233,7 @@ async function finish({ticket,cancel},ctx) {
         const prompt=r.prompts.get(j.id), old=r.before.tasks.find(t=>t.id===j.dockId);
         if(prompt!==j.prompt) patch.prompt=prompt;
         if(r.summary[i].approvals || Store.grantsRevokedByEdit(j,patch).length) patch.unattendedGrants=[];
-        next={...Store.updateJob([Store.keepAutoName(j,old?.text)],j.id,patch)[0],workflowBinding:fingerprint(row)};
+        next=mark({...Store.updateJob([Store.keepAutoName(j,old?.text)],j.id,patch)[0],workflowBinding:fingerprint(row)},step);
       }
       // Never replay an occurrence that came due during an interrupted save.
       if(next.enabled && !(Date.parse(next.nextRunAt)>ctx.now())) {
@@ -239,12 +286,12 @@ function shownNames(getPlan) {
    refuses (assertReady) and names Work, so the schedule's row says it too and Work offers the review. */
 function stepsChanged(getPlan) {
   return job=>{
-    const id=String(job?.dockId||'').slice(0,27);
-    if(job?.runsLine!==true || !job.workflowBinding || job.state==='completed' || !key.test(id)) return false;
+    const id=lineOf(job);
+    if(job?.runsLine!==true || job.state==='completed' || !key.test(id)) return false;
     let plan;
     try { plan=getPlan(); } catch (_) { return false; }   // a held floor: the run says why it waits
-    const bays=(plan?.dockBays||[]).filter(b=>b.workflow && b.lineId===id);
-    return !!bays.length && job.workflowBinding!==fingerprint({id,tasks:bays.map(b=>({aid:b.agentId,text:b.brief}))});
+    const tasks=armed(plan,id);
+    return job.workflowBinding?!!tasks.length && job.workflowBinding!==fingerprint({id,tasks}):tasks.findIndex(t=>t.id===job.dockId)>0;
   };
 }
-module.exports={handle,assertReady,manualConflict,shownNames,stepsChanged};
+module.exports={handle,assertReady,manualConflict,shownNames,stepsChanged,stepWords,bind,keepTied};

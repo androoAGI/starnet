@@ -83,7 +83,7 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
     const b = body();
     const fns = load(panel, ['function paintBay(body, f, p)'], {
       WL: () => ({ starters: () => [] }), H: { roleInfo: () => null, agents: () => [], canSummon: () => false, stepPositionOf: () => 'chain', station: () => ({ setPropRole() {} }), sfx() {}, flashTip() {} },
-      contractRows: () => ({ gets: 'x', to: 'y' }), tryInfo: () => ({ html: '', wire() {} }), computeHTML: () => '', addsOnTopHTML: () => '', shapeHTML: () => '',
+      contractRows: () => ({ gets: 'x', to: 'y' }), tryInfo: () => ({ html: '', wire() {} }), computeHTML: () => '', asksHTML: () => '', addsOnTopHTML: () => '', shapeHTML: () => '',
       agentStatus: () => ({ txt: 'free' }), thumb: () => '', wireEdits() {}, wireLive() {}, S: { drafts: {} }, $: () => stubEl(), $$: () => [], nameOf: x => x, el: {}, paint() {}
     }, "const STEP_ROLES = ['RESEARCHER', 'WRITER', 'REVIEWER', 'ENGINEER', 'TESTER', 'ANALYST', 'SHIPPER', 'GENERALIST'];");
     fns.paintBay(b, null, { id: 'b1', t: 'bay', role, label: '' });

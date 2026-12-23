@@ -78,7 +78,8 @@
     const n = w && Number(w.tokens), lim = w && Number(w.limit);
     if (binding === 'unattended-rail' && Number.isFinite(n) && Number.isFinite(lim)) {
       const lifts = fmtLocalWhen(w.liftsAt, tzOffsetMin, nowMs);
-      return 'unattended work used ' + shortTokens(n) + ' tokens in the last 24 hours, cached text counted at a tenth (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
+      const back = fmtLocalWhen(w.resumed, tzOffsetMin, nowMs);   // the count began when it was turned back on, less than 24 hours ago
+      return 'unattended work used ' + shortTokens(n) + ' tokens ' + (back ? 'since it was turned back on at ' + back : 'in the last 24 hours') + ', cached text counted at a tenth (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
         + ' — to go on now, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY';
     }
     return BINDING_PHRASE[binding] || bindingPhrase(binding);

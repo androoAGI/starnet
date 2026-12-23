@@ -112,7 +112,7 @@ const WorkflowEdit=(()=>{
         const step=r.pick.get(j.id)==='step', id='ws-request-'+i;
         const who=r.receipt.summary.length===1?'Your schedule':'“'+j.name+'”';
         return '<div class="ws-own-request">'+(step?'<div>'+esc(who+' asks for step 1 only.')+'</div>':
-          '<label for="'+id+'">'+esc(who+' also sends its own request:')+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
+          '<label for="'+id+'">'+esc(who+(j.earlier?' also asks for:':' also sends its own request:'))+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
           '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(j))+'</textarea>')+
           '<div class="ws-own-choice">'+toggle('edit-own:'+i,'Keep this request',r.pick.get(j.id)==='own')+
           toggle('edit-step:'+i,'Use step 1 only',step)+'</div></div>';

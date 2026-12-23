@@ -148,6 +148,8 @@ test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
 test/solo-routine.http.test.js
 test/workflow-routes.http.test.js
+test/schedule-binding.http.test.js
+test/schedule-upgrade.http.test.js
 test/workflow-web-by-start.http.test.js
 test/workflow-web-withheld.http.test.js
 test/improve.http.test.js

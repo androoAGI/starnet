@@ -252,6 +252,7 @@
 .wf-agent.recruit:hover:not(:disabled) { border-color: rgba(var(--ph-rgb),.55); background: var(--wf-hover); }
 .wf-agent.recruit .av { display: grid; place-items: center; font-size: 26px; background: transparent; border: 1px solid rgba(var(--ph-rgb),.4); color: var(--ph); box-shadow: none; }
 .wf-compute { display: grid; gap: 8px; justify-items: start; }
+.wf-asks { display: grid; gap: 8px; }
 
 /* the contract: GETS → DOES → HANDS OFF → TO — one recessed form, labels on a quiet plate column */
 .wf-chips { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -647,7 +648,7 @@ body.refit-on .refit-overlay > .wf-panel {
   & .wf-agent { min-height: 62px; }
   & .wf-agent.on { background: var(--vx-pick); border-color: var(--ph); }
   & .wf-agent .st:not(.free) { color: var(--wf-ink); }
-  & .wf-agent[hidden], & .wf-compute:empty { display: none; }
+  & .wf-agent[hidden], & .wf-compute:empty, & .wf-asks:empty { display: none; }
   & .wf-agent.on .nm { color: var(--ph-bright); }
   & .wf-more summary, & .refit-workflow-advanced summary { padding-block: 5px; color: var(--ph-bright); }
   & .wf-starters .wf-chips { margin-block: 7px; }

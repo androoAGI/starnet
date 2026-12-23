@@ -127,6 +127,9 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   const resumed = railTally(recs, NOW, NOW - 3 * HOUR, T);
   A.eq([resumed.tokens, resumed.from], [500000, NOW - 3 * HOUR], 'RESUME starts a fresh count: only what ran after it counts');
   A.eq(ask('routine', [reading(10)], { rail: resumed }).admit, true, 'and the starts go again');
+  // a count that began when unattended work was turned back on is not the last 24 hours: the pause says from when it counts (0.17 hold, second review)
+  const again = [...recs, r(NOW - HOUR, 'routine', 1700000)], from = NOW - 3 * HOUR, since = (at, now = NOW) => ask('routine', [reading(10)], { now, rail: railTally(again, now, at, T) }).why;
+  A.eq([since(from).tokens, since(from).resumed, 'resumed' in since(null), 'resumed' in since(NOW - 30 * HOUR)], [2200000, from, false, false], 'said only while the count is shorter than 24 hours for that reason');
   A.eq(ask('routine', [reading(10)], { rail: t, thresholds: thresholds({ railTokens: '0' }) }).admit, true, 'the rail switched off: admitted');
   A.eq(ask('routine', [reading(95)], { rail: t }).binding, 'window-reserve', 'both bind: the provider\'s own reading is named first');
 })();
@@ -150,6 +153,10 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   A.eq(tokensPerStart(recs, { origin: 'routine', ref: 'job-1', exclude: new Map([['s5', 1], ['s9', 1]]) }), { tokens: 200000, starts: 2 }, '...nor any of the starts the host has running');
   A.eq(tokensPerStart(recs, { origin: 'routine', ref: 'job-1', last: 1 }), { tokens: 400000, starts: 1 }, 'the newest starts only');
   A.eq(tokensPerStart(recs, { origin: 'nightshift', ref: 'agent' }), null, 'no start on record: no number');
+  // cached text in what was counted, and only then: the row says that the model read more than the number (0.17 hold, second review)
+  const read = Object.assign(r(7, 's6', 100000), { cacheRead: 500000 });
+  A.eq(tokensPerStart([...recs, read], { origin: 'routine', ref: 'job-1', last: 1 }), { tokens: 150000, starts: 1, cached: true }, 'a fire that read cached text says so');
+  A.eq(tokensPerStart([read, ...recs.map(x => Object.assign({}, x, { at: x.at + 10 }))], { origin: 'routine', ref: 'job-1', last: 2 }).cached, undefined, 'one that is no longer counted does not');
 })();
 
 // ---- the panel's words: the AUTONOMY panel and its decision trail name the reading or the count in LOCAL time ----
@@ -165,6 +172,9 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   A.ok(/Nov 12, 5:00 AM/.test(weekly.nextEligibleText) && /the rest is kept/.test(weekly.why), 'a reset days away carries its date, never a bare clock (and no kept share: the plain words): ' + weekly.nextEligibleText);
   const rail = NR.panelModel({ status: Object.assign({}, base, { binding: 'unattended-rail', hold: { binding: 'unattended-rail', why: { tokens: 2100000, limit: 2000000, since: NOW - 20 * HOUR, liftsAt: NOW + 4 * HOUR } } }), tzOffsetMin: -300, nowMs: NOW });
   A.ok(/2\.1M/.test(rail.why) && /2M/.test(rail.why) && /jobs are paused until/.test(rail.why) && /9:00 AM/.test(rail.why), 'the rail pause says the count, the rail, RESUME and when it lifts on its own: ' + rail.why);
+  A.ok(/used 2\.1M tokens in the last 24 hours,/.test(rail.why), 'a full day is called one: ' + rail.why);
+  const back = NR.panelModel({ status: Object.assign({}, base, { binding: 'unattended-rail', hold: { binding: 'unattended-rail', why: { tokens: 2200000, limit: 2000000, since: NOW - 2 * HOUR, resumed: NOW - 3 * HOUR, liftsAt: NOW + 22 * HOUR } } }), tzOffsetMin: -300, nowMs: NOW }).why;
+  A.ok(/used 2\.2M tokens since it was turned back on at 2:00 AM,/.test(back) && !/last 24 hours/.test(back), 'a count that began at a press says from when: ' + back);
   // B1: only a rung that turns unattended work on resumes it, so the words name those two, never "an ON ITS OWN rung"
   A.ok(/press SMALL JOBS or FREE under ON ITS OWN/.test(rail.why) && !/an ON ITS OWN rung/.test(rail.why), 'the rail pause names the rungs that resume it (SMALL JOBS or FREE): ' + rail.why);
   A.ok(/press SMALL JOBS or FREE under ON ITS OWN/.test(NR.panelModel({ status: Object.assign({}, base, { binding: 'unattended-rail' }), tzOffsetMin: 0 }).why), '...in the plain phrase too (an older sidecar with no count)');
