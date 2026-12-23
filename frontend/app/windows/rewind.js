@@ -69,7 +69,7 @@
     const ownsRow = (r, s) => (r && r.kind === 'project') ? !!r.scopeId && String(s.scopeId || '') === String(r.scopeId) : !s.scopeId;
     // what the station does about a missing point (sidecar/save-first.js): a file tool copies first, a command cannot. With restore points for
     // file edits switched off (enabled false) a file tool asks for none and copies nothing, so nothing of the kind is said then
-    const KEPT = ' Before the agent\'s file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. What a command changed was not copied.';
+    const KEPT = ' Before the agent\'s file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. Of each file the first copy and the newest five stay there. What a command changed was not copied.';
     const NOT_KEPT = ' Restore points for file edits are off here, so nothing was copied first either.';
     function healthNote(h, snaps, kept) {
       if (!h || !h.lastFailure) return '';

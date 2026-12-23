@@ -81,7 +81,8 @@ function makeSlashActions(deps) {
     // its own word (fl.word): 'line stopped', or 'not all allowed' for a fire that finished but was not allowed some of its actions
     const fl = RunOutcome.fireLook(j);
     const flagged = fl.tone === 'held' ? '; last held (' + fl.why.slice(0, 80) + ')' : fl.tone === 'problem' ? '; last ' + fl.word + ' (' + fl.why.slice(0, 80) + ')' : '';
-    const last = flagged ? flagged : status === 'stopped' ? '; last run stopped before it finished'
+    const again = SchedulerState.runsAgain(s, j);   // a one-time schedule the station stopped under
+    const last = again ? '; last run did not finish, it runs again from the start ' + again : flagged ? flagged : status === 'stopped' ? '; last run stopped before it finished'
       : ended ? (oc === 'asked' ? '; last run ' + ended : '; last run did not finish (' + ended + ')')
       : status ? ('; last ' + status + (j.lastError ? ' (' + String(j.lastError).slice(0, 60) + ')' : '')) : '';
     const owner = (me && j.agentId && String(j.agentId) !== String(me)) ? ' (' + j.agentId + '’s)' : '';

@@ -739,6 +739,7 @@ test/image-reference.test.js
 test/save-first.test.js
 test/save-first-restore.test.js
 test/save-first-held.test.js
+test/kept-originals.test.js
 test/loopback-only.test.js
 test/image-task.test.js
 test/voice-tool.test.js
@@ -1865,6 +1866,7 @@ test/run-table-workshop-admission.test.js
 test/run-table-review-belt.test.js
 test/scheduler-state.test.js
 test/scheduler-state.census.test.js
+test/schedule-rerun.test.js
 test/line-test-stop.test.js
 test/conveyor-tab-readable.test.js
 test/workflow-panel-overhaul.test.js

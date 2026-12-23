@@ -161,8 +161,15 @@ const WorkflowsWindow = (() => {
   let paintFloor = null;   // paint() lends its floor here for the length of one render
   function loadJob(id,signal) {
     const path = '/api/line-jobs/' + encodeURIComponent(id);
-    if (signal) return Harness.api.get(api(path), { signal }).then(j => j?.ok ? j.job : null);
-    return getJSON(path).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? j.job : null, () => null);
+    if (signal) return Harness.api.get(api(path), { signal }).then(j => j?.ok ? whenAgain(j.job) : null);
+    return getJSON(path).then(({ status, j }) => (status === 200 && j && j.ok && j.job) ? whenAgain(j.job) : null, () => null);
+  }
+  // A job the station stopped under, which its one-time schedule runs again by itself (sidecar/schedule-rerun.js): the reason names the time.
+  function whenAgain(job) {
+    const at = new Date(job.rerun?.at || 0), now = new Date();
+    if (!(at > now)) return job;
+    const said = ' at about ' + at.toLocaleString([], { ...(at.toDateString() === now.toDateString() ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' });
+    return { ...job, error: job.error + said, ...(job.stop ? { stop: { ...job.stop, why: job.stop.why + said } } : {}) };
   }
   function showJob(id, accept, known) {
     return (known ? Promise.resolve(known) : loadJob(id)).then(job => {
@@ -202,6 +209,7 @@ const WorkflowsWindow = (() => {
   }
   function canResend(job) {
     return !!job && !job.from && job.entry !== 'sendto' && job.entry !== 'steptest'
+      && !/^(owed|running)$/.test(job.rerun?.state)   // its own schedule runs it again: sent too, the work would be done twice
       && job.inputStatus !== 'preview' && job.inputStatus !== 'review';
   }
   // A one-time run that has finished and an archived workflow keep their records. The station will not run them again as they are.

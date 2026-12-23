@@ -132,9 +132,9 @@ const FULL = () => Object.assign(new Error('ENOSPC: no space left on device, wri
       A.eq(fs.readFileSync(file).toString('hex'), Buffer.concat([was, Buffer.from('über\r\n')]).toString('hex'), 'append: the bytes that were there are the same ones after it');
       A.ok(/^Appended to old\.txt \(\+7 bytes, now 15\)\.\n\[mutation receipt: read-back-verified; attempted 15 bytes; written 15; verified 15;/.test(r.content), 'append: verified against the whole file (' + r.content.split('\n')[1] + ')');
     })(),
-    ...[['cut.mp4'], ['cut.fcpxml', 'cut.mp4'], ['Cut.MP4', 'cut.txt'], ['cut']].map(names => (async () => {   // Resolve picks the ending of a render itself
+    ...[['cut.mp4'], ['cut.fcpxml', 'cut.mp4'], ['Cut.MP4', 'cut.txt'], ['cut'], ['cut00086400.exr'], ['cut_00086400.exr'], ['Cafe\u0301 1.mp4']].map(names => (async () => {   // Resolve picks the ending of a render itself
       const { EventEmitter } = require('node:events'), Resolve = require('../sidecar/tools/builtin/resolve.js');
-      const j = job(runGit), asked = []; j.put('.gitignore', '*.mp4\n*.MP4\ncut\n'); for (const n of names) j.put('renders/' + n, 'FINISHED ' + n);
+      const j = job(runGit), asked = []; j.put('.gitignore', '*.mp4\n*.MP4\n*.exr\ncut\n'); for (const n of names) j.put('renders/' + n, 'FINISHED ' + n);
       const spawn = (cmd, args) => {
         const c = new EventEmitter(), probe = args.join(' ').includes('sys.version_info[0]'); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { write() {}, end() {}, on() {} }; c.kill = () => {};
         if (!probe) asked.push(args[args.length - 1]);
@@ -143,10 +143,12 @@ const FULL = () => Object.assign(new Error('ENOSPC: no space left on device, wri
       };
       const made = Resolve.makeResolveTools({ fsp: fs.promises, pathMod: path, root: path.dirname(j.home), envFor: () => ({}), platform: 'linux', spawn });
       const render = name => made.tools.find(t => t.name === 'resolve_control').run({ action: 'render', name }, { agentId: 'hero', surface: 'interactive', emit() {}, checkpointMutation: j.checkpointMutation });
-      const no = await fails(render('cut'));
-      A.ok(asked.length === 0 && /^nothing was rendered: cut(\.mp4)? is already in renders and no restore point holds it/i.test(no), 'render beside ' + names.join(' and ') + ': nothing is sent (' + no + ')');
+      const no = await fails(render(/^Caf/.test(names[0]) ? 'Caf\u00e9 1' : 'cut'));
+      A.ok(asked.length === 0 && /^nothing was rendered: (cut(_?\d+\.exr|\.mp4)?|Cafe\u0301 1\.mp4) is already in renders and no restore point holds it/i.test(no), 'render beside ' + names.join(' and ') + ': nothing is sent (' + no + ')');
       j.put('renders/other.fcpxml', 'x'); j.put('renders/other.txt', 'y'); await render('other');
       A.eq(asked.length, 1, 'render: files a restore point holds do not stop it');
+      for (const n of ['take-2.mp4', 'take 2.mp4', 'take_2.mp4', 'takes.mp4', '2take.mp4']) j.put('renders/' + n, 'FINISHED'); await render('take');
+      A.eq(asked.length, 2, 'render: nor do files of another name');
     })())
   ]);
   fs.rmSync(BASE, { recursive: true, force: true });
