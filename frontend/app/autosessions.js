@@ -48,10 +48,14 @@ const AutoSessions = ((TurnMerge) => {
      session is a chat like any other: a reply written there is a turn of its own, while the fire's row still says done. The busy check below
      took that turn for the fire, put the old transcript back over it and dropped its open approval card (12-23, seen live). */
   const firing = new Set();
-  function endFire(id) {
-    const mine = firing.delete(id);
-    if (hasCh() && (mine || !Channels.isBusy(id))) Channels.end(id);
+  // a busy session this page never began is the fire's too while no run was ever recorded in it and nothing was said there
+  function fireRuns(id) {
+    if (firing.has(id)) return true;
+    const ws = hasWS() ? Workstreams.get(id) : null, runId = String(id).slice(STREAM_PREFIX.length);
+    return !!ws && !(Array.isArray(ws.runIds) && ws.runIds.length) && !hasReadableOutput(ws.history) && !(Channels.runIdOf && Channels.runIdOf(id) && Channels.runIdOf(id) !== runId);
   }
+  const othersTurn = id => !!(hasCh() && Channels.isBusy(id) && !fireRuns(id));
+  function endFire(id) { firing.delete(id); if (hasCh()) Channels.end(id); }
   // 'cron-' + a runId (crypto.randomUUID: hex + hyphens) fits the workstream/stream grammar (/^[A-Za-z0-9_-]{1,64}$/).
   function validStream(id) { return /^cron-[A-Za-z0-9_-]{1,58}$/.test(String(id || '')); }
   /* how a run-history row settles its routine's session (review 5.3): the row's ONE outcome, the rule a fire's record keeps (fireOfRecord)
@@ -367,7 +371,7 @@ const AutoSessions = ((TurnMerge) => {
 
     const loaded = await fetchTranscript(ws.agentId, id);
     // somebody's own turn is running here by now (the fire was settled before, by the other of cron.result and the busy check): its transcript stays
-    if (hasCh() && Channels.isBusy(id) && !firing.has(id)) { recordOutcome(ws, outcome, endedAt, reason); refreshRail(); persist(); return; }
+    if (othersTurn(id)) { recordOutcome(ws, outcome, endedAt, reason); refreshRail(); persist(); return; }
 
     foldTurns(ws, loaded.turns, outcome, reason, loaded.fetchOk, endedAt, words);
     endFire(id);   // clear the busy/running channel state
@@ -435,7 +439,8 @@ const AutoSessions = ((TurnMerge) => {
   let pollLeft = 0;
   async function reconcileBusy() {
     if (!hasWS() || !hasCh() || !Channels.busyIds) return;
-    const busy = Channels.busyIds().filter(id => validStream(id) && firing.has(id));
+    for (const id of firing) if (!Channels.isBusy(id)) firing.delete(id);   // ended elsewhere (a stop): what runs there next is not the fire
+    const busy = Channels.busyIds().filter(id => validStream(id) && fireRuns(id));
     if (!busy.length) { stopReconcilePoll(); return; }
     let fresh = false, holding = false;
     for (const sid of busy) {
@@ -575,7 +580,7 @@ const AutoSessions = ((TurnMerge) => {
             if (settle.byFire && settle.outcome === 'failed' && (!ids.length || last === runId || last === sid) && !saysFailed(existing.history)) existing.history = existing.history.concat([failedMarker(settle.why)]);
             recordOutcome(existing, settle.outcome, run.ts, settle.why);
           }
-          endFire(sid);
+          if (!othersTurn(sid)) endFire(sid);
           continue;
         }
         // A QUIET RUN FORMS NO SESSION (isQuietSession): a while-away fire that succeeded and said nothing is read first and
@@ -592,6 +597,7 @@ const AutoSessions = ((TurnMerge) => {
         const ws = Workstreams.get(sid);
         if (!ws) continue;
         const loaded = early && early.fetchOk ? early : await fetchTranscript(ws.agentId, sid, options);
+        if (othersTurn(sid)) { recordOutcome(ws, settle.outcome, run.ts, settle.why); continue; }
         foldTurns(ws, loaded.turns, settle.outcome, settle.why, loaded.fetchOk, run.ts);   // run.ts = real end time, never boot time
         endFire(sid);   // a backfilled run is DONE → clear any wedged busy/running state
         if (settle.outcome === 'ok' && loaded.fetchOk) dropIfQuiet(ws);   // a session a reload left mid-run, whose fire then said nothing
@@ -668,7 +674,7 @@ const AutoSessions = ((TurnMerge) => {
     // finished run gets folded + un-wedged; a still-live one arms the bounded poll.
     setTimeout(() => { backfill().then(() => { reconcileBusy(); armReconcilePoll(); }); }, 1400);
   }
-  function reset() { routines = null; listed = false; stopReconcilePoll(); }   // a fresh Commander re-reads the catalogue; sessions are cleared by Workstreams.reset()
+  function reset() { firing.clear(); routines = null; listed = false; stopReconcilePoll(); }   // a fresh Commander re-reads the catalogue; sessions are cleared by Workstreams.reset()
 
   return { init, reset, overtaken, nameOf, failureWords, refresh: loadRoutines, _internals: { onFire, onResult, fireSlots, beginSession, completeSession, foldTurns, recordOutcome, outcomeOfRun, whyOfRun, fireOf, settleOf, backfill, reconcileBusy, fetchTranscript, hasReadableOutput, loadRoutines, isQuietSession, pruneQuiet, transcriptIsQuiet, routineFor, validStream, streamOf } };
 })(typeof module !== 'undefined' && module.exports ? require('./turnmerge.js') : globalThis.TurnMerge);

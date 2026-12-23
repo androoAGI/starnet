@@ -143,6 +143,10 @@ const A = require('./_assert.js');
   A.eq(Ch.isBusy(lost), true, 'a fire makes its chat busy');
   await I.reconcileBusy();
   A.eq([Ch.isBusy(lost), said(lost)], [false, ['Read the notes', 'Three notes read.']], 'and the check frees it when its result never came');
+  // a busy session this page never began, nothing recorded or said in it: the fire's too, and freed
+  W.adopt({ id: 'cron-left-busy', agentId: 'agent', history: [{ role: 'user', content: 'Read the notes' }] }); Ch.begin('cron-left-busy', now);
+  await I.reconcileBusy();
+  A.eq([Ch.isBusy('cron-left-busy'), said('cron-left-busy').slice(-1)[0]], [false, 'Three notes read.'], 'a fire this page did not see begin is freed the same way');
   // the Commander answers there, and the agent asks for an approval
   const reply = id => { W.get(id).history.push({ role: 'user', content: 'Now write the summary' }); Ch.begin(id, now); Ch.setRunId(id, 'own-turn', now); Ch.setPending(id, { id: 'ask-1', runId: 'own-turn' }, now); };
   const intact = (id, what) => A.eq([Ch.isBusy(id), Ch.runIdOf(id), Ch.pendingOf(id) && Ch.pendingOf(id).id, said(id).slice(-1)[0]], [true, 'own-turn', 'ask-1', 'Now write the summary'], what);
