@@ -235,7 +235,7 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
 (async () => {
 {
   const body = A.fnBody(chat, 'function goalWaitReason(') + '\n' + A.fnBody(chat, 'function goalBlocked(') + '\n'
-    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'async function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
+    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap(), pausedSince = async rec => { const was = rec.halted; rec.halted = !!S.halted; return was === false && rec.halted; };\n' + A.fnBody(chat, 'async function judgeGoalTurn(') + '\n' + A.fnBody(chat, 'async function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
   const mk = (st) => {
     const lines = [], sent = [], timers = [];
     const loop = require('../frontend/app/goalloop.js'), g = loop.create('Prepare the brief'), snapshots = [];
@@ -298,6 +298,11 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   A.eq(held.sent, [], 'a nudge that must be decided still holds the loop');
   A.eq(held.lines, ['⏸ session goal waiting for your choice on the card above — the next step starts once that is settled.'], 'the wait is said ONCE, naming what it waits for: ' + held.lines.join(' | '));
   A.eq(held.timers.length, 1, '…and one re-check stays armed');
+  { // automation is paused (an E-STOP) while the goal waits for that choice: it pauses too, and starts nothing once you have chosen (12-23)
+    const st = { nudge: { keepUntilDecision: true } }, h = mk(st); h.f.kickGoal({ id: 'w' }); await null;
+    st.halted = true; st.nudge = null; await h.timers.shift()();
+    A.eq([h.sent.length, h.g.status, h.g.pausedReason, h.lines.pop()], [0, 'paused', 'automation was paused', '⏸ session goal paused: automation was paused — /goal resume to continue.'], 'a goal that was waiting pauses with the rest');
+  }
   const q = mk({ question: true });
   q.f.kickGoal({ id: 'w' });
   A.ok(q.sent.length === 0 && /waiting for your answer to the question above/.test(q.lines[0] || ''), 'an unanswered task question holds the loop and says so');

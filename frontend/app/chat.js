@@ -10544,7 +10544,7 @@ const Chat = (() => {
       // (one armed retry per stream; gives up silently when the loop is paused/cleared meanwhile) and SAY what it waits for
       const said = goalWaitSaid.get(s) || new Set();
       if (!said.has(wait)) { said.add(wait); goalWaitSaid.set(s, said); localLine('⏸ session goal waiting for ' + wait + ' — the next step starts once that is settled.'); }
-      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); const since = {}; pausedSince(since); setTimeout(async () => { goalRetry.delete(ws.id); if (goalOf(ws) === s && GoalLoop.isActive(s) && await pausedSince(since)) judgeGoalTurn(ws, null, true, 'automation was paused'); else kickGoal(ws); }, 7000); }
+      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); const since = {}; pausedSince(since); setTimeout(async () => { goalRetry.delete(ws.id); if (goalOf(ws) === s && GoalLoop.isActive(s) && await pausedSince(since)) return judgeGoalTurn(ws, null, true, 'automation was paused'); return kickGoal(ws); }, 7000); }
       return;
     }
     const prompt = GoalLoop.continuationPrompt(s);
