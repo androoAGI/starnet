@@ -13,10 +13,10 @@ const Store = require('../sidecar/cron-store');
 const { makeRoutineTools } = require('../sidecar/tools/builtin/routines.js');
 const OWN = 'Include sales for New York.', FIRST = 'Summarize the notes.', NEXT = 'Summarize only the Boston notes.';
 
-async function open(over = {}) {
+async function open(over = {}, more = []) {
   const w = workWindow({ scripts: ['workflowedit'] });
   w.pickedRoom = null;
-  const key = w.save('Weekly digest', [{ aid: 'orion', text: FIRST }, { aid: 'luna', text: 'Polish the summary.' }]);
+  const key = w.save('Weekly digest', [{ aid: 'orion', text: FIRST }, { aid: 'luna', text: 'Polish the summary.' }, ...more]);
   const job = { id: 'job1', name: 'Monday sales', agentId: 'orion', dockId: w.line(key).steps[0].id, runsLine: true, prompt: OWN,
     schedule: { kind: 'cron', expr: '0 9 * * 1' }, nextRunAt: new Date(Date.now() + 864e5).toISOString(), enabled: true, state: 'scheduled' };
   const s = { jobs: [].concat(over).map((o, i) => ({ ...job, id: 'job' + (i + 1), ...o })) };
@@ -33,7 +33,8 @@ async function open(over = {}) {
   s.asked = () => w.$('[role="alert"]')?.textContent || '';
   // the station's own write, as sidecar/index.js has it: every write ties the schedules to their steps
   s.station = () => { cron.tie = jobs => Edit.bind(jobs, cron.read, () => s.plan()); cron.withCronWrite = async f => { s.jobs = cron.tie(f(s.jobs)); }; return s; };
-  s.floor = (text, aid = 'orion') => { const row = w.line(key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: [{ ...row.tasks[0], text, aid }, row.tasks[1]] }, 'saved', key); if (!r.ok) throw Error(r.msg); };
+  s.put = f => { const row = w.line(key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: f(row.tasks) }, 'saved', key); if (!r.ok) throw Error(r.msg); };
+  s.floor = (text, aid = 'orion') => s.put(([first, ...rest]) => [{ ...first, text, aid }, ...rest]);
   return Object.assign(s, { w, key, cron });
 }
 
@@ -237,6 +238,40 @@ async function open(over = {}) {
     const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
     const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });
     A.ok(kept.jobs[0].enabled && /review the steps/.test(kept.ready()), 'cancelled: it waits as before');
+  }
+
+  /* ---- the steps change WHILE a scheduled run is under way (0.17 hold, A5): an Undo or a floor edit put words in the later steps that nobody
+     had reviewed, and they ran. The line asks again before each later step and ends there; what already ran is kept. The real line runner
+     and chain on the real compiled plan. ---- */
+  {
+    const { makeChainRunner } = require('../sidecar/routing/chain.js'), { makeRouter } = require('../sidecar/routing/router.js'), { makeLineRunner, profiles } = require('../sidecar/routing/line-runner.js');
+    // change(step) runs while that step does; the run starts as the timer and Run Now start it (assertReady), or by a person in WORK
+    const run = async (change, person) => {
+      const s = (await open({ prompt: FIRST }, [{ aid: 'sage', text: 'Send it.' }])).station(); s.jobs = s.cron.tie(s.jobs);
+      const router = makeRouter(), ran = []; let n = 0; const id = () => 'r' + (++n), plan = () => router.setPlan(s.plan()); plan();
+      const station = () => s.w.st.serialize(), dockId = s.jobs[0].dockId;
+      if (!person) A.eq(s.ready(), '', 'fixture: it starts');
+      const chain = makeChainRunner({ nextAgent: (a, c) => router.chainNext(a, c), stepDock: (d, c) => router.chainStepDock(d, c), entryDockOf: a => router.entryDockOf(a), stageBrief: (a, d) => router.stageBrief(a, d),
+        lineOfAgent: (a, d) => router.lineOfAgent(a, d), lastStage: (a, d) => router.chainShipsToOutbox(a, d), now: () => 1, newId: id });
+      const runOnce = async o => { ran.push(o.agentId); change(ran.length, s); plan(); const row = { runId: o.runId, agentId: o.agentId, reason: 'done', outcome: 'succeeded' }; o.emit('agent.run.end', row); return { text: 'by ' + o.agentId, ...row }; };
+      const runner = makeLineRunner({ chain, runOnce, newId: id, now: () => 1, restHeld: Edit.restHeld(() => s.plan(), station) }), config = () => ({ key: 'k', model: 'm' });
+      const profile = person ? profiles.channel({ config }) : profiles.schedule({ config, system: () => '', station: () => null });
+      const first = await runner.hopRunner(profile)({ agentId: 'orion', dockId, entry: true, text: FIRST });
+      const line = await runner.runLineJob({ seed: { ...first, agentId: 'orion', dockId, lineId: router.lineOfAgent('orion', dockId), originalText: FIRST, ...(person ? {} : { origin: { routineId: 'job1' } }) }, profile });
+      return [ran.join(' '), line.stop ? line.stop.code + ': ' + line.stopped : '', line.text];
+    };
+    const third = text => ([a, b, c]) => [a, b, { ...c, text }], REST = 'stage_incomplete: the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps';
+    A.eq(await run(() => {}), ['orion luna sage', '', 'by sage'], 'nothing changed: all three steps run');
+    A.eq(await run((n, s) => { if (n === 1) s.put(third('Delete it.')); }), ['orion', REST, 'by orion'], 'changed during step 1: step 2 does not start');
+    A.eq(await run((n, s) => { if (n === 2) s.put(third('Delete it.')); }), ['orion luna', REST, 'by luna'], 'changed during step 2: what ran is kept, step 3 does not start');
+    A.eq(await run((n, s) => { if (n === 3) s.put(third('Delete it.')); }), ['orion luna sage', '', 'by sage'], 'changed during the last step: every approved step ran, so it finished');
+    A.eq(await run((n, s) => { if (n === 2) s.put(tasks => tasks.slice(0, 2)); }), ['orion luna', REST, 'by luna'], 'the last step was taken away: not a finished run');
+    const gone = await run((n, s) => { if (n === 1) { const d = s.w.st.doc(); s.w.st.setWorkflows(d.meta.workflows.filter(w => w.id !== s.key)); } });
+    A.eq(gone, ['orion', 'stage_incomplete: this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule', 'by orion'], 'the whole workflow was taken away: it says that');
+    // on a station the saved floor refuses to name a bay of a workflow that is gone, before the walk starts
+    const job = {}, cut = makeLineRunner({ runOnce: () => null, restHeld: () => '' }).cutLine, floor = Object.assign(Error('held'), { held: true, why: 'the saved floor is still being saved' });
+    A.eq([cut(floor, { routineId: 'job1', text: 'by orion', job }).stop, job.lastLine.text, cut(Error('boom'), { text: 'x' })], [{ code: 'stage_incomplete', why: floor.why }, 'by orion', null], 'that ends the line too, with the floor\'s own words, and no other error does');
+    A.eq(await run((n, s) => { if (n === 1) s.put(third('Delete it.')); }, true), ['orion luna sage', '', 'by sage'], 'a person\'s own run is not tied to a review: it goes on');
   }
 
   // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----

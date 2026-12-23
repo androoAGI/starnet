@@ -31,7 +31,7 @@ function rig(jobs, hold, over) {
     admitUnattended: (job) => { s.admits.push(job.id); return s.hold ? s.hold(job) : null; },
     cannotRun: (job, route) => (s.cannot ? s.cannot(job, route) : null),
     contextFor: (job) => { if (s.waits && s.waits(job)) throw Object.assign(new Error('review the steps'), { hold: { binding: 'workflow-review', say: 'Its steps had changed, so it did not run.' } }); return ''; },
-    maxParallel: s.parallel || 0
+    maxParallel: s.parallel || 0, advanceChain: s.advance, cutLine: s.cut
   });
   s.tick = (ms) => { at = ms; const w = s.writes; const r = s.driver.applyTick(ms); r.writes = s.writes - w; return r; };
   s.job = (id) => cronStore.getJob(s.jobs, id) || {};
@@ -163,6 +163,18 @@ const okRun = (o) => { o.emit('agent.token', { delta: 'tidied' }); o.emit('agent
     const y = rig([job('daily', 'every 1h', { retryCount: 1, retryAnchorAt: iso(T0 + 60 * MIN), nextRunAt: iso(T0 + 2 * MIN), occurrenceScope: 'cron:daily:1' })], () => null);
     y.waits = () => true; y.tick(T0 + 2 * MIN);
     A.eq([y.job('daily').retryCount, y.job('daily').retryAnchorAt, y.job('daily').occurrenceScope, y.job('daily').nextRunAt], [0, null, null, iso(T0 + 60 * MIN)], 'and is no second try of the one before');
+  }
+
+  /* ---- the workflow is taken off the floor while its first step runs (0.17 hold, A5): the host refuses while it still builds the line's
+     seed. That threw past the fire, which never settled: its schedule read as running, with no result, until it was given up as dead. ---- */
+  {
+    const why = 'this workflow was taken off the station while it ran', cuts = [];
+    const over = { advance: () => { throw Object.assign(new Error('Saved routing authority is held'), { held: true, why }); }, cut: (e, id, runId, text) => { cuts.push([id, text]); return { text, usd: 0, hops: [], stopped: e.why, stop: { code: 'stage_incomplete', why: e.why } }; } };
+    const s = rig([Object.assign(hourlyJob(), { runsLine: true })], () => null, over); s.settle = okRun;
+    s.tick(T0 + 60 * MIN); for (let i = 0; i < 10; i++) await flush();
+    const j = s.job('hourly');
+    A.eq([j.lastStatus, j.lastLine, cuts.map(c => c[0])], ['ok', { stopped: why, stopCode: 'stage_incomplete' }, ['hourly']], 'the fire settles, keeps what the first step made and says why the rest did not start');
+    s.tick(T0 + 120 * MIN); A.eq(s.runs.length, 2, 'and its next time comes as usual');
   }
 
   /* ---- reducers: markHeld clips, dedupes and leaves other jobs alone ---- */

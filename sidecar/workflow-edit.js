@@ -24,6 +24,7 @@ const HOLD='workflow-review', HELD=new Map([
   [beingSaved,'Its workflow was being saved, so it did not run.']
 ]);
 const reservations=new Map();
+const started=new Map();   // schedule id -> the schedule as its last run started, and the steps it was approved for
 const stale=()=>{ throw new Refusal(changed); };
 class Refusal extends Error {}
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -50,6 +51,7 @@ function assertReady(job,read,now) {
   catch(e) { if(e instanceof Refusal) e.hold={binding:HOLD,say:HELD.get(e.message) || e.message}; throw e; }
 }
 function ready(job,read,now) {
+  started.delete(job?.id);
   if(!job?.runsLine) return;
   const id=lineOf(job);
   if(!key.test(id)) { if(job.workflowBinding) stale(); return; }
@@ -71,6 +73,7 @@ function ready(job,read,now) {
   }
   expire(now);
   if([...reservations.values()].some(r=>r.id===id)) throw new Refusal(beingSaved);
+  started.set(job.id,{job,ids:row.tasks.map(t=>t.id)});
 }
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
 const isGone=(station,id)=>!!station && !(Array.isArray(station.meta?.workflows)?station.meta.workflows:[]).some(w=>w?.id===id);
@@ -327,5 +330,19 @@ function waitsFor(getPlan,getStation) {
     return (job.workflowBinding?job.workflowBinding!==fingerprint({id,tasks}):tasks.findIndex(t=>t.id===job.dockId)>0)?'steps':'';
   };
 }
+/* A SCHEDULE'S RUN KEEPS TO THE STEPS IT STARTED WITH. An Undo or a floor edit while it runs changes the steps still to come, and nobody
+   has reviewed those. The line asks before each later step (`next`), and once more at its end, where a step that was taken away would just
+   be missing from a run that reads as finished. '' = go on; the words end the line (routing/line-runner.js). What already ran is kept. */
+const MIDRUN={
+  steps:'the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps',
+  gone:'this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule'
+};
+function restHeld(getPlan,getStation) {
+  const waits=waitsFor(getPlan,getStation);
+  return (id,ran,next)=>{
+    const run=started.get(id), why=run?waits(run.job):'';
+    return why && (next || run.ids.some(step=>!ran.includes(step)))?MIDRUN[why]:'';
+  };
+}
 const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)==='steps'; };
-module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,stepsChanged,stepWords,bind,keepTied};
+module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied};

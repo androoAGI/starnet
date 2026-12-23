@@ -956,7 +956,8 @@
           if (!advanceChain || state.errMsg || state.reason !== 'done' || fireOutcome(state, null).errMsg || !handed.trim()) { finishFire(job.id, runId, state, null); return; }
           // hops ride the ROUTINE'S OWN stream so its session reads as one multi-stage job, and each hop renews
           // the lease — a line that outran the heartbeat would be declared a zombie and re-fired mid-work.
-          Promise.resolve(advanceChain({
+          // (inside a promise's own call: a floor that lost this workflow meanwhile refuses while the seam is still building its seed)
+          new Promise(ok => ok(advanceChain({
             // the ASSEMBLED prompt (contextFrom output + directive): hops no longer replay the stream, so a downstream stage
             // sees the routine's upstream context only if the handoff's "original request" carries it (token-burn audit 2026-10-17)
             agentId: job.agentId, dockId: job.dockId || undefined, text: handed, originalText: assembledPrompt, ask: String(job.prompt || ''),
@@ -988,14 +989,15 @@
             onHop: function () { renewLease(job.id, runId); },
             // every event of a hop reaches the lease too (a hop running a long tool keeps its fire alive: noteLeaseEvent)
             onHopEvent: function (name, p) { noteLeaseEvent(job.id, runId, name, p); }
-          })).then(
+          }))).then(
             // the LINE's answer, its stop note when it stopped short, its spend and its stop facts — as the channel hub folds it
             function (line) { foldLineIntoFire(state, line, handed); finishFire(job.id, runId, state, null); },
             // A CHAIN FAILURE NEVER CHANGES THE ROUTINE'S OUTCOME: stage one really did run and really did
             // produce work. Same law the channel path holds — the line is never a gate on the answer.
             // It is still SAID OUT LOUD: a silently swallowed chain error is indistinguishable from a floor
             // with no downstream stage, and that is exactly how this shipped broken once already.
-            function (e) { warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
+            // A line whose later stages the floor would not name any more ends there, with the host's words (line-runner.js cutLine).
+            function (e) { const cut = typeof d.cutLine === 'function' ? d.cutLine(e, job.id, runId, handed) : null; if (cut) foldLineIntoFire(state, cut, handed); else warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
           );
         },
         function (e) { finishFire(job.id, runId, state, e || new Error('run rejected')); }

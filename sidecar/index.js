@@ -7916,7 +7916,7 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
      every file the work carries (receiptFor) and vouches that the floor is still that floor before anything is written (authority). */
   hold: { originOf: (record, facts) => holdOriginOf(record, facts), planHash: () => holdPlanHash(), receiptFor: file => holdFileReceipt(file),
     authority: q => holdAuthority(q) },
-  runRow: runId => billedRow(runStore.latest(runId)),
+  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation())(id, ran, next),
   emit: chanEmit });
 /* ---- THE HOLD'S HOST PROOFS (line-hold lane, S3) — read-only, synchronous, no spend, no clock. They are the four things a walk that
    stopped at a reviewer's gate needs the station to say before it is saved as a held continuation (line-runner.js parkLine). ---- */
@@ -9525,7 +9525,7 @@ const cronDriver = makeCronDriver({
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
   settleWorkitem: settleCronWorkitem, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
-  contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
+  cutLine: (e, jobId, runId, text) => lineRunner.cutLine(e, { routineId: jobId, job: (cronItems.get(runId) || {}).job, text }), contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
   preflightConfig: (job, ctx) => {
@@ -19556,7 +19556,7 @@ async function handleCronRun(req, res) {
         // out.usd is hop-only, so it is added to the entry run's reconciled spend (2026-08-22); a line that stopped short says so
         // under its answer and on the routine's record (quick win 25), never delivering stage one's work as the whole line's.
         foldLineIntoFire(state, line, pressedText);
-      } catch (e) { console.warn('[cron] run-now work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); }
+      } catch (e) { const cut = lineRunner.cutLine(e, { routineId: job.id, job: (cronItems.get(runId) || {}).job, text: pressedText }); if (cut) foldLineIntoFire(state, cut, pressedText); else console.warn('[cron] run-now work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); }
     }
     runNowRun.release();
     // release OUR manual lease (never a successor's — the stale sweep may have reclaimed it) and settle the
