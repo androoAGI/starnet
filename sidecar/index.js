@@ -10075,7 +10075,7 @@ function noteUnattendedReceipt(rec) {
 }
 
 // what each live sign-in on the route last said about its windows (sub-usage.js), and where that reading comes from
-function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (Antigravity sells two)
+function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (sub-usage.js readingFor)
   if (!provider) return [];
   let accounts = [{ id: '' }];
   try { if (providerAccounts.list(provider).length) accounts = accountChain(provider); }   // stacked sign-ins: a run rotates through the live ones
@@ -11126,7 +11126,7 @@ function nightshiftPrecheck() {
     // THE UNATTENDED HOLD (W3.1, pre-spend): an away-shift beat is unattended work — held, with no call and no leash unit, while
     // every sign-in on its route is in its window's reserve before a reset still ahead, or unattended work has spent the rail.
     // The decline names the reading it rests on (or the count). A beat fired by hand never comes through here.
-    const unattended = unattendedHold('nightshift', { provider: provider });
+    const unattended = unattendedHold('nightshift', { provider: provider, model: cronModelFor({ agentId: NIGHTSHIFT_AGENT }) });
     if (unattended) return { ok: false, reason: unattended.binding, why: unattended.why };
     /* HELD FLOOR GATE (pre-spend): a saved floor that cannot be proved right now refuses an unattended BUILD (runNightshiftActShift stands down on the
        same hold), so the beat is declined here, before the leash is spent on it. Only the beat that would BUILD asks — a reason-only draft names no room. */
@@ -11497,7 +11497,7 @@ async function runNightshiftActShift(opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a beat fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(opts.origin, { provider: provider });
+    const chainHold = unattendedHold(opts.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'nightshift', agentId: agentId, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };
@@ -19809,7 +19809,7 @@ async function runWorkshopShift(agentId, opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a shift fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(o.origin, { provider: provider });
+    const chainHold = unattendedHold(o.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'cron', jobId: o.cronJobId ? String(o.cronJobId) : undefined, agentId: id, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };

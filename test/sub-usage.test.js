@@ -147,5 +147,21 @@ const CODEX = { 'x-codex-primary-used-percent': '1.0', 'x-codex-primary-window-m
     A.eq([ids('gemini-4', null, 'codex').length, readingFor('antigravity', null, 'gemini-4')], [4, null], 'other providers and no reading are left alone');
   }
 
+  {   // Claude Code gives Opus and Sonnet a week of their own: a full one holds back that model's work only (0.17 hold, leftover 129)
+    const { readingFor } = require('../sidecar/sub-usage.js');
+    const UA = require('../sidecar/unattended-admission.js');
+    const NOW = 1.8e12, w = (id, usedPct) => ({ id, label: id, usedPct, resetsAt: NOW + 9e6 });
+    const full = { seenAt: NOW - 60000, windows: [w('five_hour', 12), w('seven_day', 40), w('seven_day_opus', 97), w('seven_day_sonnet', 20)] };
+    const admits = (model, entry) => UA.admit({ origin: 'routine', provider: 'claude-cli', signIn: true, now: NOW, thresholds: UA.THRESHOLDS, rail: { tokens: 0 },
+      readings: [{ account: 'primary', source: 'Claude Code rate_limit_event', entry: readingFor('claude-cli', entry || full, model) }] }).admit;
+    A.eq(['claude-opus-5-5', 'claude-opus-5-5[1m]', 'opus'].map(m => admits(m)), [false, false, false], 'a full Opus week holds unattended work on Opus, by any of its names');
+    A.eq(['claude-sonnet-5-5', 'sonnet', 'claude-haiku-4-5-20251001', 'haiku'].map(m => admits(m)), [true, true, true, true], 'and nothing that runs on Sonnet or Haiku');
+    A.eq(admits('claude-haiku-4-5-20251001', Object.assign({}, full, { windows: [w('five_hour', 12), w('seven_day', 95), w('seven_day_opus', 20)] })), false, 'a week every Claude model spends holds them all');
+    for (const model of ['', undefined, 'default']) A.eq(readingFor('claude-cli', full, model), full, 'a model that does not say its family: every window counts (' + model + ')');
+    A.eq(admits('sonnet', Object.assign({}, full, { windows: [w('seven_day_opus', 97)] })), true, 'an older Claude Code that names only the Opus week says nothing against Sonnet');
+    A.eq(readingFor('claude-cli', Object.assign({}, full, { windows: [w('seven_day_new', 97), w('seven_day', 1)] }), 'sonnet').windows.length, 2, 'a window of a name not known yet always counts');
+    A.eq(full.windows.length, 4, 'the stored reading is untouched');
+  }
+
   A.report('sub-usage.test');
 })().catch(e => { console.error(e); process.exit(1); });
