@@ -12,6 +12,7 @@ const http = require('node:http'), https = require('node:https'), net = require(
 const port = +process.argv[2], out = {}, code = e => (e && ((e.cause && e.cause.code) || e.code)) || String(e);
 const ask = (k, p) => p.then(v => { out[k] = v; }, e => { out[k] = code(e); });
 const get = (lib, url) => new Promise((ok, no) => lib.get(url, r => { r.resume(); ok(r.statusCode); }).on('error', no));
+const lead = (...to) => (h, o, cb) => o && o.all ? cb(null, to.map(address => ({ address, family: 4 }))) : cb(null, to[0], 4);
 const raw = (...a) => new Promise((ok, no) => { const s = net.connect(...a); s.on('connect', () => { s.destroy(); ok('open'); }); s.on('error', no); });
 (async () => {
   await Promise.all([
@@ -19,6 +20,9 @@ const raw = (...a) => new Promise((ok, no) => { const s = net.connect(...a); s.o
     ask('fetch out', fetch('https://station.example/pair').then(r => r.status)), ask('https out', get(https, 'https://station.example/')), ask('address out', raw(443, '192.0.2.1')), ask('options out', raw({ host: '192.0.2.2', port: 80 })),
     ask('v6 out', raw({ host: '2001:db8::1', port: 80 })), ask('allowed name', fetch('http://allowed.localhost.example:8099/').then(r => r.status)),
     ask('lookup out', new Promise((ok, no) => dns.lookup('station.example', (e, a) => e ? no(e) : ok(a)))), ask('lookup out, promise', dns.promises.lookup('station.example')), ask('resolve out', dns.promises.resolve4('station.example')),
+    // a caller with its own lookup: judged by where that leads, for one address and for a list
+    ask('own lookup, here', raw({ host: 'pinned.example', port, lookup: lead('127.0.0.1') })), ask('own lookup, out', raw({ host: 'pinned.example', port: 80, lookup: lead('192.0.2.4') })),
+    ask('own lookup, one of two out', raw({ host: 'pinned.example', port: 80, autoSelectFamily: true, lookup: lead('127.0.0.1', '192.0.2.5') })),
     ask('lookup of an address', dns.promises.lookup('192.0.2.1').then(r => r.address)),
     ask('datagram out', new Promise((ok, no) => { const s = dgram.createSocket('udp4'); s.send(Buffer.from('x'), 9, '192.0.2.3', e => { s.close(); e ? no(e) : ok('sent'); }); }))
   ]);
@@ -34,7 +38,8 @@ const raw = (...a) => new Promise((ok, no) => { const s = net.connect(...a); s.o
   A.eq(r.c, 0, 'the probe ran (' + r.e.slice(0, 300) + ')');
   const got = JSON.parse(r.o || '{}');
   A.eq([got['fetch here'], got['http localhost'], got['socket here'], got['socket, port only'], got['lookup of an address']], [200, 200, 'open', 'open', '192.0.2.1'], 'this computer is reached as always');
-  for (const k of ['fetch out', 'https out', 'address out', 'options out', 'v6 out', 'allowed name', 'datagram out']) A.eq(got[k], 'ENETUNREACH', k + ' fails as with no network');
+  A.eq(got['own lookup, here'], 'open', 'a public name that a test points at this computer is reached');
+  for (const k of ['own lookup, out', 'own lookup, one of two out', 'fetch out', 'https out', 'address out', 'options out', 'v6 out', 'allowed name', 'datagram out']) A.eq(got[k], 'ENETUNREACH', k + ' fails as with no network');
   for (const k of ['lookup out', 'lookup out, promise', 'resolve out']) A.eq(got[k], 'ENOTFOUND', k + ': the name is not even asked for');
   const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
   A.ok(lines.includes('[loopback-only] refused connection to station.example (' + path.basename(dir) + '/probe.cjs)') && lines.some(l => /refused lookup of station\.example/.test(l)) && lines.length === new Set(lines).size, 'every host is written down once (' + lines[0] + ')');

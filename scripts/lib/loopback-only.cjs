@@ -15,9 +15,9 @@ const onlyLog = process.env.STARNET_TEST_NET === 'log', file = process.env.STARN
 const bare = host => String(host == null ? '' : host).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
 const local = host => { const h = bare(host); return !h || h === 'localhost' || h.endsWith('.localhost') || /^(::ffff:)?127\.\d+\.\d+\.\d+$/.test(h) || h === '::1' || h === '::' || h === '0.0.0.0'; };
 const seen = new Set();
-// true = refuse it
-function outside(how, host) {
-  if (local(host)) return false;
+// true = refuse it. address: where the connection really goes, when somebody's own lookup named it (the name alone otherwise)
+function outside(how, host, address = host) {
+  if (local(address)) return false;
   const h = bare(host), ok = onlyLog || allowed.has(h), line = '[loopback-only] ' + (ok ? 'let through ' : 'refused ') + how + ' ' + h;
   if (!seen.has(line)) {
     seen.add(line);
@@ -33,7 +33,13 @@ const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   let o = Array.isArray(args[0]) ? args[0][0] : args[0];   // net.connect hands over its normalized [options, cb]
   if (o == null || typeof o !== 'object') o = typeof o === 'string' && !/^\d+$/.test(o) ? { path: o } : { port: o, host: typeof args[1] === 'string' ? args[1] : '' };
-  if (!o.path && outside('connection to', o.host)) { this.connecting = true; process.nextTick(() => this.destroy(refusal('ENETUNREACH', o.host))); return this; }
+  // a caller that brings its own lookup decides itself where a name leads: judge the address it gives (a test may point a public name at this computer)
+  const own = !o.path && typeof o.lookup === 'function' && o.lookup !== dns.lookup && !local(o.host) && !net.isIP(bare(o.host));
+  if (own) (Array.isArray(args[0]) ? args[0] : args)[0] = Object.assign({}, o, { lookup: (host, options, cb) => o.lookup(host, options, (err, address, family) => {
+    const far = !err && [].concat(address).map(a => a && a.address || a).find(a => outside('connection to', host, a));
+    return far ? cb(refusal('ENETUNREACH', host)) : cb(err, address, family);
+  }) });
+  if (!o.path && !own && outside('connection to', o.host)) { this.connecting = true; process.nextTick(() => this.destroy(refusal('ENETUNREACH', o.host))); return this; }
   return connect.apply(this, args);
 };
 

@@ -3,6 +3,7 @@
    capability projection, and graceful Chromium-missing errors. */
 'use strict';
 const A = require('./_assert.js');
+require('./helpers/public-names.js')('example.com', 'erank.com');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
