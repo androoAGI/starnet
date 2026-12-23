@@ -38,6 +38,7 @@
 'use strict';
 const T = require('./triggers.js');
 const Events = require('./trigger-events.js');
+const { OVER_RE } = require('./trigger-folder.js');
 const { makeLineRunner } = require('./line-runner.js');
 const Pipeline = require('../../frontend/app/pipeline.js');
 // TYPED OUTCOMES: a stage finished only when its run row's outcome SUCCEEDED (a provider-cut 'done' did not)
@@ -510,9 +511,14 @@ function makeTriggerRunner(deps) {
       if (!saveSeen()) { seen[id] = prev; return { ok: false, error: 'the folder\'s existing files could not be recorded — refused' }; }
       stateOf(id).pending = new Map(); stateOf(id).scanError = null;
     }
-    const changes = Object.assign({}, fields, { updatedAt: Math.max(now(), t.updatedAt + 1) });
+    const changes = Object.assign({}, fields);
     if (fields.config) changes.config = Object.assign({}, t.config, fields.config);
     if (extra && extra.secretHash) { changes.secretHash = extra.secretHash; changes.secretSetAt = now(); }
+    /* updatedAt IS WHICH RULE THIS IS: a delivery or a mail read under another one is not taken, and the Gmail watcher starts at the next
+       new mail after a change (trigger-mail.js revision). A new name or hourly limit leaves what starts, and what is asked, as it was:
+       the rule stays the same one, so mail waiting for its turn is not skipped (0.17 hold). */
+    const starts = r => r && JSON.stringify([r.enabled, r.lineId, r.config, r.secretHash]);
+    if (rebase || starts(T.normalizeTrigger(Object.assign({}, t, changes))) !== starts(t)) changes.updatedAt = Math.max(now(), t.updatedAt + 1);
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
     const nx = patch(id, () => changes);
@@ -562,6 +568,9 @@ function makeTriggerRunner(deps) {
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }
         // the folder is readable again: a scan failure on record is no longer true — clear it (a fire error stays)
         if (s.scanError || /^(the folder no longer exists|cannot read the folder)/.test(t.lastError || '')) { s.scanError = null; clearError(t.id); }
+        // over the limit of one look (trigger-folder.js): the rule still runs for the files it sees, and says what it can miss. A real
+        // failure is never painted over, and the note goes when the folder is back under the limit.
+        { const last = get(t.id).lastError; if (res.over ? !last : OVER_RE.test(last || '')) { if (res.over) recordError(t.id, res.over); else clearError(t.id); } }
         s.pending = res.pending;
         /* NO prune on absence (live proof 2026-09-23): a folder moved by copy+delete, a cloud-sync placeholder or a
            flaky share makes files vanish for a moment — forgetting them would refire every one of them (real spend)
