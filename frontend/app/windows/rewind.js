@@ -36,15 +36,21 @@
     ];
     function wire() {
     const listEl = body.querySelector('#rw-list'), msgEl = body.querySelector('#rw-msg');
+    // what the station was about to do when it saved this point, in plain words (the stored label is the tool's own name)
+    const savedBefore = label => {
+      const l = String(label || '');
+      return /^fs[. ]/.test(l) ? 'Before a file was changed' : /^(shell|verify|terminal)\./.test(l) ? 'Before a command ran'
+        : /^pre-restore/.test(l) ? 'Before a restore' : /^baseline/.test(l) ? 'Fresh start of this history' : l || 'Restore point';
+    };
     function row(s) {
       const when = s.ts ? esc(fmtRel(new Date(s.ts).toISOString())) : '';
       const target = s.workTree ? String(s.workTree) : (nm + '\'s agent workspace');
       const targetKind = s.workTree ? 'PROJECT ROOT' : 'AGENT WORKSPACE';
       const available = s.restoreAvailable !== false;
       return '<div class="mc-row" data-id="' + esc(s.id) + '" data-when="' + when + '" data-root="' + esc(target) + '">' +
-        '<div class="mc-top"><b>' + esc(s.label || 'snapshot') + '</b> <span class="dim">' + when + '</span></div>' +
+        '<div class="mc-top"><b>' + esc(savedBefore(s.label)) + '</b> <span class="dim">' + when + '</span></div>' +
         '<div class="mc-url"><b>' + targetKind + '</b> · ' + esc(target) + '</div>' +
-        '<div class="mc-url dim">' + esc(String(s.id).slice(0, 12)) + ' · turn ' + (s.turn || 0) + (s.files ? (' · ' + s.files + ' file' + (s.files === 1 ? '' : 's')) : '') + '</div>' +
+        '<div class="mc-url dim">' + esc(String(s.id).slice(0, 12)) + (s.turn > 0 ? ' · step ' + s.turn : '') + (s.files ? (' · ' + s.files + ' file' + (s.files === 1 ? '' : 's')) : '') + '</div>' +
         '<div class="mc-acts">' + (available
           ? '<button class="bb xs danger" data-act="restore">↶ RESTORE</button>'
           : '<span class="dim">PROJECT ACCESS REVOKED · REAUTHORIZE THIS ROOT TO RESTORE</span>') + '</div>' +

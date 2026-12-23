@@ -40,6 +40,12 @@ const snap = (id, ts) => ({ id: id.repeat(40).slice(0, 40), ts, label: 'shell.ex
   let r = await render({ enabled: true, snapshots, health: null });
   A.eq(r.url, '/api/checkpoint?agent=nova', 'the lane reads the selected agent\'s checkpoints');
   A.ok(!/rw-health/.test(r.list) && (r.list.match(/class="mc-row"/g) || []).length === 2, 'no health yet: no note, both rows render');
+  // each row says in plain words what the station was about to do, never the tool's own name, and names a step only when it knows one
+  const kinds = [['fs mutation', 'Before a file was changed'], ['shell.exec', 'Before a command ran'], ['terminal.write', 'Before a command ran'],
+    ['pre-restore (before rewinding to 0123456789ab)', 'Before a restore'], ['baseline (re-init)', 'Fresh start of this history'], ['', 'Restore point']];
+  r = await render({ enabled: true, health: null, snapshots: kinds.map(([label], i) => Object.assign(snap(String(i), t0 + i), { label, turn: i })) });
+  A.eq((r.list.match(/<div class="mc-top"><b>[^<]*/g) || []).map(x => x.slice(x.lastIndexOf('>') + 1)).sort(), kinds.map(k => k[1]).sort(), 'the rows are named in plain words');
+  A.ok(!/turn/.test(r.list) && (r.list.match(/ · step \d/g) || []).length === kinds.length - 1, 'and a point without a step does not say "turn 0"');
   r = await render({ enabled: true, snapshots, health: { ok: true, at: t0 + 60000, since: null, failures: 0, lastFailure: null } });
   A.ok(!/rw-health/.test(r.list), 'a clean net shows no note');
   r = await render({ enabled: true, snapshots });
