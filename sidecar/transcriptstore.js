@@ -1074,7 +1074,9 @@
       if (!SID_RE.test(str(streamId)) || !Array.isArray(rowIds) || rowIds.length > 2000 ||
           rowIds.some(id => !Number.isSafeInteger(id) || id <= 0)) return { state: 'invalid' };
       const result = cacheRetractionsBatch(rowIds.map(rowId => ({ streamId, rowId })));
-      return result.state === 'done' ? { state: 'done', retracted: result.retracted.map(row => row.rowId) } : result;
+      const idsOf = list => list.map(row => row.rowId);
+      return result.state === 'done' ? { state: 'done', retracted: idsOf(result.retracted) }
+        : result.unproved ? { state: 'unknown', unproved: idsOf(result.unproved), retracted: idsOf(result.retracted) } : result;
     }
     function cacheRetractionsBatch(requests) {
       if (!Array.isArray(requests) || requests.length > 2000) return { state: 'invalid' };
@@ -1090,8 +1092,11 @@
       /* One proof read parses at most eight segments, so a cache whose rows are spread over more of them got "unknown"
          on every ask and its history never loaded (#178). Ask again for only the rows the last read did not reach, each
          round a complete proof of its own, until every row is read or a round reaches nothing new: at most
-         CACHE_PROOF_ROUNDS reads, so a request still parses a bounded number of segments. */
-      const found = new Map(), retractions = new Map();
+         CACHE_PROOF_ROUNDS reads, so a request still parses a bounded number of segments.
+         ONE DAMAGED ROW IS NOT A STORE THAT CANNOT ANSWER (12-23). A cached row the store does not hold, holds for another stream or
+         has twice (a collision) can never be proved: the answer stays 'unknown' and names those rows in `unproved` beside the undone
+         ones it did prove, so a reader may leave out just them. Without `unproved` nothing at all was proved. */
+      const found = new Map(), retractions = new Map(), lost = new Set();
       let pending = ids;
       for (let round = 0; pending.length && round < CACHE_PROOF_ROUNDS; round++) {
         let proof;
@@ -1100,19 +1105,17 @@
         if (!(proof instanceof Map) || proof.proofComplete !== true || !(proof.retractions instanceof Map)) return { state: 'unknown' };
         for (const id of pending) {
           const row = proof.get(id);
-          if (row && row.streamId !== streams.get(id)) return { state: 'unknown' };   // another stream's row: no authority, and no further reads
-          if (row) found.set(id, row);
+          if (row && row.streamId === streams.get(id)) found.set(id, row);
+          else if (row || (proof.unread instanceof Set && !proof.unread.has(id))) lost.add(id);   // another stream's row, or none at all: no authority, and never asked again
           if (proof.retractions.has(id)) retractions.set(id, proof.retractions.get(id));
         }
-        const next = pending.filter(id => !proof.has(id));
+        const next = pending.filter(id => !found.has(id) && !lost.has(id));
         if (next.length === pending.length) break;
         pending = next;
       }
-      for (const id of ids) {
-        const row = found.get(id);
-        if (!row || row.streamId !== streams.get(id) || (typeof io.isCollided === 'function' && io.isCollided(id))) return { state: 'unknown' };
-      }
-      return { state: 'done', retracted: ids.filter(id => retractions.get(id) === 'undo').map(rowId => ({ streamId: streams.get(rowId), rowId })) };
+      if (ids.some(id => !found.has(id) && !lost.has(id))) return { state: 'unknown' };   // rows this ask could not get to
+      const named = list => list.map(rowId => ({ streamId: streams.get(rowId), rowId })), unproved = ids.filter(id => lost.has(id) || (typeof io.isCollided === 'function' && io.isCollided(id)));
+      return Object.assign({ state: unproved.length ? 'unknown' : 'done', retracted: named(ids.filter(id => found.has(id) && retractions.get(id) === 'undo')) }, unproved.length ? { unproved: named(unproved) } : null);
     }
     // A mutation needs a complete target set, not findTurn's useful but possibly partial window.
     // One bounded suffix must reach the original directive. An assistant-only undo instead requires
@@ -1230,9 +1233,10 @@
           const entry = Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false });
           for (const row of projected) {
             if (row.agentId) entry.agentId = row.agentId;
-            const preview = conversationPreview(row);
+            const preview = typeof o.said === 'function' ? '' : conversationPreview(row);
             if (preview) { entry.preview = preview.replace(/\s+/g, ' ').trim().slice(0, previewMax); entry.previewTaint = row.taint || ''; entry.previewTaintKnown = row.taintKnown === true || !!row.taint; }
           }
+          if (typeof o.said === 'function') entry.preview = String(o.said(projected, candidate.streamId) || '').slice(0, previewMax);   // a reader that draws the chat names its line by the rule it draws it with (remote/host.js)
           out.push(entry);
         }
         return out.sort((a, b) => b.lastAt - a.lastAt || a.streamId.localeCompare(b.streamId));

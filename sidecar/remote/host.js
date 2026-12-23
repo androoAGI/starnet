@@ -39,6 +39,7 @@ const RunOutcome = require('../../frontend/app/runoutcome.js');
 // TURN IDENTITY: the one turnId grammar, the phone host's mint ('ph' + runId) and the client time conversion
 const TurnKinds = require('../../frontend/app/turnkinds.js');
 const TurnMerge = require('../../frontend/app/turnmerge.js');
+const HistoryRef = require('../../frontend/app/historyref.js');
 const TurnWindow = require('../turn-window.js');
 const TurnView = require('../turn-view.js');
 const TurnAttachment = require('../turn-attachment.js');   // wordsOf: a turn sent with only pictures has no words to show (its label is not said)   // the display view's forgotten side channel rides to the identity block (commit 11)
@@ -111,16 +112,20 @@ function makeRemoteHost(d) {
   }
   // The transcript store checks at most 2,000 identities per request. Keep nearby row IDs together
   // on disk, and finish every check before using any cached turn, even for a one-session preview.
+  /* ONE DAMAGED ROW HIDES ITSELF (12-23): a cached row the store does not hold (or holds for another chat) can never be proved, and the
+     phone refused the whole list, and the whole chat, for it. The store names such rows (`unproved`); they are left out and everything
+     else is shown. A store that can prove nothing at all is still refused: an undone message must never come back. */
   const PROOF_BATCH = 2000;
-  function cachedUndos(ids, prove, label) {
+  const UNPROVED = 'the station cannot check the saved messages of this chat right now';   // it reaches the phone as it stands
+  function cachedUndos(ids, prove) {
     if (ids.length > PROOF_BATCH) ids.sort((a, b) => a - b);
-    const undone = [];
+    const undone = [], unproved = [];
     for (let i = 0; i < ids.length; i += PROOF_BATCH) {
       const proof = prove(ids.slice(i, i + PROOF_BATCH));
-      if (!proof || proof.state !== 'done' || !Array.isArray(proof.retracted)) throw new Error('Cached ' + label + ' identity could not be proved');
-      undone.push(...proof.retracted);
+      if (!proof || !Array.isArray(proof.retracted) || (proof.state !== 'done' && !Array.isArray(proof.unproved))) throw new Error(UNPROVED);
+      undone.push(...proof.retracted); unproved.push(...(proof.unproved || []));
     }
-    return undone;
+    return { undone, unproved };
   }
   const STATION_TURNS = 2000;
   function stationTurns(streamId, limit, more) {
@@ -139,8 +144,10 @@ function makeRemoteHost(d) {
      vanished ("session history disappears", Andrew 10-02 on the road). Now the phone merges exactly the way the desk
      does (frontend/app/chat.js mergeCanonicalHistory, copied here; keep the two in step): the desk's rows keep their
      order, a station turn with a twin enriches it, and a turn the desk never saw is inserted after the last row a
-     station turn matched. Nothing is dropped and nothing is reordered. */
-  function mergeCanonical(local, turns, identity) {
+     station turn matched. Nothing is dropped and nothing is reordered, except what the desk itself drops at the end of its own merge
+     (TurnMerge.settled, the same step: an October chat's second copy of a question came back after its answer, 12-23). */
+  function mergeCanonical(local, turns, identity) { return TurnMerge.settled(mergedCopies(local, turns, identity), turns, identity); }
+  function mergedCopies(local, turns, identity) {
     const legacy = () => TurnMerge.legacyWithIdentity(local.map(r => r && typeof r.content === 'string' ? Object.assign({}, r, { content: redactText(r.content) }) : r), turns, identity);
     if (!d.turnDual || !identity) return legacy();
     return d.turnDual.pick('merge', legacy, () => {
@@ -157,66 +164,111 @@ function makeRemoteHost(d) {
   // limit: the newest N turns (a phone SEND hands the model at most 100, as it always did; a page reads them all); more: true keeps the
   // station's file and steer rows too (the thread asks; nothing that feeds a model does), 'steer' keeps its steer rows (a replay window
   // outside the rollback mode)
+  // The thread (more === true) reads the rows as a chat draws them (TurnMerge.shownRows) and leaves a damaged one out; what a send hands the
+  // model keeps its own shape, and is refused while one row of it cannot be proved, as the desk refuses its send.
   function mergedTurns(streamId, limit, more, desk) {
     const w = desk === undefined ? deskSessions().find(x => x.id === streamId) : desk;   // desk: the session a caller already read (a save read is the whole save)
-    const local = w && Array.isArray(w.history) ? w.history : [];
+    let local = w && Array.isArray(w.history) ? w.history : [];
     const st = stationTurns(streamId, undefined, more);
     const projection = typeof d.turnProjection === 'function' ? d.turnProjection(streamId, st) : { turns: st, identity: null };
     const ids = [...new Set(local.filter(row => row && row.idFrom !== 'collision' &&
       (!row.streamId || row.streamId === streamId) && Number.isSafeInteger(row.rowId) && row.rowId > 0).map(row => row.rowId))];
     if (ids.length) {
-      const retracted = cachedUndos(ids, batch => typeof d.transcript.cacheRetractions === 'function' &&
-        d.transcript.cacheRetractions(streamId, batch), 'transcript');
+      const { undone: retracted, unproved } = cachedUndos(ids, batch => typeof d.transcript.cacheRetractions === 'function' &&
+        d.transcript.cacheRetractions(streamId, batch));
+      if (unproved.length) {
+        if (more !== true) throw new Error(UNPROVED + ', so nothing was sent');
+        const lost = new Set(unproved);
+        local = local.filter(row => !(row && row.idFrom !== 'collision' && (!row.streamId || row.streamId === streamId) && lost.has(row.rowId)));
+      }
       const removed = new Set(retracted);
       projection.turns = projection.turns.filter(row => !removed.has(row.rowId));
       projection.identity = Object.assign({ streamId }, projection.identity, { retracted });
     }
-    const all = SteeringMessage.displayRows(mergeCanonical(local, projection.turns, projection.identity)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
+    const merged = mergeCanonical(local, projection.turns, projection.identity);
+    const all = (more === true ? TurnMerge.shownRows(merged) : SteeringMessage.displayRows(merged)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
     return Number(limit) > 0 ? all.slice(-Number(limit)) : all;
   }
   // a workflow's hand-off is the station's text, not words somebody typed: its line in the list is the request it carries
   const asSaid = (text) => {
-    if (TurnKinds.classify({ role: 'user', content: String(text || '') }).cell !== 'hop') return text;
-    const m = /The original request was:\s*([\s\S]+?)(?:\s+The upst(?:r|re|rea|ream)?(?![a-z])[\s\S]*)?$/.exec(String(text));
+    const row = { role: 'user', content: String(text || '') }, sent = TurnMerge.stationSent(row);
+    if (sent && sent.hidden) return '';   // a screen capture's header, a group's shared text: no name and no line for a chat
+    if (!sent || !sent.step) { const goal = TurnKinds.goalOf(row); return goal != null ? goal : text; }
+    const m = /The original request was:\s*([\s\S]+?)(?:\s+The upst(?:r|re|rea|ream)?(?![a-z])[\s\S]*)?$/.exec(row.content);
     return m ? m[1] : 'Workflow step';
   };
-  const lastUserLine = (turns) => { for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === 'user') return clip(turns[i].content.replace(/\s+/g, ' ').trim(), 140); return ''; };
+  /* WHAT YOU SAID LAST, for a line in the list: read by the rule the conversation is drawn with (TurnMerge.shownRows), newest first, so
+     the list never quotes what the conversation hides. A chat nobody wrote in names what the station was sent to do (asSaid). */
+  const flat = (text) => String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  function lastSaid(rows) {
+    let sent = null;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      for (const r of TurnMerge.shownRows([row]).reverse()) {
+        if (r.role !== 'user' || r.sys) continue;
+        const words = flat(r.typed != null && flat(r.typed) ? r.typed : r.content);
+        if (words && !r.station && !r.from) return { words, ts: r.ts };
+        if (!sent && r.station !== 'note') sent = { words: flat(asSaid(r.from ? r.content : row.content)), ts: r.ts };
+      }
+    }
+    return sent || { words: '', ts: 0 };
+  }
 
   async function threads(o) {
     const out = [], seen = new Set();
     const names = new Map(agentsList().map(a => [a.agentId, String(a.name || '').toLowerCase()]));
-    const rows = d.transcript.view('display', null, { op: 'streams', limit: 500, previewChars: 140 }) || [];
-    const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
+    const tails = new Map();   // streamId -> the newest messages the station holds under your name there
+    const said = (turns, streamId) => { const last = lastSaid(turns); tails.set(streamId, { rows: turns.filter(r => r.role === 'user'), last }); return clip(last.words, 140); };
+    let rows = null;
+    // a record the station cannot vouch for right now takes only its own lines away: the desk's chats are still listed
+    try { rows = d.transcript.view('display', null, { op: 'streams', limit: 500, previewChars: 140, said }) || []; } catch (e) { note('remote.host.streams', e); }
     const workers = workerStreams();
-    const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved), owners = new Map();
-    if (!saved) throw new Error('The station cannot read its saved chats right now');   // the phone keeps its last list and says so; an empty one reads "No sessions yet"
+    const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved);
+    if (!saved || (!rows && !sessions.length)) throw new Error('The station cannot read its saved chats right now');   // the phone keeps its last list and says so; an empty one reads "No sessions yet"
+    rows = rows || [];
+    const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
+    // One owner per row and batch: a second chat that claims the same row is asked about on its own (the store refuses both in one ask).
+    const claims = [], key = (streamId, rowId) => streamId + '\u0000' + rowId;
     for (const w of sessions) {
       if (o.agentId && String(w.agentId || 'agent') !== o.agentId) continue;
       for (const row of Array.isArray(w.history) ? w.history : []) {
         if (!isProse(row) || row.idFrom === 'collision' || (row.streamId && row.streamId !== w.id) || !Number.isSafeInteger(row.rowId) || row.rowId <= 0) continue;
-        // Ownership is global, including when the conflicting copies would land in different batches.
-        if (owners.has(row.rowId) && owners.get(row.rowId) !== w.id) throw new Error('Cached thread-list identity could not be proved');
-        owners.set(row.rowId, w.id);
+        let i = 0;
+        while (claims[i] && claims[i].has(row.rowId) && claims[i].get(row.rowId) !== w.id) i++;
+        (claims[i] = claims[i] || new Map()).set(row.rowId, w.id);
       }
     }
-    const undone = cachedUndos([...owners.keys()], batch => typeof d.transcript.cacheRetractionsBatch === 'function' &&
-      d.transcript.cacheRetractionsBatch(batch.map(rowId => ({ streamId: owners.get(rowId), rowId }))), 'thread-list');
-    const retracted = new Map(undone.map(row => [row.rowId, row.streamId]));
+    const undone = new Set(), unproved = new Set();
+    for (const owners of claims) {
+      const ids = [...owners.keys()], ask = batch => typeof d.transcript.cacheRetractionsBatch === 'function' &&
+        d.transcript.cacheRetractionsBatch(batch.map(rowId => ({ streamId: owners.get(rowId), rowId })));
+      try {
+        const got = cachedUndos(ids, ask);
+        for (const row of got.undone) undone.add(key(row.streamId, row.rowId));
+        for (const row of got.unproved) unproved.add(key(row.streamId, row.rowId));
+      } catch (e) { note('remote.host.listProof', e); for (const id of ids) unproved.add(key(owners.get(id), id)); }   // counted, never quoted
+    }
     for (const w of sessions) {
       const agentId = String(w.agentId || 'agent');
-      const hist = Array.isArray(w.history) ? w.history.filter(row => isProse(row) &&
-        ((row.streamId && row.streamId !== w.id) || retracted.get(row.rowId) !== w.id)) : [];
       seen.add(w.id);
       if (o.agentId && agentId !== o.agentId) continue;
+      const own = row => row.idFrom !== 'collision' && !(row.streamId && row.streamId !== w.id);
+      const hist = Array.isArray(w.history) ? w.history.filter(row => (isProse(row) || (row && row.steerEcho)) && !(own(row) && undone.has(key(w.id, row.rowId)))) : [];
+      // a save names most of a chat's rows instead of repeating them (historyref.js): those count too
+      const turns = hist.filter(row => isProse(row) && !(TurnMerge.stationSent(row) || {}).hidden).length + HistoryRef.idsOf(w.history).length;
       // an untouched blank session (no title, or only the agent's own name as one, and nothing recorded anywhere) is
       // noise on a phone; one whose turns live only in the station's record (the desk never opened it since) is not
-      if (!hist.length && !stationHas.has(w.id) && (!w.title || String(w.title).trim().toLowerCase() === (names.get(agentId) || agentId.toLowerCase()))) continue;
-      out.push({ streamId: w.id, agentId, title: w.title ? clip(w.title, 80) : '', turns: hist.length, lastAt: Number(w.lastActiveAt) || 0, preview: lastUserLine(hist), source: 'desk' });
+      if (!turns && !stationHas.has(w.id) && (!w.title || String(w.title).trim().toLowerCase() === (names.get(agentId) || agentId.toLowerCase()))) continue;
+      // the newer of the desk's last message and the station's: a chat answered from the phone keeps its old copy in the save until the desk opens it
+      const tail = tails.get(w.id) || { rows: [], last: { words: '', ts: 0 } }, known = hist.filter(row => !(own(row) && unproved.has(key(w.id, row.rowId))));
+      const mine = lastSaid(TurnMerge.settled(tail.rows.concat(known), tail.rows, null));
+      const preview = clip((mine.words && !(tail.last.words && Number(tail.last.ts) > (Number(mine.ts) || 0)) ? mine : tail.last).words, 140);
+      out.push({ streamId: w.id, agentId, title: w.title ? clip(w.title, 80) : '', turns, lastAt: Number(w.lastActiveAt) || 0, preview, source: 'desk' });
     }
     for (const r of rows) {
       if (seen.has(r.streamId)) {   // the station may have newer turns than the desk save: surface the later time
         const row = out.find(x => x.streamId === r.streamId);
-        if (row && Number(r.lastAt) > row.lastAt) { row.lastAt = Number(r.lastAt); if (r.preview) row.preview = r.preview; }
+        if (row && Number(r.lastAt) > row.lastAt) { row.lastAt = Number(r.lastAt); if (r.preview && !tails.has(r.streamId)) row.preview = r.preview; }
         continue;
       }
       if (!seesStream(r.streamId, { saved, workers })) continue;   // background work has its own surfaces, and a chat the desk hides (archived, a group) stays hidden here too
@@ -264,12 +316,11 @@ function makeRemoteHost(d) {
     return TurnAttachment.wordsOf(r) === '' ? { attachments: out, labelOnly: true } : { attachments: out };
   }
   async function thread(o) {
-    // what the station sent itself: a workflow step is one short line, a screen capture or its own prompt is not shown (the desk's rule)
-    const all = mergedTurns(o.streamId, undefined, true).map(r => { const s = TurnMerge.stationSent(r); return !s ? r : s.step ? Object.assign({}, r, { content: 'Step ' + s.step + ' of the workflow', station: true }) : null; }).filter(Boolean);
+    const all = mergedTurns(o.streamId, undefined, true);   // already as a chat draws them: what the station sent itself is left out, or one line of its own
     const cursor = Number(o.beforeRowId);
     const cursorAt = Number.isSafeInteger(cursor) && cursor > 0 ? all.findIndex(r => r.streamId === o.streamId && r.rowId >= cursor) : -1;
     const end = cursorAt >= 0 ? cursorAt : Number.isSafeInteger(cursor) && cursor > 0 ? all.length : Math.max(0, all.length - (Number(o.before) || 0));
-    const rows = all.slice(Math.max(0, end - (o.limit || 60)), end).map(r => Object.assign({ role: r.role, agentId: r.agentId || null, ts: r.ts || null, content: clip(r.content, 20000) }, r.station === true ? { station: true } : null, TurnMerge.idsOf(r), typeof r.typed === 'string' ? { typed: clip(r.typed, 20000) } : null, isFileRow(r) ? { deliverable: TurnKinds.deliverableFields(r.deliverable) } : null, isSteerRow(r) && r.noteId ? { noteId: r.noteId } : null, attachmentsOf(r)));
+    const rows = all.slice(Math.max(0, end - (o.limit || 60)), end).map(r => Object.assign({ role: r.role, agentId: r.agentId || null, ts: r.ts || null, content: r.station && r.content.length > 200 ? clip(r.content, 199) + '…' : clip(r.content, 20000) }, r.station ? { station: true, line: r.station } : r.from ? { from: clip(r.from, 64) } : null, TurnMerge.idsOf(r), typeof r.typed === 'string' ? { typed: clip(r.typed, 20000) } : null, isFileRow(r) ? { deliverable: TurnKinds.deliverableFields(r.deliverable) } : null, r.kind === 'steer' && !r.station && r.noteId ? { noteId: r.noteId } : null, attachmentsOf(r)));
     let used = 0, keep = rows.length;
     for (let i = rows.length - 1; i >= 0; i--) { used += Buffer.byteLength(JSON.stringify(rows[i])) + 1; if (used > THREAD_BUDGET && i < rows.length - 1) break; keep = i; }
     const page = rows.slice(keep);
@@ -608,13 +659,13 @@ function makeRemoteHost(d) {
       // the newest finished run of a conversation is shown against it, so that is this run's own reply)
       if (!said && state === 'done' && r.streamId && !resultOf.has(r.streamId)) {
         resultOf.add(r.streamId);
-        const turns = stationTurns(r.streamId, 6);
+        const turns = TurnMerge.shownRows(stationTurns(r.streamId, 6));
         for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === 'assistant') { said = turns[i].content.replace(/\s+/g, ' ').trim(); break; }
       }
       // (review 9.3) the outcome's TONE rides beside the three-state contract: the phone painted every unfinished run the failure red under
       // "Did not finish", a failure's own words, reading the state alone
       done.push({ runId: r.runId, agentId: r.agentId, state, outcome: oc.outcome, tone: RunOutcome.look(oc).tone, ...(oc.failureCode ? { failureCode: oc.failureCode } : {}),
-        title: clip(String(r.sessionTitle || r.title || '').replace(/\s+/g, ' ').trim(), 140), result: clip(said, 240),
+        title: clip(flat(asSaid(r.sessionTitle || (r.title ? TurnKinds.runName(r) : ''))), 140), result: clip(said, 240),
         error: state === 'done' ? '' : clip(oc.outcome === 'failed' ? oc.failureCode : RunOutcome.line(oc), 80),
         startedAt: r.startedAt || null, endedAt: r.endedAt || null, usd: Number(r.usd) || 0, streamId: r.streamId || '', files });
       if (done.length >= o.limit) break;

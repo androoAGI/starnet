@@ -28,7 +28,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const PAGE = read('frontend/index.html');
 const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-readiness', 'apiticket', 'harness', 'updatecore', 'fork', 'goalloop', 'classify', 'friendlyerror',
-  'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords',
+  'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords', 'pipeline',
   'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'speech-split', 'voice-state', 'voice', 'save']);
 const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
 const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
@@ -52,11 +52,13 @@ const settle = async (rounds = 30) => { for (let i = 0; i < rounds; i++) await n
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /* the station: what it was asked, and what it keeps */
-function makeStation() {
+// opts.env: the turn-identity switches this station runs with (sidecar/turn-dual.js)
+function makeStation(opts) {
   const s = { uploads: [], removed: [], runs: [], groups: new Map(), asked: [], refuse: new Map(), crew: [], skills: [], late: 0 }, held = new Map();   // late: how far its clock was moved on (page.pass)
-  const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex') });
+  const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex'), env: opts && opts.env });
   s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, redact, live: () => live, pick: dual.pick });
   const project = (chat, rows) => dual.project(chat, rows, { liveRunIds: live });
+  Object.assign(s, { dual, project, live });   // what a phone's host reads beside the store
   // hold(route) -> release(): requests to that route wait until then
   s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
   s.answer = async (url, init) => {
