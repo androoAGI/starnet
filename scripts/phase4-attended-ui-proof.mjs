@@ -125,7 +125,7 @@ async function waitRunComplete(cdp, { needDeliverable = false } = {}) {
 async function boot({ preserve = false } = {}) {
   if (!preserve) materializeSeedWorkspace(SCRATCH, MODEL);
   if (await isUp(APP_URL)) throw new Error('proof port already in use: ' + PORT);
-  const sidecar = bootSeededSidecar({ port: PORT, scratchDir: SCRATCH, key, model: MODEL, fullAccess: true });
+  const sidecar = bootSeededSidecar({ port: PORT, scratchDir: SCRATCH, key, net: true, model: MODEL, fullAccess: true });
   if (!(await waitUp(APP_URL))) throw new Error('sidecar failed to boot on :' + PORT);
   return sidecar;
 }

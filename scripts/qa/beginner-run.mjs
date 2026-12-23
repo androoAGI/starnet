@@ -416,7 +416,7 @@ if (INVOKED_DIRECTLY) (async () => {
     // a live run needs it to complete the first directive without a manual approval; keep it off for
     // ui-only (we stop before any tool run) and on for live (so the first deliverable isn't blocked).
     if (MODE === 'live') env.SKYNET_FULL_ACCESS = '1'; else { delete env.SKYNET_FULL_ACCESS; delete env.STARNET_FULL_ACCESS; }
-    return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
+    return spawn(process.execPath, MODE === 'live' ? [SIDECAR] : ['--require', path.join(REPO, 'scripts', 'lib', 'loopback-only.cjs'), SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
   }
 
   let sidecar = null, chromeProc = null, cdp = null, uiOnlyProvider = null;

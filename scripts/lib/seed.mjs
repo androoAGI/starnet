@@ -58,7 +58,10 @@ export async function isUp(url) { try { const r = await fetch(url); return r.ok;
 // the caller's evidence dir. It is truncated first: a reused --out dir must never show the previous run's tail as
 // this boot's trace. Without it stdio stays 'ignore', exactly as every other caller has always had it.
 // dev (default true): false boots the station the way a person's copy runs, without the seed mode's page hooks and auto-resume.
-export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLDER_KEY, scratchDir, fullAccess = true, dev = true, env: extraEnv = {}, logFile = '' }) {
+// A seeded station reaches this computer only (loopback-only.cjs), whatever key it was given: made-up keys come in many spellings, and a practice
+// station once asked the public account service for a pairing code. The few tools that prove something against the real provider say so:
+// net: true opens it all, net: ['host'] opens those hosts, and the station's log names each one that was used.
+export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLDER_KEY, scratchDir, fullAccess = true, dev = true, env: extraEnv = {}, logFile = '', net = false }) {
   const env = {
     ...process.env,
     ...extraEnv,
@@ -72,10 +75,12 @@ export function bootSeededSidecar({ port, model = DEFAULT_MODEL, key = PLACEHOLD
   else delete env.SKYNET_FULL_ACCESS;
   if (!dev) delete env.SKYNET_DEV;
   if (!existsSync(SIDECAR)) throw new Error('no station code at ' + SIDECAR);
-  if (!logFile) return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
+  if (Array.isArray(net)) env.STARNET_TEST_NET_ALLOW = net.join(',');
+  const args = net === true ? [SIDECAR] : ['--require', join(HERE, 'scripts', 'lib', 'loopback-only.cjs'), SIDECAR];
+  if (!logFile) return spawn(process.execPath, args, { cwd: REPO, env, stdio: 'ignore' });
   mkdirSync(dirname(logFile), { recursive: true });
   const fd = openSync(logFile, 'w');
-  try { return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: ['ignore', fd, fd] }); }
+  try { return spawn(process.execPath, args, { cwd: REPO, env, stdio: ['ignore', fd, fd] }); }
   finally { closeSync(fd); }   // the child holds its own copy of the handle
 }
 
