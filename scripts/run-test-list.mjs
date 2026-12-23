@@ -508,8 +508,10 @@ export async function runList(options) {
   }
   const asked = results.filter(r => r.refused && r.refused.length);
   if (asked.length) {
-    log(label + ': ' + asked.length + ' step(s) asked for an address off this computer (refused, scripts/lib/loopback-only.cjs):');
-    for (const r of asked) log('  node ' + r.step + ': ' + r.refused.slice(0, 6).join('; ') + (r.refused.length > 6 ? '; and ' + (r.refused.length - 6) + ' more' : ''));
+    log(label + ': ' + asked.length + ' step(s) asked for an address off this computer (scripts/lib/loopback-only.cjs):');
+    const by = new Map();   // by address: most stations ask for the same two price lists at their start
+    for (const r of asked) for (const what of new Set(r.refused.map(l => l.replace(/ \([^()]*\)$/, '')))) by.set(what, (by.get(what) || []).concat(r.step));
+    for (const [what, who] of [...by].sort((a, b) => b[1].length - a[1].length)) log('  ' + what + ': ' + who.slice(0, 3).map(s => 'node ' + s).join(', ') + (who.length > 3 ? ' and ' + (who.length - 3) + ' more' : ''));
   }
   if (flakyNotes.length) {
     log(label + ': quarantined flaky steps that failed at least once (test/flaky.list):');

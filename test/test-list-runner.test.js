@@ -176,7 +176,7 @@ function alive(pid) {
     const r5net = await run({ listFile: list('r5net.list', [askStep, kidStep, pass1]) });
     A.eq(r5net.code, 0, 'R5: an address off this computer is refused in a step and in a process it starts');
     const named = r5net.lines.slice(r5net.lines.findIndex(l => /2 step\(s\) asked for an address off this computer/.test(l)));
-    A.ok(named.length < r5net.lines.length && [askStep, kidStep].every(s => named.some(l => l.includes('node ' + s + ': ') && l.includes('192.0.2.1') && l.includes('station.invalid'))), 'R5: the run names each step that asked, and for what');
+    A.ok(named.length < r5net.lines.length && ['refused connection to 192.0.2.1: ', 'refused lookup of station.invalid: '].every(what => named.some(l => l.includes(what) && l.includes('node ' + askStep) && l.includes('node ' + kidStep))), 'R5: the run names each address asked for, and the steps that asked');
     A.ok(/: OK — 3 step\(s\) green$/.test(r5net.lines.filter(Boolean).pop()), 'R5: and its last line stays the summary');
     A.ok(keys.includes('PATH'), 'R5: PATH reaches the step');
     A.eq(seen.SKYNET_CHROME, '/usr/local/bin/ci-chrome', 'R5: the CI Chrome wrapper reaches the step');

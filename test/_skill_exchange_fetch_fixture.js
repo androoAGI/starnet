@@ -15,3 +15,16 @@ globalThis.fetch = async function skillExchangeFixtureFetch(input, init) {
   const body = fs.readFileSync(file, 'utf8');
   return new Response(body, { status: 200, headers: { 'content-type': 'text/markdown', 'content-length': String(Buffer.byteLength(body)) } });
 };
+// The address check looks the name up before it reads: answered here too, so this test never asks a real name server
+// (it did until 2026-12-23, and failed on a computer without internet).
+const dns = require('node:dns'), ADDRESS = '93.184.215.14';
+const lookup = dns.lookup, promised = dns.promises.lookup;
+dns.lookup = function (host, options, done) {
+  const cb = typeof options === 'function' ? options : done, all = !!(options && options.all);
+  if (host !== 'example.com') return lookup.apply(this, arguments);
+  process.nextTick(() => all ? cb(null, [{ address: ADDRESS, family: 4 }]) : cb(null, ADDRESS, 4));
+};
+dns.promises.lookup = async function (host, options) {
+  if (host !== 'example.com') return promised.apply(this, arguments);
+  return options && options.all ? [{ address: ADDRESS, family: 4 }] : { address: ADDRESS, family: 4 };
+};
