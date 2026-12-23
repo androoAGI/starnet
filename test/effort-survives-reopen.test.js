@@ -169,4 +169,53 @@ for (const level of ['high', 'low', 'none']) {
   const s = station(rows);
   A.eq(['nova', 'pixel'].map(id => s.on(id).sends()), ['high', 'low'], 'a station follower after a restart');
 }
-A.report('effort-survives-reopen.test');
+
+/* ---- the MODEL form on an agent's page (stationui.js, over the real picker): it shows the level that runs, and brings the agent's own
+   choice along to the model you pick, by the dock's rule. 12-23: it knew only the level that ran, so HIGH came back as OFF. ---- */
+const FORM = cut("    const mSave = body.querySelector('#ag-model-save');", "    const mClear = body.querySelector('#ag-model-clear');", read('stationui.js'));
+const select = () => { const on = {}; let kids = [], v = ''; const flat = o => o.kids ? o.kids.flatMap(flat) : [String(o.value)];
+  return { on, querySelector: () => null, addEventListener: (t, f) => { on[t] = f; }, appendChild: o => { kids.push(o); }, set innerHTML(h) { kids = h ? [{ value: '' }] : []; v = ''; }, get value() { return v; }, set value(x) { v = kids.flatMap(flat).includes(x) ? x : ''; }, press(x) { this.value = x; on.change(); } }; };
+async function form(s, id) {
+  const model = select(), effort = select(), save = { addEventListener: (_t, f) => { save.press = f; } }, msg = {};
+  const root = { querySelector: q => q === '.mp-model' ? model : q === '.mp-effort' ? effort : null }, parts = { '#ag-model-save': save, '#ag-model-msg': msg, '#ag-model-pick': root };
+  const Picker = require('../frontend/app/modelpicker.js'), filled = [];
+  const ModelPicker = Object.assign({}, Picker, { populate: (...x) => { const p = Picker.populate(...x); filled.push(p); return p; } });
+  new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'rerender', FORM)({ querySelector: q => parts[q] || null }, s.row(id), { config: { setModel: s.pin, apply: () => true } }, ModelPicker, () => {}, () => {});
+  await Promise.all(filled);
+  return { shows: () => effort.value, model: m => model.press(m.provider + '|' + m.id), level: e => effort.press(e), save: () => save.press() };
+}
+(async () => {
+  const was = [global.ModelDock, global.document, global.Option];
+  const el = () => ({ value: '', kids: null, appendChild(o) { (this.kids = this.kids || []).push(o); } });
+  global.document = { createElement: el }; global.Option = function (_t, v) { return Object.assign(el(), { value: v }); };
+  global.ModelDock = Object.assign({}, Dock, { catalog: async () => [LEVELS, OTHER, PLAIN, GROQ] });
+  try {
+    for (const level of ['high', 'low', 'none']) {
+      const s = station(station(CREW).on('nova').level(level).model(PLAIN).close()).on('nova'), f = await form(s, 'nova');
+      A.eq(f.shows(), 'none', level + ': on a model without levels the form shows OFF, which is what runs');
+      f.model(OTHER); A.eq(f.shows(), level, level + ': picked on the page, the next model shows it again');
+      f.save(); A.eq([s.sends(), s.row('nova').reasoningEffort, s.row('nova').effortChoice], [level, level, level], level + ': saved, it is what the next message carries');
+      A.eq(s.on('pixel').sends(), 'medium', level + ': and PIXEL keeps its own');
+    }
+    { // a model with some of the levels: the form shows the one that runs, and a save that names no level keeps the choice
+      const s = station(CREW).on('nova').level('medium').model(LEVELS), near = Dock.efforts.clamp('medium', LEVELS), f = await form(s, 'nova');
+      A.eq(f.shows(), near, 'MEDIUM on a model with LOW and HIGH: the form shows the level that runs');
+      f.save(); A.eq([s.sends(), s.model(OTHER).sends()], [near, 'medium'], 'SAVE with nothing changed keeps MEDIUM as the choice');
+      const g = await form(s, 'nova'); g.model(LEVELS); A.eq(g.shows(), near, 'the other way round: the form shows the nearest before you save');
+      g.save(); A.eq([s.sends(), s.model(OTHER).sends()], [near, 'medium'], 'and MEDIUM is back on the next one');
+    }
+    { // a level picked in the form is a choice
+      const s = station(CREW).on('nova').level('high').model(PLAIN), f = await form(s, 'nova');
+      f.model(OTHER); f.level('low'); f.save(); A.eq([s.sends(), s.model(PLAIN).model(OTHER).sends()], ['low', 'low'], 'LOW picked in the form is the choice from then on');
+      const g = await form(s, 'nova'); g.level(''); g.save(); A.eq(s.row('nova').reasoningEffort, null, 'AUTO picked in the form lets it go');
+      const old = station(JSON.stringify([agent('agent', OTHER, { reasoningEffort: 'low', effortChoice: 'high' })])), h = await form(old, 'agent');
+      A.eq(h.shows(), 'low', 'a level set by an older version since is the one it shows');
+    }
+    { // an agent that never chose one
+      const s = station(JSON.stringify([agent('agent', OTHER, { reasoningEffort: 'high' }), agent('nova', PLAIN, { reasoningEffort: 'none' })])).on('nova'), f = await form(s, 'nova');
+      f.model(OTHER); A.eq(f.shows(), 'medium', 'an agent that never chose: the usual level, not OFF');
+      f.save(); A.eq([s.sends(), s.row('nova').reasoningEffort], ['medium', 'medium'], 'and that is what it runs at');
+    }
+  } finally { [global.ModelDock, global.document, global.Option] = was; }
+  A.report('effort-survives-reopen.test');
+})().catch(e => { console.error(e); process.exit(1); });

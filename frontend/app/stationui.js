@@ -3202,7 +3202,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // fill + preselect the picker from the agent's current pin (async — the catalog is fetched on open)
     const pickWrap = body.querySelector('#ag-model-pick');
     if (pickWrap && typeof ModelPicker !== 'undefined') {
-      ModelPicker.populate(pickWrap, { current: { model: (a && a.model) || '', provider: (a && a.provider) || '', effort: (a && a.reasoningEffort) || '' } }).catch(() => {});
+      ModelPicker.populate(pickWrap, { current: { model: (a && a.model) || '', provider: (a && a.provider) || '', effort: (a && a.reasoningEffort) || '', choice: (a && a.effortChoice) || '' } }).catch(() => {});
       // re-fit the effort <select> to the newly-chosen model on every model change (clamps/clears an effort the
       // new model can't do) — without this the effort could stay 'high' on a non-reasoning model and be persisted.
       ModelPicker.onChange(pickWrap, pick => {
@@ -3214,9 +3214,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (providerInput) providerInput.value = pick.provider || '';
       });
     }
-    const applyModel = (model, provider, effort, own) => {   // own: a station follower's own level (the save below)
+    const applyModel = (model, provider, effort, own, keeps) => {   // own: a station follower's own level; keeps: no level was picked, so the agent's choice comes along (the save below)
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
-      const ok = own && access.config.apply ? access.config.apply({ reasoningEffort: own }, a && a.id) : access.config.setModel(a && a.id, model, provider, effort);
+      const ok = own && access.config.apply ? access.config.apply({ reasoningEffort: own }, a && a.id) : keeps ? access.config.setModel(a && a.id, model, provider) : access.config.setModel(a && a.id, model, provider, effort);
       if (ok === false) { setMMsg('could not update this agent'); sfx('bad'); return; }
       sfx('click'); rerender('agents');
     };
@@ -3229,7 +3229,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
       if (a && a.id === 'agent' && a.model && !model) { setMMsg('Choose a model: this is the station default.'); sfx('bad'); return; }
       // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
-      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '');
+      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '', !!pick.model && pick.keepsChoice);
     });
     const mClear = body.querySelector('#ag-model-clear');
     if (mClear) mClear.addEventListener('click', () => applyModel('', '', ''));
