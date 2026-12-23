@@ -1652,10 +1652,10 @@ const Chat = (() => {
     }
     if (t && !heard) recordSent(t);
     if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
-      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion(), answered = id ? Composer.asking(id, t, true) : () => {};   // kept until its last words are in: StarNet can close meanwhile
       input.value = ''; closeSlash(); autoGrowInput();
       heard.when(words => {
-        if (!words) return;
+        answered(); if (!words) return;
         if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
         recordSent(words, id); send(words);
       });
