@@ -1854,9 +1854,9 @@ const App = (() => {
      Opening one reads its rows back (Chat.load → hydrateHistory); this reads the rest in the background, the most recently active first,
      HYDRATE_PER_TICK sessions a tick, so the rail, search and every command meet whole conversations without anyone opening them. It never
      competes with work: while ANY run is live on this page it reads nothing and a run that begins mid-tick ends the tick after the session
-     in hand. A session the station could not return all of is not asked again at once (a doubling wait), so it cannot starve the sessions
+     in hand. A session the station could not return all of is not asked again at once (5 s, then a doubling wait: a station still settling after a restart kept a chat out of search for a minute), so it cannot starve the sessions
      behind it, and a station that does not answer pauses the whole pass. It stops itself when nothing is left packed. */
-  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 60000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
+  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 5000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
   const hydrationRetry = new Map();   // session id -> { at, wait }: when a session the station could not return all of may be asked for again
   let hydrationLoop = null, hydrationWorked = true, hydrationPausedUntil = 0, hydrationTicking = false;
   async function hydrateTick() {
