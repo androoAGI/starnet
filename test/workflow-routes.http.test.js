@@ -191,6 +191,15 @@ const MODEL='workflows/model';
     const used=fake.seen.length;
     assert.notEqual((await trigger()).status,200);
     assert.equal(fake.seen.length,used);
+    // It says "review the steps in Work": the station lists both schedules as waiting, and the review of the steps as they are lets them run (0.17 hold)
+    assert.deepEqual((await getJobs()).map(j=>j.stepsChanged),[true,true]);
+    const asIs={op:'review',id,tasks:[tasks[0],plan.tasks[1]]}, again=(await edit(asIs)).j;
+    const waiting=(await edit({...asIs,op:'hold',stamp:again.stamp,requests})).j;
+    assert.ok(waiting.ticket,JSON.stringify(waiting));
+    assert.equal((await edit({op:'finish',ticket:waiting.ticket})).status,200);
+    assert.deepEqual((await getJobs()).map(j=>j.stepsChanged),[undefined,undefined]);
+    assert.equal((await trigger()).status,200,'approved as they are: it runs');
+    assert.ok(fake.seen.slice(used).some(b=>JSON.stringify(b.messages).includes(plan.tasks[1].text)));
     // Remove the first step. The schedule starts at the one that is first
     // now, and its run belongs to that step.
     const full=R.change(st,env,opened(changed.row,tasks),'saved',id);

@@ -894,6 +894,8 @@ const WorkflowsWindow = (() => {
         return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       },
       routine: l => ownJobs(l)[0],
+      // A schedule of its own waits: the steps changed after they were approved for it (Undo in Build Mode, an older station put back).
+      waits: l => ownJobs(l).some(j => j.stepsChanged),
       // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
       // Only what this page has read. A fact it has not read is left out, so a notice never claims it.
       armed: l => [ownJobs(l).some(j => j.enabled) && 'schedules',

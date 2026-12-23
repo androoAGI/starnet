@@ -48,10 +48,11 @@ const WorkflowEdit=(()=>{
       await ui.stationFile();
       return true;
     }
-    async function check(d,row,apply) {
+    // `waits`: a schedule waits because the steps changed without a review. They are reviewed as they are, with nothing typed.
+    async function check(d,row,apply,waits=false) {
       if(review?.busy) return;
       const tasks=taskList(d);
-      if(row.tasks[0].id===d.tasks[0].id && JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
+      if(!waits && row.tasks[0].id===d.tasks[0].id && JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
       const r=review={view:d,version:stamp(d),tasks,apply,busy:true,pick:new Map(),say:''};
       ui.paint();
       try {

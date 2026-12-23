@@ -30,7 +30,7 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   const vm = require('node:vm');
   const fn = A.fnBody(src, 'function row(j) {');
   const ctx = { schedulerArmed: true, esc: String, fmtRel: String, human: String,
-    runsLine: () => '', lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
+    runsLine: () => '', failureWords: String, lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
   vm.createContext(ctx); vm.runInContext(fn + '\nthis.row = row;', ctx);
   const atTime = '2027-01-01T09:00:00Z', job = { id: 'j', enabled: true, nextRunAt: atTime };
   A.ok(ctx.row(job).includes('next ' + atTime), 'legacy host keeps its eligible countdown');
@@ -38,6 +38,10 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   A.eq([{ source: 'routine', model: 'openai/gpt-5.5' }, { source: 'agent', model: 'openai/gpt-5.5' }, null].map(wire => (/ · runs on ([^<]*)/.exec(ctx.row({ ...job, wire })) || [])[1]),
     ['gpt-5.5', undefined, undefined], 'the card names a schedule\'s own model, and nothing when it follows its agent');
   A.ok(!ctx.row({ ...job, nextFireAt: null }).includes('next ' + atTime), 'server null fire wins over stored time and legacy armed state');
+  // its workflow's steps changed without a review: the run will refuse, so the card says so before it does, once (0.17 hold)
+  const waits = ctx.row({ ...job, stepsChanged: true, lastError: 'The workflow or schedule changed. Reopen it in Work and review the steps.' });
+  A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
+  A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');
