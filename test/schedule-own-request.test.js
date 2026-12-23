@@ -34,6 +34,8 @@ async function open(over = {}, more = []) {
   // the station's own write, as sidecar/index.js has it: every write ties the schedules to their steps
   s.station = () => { cron.tie = jobs => Edit.bind(jobs, cron.read, () => s.plan()); cron.withCronWrite = async f => { s.jobs = cron.tie(f(s.jobs)); }; return s; };
   s.put = f => { const row = w.line(key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: f(row.tasks) }, 'saved', key); if (!r.ok) throw Error(r.msg); };
+  // the review of the steps as they are on the floor, as the page asks the station for it: what refused it
+  s.approve = async () => { const spec = { id: key, tasks: w.line(key).route.row.tasks }, seen = await s.send({ ...spec, op: 'review' }), held = seen.error ? seen : await s.send({ ...spec, op: 'hold', stamp: seen.stamp }); return held.error || (await s.send({ op: 'finish', ticket: held.ticket })).error || ''; };
   s.floor = (text, aid = 'orion') => s.put(([first, ...rest]) => [{ ...first, text, aid }, ...rest]);
   return Object.assign(s, { w, key, cron });
 }
@@ -234,10 +236,29 @@ async function open(over = {}, more = []) {
     // between two tries when its steps changed: nothing left to wait for, so the review is not refused for it
     const retry = await once(-60000); retry.jobs = [{ ...retry.jobs[0], retryCount: 1, retryAnchorAt: retry.jobs[0].nextRunAt }];
     await review(retry); await retry.w.press('Apply changes'); A.eq([retry.asked(), retry.jobs[0].enabled, retry.ready()], ['', true, ''], 'one between two tries can be reviewed too');
+    // a run that died with the station left its claim: it refuses while that run may still be alive (cron.js claimLive), and no longer
+    const Cron = require('../sidecar/cron.js'), MIN = 60000, claimed = async over => { const c = await once(-60000); c.cron.claimLive = j => Cron.claimLive(j, Date.now(), { maxRunMs: 8 * MIN, heartbeatStaleMs: 8 * MIN }); c.jobs = [{ ...c.jobs[0], ...over }]; return [await c.approve(), c.ready()]; };
+    const WAIT = 'Wait for the current scheduled run or retry to finish.';
+    for (const [over, why] of [[{ fireClaim: Date.now() - MIN }, 'a new claim'], [{ fireClaim: Date.now() - 60 * MIN, heartbeatAt: Date.now() - MIN }, 'an old one that still beats']]) { const [asked, ready] = await claimed(over); A.ok(asked.includes(WAIT) && ready, why + ': refused: ' + asked); }
+    for (const [over, why] of [[{ fireClaim: Date.now() - 9 * MIN, heartbeatAt: Date.now() - 9 * MIN }, 'a dead one'], [{ fireClaim: Date.now() - 9 * MIN, enabled: false, state: 'paused' }, 'a dead one on a paused schedule, which no tick looks at']]) A.eq(await claimed(over), ['', ''], why + ': reviewed');
     // a review given up leaves it waiting, not switched off
     const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
     const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });
     A.ok(kept.jobs[0].enabled && /review the steps/.test(kept.ready()), 'cancelled: it waits as before');
+  }
+
+  /* ---- refused with words that were not true (0.17 reread, 6): one PAUSED between two tries has nothing under way, and one stopped for a
+     missing key was sent to look at a schedule whose key was long back, where nothing could be done. The review puts both right. ---- */
+  for (const [over, why] of [[{ enabled: false, state: 'paused', retryCount: 1, retryAnchorAt: new Date().toISOString() }, 'paused between two tries'],
+    [{ state: 'blocked_config', blockedConfig: { fingerprint: 'x', reason: 'no key', since: new Date().toISOString() }, lastError: 'no key' }, 'stopped for a missing key']]) for (const waits of [true, false]) {
+    const s = (await open({ prompt: FIRST })).station(); s.jobs = s.cron.tie(s.jobs).map(j => ({ ...j, ...over }));
+    let asked;
+    if (waits) { s.floor(NEXT); asked = await s.approve(); } else { await s.edit(NEXT); await s.w.press('Apply changes'); asked = s.asked(); }
+    A.eq([asked, s.ready(), s.jobs[0].prompt, s.jobs[0].enabled, s.jobs[0].state], ['', '', NEXT, over.enabled !== false, over.state], why + (waits ? ', its steps changed' : '') + ': saved, and still ' + over.state);
+  }
+  {
+    const s = (await open({ prompt: FIRST, retryCount: 1, retryAnchorAt: new Date().toISOString() })).station(); s.jobs = s.cron.tie(s.jobs);
+    A.ok(/Wait for the current scheduled run or retry to finish\./.test(await s.approve()), 'one that is on and between two tries still has to be waited for');
   }
 
   /* ---- the steps change WHILE a scheduled run is under way (0.17 hold, A5): an Undo or a floor edit put words in the later steps that nobody

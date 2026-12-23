@@ -744,6 +744,19 @@
      The host (index.js) applies this: persist `next`, then launch `fire`, emitting cron.* events.
      opts.defaultTz is the host's injected tz, applied to any tz-LESS cron schedule.
      Disabled/invalid schedules are ignored entirely (no skip noise). */
+  /* Is a one-shot's fire-claim still a run that may be under way (planTick's own rule, below), or that of a holder that died? */
+  function claimLive(job, now, limits) {
+    if (!job || job.fireClaim == null) return false;
+    // NS-0: a FRESH heartbeat proves the run is still alive → suppress re-fire regardless of claim age.
+    // This is what makes a legitimately-long research run fire EXACTLY ONCE: as long as its driver keeps
+    // renewing heartbeatAt (on run-progress events), age-of-claim never triggers a zombie reclaim.
+    // NEGATIVE age (a backwards clock step — NTP correction, manual set) means the stamp is in the
+    // future: that is unambiguously NOT stale, so it must suppress like a fresh beat. Requiring
+    // age >= 0 here made both in-flight guards fall through on a clock rewind and DOUBLE-FIRED a
+    // genuinely-running one-shot across a restart.
+    if (job.heartbeatAt != null && now - job.heartbeatAt < limits.heartbeatStaleMs) return true;   // fresh (or future-stamped) heartbeat → in-flight → not due
+    return now - job.fireClaim < limits.maxRunMs;   // heartbeat stale (holder crashed — beats stopped): a fresh (or future-stamped) claim → in-flight → not due
+  }
   function planTick(jobs, now, opts) {
     now = now || 0;
     const defaultTz = opts && opts.defaultTz != null ? opts.defaultTz : null;
@@ -773,20 +786,7 @@
       // one-shot (claim cleared, lastRunAt still null) re-arms via its backoff nextRunAt rather than being
       // suppressed here.
       if (sched.kind === 'once' && job.fireClaim != null) {
-        // NS-0: a FRESH heartbeat proves the run is still alive → suppress re-fire regardless of claim age.
-        // This is what makes a legitimately-long research run fire EXACTLY ONCE: as long as its driver keeps
-        // renewing heartbeatAt (on run-progress events), age-of-claim never triggers a zombie reclaim.
-        if (job.heartbeatAt != null) {
-          // NEGATIVE age (a backwards clock step — NTP correction, manual set) means the stamp is in the
-          // future: that is unambiguously NOT stale, so it must suppress like a fresh beat. Requiring
-          // age >= 0 here made both in-flight guards fall through on a clock rewind and DOUBLE-FIRED a
-          // genuinely-running one-shot across a restart.
-          const beatAge = now - job.heartbeatAt;
-          if (beatAge < heartbeatStaleMs) continue;   // fresh (or future-stamped) heartbeat → in-flight → not due
-          // else: heartbeat stale (holder crashed — beats stopped) → fall through to the claim reclaim below
-        }
-        const claimAge = now - job.fireClaim;
-        if (claimAge < maxRunMs) continue;     // fresh (or future-stamped) claim → in-flight → not due
+        if (claimLive(job, now, { maxRunMs, heartbeatStaleMs })) continue;
         // a zombie whose work an outside agent had begun (cron-store noteOutsideStart): a second fire would do it all again. Unless it was
         // given a new time since (rescheduled, triggered): that is a new word to run it, and the dead claim says nothing about it.
         if (job.claimOutside && !(dueAtOf(job, now, defaultTz) > job.fireClaim)) { cut.push({ jobId: job.id, runId: job.claimOutside, claimedAt: job.fireClaim }); continue; }
@@ -880,6 +880,7 @@
     nextFireAt: nextFireAt,
     onceAt: onceAt,
     planTick: planTick,
+    claimLive: claimLive,
     dueJobs: dueJobs,
     computeGraceMs: computeGraceMs,
     misfirePolicy: misfirePolicy,

@@ -19128,7 +19128,7 @@ function handleCronUpdate(req, res) {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });

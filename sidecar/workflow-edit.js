@@ -183,15 +183,15 @@ function prepare(spec,ctx,all,saving=false) {
   const nextById=new Map(), prompts=new Map(), owed=new Set();
   const named=shownNames(()=>({lines:[{lineId:id,name:before.name}],dockBays:before.tasks.map(t=>({propId:t.id,brief:t.text}))}));
   const summary=linked.map(j=>{
-    if(j.blockedConfig || j.state==='blocked_config') throw new Refusal('Check the blocked schedule before editing these steps.');
     const old=before.tasks.find(t=>t.id===j.dockId), next=edits[0];
     // Steps that changed without a review (Undo in Build Mode, an older station put back) left this schedule waiting. The review of the
     // steps as they are now moves it to the first of them, whoever that was before, and asks about the words it still carries.
     const waits=!!j.workflowBinding && j.workflowBinding!==fingerprint(before);
     // A one-time schedule that waits still owes its run, and this review is what starts it: its time or a retry is nothing to wait for.
+    // A paused one has no retry under way either. A claim counts while its run may be alive, not after the station died with it.
     const owes=waits && j.schedule?.kind==='once' && !j.lastRunAt;
     if(owes) owed.add(j.id);
-    if(ctx.leases.has(j.id) || j.fireClaim || !owes && (j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt))
+    if(ctx.leases.has(j.id) || j.fireClaim && (!ctx.claimLive || ctx.claimLive(j)) || !owes && j.enabled!==false && (j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt))
       throw new Refusal('Wait for the current scheduled run or retry to finish.');
     if(!waits && (!old || old.aid!==j.agentId))
       throw new Refusal('A schedule starts at a missing or reassigned step. Check it in Schedules.');
@@ -213,8 +213,8 @@ function prepare(spec,ctx,all,saving=false) {
   // A collision on the boot sweep's exact key would delete a schedule on restart.
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
-  // The note of a hold can come while the review is open (its time passed): it changes nothing that was reviewed.
-  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,...j})=>j)])};
+  // The note of a hold can come while the review is open (its time passed), and a dead run's claim can go: that changes nothing that was reviewed.
+  return {before,edits,summary,prompts,owed,stamp:digest([before,edits,frozen(linked).map(({lastHold,fireClaim,heartbeatAt,...j})=>j)])};
 }
 function checkDuplicates(old,planned) {
   const prior=new Set(Mint.sweepDuplicates(old).removed.map(j=>j.id));
