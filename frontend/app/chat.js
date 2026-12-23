@@ -8887,7 +8887,7 @@ const Chat = (() => {
         else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
-      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      const end = m.stopped ? m : m.ended; if (end && end.stopNote) endLogLine(end.stopNote, end.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m;
     }
@@ -8897,8 +8897,8 @@ const Chat = (() => {
     // STRANDED-USER LAW: a reload/switch onto a stream whose LAST turn failed (error:true) must not leave the
     // Commander with a dead thread and no way out — load() wiped the live recovery chips. Its own button is back
     // under it (keptDoor); a plain retry is offered beside it.
-    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped) && !isBusy()) {
-      if (lastReal.stopped) offerTryAgain();
+    if (!onlyTurns && lastReal && lastReal.role === 'assistant' && (lastReal.error || lastReal.stopped || lastReal.ended) && !isBusy()) {
+      if (!lastReal.error) offerTryAgain();
       else offerRetry(null, lastReal);
     }
   }

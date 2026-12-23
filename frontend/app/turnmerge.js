@@ -234,8 +234,8 @@ function legacyMerge(local, turns) {
     return merged;
   }
 
-  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText']);
-  const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus'];
+  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended']);
+  const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus', 'ended'];
   const textOf = r => String(r && r.content != null ? r.content : '');
   const objectRow = r => !!r && typeof r === 'object' && !Array.isArray(r);
   const dialogue = r => objectRow(r) && !r.sys && !r.error && !r.stopped && !r.steerEcho && !r.foreign && !r.truncated && (r.role === 'user' || r.role === 'assistant');
@@ -309,6 +309,20 @@ function legacyMerge(local, turns) {
     const out = Object.assign({}, row.supersededStatus);
     for (const k of ['error', 'stopped', 'stopNote']) if (row[k] !== undefined) out[k] = row[k];
     return out;
+  }
+  /* HOW A RUN ENDED STAYS WITH WHAT IT SAID (12-23). The station keeps the words of a run that failed or was stopped, as it keeps any
+     reply's, but not that it ended so: only the page's own row knows. Taken for the run's answer, those words retired that row, and a chat
+     opened again showed a cut-off reply with no reason and no Try again. So a failure's line stays (it has words of its own), and a stop
+     goes with the station's copy of what it cut short, as `ended` { stopNote, stopWord }: the words are there once. A later run's answer
+     still retires both. */
+  const sameRunAs = (a, b) => !!runOf(a) && runOf(a) === runOf(b);
+  const endedOf = row => { const out = {}; for (const k of ['stopNote', 'stopWord']) if (row[k] !== undefined) out[k] = row[k]; return out; };
+  // the station's rows of a run hold every word of the page's copy (it can be a few words behind when it stops), white space and notes aside
+  function holds(stationRows, row) {
+    const bare = r => textOf(r).replace(/(?:^|\n)\[steering\] [^\n]*\n?/g, '').replace(/\s+/g, '');
+    let rest = bare(row);
+    for (const part of stationRows.map(bare)) { if (part && rest.startsWith(part)) rest = rest.slice(part.length); else if (part.startsWith(rest)) rest = ''; }
+    return !rest;
   }
   function groupMatches(a, b, stream) {
     if (streamOf(a, stream) !== streamOf(b, stream)) return false;
@@ -516,12 +530,13 @@ function legacyMerge(local, turns) {
         if (twin) { bind(twin, row, false); count('attachment_twin', row, twin.row); continue; }
       }
       const provisional = !row.sys && !row.foreign && !row.steerEcho && !row.truncated;
-      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row) : [];
+      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row).filter(e => !(row.error && sameRunAs(row, e.row))) : [];
       if (answers.length) {
         const last = answers[answers.length - 1], status = statusOf(row);
         // Prior stop evidence belongs under supersededStatus, never on the accepted answer's active status.
         last.row = presentation(last.row, Object.assign({}, row, { stopNote: undefined }));
         if (Object.keys(status).length) last.row.supersededStatus = Object.assign({}, last.row.supersededStatus, status);
+        if (row.stopped && sameRunAs(row, last.row) && holds(answers.map(e => e.row).filter(r => sameRunAs(row, r)), row)) last.row.ended = endedOf(row);
         count('provisional_answer', row, last.row); continue;
       }
       const synthetic = sameStream && kind === 'error' && spine.find(e => streamOf(e.row, stream) === stream && e.row.synthId && runOf(row) && runOf(e.row) === runOf(row));
@@ -575,7 +590,22 @@ function legacyMerge(local, turns) {
       && !(Array.isArray(row.attachments) && row.attachments.length)));
   }
   // the last step of every read, the desk's and a phone's: a key the station disavowed lends nothing, and a message is there once
-  function settled(rows, station, identity) { return withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity)); }
+  function settled(rows, station, identity) { return withoutCutCopies(withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity))); }
+  /* The rollback merge matches a reply by its exact words, so a page a few words behind the station when its run ended showed that reply
+     twice. The station's row stays; a copy that carries a file is never dropped. */
+  function withoutCutCopies(rows) {
+    const cut = rows.filter(r => objectRow(r) && r.role === 'assistant' && !r.sys && runOf(r) && (r.error || r.stopped));
+    if (!cut.length) return rows;
+    const gone = new Map();
+    for (const row of rows) {
+      if (!objectRow(row) || row.role !== 'assistant' || row.sys || row.error || row.foreign || row.idFrom === 'collision' || isRowId(row.rowId) || !cut.some(r => sameRunAs(row, r)) || (row.attachments || []).length) continue;
+      const kept = rows.filter(r => dialogue(r) && r.role === 'assistant' && isRowId(r.rowId) && sameRunAs(row, r) && textOf(r).trim());
+      if (kept.length && holds(kept, row)) gone.set(row, kept[kept.length - 1]);
+    }
+    if (!gone.size) return rows;
+    const ends = new Map(); for (const [row, last] of gone) if (row.stopped) ends.set(last, endedOf(row));
+    return rows.filter(r => !gone.has(r)).map(r => ends.has(r) ? Object.assign({}, r, { ended: ends.get(r) }) : r);
+  }
   async function reconcile(local, response, opts) {
     const o = opts || {}, reply = response || {}, station = Array.isArray(reply.turns) ? reply.turns : [];
     const identity = reply.identity && reply.identity.v === 2 ? reply.identity : null;
@@ -645,12 +675,14 @@ function legacyMerge(local, turns) {
      non-blank prose parts as assistant messages with every note a user '[steering] <note>' message between them, exactly as the
      station's own replay shapes a steer row. The split (chat.js renderHistory's regex) is the only thing done to the text: no part is
      trimmed or reworded. A derived message is not a durable row, so it carries no rowId and no idFrom; the note rows are kind
-     'steer', so a retry still ends on the directive (HistoryFit.endOnUserTurn). Every other row is returned as it is. */
+     'steer', so a retry still ends on the directive (HistoryFit.endOnUserTurn). A failure's line is left out; every other row is
+     returned as it is. */
   const STEER_LINES = /(?:^|\n)\[steering\] ([^\n]*)\n?/;
   const STEER_START = /(?:^|\n)\[steering\] /;
   function splitSteer(input) {
     const rows = Array.isArray(input) ? input : [], out = [], S = steeringApi();
     for (const row of rows) {
+      if (objectRow(row) && row.error && row.role === 'assistant') continue;   // a failure's line is the page's own words, never the agent's (a phone's send hands its rows here unfiltered)
       if (!objectRow(row) || row.role !== 'assistant' || row.sys || typeof row.content !== 'string' || !STEER_START.test(row.content)) { out.push(row); continue; }
       const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
       const parts = row.content.split(STEER_LINES);   // [prose, note, prose, note, …, prose]
