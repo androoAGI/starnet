@@ -123,11 +123,14 @@ const merge = (station, base, mine) => SaveMerge.merge(station, mine, Core.merge
   const mergeNoticeLine = new Function(app.slice(at, app.indexOf('\n  }\n', at) + 4) + '\nreturn mergeNoticeLine;')();
   const head = mergeNoticeLine({ inSession: true, first: true, lost: [] });
   A.ok(r.overrode.length > 0 && !/without undoing/.test(head), 'notice: never "without undoing the other window’s" — a same-field change of the other window was just replaced: ' + head);
-  A.ok(/where you changed the same setting, name or crew detail in both windows, this window’s version is used/.test(head) && /what only the other window changed stays/.test(head), 'notice: says what stays and what this window replaces');
+  A.ok(/where you changed the same setting, name or crew detail in both, this window’s version is used/i.test(head) && /what only the other window changed stays/i.test(head) && /reload to see its changes/i.test(head), 'notice: says what stays and what this window replaces');
   // both windows' new turns are in General ('theirs 1' and 'mine 1', above), the counters kept both additions and the stamp
   // is the other window's: the notice says the messages are all kept and never that every both-changed thing is this window's
   const kept = contents(sess(r.doc, 'general'));
-  A.ok(kept.indexOf('theirs 1') !== -1 && kept.indexOf('mine 1') !== -1 && /messages both windows added to one session are all kept/.test(head), 'notice: says the messages both windows added to one session are all kept, as the merge just kept them: ' + head);
+  A.ok(kept.indexOf('theirs 1') !== -1 && kept.indexOf('mine 1') !== -1 && /messages added in both are all kept/.test(head), 'notice: says the messages both windows added to one session are all kept, as the merge just kept them: ' + head);
+  // a card on screen holds ten lines of about 28 letters: the words that matter stood past its end (live look 12-23)
+  A.ok(head.length <= 240, 'notice: fits its card whole, ' + head.length + ' letters');
+  A.ok(/^1 change from this window could not go into the station file, because another window deleted “Plans”/.test(mergeNoticeLine({ inSession: true, first: true, lost: [{ name: 'Plans' }], kept: 'k.json' })), 'notice: a change that was lost comes first');
   A.ok(!/where both windows changed the same thing/.test(head), 'notice: never that everything both windows changed is this window’s (usage kept both additions, lastActiveAt is the other window’s)');
 }
 

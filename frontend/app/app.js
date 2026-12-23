@@ -1971,12 +1971,12 @@ const App = (() => {
     if (merge.inSession) {
       const lost = Array.isArray(merge.lost) ? merge.lost : [];
       const head = merge.first
-        ? 'Another window saved station changes while this one was open. From now on this window’s changes are merged into the station file as it saves: what only the other window changed stays and messages both windows added to one session are all kept, but where you changed the same setting, name or crew detail in both windows, this window’s version is used. This window does not show the other window’s changes until you reload it.'
+        ? 'Another window also saved. Where you changed the same setting, name or crew detail in both, this window’s version is used. What only the other window changed stays, and messages added in both are all kept. Reload to see its changes.'
         : '';
       if (!lost.length) return head;
       const names = lost.slice(0, 3).map(x => '“' + String(x.name || x.id).slice(0, 40) + '”').join(', ') + (lost.length > 3 ? ' and ' + (lost.length - 3) + ' more' : '');
-      return (head ? head + ' ' : '') + lost.length + ' change' + s(lost.length) + ' from this window could not go into the station file, because another window deleted ' + names + '.'
-        + (merge.kept ? ' This window’s whole save is kept beside the station as ' + merge.kept + '.' : '');
+      return lost.length + ' change' + s(lost.length) + ' from this window could not go into the station file, because another window deleted ' + names + '.'
+        + (merge.kept ? ' This window’s whole save is kept beside the station as ' + merge.kept + '.' : '') + (head ? ' ' + head : '');   // what was lost first: a long card is cut at its end
     }
     if (merge.threeWay) {
       // a reopening window's unsent save merged three-way from its journal's own merge description (cloudsave writeSide)
