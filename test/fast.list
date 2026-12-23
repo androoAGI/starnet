@@ -1076,6 +1076,7 @@ test/loop-review-needs-you.test.js
 test/automation-lane-poller.test.js
 test/automation-door-front.test.js
 test/inbox-card-first-read.test.js
+test/panel-schedule-request.test.js
 test/browser-chip-wait.test.js
 test/pollgate.test.js
 test/poll-fetch-deadline.test.js
