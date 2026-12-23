@@ -992,7 +992,8 @@
 
   /* KEY_RES: the shapes that name a key, every one the station hides in what it writes down (sidecar/context.js SECRET_PATTERNS;
      test/composer-draft-keys.test.js holds the two together). A bracketed start is not part of the key. They run at every pause in
-     typing: what can repeat has a limit. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
+     typing: what can repeat has a limit. A key with no such start (a plain row of letters and digits) cannot be told from a commit id
+     or an order number, and stays: nothing on screen or in the notes may promise that EVERY key is left out. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
      commit id or a checksum, ordinary text. */
   const KEY_RES = [
     /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----/g,
@@ -1000,6 +1001,7 @@
     /\b(?:xox[abeprs]-|gh[pousr]_|github_pat_|xapp-\d-|syt_)[A-Za-z0-9_-]{10,}/g,
     /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|(?:gsk_|xai-|pplx-|ntn_|lin_api_|hf_)[A-Za-z0-9]{20,}|(?:glpat-|whk_|ya29\.)[A-Za-z0-9_-]{20,})/g,
     /\b(?:AIza[A-Za-z0-9_-]{35}|1\/\/0[A-Za-z0-9_-]{30,}|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b|AC[a-f0-9]{32}\b)/g,   // Google, AWS, Twilio
+    /\b(?:sk_[a-f0-9]{40,}|shp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}|fc-[a-f0-9]{32}|pat[A-Za-z0-9]{14}\.[a-f0-9]{64}|jina_[A-Za-z0-9_-]{40,})\b/g,   // ElevenLabs, Shopify, Firecrawl, Airtable, Jina: services on the API KEYS page
     /\bSG\.[A-Za-z0-9_-]{16,200}\.[A-Za-z0-9_-]{16,}/g,
     /\b(?:\d{8,10}:[A-Za-z0-9_-]{30,}|[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})/g,   // Telegram and Discord bots
     /\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,}/g,   // a JWT
@@ -1010,11 +1012,11 @@
   const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
   // put(all, key) -> what stands in the key's place
   const cutOut = (text, res, put) => res.reduce((t, re) => t.replace(re, (all, start) => (typeof start === 'string' ? start + put(all, all.slice(start.length)) : put(all, all))), String(text == null ? '' : text));
-  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none); words with
-     dashes between them (sk-learn-how-to-use-it) have not, and stay */
+  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none), or is one row
+     of letters no word is as long as; words with dashes between them (sk-learn-how-to-use-it) are neither, and stay */
   const KEY_GONE = '[key not saved, paste it again]';
   function cutKeys(text) {
-    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\//.test(all) ? KEY_GONE : key);
+    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\/|[a-z]{24}/i.test(all) ? KEY_GONE : key);
   }
   function scrubSecrets(s) {
     return cutOut(s, SECRET_RES, () => '[redacted]');

@@ -37,10 +37,18 @@ for (const [name, [before, key, after]] of Object.entries(KEYS)) {
   A.eq(W.cutKeys(text(key)), text(put), name + ': only the key is cut out of a draft');
   A.eq(W.cutKeys(text(put)), text(put), name + ': and what stands there is left alone');
 }
+// services on the API KEYS page whose keys have a start of their own: the station's own rules do not name these
+for (const [name, key] of Object.entries({ ElevenLabs: 'sk_' + hex(48), Shopify: 'shpat_' + hex(32), Firecrawl: 'fc-' + hex(32), Airtable: 'pat' + x(14) + '.' + hex(64), Jina: 'jina_' + x(60) }))
+  A.eq(W.cutKeys('use ' + key + ', then publish'), 'use [key not saved, paste it again], then publish', name + ': cut out of a draft');
+// a key of letters only is still a key (12-23: the real filter kept the one the workflow draft test typed)
+const letters = n => x(n, 'abcdefghijklmnopqrstuvwxyz');
+for (const [before, key] of [['', 'sk-' + letters(26)], ['', 'sk-proj-' + letters(40)], ['', 'gsk_' + letters(40)], ['Bearer ', letters(30)]])
+  A.eq(W.cutKeys('use ' + before + key + ' now'), 'use ' + before + '[key not saved, paste it again] now', 'letters only: ' + (before + key).slice(0, 10));
 const two = 'first gsk_' + x(30) + ', then ghp_' + x(36) + '.';
 A.eq(W.cutKeys(two), 'first [key not saved, paste it again], then [key not saved, paste it again].', 'each key of a message');
 
-for (const plain of ['commit ' + hex(40), 'md5 ' + hex(32), 'sha256 ' + hex(64), 'docs/sk-learn-how-to-use-it.md', 'notes/xai-grok-and-pplx-comparison-2026.md', 'what a bearer authentication-scheme is',
+for (const plain of ['commit ' + hex(40), 'md5 ' + hex(32), 'sha256 ' + hex(64), 'docs/sk-learn-how-to-use-it.md', 'notes/xai-grok-and-pplx-comparison-2026.md', 'what a bearer authentication-scheme is', 'a bearer internationalization/localization note', 'sk-internationalization-and-localization.md',
+  'install sk-video and sk-learn-contrib-model-selection first', 'fc-cache -f -v', 'patent.pending', 'sk_learn_pipeline = make_pipeline()', 'hf_internal_testing_tiny_random_model',
   'password: the same as before', 'authorization: pending', 'http://localhost:8787/station and mail me@example.com', 'the 12345678:9 ratio', 'id 3f2b8c1e-5d4a-4b6f-9e7d-0a1b2c3d4e5f', '', 'AIza', 'sk-'])
   A.eq(W.cutKeys(plain), plain, 'ordinary text stays: ' + plain.slice(0, 40));
 
