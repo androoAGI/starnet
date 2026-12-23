@@ -55,6 +55,27 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     p.close();
   }
 
+  // no Enter, and no words come of the take: what was shown stays in the box, unsent, as a draft of yours (12-23: an empty result cleared it)
+  const empty = {
+    'you end the take, and it comes back empty': (m, p, mic) => { mic.click(); return m.finish(''); },
+    'a network error, then the end': m => { m.onerror({ error: 'network' }); return m.finish(''); },
+    'nothing was made out': m => { m.onerror({ error: 'no-speech' }); return m.finish(''); }
+  };
+  for (const [how, end] of Object.entries(empty)) {
+    const { p, nova, mic } = await talking();
+    await end(p.mic(), p, mic); await p.settle();
+    A.eq([said(p), p.box(), p.pills()], [[], SHOWN, []], how + ', no Enter: the words stay in the box');
+    const again = await p.reopen(); await again.go(nova.id);
+    A.eq(again.box(), SHOWN, how + ', no Enter: also after a restart'); again.close();
+  }
+  { // the next take is a message of its own, and leaves that draft alone
+    const { p, mic } = await talking();
+    mic.click(); await p.mic().finish(''); await p.settle(); mic.click(); await p.settle();
+    p.mic().hear('and the'); A.eq(p.box(), SHOWN, 'the next take does not write over it');
+    mic.click(); await p.mic().finish('and the letters'); await p.settle();
+    A.eq([said(p).map(x => x[1]), p.box()], [['and the letters'], SHOWN], 'nor take it along');
+  }
+
   { // a file in the box goes with the words, and the message counts as typed by you
     const { p } = await talking(p => p.attach('plan.txt'));
     const typed = []; p.ctx.PitchStore = { handoffPending: () => true, noteCommsTask: t => { typed.push(t); return true; } };
