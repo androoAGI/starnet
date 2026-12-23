@@ -50,6 +50,14 @@ const job = () => { const t = makeFsTools({ fsp, pathMod: path, root: ROOT }), r
     const picture = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0xE9, 0xFF, 0x00, 0x80]); put('p.png', picture); await job().patch(['*** Move File: p.png -> q.png']);
     A.ok(on('q.png').equals(picture), 'a file that is no text at all is moved as it is');
 
+    // an older Windows text (one letter, one byte): every byte that is not changed stays, accents too
+    const win = s => Buffer.from(s, 'latin1'), OLD = 'caf\xe9;1\r\n\x80 5;2\r\nna\xefve;3\r\ntotal;6\r\n', SAY = n => 'REFUSED: nothing was changed: ' + n + ' is text in an older encoding, not UTF-8. Only plain letters, digits and signs can be found or put in it: leave accents and symbols out of the part you change, or write the whole text with fs.write instead.';
+    put('list.csv', win(OLD)); const o = job(); A.eq(await o.read({ path: 'list.csv' }), win(OLD).toString('utf8'), 'an older Windows text is read as ever');
+    A.ok(/^Edited list\.csv \(1 replacement\)\./.test(await o.edit({ path: 'list.csv', find: ';2', replace: ';20' })) && on('list.csv').equals(win(OLD.replace(';2', ';20'))), 'one number is changed, and not one accent');
+    A.ok(/^Applied patch/.test(await o.patch(['*** Update File: list.csv', '*** Move to: list2.csv', '@@', '-total;6', '+total;24'])) && on('list2.csv').equals(win(OLD.replace(';2', ';20').replace(';6', ';24'))), 'nor by a patch, under a new name');
+    const was = on('list2.csv'); A.eq([await o.edit({ path: 'list2.csv', find: ';3', replace: ';3 é' }), await o.edit({ path: 'list2.csv', find: 'café', replace: 'x' }), await o.patch(['*** Update File: list2.csv', '@@', '-total;24', '+é'])], [SAY('list2.csv'), SAY('list2.csv'), SAY('list2.csv')], 'an accent in the change itself is refused, with what to do'); A.ok(on('list2.csv').equals(was), 'and nothing is changed');
+    await o.append({ path: 'list2.csv', content: 'last;9\r\n' }); A.ok(on('list2.csv').equals(Buffer.concat([was, Buffer.from('last;9\r\n')])), 'an append only adds');
+
     // UTF-8 is as ever, with and without its mark, and so is a whole new text
     put('u.txt', '\ufeffgrün\r\nzwei\r\n'); const a = job(); await a.read({ path: 'u.txt' });
     await a.edit({ path: 'u.txt', find: 'zwei', replace: 'drei' }); A.ok(on('u.txt').equals(Buffer.from('\ufeffgrün\r\ndrei\r\n')), 'UTF-8 stays UTF-8');

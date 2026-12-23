@@ -121,18 +121,21 @@ const { note: failNote } = require('../../failopen');
     }
     /* A FILE'S TEXT, AND THE BYTES OF A TEXT IN THAT FILE'S OWN ENCODING. One that starts with a UTF-16 mark (Windows tools make them) is UTF-16
        and stays it: read as UTF-8 and written back it came out damaged. Every other file is UTF-8, as ever. `whole` puts the mark back when
-       a change took it along; `bad` says why a part of this text can be neither replaced nor added to. */
+       a change took it along; `bad` says why a part of this text can be neither replaced nor added to.
+       `old`: no UTF-8 (a Windows program's older text, one letter one byte; a file with a broken letter in it). One change turned every accent in it
+       into a question mark. It is changed byte for byte now: `text` has one character for each byte, `shown` is what a reader is given. */
     function textOf(raw) {
       const mark = raw && raw.length > 1 ? raw.readUInt16BE(0) : 0, big = mark === 0xFEFF, utf8 = t => Buffer.from(String(t), 'utf8');
       const plain = bad => ({ utf16: false, bad, text: raw ? raw.toString('utf8') : '', bytes: utf8, whole: utf8 });
-      if (!big && mark !== 0xFFFE) return plain('');
+      if (!big && mark !== 0xFFFE) return !raw || !isUtf8 || isUtf8(raw) ? plain('') : { utf16: false, bad: '', old: true, text: raw.toString('latin1'), shown: raw.toString('utf8'), bytes: utf8, whole: t => Buffer.from(String(t), 'latin1') };
       if (!big && raw.length > 3 && raw.readUInt16BE(2) === 0) return plain('UTF-32 text');
       if (raw.length % 2) return plain('UTF-16 text that ends in half a character');
       const bytes = t => { const b = Buffer.from(String(t), 'utf16le'); return big ? b.swap16() : b; };
       return { utf16: true, bad: '', text: (big ? Buffer.from(raw).swap16() : raw).toString('utf16le'), bytes, whole: t => bytes(String(t).startsWith('\ufeff') ? t : '\ufeff' + t) };
     }
-    function textToChange(raw, name) {
+    function textToChange(raw, name, words) {
       const own = textOf(raw);
+      if (own.old && /[^\0-\x7f]/.test(words)) throw new Error('nothing was changed: ' + name + ' is text in an older encoding, not UTF-8. Only plain letters, digits and signs can be found or put in it: leave accents and symbols out of the part you change, or write the whole text with fs.write instead.');
       if (own.bad) throw new Error('nothing was changed: ' + name + ' is ' + own.bad + ', so replacing a part of it would damage it. Write the whole text with fs.write instead.');
       return own;
     }
@@ -734,7 +737,7 @@ const { note: failNote } = require('../../failopen');
           }
         }
 
-        const txt = textOf(raw).text;   // what fs.edit and fs.patch find in it
+        const seen = textOf(raw), txt = seen.old ? seen.shown : seen.text;   // what fs.edit and fs.patch find in it
         /* ONE PAGE FITS ONE RESULT (2026-10-12, live A/B proof of the Publisher report). A page was capped only by
            READ_RETURN (200k), but the registry then cut any result over the run's window-scaled budget (ctx.outputMax,
            as low as 8k) out of the MIDDLE — while the trailer below still said "next: offset <end of the whole page>".
@@ -924,7 +927,7 @@ const { note: failNote } = require('../../failopen');
         // observed, but the file has changed since: "find" would land on bytes the agent never saw (read-version check)
         const moved = changedSinceSeen(aid, abs, initialBytes);
         if (moved) throw changedSinceReadError('edit', args.path, moved);
-        const own = textToChange(initialBytes, args.path), txt = own.text;
+        const own = textToChange(initialBytes, args.path, args.find + '' + args.replace), txt = own.text;
         const find = String(args.find);
         if (!find) throw new Error('"find" must be a non-empty string');
         /* UNIQUENESS. Replacing EVERY occurrence silently was the audit's top finding: a "find" like `return x;`
@@ -955,7 +958,7 @@ const { note: failNote } = require('../../failopen');
           if (!sameBytes(current, initialBytes)) {
             // another writer landed during the baseline: the edit lands on THEIR text (a vanished or now-ambiguous
             // "find" refuses with the ordinary errors), never on the stale read that would erase their change
-            const theirs = textToChange(current, args.path);
+            const theirs = textToChange(current, args.path, args.find + '' + args.replace);
             plan = planEdit(theirs.text, theirs.whole);
             initial = current; drifted = true;
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
@@ -1055,7 +1058,7 @@ const { note: failNote } = require('../../failopen');
             const plan = await planFor(op.path);
             requireExists(plan, 'UPDATE');
             const from = plan.from;
-            if (from.raw && op.hunks.length) textToChange(from.raw, op.path);
+            if (from.raw && op.hunks.length) textToChange(from.raw, op.path, JSON.stringify(op.hunks));
             let current = plan.content;
             for (let h = 0; h < op.hunks.length; h++) {
               const hunk = op.hunks[h];
