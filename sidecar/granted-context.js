@@ -137,4 +137,4 @@ function instructionsDigest(instructions, skills) {
   return crypto.createHash('sha256').update(JSON.stringify(['granted-instructions/v1', String(instructions == null ? '' : instructions), rows])).digest('hex').slice(0, 32);
 }
 
-module.exports = { INPUTS, CLASSES, grantedRun, instructionsOf, skillDigest, instructionsDigest };
+module.exports = { INPUTS, CLASSES, APPROVAL_LINE, grantedRun, instructionsOf, skillDigest, instructionsDigest };
