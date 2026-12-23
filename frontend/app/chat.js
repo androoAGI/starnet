@@ -9699,7 +9699,7 @@ const Chat = (() => {
     if (activeWs && activeWs.id === id) renderQueued();   // a SENT pill of the ended run never outlives it
     if (unknown.length && typeof Workstreams !== 'undefined' && Workstreams.get) reconcileSentNow(Workstreams.get(id));
     if (!unread.length) return;
-    queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
+    queued.set(id, unread.map(n => (n.plain && !stoppedOutside.has(id)) ? n.plain : n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
     if (activeWs && activeWs.id === id && unread.some(n => !n.next) && !stoppedOutside.has(id)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
@@ -10797,25 +10797,31 @@ const Chat = (() => {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
       if (rid && typeof fetch !== 'undefined') {
+        // the station keeps it under an id, like every message handed to a run: read, or sent next (plain), or back in the box as typed (entry) when the run was stopped
+        const id = ws.id, sent = { id: 'sn' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), text, wire: steerWire(text), runId: rid, accepted: false, landed: false, entry: '/steer ' + text, plain: text };
+        sentNow.set(id, (sentNow.get(id) || []).concat([sent])); keepSentNow(id, sent); renderQueued();
+        const over = () => !Channels.isBusy(id) || Channels.runIdOf(id) !== rid;
         const refused = () => {
+          if (!forgetSentNow(id, sent) || sent.landed) return renderQueued();   // a stop gave it back already, or the run read it
           if (!stoppedRuns.has(rid)) return steerQueueFallback(note, ws);
           Composer.back(ws.id, '/steer ' + text);   // you stopped that run meanwhile: nothing goes behind the stop
           if (isActiveWs(ws)) localLine('Your steering note was not sent — it is back in the message box.');
         };
-        fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
-          .then(r => r.ok ? r.json().catch(() => null) : null)
+        fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: sent.wire, noteId: sent.id }) })
+          .then(r => r.json().catch(() => r.ok ? Promise.reject(new Error('unreadable reply')) : null))
           .then(j => {
-            if (j && j.ok) { if (isActiveWs(ws)) localLine('Steering the live run — it will fold your note in on its next step.'); }
-            else refused();   // run already ended / buffer full → queue it
+            if (!(j && j.ok)) return refused();   // run already ended / buffer full → queue it
+            if (!(sentNow.get(id) || []).includes(sent)) return;   // a stop gave it back already
+            sent.accepted = true; sent.next = j.next === true;   // its label in the strip says it was received, until the run reads it
+            if (over()) { settleSentNow(id, rid, ''); flushQueued(id); }
+            renderQueued();
           })
-          .catch(refused);
+          .catch(() => { sent.uncertain = true; if (over()) { releaseSentNow(id, rid, ''); reconcileSentNow(ws); } renderQueued(); });   // no answer: it may have it, so the station is asked once that run is over, and it is never sent twice
         return;
       }
       return steerQueueFallback(note);
     }
-    // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer — refuse honestly.
-    // The old fallthrough send(note) silently minted a FULL model run out of a steering note (real-provider
-    // spend for a no-op; the sidecar's own /api/run/steer honestly 404s in this state and was never asked).
+    // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer: refuse honestly. The old fallthrough send(note) silently minted a FULL model run out of a steering note.
     localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
   }
   function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered

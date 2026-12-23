@@ -962,6 +962,7 @@ test/chat-runmeta.test.js
 test/chat-stopped-retry.test.js
 test/old-try-again.test.js
 test/stop-from-outside.test.js
+test/steer-note-not-read.test.js
 test/damaged-chat-row.test.js
 test/retry-user-transcript.http.test.js
 test/comms-history-pin.test.js
