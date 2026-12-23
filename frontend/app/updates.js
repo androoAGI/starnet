@@ -208,7 +208,7 @@ const Updates = (() => {
     sessionCheckAt = Date.now();
     state.phase = 'checking';
     state.error = '';
-    state.confirmRuns = 0;
+    state.confirmRuns = 0; state.confirmLost = lostAccepted = false;
     emit();
     try {
       const r = await invoke('starnet_update_check');
@@ -386,7 +386,20 @@ const Updates = (() => {
     } catch (_) { return 0; }
   }
 
-  let lostAccepted = false;   // INSTALL ANYWAY was pressed on the card that names those words
+  /* WORDS THIS COMPUTER COULD NOT KEEP (quitguard.js hold) are on the page only: the restart would lose them. Asked about when the
+     install begins and again right before the installer runs: a recovery point or a wait for agents can take minutes. The shell
+     looks a last time after the download (commands_lifecycle.rs). */
+  let lostAccepted = false;   // INSTALL ANYWAY was pressed on the card that names those words; it counts for that one install
+  const LOST = 'unsaved work could not be kept on this computer';
+  const lostNow = () => typeof QuitGuard !== 'undefined' && !!QuitGuard.unsaved && QuitGuard.unsaved();
+  let lostTimer = 0;
+  // the card goes as soon as the words are kept, not only when somebody presses a key
+  function askLost() {
+    state.confirmLost = true;
+    clearTimeout(lostTimer);
+    const look = () => { if (!state.confirmLost) return; if (lostNow()) { lostTimer = setTimeout(look, 2000); return; } state.confirmLost = false; emit(); };
+    lostTimer = setTimeout(look, 2000);
+  }
   async function install(opts) {
     opts = opts || {};
     if (!TAURI || !CORE || busy || !state.update) {
@@ -404,12 +417,12 @@ const Updates = (() => {
     const running = liveRunCount();
     // WAIT FOR AGENTS (opts.wait) is the answer to this guard: the sidecar drains instead of refusing
     const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force || !!opts.wait) : null;
-    // words this computer could not keep are on this page only (quitguard.js hold): the restart would lose them
-    const lost = !opts.force && !lostAccepted && typeof QuitGuard !== 'undefined' && !!QuitGuard.unsaved && QuitGuard.unsaved();
+    const lost = !lostAccepted && lostNow();
     if (blockReason || lost) {
       state.confirmRuns = blockReason ? running : 0;
-      state.confirmLost = lost;
-      notify('Update paused - ' + (blockReason || 'unsaved work could not be kept on this computer'), 'warn');
+      state.confirmLost = false;
+      if (lost) askLost();
+      notify('Update paused - ' + (blockReason || LOST), 'warn');
       emit();
       return snapshot();
     }
@@ -480,9 +493,11 @@ const Updates = (() => {
   async function runInstaller(onEvent) {
     state.phase = 'downloading';
     emit();
+    const mayLose = lostAccepted;
     installing = true;   // from here a close-requested is the update restart — quit guard must allow it
     try {
-      await invoke('starnet_update_install', { onEvent });
+      if (!mayLose && lostNow()) throw LOST;
+      await invoke('starnet_update_install', { onEvent, loseUnsaved: mayLose });
       state.phase = 'restarting';
       notify('StarNet update installed - restarting', 'good');
     } catch (e) {
@@ -492,10 +507,12 @@ const Updates = (() => {
       catch (cancelError) { thawError = cleanError(cancelError); }
       if (!thawError) state.preparationReceipt = null;
       state.phase = 'available';
-      state.error = installFailureText(e) + (thawError ? '; writes may still be paused - ' + thawError : '');
-      notify('Update install failed - ' + state.error, 'warn');
+      const lost = String(e && e.message || e).includes(LOST), paused = thawError ? 'Writes may still be paused - ' + thawError : '';
+      if (lost) { askLost(); state.error = paused; }
+      else state.error = installFailureText(e) + (paused ? '; w' + paused.slice(1) : '');
+      notify(lost ? 'Update paused - ' + LOST : 'Update install failed - ' + state.error, 'warn');
     } finally {
-      busy = false;
+      busy = lostAccepted = false;
       emit();
     }
     return snapshot();
@@ -545,7 +562,7 @@ const Updates = (() => {
     state.drain = null;
     state.phase = phase;
     if (error != null) state.error = error;
-    busy = false;
+    busy = lostAccepted = false;
   }
   // A status read cannot authorize installation. Only our own final save, roster and snapshot can.
   function pollDrain(id) {
@@ -873,7 +890,7 @@ const Updates = (() => {
     const forceBtn = body.querySelector('#up-install-force');
     if (forceBtn) forceBtn.addEventListener('click', () => { lostAccepted = lostAccepted || state.confirmLost; return install(state.confirmRuns > 0 ? { force: true } : {}); });
     const backBtn = body.querySelector('#up-guard-back');
-    if (backBtn) backBtn.addEventListener('click', () => { state.confirmLost = false; emit(); });
+    if (backBtn) backBtn.addEventListener('click', () => { state.confirmLost = lostAccepted = false; emit(); });
     const waitBtn = body.querySelector('#up-guard-wait');
     // WAIT FOR AGENTS: the update waits for the live runs (the sidecar drains), then installs by itself
     if (waitBtn) waitBtn.addEventListener('click', () => { state.confirmRuns = 0; return install({ wait: true }); });

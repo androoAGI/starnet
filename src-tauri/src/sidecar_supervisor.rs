@@ -1402,7 +1402,7 @@ pub(crate) fn stay_resident_or_quit(app: &AppHandle, st: &AppState, why: &str) {
 /// CLOSE ANYWAY, which destroys the window and quits through ExitRequested). The same for words nobody could keep
 /// (close_ask.rs). False = go on and quit: nobody is working and nothing would be lost,
 /// there is no window to ask in, or the last ask was never answered.
-fn ask_before_quit(app: &AppHandle, st: &AppState, working: u64) -> bool {
+pub(crate) fn ask_before_quit(app: &AppHandle, st: &AppState, working: u64) -> bool {
     use tauri::Emitter;
     let unsaved = st.close_ask.unsaved();
     if app.get_webview_window("main").is_none() || !st.close_ask.begin(working) {
@@ -1450,6 +1450,11 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState, person: bool) {
             .is_some_and(|win| win.is_visible().unwrap_or(false))
     {
         stay_resident_or_quit(app, st, "opened again while an erase finished");
+        return;
+    }
+    // The end of a terminal session opens no window to ask in: with words nobody could keep, StarNet stays beside the clock.
+    if !person && st.close_ask.unsaved() {
+        stay_resident_or_quit(app, st, "unsaved words this computer could not keep");
         return;
     }
     let mut probe = probe_lifecycle_armed(st.port, &st.api_token, Duration::from_millis(1500));

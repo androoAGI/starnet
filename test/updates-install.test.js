@@ -25,7 +25,7 @@ function makeCase(opts) {
     if (cmd === 'open_external_url') { opened.push(args && args.url); return {}; }
     if (cmd === 'starnet_update_status') return { desktop: true, currentVersion: '1.0.0', pending: null };
     if (cmd === 'starnet_update_check') return { available: true, checkedAt: 10, update: { version: '2.0.0', body: '' } };
-    if (cmd === 'starnet_update_install') { installCalls++; if (o.onInstall) o.onInstall(); if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
+    if (cmd === 'starnet_update_install') { installCalls++; o.lose = args.loseUnsaved; if (o.onInstall) o.onInstall(); if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
     return {};
   };
   const fetch = async (url, init) => {
@@ -76,6 +76,7 @@ function makeCase(opts) {
     CloudSave: { flushForUpdate: async () => { calls.push('save'); return { ok: o.saveOk !== false }; }, journalKey: () => o.journalKey || 'starnet.save' },
     App: { pushRoster: async () => { calls.push('roster'); return o.rosterOk !== false; } },
     Channels: { busyCount: () => (o.busy | 0) },
+    QuitGuard: { unsaved: () => !!o.lost },
     Harness: { api: { get: async (url) => {
       calls.push('GET ' + url);
       if (!o.drain || url !== '/api/update/status') throw new Error('unexpected get ' + url);
@@ -433,6 +434,32 @@ async function receiptOf(files, over) {
     A.eq(typeof c.updates.openReleasesPage, 'function', 'Updates exports openReleasesPage');
     c.updates.openReleasesPage();
     A.eq(c.opened.length, 1, 'which opens the releases page');
+  }
+  {
+    // WORDS THIS COMPUTER COULD NOT KEEP (0.17.0 release hold, R12-21): asked about before the restart loses them, whenever they turn up
+    const press = async (c, id) => { const on = {}, el = { innerHTML: '', querySelector: s => ({ addEventListener: (t, f) => { on[s] = f; } }) }; c.updates.render(el); A.ok(el.innerHTML.includes('id="' + id + '"'), id + ' is on the card'); return on['#' + id](); };
+    const card = c => { const el = { innerHTML: '', querySelector: () => null }; c.updates.render(el); return /UNSAVED WORK COULD NOT BE KEPT/.test(el.innerHTML); };
+    const LOST = 'unsaved work could not be kept on this computer';
+    let o = { lost: true }, c = makeCase(o);
+    await ready(c); await c.updates.install();
+    A.eq([c.installCalls(), card(c)], [0, true], 'there from the start: asked first');
+    o.lost = false; await c.updates.check(true, 'test');
+    A.eq(card(c), false, 'kept since: CHECK NOW shows the card no more');
+    // they turn up while the recovery point is saved
+    o = { get receipt() { o.lost = true; return { id: 'receipt-late' }; } }; c = makeCase(o);
+    await ready(c);
+    let s = await c.updates.install();
+    A.eq([c.installCalls(), card(c), s.phase, c.isPreparedFrozen()], [0, true, 'available', false], 'while the recovery point was saved: asked, nothing installed, the station writable again');
+    // INSTALL ANYWAY is one yes: an install that failed does not carry it over to later words
+    o = { lost: true, installFails: true }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+    A.eq([c.installCalls(), o.lose], [1, true], 'INSTALL ANYWAY installs, and the shell is told that a person agreed');
+    await c.updates.install();
+    A.eq([c.installCalls(), card(c)], [1, true], 'the next install asks again');
+    // the shell looks a last time after its download
+    o = { installError: LOST }; c = makeCase(o);
+    await ready(c); s = await c.updates.install();
+    A.eq([c.installCalls(), o.lose, card(c), s.error, c.isPreparedFrozen()], [1, false, true, '', false], 'typed during the download: the same question, not a failed install');
   }
   A.report('updates-install.test');
 })().catch(e => { console.error(e); process.exit(1); });

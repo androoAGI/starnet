@@ -25,6 +25,12 @@ function page() {
 }
 
 (async () => {
+  { // the two ways out that asked nobody about words only the page still holds (R12-25)
+    const src = readTauriSource(), tray = src.slice(src.indexOf('"lifecycle_quit" =>'), src.indexOf('app2.exit(0);', src.indexOf('"lifecycle_quit" =>')));
+    A.ok(/if state\.close_ask\.unsaved\(\) && ask_before_quit\(&app2, state\.inner\(\), 0\) \{\s*return;\s*\}\s*drain_and_kill_sidecar/.test(tray), 'Quit beside the clock asks before it stops the station');
+    const close = src.slice(src.indexOf('fn decide_close(')), at = s => close.indexOf(s);
+    A.ok(at('if !person && st.close_ask.unsaved() {') > 0 && at('if !person && st.close_ask.unsaved() {') < at('drain_and_kill_sidecar(st);') && /if !person && st\.close_ask\.unsaved\(\) \{\s*stay_resident_or_quit\([^;]*;\s*return;/.test(close), 'the end of a terminal session, which opens no window, keeps StarNet running');
+  }
   // ---- 1. the station ----
   const held = [];
   const up = await createMockServer((req, res) => {

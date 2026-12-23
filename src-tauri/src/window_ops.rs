@@ -595,6 +595,10 @@ pub(crate) fn on_tray_menu(app: &AppHandle, id: &str) {
             let app2 = app.clone();
             std::thread::spawn(move || {
                 if let Some(state) = app2.try_state::<AppState>() {
+                    // Quit is a full stop, also for agents at work. Words nobody could keep are asked about first (close_ask.rs).
+                    if state.close_ask.unsaved() && ask_before_quit(&app2, state.inner(), 0) {
+                        return;
+                    }
                     drain_and_kill_sidecar(state.inner());
                 }
                 app2.exit(0);

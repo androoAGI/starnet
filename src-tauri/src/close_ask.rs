@@ -5,7 +5,8 @@
 //! the card drawn behind a window nobody could see. The station now says how many agents are working and decide_close asks.
 //!
 //! Words this computer could not keep (its storage is full) are on the page only. The page says so in advance
-//! (starnet_unsaved_work), and a close that would lose them asks the same way.
+//! (starnet_unsaved_work), and a close that would lose them asks the same way. So does Quit beside the clock; the end of a
+//! terminal session, which opens no window, keeps StarNet running instead; an update looks a last time after its download.
 //!
 //! Asking must never cost the way out. The page answers when the card is up; an ask nobody answered (a page that crashed,
 //! hung or never loaded) is the last one, and the next close closes.

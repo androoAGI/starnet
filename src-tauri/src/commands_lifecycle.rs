@@ -202,7 +202,9 @@ pub(crate) fn prepare_update_staging() -> Result<Option<PathBuf>, String> {
 pub(crate) async fn starnet_update_install(
     app: AppHandle,
     pending_update: State<'_, PendingUpdate>,
+    state: State<'_, AppState>,
     on_event: Channel<UpdateInstallEvent>,
+    lose_unsaved: Option<bool>,
 ) -> Result<(), String> {
     // macOS: keep the plugin's staging on StarNet.app's own volume, or refuse up front (update_staging.rs). Runs before
     // the pending update is taken, so a refusal leaves it in place for the next try.
@@ -232,6 +234,9 @@ pub(crate) async fn starnet_update_install(
             || {
                 let _ = on_event.send(UpdateInstallEvent::Finished);
             },
+            // The download takes minutes: words the computer could not keep since then would go with the restart. The page asks
+            // (updates.js) and says here when a person agreed to lose them.
+            || lose_unsaved == Some(true) || !state.close_ask.unsaved(),
         )
         .await;
 
@@ -261,10 +266,11 @@ pub(crate) async fn starnet_update_install(
 pub(crate) struct VerifiedUpdate<'a>(&'a Update);
 
 impl VerifiedUpdate<'_> {
-    async fn download_and_install<C: FnMut(usize, Option<u64>), D: FnOnce()>(
+    async fn download_and_install<C: FnMut(usize, Option<u64>), D: FnOnce(), M: FnOnce() -> bool>(
         &self,
         on_chunk: C,
         on_download_finish: D,
+        may_install: M,
     ) -> Result<(), String> {
         let bytes = self
             .0
@@ -279,6 +285,10 @@ impl VerifiedUpdate<'_> {
         .map_err(|e| {
             format!("the code signature check could not finish ({e}). Nothing was installed.")
         })??;
+        if !may_install() {
+            // updates.js reads these words and asks
+            return Err("unsaved work could not be kept on this computer".to_string());
+        }
         self.0.install(&bytes).map_err(|e| e.to_string())
     }
 }

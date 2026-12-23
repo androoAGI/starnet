@@ -54,4 +54,20 @@ const open = p => { p.setProv('codex'); p.setReasoningEffort('high'); p.setModel
     A.eq(threw, 'QuotaExceededError', what + ': the save fails, and says so');
   }
 }
+{ // R12-24: what is held is one window's; another window's newer choice stands, and a provider never goes in without its model
+  const store = new Map([['starnet.save', 'x'.repeat(1000)], ['starnet.byok.prov', 'xai'], ['starnet.byok.model', 'grok-4']]), room = { max: 0 }, a = page(store, room), b = page(store, room);
+  const pair = p => p.getProv() + ' / ' + p.getModel(), disk = () => store.get('starnet.byok.prov') + ' / ' + store.get('starnet.byok.model');
+  a.setProv('anthropic'); a.setModel('claude-opus-5-6');
+  A.eq([pair(a), pair(b), disk()], ['anthropic / claude-opus-5-6', 'xai / grok-4', 'xai / grok-4'], 'held here only');
+  room.max = 100000; b.setProv('openai'); b.setModel('gpt-6-sol'); a.setReasoningEffort('low');
+  A.eq([pair(a), pair(b), disk()], Array(3).fill('openai / gpt-6-sol'), 'the newer choice is not written over by the older held one');
+  for (const [prov, model] of [['openrouter', 'z-ai/glm-5-air'], ['xai', 'grok-4-with-a-much-longer-name']]) {   // the provider does not fit but the model does, and the other way round
+    store.set('starnet.byok.prov', 'openai'); store.set('starnet.byok.model', prov === 'xai' ? 'gpt-6-sol' : 'gpt-6-sol-with-a-long-name');
+    const was = disk(), p = page(store, room); room.max = [...store].reduce((n, [k, v]) => n + k.length + v.length, 0);
+    p.setProv(prov); p.setModel(model);
+    A.eq([pair(p), disk(), pair(page(store, room))], [prov + ' / ' + model, was, was], prov + ': both or neither, so no other window pairs a provider with another one\'s model');
+    room.max = 100000; p.setReasoningEffort('high');
+    A.eq(disk(), prov + ' / ' + model, 'and both go in when there is room');
+  }
+}
 A.report('full-storage-start.test');
