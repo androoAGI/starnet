@@ -67,7 +67,7 @@ const toolNames = b => ((b && b.tools) || []).map(t => String((t.function && t.f
     const all = async () => { const out = {}; for (const what of Object.keys(starts)) out[what] = await given(what, starts[what]); return out; };
     A.eq(await all(), { run: [true, true], schedule: [true, true], file: [false, false], webhook: [false, false], chat: [false, false] },
       'no dish: a person’s press and a schedule may search the web, anything from outside may not');
-    A.ok(card(['computer']).every(s => /^When a file, webhook, Gmail or chat starts this workflow, this step cannot search the web\. To allow it, place a DISH in .+\.$/.test(s)),
+    A.ok(card(['computer']).every(s => /^When a file, webhook, Gmail, chat or another workflow starts this workflow, this step cannot search the web\. To allow it, place a DISH in .+\.$/.test(s)),
       'and both steps say so: ' + JSON.stringify(card(['computer'])));
     const up = await st.deskJson('POST', '/api/roster', { updatedAt: Date.now(), raise: [FIRST, SECOND], agents: ['agent', FIRST, SECOND].map(agentId => ({ agentId, name: agentId, provider: 'openrouter', model: 'test/model', approvalMode: agentId === 'agent' ? 'ask' : 'full' })) });
     A.eq(up.status, 200, 'the two get Full Access at the desk (' + String(up.text).slice(0, 200) + ')');
