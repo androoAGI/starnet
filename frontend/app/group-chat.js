@@ -1028,8 +1028,8 @@ const GroupChat = (() => {
         });
         const keyRow = h('div', { class: 'gc-ok-row' }); keyRow.append(...keys); row.append(keyRow);
         if (Number.isFinite(t.approval.expiresAt)) {
-          const at = new Date(t.approval.expiresAt);
-          row.append(h('time', { class: 'gc-expiry', datetime: at.toISOString() }, 'Answer by ' + at.toLocaleTimeString()));
+          const at = new Date(Math.ceil(t.approval.expiresAt / 60000) * 60000);   // the chat's own words and its minute, rounded up (chat.js consentDeadline)
+          row.append(h('time', { class: 'gc-expiry', datetime: at.toISOString() }, 'No answer by ' + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ': it won\'t run'));
         }
         // every character of the request is one click away under the keys — exactly where the desk card offers it
         // (Chat.consentInspect: a file change as a file, a command as a command; none for a login or a station sentence)
