@@ -423,7 +423,7 @@
         : completedOnce ? '<span style="color:var(--good,var(--gold))">✓ completed</span>'
         : stoppedOnce ? '<span class="dim">■ stopped</span>'
         : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
-        : on ? '<span style="color:var(--gold)">● scheduled</span>'
+        : on ? '<span style="color:var(--gold)">' + (j.waits ? '○ waiting' : '● scheduled') + '</span>'   // waits: no run starts until a person acts, and its own line says what for
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
         : j.done === 'finished its repeats' ? '<span class="dim">✓ finished its repeats</span>' : '<span class="dim">○ paused</span>';
       // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
