@@ -20,6 +20,13 @@
   // (script order in index.html) is the section order in the rail — routines first, loops second.
   let draft = null;
   let awayAgent = null;
+  // A door to this window while it is already open under another one: bring it forward, or the press looks like it did nothing (0.17 hold)
+  function forward() {
+    const w = document.querySelector('.automation-win');
+    if (!w || typeof U === 'undefined' || !U.zTop) return;
+    w.style.zIndex = U.zTop();
+    try { w.focus({ preventScroll: true }); } catch (_) {}
+  }
   window.AutomationWindow = {
     registerLane(fn) { if (typeof fn === 'function') lanes.push(fn); },
     manage(section,id) {
@@ -32,10 +39,12 @@
       awayAgent = agentId || null;
       StationUI.openTerm('automation', 'away');
       StationUI.h.rerender('automation');
+      forward();
     },
     openDraft(value) {
       draft = Object.assign({}, value || {});
       StationUI.openTerm('automation', 'routines-create');
+      forward();
     }
   };
 

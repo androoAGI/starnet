@@ -14,7 +14,7 @@ const { makeSavedFloorProjection } = require('../sidecar/station-store.js');
 const saved = require('./fixtures/workstations-v016.json').save.doc;
 const { floorOf } = require('./helpers/saved-floor.js');
 
-const SAYS = room => 'When a file, webhook, Gmail or chat starts this workflow, this step cannot search the web. To allow it, place a DISH in ' + room + '.';
+const SAYS = room => 'When a file, webhook, Gmail, chat or another workflow starts this workflow, this step cannot search the web. To allow it, place a DISH in ' + room + '.';
 const belt = (x, dir) => ({ x, y: 0, dir });
 const base = equip => WM.deserialize(floorOf({
   props: [{ id: 'i', t: 'intake', x: 0, y: 0, w: 1, h: 1 }, { id: 'b1', t: 'bay', x: 4, y: 0, w: 1, h: 1, agentId: 'ada' }, { id: 'o', t: 'outbox', x: 7, y: 0, w: 1, h: 1 }],
@@ -57,7 +57,7 @@ A.eq(EquipmentHelp.outsideWeb(base(['computer']), { id: 'b1', t: 'bay' }, 'ADA')
     const st = o.st || base(['computer']); st.renameRoom(st.roomAt(4, 0), o.room || 'Press Room');
     const S = { lineKey: 'line-b1', lt: { triggers: o.triggers || [] }, chans: o.chans || null, cron: null };
     const flow = { order: ['b1'], docks: { b1: { agentId: 'ada', col: 0, routed: true } } };
-    const env = { S, EquipmentHelp, WL: () => WL, H: { station: () => st, hasCompute: () => true, human: String, agents: () => [{ id: 'ada', name: 'Ada', approvalMode: o.mode }] },
+    const env = { S, EquipmentHelp, WL: () => WL, H: { plan: () => (o.sends ? { sendTo: o.sends } : null), station: () => st, hasCompute: () => true, human: String, agents: () => [{ id: 'ada', name: 'Ada', approvalMode: o.mode }] },
       flow: () => flow, prop: id => st.props().find(p => p.id === id), nameOf: () => 'Ada', agentOf: id => (id === 'ada' ? { id, approvalMode: o.mode } : null),
       ltMine: () => S.lt.triggers.filter(t => t.lineId === S.lineKey), triggers: f => WL.lineStarts(f, { lt: S.lt, lineKey: S.lineKey, cron: null, chans: S.chans, agents: [{ id: 'ada', name: 'Ada' }] }),
       esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
@@ -71,6 +71,9 @@ A.eq(EquipmentHelp.outsideWeb(base(['computer']), { id: 'b1', t: 'bay' }, 'ADA')
   A.ok(!/web/.test(card({ triggers: [{ ...file, lineId: 'another' }] })), 'another workflow’s folder says nothing here');
   A.ok(card({ chans: { telegram: { configured: true, connected: true, agentName: 'Ada' } } }).includes('cannot search the web'), 'a chat the first step’s agent answers: so does this one');
   A.ok(!/web/.test(card({ chans: { telegram: { configured: true, connected: true, agentName: 'Grace' } } })), 'a chat another agent answers starts something else');
+  // SEND TO (0.17 hold): what another workflow sends on starts this one without the web too, and the card said nothing
+  A.ok(card({ sends: { o2: { intakeId: 'i', fromLine: 'line-b2', toLine: 'line-b1' } } }).includes(SAYS('Press Room')), 'another workflow sends its work here: so does this one');
+  A.ok(!/web/.test(card({ sends: { o: { intakeId: 'i2', fromLine: 'line-b1', toLine: 'line-b2' } } })), 'one that only sends its own work on is started by a person');
   A.ok(!/web/.test(card({ triggers: [file], mode: 'full' })), 'Full Access has the web every time: nothing to say');
   A.ok(!/web/.test(card({ triggers: [file], st: base(['computer', 'dish']) })), 'nor with a dish in the room');
   A.ok(card({ triggers: [file], room: 'A <b> room' }).includes('A &lt;b> room'), 'a room’s name is only text');

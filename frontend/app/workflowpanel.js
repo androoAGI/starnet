@@ -985,7 +985,8 @@ const WorkflowPanel = (() => {
   function outsideHTML(p) {
     const a = p && agentOf(p.agentId);
     if (!a || a.approvalMode === 'full' || typeof EquipmentHelp === 'undefined') return '';   // Full Access has the web in every start
-    if (!ltMine().length && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
+    const sentHere = Object.values(H.plan?.()?.sendTo || {}).some(s => s.toLine === S.lineKey);   // SEND TO: another workflow starts this one
+    if (!ltMine().length && !sentHere && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
     const said = EquipmentHelp.outsideWeb(H.station(), p, nameOf(p.agentId));
     return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
   }
