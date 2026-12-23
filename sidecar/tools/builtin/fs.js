@@ -220,6 +220,11 @@ const { note: failNote } = require('../../failopen');
       if (kept) receipt.kept = kept;
       return receipt;
     }
+    // how much of an append's text stands behind what was there; 0 when something else is there too
+    function addedThere(initial, added, actual) {
+      const was = initial ? initial.length : 0, tail = actual ? actual.subarray(was) : Buffer.alloc(0);
+      return actual && (!was || actual.subarray(0, was).equals(initial)) && tail.equals(added.subarray(0, tail.length)) ? tail.length : 0;
+    }
     // what a failed append left on the disk, told from the bytes read back
     function afterFailedAppend(initial, added, actual) {
       const was = initial ? initial.length : 0, start = was ? 'The ' + was + ' bytes it held before are unchanged' : 'It held nothing before';
@@ -227,28 +232,30 @@ const { note: failNote } = require('../../failopen');
       if (was && !actual.subarray(0, was).equals(initial)) return 'The file no longer starts with the ' + was + ' bytes it held before: something else changed it meanwhile.';
       const tail = actual.subarray(was);
       if (!tail.length) return start + ', and nothing was added.';
-      if (tail.equals(added.subarray(0, tail.length))) return start + ', and it now ends with the first ' + tail.length + ' of the ' + added.length + ' bytes you sent. fs.read its end and add only what is missing.';
+      if (tail.equals(added.subarray(0, tail.length))) return start + ', and it now ends with the first ' + tail.length + ' of the ' + added.length + ' bytes of your text. fs.read its end and add only what is missing.';
       return start + ', but what follows is not only your text: something else wrote to it meanwhile. fs.read it before you go on.';
     }
     async function mutateAndVerify(spec) {
       const expected = spec.expected == null ? null : Buffer.from(spec.expected);
       const initial = spec.initial == null ? null : Buffer.from(spec.initial);
+      // the receipt counts what this mutation puts on the disk: for an append what it adds, not the file it adds to (its sha256 is the whole file's)
+      const size = spec.addsOnly ? spec.addsOnly.length : expected ? expected.length : 0;
       const receipt = {
         operation: String(spec.operation), path: String(spec.path), state: 'attempted',
-        phases: ['attempted'], attemptedBytes: expected ? expected.length : 0,
+        phases: ['attempted'], attemptedBytes: size,
         writtenBytes: 0, verifiedBytes: 0, sha256: sha256(expected), actualSha256: null
       };
       try {
         await spec.mutate();
         receipt.state = 'written';
         receipt.phases.push('written');
-        receipt.writtenBytes = expected ? expected.length : 0;
+        receipt.writtenBytes = size;
         const actual = await readBytesOrMissing(spec.abs);
         receipt.actualSha256 = sha256(actual);
         if (!sameBytes(actual, expected)) throw new Error('read-back bytes differ from the intended mutation');
         receipt.state = 'read-back-verified';
         receipt.phases.push('read-back-verified');
-        receipt.verifiedBytes = expected ? expected.length : 0;
+        receipt.verifiedBytes = size;
         return receipt;
       } catch (cause) {
         let actual = null, inspectFailed = null;
@@ -267,13 +274,14 @@ const { note: failNote } = require('../../failopen');
           receipt.state = 'read-back-verified';
           if (receipt.phases.indexOf('written') < 0) receipt.phases.push('written');
           if (receipt.phases.indexOf('read-back-verified') < 0) receipt.phases.push('read-back-verified');
-          receipt.writtenBytes = expected ? expected.length : 0;
-          receipt.verifiedBytes = expected ? expected.length : 0;
+          receipt.writtenBytes = size;
+          receipt.verifiedBytes = size;
           return receipt;
         }
         receipt.state = !inspectFailed && !sameBytes(actual, initial) ? 'partially-applied' : 'failed';
         receipt.phases.push(receipt.state);
-        receipt.writtenBytes = actual ? actual.length : 0;
+        // nothing changed: nothing was written, whatever the file holds. An append cut short: the part of its own text that is there
+        receipt.writtenBytes = receipt.state === 'failed' ? 0 : spec.addsOnly ? addedThere(initial, spec.addsOnly, actual) : actual ? actual.length : 0;
         throw receiptError('filesystem mutation ' + receipt.state + ' for ' + spec.path + ': ' + ((cause && cause.message) || cause)
           + (!spec.addsOnly ? '' : '. ' + (inspectFailed ? 'The file could not be read back, so what it holds now is not known.' : afterFailedAppend(initial, spec.addsOnly, actual))), receipt);
       }
@@ -814,9 +822,18 @@ const { note: failNote } = require('../../failopen');
       }
     };
 
+    /* THE TEXT AN APPEND ADDS, as the file there writes its own: one that starts with a UTF-16 mark (Windows tools make them) gets UTF-16, every
+       other one UTF-8. UTF-8 behind UTF-16 text shows as foreign characters from there on. */
+    function textFor(before, text, name) {
+      const big = !!before && before.length > 1 && before[0] === 0xFE && before[1] === 0xFF;
+      if (!big && !(before && before.length > 1 && before[0] === 0xFF && before[1] === 0xFE)) return { bytes: Buffer.from(text, 'utf8'), utf16: false };
+      if (before.length % 2) throw new Error('nothing was added: ' + name + ' is UTF-16 text that ends in half a character, so anything added after it could not be read. Put your text in a new file.');
+      const bytes = Buffer.from(text, 'utf16le');
+      return { bytes: big ? bytes.swap16() : bytes, utf16: true };
+    }
     const appendTool = {
       name: 'fs.append', capability: 'cabinet', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: 10000,
-      description: 'Append UTF-8 text to a workspace file (creates it if missing) WITHOUT rewriting what is already there. Use this to add to a file you are building up.',
+      description: 'Append text to a workspace file (creates it if missing) WITHOUT rewriting what is already there. Use this to add to a file you are building up.',
       schema: { type: 'object', required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string' } } },
       run: async (args, ctx) => {
         const aid = (ctx && ctx.agentId) || 'agent';
@@ -828,8 +845,9 @@ const { note: failNote } = require('../../failopen');
         const moved = changedSinceSeen(aid, abs, existingBytes);
         if (moved && moved.read) throw changedSinceReadError('append', args.path, moved);
         // what is there is never written again, only added to: a full disk or a stop halfway cannot cost the earlier bytes, whatever their encoding
-        const addition = Buffer.from(String(args.content), 'utf8');
+        let addition, utf16;
         const grown = (before) => {
+          ({ bytes: addition, utf16 } = textFor(before, String(args.content), args.path));
           const all = before ? Buffer.concat([before, addition]) : addition;
           if (all.length > WRITE_BYTES) throw new Error('file too large after append (' + all.length + ' > ' + WRITE_BYTES + ' bytes)');
           return all;
@@ -861,7 +879,7 @@ const { note: failNote } = require('../../failopen');
         emitDeliverable(ctx, aid, args.path);
         const added = addition.length;
         return finishEditDiagnostics(diagnosticTicket,
-          { content: 'Appended to ' + args.path + ' (+' + added + ' bytes, now ' + expected.length + ').\n' + receiptLine(receipt) + locationLine(args.path, abs, ctx) + keptLine([receipt], ctx)
+          { content: 'Appended to ' + args.path + ' (+' + added + ' bytes' + (utf16 ? ' of UTF-16 text, as the file is' : '') + ', now ' + expected.length + ').\n' + receiptLine(receipt) + locationLine(args.path, abs, ctx) + keptLine([receipt], ctx)
               + (drifted ? driftNote('fs.append', args.path, 'your text went on after their changes') : ''),
             summary: 'appended ' + args.path + ' (+' + kb(added) + ')', mutationReceipt: receipt, receipt }, ctx);
       }
