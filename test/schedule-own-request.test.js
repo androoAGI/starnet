@@ -26,7 +26,8 @@ async function open(over = {}) {
   w.reply = (url, body) => body?.workflowEdit ? s.send(body.workflowEdit) : null;
   s.ready = i => { try { Edit.assertReady(s.jobs[i || 0], cron.read, Date.now()); return ''; } catch (e) { return e.message; } };
   // the list as GET /api/cron gives it
-  s.listed = () => { const plan = w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry()); return s.jobs.map(j => Edit.stepsChanged?.(() => plan)(j) ? { ...j, stepsChanged: true } : j); };
+  s.plan = () => w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry());
+  s.listed = (plan = s.plan()) => s.jobs.map(j => Edit.stepsChanged?.(() => plan)(j) ? { ...j, stepsChanged: true } : j);
   s.step1 = () => w.line(key).steps[0].brief;
   s.edit = async (text, i = 0) => { w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]'); if (i) await w.press('[data-pos="' + i + '"]'); await w.type('#ws-purpose', text); await w.press('Save changes'); };
   s.asked = () => w.$('[role="alert"]')?.textContent || '';
@@ -136,6 +137,32 @@ async function open(over = {}) {
     A.eq(w.line(key).route.row.tasks, was, what + ': the workflow itself is as Undo left it');
     w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]');
     A.ok(!w.$('[data-strip="save"]') && !/steps changed/i.test(w.$('footer')?.textContent || ''), what + ': and Work asks no more');
+  }
+  /* the same with Work left open on that workflow. The page reads the schedules about once a minute, and the station knows the floor only
+     once it has been sent: the page went on showing the undone words, without the review, for as long as it stood open (live, 12-23) */
+  {
+    const s = await open({ prompt: FIRST }), { w, key } = s;
+    const foot = () => w.$('footer')?.textContent || '';
+    let sent = s.plan(), facts = null, reads = 0;
+    Object.assign(w.ctx.World, { startFacts: () => facts, syncPlan: async () => { sent = s.plan(); return { errors: [] }; }, pollFeed: async () => { reads++; facts = { cron: { enabled: true, jobs: s.listed(sent) }, chans: {}, lt: { triggers: [] } }; } });
+    await s.edit(NEXT); await w.press('Apply changes'); await w.settle();
+    A.eq([s.ready(), w.$('#ws-purpose')?.value, !!w.$('[data-strip="save"]')], ['', NEXT, false], 'approved, and the page stands open with nothing to do');
+    A.ok(w.st.undo().ok); await w.settle(); await w.settle();
+    A.eq([w.$('#ws-purpose')?.value, w.$('[data-strip="save"]')?.textContent], [FIRST, 'Review steps'], 'Undo in Build Mode: the open page shows the steps as they are now and offers the review');
+    A.ok(/steps changed/i.test(foot()), 'and says why: ' + foot());
+    A.ok(w.st.redo().ok); await w.settle(); await w.settle();
+    A.eq([s.ready(), w.$('#ws-purpose')?.value, !!w.$('[data-strip="save"]')], ['', NEXT, false], 'Redo: what was approved is back, and the page asks for nothing');
+    const n = reads; for (let i = 0; i < 5; i++) { w.win.refresh(); await w.settle(); }
+    A.eq(reads, n, 'an unchanged floor is not asked about again');
+    A.ok(w.st.undo().ok); await w.settle(); await w.settle();
+    await w.press('[data-strip="save"]');
+    A.ok(/Apply to future runs\?/.test(w.text()) && w.text().includes(FIRST) && w.$('#ws-request-0')?.value === NEXT, 'the review is of the steps as they are: ' + w.text().slice(-300));
+    await w.press('Use step 1 only'); await w.press('Apply changes'); await w.settle();
+    A.eq([s.ready(), s.step1(), s.jobs[0].prompt], ['', FIRST, FIRST], 'approved: the schedule runs what the floor has');
+    // words being typed stay, whatever the floor does
+    await s.edit(NEXT); await w.press('Apply changes'); await w.settle(); await w.type('#ws-purpose', 'Half a sent');
+    A.ok(w.st.undo().ok); await w.settle(); await w.settle();
+    A.eq(w.$('#ws-purpose')?.value, 'Half a sent', 'words being typed are never replaced');
   }
 
   // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----

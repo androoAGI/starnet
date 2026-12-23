@@ -845,6 +845,15 @@ const WorkflowsWindow = (() => {
     return (jobs || []).filter(j => j.runsLine && j.state !== 'completed' &&
       (l.route ? String(j.dockId).startsWith(l.key + '_d') : j.dockId === l.steps[0]?.id));
   }
+  // The schedules are read about once a minute. When a scheduled workflow's steps changed on the floor since (Undo in Build Mode), they
+  // are read again as soon as the station has the new floor.
+  const stepsSeen = new Map();
+  function readAgain(l) {
+    const now = JSON.stringify((l.steps || []).map(s => [s.id, s.agentId, s.brief]));
+    if (stepsSeen.get(l.key) === now || !ownJobs(l).length) return;
+    stepsSeen.set(l.key, now);
+    try { Promise.resolve(World.syncPlan?.()).then(pollStarts, () => stepsSeen.delete(l.key)); } catch (_) { stepsSeen.delete(l.key); }
+  }
   // The station file after this page's own changes are in it, or null when that could not be confirmed.
   async function stationFile() {
     // onChange coalesces station edits in a microtask. Flush that edit
@@ -895,7 +904,7 @@ const WorkflowsWindow = (() => {
       },
       routine: l => ownJobs(l)[0],
       // A schedule of its own waits: the steps changed after they were approved for it (Undo in Build Mode, an older station put back).
-      waits: l => ownJobs(l).some(j => j.stepsChanged),
+      waits: l => { readAgain(l); return ownJobs(l).some(j => j.stepsChanged); },
       webNote,
       // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
       // Only what this page has read. A fact it has not read is left out, so a notice never claims it.
