@@ -116,13 +116,14 @@ function makeRemoteHost(d) {
      phone refused the whole list, and the whole chat, for it. The store names such rows (`unproved`); they are left out and everything
      else is shown. A store that can prove nothing at all is still refused: an undone message must never come back. */
   const PROOF_BATCH = 2000;
-  const UNPROVED = 'the station cannot check the saved messages of this chat right now';   // it reaches the phone as it stands
+  const UNPROVED = 'the station cannot check the saved messages of this chat right now';
+  const refuse = said => { throw Object.assign(new Error(said), { plain: true }); };   // a sentence for the person at the phone: the gateway passes it on as it stands
   function cachedUndos(ids, prove) {
     if (ids.length > PROOF_BATCH) ids.sort((a, b) => a - b);
     const undone = [], unproved = [];
     for (let i = 0; i < ids.length; i += PROOF_BATCH) {
       const proof = prove(ids.slice(i, i + PROOF_BATCH));
-      if (!proof || !Array.isArray(proof.retracted) || (proof.state !== 'done' && !Array.isArray(proof.unproved))) throw new Error(UNPROVED);
+      if (!proof || !Array.isArray(proof.retracted) || (proof.state !== 'done' && !Array.isArray(proof.unproved))) refuse(UNPROVED);
       undone.push(...proof.retracted); unproved.push(...(proof.unproved || []));
     }
     return { undone, unproved };
@@ -145,8 +146,9 @@ function makeRemoteHost(d) {
      does (frontend/app/chat.js mergeCanonicalHistory, copied here; keep the two in step): the desk's rows keep their
      order, a station turn with a twin enriches it, and a turn the desk never saw is inserted after the last row a
      station turn matched. Nothing is dropped and nothing is reordered, except what the desk itself drops at the end of its own merge
-     (TurnMerge.settled, the same step: an October chat's second copy of a question came back after its answer, 12-23). */
-  function mergeCanonical(local, turns, identity) { return TurnMerge.settled(mergedCopies(local, turns, identity), turns, identity); }
+     (TurnMerge.settled, the same step: an October chat's second copy of a question came back after its answer, 12-23), and a note stands
+     where the agent read it (TurnMerge.placeNotes, the desk's last step too: without it a phone under the rollback merge read the note after the answer to it). */
+  function mergeCanonical(local, turns, identity) { return TurnMerge.placeNotes(TurnMerge.settled(mergedCopies(local, turns, identity), turns, identity)); }
   function mergedCopies(local, turns, identity) {
     const legacy = () => TurnMerge.legacyWithIdentity(local.map(r => r && typeof r.content === 'string' ? Object.assign({}, r, { content: redactText(r.content) }) : r), turns, identity);
     if (!d.turnDual || !identity) return legacy();
@@ -164,8 +166,8 @@ function makeRemoteHost(d) {
   // limit: the newest N turns (a phone SEND hands the model at most 100, as it always did; a page reads them all); more: true keeps the
   // station's file and steer rows too (the thread asks; nothing that feeds a model does), 'steer' keeps its steer rows (a replay window
   // outside the rollback mode)
-  // The thread (more === true) reads the rows as a chat draws them (TurnMerge.shownRows) and leaves a damaged one out; what a send hands the
-  // model keeps its own shape, and is refused while one row of it cannot be proved, as the desk refuses its send.
+  // The thread (more === true) reads the rows as a chat draws them (TurnMerge.shownRows); what a send hands the model keeps its own shape.
+  // Both leave out a damaged row: a send was refused while one stood in the chat, and it stands there for good.
   function mergedTurns(streamId, limit, more, desk) {
     const w = desk === undefined ? deskSessions().find(x => x.id === streamId) : desk;   // desk: the session a caller already read (a save read is the whole save)
     let local = w && Array.isArray(w.history) ? w.history : [];
@@ -177,7 +179,6 @@ function makeRemoteHost(d) {
       const { undone: retracted, unproved } = cachedUndos(ids, batch => typeof d.transcript.cacheRetractions === 'function' &&
         d.transcript.cacheRetractions(streamId, batch));
       if (unproved.length) {
-        if (more !== true) throw new Error(UNPROVED + ', so nothing was sent');
         const lost = new Set(unproved);
         local = local.filter(row => !(row && row.idFrom !== 'collision' && (!row.streamId || row.streamId === streamId) && lost.has(row.rowId)));
       }
@@ -207,35 +208,55 @@ function makeRemoteHost(d) {
       for (const r of TurnMerge.shownRows([row]).reverse()) {
         if (r.role !== 'user' || r.sys) continue;
         const words = flat(r.typed != null && flat(r.typed) ? r.typed : r.content);
-        if (words && !r.station && !r.from) return { words, ts: r.ts };
-        if (!sent && r.station !== 'note') sent = { words: flat(asSaid(r.from ? r.content : row.content)), ts: r.ts };
+        if (words && !r.station && !r.from) return { words, ts: r.ts, row };
+        if (!sent && r.station !== 'note') sent = { words: flat(asSaid(r.from ? r.content : row.content)), ts: r.ts, row };
       }
     }
     return sent || { words: '', ts: 0 };
   }
 
+  /* A LINE IS QUOTED ONLY WHEN IT IS PROVED (12-23). An undone message came back in the list from the desk's save: the rows without the
+     station's id were never asked about. So a saved row is quoted when the station answers for its id; a note filed without one, when
+     its run still has a message here; and nothing else is, once the station holds a record of the chat (that record has the last thing
+     you wrote). A chat the station holds nothing of has only the desk's copy, and nothing in it was ever undone. */
+  const LIST_MAX = 500;
+  const lines = new Map();   // streamId -> { turns, lastAt, last, runs, agentId }: the line the station's record gave, while its count and time stand
+  const runsIn = turns => new Set(turns.filter(r => r && r.role !== 'system' && !r.sys && r.sourceRunId).map(r => String(r.sourceRunId)));
+  function goneSince(row) {   // a memory forgotten since, or the chat deleted, writes no row there
+    return !!row && [d.transcript.isForgotten, d.transcript.isQuoteForgotten].some(ask => typeof ask === 'function' && ask(row) === true);
+  }
+  const lineStands = c => { const l = lines.get(c.streamId); return !!l && l.turns === c.turns && l.lastAt === c.lastAt && !goneSince(l.last.row); };
+
   async function threads(o) {
     const out = [], seen = new Set();
     const names = new Map(agentsList().map(a => [a.agentId, String(a.name || '').toLowerCase()]));
-    const tails = new Map();   // streamId -> the newest messages the station holds under your name there
-    const said = (turns, streamId) => { const last = lastSaid(turns); tails.set(streamId, { rows: turns.filter(r => r.role === 'user'), last }); return clip(last.words, 140); };
+    const workers = workerStreams();
+    const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved), atDesk = new Set(sessions.map(w => w.id));
+    const tails = new Map();   // streamId -> the last thing you wrote there by the station's record, and the runs that have a message in it
+    const said = (turns, streamId) => { const last = lastSaid(turns); tails.set(streamId, { last, runs: runsIn(turns) }); return clip(last.words, 140); };
     let rows = null;
     // a record the station cannot vouch for right now takes only its own lines away: the desk's chats are still listed
-    try { rows = d.transcript.view('display', null, { op: 'streams', limit: 500, previewChars: 140, said }) || []; } catch (e) { note('remote.host.streams', e); }
-    const workers = workerStreams();
-    const saved = savedSessions('remote.host.deskSessions'), sessions = deskSessions(saved);
-    if (!saved || (!rows && !sessions.length)) throw new Error('The station cannot read its saved chats right now');   // the phone keeps its last list and says so; an empty one reads "No sessions yet"
+    try { rows = d.transcript.view('display', null, { op: 'streams', limit: LIST_MAX, previewChars: 140, said, have: lineStands, only: id => atDesk.has(id) || seesStream(id, { saved, workers }) }) || []; } catch (e) { note('remote.host.streams', e); }
+    const recorded = rows && rows.length < LIST_MAX ? new Set(rows.map(r => r.streamId)) : null;   // null: which chats the station has a record of is not known
+    for (const r of rows || []) {
+      if (r.held) { const l = lines.get(r.streamId); tails.set(r.streamId, l); r.preview = clip(l.last.words, 140); r.agentId = r.agentId || l.agentId; }
+      else if (tails.has(r.streamId) && !r.partial) lines.set(r.streamId, Object.assign({ turns: r.turns, lastAt: r.lastAt, agentId: r.agentId || '' }, tails.get(r.streamId)));
+      else lines.delete(r.streamId);
+    }
+    if (recorded) for (const id of lines.keys()) if (!recorded.has(id)) lines.delete(id);
+    if (!saved || (!rows && !sessions.length)) refuse('The station cannot read its saved chats right now');   // the phone keeps its last list and says so; an empty one reads "No sessions yet"
     rows = rows || [];
     const stationHas = new Set(rows.filter(r => Number(r.turns) > 0).map(r => r.streamId));
     // One owner per row and batch: a second chat that claims the same row is asked about on its own (the store refuses both in one ask).
-    const claims = [], key = (streamId, rowId) => streamId + '\u0000' + rowId;
+    // A row a /branch copied names the chat it came from, and is asked about there.
+    const claims = [], key = (streamId, rowId) => streamId + '\u0000' + rowId, holder = (w, row) => String(row.streamId || w.id);
     for (const w of sessions) {
       if (o.agentId && String(w.agentId || 'agent') !== o.agentId) continue;
       for (const row of Array.isArray(w.history) ? w.history : []) {
-        if (!isProse(row) || row.idFrom === 'collision' || (row.streamId && row.streamId !== w.id) || !Number.isSafeInteger(row.rowId) || row.rowId <= 0) continue;
+        if (!(isProse(row) || (row && row.steerEcho)) || row.idFrom === 'collision' || !Number.isSafeInteger(row.rowId) || row.rowId <= 0) continue;
         let i = 0;
-        while (claims[i] && claims[i].has(row.rowId) && claims[i].get(row.rowId) !== w.id) i++;
-        (claims[i] = claims[i] || new Map()).set(row.rowId, w.id);
+        while (claims[i] && claims[i].has(row.rowId) && claims[i].get(row.rowId) !== holder(w, row)) i++;
+        (claims[i] = claims[i] || new Map()).set(row.rowId, holder(w, row));
       }
     }
     const undone = new Set(), unproved = new Set();
@@ -260,11 +281,16 @@ function makeRemoteHost(d) {
       // noise on a phone; one whose turns live only in the station's record (the desk never opened it since) is not
       if (!turns && !stationHas.has(w.id) && (!w.title || String(w.title).trim().toLowerCase() === (names.get(agentId) || agentId.toLowerCase()))) continue;
       // the newer of the desk's last message and the station's: a chat answered from the phone keeps its old copy in the save until the desk opens it
-      const tail = tails.get(w.id) || { rows: [], last: { words: '', ts: 0 } }, known = hist.filter(row => !(own(row) && unproved.has(key(w.id, row.rowId))));
-      const mine = lastSaid(TurnMerge.settled(tail.rows.concat(known), tail.rows, null));
+      const tail = tails.get(w.id) || { runs: new Set(), last: { words: '', ts: 0 } };
+      const byId = row => row.idFrom !== 'collision' && Number.isSafeInteger(row.rowId) && row.rowId > 0, at = row => key(holder(w, row), row.rowId);
+      const proved = hist.filter(row => byId(row) && !unproved.has(at(row)) && !undone.has(at(row)));
+      const runs = new Set([...tail.runs, ...runsIn(proved)]), alone = !!recorded && !recorded.has(w.id);
+      const known = alone ? hist.filter(row => !byId(row) || proved.includes(row)) : hist.filter(row => proved.includes(row) || (row.steerEcho && !byId(row) && runs.has(String(row.sourceRunId || ''))));
+      const mine = lastSaid(TurnMerge.settled(known, [], null));
       const preview = clip((mine.words && !(tail.last.words && Number(tail.last.ts) > (Number(mine.ts) || 0)) ? mine : tail.last).words, 140);
       out.push({ streamId: w.id, agentId, title: w.title ? clip(w.title, 80) : '', turns, lastAt: Number(w.lastActiveAt) || 0, preview, source: 'desk' });
     }
+    let asked = 0;   // a chat whose agent its newest rows did not name costs a read of its own: so many a list, the rest with the next one
     for (const r of rows) {
       if (seen.has(r.streamId)) {   // the station may have newer turns than the desk save: surface the later time
         const row = out.find(x => x.streamId === r.streamId);
@@ -273,13 +299,19 @@ function makeRemoteHost(d) {
       }
       if (!seesStream(r.streamId, { saved, workers })) continue;   // background work has its own surfaces, and a chat the desk hides (archived, a group) stays hidden here too
       let agentId = r.agentId || '';
-      if (!agentId) { try { const h = d.transcript.view('display', r.streamId, { limit: 1 }); agentId = (h[0] && h[0].agentId) || ''; } catch (e) { note('remote.host.threadAgent', e); } }
+      if (!agentId && asked++ < 24) { try { const h = d.transcript.view('display', r.streamId, { limit: 1 }); agentId = (h[0] && h[0].agentId) || ''; if (lines.has(r.streamId)) lines.get(r.streamId).agentId = agentId; } catch (e) { note('remote.host.threadAgent', e); } }
       if (o.agentId && agentId !== o.agentId) continue;
       out.push({ streamId: r.streamId, agentId, title: '', turns: r.turns, lastAt: r.lastAt, preview: r.preview || '', source: /^remote_/.test(r.streamId) ? 'phone' : 'station' });
     }
     out.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
     return out.slice(0, o.limit).map(r => Object.assign({}, r, { title: redactText(asSaid(r.title)), preview: redactText(asSaid(r.preview)) }));
   }
+
+  /* A CHAT THE DESK KEEPS TO ITSELF (12-23): archived, a group chat, or a helper's own thread. The list left them out, and a request that
+     named one still opened it and even ran a task inside a group chat, as one agent, past the group's own rules. It is refused by the
+     list's rule, and ACTIVITY gives no way into it. A save that cannot be read refuses too, but for a chat this phone began itself. */
+  const AT_DESK = 'This chat cannot be opened from the phone. Open it on your computer.';
+  const keptAtDesk = (streamId, saved, workers) => (workers || workerStreams()).has(streamId) || (saved || []).some(w => w && w.id === streamId && !listedSession(w));
 
   /* WHICH CONVERSATIONS A PHONE SEES, as one yes/no (#205: a desk run streams to the phones only inside one of these). The
      thread list's own rule above: never the global stream or a background lane (cron, night shift, workshop), never a
@@ -316,7 +348,10 @@ function makeRemoteHost(d) {
     return TurnAttachment.wordsOf(r) === '' ? { attachments: out, labelOnly: true } : { attachments: out };
   }
   async function thread(o) {
-    const all = mergedTurns(o.streamId, undefined, true);   // already as a chat draws them: what the station sent itself is left out, or one line of its own
+    const saved = savedSessions('remote.host.thread');
+    if (!saved && !/^remote_/.test(o.streamId)) refuse('The station cannot read its saved chats right now');
+    if (keptAtDesk(o.streamId, saved)) refuse(AT_DESK);
+    const all = mergedTurns(o.streamId, undefined, true, deskSessions(saved).find(x => x.id === o.streamId) || null);   // already as a chat draws them: what the station sent itself is left out, or one line of its own
     const cursor = Number(o.beforeRowId);
     const cursorAt = Number.isSafeInteger(cursor) && cursor > 0 ? all.findIndex(r => r.streamId === o.streamId && r.rowId >= cursor) : -1;
     const end = cursorAt >= 0 ? cursorAt : Number.isSafeInteger(cursor) && cursor > 0 ? all.length : Math.max(0, all.length - (Number(o.before) || 0));
@@ -363,6 +398,7 @@ function makeRemoteHost(d) {
     // a chat of the desk's runs in its own project with its own history: neither can be known while the save cannot be read
     const desks = savedSessions('remote.host.send');
     if (!desks && o.streamId && !/^remote_/.test(streamId)) return { ok: false, error: 'the station cannot read its saved chats right now, so nothing was sent. Try again in a moment' };
+    if (keptAtDesk(streamId, desks)) return { ok: false, error: AT_DESK + ' Nothing was sent' };
     const desk = deskSessions(desks).find(x => x.id === streamId) || null;
 
     // the conversation so far: the desk's memory of this session plus anything the station recorded since
@@ -635,10 +671,11 @@ function makeRemoteHost(d) {
      steps), then what finished, with its result line and the files it made. Background self-talk is left out.
      It reads the same run history the desk's activity feed reads; nothing here is inferred. */
   async function activity(o) {
+    const saved = savedSessions('remote.host.activity'), workers = workerStreams(), way = streamId => (streamId && !keptAtDesk(streamId, saved, workers) ? streamId : '');
     const live = (await status()).runs.map(r => {
       const rec = recent.find(x => x.runId === r.runId);
       return { runId: r.runId, agentId: r.agentId, state: 'working', startedAt: r.startedAt || null, source: r.source || null,
-        title: rec ? rec.title : '', streamId: rec ? rec.streamId : (r.streamId || '') };
+        title: rec ? rec.title : '', streamId: way(rec ? rec.streamId : r.streamId) };
     });
     let rows = [];
     try { rows = (d.runHistory && d.runHistory(o.limit + 20)) || []; } catch (e) { note('remote.host.runHistory', e); rows = []; }
@@ -667,7 +704,7 @@ function makeRemoteHost(d) {
       done.push({ runId: r.runId, agentId: r.agentId, state, outcome: oc.outcome, tone: RunOutcome.look(oc).tone, ...(oc.failureCode ? { failureCode: oc.failureCode } : {}),
         title: clip(flat(asSaid(r.sessionTitle || (r.title ? TurnKinds.runName(r) : ''))), 140), result: clip(said, 240),
         error: state === 'done' ? '' : clip(oc.outcome === 'failed' ? oc.failureCode : RunOutcome.line(oc), 80),
-        startedAt: r.startedAt || null, endedAt: r.endedAt || null, usd: Number(r.usd) || 0, streamId: r.streamId || '', files });
+        startedAt: r.startedAt || null, endedAt: r.endedAt || null, usd: Number(r.usd) || 0, streamId: way(r.streamId), files });
       if (done.length >= o.limit) break;
     }
     return { at: now(), live, done };

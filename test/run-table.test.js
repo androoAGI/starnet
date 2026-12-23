@@ -675,4 +675,20 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
   A.eq([t.stopOwners('estop'), t.stopAll('estop'), t.size()], [0, 0, 0], 'released owners and cores leave no stop attempts or sticky state');
 }
 
+// ---- a run still on its way in when everything was stopped (0.17.0 review, 12-23) ----
+{
+  let at = 100; const t = RunTable.makeRunTable({ now: () => at }), stops = [];
+  const ask = (runId, askedAt) => { const ac = new AbortController(), run = t.admit({ runId }, { signal: ac.signal, stop: () => { stops.push(runId); ac.abort(); }, askedAt }); return { ac, run }; };
+  const calm = ask('calm', 90);
+  A.ok(!calm.ac.signal.aborted, 'a run asked for while nothing was ever stopped starts');
+  calm.run.release();
+  at = 200; t.stopAll('estop'); at = 210;
+  A.ok(ask('late', 150).ac.signal.aborted, 'a run asked for before the stop and admitted after it is stopped as it comes in');
+  A.ok(!ask('next', 205).ac.signal.aborted, 'one asked for after the stop runs');
+  A.ok(!t.admit({ runId: 'untold' }, { stop: () => stops.push('untold') }).entry.stopper, 'an owner that names no time is admitted as before');
+  at = 50;
+  A.ok(!ask('clock set back', 40).ac.signal.aborted, 'a clock set back behind the last stop never stops new work');
+  A.eq(stops, ['late'], 'only the one on its way was stopped');
+}
+
 A.report('run-table.test');

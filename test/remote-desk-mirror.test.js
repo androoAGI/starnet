@@ -121,13 +121,15 @@ const script = [
   await send('ws_shop');
   A.eq([ran[0].projectRoot, ran[0].system], ['C:/shop', 'You are FORGE.\n\nPROJECT FOLDER: C:/shop'], 'the phone run works in the chat\'s folder and is told so, as at the desk');
   A.eq(ran[0].connectorAuthority, { withholdHostPower: true }, 'an always-ask phone still asks first there');
-  await send('ws_plain'); await send('remote_forge_1'); await send('ws_group'); await send('ws_arch'); await send('ws_plain', { projectRoot: 'C:/shop' });
-  A.eq(ran.slice(1).map(o => [o.projectRoot, o.system]), Array(5).fill([undefined, 'You are FORGE.']), 'no folder for a chat without one, a chat the phone cannot see, or a folder the phone names itself');
+  await send('ws_plain'); await send('remote_forge_1'); await send('ws_plain', { projectRoot: 'C:/shop' });
+  A.eq(ran.slice(1).map(o => [o.projectRoot, o.system]), Array(3).fill([undefined, 'You are FORGE.']), 'no folder for a chat without one, or a folder the phone names itself');
+  const shut = [await send('ws_group'), await send('ws_arch')];   // they ran, without the folder, until 12-23
+  A.eq([shut.map(r => r.ok), ran.length], [[false, false], 4], 'a chat the phone cannot see is not sent to at all: ' + shut[0].error);
   await send('ws_lapsed');
-  A.eq([ran[6].projectRoot, ran[6].system], [undefined, 'You are FORGE.\n\nPROJECT FOLDER NOT TRUSTED: C:/gone'], 'a folder that is not approved any more is not worked in, and the agent is told, as at the desk');
+  A.eq([ran[4].projectRoot, ran[4].system], [undefined, 'You are FORGE.\n\nPROJECT FOLDER NOT TRUSTED: C:/gone'], 'a folder that is not approved any more is not worked in, and the agent is told, as at the desk');
   A.eq(asked, ['C:/shop', 'C:/gone'], 'the station is asked about the saved folder only');
   broken = true; await send('ws_shop');
-  A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [7, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
+  A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [5, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
   // the thread list while the save cannot be read: a failed read, so the phone keeps its last list. An empty list read "No sessions yet".
   let locked = false;
   const lists = makeRemoteHost({ now: () => 1000, roster: () => [], transcript: { view: () => [{ streamId: 'remote_forge_1', agentId: 'forge', turns: 2, lastAt: 5, preview: 'hi' }] },

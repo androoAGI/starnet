@@ -1107,6 +1107,20 @@ function makeSegmentedTranscriptIo(opts) {
     for (const line of seg.bad) if (claim(line)) throw new Error('segment ' + n + ' contains unreadable transcript evidence naming the claim');
     return seg.rows.filter(row => row.streamId === sid);
   }
+  /* A LISTING READS EACH SEGMENT ONCE (12-23). Its budget counted every conversation's visit to a segment, so twenty-four chats kept in one
+     segment spent it and every older chat was listed without a line. `remaining` counts segments parsed: one is grouped by the streams the
+     listing wants and kept for as long as that listing runs. -> the stream's rows there, or null when the budget is spent. */
+  function listedRowsIn(n, sid, budget) {
+    const kept = budget.segments || (budget.segments = new Map());
+    if (!kept.has(n)) {
+      if (!Number.isSafeInteger(budget.remaining) || budget.remaining <= 0) return null;
+      budget.remaining--;
+      const group = new Map();
+      for (const row of readRows(n, false)) if (!budget.wanted || budget.wanted.has(row.streamId)) { const rows = group.get(row.streamId); if (rows) rows.push(row); else group.set(row.streamId, [row]); }
+      kept.set(n, group);
+    }
+    return kept.get(n).get(sid) || [];
+  }
   function history(streamId, options) {
     const vouch = options && options.vouch && typeof options.vouch === 'object' ? options.vouch : null;
     if (vouch && (degraded || unvouched || unsafe)) {
@@ -1131,11 +1145,9 @@ function makeSegmentedTranscriptIo(opts) {
         const error = new Error('transcript history exceeds its segment proof budget');
         error.code = 'TRANSCRIPT_UNVOUCHED'; throw error;
       }
-      if (previewBudget) {
-        if (!Number.isSafeInteger(previewBudget.remaining) || previewBudget.remaining <= 0 || previewSegments >= PREVIEW_SEGMENTS_PER_STREAM) break;
-        previewBudget.remaining--; previewSegments++;
-      }
-      const rows = claim ? vouchedRowsIn(meta.number, streamId, claim) : streamRowsIn(meta.number, streamId, strict);
+      if (previewBudget && ++previewSegments > PREVIEW_SEGMENTS_PER_STREAM) break;
+      const rows = previewBudget ? listedRowsIn(meta.number, streamId, previewBudget) : claim ? vouchedRowsIn(meta.number, streamId, claim) : streamRowsIn(meta.number, streamId, strict);
+      if (!rows) { if (previewBudget.cut) previewBudget.cut.add(streamId); break; }   // not read this time: the listing says so
       for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) if ((!runId || rows[i].sourceRunId === runId) && (!(options && options.dispatchState) || rows[i].dispatchState === options.dispatchState)) out.push(rows[i]);
       if (out.length >= limit) break;
     }
@@ -1225,10 +1237,11 @@ function makeSegmentedTranscriptIo(opts) {
     return best.map(clone);
   }
   function streams(options) {
-    const limit = Math.max(1, Math.min(100, num(options && options.limit) || 20));
+    const limit = Math.max(1, Math.min(500, num(options && options.limit) || 20)), only = options && typeof options.only === 'function' ? options.only : null;
     const previewChars = Math.max(1, num(options && options.previewChars) || 160);
     const by = new Map();
     for (const meta of manifest.segments) for (const sid of Object.keys(meta.streams || {})) {
+      if (only && !by.has(sid) && !only(sid)) continue;
       const s = meta.streams[sid];
       let dst = by.get(sid);
       if (!dst) dst = { streamId: sid, turns: 0, lastAt: 0, preview: '' };
