@@ -49,6 +49,8 @@
      enqueue(delivery)         a durable delivery that answers no receipt (an existing id returns that record)
      settle(ids, { notice })   the receipts end with no durable reply (or with this notice, in the same write)
      settleRun(runId, ...)     every receipt one run stands for (a merged batch) settles in one write
+     haltKept()                E-STOP: every message still waiting to run, in any chat of any channel, leaves, and its chat is told
+                               which and how to send it, in the SAME write
      markDead / clearDead      a chat removed this bot: its queued replies become tombstones in that write
      forgetThread(chat, thread)  that topic is gone: the chat's durable route (and the hub's) stops aiming at it
      release(id)               a 'caller' record leaves once its caller has recorded the outcome (pruned after 7 days)
@@ -100,6 +102,7 @@
 
 const { note: failNote, swallow } = require('../failopen.js');
 const Publication = require('./history-publication.js');
+const { estopped } = require('./next-turn.js');   // E-STOP's words for what waited (haltKept)
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULTS = Object.freeze({
@@ -1078,6 +1081,34 @@ function makeDeliveryLedger(deps) {
       const ids = doc.receipts.filter(r => r.attempt && r.attempt.runId === String(runId) && (!o.channel || r.channel === String(o.channel))).map(r => r.id);
       for (const id of arr(o.ids)) if (ids.indexOf(id) < 0) ids.push(id);
       return Object.assign({ ids: ids }, ledger.settle(ids, { notice: o.notice }));
+    },
+    /* E-STOP TAKES BACK WHAT WAITS (12-23). A message kept for the end of an update, a backup or a full lane had no run to stop, so it
+       ran after an emergency stop once the wait was over, also after a restart. It leaves for good, its chat is told in the same write
+       (words quoted, send it again), and it is the store's step, not a hub's: a channel that is offline right now is stopped too. A
+       message being worked on is its own run's to end (halt.js markEnd); one that can never run again keeps its own notice (attemptOf).
+       One a crash left before it began waits the same way, if it would start a run (the sender's mayRun). */
+    haltKept() {
+      if (!ready()) return { kept: 0, durable: false };
+      const waiting = new Map();
+      for (const r of doc.receipts) {
+        const a = r.attempt, sender = senders.get(r.channel);
+        if (claims.get(r.id) || (a && (a.tools > 0 || a.outside || a.replays > 0))) continue;
+        if (!r.deferred && !(sender && typeof sender.mayRun === 'function' && sender.mayRun(r.message))) continue;
+        const chat = chatKeyOf(r.channel, r.chatId);
+        waiting.set(chat, (waiting.get(chat) || []).concat(r));
+      }
+      let kept = 0;
+      for (const [chat, rows] of waiting) {
+        const c = doc.chats[chat], first = rows[0];
+        kept += removeReceipts(rows.map(r => r.id));
+        placeDelivery(newDelivery({ id: 'notice:estop:' + chat + ':' + now(), channel: first.channel, chatId: first.chatId, kind: 'notice', reason: 'interrupted',
+          route: c && c.route ? c.route : null, parts: [estopped(rows.map(r => r.message.text))] }));
+        const sender = senders.get(first.channel);
+        if (sender && typeof sender.keptGone === 'function') sender.keptGone(first.chatId);
+      }
+      const durable = kept ? commit('estop') : true;
+      for (const chat of waiting.keys()) drive(chat).catch(swallow('channels.ledger.estop'));
+      return { kept, durable };
     },
     delivery(id) { return deliveryById(String(id)); },
     publication(id) {

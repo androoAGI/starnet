@@ -28408,6 +28408,8 @@ function handleHalt(req, res) {
   const sampleInflights = sampleRuns.halt();
   // Preserve the existing attempted-owner count, then mark/abort hubs before the final fresh-core stop below.
   const halted = runTable.stopOwners('estop') + killAll(null, tgInflight, dcInflight, ...genericInflights, ...tgBotInflights, devInflight, stepTest ? stepTest.inflight : null, ...triggerInflights, lineResumeInflight, ...sampleInflights);   // owned runs + ALL channel hub runs (see sidecar/halt.js) + the walks of held jobs a person let go on
+  let kept = { kept: 0, durable: true };   // chat messages kept for after an update or a full lane: they never run, and each chat is told (delivery-ledger.js haltKept)
+  try { kept = channelStore.ledger.haltKept(); } catch (e) { kept = { kept: 0, durable: false }; failNote('channels.estop.kept', e); }
   // a phone task accepted a moment ago gets its owned admission only on the next tick (host.send's setImmediate): stop it too, so an
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;
@@ -28472,7 +28474,7 @@ function handleHalt(req, res) {
   catch (e) { overseerHaltPersisted = false; console.warn('[overseer] stop could not persist:', e.message); }
   try { cronLock.release(); } catch (_) {}  // G4.3: drop any cron lock this process holds so an E-STOP mid-tick never wedges the next tick (standalone halt-block addition; G2 will add connectors.close here)
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
+  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, keptStopped: kept.kept, keptStopPersisted: kept.durable, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
 }
 
 // POST /api/channels/telegram/connect { token, key?, model, provider? } — the Messaging tab hands over the
