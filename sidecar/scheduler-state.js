@@ -18,17 +18,20 @@ function nextFireOf(state, job) {
 /* A WORKFLOW'S SCHEDULE THAT WAITS FOR A PERSON (workflow-edit.js waitsFor, handed in as the host's `waits`): it is on and has a time, and no
    run starts. It has no next fire, and every page and tool that lists it says why, in these words. say = one line; why = with the way out. */
 const WAITS = Object.freeze({
-  steps: Object.freeze({ say: 'waits for a review in WORK', why: 'the steps of its workflow changed after it was set, so it does not run until a person reviews them: open the workflow in WORK and press Review steps' }),
-  gone: Object.freeze({ say: 'its workflow is gone', why: 'its workflow is not on the station any more, so it cannot run: press Redo in Build Mode to bring it back, or delete the schedule' })
+  steps: () => ({ say: 'waits for a review in WORK', why: 'the steps of its workflow changed after it was set, so it does not run until a person reviews them: open the workflow in WORK and press Review steps', at: 'WORK' }),
+  gone: () => ({ say: 'its workflow is gone', why: 'its workflow is not on the station any more, so it cannot run: press Redo in Build Mode to bring it back, or delete the schedule', at: 'SCHEDULES' }),
+  agent: w => ({ say: 'step 1 is ' + w.who + ' now, not ' + w.was, why: 'step 1 of its workflow is ' + w.who + ' now and this schedule still names ' + w.was + ', so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', at: 'SCHEDULES' }),
+  desk: w => ({ say: w.who + (w.many ? ' need' : ' needs') + ' a desk or computer', why: w.who + (w.many ? ' have' : ' has') + ' no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', at: 'WORK' }),
+  crew: w => ({ say: 'step ' + w.step + ' needs another agent', why: 'the agent of step ' + w.step + ' is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', at: 'WORK' })
 });
 function waitOf(state, job) {
-  const kind = state && typeof state.waits === 'function' && job ? state.waits(job) : '';
-  return WAITS[kind] ? Object.assign({ kind }, WAITS[kind]) : null;
+  const w = state && typeof state.waits === 'function' && job ? state.waits(job) : null, words = w && WAITS[w.kind];
+  return words ? Object.assign({ kind: w.kind }, words(w)) : null;
 }
-// …as it rides a schedule's row (GET /api/cron): nothing on a schedule that waits for nobody
+// …as it rides a schedule's row (GET /api/cron): nothing on a schedule that waits for nobody. waitsAt: the window its way out is in
 function waitRow(state, job) {
-  const w = waitOf(state, job);
-  return w ? Object.assign({ waits: w.say, nextFireAt: null }, w.kind === 'gone' ? { workflowGone: true } : { stepsChanged: true }) : {};
+  const w = waitOf(state, job), flag = w && { gone: 'workflowGone', steps: 'stepsChanged' }[w.kind];
+  return w ? Object.assign({ waits: w.say, waitsWhy: w.why, waitsAt: w.at, nextFireAt: null }, flag ? { [flag]: true } : {}) : {};
 }
 
 /* A ONE-TIME schedule that is over: 'completed' | 'stopped' | 'failed', the SCHEDULES panel's own three words, else ''. It never fires

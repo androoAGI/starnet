@@ -38,7 +38,7 @@ const CrewActivity = (() => {
       groups.get(aid).push(item);
     };
     for (const q of needs) {
-      if (q.kind==='held') continue;   // its job is a row below, with the same review behind it
+      if (q.kind==='held' && !q.schedule) continue;   // its job is a row below, with the same review behind it
       const wsId = home(q.wsId || (q.build?.runId && typeof WorkshopStore !== 'undefined' &&
         WorkshopStore.sessionIdOf?.(q.build.runId)));
       const w = wsId && Workstreams.get(wsId);

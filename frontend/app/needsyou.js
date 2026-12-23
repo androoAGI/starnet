@@ -15,7 +15,9 @@
      /api/plugins, re-read every minute), builds that need a keep/discard decision (GET /api/workshop/pending via
      WorkshopStore.pendingAll — DELIVERABLES' NEEDS A DECISION), a quest an agent says is done (QuestLedgerStore.pendingAttests),
      and goal-loop results waiting on review (LoopsReview.waiting — the loops watcher's own GET /api/loops). TO REVIEW (an
-     optional rating pile) and PROPOSALS (optional, in QUESTS) are not waits and are never listed.
+     optional rating pile) and PROPOSALS (optional, in QUESTS) are not waits and are never listed;
+   - a workflow's schedule that does not run until you act (its steps changed, an agent of it has no desk, …): the station's own word on
+     its row of GET /api/cron (scheduler-state.js waitRow), read with every other page that lists schedules (QuerySpine 'cron').
    - (org P01) a wait with NO live source — above all a background conversation whose finished reply asked you a question
      ("NOVA has a question for you", chat.js) — is the station's own stored wait (StationUI.storedWaits: unsettled, and not
      one a live source above already shows). It is a row here until it settles the way the bell entry always did (its
@@ -110,6 +112,16 @@ const NeedsYou = (() => {
   const WAIT_RANK = { approval: 0, question: 0, group: 0, stepin: 1, attest: 2, build: 2, loop: 2, held: 2, extension: 2, asked: 2 };
   const STEPIN_WHY = { login: 'sign in', '2fa': 'enter a sign-in code', captcha: 'get past a human check', payment: 'confirm a payment', other: 'help with a page' };
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  // the schedules that wait, from the read SCHEDULES and the widgets share; one that failed keeps the last answer
+  let waiting = [];
+  function readSchedules(snap) {
+    const d = snap && snap.hasData && !snap.error && !snap.pending && snap.data;
+    if (!d || !Array.isArray(d.jobs) || (d.degraded && !d.jobs.length)) return;
+    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, why: j.waitsWhy || '', at: j.waitsAt === 'WORK' ? 'WORK' : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
+    if (JSON.stringify(next) === JSON.stringify(waiting)) return;
+    waiting = next;
+    render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
+  }
   const heldJobs = () => (typeof CrewJobs !== 'undefined' && CrewJobs.items ? CrewJobs.items().filter(j => j && j.held) : []);
   function blockingWaits(out, now) {
     if (typeof StepIn !== 'undefined' && StepIn.live) {
@@ -137,6 +149,11 @@ const NeedsYou = (() => {
     for (const j of heldJobs()) {
       out.push({ key: 'held:' + j.jobId, kind: 'held', job: j.key, who: nameOf(j.agentId), aid: j.agentId, what: 'has a workflow job waiting for you: "' + j.title + '"',
         rail: { verb: 'has a workflow job waiting', text: j.title }, where: 'WORK', since: 0 });
+    }
+    // …and a schedule that waits: one row each, whose door is the window its way out is in
+    for (const j of waiting) {
+      out.push({ key: 'schedule:' + j.id, kind: 'held', schedule: j, who: nameOf(j.agentId), aid: j.agentId, what: 'has a schedule waiting for you: "' + j.name + '" (' + j.waits + ')', tip: j.why,
+        rail: { verb: j.waits, text: j.name }, where: j.at, since: 0 });
     }
     refreshFeeds(false, now);
     // no time: the sidecar's pending lists carry none, so the row shows no age rather than a guessed one
@@ -277,6 +294,7 @@ const NeedsYou = (() => {
       if (!/^cron-/.test(String(ws.id)) || !kind || kind === 'stopped' || kind === 'succeeded' || !(Workstreams.unread && Workstreams.unread(ws))) continue;
       // it ran well since, or its schedule is gone — a question it asked still waits for its answer
       if (kind !== 'asked' && typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;
+      if (kind !== 'asked' && ws.automation && waiting.some(j => j.id === ws.automation.id)) continue;   // its schedule waits: that is its one row, and running it again would be refused
       const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
       const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
       // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's
@@ -395,7 +413,7 @@ const NeedsYou = (() => {
   // a group chat sits with what it waits on: an approval, else a question; a worker or a routine that ended ASKING sits with the
   // questions (review 8.1: "asked" is never failed)
   const familyOf = i => i.kind === 'group' ? (/approval/.test(String(i.what)) ? 'approvals' : 'questions')
-    : (END_LABEL[i.kind] && endOf(i) === 'asked') ? 'questions' : FAMILY_OF[i.kind] || 'waiting';
+    : (END_LABEL[i.kind] && endOf(i) === 'asked') ? 'questions' : i.schedule ? 'waiting' : FAMILY_OF[i.kind] || 'waiting';
   // what broke says what it was: Failed, Did not finish, Stopped — or the ones its rows hold ("Failed or stopped")
   const END_GROUP = [['failed', 'Failed'], ['unfinished', 'Did not finish'], ['stopped', 'Stopped']];
   function byKind(rows) {
@@ -538,6 +556,12 @@ const NeedsYou = (() => {
   function openDoor(i) {
     const ui = typeof StationUI !== 'undefined' ? StationUI : null;
     if (i.kind === 'stepin') { if (typeof StepIn !== 'undefined' && StepIn.open) StepIn.open(i.handoffId); return true; }
+    if (i.schedule) {
+      const j = i.schedule;
+      if (j.at === 'WORK' && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openLine) WorkflowsWindow.openLine(j.line);
+      else if (typeof AutomationWindow !== 'undefined' && AutomationWindow.manage) AutomationWindow.manage('routines', j.id);
+      return true;
+    }
     if (i.kind === 'held') {
       // the review the crew panel's row opens; a job that moved on says so in the same words
       const say = m => { if (ui && ui.notify) ui.notify(m, 'warn'); };
@@ -625,6 +649,7 @@ const NeedsYou = (() => {
       const row = e.target && e.target.closest ? e.target.closest('.ny-item[data-ny-key]') : null;
       if (row) { const i = items().find(x => x.key === row.dataset.nyKey); open(i); }
     });
+    if (typeof QuerySpine !== 'undefined' && QuerySpine.subscribe) QuerySpine.subscribe('cron', readSchedules);
     if (typeof U !== 'undefined' && U.bus && U.bus.on) {
       // an ask arrives or is answered anywhere (here, its card, the phone, a timeout): the list follows at once — and so do
       // NOTIFICATIONS › NEEDS YOU and the bell, on the SAME settle (org live walk 10-14: Approve cleared the rail at once while

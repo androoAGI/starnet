@@ -1978,6 +1978,7 @@ test/outside-content-source-214.test.js
 test/needs-you-one-list.test.js
 test/delegated-needsyou-escape.test.js
 test/needs-you-bell-settle.test.js
+test/needs-you-schedules.test.js
 test/org-crew-comms.test.js
 test/internal-run-not-working.test.js
 test/aux-effort.test.js

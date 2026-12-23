@@ -554,8 +554,8 @@ function makeLineRunner(deps) {
      o: { routineId, job (the saved job's handle), text (stage one's) } -> a line result, or null for any other error. */
   function cutLine(e, o) {
     if (!e || e.held !== true || !e.why) return null;
-    const why = (typeof d.restHeld === 'function' && d.restHeld(o.routineId, [], true)) || e.why;
-    const line = { text: o.text, usd: 0, hops: [], files: [], stopped: why, stop: { code: 'stage_incomplete', why } };
+    const left = typeof d.restHeld === 'function' && d.restHeld(o.routineId, [], true), why = left || e.why;
+    const line = { text: o.text, usd: 0, hops: [], files: [], stopped: why, stop: { code: 'stage_incomplete', why }, ...(left ? { unfinished: true } : {}) };
     if (o.job) o.job.lastLine = line;
     return line;
   }
@@ -587,7 +587,8 @@ function makeLineRunner(deps) {
     }
     // a schedule's later steps are the ones it was approved for, or the line ends there (the host's restHeld: workflow-edit.js)
     const routine = !j.resumed && typeof d.restHeld === 'function' && seed.origin ? seed.origin.routineId : null, ran = [String(seed.dockId || '')];
-    const held = next => { const why = routine ? d.restHeld(routine, ran, next) : ''; return why ? { code: 'stage_incomplete', why } : null; };
+    let unfinished = false;
+    const held = next => { const why = routine ? d.restHeld(routine, ran, next) : ''; if (why) unfinished = true; return why ? { code: 'stage_incomplete', why } : null; };
     const line = await chain.advance(Object.assign({}, seed, product ? { product } : null, j.job ? {
       jobId: j.job.id, deferTerminal: release => { j.job.terminalRelease = release; }
     } : null, { runAgent: async h => {
@@ -605,6 +606,7 @@ function makeLineRunner(deps) {
     // (a workflow taken off the floor ends the walk as a floor that names no next bay: the reason is that it was taken away)
     const cut = line.stopped && !(line.stop && ['no_outbox', 'wrong_line', 'refused'].includes(line.stop.code)) ? null : held(false);
     if (cut) { line.stop = cut; line.stopped = cut.why; }
+    if (unfinished) line.unfinished = true;   // approved steps did not run: its schedule's record never says that it finished (line-fire.js)
     if (j.job) { j.job.lastLine = line; if (!j.resumed) parkLine(j.job, seed, line, startedOn); }
     return line;
   }
