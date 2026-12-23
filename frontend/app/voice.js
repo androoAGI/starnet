@@ -2155,8 +2155,10 @@ const Voice = (() => {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
     if (spent) { heardOut(t); return; }   // Enter took these words: they go as that message, once
+    // no words came of it (a dropped connection, a take cut off): the ones already shown are the person's, so they stay in the box, unsent (12-23)
+    if (!t) { dictShown = ''; return; }   // endListening() handles the hands-free retry
     clearDictationPreview();
-    if (!t || spokenExit(t)) return;   // heard nothing — endListening() handles the hands-free retry
+    if (spokenExit(t)) return;
     sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
     // a dedicated "got it" cue (not the generic send click) so the user knows their words landed —
     // closes the perceived gap until the agent's first spoken word.
