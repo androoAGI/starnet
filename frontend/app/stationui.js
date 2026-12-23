@@ -7326,7 +7326,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p class="set-about">' + about + '</p>' +
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
       creditsPlanRows(j) +
-      '<div class="set-row"><span class="dim">BALANCE</span><b class="credits-bal" style="margin-left:auto">' + esc(bal) + '</b></div>' +
+      '<div class="set-row"><span class="dim">BALANCE</span><b class="credits-bal" style="margin-left:12px">' + esc(bal) + '</b></div>' +
       // #182: a call is admitted against the balance minus what calls still open hold. When the account's cloud reports
       // a hold, say it: a funded balance with every run refused was unexplainable from this card.
       (typeof j.heldUsd === 'number' && j.heldUsd > 0 && typeof j.availableUsd === 'number'
