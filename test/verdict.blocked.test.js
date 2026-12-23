@@ -227,6 +227,6 @@ const count = (r, who) => r.hops.filter(h => h === who).length;
   const asked = []; heldByBrief((...a) => { asked.push(a); return null; }, 'r', 'L', 'dock7', 'blocked');
   A.eq(asked[0], ['r', 'L', 'dock7'], 'heldByBrief: asks about the bay that ran, as the brief did');
   A.ok(/VERDICT: blocked stops the job here, and so does a reply with no VERDICT line: the work is held for a person/.test(read('frontend/app/build.js')) && !/no verdict = round again/.test(read('frontend/app/build.js')), 'the gate\'s help text says what the runner does');
-  A.eq(Verdict.heldWhy('1,1', 'missing_verdict'), 'the reviewer at the gate 1,1 gave no usable VERDICT line, so the work is held there — not sent on, not shipped', 'heldWhy: the missing-verdict hold has its own sentence');
+  A.eq(Verdict.heldWhy('1,1', 'missing_verdict'), 'the reviewer at the gate gave no usable VERDICT line, so the work is held there — not sent on, not shipped', 'heldWhy: the missing-verdict hold has its own sentence');
   A.report('verdict.blocked.test');
 })().catch(e => { console.error(e); process.exit(1); });

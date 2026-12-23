@@ -1897,7 +1897,7 @@ const WorkflowsWindow = (() => {
      its own for this checkpoint, so a second press is the same decision (the station answers the saved receipt) and never a second one. A
      decision the station refused after claiming it (the floor changed, E-STOP, a limit, a file) shows its reason here and the job stays held. */
   const WORD = { approve: 'APPROVE', send_back: 'SEND BACK', stop: 'STOP' };
-  const sentenceOf = t => { t = String(t == null ? '' : t).trim().replace(/[.\s]+$/, ''); return t ? t.charAt(0).toUpperCase() + t.slice(1) + '.' : ''; };
+  const sentenceOf = t => { t = (typeof LineVerdict !== 'undefined' && LineVerdict.plainGate ? LineVerdict.plainGate(t) : String(t == null ? '' : t)).trim().replace(/[.\s]+$/, ''); return t ? t.charAt(0).toUpperCase() + t.slice(1) + '.' : ''; };
   const tokenFor = (job, action) => {
     const k = job.id + ':' + (job.continuation && job.continuation.revision) + ':' + action;
     return S.tokens[k] || (S.tokens[k] = 'ui-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
