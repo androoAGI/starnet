@@ -14,6 +14,7 @@
      · a bad port is discovered BEFORE the working session is torn down. */
 'use strict';
 const A = require('./_assert.js');
+require('./helpers/public-names.js')('example.com');
 const { makeBrowserTools, _internals: T } = require('../sidecar/tools/builtin/browser.js');
 
 async function rejects(p, re, msg) {
