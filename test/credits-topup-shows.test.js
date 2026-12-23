@@ -65,7 +65,7 @@ function fixture(o = {}) {
     }
   };
   class FakeDate extends Date { static now() { return t; } }
-  const state = { status: o.status || { configured: true, linkSaved: true, linked: true, accountId: 'acct', balanceUsd: 1, purchaseUrl: 'https://account.test/account', history: [] } };
+  const state = { status: o.status || { configured: true, linkSaved: true, linked: true, accountId: 'acct', balanceUsd: 1, purchaseUrl: 'https://account.test/account', historyIncluded: true, history: [] } };
   const body = { querySelector: selector => selector === '#credits-store' || (selector === '#credits-store .credits-watch' && host.html.includes('credits-watch')) ? host : null };
   const context = vm.createContext({ U: { bus: { on: (name, fn) => { heard[name] = fn; } } }, open: { settings: body }, console, Promise, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval, clearInterval, Date: FakeDate, Math, isFinite,
     ArmConfirm, esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), fmtUsd: n => '$' + Number(n).toFixed(2),
@@ -90,6 +90,8 @@ function fixture(o = {}) {
     click: async id => { const b = host.querySelector(id); assert.ok(b, 'the card has ' + id); b.click(); await flush(); },
     reads: () => calls.filter(c => c.startsWith('/api/credits')).length };
 }
+// the account's own history names the payment; a run that gives back what it held, or a correction, is a `credit` row with no such label
+const paid = (s, balanceUsd, usd) => { s.state.status = Object.assign({}, s.state.status, { balanceUsd, history: [{ ts: 1_000_500, kind: 'credit', label: 'topup', usd: usd || 20 }].concat(s.state.status.history || []) }); };
 const row = (html, label) => { const m = new RegExp('<span class="dim">' + label + '</span><b[^>]*>([^<]*)</b>').exec(html); return m ? m[1] : null; };
 
 (async () => {
@@ -112,7 +114,7 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     await s.clock.advance(20000);
     assert.equal(s.reads(), before + 5, 'and every 5 s while nothing changed');
     assert.equal(s.watching(), true);
-    s.state.status = Object.assign({}, s.state.status, { balanceUsd: 21 });   // the payment landed on the account
+    paid(s, 21);   // the payment landed on the account
     await s.clock.advance(5000);
     assert.deepEqual(s.said, [['✓ credits added — your balance is now $21.00', 'good']], 'the new balance is announced, once');
     assert.equal(s.watching(), false, 'the watch ends when the balance has changed');
@@ -131,11 +133,38 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     await s.clock.advance(5000);
     assert.equal(s.said.length, 0, 'a lower balance is not announced as a top-up');
     assert.equal(s.watching(), true, 'and the payment is still waited for');
-    s.state.status = Object.assign({}, s.state.status, { balanceUsd: 20.9 });
+    paid(s, 20.9);
     await s.clock.advance(5000);
     assert.deepEqual(s.said, [['✓ credits added — your balance is now $20.90', 'good']], 'the payment is announced when it lands');
     assert.equal(row(s.host.html, 'BALANCE'), '$20.90', 'and the card shows it');
     assert.equal(s.watching(), false);
+  }
+  // a higher balance is not a payment: a finished run gives back what it held, a correction is a cent up (independent read, 12-23)
+  {
+    const s = fixture();
+    Object.assign(s.state.status, { balanceUsd: 10, history: [{ ts: 999_990, kind: 'credit', label: 'topup', usd: 5 }] }); await s.paint();   // an earlier payment, on the card already
+     await s.click('#credits-buy');
+    for (const usd of [5, 9.9, 9.91]) { s.state.status = Object.assign({}, s.state.status, { balanceUsd: usd, history: [{ ts: 1_000_200, kind: 'credit', usd: 4.9 }].concat(s.state.status.history) }); await s.clock.advance(5000); }
+    assert.deepEqual(s.said, [], 'what a run gives back is never announced as credits added');
+    assert.equal(s.watching(), true, 'and the payment is still waited for');
+    paid(s, 29.91); await s.clock.advance(5000);
+    assert.deepEqual(s.said, [['✓ credits added — your balance is now $29.91', 'good']], 'the payment is, once');
+    // a payment smaller than what runs spent meanwhile: the balance fell, and the payment is announced all the same
+    const down = fixture(); down.state.status.balanceUsd = 6; await down.paint(); await down.click('#credits-buy');
+    paid(down, 5, 5); await down.clock.advance(5000);
+    assert.deepEqual(down.said, [['✓ credits added — your balance is now $5.00', 'good']], 'a payment under a falling balance is announced');
+    // no history to read: only the number is known, so only the number is said, and the watch goes on
+    const blind = fixture(); Object.assign(blind.state.status, { historyIncluded: false }); await blind.paint(); await blind.click('#credits-buy');
+    blind.state.status = Object.assign({}, blind.state.status, { balanceUsd: 21 }); await blind.clock.advance(5000);
+    assert.deepEqual(blind.said, [['your credit balance is now $21.00', '']], 'with no history nothing is called a payment');
+    assert.equal(blind.watching(), true); assert.equal(row(blind.host.html, 'BALANCE'), '$1.00');
+    blind.state.status = Object.assign({}, blind.state.status, { historyIncluded: true }); paid(blind, 22); await blind.clock.advance(5000);
+    assert.equal(blind.said.length, 2); assert.equal(blind.watching(), false, 'a payment that shows later ends it');
+    // the card could not read the balance: the first number this watch sees may already hold the payment
+    const late = fixture({ status: { configured: true, linkSaved: true, linked: true, balanceUsd: null, purchaseUrl: 'https://account.test/account', historyIncluded: false, history: [] } });
+    await late.paint(); await late.click('#credits-buy');
+    late.state.status = Object.assign({}, late.state.status, { historyIncluded: true }); paid(late, 20); await late.clock.advance(5000);
+    assert.deepEqual(late.said, [['✓ credits added — your balance is now $20.00', 'good']]);
   }
   // "out of credits, $0.00 left" while a card read a minute ago still said $30.90: the alert makes every surface read again
   {
@@ -164,7 +193,7 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     mode = 'nobalance'; await s.clock.advance(10000);
     assert.equal(s.watching(), true, 'an outage does not end the watch');
     assert.equal(s.said.length, 0, 'and announces nothing');
-    mode = 'ok'; s.state.status = Object.assign({}, s.state.status, { balanceUsd: 11 });
+    mode = 'ok'; paid(s, 11, 10);
     await s.clock.advance(5000);
     assert.deepEqual(s.said, [['✓ credits added — your balance is now $11.00', 'good']], 'the payment is still seen when the cloud answers again');
   }
