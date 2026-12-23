@@ -27,7 +27,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
   vm.runInNewContext(code+';wireBudget(body)',{U:{bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
-   fmtUsd:n=>'$'+n,sfx(){},document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
+   fmtUsd:n=>'$'+n,sfx(){},esc:String,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };
  // Withheld console codes and declined prompts need different next steps.
@@ -55,6 +55,13 @@ const tick=()=>new Promise(r=>setImmediate(r));
   assert.deepEqual(h2.posts[0],['/api/budget/caps',{perDay:null}],'typing the default back into a saved limit clears the override');
   h2.node('#bg-perDay').value='30';h2.node('#bg-save').click();await tick();
   assert.deepEqual(h2.posts[1],['/api/budget/caps',{perDay:30}],'a real new value is saved');
+ }
+ // ---- one agent at its own limit has a line too, without a RESUME: the field on this page raises it ----
+ {
+  const envDefaults={perRun:0,perAgent:1,perDay:25,global:0},st={caps:envDefaults,saved:{perAgent:1},envDefaults,spentToday:1.2,lifetime:2.1,runs:3,accounting:{complete:true,durable:true},agentsAtCap:[{agentId:'nova',usd:1.2,cap:1},{agentId:'gone',usd:9,cap:1}]};
+  const {node}=harness(st);await tick();
+  const lines=node('#budget-pools').children;assert.equal(lines.length,1,'an agent no longer on the station has no line');
+  assert.match(lines[0].innerHTML,/PER AGENT CAP HIT — NOVA used <b>\$1\.2<\/b> of <b>\$1<\/b>\. It starts no new paid runs until you raise PER AGENT, or set it to 0/);
  }
  // ---- SPEND-1/2: the copy names the cause; interrupted runs are listed and settled only by the Commander ----
  {

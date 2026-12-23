@@ -16715,7 +16715,7 @@ function handleBudgetStatus(req, res) {
       perDay: effectiveCaps.perDay, global: effectiveCaps.global
     },
     effective: effectiveLimitsStatus(),
-    pools: governor.caps,                             // the governor's own {agent,day,global} view, kept honestly
+    pools: governor.caps, agentsAtCap: known ? budget.agentsAtCap(ledger.agentIds(), now) : [],   // the governor's own {agent,day,global} view, kept honestly; and who used up PER AGENT
     saved: Object.assign({}, budgetOverrides),        // only the keys the user explicitly saved
     envDefaults: { perRun: BUDGET_CAPS.perRun, perAgent: BUDGET_CAPS.perAgent, perDay: BUDGET_CAPS.perDay, global: BUDGET_CAPS.global },
     perRun: effectiveCaps.perRun,                     // back-compat: pre-existing flat field kept
