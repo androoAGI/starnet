@@ -131,7 +131,7 @@ const WorkflowEdit=(()=>{
       if(soon) info.push('Scheduled for '+soon+'.');
       // a one-time schedule whose time passed while it waited: applying the review is what starts it
       if(owed.length) info.push((jobs.length===1?'Its time passed while it waited: it runs ':owed.length===1?'One was due while it waited: it runs ':owed.length+' were due while they waited: they run ')+
-        ({off:'once scheduling is on again.',spend:'once the spending check in SETTINGS › USAGE allows it.',desk:'once every agent of it has a desk or computer.'}[owed[0].owed] || 'as soon as you apply this.'));
+        ({off:'once scheduling is on again.',spend:'once the spending check in SETTINGS › USAGE allows it.',desk:'once every agent of it has a desk or computer.',circle:'once the circle of belts in Build Mode is cut.'}[owed[0].owed] || 'as soon as you apply this.'));
       if(paused) info.push(paused===1?'One stays paused.':paused+' stay paused.');
       if(jobs.some(j=>j.ask)) info.push('Step 1 changes: choose what runs ask for.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');

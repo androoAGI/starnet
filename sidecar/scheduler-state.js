@@ -25,7 +25,7 @@ function againAt(state, job) {
 }
 const AGAIN = Object.freeze({ halted: 'once the E-STOP is lifted', off: 'once scheduling is on again', degraded: 'once the scheduler storage is recovered',
   steps: 'after the review it waits for in WORK', gone: 'once its workflow is back', agent: 'once the schedule names the right agent',
-  desk: 'once every agent of its workflow has a desk or computer', crew: 'once every step has an agent',
+  desk: 'once every agent of its workflow has a desk or computer', crew: 'once every step has an agent', circle: 'once no belts go round in a circle',
   charge: 'once the charge of an earlier call is settled', record: 'once its spending can be checked', limit: 'once its spending limit has room' });
 function whenOwed(state, job) { const w = waitOf(state, job); return AGAIN[holdOf(state)] || (w && AGAIN[w.kind]) || 'by itself'; }
 function runsAgain(state, job) { return againAt(state, job) == null ? '' : whenOwed(state, job); }
@@ -40,6 +40,7 @@ const WAITS = Object.freeze({
   agent: w => ({ say: 'step 1 is ' + w.who + ' now, not ' + w.was, why: 'step 1 of its workflow is ' + w.who + ' now and this schedule still names ' + w.was + ', so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', at: 'SCHEDULES' }),
   desk: w => ({ say: w.who + (w.many ? ' need' : ' needs') + ' a desk or computer', why: w.who + (w.many ? ' have' : ' has') + ' no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', at: 'WORK' }),
   crew: w => ({ say: 'step ' + w.step + ' needs another agent', why: 'the agent of step ' + w.step + ' is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', at: 'WORK' }),
+  circle: () => ({ say: 'the belts go round in a circle', why: 'the belts on the station send work round in a circle, so no workflow can run: open Build Mode and cut the circle it marks', at: 'SCHEDULES' }),
   charge: w => ({ say: 'waits for a charge to be settled', why: (UNCHECKED[w.cause] || 'an earlier call has no settled charge') + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
   record: w => ({ say: 'waits for its spending check', why: (UNCHECKED[w.cause] || UNCHECKED.check) + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
   limit: w => { const it = 'the ' + w.limit + ' limit ' + (w.who ? 'of ' + w.who + ' ' : '') + 'is reached'; return { say: it, why: it + ', so this schedule does not run until there is room: ' + w.exit, at: 'USAGE' }; }

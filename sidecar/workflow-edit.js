@@ -54,18 +54,22 @@ function expire(now) {
 }
 // Called by the common Run Now and timer preflight. A floor-only change,
 // rename or app selection does not change what an operator is asked to do.
-function assertReady(job,read,now,nameOf) {
-  try { ready(job,read,now,nameOf); }
+function assertReady(job,read,now,nameOf,getPlan) {
+  try { ready(job,read,now,nameOf,getPlan); }
   catch(e) { if(e instanceof Refusal) e.hold={binding:HOLD,say:e.say || HELD.get(e.message) || e.message}; throw e; }
 }
-function ready(job,read,now,nameOf) {
+function ready(job,read,now,nameOf,getPlan) {
   started.delete(job?.id);
   if(!job?.runsLine) return;
   const id=lineOf(job);
-  if(!key.test(id)) { if(job.workflowBinding) stale(); return; }
+  if(!key.test(id)) {
+    if(job.workflowBinding) stale();
+    if(circular(getPlan,()=>read()?.doc?.station)) throw new Refusal(...REFUSED.circle());
+    return;
+  }
   const state=read(), station=state?.doc?.station;
   if(state?.status!=='ok') { if(job.workflowBinding) throw new Refusal(unread); return; }
-  const wait=waitOf(job,id,station,nameOf);
+  const wait=waitOf(job,id,station,nameOf,[],circular(getPlan,()=>station));
   if(wait) throw new Refusal(...REFUSED[wait.kind](wait));
   const row=rowOf(station,id);
   // Put away in Work: there is nothing to review. The station refuses the run and says that it was archived.
@@ -85,8 +89,9 @@ const rowOf=(station,id)=>Pipeline.workflowRows(station?.meta?.workflows).find(r
      agent  it names somebody else (was) than the one who starts step 1 (who), so it can never run
      desk   an agent of the steps (who) has no desk or computer: the station has no route for the workflow until there is one
      crew   the agent of a step (step) was deleted: a desk would not help
-   bays: the steps as the station's plan has them. It has none in the last two cases, and then they are read from the workflow itself. */
-function waitOf(job,id,station,nameOf=aid=>aid,bays=[]) {
+     circle the floor has a belt circle (round), so the station has no plan and nothing on it is routed
+   bays: the steps as the station's plan has them. It has none in the last three cases, and then they are read from the workflow itself. */
+function waitOf(job,id,station,nameOf=aid=>aid,bays=[],round=false) {
   if(isGone(station,id)) return {kind:'gone'};
   const row=rowOf(station,id), tasks=bays.length?bays:row?.mode==='saved'?row.tasks:null;
   if(!tasks) return null;
@@ -98,11 +103,17 @@ function waitOf(job,id,station,nameOf=aid=>aid,bays=[]) {
   const away=Array.isArray(station?.props)?tasks.filter(t=>!homeSeat(station.props,t.aid)):[], left=away.find(t=>!nameOf(t.aid));
   if(left) return {kind:'crew',step:tasks.indexOf(left)+1};
   const who=[...new Set(away.map(t=>nameOf(t.aid)))];
-  return who.length?{kind:'desk',many:who.length>1,who:who.length>1?who.slice(0,-1).join(', ')+' and '+who[who.length-1]:who[0]}:null;
+  return who.length?{kind:'desk',many:who.length>1,who:who.length>1?who.slice(0,-1).join(', ')+' and '+who[who.length-1]:who[0]}:round?{kind:'circle'}:null;
+}
+// A saved station without a plan: the compiler refuses a floor for a circle and for nothing else (pipeline.js, its errors without `warn`).
+// A line drawn in Build Mode waits for it too: its schedule ran the first step alone and was called done.
+function circular(getPlan,getStation) {
+  try { return !!getPlan && !!getStation() && getPlan()===null; } catch (_) { return false; }   // a held floor: the run says why it waits
 }
 const REFUSED={
   steps:()=>[changed], gone:()=>[gone], agent:()=>[renamed],
   desk:w=>[w.who+(w.many?' have':' has')+' no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.',w.who+' had no desk or computer on the station, so it did not run.'],
+  circle:()=>['The belts on the station send work round in a circle, so no workflow can run. Open Build Mode and cut the circle it marks.','The belts on the station sent work round in a circle, so it did not run.'],
   crew:w=>['The agent of step '+w.step+' is not on the station any more, so this workflow cannot run. Open it in WORK and choose another agent for that step.','The agent of step '+w.step+' was not on the station any more, so it did not run.']
 };
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
@@ -241,7 +252,7 @@ function prepare(spec,ctx,all,saving=false) {
     return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
       // its time has passed: it starts with this save, or once what still keeps it is put right
       ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':
-        waitOf({...now,dockId:next.id,workflowBinding:fingerprint(target)},id,station,undefined,tasks)?'desk':ctx.spend?.(now)?'spend':'now'}:{}),
+        {circle:'circle',desk:'desk'}[waitOf({...now,dockId:next.id,workflowBinding:fingerprint(target)},id,station,undefined,tasks,circular(ctx.plan,()=>station))?.kind] || (ctx.spend?.(now)?'spend':'now')}:{}),
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
@@ -356,10 +367,12 @@ function shownNames(getPlan) {
 function waitsFor(getPlan,getStation,nameOf) {
   return job=>{
     const id=lineOf(job);
-    if(job?.runsLine!==true || job.state==='completed' || job.schedule?.kind==='once' && job.lastRunAt || !key.test(id)) return null;   // one that is over waits for nothing
+    if(job?.runsLine!==true || job.state==='completed' || job.schedule?.kind==='once' && job.lastRunAt) return null;   // one that is over waits for nothing
+    const round=circular(getPlan,getStation);
+    if(!key.test(id)) return round?{kind:'circle'}:null;
     let plan,station;
     try { plan=getPlan(); station=getStation(); } catch (_) { return null; }   // a held floor: the run says why it waits
-    return waitOf(job,id,station,nameOf,armed(plan,id));
+    return waitOf(job,id,station,nameOf,armed(plan,id),round);
   };
 }
 /* A SCHEDULE'S RUN KEEPS TO THE STEPS IT STARTED WITH. An Undo or a floor edit while it runs changes the steps still to come, and nobody
@@ -369,6 +382,7 @@ const MIDRUN={
   steps:()=>'the steps of this workflow changed while it ran, so the rest was not started. Open the workflow in WORK and press Review steps',
   gone:()=>'this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule',
   desk:w=>w.who+(w.many?' have':' has')+' no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one',
+  circle:()=>'the belts on the station send work round in a circle, so the rest was not started. Open Build Mode and cut the circle it marks',
   crew:w=>'the agent of step '+w.step+' is not on the station any more, so the rest was not started. Open the workflow in WORK and choose another agent for that step'
 };
 MIDRUN.agent=MIDRUN.steps;   // another agent for step 1 is another step
@@ -377,7 +391,7 @@ function restHeld(getPlan,getStation,nameOf) {
     const run=started.get(id);
     if(!run || !next && run.ids.every(step=>ran.includes(step))) return '';
     try {
-      const line=lineOf(run.job), bays=armed(getPlan(),line), w=waitOf(run.job,line,getStation(),nameOf,bays);
+      const line=lineOf(run.job), bays=armed(getPlan(),line), w=waitOf(run.job,line,getStation(),nameOf,bays,circular(getPlan,getStation));
       return w?MIDRUN[w.kind](w):bays.length?'':heldWhy('workflow-changed');   // no route and nothing of that: it was archived
     } catch(e) { return e?.why || heldWhy('unreadable'); }   // the saved floor cannot be read now
   };
