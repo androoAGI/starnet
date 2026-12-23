@@ -574,8 +574,58 @@ function legacyMerge(local, turns) {
     return rows.filter(row => !(said(row) && kept.has(said(row)) && !isRowId(row.rowId) && !row.turnId && !row.kind && row.typed == null && row.typedText == null
       && !(Array.isArray(row.attachments) && row.attachments.length)));
   }
-  // the last step of every read, the desk's and a phone's: a key the station disavowed lends nothing, and a message is there once
-  function settled(rows, station, identity) { return withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity)); }
+  /* A NOTE GOES WITH ITS TURN (12-23). The page files a note a run read as an echo row that names the run and nothing else, so an undo,
+     which takes back rows by their id and turn, left it: the desk drew it on under "Undid the turn.", the phone's conversation showed it
+     and its list quoted it. withoutTurn is the undo: the rows `gone` names, and the notes of a run that has no message left. */
+  const talk = r => objectRow(r) && !r.sys && !r.steerEcho && (r.role === 'user' || r.role === 'assistant');
+  const runsOf = rows => new Set((Array.isArray(rows) ? rows : []).filter(talk).map(runOf).filter(Boolean));
+  function withoutTurn(input, gone) {
+    const rows = Array.isArray(input) ? input : [], kept = rows.filter(r => !gone(r)), over = runsOf(rows.filter(r => gone(r))), left = runsOf(kept);
+    return kept.filter(r => !(objectRow(r) && r.steerEcho && over.has(runOf(r)) && !left.has(runOf(r))));
+  }
+  // the notes an older undo left in a save: once the station has answered, a note whose run has no message left here or there, and is not
+  // working now, is dropped (a note that has the station's own row id is proved by that id). A chat saved before messages carried
+  // a run name or an id cannot tell: under such a message the note stays
+  function withoutLooseNotes(rows, station, identity) {
+    if (!identity || !rows.some(r => objectRow(r) && r.steerEcho)) return rows;
+    const runs = new Set([...runsOf(rows), ...runsOf(station), ...(identity.liveRunIds || []).map(String)]);
+    let named = true;
+    return rows.filter(r => {
+      if (talk(r)) named = !legacyRow(r);
+      return !(objectRow(r) && r.steerEcho && runOf(r) && !isRowId(r.rowId) && !runs.has(runOf(r)) && named);
+    });
+  }
+  // what the station said of the ids a save names: its undone rows, and the ones its record of this chat does not hold (such a row keeps its
+  // words and loses its id: it never holds up the rest)
+  function withProof(streamId, identity, proof) {
+    const unproved = (proof.unproved || []).map(id => JSON.stringify([streamId, id]));
+    return Object.assign({ streamId }, identity, { retracted: proof.retracted, collided: ((identity && identity.collided) || []).concat(unproved) });
+  }
+  // the last step of every read, the desk's and a phone's: a key the station disavowed lends nothing, a message is there once, and a note
+  // stands only while its turn does
+  function settled(rows, station, identity) { return withoutLooseNotes(withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity)), station, identity); }
+  /* A NOTE SITS WHERE THE AGENT READ IT. A filed note lands at its run's end, ahead of the turns the station's transcript
+     adds when the conversation is read back, so the merge leaves it after the agent's reply to it. Each note moves to just
+     after the last row of its own run stamped no later than the note (the run's middle turns carry the station's time of
+     writing, the note the time it was read). A run with no stamped row before it leaves it where it is. The station's own steer
+     row for a note (kind 'steer', turn identity commit 10) is never moved: it sits where the run wrote it, at its own row id
+     among the station's rows, and the merge has already replaced this page's echo of the same note with it (by the note's id,
+     else by the run's words); only an echo with no station row yet is placed here. Pure. */
+  function placeNotes(rows) {
+    const list = Array.isArray(rows) ? rows.slice() : [];
+    const tsOf = r => Number(r && r.ts) || 0;
+    for (const note of list.filter(r => r && r.steerEcho && r.sourceRunId && tsOf(r) > 0)) {
+      const from = list.indexOf(note);
+      list.splice(from, 1);
+      let at = -1;
+      for (let j = 0; j < list.length; j++) {
+        const r = list[j];
+        if (r && String(r.sourceRunId || '') === String(note.sourceRunId) && tsOf(r) > 0 && tsOf(r) <= tsOf(note)) at = j;
+      }
+      list.splice(at >= 0 ? at + 1 : from, 0, note);
+    }
+    return list;
+  }
   async function reconcile(local, response, opts) {
     const o = opts || {}, reply = response || {}, station = Array.isArray(reply.turns) ? reply.turns : [];
     const identity = reply.identity && reply.identity.v === 2 ? reply.identity : null;
@@ -721,5 +771,5 @@ function legacyMerge(local, turns) {
     return out;
   }
 
-  return { pendingRow, newTurnId, stationSent, shownRows, settled, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });

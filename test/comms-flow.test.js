@@ -275,7 +275,7 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
 {
   const fns = A.fnBody(src, 'function steerEchoesOf(delta)') + '\n' + A.fnBody(src, 'function fileRunSteers(ws, notes, runId, savedText)') + '\n'
     + A.fnBody(src, 'function placeSteerNotes(rows)') + '\n;this.__s = { steerEchoesOf, fileRunSteers, placeSteerNotes };';
-  const ctx = vm.createContext({ String, Number, Array, Object });
+  const ctx = vm.createContext({ String, Number, Array, Object, TurnMerge: require('../frontend/app/turnmerge.js') });
   vm.runInContext(fns, ctx);
   const S = ctx.__s;
   A.eq(S.steerEchoesOf('Looking.\n[steering] use the blue folder\nOk.\n[steering] and skip tests\n'), ['use the blue folder', 'and skip tests'], 'every steering line in a delta is read');

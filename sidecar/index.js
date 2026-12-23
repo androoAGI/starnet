@@ -31557,12 +31557,12 @@ async function handleTurnIdentityRetractions(req, res) {
   catch (_) { return respondJson(res, 400, { error: 'bad json' }); }
   const result = transcriptStore.cacheRetractions(body && body.streamId, body && body.rowIds);
   if (result.state === 'invalid') return respondJson(res, 400, { error: 'invalid stream or row ids' });
-  if (result.state !== 'done') {
+  if (result.state !== 'done' && !result.unproved) {
     readRouteFailure('turn-identity.retractions', new Error('cached transcript identity could not be proved'));   // shows in the diagnostics (#178)
     return respondJson(res, 503, { error: 'Cached transcript identity could not be proved.', code: 'TRANSCRIPT_UNVOUCHED' });
   }
   if (result.retracted && (Array.isArray(result.retracted) ? result.retracted.length : result.retracted)) forgetStreamSummaries(body.streamId);
-  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted });
+  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted, ...(result.unproved ? { unproved: result.unproved } : null) });   // unproved: rows of the page this chat's record does not hold; they alone lose their id
 }
 /* POST /api/transcript/rows { agent?, streams: [{ streamId, rowIds }] } -> { streams: [{ streamId, turns, missing,
    retracted, forgotten }] }: the rows a page names, by id, as the display view shows them (the same turn objects a GET
