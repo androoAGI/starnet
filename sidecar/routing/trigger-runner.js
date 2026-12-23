@@ -138,7 +138,8 @@ function makeTriggerRunner(deps) {
     /* bound each trigger's record in place (callers hold references to the inner maps): drop the OLDEST stamps, but never the one a file
        that is still in the folder goes by. Those were the first to go: the files that were there when the rule was armed carry the oldest
        stamps of all, and each of them then started a job (0.17 hold). A look can miss a file for a moment (a network drive, a sync), so one
-       is gone when every look missed it for an hour (`looked`); the record is longer until then (SEEN_OVER). A version that was replaced an hour
+       is gone when every look missed it for an hour (`looked`); the record is longer until then (past SEEN_OVER it is cut at
+       once, but never by a file this run of StarNet has seen in the folder). A version that was replaced an hour
        ago goes too, not at once: a file put back as it was, date included, is no new one. Going by the dates of
        the files instead skipped every file of a big drop that had not had its turn. */
     for (const id of Object.keys(seen)) {
@@ -148,7 +149,7 @@ function makeTriggerRunner(deps) {
       keys.sort((a, b) => m[a] - m[b]).forEach(k => current.set(T.nameOfKey(k), k));
       keys.filter(k => {
         const name = T.nameOfKey(k), last = current.get(name);
-        return last !== k ? over || now() - m[last] >= GONE_MS : !s.here.has(name) && (over || s.watched - (s.gone.get(name) || 0) >= GONE_MS);
+        return last !== k ? over || now() - m[last] >= GONE_MS : !s.here.has(name) && ((over && !s.gone.has(name)) || s.watched - (s.gone.get(name) || 0) >= GONE_MS);
       }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
     }
     try { seenStore.save(seen); return true; } catch (e) { warn('[triggers] fired-file record persist failed: ' + ((e && e.message) || e)); return false; }

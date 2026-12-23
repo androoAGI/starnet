@@ -223,6 +223,17 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
       A.eq(await next.looks(8), [], 'and nothing starts again');
     } finally { s.end(); }
   }
+  // the same cut in a moment when the folder's list is short: what this run of StarNet saw there is not forgotten
+  {
+    let hidden = false;
+    const s = await station([], { fresh: true, fsp: p => Object.assign({}, p, { readdir: async (...x) => (await p.readdir(...x)).filter(e => !hidden || !/^[ab]\.txt$/.test(e.name)) }) });
+    try {
+      s.put('a.txt', true); s.put('b.txt', true); const id = await s.start().make(); fill(s.disk.seen[id], Date.now(), FULL + 1500);
+      const up = s.start(); await up.looks(); hidden = true; s.put('new.txt');
+      A.eq([await up.looks(8), Object.keys(s.disk.seen[id]).length], [['new.txt'], FULL], 'the list is short while the long record is cut');
+      hidden = false; A.eq(await up.looks(8), [], 'the two old files are listed again, and start nothing');
+    } finally { s.end(); }
+  }
   // a full record lets its oldest entries go while files of a big drop still wait for their turn: each of them gets it, a year-old file moved in too
   {
     const s = await station([], { fresh: true });
