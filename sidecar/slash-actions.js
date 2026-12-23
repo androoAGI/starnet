@@ -66,7 +66,7 @@ function makeSlashActions(deps) {
   // panel), so a row owned by someone else is named — otherwise a positional /routine rm could delete another
   // agent's routine with nothing on screen to warn you.
   function jobLine(j, i, me) {
-    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.overSay(j);   // a schedule that is over says so once
+    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.overSay(j), waits = j.enabled === false ? null : SchedulerState.waitOf(s, j);   // a schedule that is over says so once
     const state = j.enabled === false ? 'paused' : s.held ? 'held' : 'scheduled';
     const when = j.enabled === false ? 'paused'
       : (next ? ('next ' + next) : 'no next fire');
@@ -86,7 +86,7 @@ function makeSlashActions(deps) {
       : status ? ('; last ' + status + (j.lastError ? ' (' + String(j.lastError).slice(0, 60) + ')' : '')) : '';
     const owner = (me && j.agentId && String(j.agentId) !== String(me)) ? ' (' + j.agentId + '’s)' : '';
     return (i + 1) + '. ' + (j.name || '(unnamed)') + owner + ' — ' + (j.scheduleDisplay || 'no schedule')
-      + ' [' + (done || state + ', ' + when) + ']' + last;
+      + ' [' + (done || state + ', ' + (waits ? waits.say : when)) + ']' + last;
   }
 
   /* ---------------- /routine ---------------- */
@@ -217,7 +217,8 @@ function makeSlashActions(deps) {
       // expired one-shot, so "is now scheduled" would assert a run that can never happen — /routine list would
       // immediately contradict it with "no next fire".
       if (!nj.nextRunAt) return say('"' + nm + '" is un-paused, but its schedule has no future fire left, so it will not run. Delete it, or make a new routine with a fresh schedule.');
-      const next = SchedulerState.nextFireOf(scheduler(), nj);
+      const next = SchedulerState.nextFireOf(scheduler(), nj), waits = SchedulerState.waitOf(scheduler(), nj);
+      if (waits) return say('"' + nm + '" is un-paused, but ' + waits.why + '.' + armedNote());
       if (!next) return say('"' + nm + '" is un-paused.' + armedNote());
       return say('"' + nm + '" is now scheduled — next fire ' + next + '.' + armedNote());
     }

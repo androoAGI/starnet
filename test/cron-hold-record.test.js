@@ -19,8 +19,8 @@ const HOLD = { ok: false, binding: 'window-reserve', say: 'held: the 5-hour wind
 const flush = () => new Promise(r => setImmediate(r));
 
 // ONE driver over `jobs`; tick(at) runs a pass at `at`. hold() decides each fire's admission (null admits).
-function rig(jobs, hold) {
-  const s = { jobs, runs: [], admits: [], writes: 0 };
+function rig(jobs, hold, over) {
+  const s = Object.assign({ jobs, runs: [], admits: [], writes: 0 }, over);
   let n = 0, at = T0;
   s.hold = hold;
   s.driver = makeCronDriver({
@@ -29,7 +29,9 @@ function rig(jobs, hold) {
     emit: () => {}, newId: () => 'fire-' + (++n), newAbort: () => new AbortController(), now: () => at,
     getKey: () => 'sk', hasCredential: () => s.keyed !== false, defaultModel: 'm', persona: 'P', maxRunMs: 8 * MIN,
     admitUnattended: (job) => { s.admits.push(job.id); return s.hold ? s.hold(job) : null; },
-    cannotRun: (job, route) => (s.cannot ? s.cannot(job, route) : null)
+    cannotRun: (job, route) => (s.cannot ? s.cannot(job, route) : null),
+    contextFor: (job) => { if (s.waits && s.waits(job)) throw Object.assign(new Error('review the steps'), { hold: { binding: 'workflow-review', say: 'Its steps had changed, so it did not run.' } }); return ''; },
+    maxParallel: s.parallel || 0, advanceChain: s.advance, cutLine: s.cut
   });
   s.tick = (ms) => { at = ms; const w = s.writes; const r = s.driver.applyTick(ms); r.writes = s.writes - w; return r; };
   s.job = (id) => cronStore.getJob(s.jobs, id) || {};
@@ -133,6 +135,46 @@ const okRun = (o) => { o.emit('agent.token', { delta: 'tidied' }); o.emit('agent
     const b = base.tick(T0 + 6 * MIN), c = base.tick(T0 + 7 * MIN);
     A.eq([a.writes, b.writes, c.writes], [2, 2, 2], 'liveness: each recheck is the claim and the release, no extra write for the receipt');
     A.eq(base.job('once').lastHold.at, iso(T0 + 5 * MIN), 'liveness: three identical holds keep the first time');
+  }
+
+  /* ---- A WORKFLOW WHOSE STEPS WAIT FOR A PERSON'S REVIEW (0.17 hold, A1; workflow-edit.js assertReady through contextFor). It was settled as a
+     real failed run: a one-time schedule was used up without running, a counted one lost a repeat, and five of them switched it off. ---- */
+  {
+    const job = (id, when, over) => Object.assign(cronStore.makeJob({ id, prompt: 'list the prices', agentId: 'agent', runsLine: true, schedule: cron.parseSchedule(when, T0) }, { id, now: T0 }), over);
+    const s = rig([job('once', 'in 5m'), job('daily', 'every 1h', { repeat: { times: 2, completed: 0 }, lastStatus: 'ok', lastRunAt: iso(T0 - 30 * MIN) })], () => null);
+    s.settle = okRun; s.waits = () => true;
+    const seen = []; for (let i = 5; i <= 12; i++) seen.push(s.tick(T0 + i * MIN).writes);
+    const o = s.job('once');
+    A.eq([s.runs.length, o.enabled, o.state, o.nextRunAt, o.fireClaim, o.lastRunAt, o.lastStatus, o.consecutiveFailures || 0, o.repeat.completed], [0, true, 'scheduled', iso(T0 + 5 * MIN), null, null, null, 0, 0], 'a one-time schedule keeps its one run: nothing started, failed or counted');
+    A.eq([o.lastHold, seen], [{ at: iso(T0 + 5 * MIN), binding: 'workflow-review', say: 'Its steps had changed, so it did not run.' }, [1, 0, 0, 0, 0, 0, 0, 0]], 'its record says so, written once while it waits');
+    for (let i = 1; i <= 7; i++) s.tick(T0 + i * 60 * MIN);
+    const d = s.job('daily');
+    A.eq([s.runs.length, d.enabled, d.lastStatus, d.consecutiveFailures || 0, d.repeat.completed, d.nextRunAt, d.lastHold && d.lastHold.at], [0, true, 'ok', 0, 0, iso(T0 + 8 * 60 * MIN), iso(T0 + 60 * MIN)], 'a repeating one goes on to its next time: seven refusals neither fail it, use its repeats nor switch it off');
+    s.waits = () => false;
+    s.tick(T0 + 7 * 60 * MIN + MIN);
+    for (let i = 0; i < 10; i++) await flush();
+    A.eq([s.runs.length, s.job('once').state, s.job('once').lastStatus, 'lastHold' in s.job('once')], [1, 'completed', 'ok', false], 'reviewed: the first tick starts the one-time run, once');
+    s.tick(T0 + 7 * 60 * MIN + 2 * MIN); A.eq(s.runs.length, 1, 'and not a second time');
+    // it takes nobody's place: under a cap of one, the others still run
+    const q = { parallel: 1 }, r = rig([job('once', 'in 5m'), hourlyJob()], () => null, q);
+    r.settle = okRun; r.waits = j => j.id === 'once';
+    const t = r.tick(T0 + 60 * MIN); A.eq([t.fired, t.deferred, r.runs.length], [1, [], 1], 'one that waits holds no slot');
+    // a retry it takes from a repeating schedule goes with its occurrence: the next one is a new one
+    const y = rig([job('daily', 'every 1h', { retryCount: 1, retryAnchorAt: iso(T0 + 60 * MIN), nextRunAt: iso(T0 + 2 * MIN), occurrenceScope: 'cron:daily:1' })], () => null);
+    y.waits = () => true; y.tick(T0 + 2 * MIN);
+    A.eq([y.job('daily').retryCount, y.job('daily').retryAnchorAt, y.job('daily').occurrenceScope, y.job('daily').nextRunAt], [0, null, null, iso(T0 + 60 * MIN)], 'and is no second try of the one before');
+  }
+
+  /* ---- the workflow is taken off the floor while its first step runs (0.17 hold, A5): the host refuses while it still builds the line's
+     seed. That threw past the fire, which never settled: its schedule read as running, with no result, until it was given up as dead. ---- */
+  {
+    const why = 'this workflow was taken off the station while it ran', cuts = [];
+    const over = { advance: () => { throw Object.assign(new Error('Saved routing authority is held'), { held: true, why }); }, cut: (e, id, runId, text) => { cuts.push([id, text]); return { text, usd: 0, hops: [], stopped: e.why, stop: { code: 'stage_incomplete', why: e.why } }; } };
+    const s = rig([Object.assign(hourlyJob(), { runsLine: true })], () => null, over); s.settle = okRun;
+    s.tick(T0 + 60 * MIN); for (let i = 0; i < 10; i++) await flush();
+    const j = s.job('hourly');
+    A.eq([j.lastStatus, j.lastLine, cuts.map(c => c[0])], ['ok', { stopped: why, stopCode: 'stage_incomplete' }, ['hourly']], 'the fire settles, keeps what the first step made and says why the rest did not start');
+    s.tick(T0 + 120 * MIN); A.eq(s.runs.length, 2, 'and its next time comes as usual');
   }
 
   /* ---- reducers: markHeld clips, dedupes and leaves other jobs alone ---- */

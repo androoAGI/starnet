@@ -486,7 +486,10 @@
   function sameHold(was, h) { return !!was && typeof was === 'object' && was.binding === h.binding && was.say === h.say; }
   function markHeld(jobs, id, hold, ctx) {
     const h = holdOf(hold, ctx && ctx.now);
-    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h })));
+    // A hold that takes a repeating routine's retry drops that occurrence (the tick advanced past it), so the retry's own state goes with
+    // it: the next fire is a new occurrence, never a second try of this one under its idempotency scope. A one-shot keeps its one.
+    const dropped = (job) => (Number(job.retryCount) > 0 && !(job.schedule && job.schedule.kind === 'once') ? { retryCount: 0, retryAnchorAt: null, occurrenceScope: null } : null);
+    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h }, dropped(job))));
   }
 
   function removeJob(jobs, id) { return (jobs || []).filter(j => !(j && j.id === id)); }

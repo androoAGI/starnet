@@ -235,6 +235,7 @@
     function runsLine(j) {
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
+      if (j.workflowGone) return 'starts a workflow';   // there is no step to check: its own line below says what happened
       // A missing personal workflow cannot be identified by an agent's other bay.
       const other = stepAgent(j);
       if (other) return '<b>Check schedule</b> · Step 1 is ' + esc(agentLabel(other)) + ' now, and this schedule still names ' + who + '. Open MANAGE › EDIT TASK and save to put it right';
@@ -325,7 +326,7 @@
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
-          (fl.why ? ' — ' + esc(fl.why) : '') + '</span>';
+          (fl.why && !(j.waits && j.lastHold?.binding === 'workflow-review') ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
       if (!j.lastRunAt) return '<span class="dim">never run</span>';
       const ok = j.lastStatus === 'ok';
@@ -482,13 +483,19 @@
       const detail = summary?.startsWith(repeated) ? summary.slice(repeated.length) : summary;
       const schedTz = j.schedule && j.schedule.kind === 'cron' ? String(j.schedule.tz || '') : '';
       const tzLabel = schedTz && schedTz !== deviceTz() ? ' [' + schedTz + ']' : '';
+      // what a workflow's schedule waits for before it runs again. A one-time one whose time came meanwhile is still owed its run.
+      const owed = on && j.schedule && j.schedule.kind === 'once' && new Date(j.schedule.runAt) <= Date.now();
+      const waits = j.stepsChanged ? 'The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' +
+        (owed ? ' Its time has passed, so it runs once after your review.' : '') :
+        j.workflowGone ? 'Its workflow is not on the station any more, so this schedule cannot run. Press Redo in Build Mode to bring it back, or delete the schedule.' +
+        (owed ? ' Its time has passed, so it runs once when the workflow is back.' : '') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
-        (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
-        (j.lastError && !(j.stepsChanged && /review the steps/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
+        (waits ? '<div class="mc-detail">' + waits + '</div>' : '') +
+        (j.lastError && !(waits && /review the steps|not on the station any more/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +

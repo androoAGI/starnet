@@ -12,7 +12,23 @@ function holdOf(state) {
 function nextFireOf(state, job) {
   if (holdOf(state) || !job || job.enabled === false) return null;
   const at = job.nextRunAt;
-  return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null;
+  return typeof at === 'string' && Number.isFinite(Date.parse(at)) && !waitOf(state, job) ? at : null;
+}
+
+/* A WORKFLOW'S SCHEDULE THAT WAITS FOR A PERSON (workflow-edit.js waitsFor, handed in as the host's `waits`): it is on and has a time, and no
+   run starts. It has no next fire, and every page and tool that lists it says why, in these words. say = one line; why = with the way out. */
+const WAITS = Object.freeze({
+  steps: Object.freeze({ say: 'waits for a review in WORK', why: 'the steps of its workflow changed after it was set, so it does not run until a person reviews them: open the workflow in WORK and press Review steps' }),
+  gone: Object.freeze({ say: 'its workflow is gone', why: 'its workflow is not on the station any more, so it cannot run: press Redo in Build Mode to bring it back, or delete the schedule' })
+});
+function waitOf(state, job) {
+  const kind = state && typeof state.waits === 'function' && job ? state.waits(job) : '';
+  return WAITS[kind] ? Object.assign({ kind }, WAITS[kind]) : null;
+}
+// …as it rides a schedule's row (GET /api/cron): nothing on a schedule that waits for nobody
+function waitRow(state, job) {
+  const w = waitOf(state, job);
+  return w ? Object.assign({ waits: w.say, nextFireAt: null }, w.kind === 'gone' ? { workflowGone: true } : { stepsChanged: true }) : {};
 }
 
 /* A ONE-TIME schedule that is over: 'completed' | 'stopped' | 'failed', the SCHEDULES panel's own three words, else ''. It never fires
@@ -36,6 +52,8 @@ function schedulerState(input) {
   const state = { enabled: source.enabled === true, halted: source.halted === true,
     degraded: !!source.degraded, held: null, nextFireAt: null };
   state.held = holdOf(state);
+  // not enumerable: a question to ask, never a part of the state that is sent or compared
+  if (typeof source.waits === 'function') Object.defineProperty(state, 'waits', { value: source.waits });
   for (const job of Array.isArray(source.jobs) ? source.jobs : []) {
     const at = nextFireOf(state, job);
     if (at && (!state.nextFireAt || Date.parse(at) < Date.parse(state.nextFireAt))) state.nextFireAt = at;
@@ -43,4 +61,4 @@ function schedulerState(input) {
   return state;
 }
 
-module.exports = { schedulerState, nextFireOf, holdOf, doneOf, overSay, DONE_SAY };
+module.exports = { schedulerState, nextFireOf, waitOf, waitRow, holdOf, doneOf, overSay, DONE_SAY };

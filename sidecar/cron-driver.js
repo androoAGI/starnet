@@ -660,6 +660,18 @@
       if (owned) leases.delete(jobId);   // a stale-lock sweep may have reclaimed+replaced it — never delete a successor's lease
     }
 
+    // HELD ON THE RECORD (ops-1115 T1), written once per distinct hold.
+    function noteHold(job, hold, nowMs) {
+      const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
+      if (was && was.binding === hold.binding && was.say === hold.say) return;
+      try { setJobs(cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+    }
+    // what a workflow's schedule waits for before it may run (the `hold` of contextFor's refusal), or null. Any other fault is fireJob's to say.
+    function workflowHold(job) {
+      if (job.runsLine !== true) return null;
+      try { contextFor(job, getJobs()); return null; } catch (e) { return (e && e.hold) || null; }
+    }
+
     /* fireJob — launch one due job through the run host. Returns true iff a run was actually launched (false on a
        no-capability skip). The run settles asynchronously; its lease is released in finishFire on EVERY terminal
        path (resolve or reject), so a throwing/zombie run never permanently wedges the job. */
@@ -686,6 +698,9 @@
         upstreamContext = String(contextFor(job, getJobs()) || '');
         if (upstreamContext) assembledPrompt = upstreamContext + '\n\n## ROUTINE DIRECTIVE\n' + assembledPrompt;
       } catch (e) {
+        // A workflow whose steps wait for a person (workflow-edit.js assertReady) is held like the unattended hold below: no run, no failure,
+        // no repeat used. A one-time one does not come this far: the tick leaves it due (applyTick, 2a).
+        if (e && e.hold) { noteHold(job, e.hold, nowMs); return false; }
         const blockedRunId = newId();
         const msg = 'context pipeline unavailable: ' + ((e && e.message) || e);
         try { setJobs(cronStore.markRun(getJobs(), job.id, { runId: blockedRunId, status: 'error', reason: 'context-error', error: msg, transient: false }, { now: nowMs, defaultTz: defaultTz })); } catch (e) { failNote('cron.markRun', e); }
@@ -789,12 +804,7 @@
           const hold = { binding: String(held.binding || '').slice(0, 60), say: String(held.say || (typeof held.why === 'string' ? held.why : '')).slice(0, 240) };
           if (job.schedule && job.schedule.kind === 'once') {
             try { setJobs(cronStore.releaseHeldOnce(getJobs(), job.id, { retryAt: nowMs + blockedRetryMs, hold: hold, now: nowMs })); } catch (e) { failNote('cron.releaseHeldOnce', e); }
-          } else {
-            const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
-            if (!was || was.binding !== hold.binding || was.say !== hold.say) {
-              try { setJobs(cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
-            }
-          }
+          } else noteHold(job, hold, nowMs);
           return false;
         }
       }
@@ -946,7 +956,8 @@
           if (!advanceChain || state.errMsg || state.reason !== 'done' || fireOutcome(state, null).errMsg || !handed.trim()) { finishFire(job.id, runId, state, null); return; }
           // hops ride the ROUTINE'S OWN stream so its session reads as one multi-stage job, and each hop renews
           // the lease — a line that outran the heartbeat would be declared a zombie and re-fired mid-work.
-          Promise.resolve(advanceChain({
+          // (inside a promise's own call: a floor that lost this workflow meanwhile refuses while the seam is still building its seed)
+          new Promise(ok => ok(advanceChain({
             // the ASSEMBLED prompt (contextFrom output + directive): hops no longer replay the stream, so a downstream stage
             // sees the routine's upstream context only if the handoff's "original request" carries it (token-burn audit 2026-10-17)
             agentId: job.agentId, dockId: job.dockId || undefined, text: handed, originalText: assembledPrompt, ask: String(job.prompt || ''),
@@ -978,14 +989,15 @@
             onHop: function () { renewLease(job.id, runId); },
             // every event of a hop reaches the lease too (a hop running a long tool keeps its fire alive: noteLeaseEvent)
             onHopEvent: function (name, p) { noteLeaseEvent(job.id, runId, name, p); }
-          })).then(
+          }))).then(
             // the LINE's answer, its stop note when it stopped short, its spend and its stop facts — as the channel hub folds it
             function (line) { foldLineIntoFire(state, line, handed); finishFire(job.id, runId, state, null); },
             // A CHAIN FAILURE NEVER CHANGES THE ROUTINE'S OUTCOME: stage one really did run and really did
             // produce work. Same law the channel path holds — the line is never a gate on the answer.
             // It is still SAID OUT LOUD: a silently swallowed chain error is indistinguishable from a floor
             // with no downstream stage, and that is exactly how this shipped broken once already.
-            function (e) { warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
+            // A line whose later stages the floor would not name any more ends there, with the host's words (line-runner.js cutLine).
+            function (e) { const cut = typeof d.cutLine === 'function' ? d.cutLine(e, job.id, runId, handed) : null; if (cut) foldLineIntoFire(state, cut, handed); else warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
           );
         },
         function (e) { finishFire(job.id, runId, state, e || new Error('run rejected')); }
@@ -1143,6 +1155,14 @@
         try { setJobs(cronStore.markInterrupted(getJobs(), c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error })); }
         catch (e) { failNote('cron.outside-cut', e); }
       }
+      // 2a. A ONE-TIME schedule whose workflow waits for a person keeps its one occurrence: it is left due, not claimed and in nobody's slot,
+      //     so the first tick after the review starts it.
+      plan.fire = plan.fire.filter(function (f) {
+        const job = cronStore.getJob(getJobs(), f.jobId);
+        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) : null;
+        if (hold) noteHold(job, hold, nowMs);
+        return !hold;
+      });
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job
       // become due again and repeatedly overtake deferred jobs at the end of the array.
       // scheduledFor survives restart; stable ties preserve the existing order.

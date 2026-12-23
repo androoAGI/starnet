@@ -26,6 +26,7 @@ const WorkActivity = (() => {
         j.state==='error' && j.schedule?.kind==='once' && j.lastRunAt ? 'Failed' :
         j.disabledReason==='consecutive-failures' ? 'Paused — failing' : 'Paused' :
         cron.halted ? 'Emergency stop' : cron.degraded ? 'Check scheduler' : !cron.enabled ? 'Scheduling off' :
+        j.waits ? j.waits.charAt(0).toUpperCase()+j.waits.slice(1) :
         next>now ? 'Next '+new Date(next).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Check next run';
       list.push({section:'routines',id:j.id,label:j.name || 'Schedule',status,rank:j.inFlight===true?1:j.enabled?2:4,
         who:j.runsLine?'Workflow':j.agentId?name(j.agentId):'Schedule'});

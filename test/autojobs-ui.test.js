@@ -43,6 +43,16 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
   A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
   A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
+  // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
+  const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
+  A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));
+  const starts = new Function('esc', 'agentLabel', 'stepAgent', A.fnBody(src, 'function runsLine(j) {') + '\nreturn runsLine;')(String, String, () => null), wf = { agentId: 'nova', runsLine: true, dockId: 'wf_' + 'a'.repeat(24) + '_d0' };
+  A.eq([starts({ ...wf, workflowGone: true }), /Verify the first step in Work/.test(starts(wf))], ['starts a workflow', true], 'and nothing sends the person to check a first step that is not there');
+  // a one-time one whose time came while it waited still owes its run, so the card says when it comes (0.17 hold, A1)
+  const oneTime = (runAt, over) => ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', schedule: { kind: 'once', runAt }, ...over }), past = Date.parse('2020-01-01T09:00:00Z');   // runAt is a number (cron.js parseSchedule)
+  A.ok(/Its time has passed, so it runs once after your review\./.test(oneTime(past)), 'overdue: it runs after the review');
+  A.ok(/Its time has passed, so it runs once when the workflow is back\./.test(oneTime(past, { stepsChanged: undefined, workflowGone: true })), 'overdue without its workflow: it runs when that is back');
+  A.ok(![oneTime(Date.parse('2999-01-01T09:00:00Z')), oneTime(past, { enabled: false }), oneTime(past, { schedule: { kind: 'cron' } })].some(html => /Its time has passed/.test(html)), 'not before its time, not while paused, and not a repeating one');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');

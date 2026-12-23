@@ -7084,20 +7084,20 @@ const Build = (() => {
     floatAt({ x, y }, word + ' · ' + (r.label || 'EDIT'), 'note');
     if (r.flows) sayWaiting();
   }
-  /* UNDO CAN STOP A SCHEDULE (0.17 hold): a workflow made in WORK has no machines here, but undo and redo bring back other steps of it, and
-     its schedule then waits for a review. SCHEDULES and WORK say so; this says it where it happened. Only what the station answers is said. */
-  let waitAsk = 0, waitSaid = false;
+  /* UNDO CAN STOP A SCHEDULE (0.17 hold): a workflow made in WORK has no machines here, but undo and redo bring back other steps of it, or take
+     the whole workflow away, and its schedule then waits. SCHEDULES and WORK say so; this says it where it happened, as the station answers it. */
+  let waitAsk = 0, waitSaid = [];
   async function sayWaiting() {
-    const ask = ++waitAsk;
-    try {
+    const ask = ++waitAsk; try {
       if (opts.world?.syncPlan) await opts.world.syncPlan();   // the station has these steps before it is asked about them
       const r = await fetch(finApi('/api/cron')), jobs = r.ok ? (await r.json()).jobs : null;
       if (ask !== waitAsk || !Array.isArray(jobs)) return;
-      const names = jobs.filter(j => j && j.stepsChanged && j.enabled !== false).map(j => j.name), key = { key: 'flow-waits' };
-      if (names.length) StationUI.notify(names.length === 1 ? names[0] + ': The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.'
-        : names.join(', ') + ': The steps changed after these schedules were set. They do not run until you review them: open each workflow in WORK and press Review steps.', 'warn', undefined, key);
-      else if (waitSaid) StationUI.notify('The steps are as they were when the schedule was set, so it does not wait for a review.', 'good', undefined, key);
-      waitSaid = names.length > 0;
+      const on = jobs.filter(j => j && j.enabled !== false), named = k => on.filter(j => j[k]).map(j => String(j.name || '').replace(/\.$/, '')), names = named('stepsChanged'), gone = named('workflowGone'), key = { key: 'flow-waits' };
+      const said = [!names.length ? '' : names.length === 1 ? names[0] + ': The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' : names.join(', ') + ': The steps changed after these schedules were set. They do not run until you review them: open each workflow in WORK and press Review steps.',
+        !gone.length ? '' : gone.length === 1 ? gone[0] + ': The workflow of this schedule is not on the station any more, so it cannot run. Press Redo to bring it back, or delete the schedule.' : gone.join(', ') + ': The workflows of these schedules are not on the station any more, so they cannot run. Press Redo to bring them back, or delete the schedules.'].filter(Boolean).join(' ');
+      if (said) StationUI.notify(said, 'warn', undefined, key);
+      else if (waitSaid.length && waitSaid.every(id => on.some(j => j.id === id))) StationUI.notify('The steps are as they were when the schedule was set, so it does not wait for a review.', 'good', undefined, key);
+      waitSaid = on.filter(j => j.stepsChanged || j.workflowGone).map(j => j.id);
     } catch (_) { /* no answer: SCHEDULES and WORK say it once there is one */ }
   }
   /* every float SPEAKS through the one-voice arbiter (repair 2026-10-11 — refit one-voice law): registered as 'float' (above the hover

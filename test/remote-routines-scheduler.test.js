@@ -61,7 +61,7 @@ const { readSidecarSource } = require('./helpers/source.js');
     const at = app.indexOf('function renderSettings(v) {');
     const fn = app.slice(at, app.indexOf('\n  function ', at + 10));
     A.ok(fn.length > 200, 'fixture: renderSettings is sliced');
-    A.ok(/'dot' \+ \(j\.inFlight \? ' work' : \(j\.enabled && !j\.held\) \? ' ok' : ''\)/.test(fn), 'a held routine gets no live dot');
+    A.ok(/'dot' \+ \(j\.inFlight \? ' work' : \(j\.enabled && !j\.held && !j\.waits\) \? ' ok' : ''\)/.test(fn), 'a held routine gets no live dot');
     A.ok(/j\.held === 'halted'/.test(fn) && /j\.held === 'off'/.test(fn), 'and its line names the E-STOP or the scheduling switch instead of a cadence');
     A.ok(/j\.held === 'degraded'/.test(fn), 'the phone also names storage recovery instead of a cadence');
   }

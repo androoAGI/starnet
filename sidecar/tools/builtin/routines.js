@@ -148,6 +148,7 @@
       wire = w ? { provider: w.provider || null, model: w.model || null, source: w.source || null } : null;
     }
     const nextFireAt = scheduler && Scheduler ? Scheduler.nextFireOf(scheduler, job) : job.nextRunAt;
+    const waits = scheduler && Scheduler ? Scheduler.waitOf(scheduler, job) : null;   // on, with a time, and no run starts until a person acts
     // lane T6: the last fire's one verdict (RunOutcome.fireLook), said when lastStatus alone would mislead: a fire the unattended hold refused, or
     // whose work line stopped mid-way (lastStatus stays 'ok' by the line law). Every other record lists exactly as before.
     const fl = RunOutcome && typeof RunOutcome.fireLook === 'function' ? RunOutcome.fireLook(job) : null;
@@ -164,6 +165,7 @@
       nextRunAt: nextFireAt,
       nextFireAt,
       held: scheduler && Scheduler ? Scheduler.holdOf(scheduler) : undefined,
+      ...(waits ? { waits: waits.why } : {}),
       lastRunAt: job.lastRunAt || job.lastPressAt || null,   // lastPressAt: a RUN NOW on a one-shot still owed its own fire
       // a fire someone STOPPED is 'stopped' (review r7), never 'error' — an older record kept 'error' beside its outcome 'stopped', and a
       // record a pre-lane station settled kept it beside the stop's own end word 'cancelled', with no outcome at all (review 9.3)
@@ -519,6 +521,8 @@
 
         if (action === 'run_now') {
           if (typeof triggerRoutine !== 'function') throw new Error('routine trigger unavailable');
+          const waits = Scheduler ? Scheduler.waitOf(schedulerSnapshot(), job) : null;
+          if (waits) throw new Error('"' + job.name + '" was not started: ' + waits.why + '.');
           const updated = await triggerRoutine(job.id);
           const state = schedulerSnapshot(), halted = !!state.halted, degraded = !!state.degraded;
           const armed = state.enabled === true && !halted && !degraded;
