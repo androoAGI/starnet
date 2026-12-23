@@ -235,6 +235,8 @@
     // the catalog, picker, and wire so saved OFF choices cannot yield HTTP 400.
     // https://ai.google.dev/gemini-api/docs/generate-content/thinking
     if (/^gemini-3\.1-pro(?:-|$)/.test(model)) return ['low', 'medium', 'high'];
+    // Gemini 4 and 3.8 Flash refuse MINIMAL (400): LOW is their floor. Gemini Helium keeps it (same page, read 2026-12-23).
+    if (/^gemini-(?:4(?:\.\d+)?-|3\.8-flash|neon|carbon|hydrogen)/.test(model)) return ['low', 'medium', 'high'];
     if (/^gemini-2\.5-pro(?:-|$)/.test(model)) return ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     if (LEGACY_GEMINI_RE.test(model)) return ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     return ['minimal', 'low', 'medium', 'high'];

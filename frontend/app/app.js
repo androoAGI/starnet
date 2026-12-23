@@ -2055,11 +2055,15 @@ const App = (() => {
     const p = normalizeProviderId(provider);
     if (p === 'starnet') return starnetLinked;
     if (isOAuthProviderId(p)) return !!oauthConnected[p];
+    if (p === 'custom') return !!(el('in-base-url') && el('in-base-url').value.trim());   // its address is what connects it
     return p === 'openrouter' || !providerNeedsKey(p) || !!typedKey || !!(Harness.hasStoredCredential && Harness.hasStoredCredential(p));
   }
   // The OPENAI card has two doors: a typed key lists the API's models, a ChatGPT sign-in that account's own. The same
   // order WAKE uses to choose the route.
   const onChatGPT = () => pickedProvider === 'openai' && codexConnected && !(el('in-key') && el('in-key').value.trim());
+  // what an empty catalog says, in the dialog and under the field
+  const noModelsLine = () => !genesisOffline ? 'loading your models…'
+    : modelsReadable(pickedProvider, el('in-key') ? el('in-key').value.trim() : '') ? 'type a model name' : 'your models are listed once you connect';
   function loadPickedModels() {
     if (isOAuthProviderId(pickedProvider)) return loadOAuthModels(pickedProvider);
     return onChatGPT() ? loadCodexModels() : loadModels(pickedProvider);
@@ -2133,8 +2137,9 @@ const App = (() => {
       inp.placeholder = 'Check your Antigravity connection';
     } else {
       // No list, so no suggestion: the field stays empty and no chip is drawn. Not connected yet = there is nothing to
-      // read, and the row says so. Connected but unreadable (offline, or a refused key) = the offline names, MARKED, are there to browse; any name can
-      // still be typed, and WAKE reads the list once more before it falls back to one (modelForWake).
+      // read, and the row says so. Connected but unreadable (offline, or a refused key) = the offline names,
+      // MARKED, are there to browse; any name can still be typed, and WAKE reads the list once more before it falls back to
+      // one (modelForWake).
       showNoModels(p, modelsReadable(p, typedKey), fillable);
     }
     // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
@@ -2381,7 +2386,7 @@ const App = (() => {
     if (!list.length) {
       const none = document.createElement('div'); none.className = 'ov-mdl-none';
       none.setAttribute('role', 'status');
-      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
+      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as typed') : noModelsLine();
       pop.appendChild(none); modelPopIdx = -1; return;
     }
     let group = '';
@@ -2436,7 +2441,7 @@ const App = (() => {
     if (pickedProvider === 'antigravity') { hint.textContent = !genesisModels.length ? '' : !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
     syncModelPicks();   // keep the recommended-chip highlight in lockstep with whatever's in the field
     if (isOAuthProviderId(pickedProvider)) { hint.textContent = 'included in your ' + OAUTH_GENESIS[pickedProvider].sub.replace(/ subscription$/, '') + ' subscription'; return; }
-    if (!id) { hint.textContent = genesisOffline && !genesisModels.length ? 'your models are listed once you connect' : 'pick or type a model name'; return; }
+    if (!id) { hint.textContent = genesisModels.length ? 'pick or type a model name' : noModelsLine(); return; }
     // the PICKED card's own catalog row (genesisModels = Harness.listModels(pickedProvider)): the Harness lookups prefer
     // the station's stored provider, which only WAKE sets, and two routes can list one id with different run windows
     // (StarNet credits work in a 200k tier, OpenRouter in the whole window) — final-polish 10-23
@@ -2497,6 +2502,7 @@ const App = (() => {
     // (two paths, one card). A returning codex agent therefore lands on OPENAI, whose card shows the
     // live ChatGPT sign-in status; WAKE re-derives codex from that sign-in (see onWakeAttempt).
     if (pickedProvider === 'codex') pickedProvider = 'openai';
+    genesisModels = []; genesisOffline = false; el('model-count').textContent = '';   // the card just left keeps its list to itself while this one's loads
     // switching provider is the user ACTING on a wake-validation message — clear the stale line
     { const m = el('connect-msg'); if (m) m.textContent = ''; }
     document.querySelectorAll('.provider-row .prov').forEach(b => { const on = b.dataset.prov === pickedProvider; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
@@ -2557,7 +2563,8 @@ const App = (() => {
     if (isOAuth) {
       applyOAuthBlockCopy(pickedProvider);   // the shared #codex-block speaks the picked provider's language
       loadOAuthModels(pickedProvider);
-      refreshOAuthGenesisStatus(pickedProvider);
+      // signed in, known only now, and the list still unread: say that, not "connect first"
+      const pid = pickedProvider; refreshOAuthGenesisStatus(pid).then(() => { if (oauthConnected[pid] && genesisOffline) loadOAuthModels(pid); });
     } else if (isOpenAI) {
       applyOAuthBlockCopy('codex');          // the OPENAI card's sign-in half speaks ChatGPT
       // The catalog follows the path the user actually has: a live ChatGPT sign-in reads the codex lineup,
@@ -3790,6 +3797,9 @@ const App = (() => {
       el('agy-actions')?.querySelector('button')?.focus();
       return false;
     }
+    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the model or credit read, the endpoint save or the
+    // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
+    if (!resumingSaved) saveWakeDraft(model, baseUrl);
     // COLD-START: an empty field is filled from the provider's own list, read here if it was not read yet. A provider that is
     // not connected has none: the checks below name the missing key or link first, before any model is used.
     const typedKey = el('in-key').value.trim();
@@ -3798,9 +3808,6 @@ const App = (() => {
       if (door && !door.open()) return true;
       if (!model) return false;
     }
-    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the credit read, the endpoint save or the
-    // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
-    if (!resumingSaved) saveWakeDraft(model, baseUrl);
     // Identify the selected sign-in or API key in any failure.
     let wireVia = '';
     if (pickedProvider === 'starnet') {

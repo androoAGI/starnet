@@ -38,7 +38,7 @@ const ModelPicks = (() => {
   const STEADY = { 'claude-cli': 'sonnet' };
   const OFFLINE = Object.freeze({
     codex: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
-    openai: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna'],
+    openai: ['gpt-6-sol', 'gpt-6-luna'],   // the newest that run tools with an API key (registry.js, GPT-6 AND TOOLS)
     anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'],
     gemini: ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium'],
     grok: ['grok-4.7', 'grok-4.6'],
@@ -71,6 +71,7 @@ const ModelPicks = (() => {
       let top = null, at = -1;
       for (const m of rowsOf(list)) {
         if (m.fallback === true && !l.steady) continue;
+        if (m.supportsTools === false && !l.steady) continue;   // every task sends tools: GPT-6.1 and newer on an OpenAI API key
         const hit = l.re.exec(String(m.id)); if (!hit) continue;
         const v = hit[1] ? versionOf(hit[1]) : 99;   // a name with no number is the one its vendor keeps on the newest (gemini-helium)
         // the same version listed twice (a plain id and its dated copy): the shorter id, the one that keeps following the line

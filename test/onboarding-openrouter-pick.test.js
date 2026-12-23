@@ -25,6 +25,10 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const row = (id, extra) => Object.assign({ id, name: id }, extra || {});
 const rows = ids => ids.map(id => row(id));
+// the OpenAI API's rows as the station hands them to the page: its list says nothing about tools, the profile's own rows do
+const openaiRules = require('../sidecar/providers/registry.js').getProviderProfile('openai').reasoningModels;
+const openaiRows = ids => ids.map(id => row(id, { supportsTools: (openaiRules.find(r => new RegExp(r.match, 'i').test(id)) || {}).supportsTools !== false }));
+const listOf = (p, ids) => (p === 'openai' ? openaiRows : rows)(ids);
 const RETIRED = /^(openai\/)?gpt-(5|4)|claude-(opus|sonnet)-4|claude-3|gemini-(1|2)|grok-(3|4-fast|4$)|llama-?3|llama-4|deepseek-(chat|reasoner|v3)|kimi-k2/i;
 
 // what each provider's own list held on 2026-12-23 (cut to the ids that could be mistaken for one another)
@@ -43,7 +47,7 @@ const LIVE = {
     'google/gemini-4-neon', 'openai/gpt-5', 'openai/gpt-5.5', 'openai/gpt-6.2-sol', 'x-ai/grok-4.7']
 };
 const WANT = {
-  openai: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna'], anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6'], gemini: ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium'],
+  openai: ['gpt-6-sol', 'gpt-6-luna'], anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6'], gemini: ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium'],
   xai: ['grok-4.7'], groq: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b'], mistral: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
   deepseek: ['deepseek-flash', 'deepseek-v4-pro'], together: ['moonshotai/Kimi-K3.1-Pro', 'deepseek-ai/DeepSeek-V4.1-Flash'],
   fireworks: ['accounts/fireworks/models/kimi-k3p1-pro', 'accounts/fireworks/models/deepseek-v4p1-flash'], cerebras: ['gpt-oss-120b', 'qwen-3.8-27b'],
@@ -57,13 +61,15 @@ const ids = list => list.map(m => m.id);
 
 /* ---- A. THE RULE -------------------------------------------------------------------------------------------------------- */
 for (const p of Object.keys(LIVE)) {
-  A.eq(ids(ModelPicks.newest(p, rows(LIVE[p]))), WANT[p], 'A: ' + p + ': the newest of each line on its own list');
-  A.eq(ids(ModelPicks.newest(p, rows(LIVE[p].slice().reverse()))), WANT[p], 'A: ' + p + ': whatever order the list comes in');
-  A.eq(ModelPicks.first(p, rows(LIVE[p])), WANT[p][0], 'A: ' + p + ': the first of them fills the field');
+  A.eq(ids(ModelPicks.newest(p, listOf(p, LIVE[p]))), WANT[p], 'A: ' + p + ': the newest of each line on its own list');
+  A.eq(ids(ModelPicks.newest(p, listOf(p, LIVE[p].slice().reverse()))), WANT[p], 'A: ' + p + ': whatever order the list comes in');
+  A.eq(ModelPicks.first(p, listOf(p, LIVE[p])), WANT[p][0], 'A: ' + p + ': the first of them fills the field');
   A.eq([ModelPicks.newest(p, rows(LIVE[p]).map(m => Object.assign(m, { fallback: true }))), ModelPicks.first(p, rows(LIVE[p]).map(m => Object.assign(m, { fallback: true })))], [[], ''],
     'A: ' + p + ': the same names from a list this build wrote suggest nothing');
 }
-A.eq(ids(ModelPicks.newest('openai', rows(LIVE.openai.concat(['gpt-7-sol', 'gpt-6.4-astra'])))), ['gpt-7-sol', 'gpt-6.4-astra', 'gpt-6-luna'], 'A: a model OpenAI lists tomorrow is suggested tomorrow, with no new build');
+A.eq(ids(ModelPicks.newest('openai', openaiRows(LIVE.openai.concat(['gpt-7-sol', 'gpt-6.4-astra'])))), ['gpt-7-sol', 'gpt-6.4-astra', 'gpt-6-luna'], 'A: a model OpenAI lists tomorrow is suggested tomorrow, with no new build');
+A.eq(ids(ModelPicks.newest('codex', rows(ids(rows(LIVE.openai))))), ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6-luna'], 'A: the ChatGPT sign-in runs tools on all of them: its newest are suggested');
+A.eq(ids(ModelPicks.newest('perplexity', [row('sonar', { supportsTools: false, fallback: true }), row('sonar-pro', { supportsTools: false, fallback: true })])), ['sonar-pro', 'sonar'], 'A: Perplexity has no model with tools and keeps its two names');
 A.eq(ids(ModelPicks.newest('anthropic', rows(['claude-sonnet-5-6-20261221', 'claude-sonnet-5-5']))), ['claude-sonnet-5-6-20261221'], 'A: a dated id still counts as its line');
 A.eq(ids(ModelPicks.newest('anthropic', rows(['claude-sonnet-5-6-20261221', 'claude-sonnet-5-6']))), ['claude-sonnet-5-6'], 'A: ...and gives way to the plain id of the same version');
 A.eq(ids(ModelPicks.newest('xai', rows(['grok-4.20', 'grok-4.7']))), ['grok-4.7'], 'A: 4.20 is an older version than 4.7');
@@ -89,9 +95,20 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     A.eq(pg.els['model-count'].textContent, '(the station restarted; reload this page)', 'B: a refused page says that instead (#39)');
   }
 
+  // what the empty dialog and the line under the field say: loading, not connected, and connected but unread are three things
+  for (const [what, o, want] of [['no address yet', { provider: 'custom' }, 'your models are listed once you connect'], ['an address that lists nothing', { provider: 'custom', base: 'http://127.0.0.1:8642/v1' }, 'type a model name'],
+    ['no key', { provider: 'openai' }, 'your models are listed once you connect'], ['nothing installed', { provider: 'ollama' }, 'type a model name']]) {
+    const pg = setupPage({}, o);
+    A.eq(pg.api.empty(), 'loading your models…', 'B: ' + o.provider + ', ' + what + ': before the answer it says it is loading');
+    await pg.api.loadPickedModels();
+    A.eq(pg.api.empty(), want, 'B: ' + o.provider + ', ' + what + ': then what is missing');
+  }
+  A.ok(/if \(pickedProvider === 'codex'\) pickedProvider = 'openai';\s*genesisModels = \[\]; genesisOffline = false; el\('model-count'\)\.textContent = '';/.test(functionSourceIn(app, 'selectProviderUI')),
+    'B: a card just picked never shows the list of the card before it while its own loads');
+
   /* ---- C. THE OPENAI CARD ------------------------------------------------------------------------------------------------ */
   {
-    const pg = setupPage({ openai: o => (o && o.key ? rows(LIVE.openai) : []) }, { provider: 'openai', accounts: { codex: CHATGPT } });
+    const pg = setupPage({ openai: o => (o && o.key ? openaiRows(LIVE.openai) : []) }, { provider: 'openai', accounts: { codex: CHATGPT } });
     await pg.api.loadPickedModels();
     A.eq([pg.field(), pg.chips()], ['', []], 'C: nothing connected: nothing suggested (it was GPT-5.5)');
     pg.api.signIn('codex'); await pg.api.loadCodexModels();
@@ -100,8 +117,8 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
       'C: ...and the chips are redrawn from that account\'s list (they stayed GPT-5.5 and GPT-5.4)');
     A.eq([pg.els['model-count'].textContent, pg.api.state().genesisOffline, ids(pg.api.state().genesisModels)], ['(ChatGPT subscription)', false, ids(CHATGPT.models)], 'C: ...the list below them is the account\'s, in its order');
     pg.els['in-key'].value = 'sk-typed'; await pg.api.loadPickedModels();
-    A.eq([pg.listed[pg.listed.length - 1], pg.field(), pg.chips().map(c => c.label)], [['openai', 'sk-typed'], 'gpt-6.2-sol', ['gpt-6.2-sol · balanced', 'gpt-6.3-astra · deepest', 'gpt-6-luna · cheap']],
-      'C: a typed key reads the API\'s own list with that key, the route WAKE will take');
+    A.eq([pg.listed[pg.listed.length - 1], pg.field(), pg.chips().map(c => c.label)], [['openai', 'sk-typed'], 'gpt-6-sol', ['gpt-6-sol · balanced', 'gpt-6-luna · cheap']],
+      'C: a typed key reads the API\'s own list with that key, the route WAKE will take, and names the newest that can use tools there');
   }
   for (const [what, codex] of [['the station answered with its own offline names', CHATGPT_UNREAD], ['an error', { models: [], default: null, error: 'not connected' }], ['nothing at all', null]]) {
     const pg = setupPage({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex } });
@@ -131,7 +148,7 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
 
   /* ---- D. EVERY PROVIDER, FROM ITS OWN LIST ------------------------------------------------------------------------------ */
   for (const p of Object.keys(LIVE)) {
-    const catalogs = {}; catalogs[p] = rows(LIVE[p]);
+    const catalogs = {}; catalogs[p] = listOf(p, LIVE[p]);
     const pg = setupPage(catalogs, { provider: p, key: p === 'openrouter' ? '' : 'typed-key' });
     pg.api.buildModelPicks(); await pg.api.loadPickedModels();
     A.eq([pg.field(), pg.chips().map(c => c.id), pg.chips().filter(c => c.sel).map(c => c.id)], [WANT[p][0], WANT[p], [WANT[p][0]]], 'D: ' + p + ': the field and the chips come from its own list, and the first chip is the model filled in');
@@ -167,16 +184,16 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     const local = setupPage({ ollama: [row('gemma-vision', { supportsTools: false }), row('qwen4:9b', { supportsTools: true })] }, { provider: 'ollama' });
     await local.api.loadPickedModels();
     A.eq(local.field(), 'qwen4:9b', 'D: Ollama: an installed model that can use tools');
-    const custom = setupPage({ custom: [row('hermes-agent')] }, { provider: 'custom' });
+    const custom = setupPage({ custom: [row('hermes-agent')] }, { provider: 'custom', base: 'http://127.0.0.1:8642/v1' });
     await custom.api.loadPickedModels();
     A.eq(custom.field(), 'hermes-agent', 'D: a custom endpoint: a model it serves');
   }
 
   /* ---- E. WAKE WITH AN EMPTY FIELD ---------------------------------------------------------------------------------------- */
   const wake = async (catalogs, o) => { const msg = {}; const pg = setupPage(catalogs, o); const model = await pg.api.modelForWake(msg); return [model, pg.field(), msg.textContent]; };
-  A.eq(await wake({ openai: rows(LIVE.openai) }, { provider: 'openai', key: 'k' }), ['gpt-6.2-sol', 'gpt-6.2-sol', ''], 'E: the list is read at WAKE and its newest model used');
-  A.eq((await wake({}, { provider: 'openai', key: 'k' }))[0], 'gpt-6.2-sol', 'E: an unreadable list: a current name, for the key check and the wire test to prove or refuse');
-  A.eq((await wake({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex: null } }))[0], 'gpt-6.2-sol', 'E: ...the ChatGPT sign-in the same');
+  A.eq(await wake({ openai: openaiRows(LIVE.openai) }, { provider: 'openai', key: 'k' }), ['gpt-6-sol', 'gpt-6-sol', ''], 'E: the list is read at WAKE and its newest model used');
+  A.eq((await wake({}, { provider: 'openai', key: 'k' }))[0], 'gpt-6-sol', 'E: an unreadable list: a current name, for the key check and the wire test to prove or refuse');
+  A.eq((await wake({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex: null } }))[0], 'gpt-6.2-sol', 'E: ...the ChatGPT sign-in its own');
   {
     // the ChatGPT status answers while WAKE is reading the API's list: the newer load owns the field, and WAKE waits for it
     const msg = {}, pg = setupPage({ openai: async () => { pg.api.signIn('codex'); pg.api.loadCodexModels(); return []; } }, { provider: 'openai', stored: ['openai'], accounts: { codex: CHATGPT } });

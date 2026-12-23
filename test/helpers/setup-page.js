@@ -10,15 +10,16 @@ const ModelPicks = require('../../frontend/app/model-picks.js');
 const app = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend/app/app.js'), 'utf8');
 const FUNCTIONS = ['providerNeedsKey', 'providerUsesKeyBox', 'defaultModelFor', 'modelsReadable', 'loadPickedModels', 'showNoModels', 'loadModels',
   'tierPicksFrom', 'loadGenesisTiers', 'modelPicksFor', 'buildModelPicks', 'syncModelPicks', 'loadCodexModels', 'fillFromAccount', 'loadOAuthModels', 'modelForWake'];
-const LINES = [/const TIER_PICKS_AGENT_MAX = [^;\n]*;/, /const onChatGPT = [^\n]*;/];
+const LINES = [/const noModelsLine = [^;]*;/, /const TIER_PICKS_AGENT_MAX = [^;\n]*;/, /const onChatGPT = [^\n]*;/];
 
 /* catalogs: provider -> the list Harness.listModels answers ([] = the catalog could not be read), read at call time.
-   o: provider, field, key (typed), stored (providers with a saved key), linked (StarNet), signedIn ({codex,grok,kimi}),
+   o: provider, field, key (typed), base (a custom endpoint's address), stored (providers with a saved key), linked (StarNet), signedIn ({codex,grok,kimi}),
       accounts ({codex,grok,kimi} -> the body of GET /api/auth/<pid>/models, or a function), tiers (GET /api/model-tiers) */
 function setupPage(catalogs, o) {
   o = o || {};
   const els = {
     'in-model': { value: o.field || '', placeholder: 'loading models…' }, 'in-key': { value: o.key || '' },
+    'in-base-url': { value: o.base || '' },
     'model-count': { textContent: '' }, 'model-hint': { textContent: '' },
     'model-picks': { children: [], set innerHTML(_) { this.children = []; }, appendChild(c) { this.children.push(c); } }
   };
@@ -55,7 +56,7 @@ function setupPage(catalogs, o) {
     'let codexConnected = env.signedIn.codex, starnetLinked = env.linked; const oauthConnected = env.signedIn;',
     'const updateHint = () => syncModelPicks();',   // the page's updateHint ends by syncing the chip highlight
     ...LINES.map(re => (app.match(re) || [''])[0]), ...FUNCTIONS.map(f => functionSourceIn(app, f)),
-    'return { loadModels, loadCodexModels, loadOAuthModels, loadPickedModels, buildModelPicks, modelForWake, rule: modelPicksFor, tierPicks: tierPicksFrom, defaultModelFor,',
+    'return { loadModels, loadCodexModels, loadOAuthModels, loadPickedModels, buildModelPicks, modelForWake, empty: noModelsLine, rule: modelPicksFor, tierPicks: tierPicksFrom, defaultModelFor,',
     '  mark(v) { genesisAutoFill = v; }, pick(p) { pickedProvider = p; }, signIn(p) { oauthConnected[p] = true; if (p === "codex") codexConnected = true; }, link() { starnetLinked = true; },',
     '  state: () => ({ genesisModels, genesisOffline, genesisAutoFill }) };'
   ].join('\n');
