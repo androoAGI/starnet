@@ -15,7 +15,7 @@ const MODEL = 'binding/model', FIRST = 'List the harbour prices.', NEXT = 'List 
   const fake = await model(MODEL, () => ({ text: 'Done: a short list.' }));
   const server = SidecarFixture.create({ prefix: 'schedule-binding-', env: { SKYNET_OPENROUTER_BASE: fake.base, STARNET_OPENROUTER_BASE: fake.base,
     SKYNET_OPENROUTER_KEY: ['sk', 'or', 'v1', 'mock'].join('-'), STARNET_OPENROUTER_KEY: ['sk', 'or', 'v1', 'mock'].join('-'), SKYNET_DEFAULT_MODEL: MODEL, STARNET_DEFAULT_MODEL: MODEL,
-    SKYNET_AUX_BUDGET: '0', STARNET_CLOUD_URL: '', STARNET_LIVE_PRICES: '0', STARNET_REFLECTION: '0', STARNET_STUDY: '0', STARNET_QUEST_REFRESH: '0' } });
+    SKYNET_AUX_BUDGET: '0', STARNET_CLOUD_URL: '', STARNET_LIVE_PRICES: '0', STARNET_REFLECTION: '0', STARNET_STUDY: '0', STARNET_QUEST_REFRESH: '0', SKYNET_CRON_TICK_MS: '500', STARNET_CRON_TICK_MS: '500' } });
   const api = async (url, method = 'GET', body) => { const r = method === 'POST' ? await server.deskJson(method, url, body) : await server.json(method, url, body); return { status: r.status, j: r.body, text: r.text }; };
   try {
     const demo = require('../dev/seed-living-repeat').fixture({ prewired: false }), st = WorldModel.create(demo.save.doc.station), env = { WorldModel, Pipeline };
@@ -97,6 +97,28 @@ const MODEL = 'binding/model', FIRST = 'List the harbour prices.', NEXT = 'List 
     assert.ok(!chosen.error, chosen.error);
     const last = await run(plain);
     assert.deepEqual([last.status, ...has(last, THIRD, FIRST, NEXT)], [200, true, false, false], 'chosen: step 1 only');
+
+    /* A ONE-TIME schedule whose time comes while it waits for the review (third review, A1): the station's own tick used it up as a failed
+       run. It is kept, and the review starts it, once. */
+    const pause = ms => new Promise(r => setTimeout(r, ms)), until = async f => { for (let i = 0; i < 150 && !await f(); i++) await pause(100); };
+    const due = Date.now() + 2500, once = await make({ name: 'Once', prompt: THIRD, schedule: new Date(due).toISOString() });
+    await floor(FIRST);
+    let n = fake.seen.length; await until(async () => (await list())[once].lastHold);
+    await pause(1500); now = await list();
+    assert.deepEqual([fake.seen.length - n, now[once].enabled, now[once].state, now[once].lastRunAt, now[once].lastStatus, now[once].nextFireAt, now[once].waits], [0, true, 'scheduled', null, null, null, 'waits for a review in WORK'], 'its time passed: nothing ran, and nothing failed');
+    const overdue = await review({ [own]: { use: 'own' } });
+    assert.equal(overdue.seen.summary.find(s => s.id === once).owed, 'now', 'the review says that it starts it');
+    await until(async () => (await list())[once].state === 'completed'); await pause(1200); now = await list();
+    assert.deepEqual([now[once].state, now[once].lastStatus, fake.seen.length - n], ['completed', 'ok', 2], 'reviewed: it ran, once, both steps');
+
+    /* An UNDO past the making of the workflow (third review, B1): the schedules are there and can never run. */
+    const whole = st.serialize(), bare = JSON.parse(JSON.stringify(whole)); bare.meta.workflows = bare.meta.workflows.filter(w => w.id !== id);
+    await publishFloor(server, bare, { label: 'gone' }); now = await list();
+    assert.deepEqual([now[plain].waits, now[plain].workflowGone, now[plain].stepsChanged, now[plain].nextFireAt], ['its workflow is gone', true, undefined, null], 'the list says so');
+    const none = await run(plain);
+    assert.equal(none.calls, 0); assert.match(none.text, /not on the station any more\. Press Redo in Build Mode to bring it back, or delete the schedule/, 'and so does the run it refuses');
+    await publishFloor(server, whole, { label: 'back' });
+    assert.deepEqual([(await list())[plain].waits, (await run(plain)).status], [undefined, 200], 'Redo: it runs again');
     console.log('schedule-binding.http: OK');
   } finally { await server.dispose(); await fake.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

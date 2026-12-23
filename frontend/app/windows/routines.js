@@ -235,6 +235,7 @@
     function runsLine(j) {
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
+      if (j.workflowGone) return 'starts a workflow';   // there is no step to check: its own line below says what happened
       // A missing personal workflow cannot be identified by an agent's other bay.
       const other = stepAgent(j);
       if (other) return '<b>Check schedule</b> · Step 1 is ' + esc(agentLabel(other)) + ' now, and this schedule still names ' + who + '. Open MANAGE › EDIT TASK and save to put it right';

@@ -46,6 +46,8 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
   const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
   A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));
+  const starts = new Function('esc', 'agentLabel', 'stepAgent', A.fnBody(src, 'function runsLine(j) {') + '\nreturn runsLine;')(String, String, () => null), wf = { agentId: 'nova', runsLine: true, dockId: 'wf_' + 'a'.repeat(24) + '_d0' };
+  A.eq([starts({ ...wf, workflowGone: true }), /Verify the first step in Work/.test(starts(wf))], ['starts a workflow', true], 'and nothing sends the person to check a first step that is not there');
   // a one-time one whose time came while it waited still owes its run, so the card says when it comes (0.17 hold, A1)
   const oneTime = (runAt, over) => ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', schedule: { kind: 'once', runAt }, ...over }), past = Date.parse('2020-01-01T09:00:00Z');   // runAt is a number (cron.js parseSchedule)
   A.ok(/Its time has passed, so it runs once after your review\./.test(oneTime(past)), 'overdue: it runs after the review');

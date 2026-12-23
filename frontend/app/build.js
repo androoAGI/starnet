@@ -7092,7 +7092,7 @@ const Build = (() => {
       if (opts.world?.syncPlan) await opts.world.syncPlan();   // the station has these steps before it is asked about them
       const r = await fetch(finApi('/api/cron')), jobs = r.ok ? (await r.json()).jobs : null;
       if (ask !== waitAsk || !Array.isArray(jobs)) return;
-      const on = jobs.filter(j => j && j.enabled !== false), named = k => on.filter(j => j[k]).map(j => j.name), names = named('stepsChanged'), gone = named('workflowGone'), key = { key: 'flow-waits' };
+      const on = jobs.filter(j => j && j.enabled !== false), named = k => on.filter(j => j[k]).map(j => String(j.name || '').replace(/\.$/, '')), names = named('stepsChanged'), gone = named('workflowGone'), key = { key: 'flow-waits' };
       const said = [!names.length ? '' : names.length === 1 ? names[0] + ': The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' : names.join(', ') + ': The steps changed after these schedules were set. They do not run until you review them: open each workflow in WORK and press Review steps.',
         !gone.length ? '' : gone.length === 1 ? gone[0] + ': The workflow of this schedule is not on the station any more, so it cannot run. Press Redo to bring it back, or delete the schedule.' : gone.join(', ') + ': The workflows of these schedules are not on the station any more, so they cannot run. Press Redo to bring them back, or delete the schedules.'].filter(Boolean).join(' ');
       if (said) StationUI.notify(said, 'warn', undefined, key);

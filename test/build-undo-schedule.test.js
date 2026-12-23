@@ -84,6 +84,7 @@ function fixture() {
     await s.undo(); A.eq(s.notes.map(n => [n.text, n.tone]), [[GONE, 'warn']], 'nothing was edited before the undo: the same notice');
     let why = ''; try { Edit.assertReady(s.jobs[0], () => ({ status: 'ok', doc: { station: s.st.serialize() } }), Date.now()); } catch (e) { why = e.message; }
     A.eq(why, 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.', 'a run is refused for the same reason');
+    s.jobs[0].name = 'List three facts.'; await s.redo(); await s.undo(); A.ok(/^List three facts: The workflow of this/.test(s.notes[s.notes.length - 1].text), 'a name that is a sentence: ' + s.notes[s.notes.length - 1].text.slice(0, 60)); s.notes.length = 1;
     s.jobs = []; await s.redo(); A.eq(s.notes.length, 1, 'its schedule was deleted meanwhile: nothing is claimed about it');
   }
   // an undo of anything else asks nothing
