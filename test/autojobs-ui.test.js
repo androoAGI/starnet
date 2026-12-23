@@ -41,6 +41,7 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   // its workflow's steps changed without a review: the run will refuse, so the card says so before it does, once (0.17 hold)
   const waits = ctx.row({ ...job, stepsChanged: true, lastError: 'The workflow or schedule changed. Reopen it in Work and review the steps.' });
   A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
+  A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
   A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');

@@ -4,7 +4,8 @@
    A schedule of a line drawn in Build Mode sends the job somebody typed for it, along with the instructions of the step it starts. The Inbox
    card named the schedule, its time and its agent, and the step's card said nothing: the instructions could be changed with no sign that
    every run still asks for the old job. The panel's own code on a small real page.
-   (A workflow made in WORK has no card in Build Mode: its schedule's request is in SCHEDULES and in the review, schedule-own-request.test.js.) */
+   A workflow made in WORK has no card in Build Mode: its schedule's request is in SCHEDULES and in the review, schedule-own-request.test.js. Only
+   such a schedule waits for a review of its steps, so no row here can be waiting; UNDO says when it stops one, build-undo-schedule.test.js. */
 const A = require('./_assert.js');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const APP = path.join(__dirname, '..', 'frontend', 'app'), m = f => require(path.join(APP, f));
@@ -54,6 +55,15 @@ async function open(jobs, part = 'inbox') {
     A.ok((await open([{ name: 'Weekend', prompt: JOB, enabled: false, state: 'paused' }], 'step1')).text().includes('the schedule “Weekend” asks for:'), 'a paused one can be switched on again: it is named');
     const many = (await open([1, 2, 3, 4, 5].map(i => ({ name: 'S' + i, prompt: 'Only ' + i + '.' })), 'step1')).text();
     A.eq([(many.match(/asks for:/g) || []).length, /and 2 more schedules start this step\./.test(many)], [3, true], 'many: three, and how many more: ' + many.slice(-400));
+  }
+  // ---- which schedules can wait for a review: not one of these rows ----
+  {
+    const work = { name: 'Weekly sales', prompt: 'Weekly sales', dockId: 'wf_' + 'a'.repeat(24) + '_d0', stepsChanged: true };
+    A.eq((await open([work, { name: 'Weekend', prompt: JOB }])).rows().map(r => /Weekly sales/.test(r)), [false], 'a schedule of a workflow made in WORK is in no card here, its agent on this line or not');
+    const Edit = require('../sidecar/workflow-edit'), plan = text => ({ dockBays: [{ propId: 'b1', agentId: 'ada', brief: text, lineId: 'i' }] }), read = () => ({ status: 'ok', doc: {} });
+    const [drawn] = Edit.bind([{ id: 'j', agentId: 'ada', dockId: 'b1', runsLine: true, enabled: true, state: 'scheduled', prompt: JOB }], read, () => plan('List the harbour prices.'));
+    A.ok(!drawn.workflowBinding && !Edit.stepsChanged(() => plan('Something else.'))(drawn), 'a drawn workflow\'s schedule is never tied: its instructions change here and it does not wait');
+    A.notThrows(() => Edit.assertReady(drawn, read, Date.now()), 'it runs on');
   }
   A.report('panel-schedule-request.test');
   process.exit(process.exitCode || 0);

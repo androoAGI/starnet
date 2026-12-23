@@ -7082,6 +7082,23 @@ const Build = (() => {
     if (word === 'UNDID') sfxVanish(); else sfxLand();
     floaters.length = 0;   // one voice at a time: the history float replaces whatever the floor was last saying (a REMOVED it just took back)
     floatAt({ x, y }, word + ' · ' + (r.label || 'EDIT'), 'note');
+    if (r.flows) sayWaiting();
+  }
+  /* UNDO CAN STOP A SCHEDULE (0.17 hold): a workflow made in WORK has no machines here, but undo and redo bring back other steps of it, and
+     its schedule then waits for a review. SCHEDULES and WORK say so; this says it where it happened. Only what the station answers is said. */
+  let waitAsk = 0, waitSaid = false;
+  async function sayWaiting() {
+    const ask = ++waitAsk;
+    try {
+      if (opts.world?.syncPlan) await opts.world.syncPlan();   // the station has these steps before it is asked about them
+      const r = await fetch(finApi('/api/cron')), jobs = r.ok ? (await r.json()).jobs : null;
+      if (ask !== waitAsk || !Array.isArray(jobs)) return;
+      const names = jobs.filter(j => j && j.stepsChanged && j.enabled !== false).map(j => j.name), key = { key: 'flow-waits' };
+      if (names.length) StationUI.notify(names.length === 1 ? names[0] + ': The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.'
+        : names.join(', ') + ': The steps changed after these schedules were set. They do not run until you review them: open each workflow in WORK and press Review steps.', 'warn', undefined, key);
+      else if (waitSaid) StationUI.notify('The steps are as they were when the schedule was set, so it does not wait for a review.', 'good', undefined, key);
+      waitSaid = names.length > 0;
+    } catch (_) { /* no answer: SCHEDULES and WORK say it once there is one */ }
   }
   /* every float SPEAKS through the one-voice arbiter (repair 2026-10-11 — refit one-voice law): registered as 'float' (above the hover
      nameplate, below a live gesture's own caption), anchored on the tiles it names — so SELECTED · LINE X never stacks on the hover
