@@ -251,6 +251,17 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
   ok(!writes.length && range.value === 0 && children['.access-confirm'].hidden, 'cancelled drag restores the saved position');
   drag(100); range.fire('change'); yes.fire('click'); yes.fire('click');
   ok(writes.join(',') === 'open', 'confirmation applies exactly once');
+  // some on LET IT WORK, the rest on CHECK WITH ME: the press has nothing to change, and says for whom it stays as it is
+  const kids = {}, slide = control(), keys = [control(), control(), control()], sent = [];
+  slide.querySelector = k => kids[k] || (kids[k] = control()); slide.querySelectorAll = () => keys;
+  const show = sandbox.module.exports.mount(slide, presets, p => sent.push(p.id), () => {});
+  const crew = (...reach) => reach.map((executionProfile, i) => ({ id: 'a' + i, name: 'A' + i, approvalMode: 'ask', executionProfile })), said = () => Object.values(kids).map(c => c.textContent || '').join(' ');
+  show({ key: 'mix', current: null, summary: 'mixed', agents: crew('station-gear', 'trusted-project', 'trusted-project') }); keys[0].fire('click');
+  ok(/All 3 already ask first\. 2 keep their project folders\. Change that in More options\./.test(said()), 'Check With Me on a mixed crew says what each keeps: ' + said());
+  show({ key: 'one', current: null, summary: 'mixed', agents: crew('station-gear', 'trusted-project') }); keys[0].fire('click');
+  ok(/All 2 already ask first\. 1 keeps its project folders\./.test(said()), 'also for one: ' + said());
+  show({ key: 'cell', current: null, summary: 'mixed', agents: crew('station-gear', 'safe-cell') }); keys[0].fire('click');
+  ok(/Already asks first\. Change reach in More options\./.test(said()) && !sent.length, 'nobody on Let It Work: as before, and nothing is written by any of them');
 }
 
 // Drive the real preset writers with a deferred roster reply. A full SSH or project
