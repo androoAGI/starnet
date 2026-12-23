@@ -6651,8 +6651,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // otherwise the armed confirm would "remove" nothing and the row would immortally re-render.
           const keylessCustomRm = row.provider === 'custom' && !row.key && !!row.baseUrl;
           if (b.dataset.armed) {
-            if (keylessCustomRm && h.setBaseUrl) { Promise.resolve(h.setBaseUrl('', 'custom')).then(warnIfStationLacksKey); notify('removed the custom endpoint — add it again anytime from the CUSTOM card', 'warn'); }
-            else { if (h.setKey) Promise.resolve(h.setKey('', row.provider)).then(warnIfStationLacksKey); notify('removed ' + provName(row.provider) + ' key — paste a new one here to reconnect', 'warn'); }
+            // said once it is true: a removal that failed, or that a newer change replaced, never reads as removed
+            const gone = said => r => { if (r && r.replaced) return; notify(said, 'warn'); rerender('settings'); return warnIfStationLacksKey(r); };
+            const kept = e => { if (e && e.replaced) return; notify('✕ ' + ((e && e.message) || ('could not remove the ' + provName(row.provider) + ' key')), 'bad'); rerender('settings'); };
+            if (keylessCustomRm && h.setBaseUrl) Promise.resolve(h.setBaseUrl('', 'custom')).then(gone('removed the custom endpoint — add it again anytime from the CUSTOM card'), kept);
+            else if (h.setKey) Promise.resolve(h.setKey('', row.provider)).then(gone('removed ' + provName(row.provider) + ' key — paste a new one here to reconnect'), kept);
             invalidateProviderHealth(row.provider); if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh(); sfx('bad'); rerender('settings'); return;
           }
           // Arm: make the destructive state impossible to miss — filled --bad button + pulse, red hairline on the row,

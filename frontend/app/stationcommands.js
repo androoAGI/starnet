@@ -1220,7 +1220,8 @@ const StationCommands = (() => {
       const provider = String(got.provider || '');
       if (provider === 'custom' && got.baseUrl) {
         if (!h.setBaseUrl) throw new Error('this page cannot save a custom endpoint');
-        await Promise.resolve(h.setBaseUrl(String(got.baseUrl), 'custom'));
+        const put = await Promise.resolve(h.setBaseUrl(String(got.baseUrl), 'custom'));
+        if (put && put.engine && put.engine.ok === false) throw new Error(put.engine.error || 'the endpoint could not be saved');   // never answered as saved
       }
       const res = got.key ? await h.validateAndSetKey(String(got.key), provider) : null;
       try { if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); } catch (_) {}
