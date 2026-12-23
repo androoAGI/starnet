@@ -116,6 +116,16 @@ for (const size of [1, 2]) {
   A.eq(plan(s).errors, [], 'and the line still reads whole');
 }
 
+/* ...and a side start never costs a move: a belt that took the tile the next one needed had this move refused, and drew others the long way round */
+for (const [bp, id, dx, dy] of [['mission_control', 'p10', 0, -3], ['fire_escape', 'p4', 0, 5]]) {
+  const s = WM.create(); s.projectGeometry(); s.addRoom({ kind: 'hab', rect: { x1: 30, y1: 0, x2: 75, y2: 36 } });
+  A.ok(s.stampBlueprint(bp, 42, 12).ok, 'fixture: ' + bp);
+  const gone = l => l.from.prop === id || l.to.prop === id, still = () => s.links().filter(l => !gone(l)), was = still(), mv = s.moveProp(id, dx, dy);
+  A.ok(mv.ok, bp + ': ' + id + ' moves up and its belts follow' + (mv.ok ? '' : ': ' + mv.msg));
+  A.eq(still(), was, 'a belt between two machines nobody moved stays exactly as it was');
+  if (bp === 'fire_escape') A.ok(s.links().filter(gone).every(l => l.path.length < 25), 'none of its belts goes the long way round: ' + s.links().filter(gone).map(l => l.path.length));
+}
+
 /* ---------- MOVE: a FILTER's routes ride its links ---------- */
 {
   const s = fresh(), X = 38, Y = 6;
