@@ -40,13 +40,14 @@ const MODEL = 'hook-job-fixture';
     STARNET_REFLECTION: '0', STARNET_STUDY: '0', STARNET_FAILURE_REVIEW: '0', STARNET_SKILL_REVIEW: '0',
     STARNET_SKILL_CURATOR: '0', STARNET_THREAD_MINE: '0', STARNET_SCOUT: '0', STARNET_QUEST_REFRESH: '0'
   } });
-  const marker = path.join(fixture.workspace, 'response-fault.json'), ackMarker = path.join(fixture.workspace, 'lose-ack'), boot = path.join(fixture.workspace, 'hook-boot.cjs');
+  const marker = path.join(fixture.workspace, 'response-fault.json'), ackMarker = path.join(fixture.workspace, 'lose-ack'), refuse = path.join(fixture.workspace, 'refuse-save'), boot = path.join(fixture.workspace, 'hook-boot.cjs');
   // Inject a failure at the real response-ledger rename, after the job has been accepted. No product fault switches.
   fs.writeFileSync(boot, "const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');\n"
     + "const marker=" + JSON.stringify(marker) + ";const rename=fs.renameSync;fs.renameSync=function(from,to){"
     + "if(path.basename(String(to))==='api-requests.json'&&fs.existsSync(marker)){const m=JSON.parse(fs.readFileSync(marker,'utf8'));"
     + "const id=crypto.createHash('sha256').update('trigger:'+m.triggerId+'\\n'+m.key).digest('hex');"
     + "const rows=JSON.parse(fs.readFileSync(from,'utf8'));if(rows.some(r=>r.id===id&&r.response))throw Object.assign(new Error('fixture response write refusal'),{code:'EIO'});}"
+    + "if(fs.existsSync(" + JSON.stringify(refuse) + ")&&path.basename(String(to))===fs.readFileSync(" + JSON.stringify(refuse) + ",'utf8'))throw Object.assign(new Error('fixture disk refusal'),{code:'EIO'});"
     + "return rename.apply(this,arguments);};\n"
     // Drop only the synthetic delivery's HTTP response, after triggerJson has already received its durable receipt.
     + "const Response=require('node:http').ServerResponse,end=Response.prototype.end;Response.prototype.end=function(){"
@@ -182,6 +183,20 @@ const MODEL = 'hook-job-fixture';
     A.eq(restored.status, 202, 'missing response is recovered from the exact admitted job');
     await settled(restored.body.jobId);
     A.eq(count('lost-response'), 1, 'failed response persistence does not duplicate the walk');
+
+    // the job, or the hour's count, could not be saved: nothing ran, the sender is told to send it again with the same key, and that works (0.17 hold)
+    for (const file of ['line-jobs.json', 'triggers.json']) {
+      const key = 'full-' + file.slice(0, 4), token = 'never-lost-' + file.slice(0, 4);
+      fs.writeFileSync(refuse, file);
+      const full = await hook(trigger, key, { token });
+      A.ok(full.status === 503 && /same Idempotency-Key/.test(full.text), file + ' cannot be written: refused, and the sender is told to send it again with the same key: ' + full.text.slice(0, 200));
+      fs.unlinkSync(refuse);
+      const sent = await hook(trigger, key, { token });
+      A.eq(sent.status, 202, file + ' can be written again: the same key is accepted: ' + sent.text.slice(0, 200));
+      const end = sent.body.jobId ? await settled(sent.body.jobId) : {};
+      A.eq([end.outcome, count(token)], ['delivered', 1], file + ': and its work runs, once');
+      A.eq([(await hook(trigger, key, { token })).body.jobId, count(token)], [sent.body.jobId, 1], file + ': the key then stands for that one job');
+    }
 
     const interrupted = await hook(trigger, 'restart-live', { token: 'hold-restart' });
     await until(() => held.has('hold-restart'), 'run before restart');

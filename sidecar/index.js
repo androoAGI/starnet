@@ -16334,13 +16334,13 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
         return { status: 409, unstarted: true, body: { ok: false, error: 'This webhook was changed or paused.' } };
       if (!TriggerEvents.matches(live.config, { body: raw }))
         return { status: 200, body: { ok: true, accepted: false, ignored: true, reason: 'conditions' } };
-      const r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
-        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } });
+      let r; try { r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
+        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } }); } catch (e) { if (LineJobs.get(lineJobs, jobId)) throw e; failNote('triggers.hook.open', e); r = { ok: false, code: 'persist' }; }   // no job was saved, so none runs
       if (r.ok) return acceptance(r.jobId, r.streamId, r.queued);
       // 429 is returned only before enqueue changes the rate window or opens a durable job.
       if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
-      if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
+      if (r.code === 'persist') return { status: 503, unstarted: true, body: { ok: false, code: 'reservation_store_unavailable', error: 'The webhook could not be recorded durably. Retry with the same Idempotency-Key.' } };   // nothing ran: the key is let go, or that retry would be refused, or answered with a job that never ran
       return { status: 409, unstarted: true, body: { ok: false, error: r.error } };   // E-STOP, a daily limit, no line: nothing ran, so the same key may be sent again
     });
     const body = suppliedKey != null && response.status === 202
