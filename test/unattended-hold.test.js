@@ -174,7 +174,7 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   A.ok(/kept for you/.test(NR.panelModel({ status: Object.assign({}, base, { binding: 'window-reserve' }), tzOffsetMin: 0 }).why), 'an older sidecar with no hold: the plain phrase, never a made-up number');
   const row = NR.trailLine({ ts: NOW, kind: 'decline', binding: 'window-reserve', detail: why }, -300);
   A.ok(/declined/.test(row) && /92%/.test(row) && /7:00 AM/.test(row), 'a held beat\'s ledger row reads its own reading in the trail: ' + row);
-  A.eq(NR.panelModel({ status: Object.assign({}, base, { tokensPerBeat: { tokens: 152400, starts: 3 } }), tzOffsetMin: 0 }).perJobText, '~152k tokens a job', 'tokens per beat: one short stat on the panel');
+  A.eq(NR.panelModel({ status: Object.assign({}, base, { tokensPerBeat: { tokens: 152400, starts: 3 } }), tzOffsetMin: 0 }).perJobText, '~152k tokens a job, cached text at a tenth', 'tokens per beat: one short stat on the panel');
   A.eq(NR.panelModel({ status: base, tzOffsetMin: 0 }).perJobText, '', '...absent until a beat is recorded');
 })();
 
