@@ -22,6 +22,7 @@
       it runs and says so (beforeCommand). Node only. */
 'use strict';
 const { note: failNote } = require('./failopen.js');
+const { writeAtomicAsync } = require('./persist/write-async.js');
 const { existsSync, statSync, renameSync, promises: disk } = require('node:fs');
 const { createHash } = require('node:crypto');
 
@@ -117,10 +118,8 @@ async function keepOriginal({ fsp, pathMod: P, jail, abs, bytes }) {
   const name = P.basename(abs, ext) + '-' + createHash('sha256').update(bytes).digest('hex').slice(0, 12) + ext, file = P.join(dir, name);
   const same = async f => { try { return (await fsp.readFile(f)).equals(bytes); } catch (e) { if (e && e.code === 'ENOENT') return false; throw e; } };
   if (await same(file)) return KEPT_DIR + '/' + name;
-  const part = file + '.part-' + process.pid + '-' + (++sequence);
-  await fsp.writeFile(part, bytes, { flag: 'wx' });
-  if (!(await same(part))) throw new Error('the saved copy does not match the file');
-  await fsp.rename(part, file);
+  await writeAtomicAsync({ fsp, path: P }, file, bytes);   // on the disk before the old version goes
+  if (!(await same(file))) throw new Error('the saved copy does not match the file');
   return KEPT_DIR + '/' + name;
 }
 
@@ -221,11 +220,12 @@ function makeSaveFirst(deps) {
         await fsp.writeFile(staging, bytes, { flag: 'wx' });
         check();
         let spot = mayReplace(abs) ? abs : beside(abs);
-        try { renameSync(staging, spot); }
+        const place = () => renameSync(staging, spot);
+        try { place(); }
         catch (e) {
           if (!existsSync(spot)) throw e;
           spot = beside(abs);   // the name is taken in a way only the rename could show: open in another program, or write-protected
-          renameSync(staging, spot);
+          place();
         }
         published(spot);
       } finally {
