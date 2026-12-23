@@ -15,8 +15,12 @@ const WorkflowEdit=(()=>{
       if(typeof document==='undefined') return;
       own(r).forEach((j,i)=>{
         const n=document.getElementById('ws-request-'+i);
-        if(!n || n.dataset.job!==j.id || lines(n.value)===lines(wordsFor(r,j))) return;
-        r.view.requests={...r.view.requests,[j.id]:{from:j.request,text:n.value}};
+        // Only what was typed since this box was drawn or last read. Its words may be older than the draft's by now: another window's came in.
+        if(!n || n.dataset.job!==j.id || lines(n.value)===lines(n.wsRead ?? n.defaultValue)) return;
+        n.wsRead=n.value;
+        if(lines(n.value)===lines(wordsFor(r,j))) return;
+        const {[j.id]:_,...rest}=r.view.requests||{}, asked=lines(n.value)===lines(j.request);   // typed back to the saved request: nothing to keep
+        r.view.requests=asked?rest:{...rest,[j.id]:{from:j.request,text:n.value}};
         kept?.();
       });
     }
@@ -75,6 +79,9 @@ const WorkflowEdit=(()=>{
         if(!receipt.stamp || (d.appId||'')!==(row.appId||'') || d.appCreatedAt!==row.appCreatedAt)
           throw Error('Keep the current app while editing a schedule. Change the app separately.');
         Object.assign(r,{receipt,busy:false});
+        // words typed for a request that was changed or removed since are asked nowhere any more
+        const now=Object.entries(d.requests||{}).filter(([id,t])=>own(r).some(j=>j.id===id && j.request===t.from));
+        if(d.requests) d.requests=now.length?Object.fromEntries(now):undefined;
         const settled=autoConfirm?.(receipt);
         if(settled && !own(r).some(j=>j.ask))return confirm(r);
         ui.paint(); ui.focus('[data-strip="edit-back"]');

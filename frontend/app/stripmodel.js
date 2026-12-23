@@ -127,15 +127,18 @@ const StripModel = (() => {
   const asked = v => v && typeof v==='object' && Object.values(v).length && Object.values(v).every(t=>text(t?.from) && text(t.text)) ? v : null;
   // The words of one Inbox, one text for each version of them.
   const versions = v => [v.text,...(v.others||[])].filter(s=>s.trim());
+  const typedIn = v => !!v && (!!v.dirty || !!asked(v.requests));
   const alike = (a,b) => Workstreams.cutKeys(a).trim()===Workstreams.cutKeys(b).trim();
   const fields = (v,names) => Object.fromEntries(names.map(k=>[k,v[k]]));
   const SHELVES={
     drafts:{ key:KEPT, max:20, chars:300000,
-      whole:v=>wholeDraft(v) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1)),...(v.requests?{requests:asked(v.requests)||undefined}:{})},
-      row:v=>fields(v,KEPT_FIELDS),
+      // idle: the steps are as saved, only a schedule's own request was typed for them (a review left with Back)
+      whole:v=>wholeDraft(v) && !(v.idle && !asked(v.requests)) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1)),...(v.requests?{requests:asked(v.requests)||undefined}:{})},
+      row:v=>({...fields(v,KEPT_FIELDS),...(v.dirty===false?{idle:true}:{})}),
       // what a person wrote or chose. The open step and the version the edits started from are carried along, never compared.
-      words:v=>JSON.stringify([v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true,asked(v.requests)]),
-      take:(v,row)=>Object.assign(v,fields(row,KEPT_FIELDS),{i:Math.min(v.i|0,row.tasks.length-1),dirty:true}),
+      words:v=>JSON.stringify(v.idle?[v.key||null,asked(v.requests)]:[v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true,asked(v.requests)]),
+      take:(v,row)=>row.idle && v.version && !v.dirty ? Object.assign(v,{requests:row.requests}) :
+        Object.assign(v,fields(row,KEPT_FIELDS),{i:Math.min(v.i|0,row.tasks.length-1),dirty:!row.idle}),
       same:(v,row)=>(v.key||null)===(row.key||null) },   // saved, or taken off its workflow, since: another draft now
     // slot: the draft or workflow these words were typed in; view: enough of it to show them when nothing else of it is left;
     // others: what was typed in the same Inbox in another window at the same time
@@ -176,7 +179,7 @@ const StripModel = (() => {
       try { raw=localStorage.getItem(key); } catch (_) {}
       const there=read(raw), rows=new Map(there||[]), mine=new Map(), left=new Set();
       const full=!!there && (there.size>=max || raw.length>chars*.9);   // a missing row may only have been the oldest of too many
-      const put=(v,row)=>{ mine.set(row.slot,{v,row}); rows.set(row.slot,row); };
+      const joined=new Map(), put=(v,row)=>{ mine.set(row.slot,{v,row}); rows.set(row.slot,row); };
       for (const v of live) if (v.kept && (seen.get(v.kept.slot)!==v.kept || !same(v,v.kept))) v.kept=null;
       const claimed=new Set(live.map(v=>v.kept?.slot));
       for (const v of [...live].sort((x,y)=>!x.kept-!y.kept)) {
@@ -190,7 +193,7 @@ const StripModel = (() => {
         else if (free && theirs && !changed) { out.replace.push(take(v,theirs)); mine.set(id,{v,row:theirs}); }
         else if (!theirs || free && base && words(theirs)===words(base)) put(v,row);
         else if (join) {
-          out.replace.push(join(v,theirs,base)); put(v,{...packed(v,id),at:Date.now()});
+          joined.set(id,theirs); out.replace.push(join(v,theirs,base)); put(v,{...packed(v,id),at:Date.now()});
         } else {
           left.add(id);   // both are kept. A plan waiting for space is saved once, so this one becomes a new workflow
           v.pendingId=v.pendingVersion=null; out.forked.push(v);
@@ -213,6 +216,7 @@ const StripModel = (() => {
       for (const [id,{v,row}] of mine) {
         if (ok ? held.has(row) : there?.get(id)===row) next.set(id,v.kept=row);
         else if (ok) v.kept=null;
+        else if (joined.has(id)) next.set(id,v.kept=joined.get(id));   // not kept, but met: what is chosen here must not meet it again
       }
       seen=next;
       out.unkept=live.filter(v=>!out.gone.includes(v) && !(v.kept && words(packed(v,v.kept.slot))===words(v.kept)));
@@ -344,6 +348,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, KEPT:[KEPT,KEPT_INBOX], shelf, spaceFor, recorded, plainWhy };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, KEPT:[KEPT,KEPT_INBOX], typedIn, shelf, spaceFor, recorded, plainWhy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

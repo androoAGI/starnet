@@ -1,0 +1,145 @@
+'use strict';
+/* node test/work-review-words.test.js: what was typed in a change review or an Inbox choice stays what the person made it
+   (0.17.0 release hold, R12-20 to R12-23, 12-23).
+
+   Four ways words went wrong, each found by driving real pages over one browser storage:
+     two windows with the same change review open wrote their texts over each other without end, and the typed one could lose;
+     a request typed under "Review steps", or while improving one step, was gone after Back;
+     with the storage full, choosing one of two Inbox texts undid itself half a second later;
+     "Keep the text above" with an emptied box deleted the other window's text everywhere. */
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const workWindow = require('./helpers/work-window'), Edit = require('../sidecar/workflow-edit');
+const Workstreams = require('../frontend/app/workstreams.js');
+const model = new Function('localStorage', 'Workstreams', 'module', fs.readFileSync(path.join(__dirname, '../frontend/app/stripmodel.js'), 'utf8') + ';return StripModel;');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const TASKS = [{ aid: 'orion', text: 'Summarize the notes.' }, { aid: 'luna', text: 'Polish the summary.' }];
+const DRAFTS = 'starnet.workflow-drafts.v1', store = new Map(), windows = new Set();
+let limit = Infinity, tell = false, jobs = null;
+const size = () => [...store].reduce((n, [k, v]) => n + k.length + v.length, 0);
+const fresh = () => { for (const w of windows) w.over = true; windows.clear(); store.clear(); limit = Infinity; tell = false; jobs = null; };
+
+async function open(setup) {
+  const heard = {}; let w = null;
+  const localStorage = {
+    getItem: k => !w.over && store.has(k) ? store.get(k) : null,
+    setItem(k, v) {
+      if (w.over) return;
+      if (size() + v.length - (store.has(k) ? store.get(k).length : -k.length) > limit) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+      if (store.get(k) === v) return;
+      store.set(k, v); w.writes++;
+      if (tell) for (const o of windows) if (o !== w) setTimeout(() => o.heard.storage({ key: k }), 0);
+    }
+  };
+  w = workWindow({ scripts: ['workflowedit'], globals: { StripModel: model(localStorage, Workstreams), QuitGuard: { hold: (who, on) => { w.unkept = on; } }, addEventListener: (n, f) => { heard[n] = f; } } });
+  w.heard = heard; w.writes = 0; w.pickedRoom = null; windows.add(w);
+  w.close = () => { heard.pagehide(); w.over = true; windows.delete(w); };
+  w.key = w.save('Weekly digest', TASKS);
+  setup?.(w);
+  w.win.openHome(); await w.settle();
+  return w;
+}
+// a schedule that sends its own request, in the one station all windows talk to
+function scheduled(w) {
+  jobs ||= [{ id: 'job1', name: 'Monday sales', agentId: 'orion', dockId: w.line(w.key).steps[0].id, runsLine: true, prompt: 'Include sales for New York.',
+    schedule: { kind: 'cron', expr: '0 9 * * 1' }, nextRunAt: new Date(Date.now() + 864e5).toISOString(), enabled: true, state: 'scheduled' }];
+  const read = () => ({ status: 'ok', doc: { station: w.st.serialize() } }), plan = () => w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry());
+  const ctx = { now: Date.now, running: () => false, jobs: () => jobs, read, scan: () => ({ ok: true }), degraded: () => false, hasAgent: () => true, parseAgent: v => v, leases: new Map(),
+    withCronWrite: async f => { jobs = Edit.bind(f(jobs), read, plan); } };
+  w.reply = (u, b) => b?.workflowEdit ? new Promise((done, no) => Edit.handle(b.workflowEdit, { ...ctx, json: (status, j) => done({ __status: status, ...j }) }).catch(no)) : null;
+  w.changed = text => {   // the steps change on the floor, without a review
+    jobs = Edit.bind(jobs, read, plan);
+    const row = w.line(w.key).route.row, r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks: row.tasks.map((t, i) => i ? t : { ...t, text }) }, 'saved', w.key);
+    assert.ok(r.ok, r.msg);
+    w.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs: (jobs || []).map(j => Edit.stepsChanged(plan)(j) ? { ...j, stepsChanged: true } : j) } });
+  };
+}
+const row = w => w.press('[data-route="' + w.key + '"]');
+const box = w => w.$('#ws-request-0')?.value;
+const status = w => { const n = w.$('[data-route="' + w.key + '"]'); assert.ok(n, 'the workflow is listed'); return n.textContent; };
+async function editStep(w, text) { await row(w); if (!w.$('#ws-purpose')) await w.press('[data-strip="instructions"]'); await w.type('#ws-purpose', text); }
+const inbox = async w => { w.win.openHome(); await w.settle(); await row(w); if (!w.$('#ws-run-input')) await w.press('[data-strip="run"]'); };
+const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-received .ws-value').map(n => n.textContent);
+
+(async () => {
+  /* ---- one change review open in two windows ---- */
+  for (const last of ['typed', 'idle']) {
+    fresh(); tell = true;
+    const a = await open(scheduled); await editStep(a, 'Summarize only the Boston notes.'); await wait(600);
+    const b = await open(scheduled); await row(b);
+    await a.press('Save changes'); await b.press('Save changes');
+    assert.deepEqual([box(a), box(b)], ['Include sales for New York.', 'Include sales for New York.'], 'both windows show the same review');
+    const before = a.writes + b.writes;
+    await a.type('#ws-request-0', 'Include sales for Boston.'); await wait(1800);
+    assert.equal(a.writes + b.writes - before, 1, 'typed once, written once: two windows never answer each other for ever');
+    assert.deepEqual([box(a), box(b)], ['Include sales for Boston.', 'Include sales for Boston.'], 'and the other window follows');
+    // typed back to the saved request: that counts as typing too, and there is nothing to keep then
+    await b.type('#ws-request-0', 'Include sales for New York.'); await wait(900);
+    assert.equal(box(a), 'Include sales for New York.', 'words taken back are taken back in both');
+    await b.type('#ws-request-0', 'Include sales for Denver.'); await wait(900);
+    for (const w of last === 'typed' ? [a, b] : [b, a]) { w.close(); await wait(50); }
+    const c = await open(scheduled); await row(c); await c.press('Save changes');
+    assert.equal(box(c), 'Include sales for Denver.', 'opened again, the newest words stand there (' + last + ' window closed last)');
+  }
+
+  /* ---- "Review steps": nothing but the request was typed ---- */
+  {
+    fresh();
+    const waits = w => { scheduled(w); w.changed('Summarize only the Boston notes.'); };
+    let a = await open(waits); await row(a); await a.press('Review steps');
+    assert.equal(box(a), 'Include sales for New York.');
+    const quiet = status(await open(waits));
+    await a.type('#ws-request-0', 'Include sales for Boston.'); await a.press('‹ Back'); await a.press('‹ Work'); await wait(600);
+    assert.equal(status(a), quiet, 'the steps are saved: the list does not call them unsaved');
+    await row(a); await a.press('Review steps');
+    assert.equal(box(a), 'Include sales for Boston.', 'Back, the list and the review again: the words are there');
+    a.close(); a = await open(waits); await row(a);
+    await a.press('Review steps');
+    assert.equal(box(a), 'Include sales for Boston.', 'with the words');
+    // the steps change once more meanwhile: the review shows the new ones, never the ones the words were typed beside
+    a.close(); a = await open(w => { scheduled(w); w.changed('Summarize only the Denver notes.'); }); await row(a); await a.press('Review steps');
+    assert.match(a.text(), /Summarize only the Denver notes\./); assert.doesNotMatch(a.text(), /only the Boston notes/);
+    assert.equal(box(a), 'Include sales for Boston.');
+    await a.press('Apply changes'); await a.settle(); await wait(600);
+    assert.equal(jobs[0].prompt, 'Include sales for Boston.', 'applied: the schedule asks for it');
+    assert.deepEqual(JSON.parse(store.get(DRAFTS)).drafts, [], 'and nothing is left waiting');
+    // another window that only shows the workflow never brings a draft about
+    fresh(); tell = true;
+    a = await open(waits); const b = await open(waits); await row(a); await row(b); await a.press('Review steps'); await b.press('Review steps');
+    await a.type('#ws-request-0', 'Include sales for Boston.'); await wait(900);
+    assert.deepEqual([box(b), JSON.parse(store.get(DRAFTS)).drafts.length], ['Include sales for Boston.', 1], 'one text, in both');
+    // it could not be kept: the review itself says so
+    limit = size(); await a.type('#ws-request-0', 'Include sales for Boston, Denver and every other place in the list.'); await wait(500);
+    assert.equal(a.unkept, true); await a.press('Keep this request');
+    assert.match(a.text(), /Could not keep your changes on this computer\. Save them before you close StarNet\.[\s\S]*Apply to future runs\?/, 'said where it was typed');
+  }
+
+  /* ---- the Inbox choice ---- */
+  {
+    fresh();
+    const a = await open(), b = await open(); await inbox(a); await inbox(b); await wait(500);
+    await b.type('#ws-run-input', 'Use Chicago.'); await wait(500);
+    limit = size() + 10;
+    await a.type('#ws-run-input', 'Use Boston, and check every number twice before you write.'); await wait(500);
+    assert.deepEqual([others(a), !!a.$('[data-strip="start-run"]')], [['Use Chicago.'], false], 'two texts, a full storage: nothing runs before the choice');
+    await a.press('Keep the text above'); await wait(1000);
+    assert.deepEqual([others(a), !!a.$('[data-strip="start-run"]')], [[], true], 'the choice stands, although it could not be kept');
+    assert.equal(a.unkept, true, 'and Work knows that it is on this page only');
+    limit = Infinity; await wait(5200);
+    assert.deepEqual(JSON.parse(store.get('starnet.workflow-inbox.v1')).drafts.map(r => [r.text, r.others]), [['Use Boston, and check every number twice before you write.', undefined]], 'room again: the chosen text is the one that is kept');
+  }
+  {
+    fresh(); tell = true;
+    const a = await open(), b = await open(); await inbox(a); await inbox(b); await wait(500);
+    await a.type('#ws-run-input', 'Use Boston.'); await b.type('#ws-run-input', 'A long careful text.'); await wait(1200);
+    const key = n => a.$('[data-strip="inbox-' + n + '"]');
+    assert.deepEqual([key('mine').disabled, key('all').disabled, key('all').textContent], [false, false, 'Use both']);
+    await a.type('#ws-run-input', '');
+    assert.deepEqual([key('mine').disabled, key('all').disabled, key('all').textContent], [true, true, 'Use all'], 'an emptied box: there is no text above to keep');
+    key('mine').disabled = false; await a.press('Keep the text above'); await wait(700);
+    assert.deepEqual([others(a), b.$('#ws-run-input').value], [['A long careful text.'], 'A long careful text.'], 'and pressing it all the same deletes nothing');
+    await a.type('#ws-run-input', 'Use Denver.');
+    assert.deepEqual([key('mine').disabled, key('all').disabled, key('all').textContent], [false, false, 'Use both'], 'typed again: the keys are back at once');
+  }
+  console.log('work-review-words: reviews in two windows, words left with Back, and the Inbox choice passed');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

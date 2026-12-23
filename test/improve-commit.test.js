@@ -50,7 +50,23 @@ function fixture(mode='saved') {
   return {st,line,d,state,c,apply:text=>c.apply(c.capture(d,d.i),text)};
 }
 
+// Words typed for a schedule's own request in Improve's review stand on the open draft: Back keeps them, Undo never sends them (R12-22).
+async function requestWords() {
+  const {d,state,c,apply}=fixture('saved'); let el=null;
+  state.jobs=[{...schedule,prompt:'Include sales for New York.'}];
+  global.document={getElementById:id=>id==='ws-request-0'?el:null};
+  const box=()=>(/<textarea[^>]*>([^<]*)/.exec(c.html(d))||[])[1], change=async()=>{el=null;apply('First, but shorter');for(let i=0;i<30;i++)await tick();};
+  await change(); assert.equal(box(),'Include sales for New York.');
+  el={dataset:{job:'morning'},defaultValue:'Include sales for New York.',value:'Include sales for Boston.'}; c.html(d);
+  assert.deepEqual([d.requests?.morning.text,d.dirty],['Include sales for Boston.',false],'on the draft, whose steps are as saved');
+  c.click('edit-back',d); await change();
+  assert.equal(box(),'Include sales for Boston.','Back and the same review again: the words are there');
+  c.click('edit-apply',d); for(let i=0;i<60;i++)await tick();
+  assert.deepEqual([state.jobs[0].prompt,d.requests,state.warnings],['Include sales for Boston.',undefined,[]],'applied once, and nothing left over');
+  delete global.document;
+}
 async function main() {
+  await requestWords();
   for(const mode of ['saved','once','past','floor']) {
     const {st,line,d,state,c,apply}=fixture(mode);
     if(mode==='floor') assert.equal(d.locked,true);

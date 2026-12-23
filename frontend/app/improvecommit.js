@@ -7,7 +7,7 @@ const ImproveCommit=(()=>{
   const fail=error=>({error});
   const stamp=d=>JSON.stringify([d.key,d.version,d.routeVersion,d.name,d.room,d.appId,d.appCreatedAt,
     d.tasks,d.i,d.dirty,!!d.requireInput,d.pendingId,d.job?.id,d.job?.line,d.job?.status,d.attempt]);
-  function create({ui,active,btn,warn,changed}) {
+  function create({ui,active,btn,warn,changed,kept}) {
     const M=typeof StripModel!=='undefined'?StripModel:require('./stripmodel');
     const Edit=typeof WorkflowEdit!=='undefined'?WorkflowEdit:require('./workflowedit');
     const {esc,name}=ui;
@@ -64,6 +64,7 @@ const ImproveCommit=(()=>{
       d.version=M.sig(next);
       if(next.route) d.routeVersion=JSON.stringify(next.route.row);
       d.dirty=false;
+      if(op.draft && !undo) {delete d.requests;kept?.();}
       last=undo?null:{view:d,index:t.index,before:t.before,mode:t.mode,version:d.version,
         routeVersion:d.routeVersion,summary:op.summary};
       const warning=receipt?.paused?'A run came due while saving. Check the paused schedule before resuming.':'';
@@ -107,7 +108,8 @@ const ImproveCommit=(()=>{
     async function saved(op,l) {
       const d=op.target.view;
       if(op.tasks.some(t=>t.text!==t.text.trim())) throw Error('Trim the other steps in Work before editing this schedule.');
-      op.draft={...d,tasks:op.tasks};
+      // Words typed for a schedule's own request stand on the open draft, not on this copy. Undo never sends any along: nobody sees them there.
+      op.draft={...d,tasks:op.tasks,...(op.undo?{requests:undefined}:{})};
       op.edit=Edit.create({
         ui:{...ui,post:(url,body)=>{
           // Never release a hold against the old row when a local change
@@ -117,6 +119,7 @@ const ImproveCommit=(()=>{
         }},
         active:()=>pending===op,btn,esc,name,warn:msg=>stop(op,msg),
         backed:()=>{if(pending===op) pending=null;},
+        kept:()=>{d.requests=op.draft.requests;kept?.();},
         finished:(_,receipt)=>done(op,receipt),
         autoConfirm:receipt=>{
           op.held=true;
