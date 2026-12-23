@@ -133,7 +133,7 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
 // ---- 4. a line hop is never handed the grant ----
 {
   const driver = read('sidecar/cron-driver.js');
-  const seam = driver.slice(driver.indexOf('Promise.resolve(advanceChain({'), driver.indexOf('onHop: function () { renewLease(job.id, runId); }'));
+  const seam = driver.slice(driver.indexOf('ok(advanceChain({'), driver.indexOf('onHop: function () { renewLease(job.id, runId); }'));
   A.ok(/unattendedGrants: \[\]/.test(seam), 'the scheduled line seam hands every hop an EMPTY grant list');
   // Run Now's hop (like every line hop) runs through the ONE hop executor, whose runOnce hands an EMPTY grant list by construction
   const src = readSidecarSource();

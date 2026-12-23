@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js');   // one authority for whether a stored routine time may fire
+const SchedulerState = require('./scheduler-state.js'), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job);   // one authority for whether a stored routine time may fire, and what a workflow's schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -18571,7 +18571,7 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation())(job) });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null });
 }
 
 const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
