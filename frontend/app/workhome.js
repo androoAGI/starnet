@@ -165,6 +165,7 @@ const WorkHome = (() => {
         + '</section>';
     }
     function wire(body) {
+      if (typeof StationUI !== 'undefined') StationUI.h?.ownLive?.(body, 'work-preview', clearPreview);   // closing WORK ends a preview still being fetched
       const { list, room } = rendered;
       if (!reader && typeof ResizeObserver!=='undefined') {
         const full = new WeakMap();

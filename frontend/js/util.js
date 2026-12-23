@@ -264,17 +264,18 @@ const U = {
   _following: [],
   follow(el, events, read, busy) {
     const born = Date.now();
-    let timer = 0, first = 0, last = 0;
+    let timer = 0, first = 0, last = 0, over = false;   // stopped: a read still on its way (a window's closing animation) cannot start it again
     const gone = () => !el.isConnected && Date.now() - born > 5000;   // a window is wired a moment before it is on the page
-    const stop = () => { clearTimeout(timer); events.forEach(n => U.bus.off(n, again)); U._following = U._following.filter(f => f !== me); };
+    const stop = () => { over = true; clearTimeout(timer); events.forEach(n => U.bus.off(n, again)); U._following = U._following.filter(f => f !== me); };
     const go = () => {
       if (!el.isConnected) { stop(); return; }
       if (busy && busy()) { timer = setTimeout(go, 2000); return; }
       const rest = last + 900 - Date.now();
       timer = first = 0; read();
-      if (rest > 0) { first = Date.now(); timer = setTimeout(go, rest); }
+      if (rest > 0 && !over) { first = Date.now(); timer = setTimeout(go, rest); }
     };
     const again = () => {
+      if (over) return;
       if (!el.isConnected) { stop(); return; }
       const now = last = Date.now(); if (!first) first = now;
       clearTimeout(timer); timer = setTimeout(go, Math.max(0, Math.min(900, first + 5000 - now)));

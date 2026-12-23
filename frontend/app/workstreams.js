@@ -1186,6 +1186,14 @@
   function searchIncomplete(inScope) {
     return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
   }
+  // What a chat draws of a message (chat.js renderHistory): the station's own text under your role is never found (0.17 list: a search hit
+  // the instructions StarNet hands from step to step), a goal step stands for its goal, a typed message for what was typed.
+  function shownText(m) {
+    if (m.role !== 'user') return m.content;
+    const T = typeof TurnMerge !== 'undefined' ? TurnMerge : typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./turnmerge.js') : null;
+    if (T && T.stationSent && T.stationSent(m)) return '';
+    return !m.from && goalStepOf(m) != null ? userWordsOf(m) : m.typed != null ? String(m.typed) : m.content;
+  }
   function search(q) {
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
@@ -1195,13 +1203,15 @@
       const hidden = isHidden(w);
       const title = safeTitle(w), ti = title.toLowerCase().indexOf(q);
       if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'title match', match: 'title' }); } continue; }
+      // a worker's thread is named after what it was asked, the words on its card: they find the conversation that asked
+      if (hidden && ti >= 0) { const home = find(w.parentStreamId); if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet: title, match: 'delegated', workerId: w.id }); } continue; }
       for (const m of visibleMessages(w)) {
         // Most queries do not occur in most turns. Check the raw text first so a miss does not pay
         // for every credential-redaction regex across the whole session archive. A raw candidate is
         // still scrubbed and checked again before it can become a hit: text inside a secret remains
         // unsearchable and snippets remain safe.
         const raw = m.content, rawIndex = raw.toLowerCase().indexOf(q); if (rawIndex < 0) continue;
-        const body = scrubSecrets(raw), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
+        const body = scrubSecrets(shownText(m)), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
         // Clip only the scrubbed text. Prefer whole words on either side of the hit.
         let start = Math.max(0, i - 28), end = Math.min(body.length, i + Math.min(q.length, 64) + 48);
         while (start > 0 && start < i && !/\s/.test(body[start - 1])) start++;

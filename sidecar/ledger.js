@@ -335,6 +335,7 @@
         return [...out.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
       },
       usdForAgent(agentId) { agentId = str(agentId); return sum(r => r.agentId === agentId); },
+      agentIds() { return [...new Set(rows.map(r => r.agentId).filter(Boolean))]; },   // everyone who ever spent here
       // provider-REPORTED totals, subscription runs included — never feed these to a cap.
       reportedUsd() { return sumAll(null); },
       reportedUsdForRun(runId) { runId = str(runId); return sumAll(r => r.runId === runId); },

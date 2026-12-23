@@ -196,10 +196,10 @@ function makeLineResume(deps) {
 
   /* ---- STOP: held -> terminal_pending with the owned stop, finished 'stopped', zero spend ---- */
   function stopHeld(job, receipt) {
-    const id = job.id, c = job.continuation, gate = c.hold ? c.hold.gateId : '';
+    const id = job.id, c = job.continuation;
     const handle = runner.openResumed({ id, line: job.line, streamId: job.streamId });
     const node = c.walk.current;
-    const stop = { code: 'stopped', why: 'a person stopped this job at the gate ' + gate + ', so the work was not sent on', agentId: node.agentId, dockId: node.dockId };
+    const stop = { code: 'stopped', why: 'a person stopped this job at the gate, so the work was not sent on', agentId: node.agentId, dockId: node.dockId };
     const facts = { stop, runs: rowsOf(c, d.runRow), output: '' };
     try { return runner.settleResumed(handle, facts, portFor(id)); }
     catch (e) { failNote('line-resume.stop', e); runner.forget(handle); throw e; }

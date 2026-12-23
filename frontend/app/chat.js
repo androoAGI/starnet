@@ -10614,7 +10614,7 @@ const Chat = (() => {
     // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
     // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
     // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
-    ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }) : Object.assign({}, m));
+    const named = m => (src.conversationMode === 'group' && m && m.role === 'assistant' && m.agentId && typeof m.content === 'string') ? { content: '**' + ((typeof App !== 'undefined' && App.agentName && App.agentName(m.agentId)) || m.agentId) + ':** ' + m.content } : null;   ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }, named(m)) : Object.assign({}, m, named(m)));   // named: a group's replies say who said each one, else they read as one voice
     ws.lane = 'todo';
     load(ws); refreshWorkflowViews();
     localLine('Branched from ' + streamLabel(src) + '.');
@@ -10927,7 +10927,7 @@ const Chat = (() => {
         // a subscription or unpriced model has no proven $: its fold label, never a bare "$0.00" (sweep/providers 2026-10-20)
         const models = Array.isArray(j.byModel) ? j.byModel.slice(0, 3).map(m => (m.model || '?') + ' (' + (m.spendLabel && !(m.usd > 0) ? m.spendLabel : U.usd(m.usd || 0) + (m.spendLabel ? ', ' + m.spendLabel : '')) + ')') : [];
         const succ = (j.successPct == null) ? '' : ', ' + j.successPct + '% completed';
-        return localLine('Insights (lifetime run history for ' + agentId + '): ' + (j.totalRuns || 0) + ' run' + (j.totalRuns === 1 ? '' : 's')
+        return localLine('Insights (lifetime run history for ' + agentId + ', the station\'s own small jobs included): ' + (j.totalRuns || 0) + ' run' + (j.totalRuns === 1 ? '' : 's')
           + ', ' + (j.usageMissingRuns ? 'at least ' : '') + U.usd(j.totalUsd || 0) + (j.unpricedRuns ? ' (+ ' + j.unpricedRuns + ' run' + (j.unpricedRuns === 1 ? '' : 's') + ' with no published price)' : '')
           + (j.usageMissingRuns ? ' (' + j.usageMissingRuns + ' run' + (j.usageMissingRuns === 1 ? '' : 's') + ' stopped mid-answer before usage arrived)' : '')
           + (j.spendUnknownRuns ? ' (+ ' + j.spendUnknownRuns + ' run' + (j.spendUnknownRuns === 1 ? '' : 's') + ' with spend unknown)' : '') + ', ' + (j.totalTokens || 0) + ' tokens'

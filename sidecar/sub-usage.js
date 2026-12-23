@@ -193,10 +193,17 @@ function readingSource(providerId) {
   return providerId === 'claude-cli' ? 'Claude Code rate_limit_event' : providerId === 'antigravity' ? 'agy usage' : 'x-codex-* response headers';
 }
 
-/* Antigravity sells two shares of one plan: the Gemini models, and the Claude and GPT models. The reading of the share `model` spends,
-   or the whole entry when its name or the windows do not say which share that is (nothing is left out on a guess). */
+/* The reading of the share `model` spends. Antigravity sells two shares of one plan: the Gemini models, and the Claude and GPT models.
+   Claude Code gives Opus and Sonnet a weekly window of their own beside the ones every Claude model spends: a full Opus week says nothing
+   about work that runs on Sonnet or Haiku. A model whose name says no share keeps every window (nothing is left out on a guess). */
 function readingFor(providerId, entry, model) {
-  const share = providerId !== 'antigravity' || !entry || !Array.isArray(entry.windows) ? '' : /gemini/i.test(model) ? 'gemini-' : /claude|gpt/i.test(model) ? '3p-' : '';
+  if (!entry || !Array.isArray(entry.windows)) return entry;
+  if (providerId === 'claude-cli') {
+    const family = /opus|sonnet|haiku|fable|mythos/i.exec(String(model || ''));
+    const windows = family ? entry.windows.filter(w => !w || !/^seven_day_(opus|sonnet)$/.test(w.id) || w.id === 'seven_day_' + family[0].toLowerCase()) : entry.windows;
+    return windows.length === entry.windows.length ? entry : Object.assign({}, entry, { windows });
+  }
+  const share = providerId !== 'antigravity' ? '' : /gemini/i.test(model) ? 'gemini-' : /claude|gpt/i.test(model) ? '3p-' : '';
   const windows = share ? entry.windows.filter(w => w && (!/^(gemini|3p)-/.test(w.id) || w.id.startsWith(share))) : [];
   return windows.length ? Object.assign({}, entry, { windows }) : entry;
 }

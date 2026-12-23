@@ -209,7 +209,7 @@ const StripModel = (() => {
   // A step that failed because of its model says so in the chat's words (friendlyerror.js), never "NOVA failed: openrouter http 402".
   // Any other reason, and one Friendly cannot name, keeps the words the station gave it.
   function plainWhy(said) {
-    const t=String(said||''), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
+    const t=typeof LineVerdict!=='undefined' && LineVerdict.plainGate ? LineVerdict.plainGate(said||'') : String(said||''), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
     if (!m || typeof Friendly==='undefined' || typeof Friendly.friendlyError!=='function') return t;
     try { const v=Friendly.friendlyError(m[2]); return v && v.kind && v.kind!=='unknown' && v.userMessage ? m[1]+' could not finish. '+v.userMessage : t; } catch (_) { return t; }
   }

@@ -150,7 +150,8 @@ async function paint(turn, withFriendly, turns) {
   A.ok(later.log.textContent.includes(ODD) && later.log.textContent.includes('RETRY'), 'older round failure travels with the original message');
   const fixed = await paint({}, true, [fail, success, { ...fail, id: 'new', state: 'completed', retryOf: fail.id }]);
   A.ok(fixed.log.textContent.includes('READY') && !fixed.states.textContent.includes('RETRY') && !fixed.log.textContent.includes('RETRY'), 'a retried failure is retired');
-  const approval = await paint({ state: 'waiting for approval', approval: { promptId: 'a', tool: 'test', expiresAt: 1950000000000 } }, true);
-  A.ok(approval.states.textContent.includes('Answer by') && approval.states.textContent.includes('Approve once'), 'a pending action shows its deadline and decision');
+  const approval = await paint({ state: 'waiting for approval', approval: { promptId: 'a', tool: 'test', expiresAt: 1950000061000 } }, true);   // one second into a minute
+  const by = new Date(1950000120000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  A.ok(approval.states.textContent.includes('No answer by ' + by + ': it won\'t run') && approval.states.textContent.includes('Approve once'), 'a pending action shows its deadline in a chat\'s words, to the next full minute, and its decision');
   A.report('group-failed-reason');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -48,6 +48,7 @@ const MODEL = 'binding/model', FIRST = 'List the harbour prices.', NEXT = 'List 
     assert.match(mixed.text, /Reopen it in Work and review the steps/);
     let now = await list();
     assert.deepEqual([now[plain].stepsChanged, now[own].stepsChanged, now[plain].prompt, now[own].prompt], [true, true, FIRST, OWN], 'both wait, say so, and are as they were');
+    assert.deepEqual([now[plain].nextFireAt, now[own].nextFireAt], [null, null], 'and no page, app or phone can name a next run that will not happen');
     assert.deepEqual([now[plain].stepWords, now[own].stepWords], ['step', undefined], 'the station knows whose words they are');
 
     // the review it names: the words that were step 1's follow step 1, and only a request somebody wrote is asked about

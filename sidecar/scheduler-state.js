@@ -21,6 +21,14 @@ function doneOf(job) {
   if (!job || job.enabled !== false || !job.schedule || job.schedule.kind !== 'once') return '';
   return job.state === 'completed' ? 'completed' : job.state === 'stopped' ? 'stopped' : job.state === 'error' && job.lastRunAt ? 'failed' : '';
 }
+/* The word for any schedule that is over. One with a set number of repeats ends the same way, and was called "paused", as if someone had
+   stopped it (0.17 list). Unlike a one-time one it can be switched on again (each time for one more run), so doneOf stays '' for it. */
+const REPEATS_DONE = 'finished its repeats';
+function overSay(job) {
+  const once = doneOf(job), r = (job && job.repeat) || {};
+  if (once || !job || job.enabled !== false) return once;
+  return job.disabledReason !== 'consecutive-failures' && ['completed', 'stopped', 'error'].includes(job.state) && r.times != null && Number(r.completed) >= Number(r.times) ? REPEATS_DONE : '';
+}
 const DONE_SAY = 'this schedule was for one time and that is over, so it cannot be switched on again. RESCHEDULE it at the desk (WORK › AUTOMATIONS › SCHEDULES) to give it a new time';
 
 function schedulerState(input) {
@@ -35,4 +43,4 @@ function schedulerState(input) {
   return state;
 }
 
-module.exports = { schedulerState, nextFireOf, holdOf, doneOf, DONE_SAY };
+module.exports = { schedulerState, nextFireOf, holdOf, doneOf, overSay, DONE_SAY };

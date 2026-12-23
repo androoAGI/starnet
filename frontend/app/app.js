@@ -555,8 +555,8 @@ const App = (() => {
   // (the roster ingest drops the workshop field), so without this POST the toggle would be a silent no-op:
   // the shift would never fire. We write a.workshop locally + pushRoster (so the away-driver's dossier still
   // sees the flag) + persist for reload, but the RETURNED promise resolves off the real route so the toggle
-  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false.
-  function setAgentWorkshop(agentId, enabled) {
+  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false, and finds the station's refusal in `said` ({ code, j }).
+  function setAgentWorkshop(agentId, enabled, said) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
     if (!a) return Promise.resolve(false);
     const on = !!enabled;
@@ -564,7 +564,7 @@ const App = (() => {
     pushRoster();
     persist();
     return fetch('/api/workshop/grant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: a.id, on: on }) })
-      .then(r => r.json().catch(() => null))
+      .then(r => r.json().catch(() => null).then(j => { if (said) Object.assign(said, { code: (r.headers && r.headers.get('X-StarNet-Code')) || (j && j.code) || '', j }); return j; }))
       .then(j => {
         const ok = !!(j && j.ok);
         if (!ok) { a.workshop = !on; pushRoster(); persist(); }   // revert local truth: the station didn't record it
@@ -1853,9 +1853,9 @@ const App = (() => {
      Opening one reads its rows back (Chat.load → hydrateHistory); this reads the rest in the background, the most recently active first,
      HYDRATE_PER_TICK sessions a tick, so the rail, search and every command meet whole conversations without anyone opening them. It never
      competes with work: while ANY run is live on this page it reads nothing and a run that begins mid-tick ends the tick after the session
-     in hand. A session the station could not return all of is not asked again at once (a doubling wait), so it cannot starve the sessions
+     in hand. A session the station could not return all of is not asked again at once (5 s, then a doubling wait: a station still settling after a restart kept a chat out of search for a minute), so it cannot starve the sessions
      behind it, and a station that does not answer pauses the whole pass. It stops itself when nothing is left packed. */
-  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 60000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
+  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 5000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
   const hydrationRetry = new Map();   // session id -> { at, wait }: when a session the station could not return all of may be asked for again
   let hydrationLoop = null, hydrationWorked = true, hydrationPausedUntil = 0, hydrationTicking = false;
   async function hydrateTick() {
@@ -4956,8 +4956,8 @@ const App = (() => {
     // …a ledger the station has stopped answering for cannot vouch that they still run: say unknown, never "working"
     if (crew && Overseer.fresh && !Overseer.fresh()) return { dot: 'ws-dot', meta: 'crew · unknown', busy: false, attn: false, status: 'station unreachable — crew state unknown' };
     if (crew) return { dot: 'ws-dot working', meta: crew + ' working', busy: true, attn: false, status: crew + ' of the crew working on what you delegated' };
-    // A settled failure uses the crossed lamp; only a live approval/question earns the action row.
-    if (w.lastRunOk === false) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
+    // A settled failure uses the crossed lamp until its schedule ran well since; only a live approval/question earns the action row.
+    if (w.lastRunOk === false && !(typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(w))) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
     // a DELIVERY session ('workshop-<runId>' — idle-built work) that hasn't been reviewed is a decision the
     // Commander owes: its lamp is unseen like any new reply, and its hover/label says what is waiting. The row
     // itself keeps the time — a "⚒ REVIEW" tag there read as clutter (Andrew 10-27).

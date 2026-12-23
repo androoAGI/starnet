@@ -59,8 +59,8 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   // truthful telemetry: the checkbox reverts if the station did not record the grant
   A.ok(/setWorkshop\(a && a\.id, next\)\)\.then\(ok =>/.test(ui) || /setWorkshop\([\s\S]{0,60}\)\)\.then\(ok =>/.test(ui), 'the toggle resolves off the REAL setWorkshop result (does not assume success)');
 
-  const wm = /function setAgentWorkshop\(agentId, enabled\)\s*\{([\s\S]*?)\n  \}/.exec(appjs);
-  A.ok(wm, 'app.js still defines setAgentWorkshop(agentId, enabled)');
+  const wm = /function setAgentWorkshop\(agentId, enabled, said\)\s*\{([\s\S]*?)\n  \}/.exec(appjs);
+  A.ok(wm, 'app.js still defines setAgentWorkshop(agentId, enabled, said)');
   const wBody = wm ? wm[1] : '';
   A.ok(/a\.workshop = on/.test(wBody), 'setAgentWorkshop writes the local away-workshop flag');
   A.ok(/\/api\/workshop\/grant/.test(wBody) && /method: 'POST'/.test(wBody), 'setAgentWorkshop records the grant via POST /api/workshop/grant (the server AUTHORITY)');
@@ -78,6 +78,29 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   A.ok(/>cut off<\/span>[\s\S]*class="ws-bl-retry"[\s\S]*Interrupted: it had already done: git push &lt;origin>\./.test(wsLive.innerHTML) && !/failed twice/.test(wsLive.innerHTML), 'a cut-off build: its state, retry, and what had been done: ' + wsLive.innerHTML);
   render({ items: [{ id: 'b1', title: 'Ship it', state: 'parked' }, { id: 'b2', title: 'Next', state: 'queued' }] });
   A.ok(/parked \(failed twice\)/.test(wsLive.innerHTML) && />queued</.test(wsLive.innerHTML) && !/ws-bl-last|undefined/.test(wsLive.innerHTML), 'the others read as before');
+
+  /* ---- 4. WHAT THE CARD SAYS WHEN IT IS NOT TURNED ON: the person's own Cancel at the code question is no fault of the station's ---- */
+  const { frontendFunctionSource } = require('./helpers/frontend-source.js');
+  const toggle = ui.slice(ui.indexOf("    const wOn = body.querySelector('#ag-workshop-on');"), ui.indexOf('    /* ---- the LIVE half of the while-you'));
+  const press = async (answer, on = true) => {
+    const box = { checked: on, disabled: false, addEventListener: (t, fn) => { box.press = fn; } }, msg = {}, agent = { id: 'rhea', workshop: !on };
+    const reply = { status: answer.status, headers: { get: k => (k === 'X-StarNet-Code' ? answer.code || null : null) }, json: async () => { if (answer.j === undefined) throw new Error('no body'); return answer.j; } };
+    const setWorkshop = new Function('agents', 'agent', 'pushRoster', 'persist', 'fetch', frontendFunctionSource('setAgentWorkshop', 'app') + '\nreturn setAgentWorkshop;')(
+      new Map([['rhea', agent]]), null, () => {}, () => {}, async () => { if (answer.gone) throw new Error('offline'); return reply; });
+    new Function('body', 'a', 'access', 'sfx', 'loadWsLive', frontendFunctionSource('budgetDeskWords', 'stationui') + '\n' + toggle)(
+      { querySelector: q => (q === '#ag-workshop-on' ? box : msg) }, agent, { config: { setWorkshop } }, () => {}, () => {});
+    box.press(); await new Promise(r => setTimeout(r, 5));
+    return [msg.textContent, box.checked, agent.workshop];
+  };
+  A.eq(await press({ status: 200, j: { ok: true } }), ['on — this agent can build in its sandbox while you’re away', true, true], 'confirmed: on, and it says so');
+  A.eq(await press({ status: 403, code: 'desk_confirm_required', j: { error: 'Confirm this change first: allow it.', deskConfirm: { id: 'x', mode: 'page', codeWhere: 'terminal' } } }),
+    ['not switched on: it was not confirmed, so nothing changed', false, false], 'Cancel at the code question: it was not confirmed, never "could not save"');
+  A.eq(await press({ status: 403, code: 'desk_locked', j: { error: 'Too many wrong confirmation codes were typed.' } }),
+    ['not switched on: too many wrong confirmation codes were typed, so the station takes no change like this for a while', false, false], 'too many wrong codes: said as that');
+  for (const broken of [{ status: 500, j: { error: 'could not save that setting' } }, { status: 500 }, { gone: true }]) {
+    A.eq(await press(broken), ['could not save that — the station didn’t record it', false, false], 'a station that really failed is still said to have failed: ' + JSON.stringify(broken));
+  }
+  A.eq(await press({ status: 500, j: {} }, false), ['could not save that — the station didn’t record it', true, true], 'and turning it off that failed leaves it on');
 
   A.report('workshop-toggle-ui');
 })();

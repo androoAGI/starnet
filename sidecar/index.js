@@ -10075,7 +10075,7 @@ function noteUnattendedReceipt(rec) {
 }
 
 // what each live sign-in on the route last said about its windows (sub-usage.js), and where that reading comes from
-function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (Antigravity sells two)
+function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (sub-usage.js readingFor)
   if (!provider) return [];
   let accounts = [{ id: '' }];
   try { if (providerAccounts.list(provider).length) accounts = accountChain(provider); }   // stacked sign-ins: a run rotates through the live ones
@@ -11126,7 +11126,7 @@ function nightshiftPrecheck() {
     // THE UNATTENDED HOLD (W3.1, pre-spend): an away-shift beat is unattended work — held, with no call and no leash unit, while
     // every sign-in on its route is in its window's reserve before a reset still ahead, or unattended work has spent the rail.
     // The decline names the reading it rests on (or the count). A beat fired by hand never comes through here.
-    const unattended = unattendedHold('nightshift', { provider: provider });
+    const unattended = unattendedHold('nightshift', { provider: provider, model: cronModelFor({ agentId: NIGHTSHIFT_AGENT }) });
     if (unattended) return { ok: false, reason: unattended.binding, why: unattended.why };
     /* HELD FLOOR GATE (pre-spend): a saved floor that cannot be proved right now refuses an unattended BUILD (runNightshiftActShift stands down on the
        same hold), so the beat is declined here, before the leash is spent on it. Only the beat that would BUILD asks — a reason-only draft names no room. */
@@ -11497,7 +11497,7 @@ async function runNightshiftActShift(opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a beat fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(opts.origin, { provider: provider });
+    const chainHold = unattendedHold(opts.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'nightshift', agentId: agentId, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };
@@ -16715,7 +16715,7 @@ function handleBudgetStatus(req, res) {
       perDay: effectiveCaps.perDay, global: effectiveCaps.global
     },
     effective: effectiveLimitsStatus(),
-    pools: governor.caps,                             // the governor's own {agent,day,global} view, kept honestly
+    pools: governor.caps, agentsAtCap: known ? budget.agentsAtCap(ledger.agentIds(), now) : [],   // the governor's own {agent,day,global} view, kept honestly; and who used up PER AGENT
     saved: Object.assign({}, budgetOverrides),        // only the keys the user explicitly saved
     envDefaults: { perRun: BUDGET_CAPS.perRun, perAgent: BUDGET_CAPS.perAgent, perDay: BUDGET_CAPS.perDay, global: BUDGET_CAPS.global },
     perRun: effectiveCaps.perRun,                     // back-compat: pre-existing flat field kept
@@ -18598,7 +18598,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepsChanged === 'function' && routineStepsChanged(j) ? { stepsChanged: true } : {}, typeof routineStepWords === 'function' && routineStepWords(j) ? { stepWords: routineStepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepWords === 'function' && routineStepWords(j) ? { stepWords: routineStepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, typeof routineStepsChanged === 'function' && routineStepsChanged(j) ? { stepsChanged: true, nextFireAt: null } : {}, SchedulerState.overSay(j) ? { done: SchedulerState.overSay(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -19816,7 +19816,7 @@ async function runWorkshopShift(agentId, opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a shift fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(o.origin, { provider: provider });
+    const chainHold = unattendedHold(o.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'cron', jobId: o.cronJobId ? String(o.cronJobId) : undefined, agentId: id, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };
@@ -31487,7 +31487,7 @@ function serveInsights(req, res) {
        is paused even though the prompts stop citing it. What a prompt may cite ≠ what the Commander may see. */
     let trackRecord = null;
     try { const rec = Outcomes.fold(rows.filter(r => runView('insights', r)), { now: Date.now(), verdicts: ratingVerdictMap() }); trackRecord = { decided: rec.decided, windowMs: rec.windowMs, patterns: Outcomes.summary(rec), lines: Outcomes.lines(rec) }; } catch (_) { trackRecord = null; }
-    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord }));
+    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord, forgotten: counted.filter(r => !runView('insights', r)).length, newest: agent && rows.length >= 1000 ? 1000 : 0 }));   // forgotten: counted, never listed (GET /api/runs leaves them out)
   } catch (e) { json(500, readRouteFailure('insights', e)); }   // a zeroed fold would read as "0 runs, $0" — a fabricated telemetry claim
 }
 

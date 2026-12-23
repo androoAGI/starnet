@@ -52,7 +52,7 @@ const USAGE = [
   '  starnet -p -                         read the prompt from stdin',
   '  starnet status                       is a station reachable? version, workspace, providers (names only)',
   '  starnet doctor                       the station\'s static diagnostics report (no live probes)',
-  '  starnet init                         create the default workspace + one full-power agent for headless runs (no run;',
+  '  starnet init                         create the default workspace + one agent with Full Access for headless runs (no run;',
   '                                       `starnet` then gives it the awakening the first time you open it)',
   '  starnet ls                           every agent: status, what it is doing now, open asks',
   '  starnet approve [agent] [--session]  allow the oldest open ask (of that agent); deny [agent] refuses it',

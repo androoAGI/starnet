@@ -348,6 +348,11 @@ const DeskScreen = (() => {
   function liveRowsFor(runs, agentId) {
     return Array.isArray(runs) ? runs.filter(r => r && r.agentId === agentId && !r.internal) : null;
   }
+  /* this agent's finished work, newest first. `housekeeping` is the station's own errand; `internal` also marks scheduled and overnight work,
+     so an agent that works on schedules had an idle screen reading its last CHAT run (0.17 list). null = the record could not be read. */
+  function workRowsFor(runs, agentId) {
+    return Array.isArray(runs) ? runs.filter(r => r && r.agentId === agentId && !r.housekeeping && !r.stepTest) : null;
+  }
   function pollSnap(force) {
     if (!cur || snapBusy || (!force && clock() - snapAt < 4000)) return;
     snapBusy = true; const want = cur;
@@ -362,10 +367,10 @@ const DeskScreen = (() => {
     if (!cur || histBusy) return;
     if (!force && histFor === cur.agentId && clock() - histAt < 15000) return;
     histBusy = true; const want = cur;
-    getJson('/api/runs?agent=' + encodeURIComponent(want.agentId) + '&limit=6').then(j => {
+    getJson('/api/runs?agent=' + encodeURIComponent(want.agentId) + '&limit=30').then(j => {   // more than one screen needs: errands and step tests are among the newest rows and are left out
       histBusy = false; if (cur !== want) return;
       histAt = clock(); histFor = want.agentId;
-      hist = j && Array.isArray(j.runs) ? j.runs.filter(r => r && r.agentId === want.agentId && !r.internal && !r.stepTest) : null;
+      hist = workRowsFor(j && j.runs, want.agentId);
       paint();
     });
   }
@@ -735,7 +740,7 @@ const DeskScreen = (() => {
   const text = () => (isOpen() ? cur.body.innerText : null);
   const agentOfOpen = () => (isOpen() ? cur.agentId : null);
   return { init, open, isOpen, text, agentOfOpen, parseScreens, _deskTitle: deskTitle,
-    _fold: fold, _currentOf: currentOf, _lastEndedOf: lastEndedOf, _argDigest: argDigest, _taskOf: taskOf, _liveRowsFor: liveRowsFor,
+    _fold: fold, _currentOf: currentOf, _lastEndedOf: lastEndedOf, _argDigest: argDigest, _taskOf: taskOf, _liveRowsFor: liveRowsFor, _workRowsFor: workRowsFor,
     _parseScreens: parseScreens, _screenOf: screenOf, _lastRunRead: lastRunRead,
     _destination: destination, _briefOf: briefOf, _filesTouchedOf: filesTouchedOf, _benchHeaderHtml: benchHeaderHtml,
     _handoffOf: aid => handoffs.get(aid) || null,

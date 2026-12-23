@@ -1974,20 +1974,27 @@ const WorldModel = (() => {
           if (!v.ok) return Object.assign({}, v, { prop: q.id });
           dirty.push(propFootprint(q));
         }
-        const relaid = [], lost = [], ends = new Set();
-        for (const l of mine) {
-          const A = propById(l.from.prop), B = propById(l.to.prop);
-          const r = (A && B) ? planBelt(A, B, true, { anyLength: true }) : fail('NOT_FOUND', 'no such prop');
-          if (!r.ok) { lost.push({ id: l.id, from: l.from.prop, to: l.to.prop, msg: r.msg }); continue; }
-          for (const d of layBelt(A, B, r, true, l)) dirty.push(d);
-          relaid.push(l.id); ends.add(A.id); ends.add(B.id);
-        }
+        const { relaid, lost, ends } = layAgain(mine, dirty);
         if (lost.length) return { ok: false, error: 'LINK_LOST', msg: 'moving these together would take up a belt link — move those machines one at a time (their belts follow)', lost };
         for (const id of ends) { const J = propById(id); if (J && isJunction(J)) syncJunctionCfg(J); }
         if (conv) { const no = moveRouteRefusal(routeBefore, linksBefore); if (no) return no; }
         emit(dirty.concat(sealRoomRects(ps.flatMap(q => [q, Object.assign({}, q, { x: q.x - dTx, y: q.y - dTy })]))), { staticBakeUnchanged: !ps.some(q => q.t === 'airlock') });
         return { ok: true, relaid };
       });
+    }
+    /* lay lifted links again. A belt that leaves by a side can take the tile the next one needs: when one is lost or goes far round, all
+       are laid from the nearest tiles too (corners included, `anyStart`) and the floor with fewer lost, else clearly fewer tiles, stays. */
+    function layAgain(mine, dirty) {
+      const belts = Object.assign({}, doc.belts), links = doc.links, far = (A, B, n) => n > Math.abs(A.x - B.x) + Math.abs(A.y - B.y) + 4;
+      const lay = anyStart => { const out = { relaid: [], lost: [], ends: new Set(), tiles: 0, far: false };
+        for (const k in doc.belts) if (!(k in belts)) delete doc.belts[k]; Object.assign(doc.belts, belts); doc.links = links;
+        for (const l of mine) {
+          const A = propById(l.from.prop), B = propById(l.to.prop), r = (A && B) ? planBelt(A, B, true, { anyLength: true, anyStart }) : fail('NOT_FOUND', 'no such prop');
+          if (!r.ok) { out.lost.push({ id: l.id, from: l.from.prop, to: l.to.prop, msg: r.msg }); continue; }
+          for (const d of layBelt(A, B, r, true, l)) dirty.push(d);
+          out.relaid.push(l.id); out.ends.add(A.id); out.ends.add(B.id); out.tiles += r.path.length; out.far = out.far || far(A, B, r.path.length); } return out; };
+      const side = lay(false); if (!side.lost.length && !side.far) return side;
+      const near = lay(true); return near.lost.length < side.lost.length || (near.lost.length === side.lost.length && near.tiles + mine.length < side.tiles) ? near : lay(false);
     }
     /* lift every link between machine p and another machine (the belt tiles no other link rides), run `mutate` (the move),
        then lay each one again with the connect planner — same two machines, same id, same ports. A junction's own tile
@@ -2005,14 +2012,7 @@ const WorldModel = (() => {
       if (isJunction(p) && mine.length) { const k = beltKey(p.x, p.y); if (!keepTile.has(k) && doc.belts[k]) { delete doc.belts[k]; dirty.push(cell(p.x, p.y)); } }
       doc.links = others;
       mutate();
-      const relaid = [], lost = [], ends = new Set();
-      for (const l of mine) {
-        const A = propById(l.from.prop), B = propById(l.to.prop);
-        const r = (A && B) ? planBelt(A, B, true, { anyLength: true }) : fail('NOT_FOUND', 'no such prop');
-        if (!r.ok) { lost.push({ id: l.id, from: l.from.prop, to: l.to.prop, msg: r.msg }); continue; }
-        for (const d of layBelt(A, B, r, true, l)) dirty.push(d);
-        relaid.push(l.id); ends.add(A.id); ends.add(B.id);
-      }
+      const { relaid, lost, ends } = layAgain(mine, dirty);
       for (const id of ends) { const J = propById(id); if (J && isJunction(J)) syncJunctionCfg(J); }
       return { dirty, relaid, lost };
     }
@@ -3000,10 +3000,10 @@ const WorldModel = (() => {
       if (via && (!Number.isInteger(via.x) || !Number.isInteger(via.y) || !pathable(via.x, via.y) || nearOther.has(beltKey(via.x, via.y))))
         return sendFail('NO_WAYPOINT', 'The belt cannot pass through that tile. Pick clear deck away from other lines.', 'NO CLEAR BELT ROUTE THROUGH HERE');
       const viaKey = via ? beltKey(via.x, via.y) : null;
-      function bfs(avoid) {
+      function bfs(avoid, from) {
         const want = (avoid && cleanGoals.size) ? cleanGoals : goals;
         const prev = new Map(), q = [];
-        for (const s of starts) {
+        for (const s of from || starts) {
           const pos = beltKey(s.x, s.y), passed = !via || pos === viaKey, k = via ? pos + ',' + Number(passed) : pos;
           if (!prev.has(k) && !(avoid && foreignRing.has(pos))) { prev.set(k, null); q.push({ x: s.x, y: s.y, passed, key: k }); }
         }
@@ -3032,7 +3032,7 @@ const WorldModel = (() => {
         }
         return { hit, prev };
       }
-      const search = () => { let f = bfs(true); if (!f.err && !f.hit) f = bfs(false); return f; };
+      const sides = (aJ || aOn || (o && o.anyStart)) ? [] : starts.filter(t => (t.x >= A.x && t.x < A.x + (A.w || 1)) || (t.y >= A.y && t.y < A.y + (A.h || 1))), steps = f => { let n = 0; for (let k = f.hit.key; k; k = f.prev.get(k)) n++; return n; }, leave = avoid => { const any = bfs(avoid), side = !any.err && any.hit && sides.length && sides.length < starts.length ? bfs(avoid, sides) : null; return side && side.hit && steps(side) <= steps(any) + 1 ? side : any; }, search = () => { let f = leave(true); if (!f.err && !f.hit) f = leave(false); return f; };   // a belt leaves a machine by one of its SIDES: a tile at its corner is a hookup too and one step shorter, but reads as cut off, so a side wins unless it costs more than that step
       let found = search();
       if (found.err) return found.err;
       /* R FLIPS THE CORNER: the same search, asked to try the vertical step toward B first (then the horizontal one) — the

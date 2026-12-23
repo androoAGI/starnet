@@ -307,6 +307,8 @@ button:active {
   font-size: var(--fs-1); line-height: 1.22; letter-spacing: var(--ls-1);
   color: var(--text); text-shadow: 0 0 5px var(--ph-glow2);
   overflow-wrap: anywhere;
+  /* a provider's whole error page stood over two thirds of the screen: ten lines, then an ellipsis. No notice of our own is that long. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden;
 }
 /* a labeled card is a READOUT — the message is the VALUE, so it takes the figure grade */
 .toast.labeled .toast-txt { color: var(--ph-bright); letter-spacing: var(--ls-2); }

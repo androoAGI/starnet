@@ -1580,7 +1580,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return buildScope || DEAD_SCOPE;
   }
   // what follows the station for a window (U.follow, a QuerySpine read) stops when the window closes, or when that part of it is built again
-  function ownLive(el, name, stop) { const s = scopeOf(el); if (!s.disposed) { s.stop(name); s.own(name, stop); } }
+  function ownLive(el, name, stop) { const s = scopeOf(el); if (s !== DEAD_SCOPE) { s.stop(name); s.own(name, stop); } }   // handed over after the window closed: stopped at once (own)
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !suspended.notifs));
@@ -3400,9 +3400,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       wOn.disabled = true;
       sfx('click');
       setWMsg(next ? 'saving…' : 'saving…', true);
-      Promise.resolve(access.config.setWorkshop(a && a.id, next)).then(ok => {
+      const said = {}; Promise.resolve(access.config.setWorkshop(a && a.id, next, said)).then(ok => {
         wOn.disabled = false;
-        if (!ok) { setWMsg('could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
+        if (!ok) { setWMsg(budgetDeskWords(said, 'not switched ' + (next ? 'on' : 'off')) || 'could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
         setWMsg(next ? 'on — this agent can build in its sandbox while you’re away' : 'off — this agent stays idle while you’re away', true);
         loadWsLive();   // grant flips arm/disarm the shift → the next-shift line changes
       }).catch(() => {
@@ -7862,7 +7862,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
         row.appendChild(txt); row.appendChild(btn);
         poolsEl.appendChild(row);
-      }
+      } for (const x of (st && st.agentsAtCap) || []) { const who = present.find(p => p.id === x.agentId), row = who && document.createElement('div'); if (!row) continue; row.className = 'set-row bg-pool-hit'; row.innerHTML = '<span>PER AGENT CAP HIT — ' + esc(who.name || who.id) + ' used <b>' + fmtUsd(x.usd) + '</b> of <b>' + fmtUsd(x.cap) + '</b>. It starts no new paid runs until you raise PER AGENT, or set it to 0 for no limit.</span>'; poolsEl.appendChild(row); }   // one agent's own limit: the field above is the way on
     };
     let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
     const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
@@ -13257,7 +13257,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const nk of Object.keys(np)) { if (!(nk in d) || typeof np[nk] !== 'boolean') throw new Error('notifyPrefs.' + nk + ' is not an alert setting (use ' + Object.keys(d).join(', ') + ' as true/false)'); next[k][nk] = np[nk]; }
       } else throw new Error('"' + k + '" is not a look setting (use ' + Object.keys(opts).join(', ') + ')');
     }
-    if (next.theme && next.theme !== 'custom' && PRESET_HS[next.theme] && next.themeHue == null && next.themeSat == null) { next.themeHue = PRESET_HS[next.theme][0]; next.themeSat = PRESET_HS[next.theme][1]; }
+    { const own = PRESET_HS[next.theme], tint = next.themeHue != null || next.themeSat != null;   /* hue and saturation show only with the CUSTOM theme: naming one switches to it, as its slider does */ if (tint && !next.theme) next.theme = 'custom'; if (own && ((next.themeHue != null && next.themeHue !== own[0]) || (next.themeSat != null && next.themeSat !== own[1]))) throw new Error('themeHue and themeSat show only with theme "custom"; leave theme out, or set it to "custom"'); if (own) { next.themeHue = own[0]; next.themeSat = own[1]; } }
     Object.assign(store.settings, next);
     applySettings();
     const kept = save();
