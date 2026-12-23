@@ -39,7 +39,7 @@ assert.equal(summary(job,W.startLines()),'');
 const src=source('routines');
 const render=vm.runInNewContext(src.slice(src.indexOf('    function runsLine(j)'),src.indexOf('    /* THE LAST RUN'))+
   src.slice(src.indexOf('    function row(j)'),src.indexOf('    let refreshId'))+'\nrow',
-  {esc,WorkflowsWindow:W,scheduleLines:lines,human,agentLabel:String,schedulerArmed:true,
+  {esc,WorkflowsWindow:W,scheduleLines:lines,human,agentLabel:String,deviceTz:()=>'Europe/Oslo',schedulerArmed:true,
     Build:{lineOfAgentInfo:()=>({name:'Wrong bay',docks:1})},
     lastResult:()=>'',spendLine:()=>'',failureStreakLine:()=>'',deliveryLine:()=>''});
 const a=render(job), b=render({...job,id:'j2',enabled:false,scheduleDisplay:'cron 15 15 * * 2'});

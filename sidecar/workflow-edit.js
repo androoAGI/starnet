@@ -8,6 +8,7 @@ const Mint=require('./mint-ledger');
 const Pipeline=require('../frontend/app/pipeline');
 const key=/^wf_[a-f0-9]{24}$/;
 const changed='The workflow or schedule changed. Reopen it in Work and review the steps.';
+const renamed='This schedule names another agent than the first step of its workflow has now. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right.';
 const interrupted='Could not confirm the schedule. Check it in Work before resuming.';
 const reservations=new Map();
 const stale=()=>{ throw new Refusal(changed); };
@@ -33,6 +34,11 @@ function expire(now) {
 function assertReady(job,read,now) {
   if(!job?.runsLine) return;
   const id=String(job.dockId||'').slice(0,27);
+  if(key.test(id)) {
+    // The step decides who starts. A schedule that names somebody else can never run: say so before it spends a run on it.
+    const first=Pipeline.workflowRows(read()?.doc?.station?.meta?.workflows).find(r=>r.id===id)?.tasks[0];
+    if(first && first.id===job.dockId && first.aid!==job.agentId) throw new Refusal(renamed);
+  }
   if(!job.workflowBinding) {
     if(!key.test(id)) return;
     // A schedule starts at the first step. If an Undo put another step in
@@ -186,4 +192,16 @@ async function handle(spec,ctx) {
     return json(e instanceof Refusal?409:503,{error:e instanceof Refusal?e.message:interrupted});
   }
 }
-module.exports={handle,assertReady,manualConflict};
+/* WHAT A WORKFLOW'S SCHEDULE IS CALLED. WORK gives it a name made of the first step's words, which nobody chose and nobody changes when
+   the workflow is renamed. While it still has that name (meta.autoName, or the words themselves on one made before that was kept) it
+   is shown under the workflow's own name, as the station's plan has it now. A name somebody typed stays. */
+const autoName=text=>String(text||'').replace(/\s+/g,' ').trim().slice(0,64).trim();
+function shownNames(getPlan) {
+  return job=>{
+    const id=String(job?.dockId||'').slice(0,27), name=String(job?.name||'');
+    if(job?.runsLine!==true || !key.test(id) || name.trim()!==autoName(job.meta?.autoName || job.prompt)) return job?.name;
+    // a held floor names nothing: the stored name is shown
+    try { return getPlan()?.lines?.find(l=>l.lineId===id)?.name || job.name; } catch (_) { return job.name; }
+  };
+}
+module.exports={handle,assertReady,manualConflict,shownNames};

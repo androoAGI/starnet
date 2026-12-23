@@ -1,0 +1,92 @@
+'use strict';
+/* node test/workflow-schedule-edit.test.js: a schedule that starts a workflow leaves the workflow's own things to WORK (12-22, findings 3 and
+   11 of the use-it-for-real check).
+
+   MANAGE › EDIT TASK on it offered "Run as" and a task text. Another agent there made a schedule that could never start: RUN NOW and every
+   fire ended in "sidecar failure: Saved routing authority is held: workflow-changed". And its name was the first step's words, never the
+   workflow's. The real form, the real check before a run, the real words. */
+const A = require('./_assert.js');
+const fs = require('node:fs'), path = require('node:path');
+const { esc } = require('./helpers/frontend-esc');
+const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'routines.js'), 'utf8');
+const Friendly = require('../frontend/app/friendlyerror.js');
+const Held = require('../sidecar/routing/saved-hold.js');
+const WE = require('../sidecar/workflow-edit.js');
+const ID = 'wf_' + 'a'.repeat(24), DOCK = ID + '_d0';
+const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
+
+(async () => {
+  // ---- the form and the row, lifted as they are ----
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); A.ok(i > 0 && j > i, 'fixture: ' + a.trim()); return src.slice(i, j); };
+  const lines = [{ key: ID, name: 'Shop <digest>', dockId: DOCK, agentId: 'orion', ready: true }];
+  const doc = require('./helpers/work-window')().doc;
+  const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
+  const page = new Function('esc', 'scheduleLines', 'roster', 'document', 'listedJobs', 'Harness', 'agentLabel', 'WorkflowsWindow', 'closeEdit', 'let editSaving = false; const EDIT_PROMPT_MAX = 8000, EDIT_BODY_MAX = 65536, human = String, notify = () => {}, sfx = () => {}, refresh = () => {}, utf8Bytes = s => s.length;\n' +
+    lifted + '\nreturn { runsLine, openEdit };');
+  function open(job) {
+    const posts = []; let host = null;
+    const p = page(esc, lines, Object.keys(names).map(id => ({ id, name: names[id] })), doc, [job],
+      { api: { why: () => '', post: async (url, body) => { posts.push([url, body]); return { ok: true, j: { job: { ...job, ...body.patch } } }; } } }, id => names[id] || id, { scheduleSummary: () => '' }, () => {});
+    p.openEdit({ insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } }, job.id, { classList: { add() {} } });
+    return { posts, runs: p.runsLine(job), text: host.textContent, has: q => !!host.querySelector(q), type: (q, v) => { host.querySelector(q).value = v; },
+      save: async () => { host.dispatchEvent({ type: 'click', target: host.querySelector('[data-edit="save"]') }); await new Promise(r => setTimeout(r, 5)); } };
+  }
+  const flowJob = { id: 'j1', runsLine: true, dockId: DOCK, agentId: 'orion', name: 'Shop <digest>', prompt: 'Collect three facts.', enabled: true };
+  {
+    const f = open(flowJob);
+    A.ok(!f.has('[data-edit-agent]') && !f.has('[data-edit-prompt]'), 'a workflow\'s schedule: no Run as, no task text');
+    A.ok(f.has('[data-edit-name]') && f.has('[data-edit-context]') && /starts the workflow Shop <digest>\./.test(f.text) && /changed in WORK\. The time is changed with RESCHEDULE\./.test(f.text), 'it says which workflow and where the rest is changed: ' + f.text.slice(0, 160));
+    await f.save();
+    A.eq(f.posts, [], 'nothing changed, nothing sent');
+    f.type('[data-edit-name]', 'Every morning'); await f.save();
+    A.eq(f.posts, [['/api/cron/update', { id: 'j1', patch: { name: 'Every morning' } }]], 'a new name alone is sent, never the task or the agent');
+  }
+  {
+    const f = open({ ...flowJob, agentId: 'agent' });
+    A.ok(/Check schedule/.test(f.runs) && /Step 1 is NOVA now, and this schedule still names ULTRON/.test(f.runs) && /EDIT TASK/.test(f.runs), 'a broken one says what is wrong and where it is put right: ' + f.runs);
+    await f.save();
+    A.eq(f.posts, [['/api/cron/update', { id: 'j1', patch: { agentId: 'orion' } }]], 'and saving puts step 1\'s agent back');
+  }
+  {
+    const f = open({ id: 'j2', agentId: 'agent', name: 'Daily scout', prompt: 'Look around.', enabled: true });
+    A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]'), 'an ordinary schedule keeps both');
+  }
+
+  // ---- the check before every run (RUN NOW and the timer) ----
+  const plan = { doc: { station: { meta: { workflows: [{ id: ID, room: 'r1', name: 'Shop <digest>', mode: 'saved', tasks: [{ id: DOCK, aid: 'orion', text: 'Collect.' }, { id: ID + '_d1', aid: 'luna', text: 'Write.' }] }] } } } };
+  const check = job => { try { WE.assertReady(job, () => plan, 1); return ''; } catch (e) { return e.message; } };
+  A.eq(check(flowJob), '', 'a whole one runs');
+  const refused = check({ ...flowJob, agentId: 'agent' });
+  A.ok(/names another agent than the first step/.test(refused) && /EDIT TASK/.test(refused), 'a broken one is refused in words: ' + refused);
+  A.eq(check({ ...flowJob, agentId: 'agent', runsLine: false }), '', 'an ordinary schedule is not this check\'s business');
+
+  // ---- no internals anywhere: what the station writes, and what an old record already holds ----
+  const internal = /sidecar failure|routing authority|held:|workflow-changed/;
+  const held = Object.assign(new Error('Saved routing authority is held: workflow-changed'), { held: true, status: 'workflow-changed' });
+  A.ok(Held.holdOf(held), 'fixture: a held workflow as the router throws it');
+  A.ok(!internal.test(Held.thrownWords(held)), 'the run says: ' + Held.thrownWords(held));
+  const sent = [];
+  require('../sidecar/run-table.js').thrownReceipt((name, p) => sent.push(p), { agentId: 'agent', runId: 'r1' }, held, true, 0);
+  A.ok(sent.length > 0 && !internal.test(JSON.stringify(sent)), 'and so does the end it is recorded with: ' + JSON.stringify(sent).slice(0, 200));
+  A.eq(Held.thrownWords(new Error('boom')), 'sidecar failure: boom', 'any other fault keeps its words');
+  for (const raw of ['sidecar failure: Saved routing authority is held: workflow-changed', held.message, Held.thrownWords(held), refused]) {
+    const said = Friendly.friendlyError(raw);
+    A.ok(said.kind === 'workflow_changed' && !internal.test(said.userMessage), 'SCHEDULES and the chat say: ' + said.userMessage);
+  }
+
+  // ---- the name ----
+  let floor = [{ lineId: ID, name: 'Shop digest' }];
+  const shown = job => WE.shownNames(() => ({ lines: floor }))(job);
+  const auto = { ...flowJob, name: 'Collect three facts.', meta: { autoName: 'Collect three facts.' } };
+  A.eq(shown(auto), 'Shop digest', 'the workflow\'s name, not its first step\'s words');
+  floor = [{ lineId: ID, name: 'Shop news' }];
+  A.eq(shown(auto), 'Shop news', 'renamed: the new one');
+  A.eq(shown({ ...auto, meta: undefined }), 'Shop news', 'one made before the mark was kept, still called by its words');
+  A.eq(shown({ ...auto, name: 'Every morning' }), 'Every morning', 'a name you gave the schedule stays');
+  A.eq(shown({ ...auto, dockId: 'p18' }), 'Collect three facts.', 'a conveyor on the floor is no workflow');
+  floor = [];
+  A.eq(shown(auto), 'Collect three facts.', 'no such workflow on the floor: nothing is made up');
+  A.eq(WE.shownNames(() => { throw held; })(auto), 'Collect three facts.', 'nor while the floor is held');
+
+  A.report('workflow-schedule-edit.test');
+})().catch(e => { console.error(e); process.exit(1); });

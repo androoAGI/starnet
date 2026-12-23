@@ -324,10 +324,10 @@ const WorkflowPanel = (() => {
   }
   // The physical Inbox and Build use one scheduler contract. The caller owns its
   // UI state so opening a schedule never mounts, freezes or edits the floor.
-  async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz }) {
+  async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
-      const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, runsLine: true, arm: true });
+      const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A routine with this name was deleted. Change its name before trying again.' };
       if (r?.duplicate) return { error: 'This schedule already exists. Open Schedules to change it.' };
