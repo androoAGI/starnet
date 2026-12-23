@@ -998,6 +998,7 @@
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
+      if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
       next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
