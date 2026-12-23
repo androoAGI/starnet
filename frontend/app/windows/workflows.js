@@ -145,6 +145,7 @@ const WorkflowsWindow = (() => {
      (org wire AUTO-P15-2): S.startsPolled marks that a read was tried, so startsText says what could not be read */
   function pollStarts() {
     const done = () => { S.startsPolled = true; if (S.view === 'line' || S.view === 'strip' || onHome()) schedule(); };
+    if (typeof QuerySpine !== 'undefined') QuerySpine.invalidate('cron', { refresh: true })?.catch?.(() => {});   // a change made here can end what a schedule waits for: NEEDS YOU and SCHEDULES follow
     if (typeof World === 'undefined' || !World.pollFeed) { S.startsPolled = true; return; }
     try { Promise.resolve(World.pollFeed()).then(done, done); } catch (e) { done(); }
   }

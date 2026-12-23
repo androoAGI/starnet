@@ -10275,7 +10275,7 @@ const World = (() => {
     // the station answers from the floor it SAVED, so this window's save lands before the hint is asked about
     saved: () => floorSaved(typeof CloudSave !== 'undefined' ? CloudSave : null),
     // the poster hands over the hint envelope: JSON carries its links beside the plan
-    post: body => fetch(apiUrl('/api/routing'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    post: body => fetch(apiUrl('/api/routing'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => { if (r.ok && typeof QuerySpine !== 'undefined') QuerySpine.invalidate('cron', { refresh: true }).catch(() => {}); return r; }),   // another floor: what a workflow's schedule waits for can begin or end with it (NEEDS YOU, SCHEDULES)
     warn: m => { try { console.warn(m); } catch (_) {} },
     delay: (fn, ms) => setTimeout(fn, ms),
     cancel: id => clearTimeout(id)
