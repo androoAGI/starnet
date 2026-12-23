@@ -247,6 +247,19 @@ async function open(over = {}, more = []) {
     const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
     const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });
     A.ok(kept.jobs[0].enabled && /review the steps/.test(kept.ready()), 'cancelled: it waits as before');
+    /* it waits for something else than a review (0.17 reread): the agent of step 2 was deleted, and past its time the way out it names, another
+       agent for that step in WORK, was refused with "A schedule is due. Wait for it to finish or pause it first." */
+    const NAMES = { orion: 'ORION', sage: 'SAGE' }, put = async (s, aid) => { const [a, b] = s.w.line(s.key).route.row.tasks, spec = { id: s.key, tasks: [a, { ...b, aid }] }, seen = await s.send({ ...spec, op: 'review' }); if (seen.error) return [seen.error];
+      const h = await s.send({ ...spec, op: 'hold', stamp: seen.stamp }); s.put(([x, y]) => [x, { ...y, aid }]); return [(await s.send({ op: 'finish', ticket: h.ticket })).error || '', seen.summary[0].owed]; };
+    const waiting = async (over, own) => { const runAt = at(over), s = (await open({ prompt: FIRST, schedule: { kind: 'once', runAt }, nextRunAt: runAt, ...own })).station(); s.jobs = s.cron.tie(s.jobs);
+      s.cron.waits = Edit.waitsFor(() => s.plan(), () => s.w.st.serialize(), id => NAMES[id] || ''); for (const p of s.w.st.serialize().props) if (p.agentId === 'luna') s.w.st.removeProp(p.id); return s; };
+    const crew = await waiting(-60000);
+    A.eq(crew.cron.waits(crew.jobs[0]), { kind: 'crew', step: 2 }, 'fixture: it waits for another agent');
+    A.eq([await put(crew, 'sage'), crew.jobs[0].enabled, Date.parse(crew.jobs[0].nextRunAt) <= Date.now(), crew.ready()], [['', 'now'], true, true, ''], 'another agent is saved: on, due and ready, as the review said');
+    NAMES.mira = 'MIRA'; const desk = await waiting(-60000); A.eq([(await put(desk, 'mira'))[1], desk.jobs[0].enabled], ['desk', true], 'an agent without a desk or computer: the review does not promise a run at once');
+    const back = await waiting(-60000, { retryCount: 1, retryAnchorAt: at(-60000) }); NAMES.luna = 'LUNA'; A.eq(back.cron.waits(back.jobs[0]).kind, 'desk', 'fixture: a desk is away'); A.eq((await put(back, 'sage'))[0], '', 'a desk away, between two tries: saved too');
+    const none = await waiting(-60000); none.cron.waits = () => null; A.ok(/A schedule is due/.test((await put(none, 'sage'))[0]), 'one that waits for nothing is about to run: refused as before');
+    const over = await waiting(-60000, { lastRunAt: at(-1000) }); over.cron.waits = () => ({ kind: 'charge' }); A.ok(/A schedule is due/.test((await put(over, 'sage'))[0]), 'and so is one that has had its run');
   }
 
   /* ---- refused with words that were not true (0.17 reread, 6): one PAUSED between two tries has nothing under way, and one stopped for a

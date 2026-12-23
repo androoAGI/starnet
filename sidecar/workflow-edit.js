@@ -196,7 +196,7 @@ function prepare(spec,ctx,all,saving=false) {
   const {id,tasks}=spec, jobs=tied(ctx,all);
   if(!key.test(id) || ctx.degraded()) stale();
   checkIdle(id,ctx);
-  const before=saved(id,ctx.read), target={...before,tasks};
+  const before=saved(id,ctx.read), target={...before,tasks}, station=ctx.read()?.doc?.station;
   if(!Pipeline.workflowRows([target]).length) stale();
   const linked=forLine(jobs,id);
   if(!linked.length) return {before,summary:[]};
@@ -217,9 +217,10 @@ function prepare(spec,ctx,all,saving=false) {
     // Steps that changed without a review (Undo in Build Mode, an older station put back) left this schedule waiting. The review of the
     // steps as they are now moves it to the first of them, whoever that was before, and asks about the words it still carries.
     const waits=!!j.workflowBinding && j.workflowBinding!==fingerprint(before);
-    // A one-time schedule that waits still owes its run, and this review is what starts it: its time or a retry is nothing to wait for.
+    // A one-time schedule that waits, for this review or for anything else (another agent for a step, a charge to settle), still owes its
+    // run: no tick starts it meanwhile, so its time or a retry is nothing to wait for, and this save may be what it waits for.
     // A paused one has no retry under way either. A claim counts while its run may be alive, not after the station died with it.
-    const owes=waits && j.schedule?.kind==='once' && !j.lastRunAt;
+    const owes=j.schedule?.kind==='once' && !j.lastRunAt && (waits || !!ctx.waits?.(j));
     if(owes) owed.add(j.id);
     if(ctx.leases.has(j.id) || j.fireClaim && (!ctx.claimLive || ctx.claimLive(j)) || !owes && j.enabled!==false && (j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt))
       throw new Refusal('Wait for the current scheduled run or retry to finish.');
@@ -233,10 +234,12 @@ function prepare(spec,ctx,all,saving=false) {
     const ask=custom && (waits || old.text!==next.text || old.aid!==next.aid);
     const prompt=custom?requestFor(j,next,ask && saving,saving && spec.requests?.[j.id],ctx):next.text;
     prompts.set(j.id,prompt);
-    nextById.set(j.id,{...j,agentId:next.aid,prompt});
+    const now={...j,agentId:next.aid,prompt};
+    nextById.set(j.id,now);
     return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
-      // its time has passed: it starts with this review, or once scheduling is on again or the spending check allows it
-      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':ctx.spend?.(nextById.get(j.id))?'spend':'now'}:{}),
+      // its time has passed: it starts with this save, or once what still keeps it is put right
+      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':
+        waitOf({...now,dockId:next.id,workflowBinding:fingerprint(target)},id,station,undefined,tasks)?'desk':ctx.spend?.(now)?'spend':'now'}:{}),
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
