@@ -242,6 +242,23 @@ tests['a renamed agent has its new name in an open window'] = async () => {
   assert.match(w.text(), /ATLAS/);
   assert.equal(w.$('#ws-purpose').value, 'Read it twice.', 'and the words typed are still there');
 };
+// (12-23) a run the station never took: the page said "Waiting for the first reply…" for as long as it was open
+tests['a run that never began is not waited for'] = async () => {
+  const send = async (reply, away) => {
+    const w = workWindow(); w.pickedRoom = null; w.reply = url => url.includes('/api/routing/sample') ? reply : null;
+    w.win.openHome(); await w.settle(); await w.press('+ New workflow'); await w.type('#ws-purpose', 'Write a report.');
+    await w.press('▶ Run once');
+    if (away) assert.match(w.text(), /Waiting for the first reply/, 'it is on its way');
+    for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 30)); await w.settle(); }
+    return w.text();
+  };
+  for (const status of [503, 409]) {
+    const text = await send({ __status: status, error: 'Busy.' });
+    assert.doesNotMatch(text, /Waiting for the first reply/, 'HTTP ' + status);
+    assert.match(text, /Busy\./, 'the reason stays');
+  }
+  assert.match(await send(new Promise(() => {}), true), /Waiting for the first reply/, 'one that is on its way still is');
+};
 
 (async () => {
   let bad = 0;

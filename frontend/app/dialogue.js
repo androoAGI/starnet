@@ -479,12 +479,18 @@ const Dialogue = (() => {
   // like the inline ✎ input would — the Commander's words must NEVER be silently swallowed just because they
   // answered in the obvious box. Option-only nodes (the fork, the mirror picks) return false: a typed sentence
   // can't safely map onto a fixed choice, so the caller keeps its options up. No pending node → false (no-op).
+  // An answer longer than the question takes (cfg.limit) is never cut behind their back: it stays where it was typed, and
+  // the reason is returned (the composer path) or shown on the box.
   let pendingPick = null;
+  const tooLong = (cfg, v) => cfg.limit && Array.from(v).length > cfg.limit ? 'Shorten this to ' + cfg.limit.toLocaleString('en-US') + ' characters or fewer.' : '';
+  const refused = (inp, issue) => { if (issue) { inp.setCustomValidity(issue); inp.reportValidity(); } return !!issue; };
   function answer(text) {
     if (!pendingPick || !pendingPick.cfg || !pendingPick.cfg.allowCustom) return false;
     const v = String(text == null ? '' : text).trim();
     const p = pendingPick;
     if (!v) { if (p.cfg.skipOnEmpty) p.finishPick({ value: '', skip: true, custom: true }); return true; }
+    const issue = tooLong(p.cfg, v);
+    if (issue) return issue;
     p.finishPick({ value: v, label: v, custom: true });
     return true;
   }
@@ -600,9 +606,9 @@ const Dialogue = (() => {
     send.textContent = cfg.submitLabel || 'Send →'; send.disabled = !inp.value.trim();
     const submit = () => {
       const value = inp.value.trim();
-      if (value) finishPick({ value, label: value, custom: true });
+      if (value && !refused(inp, tooLong(cfg, value))) finishPick({ value, label: value, custom: true });
     };
-    inp.addEventListener('input', () => { send.disabled = !inp.value.trim(); if (cfg.onCustomInput) cfg.onCustomInput(inp.value); });
+    inp.addEventListener('input', () => { if (cfg.limit) inp.setCustomValidity(''); send.disabled = !inp.value.trim(); if (cfg.onCustomInput) cfg.onCustomInput(inp.value); });
     const meant = enterFor(inp);
     inp.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (meant(e)) submit(); }
@@ -669,15 +675,12 @@ const Dialogue = (() => {
     const submit = () => {
       const v = inp.value.trim();
       if (!v) { if (cfg.skipOnEmpty) finishPick({ value: '', skip: true, custom: true }); else inp.focus(); return; }
-      if (cfg.validate) {
-        const issue=cfg.validate(v);
-        if (issue) {inp.setCustomValidity(issue); inp.reportValidity(); return;}
-      }
+      if (refused(inp, tooLong(cfg, v) || (cfg.validate && cfg.validate(v)))) return;
       finishPick({ value: v, label: v, custom: true });
     };
     send.onclick = submit;
     back.onclick = () => { if(cfg.validate) cfg.customValue=inp.value; clearKeys(); renderOptions(cfg, finishPick); };
-    inp.addEventListener('input', () => { if(cfg.validate) inp.setCustomValidity(''); });
+    inp.addEventListener('input', () => { if(cfg.validate || cfg.limit) inp.setCustomValidity(''); });
     const meant = enterFor(inp);
     inp.addEventListener('keydown', e => {
       if(e.isComposing)return;

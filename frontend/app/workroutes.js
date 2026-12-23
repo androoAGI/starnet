@@ -245,15 +245,14 @@ const WorkRoutes = (() => {
     if (!list?.some(w=>w.id===id && w.mode==='once')) return;
     st.setWorkflows(list.map(w=>w.id===id?{...w,mode:'past'}:w),true);
   }
-  function recorded(doc,row) {
+  // `was`: the row this save started from. What the save did not change is another window's to change, so it is not asked for here.
+  function recorded(doc,row,was) {
     const w=doc?.meta?.workflows?.find(w=>w.id===row.id);
-    return !!w && w.name===row.name && w.room===row.room && w.mode===row.mode &&
-      JSON.stringify(w.layout || null)===JSON.stringify(row.layout || null) &&
-      !!w.requireInput===!!row.requireInput && w.appId===row.appId && w.appCreatedAt===row.appCreatedAt &&
-      w.tasks?.length===row.tasks.length && w.tasks.every((t,i)=>{
-        const s=row.tasks[i], counted=row.id+'_d'+i;
-        return t.aid===s.aid && t.text===s.text && (t.id || counted)===(s.id || counted);
-      });
+    if (!w) return false;
+    const step=(r,i)=>r.tasks?.[i] && JSON.stringify([r.tasks[i].aid,r.tasks[i].text,r.tasks[i].id || row.id+'_d'+i]);
+    const parts=[r=>r.name,r=>r.room,r=>r.mode,r=>JSON.stringify(r.layout || null),r=>!!r.requireInput,r=>r.appId,r=>r.appCreatedAt,
+      r=>r.tasks?.length,...row.tasks.map((t,i)=>r=>step(r,i))];
+    return parts.every(part=>part(w)===part(row) || !!was && part(row)===part(was));
   }
   /* THE OVERSEER'S WAY IN (station.layout, station.test_line, station.start_line). A workflow made in WORK has no machines and no belts,
      so the readers of the drawn floor never meet it. These are the rows WORK lists, under the names it lists them by. */

@@ -1652,10 +1652,10 @@ const Chat = (() => {
     }
     if (t && !heard) recordSent(t);
     if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
-      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion(), answered = id ? Composer.asking(id, t, true) : () => {};   // kept until its last words are in: StarNet can close meanwhile
       input.value = ''; closeSlash(); autoGrowInput();
       heard.when(words => {
-        if (!words) return;
+        answered(); if (!words) return;
         if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
         recordSent(words, id); send(words);
       });
@@ -1980,7 +1980,7 @@ const Chat = (() => {
   function setRosterStatus(msg) {
     rosterStatusMsg = String(msg == null ? '' : msg);
     const modelEl = el('comms-agent-model');
-    if (modelEl && rosterStatusMsg) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }
+    if (modelEl && rosterStatusMsg) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }   // the tip too: the slot cuts the line on a laptop, and its tip named the agent before
     else if (modelEl) { modelEl.classList.remove('comms-agent-warn'); renderIdBar(); }
   }
   function renderIdBar() {
@@ -1989,7 +1989,7 @@ const Chat = (() => {
     if (!sel) return;
     // an active roster-out-of-sync notice wins the model slot: don't overwrite the honest state with a stale
     // model readout while the focused id can't be resolved (focusAgent clears it once a real agent is focused).
-    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
+    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
     if (modelEl) modelEl.classList.remove('comms-agent-warn');
     const list = (typeof App !== 'undefined' && App.agents) ? (App.agents() || []) : [];
     const duplicateAgentName = a => {
@@ -10626,7 +10626,7 @@ const Chat = (() => {
   function newWorkstreamCommand(args) {
     if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Workstreams are not available yet.');
     const title = String(args || '').trim() || null;
-    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent' });
+    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', projectRoot: activeWs && activeWs.projectRoot });   // a chat of a project opens the next one in it: its runs keep the project's folder
     load(ws); refreshWorkflowViews();
     localLine('Started a fresh workstream' + (title ? ': ' + title : '.') );
   }
@@ -10635,7 +10635,7 @@ const Chat = (() => {
     if (afterHydration(activeWs, () => branchWorkstreamCommand(args))) return;   // a branch copies the whole thread, not the rows held before it was read back
     const src = activeWs;
     const title = String(args || '').trim() || (Workstreams.titleOf(src) + ' branch');
-    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat' });   // a branch inherits the SOURCE stream's kind
+    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat', projectRoot: src.projectRoot });   // a branch inherits the SOURCE stream's kind, and its project
     // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
     // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
     // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
@@ -12046,7 +12046,7 @@ const Chat = (() => {
         projectRoot: runRoot || undefined,   // project-anchored session: the sidecar injects the folder context ONLY if the root is still a standing blessed grant (truthful)
         placed: (typeof World !== 'undefined' && World.heroCaps) ? World.heroCaps(ws.agentId || 'agent') : [],   // THE MOAT: this run's TOOL reach = the agent's REAL placed props (dish→web · cabinet→files · workbench→terminal · …); compute is the freebie
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
-        onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
+        onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { retireRetry(); syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
         onToken: d => { acc += d; Channels.appendToken(ws.id, d); if (d && d.indexOf('[steering] ') >= 0) { for (const t of steerEchoesOf(d)) runSteers.push({ text: t, ts: Date.now(), noteId: thisRunId ? sentNowIdFor(ws.id, thisRunId, t, runSteers) : '' }); if (thisRunId) markSentNowLanded(ws.id, thisRunId, d); autoSteerWait.delete(ws.id); steerQueued(ws.id); } if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.append(d); if (!isTask) World.say(acc); } if (willSpeak) pushSpeech(false); App.refreshUsage(); },
         onNotice: words => { runNotice = words; },
         onTerminalReset: () => { clearTimeout(speechTimer); speechTimer = null; speechPendingSince = 0; acc = ''; spokenIdx = 0; Channels.setAcc(ws.id, ''); },
@@ -12602,8 +12602,8 @@ const Chat = (() => {
   // a row of tappable suggestion pills in COMMS; picking one (or typing) is an answer. onPick gets the item.
   function clearChoices() {
     for (const r of Array.from(activeChoiceRows)) { if (r && r.stays) r.classList.add('kept'); else if (r && r.parentNode) r.remove(); }
-    activeChoiceRows.clear();
-  }
+    activeChoiceRows.clear(); }
+  function retireRetry() { for (const r of Array.from(activeChoiceRows)) { for (const b of Array.from(r.children)) if (b.retry) b.remove(); if (!r.children.length) r.dismiss(); } }   // Try again re-runs the LAST message: an older failure's goes when the next run begins, or it does finished work twice
   function choices(items, onPick, opts) {
     if (!log) return;
     // in a live voice call, chips never render (see liveVoiceCall) — no pick means the producer's optional
@@ -12630,7 +12630,7 @@ const Chat = (() => {
       confirmBtn.textContent = picked.size ? ('✔ confirm ' + picked.size + ' pick' + (picked.size > 1 ? 's' : '')) : '✔ confirm picks';
     };
     (items || []).forEach(it => {
-      const b = document.createElement('button'); b.className = 'choice' + (it.quiet ? ' quiet' : '') + (it.suggested ? ' suggested' : ''); b.textContent = it.label;   // .quiet = subdued secondary chip; .suggested = the task brief's host-validated recommended default (gold)
+      const b = document.createElement('button'); b.retry = it.value === 'retry'; b.className = 'choice' + (it.quiet ? ' quiet' : '') + (it.suggested ? ' suggested' : ''); b.textContent = it.label;   // .quiet = subdued secondary chip; .suggested = the task brief's host-validated recommended default (gold)
       const pick = () => {
         if (done) return;
         if (multi && !it.skip && !it.confirm) {   // a toggle, not an answer — the confirm chip fires

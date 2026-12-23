@@ -63,7 +63,7 @@ for (const [name, change] of [
 ]) { const c = clone(confirmed); c.revision++; change(c); A.throws(() => C.checkpoint(confirmed, job, 5, c), name + ' cannot rewind accepted publication'); }
 // Source02 can represent every case above. Its schema has no suppressed state;
 // the new ordering/suppression positives below are current-owner tests only.
-if (process.env.LINE_CONTINUATION_CONTROL) A.report('line-continuation.transitions source02 representable control');
+if (process.env.LINE_CONTINUATION_CONTROL) { A.report('line-continuation.transitions source02 representable control'); process.exit(); }
 const suppression = clone(pending); suppression.revision++; suppression.terminal.outcome = 'stopped';
 suppression.terminal.stop = { code: 'station_fault', why: 'station fault stopped this pending release', agentId: 'reviewer', dockId: 'dock-reviewer' };
 suppression.publication.state = 'suppressed';

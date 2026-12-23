@@ -433,9 +433,9 @@ const App = (() => {
       if (typeof patch.manual === 'string') d.manual = patch.manual;
       if (typeof patch.context === 'string') d.context = patch.context;
       if (typeof patch.model === 'string' && patch.model.trim()) {
-        a.model = patch.model.trim();
+        const was = typeof focusWire === 'function' ? focusWire(a) : a; a.model = patch.model.trim(); if (typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(a, was, a.model, was.provider);   // its level comes along
         if (focused) {
-          if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(a.model);
+          if (typeof Harness !== 'undefined' && Harness.setModel) { Harness.setModel(a.model); if (a.effortChoice && Harness.setReasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); }
           const gtM = el('gt-model'); if (gtM) gtM.textContent = a.model;
         }
       }
@@ -460,8 +460,8 @@ const App = (() => {
         const eff = (typeof Harness !== 'undefined' && Harness.normalizeReasoningEffort)
           ? Harness.normalizeReasoningEffort(patch.reasoningEffort) : patch.reasoningEffort.trim();
         if (focused && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(eff);
-        a.reasoningEffort = eff;
-        const storedAgent = agents.get(a.id); if (storedAgent) storedAgent.reasoningEffort = eff;
+        a.reasoningEffort = eff; a.effortChoice = eff;   // the choice stays when a later model cannot take it (ModelDock.moveEffort)
+        const storedAgent = agents.get(a.id); if (storedAgent) storedAgent.reasoningEffort = storedAgent.effortChoice = eff;
         noteEffortSource(a, 'pin', true); if (storedAgent && storedAgent !== a) noteEffortSource(storedAgent, 'pin', true);   // W3.3: a hand pick; W3.8: one that names this effort
       }
       // Away-workshop grant (W3): a plain per-agent consent flag. NOT a system-prompt field — it only
@@ -498,24 +498,23 @@ const App = (() => {
     const m = String(model || '').trim();
     if (!a || (a.id === 'agent' && !m)) return false;   // the Overseer's model IS the station default: it has nothing to follow
     const p = String(provider || '').trim();
-    const hadPin = !!a.model;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
+    const hadPin = !!a.model, was = m && typeof focusWire === 'function' ? focusWire(a) : null;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
     a.model = m || null;
     a.provider = p || null;
     // effort is OPTIONAL + additive: a pin writes it only when the 4th arg is passed (older 3-arg callers untouched); an
-    // unpin, of any arity, clears it only when there WAS a pin — CLEAR (stationui applyModel('', '', '') passes 4 args) on an
-    // agent that never had one keeps its class effort.
+    // unpin, of any arity, clears it only when there WAS a pin (CLEAR passes 4 args): an agent that never had one keeps its class effort.
     const hasEffort = (arguments.length >= 4);
     const e = String(effort || '').trim();
     const effortWas = a.reasoningEffort || null;
-    // W3.3: a pinned effort is a hand pick. W3.8: a pin saved with ANOTHER effort names it; one saved with the effort the agent
-    // already had keeps the pick mark it had (undefined: left alone)
-    if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; noteEffortSource(a, 'pin', (a.reasoningEffort || null) !== effortWas ? !!a.reasoningEffort : undefined); }
+    // W3.3: a pinned effort is a hand pick. W3.8: a pin saved with ANOTHER effort names it, one saved with the effort it had keeps its mark
+    if (was && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(a, was, m, p || was.provider, hasEffort ? e : undefined); else if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; delete a.effortChoice; }
+    if (m ? hasEffort : hadPin) noteEffortSource(a, 'pin', (a.reasoningEffort || null) !== effortWas && !(a.effortChoice && a.effortChoice !== a.reasoningEffort) ? !!a.reasoningEffort : undefined);
     if (agent && a.id === agent.id) {   // focused agent — apply live so the next run reflects the pin at once
       if (m) {
         if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(m);
         noteWirePin(a);
         if (p && typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(p);
-        if (hasEffort && typeof Harness !== 'undefined' && Harness.setReasoningEffort) { if (a.reasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); else Harness.clearReasoningEffort(); }   // AUTO: the next message drops the old level too
+        if ((hasEffort || a.effortChoice) && typeof Harness !== 'undefined' && Harness.setReasoningEffort) { if (a.reasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); else Harness.clearReasoningEffort(); }   // AUTO: the next message drops the old level too
       } else {
         applyWire(focusWire(a));   // a CLEARED pin follows the station default now, not the pin it just dropped (#24)
       }
@@ -846,7 +845,7 @@ const App = (() => {
     const hero = agents.get('agent'), next = p ? normalizeProviderId(p) : '';
     if (!hero || !next) return false;
     const id = model === undefined ? hero.model : model, changed = hero.provider !== next || hero.model !== id;
-    hero.provider = next; hero.model = id;
+    if (changed && id && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(hero, { model: hero.model, provider: hero.provider }, id, next); hero.provider = next; hero.model = id;
     if (agent) { applyWire(focusWire(agent)); if (model === '' && !agent.model) Harness.setModel(''); }
     if (changed) { pushRoster(); persist(); }
     return changed;
@@ -998,16 +997,16 @@ const App = (() => {
     if (model || catalogInvalid) {
       if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(provider);
       if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(model);
-      const effortWas = agent.reasoningEffort || null;
-      agent.model = model; agent.provider = provider; agent.reasoningEffort = effort;   // #4: keep model+provider+effort TOGETHER on the agent
+      const effortWas = agent.reasoningEffort || null, sameChoice = !!sel.choice && sel.choice === (agent.effortChoice || effortWas);
+      agent.model = model; agent.provider = provider; agent.reasoningEffort = effort; if (sel.choice !== undefined) agent.effortChoice = sel.choice || undefined;   // #4: keep model+provider+effort TOGETHER on the agent; the level it chose stays beside them (ModelDock.moveEffort)
       noteWirePin(agent);
       const stored = agents.get(agent.id);
-      if (stored) { stored.model = model; stored.provider = provider; stored.reasoningEffort = effort; }
+      if (stored) { stored.model = model; stored.provider = provider; stored.reasoningEffort = effort; stored.effortChoice = agent.effortChoice; }
       // W3.3: a dock press (a model or an effort) is the Commander's own pick; a catalog-driven change keeps the marker it had
       // W3.8: only the effort press names an effort. A model press or a catalog change carries the dial along: the pick mark
       // stays while the effort did (undefined: left alone), and goes when the press moved it to a level nobody picked
       const effortMoved = (effort || null) !== effortWas;
-      const pick = sel.reason === 'effort' ? true : (effortMoved ? false : undefined);
+      const pick = sel.reason === 'effort' ? true : (effortMoved && !sameChoice ? false : undefined);   // a level the model lacks is not another pick: the mark stays with the choice (effortPickOf)
       if (sel.reason === 'model' || sel.reason === 'effort') { noteEffortSource(agent, 'pin', pick); if (stored && stored !== agent) noteEffortSource(stored, 'pin', pick); }
       else if (effortMoved) { delete agent.effortPicked; if (stored) delete stored.effortPicked; }
       const gtM = el('gt-model'); if (gtM) gtM.textContent = model;
@@ -1041,7 +1040,7 @@ const App = (() => {
              skills: Array.isArray(a.skills) ? a.skills.slice() : [],   // Class Loadouts S1: per-agent skill package persists
              stats: a.stats || null, createdAt: a.createdAt,
              ...((a.effortSource === 'class' || a.effortSource === 'pin') ? { effortSource: a.effortSource } : {}),   // W3.3: only when set
-             ...(a.effortPicked === true ? { effortPicked: true } : {}) };   // W3.8: only when set
+             ...(a.effortChoice ? { effortChoice: a.effortChoice } : {}), ...(a.effortPicked === true ? { effortPicked: true } : {}) };   // W3.8: only when set
   }
   // restore summoned crew from a save (older saves have no `agents[]` → just the hero, exactly as before).
   // DATA only — world bodies are spawned in enterGame once World.init has run.
@@ -1056,13 +1055,13 @@ const App = (() => {
                   color: /^#[0-9a-f]{3,8}$/i.test(String(s.color || '')) ? String(s.color) : (typeof SUITS !== 'undefined' ? SUITS[agents.size % SUITS.length] : '#6fb3bf'),
                   skin: s.skin || DATA.DEFAULT_SKIN, model: s.model || null,
                   provider: s.model ? (s.provider || (agent && agent.provider) || null) : null,
-                  reasoningEffort: s.model ? (s.reasoningEffort || (agent && agent.reasoningEffort) || null) : null,
+                  reasoningEffort: s.model ? (s.reasoningEffort || (agent && agent.reasoningEffort) || null) : ((s.effortChoice || s.effortPicked === true) && s.reasoningEffort) || null,   // a station follower keeps the level it was given by hand
                   personaId: (typeof Personas !== 'undefined' ? Personas.resolve(s.personaId) : s.personaId), role: s.role || 'specialist', voiceTraits: s.voiceTraits || null, customVoice: s.customVoice || '',
                   approvalMode: s.approvalMode || 'ask', executionProfile: executionProfileOf(s), workshop: !!s.workshop, purpose: s.purpose || null, specialtyId: s.specialtyId || null,
                   skills: Array.isArray(s.skills) ? s.skills.slice() : [],   // Class Loadouts S1: restore the per-agent skill package
                   docs: s.docs, stats: (s.stats && typeof s.stats === 'object') ? s.stats : null, createdAt: s.createdAt || Date.now() };
       if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && (s.effortSource === 'class' || s.effortSource === 'pin')) a.effortSource = s.effortSource;   // W3.3
-      if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && s.effortPicked === true) a.effortPicked = true;   // W3.8
+      if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && s.effortPicked === true) a.effortPicked = true;   if (s.effortChoice) a.effortChoice = String(s.effortChoice);   // W3.8
       agentDocs(a);
       a.systemPrompt = composeSystemPrompt(a);
       agents.set(a.id, a);
@@ -1221,7 +1220,7 @@ const App = (() => {
     else if (a.effortPicked) delete a.effortPicked;
   }
   // the mark a roster row carries to the sidecar, only while the switch is on and only when set (it rides effortSourceOf)
-  function effortPickOf(a) { return (a && a.effortPicked === true && a.reasoningEffort && cliEffortOn()) ? { effortPicked: true } : {}; }
+  function effortPickOf(a) { return (a && a.effortPicked === true && a.reasoningEffort && (!a.effortChoice || a.effortChoice === a.reasoningEffort) && cliEffortOn()) ? { effortPicked: true } : {}; }
   // the marker a roster row carries to the sidecar's crew effort rule, only while the switch is on: an agent's own marker, else
   // (an agent from before the switch) an effort equal to its class default is the class's and anything else is a pin
   // (Andrew 2026-11-08). The Overseer's effort is the Commander's own dial: never a class default.
@@ -1735,7 +1734,7 @@ const App = (() => {
       const list = liveAgents().map(a => ({ agentId: a.id, system: a.systemPrompt || '', name: a.name || a.id, model: a.model || '', provider: (a.model || a.id === 'agent') ? (a.provider || fallbackProv) : '', role: rosterRole(a), approvalMode: (a.approvalMode === 'full' ? 'full' : 'ask'), executionProfile: executionProfileOf(a),
         track: rosterTrack(a),    // S3: this agent's EARNED track record, so the lead's dispatch briefing can pick on evidence (see rosterTrack)
         workshop: !!a.workshop,   // W3: the away-build grant travels with the roster so the consent broker can honor it
-        skills: Array.isArray(a.skills) ? a.skills : [], reasoningEffort: a.reasoningEffort || null, ...effortSourceOf(a) }));   // #4: each agent's OWN provider; Class Loadouts S1: per-agent skill package + applied effort; W3.3: its marker (switch on only)
+        skills: Array.isArray(a.skills) ? a.skills : [], reasoningEffort: a.reasoningEffort || null, ...(a.effortChoice ? { effortChoice: a.effortChoice } : {}), ...effortSourceOf(a) }));   // #4: each agent's OWN provider; Class Loadouts S1: per-agent skill package + applied effort; W3.3: its marker (switch on only)
       // P1.1 (UPDATE_STATE_SAFETY_AUDIT): stamp a freshness `updatedAt` so the sidecar can refuse a STALE push (a
       // background tab / out-of-sync frontend whose roster is older than what the store already accepted). The
       // sidecar records the stamp of the last accepted write and 200s { ok:false, stale:true } on an older one;
@@ -4017,9 +4016,10 @@ const App = (() => {
       const s = resumingSaved; resumingSaved = null;
       // Resume with the provider that just passed preflight (OpenAI may resolve to Codex).
       s.prov = Harness.getProv();
-      s.agent.provider = s.prov; s.agent.model = model;   // …and the level this screen showed rides on the Overseer too (#4: model+provider+effort TOGETHER on the agent): left only in the per-provider slot, resumeInto put the save's older level back and the first agent switch cleared it to the provider default (12-05 user report: picked HIGH, ran low).
+      const was = { model: s.agent.model, provider: s.agent.provider }; s.agent.provider = s.prov; s.agent.model = model;   // …and the level this screen showed rides on the Overseer too (#4: model+provider+effort TOGETHER on the agent): left only in the per-provider slot, resumeInto put the save's older level back and the first agent switch cleared it to the provider default (12-05 user report: picked HIGH, ran low).
       const shown = Harness.getReasoningEffort ? Harness.getReasoningEffort(s.prov) : '', effortWas = s.agent.reasoningEffort || null;
-      if (shown) { s.agent.reasoningEffort = s.reasoningEffort = shown; if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false); }
+      if (s.agent.effortChoice && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) { ModelDock.moveEffort(s.agent, was, model, s.prov); s.reasoningEffort = s.agent.reasoningEffort; }   // a level the Overseer chose comes along to the model picked here
+      else if (shown) { s.agent.reasoningEffort = s.reasoningEffort = shown; if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false); }
       resumeInto(s); return true;
     }
 
@@ -4730,7 +4730,7 @@ const App = (() => {
       onReturn: () => { try { if (typeof WorkshopStore !== 'undefined' && WorkshopStore.presentOnReturn) WorkshopStore.presentOnReturn(); } catch (_) {} }
     });
     if (typeof Voice !== 'undefined') Voice.init({ name: agent.name, personaId: agent.personaId, resumeCue: !opts.awaitingPurpose });   // mic + this agent's per-persona voice; offer hands-free resume except during the awakening
-    if (typeof ModelDock !== 'undefined') ModelDock.init({ apply: applyQuickModel, identity: () => (agent && agent.id) || '', agentName: () => (agent && agent.name) || '' });
+    if (typeof ModelDock !== 'undefined') ModelDock.init({ apply: applyQuickModel, choice: () => (agent && (agent.effortChoice || (agent.reasoningEffort !== 'none' && agent.reasoningEffort))) || '', identity: () => (agent && agent.id) || '', agentName: () => (agent && agent.name) || '' });
     // ONE BOOT COMPOSE (issue #105): crew members rehydrate before the dossier and the understanding read exist, and only the
     // focused agent was recomposed after them. Each relaunch therefore pushed a worker's prompt with no dossier and the fork
     // block its confidence had not earned. Recomposing the whole crew once they are all up means same inputs, same prompts.

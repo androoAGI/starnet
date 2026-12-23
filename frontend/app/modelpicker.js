@@ -110,7 +110,7 @@ const ModelPicker = (() => {
     if (curKey) { sel.value = curKey; if (sel.value !== curKey) sel.value = ''; }
 
     const es = effortSel(root);
-    if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); fillEfforts(es, item, current.effort); }
+    if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); root._mpEffort = current.effort || ''; fillEfforts(es, item, current.effort); }
     // the credits door is decided after the list is filled: a newer populate of the same picker wins the race
     const gen = root._mpGen = (root._mpGen || 0) + 1;
     try { await syncCreditsDoor(root, sel, gen); } catch (_) {}
@@ -218,10 +218,10 @@ const ModelPicker = (() => {
   function onChange(root, cb) {
     const sel = modelSel(root); const es = effortSel(root);
     if (sel) sel.addEventListener('change', () => {
-      if (es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, es.value); }
+      if (es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, es.value || root._mpEffort); }   // a model without levels empties the select, never the level wanted for the next one
       if (cb) cb(read(root));
     });
-    if (es) es.addEventListener('change', () => { if (cb) cb(read(root)); });
+    if (es) es.addEventListener('change', () => { root._mpEffort = es.value; if (cb) cb(read(root)); });
   }
   function itemFromValue(val) { if (!val || val === '__loading' || val === '__none' || val === '__link') return {}; const i = val.indexOf(SEP); return (i >= 0) ? { id: val.slice(i + 1), provider: val.slice(0, i) } : { id: val }; }
 

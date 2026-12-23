@@ -639,6 +639,7 @@ test/transcript-view.bounds.test.js
 test/history-upgrade-178.test.js
 test/history-unvouched-words.test.js
 test/branch-stream-stamp.test.js
+test/new-chat-keeps-project.test.js
 test/transcript-cursor-read.test.js
 test/owner-proof-disk.test.js
 test/owner-evidence.collision.test.js
@@ -963,6 +964,7 @@ test/harness-internal.test.js
 test/stale-token-recovery.test.js
 test/chat-runmeta.test.js
 test/chat-stopped-retry.test.js
+test/old-try-again.test.js
 test/retry-user-transcript.http.test.js
 test/comms-history-pin.test.js
 test/comms-deliverable-replay.test.js
@@ -976,6 +978,7 @@ test/composer-dictation-enter.test.js
 test/composer-new-chat.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js
+test/group-reply-target.test.js
 test/comms-station-lines.test.js
 test/comms-error-doors.test.js
 test/attach-chip-contrast.test.js
@@ -1865,6 +1868,7 @@ test/work-needs-desk.test.js
 test/work-keeps-place.test.js
 test/work-unsaved-listed.test.js
 test/work-draft-restart.test.js
+test/work-draft-windows.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js
 test/improve-call.test.js

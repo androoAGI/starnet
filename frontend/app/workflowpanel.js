@@ -75,13 +75,39 @@ const WorkflowPanel = (() => {
     stationKey=H.stationKey();
     tests = readTests(stationKey);
     S.testJob = savedJobs(tests);
+    testsHeld = JSON.stringify(tests);
   }
+  /* Two windows keep their tests in one place. A window writes only what changed in it since it last read or wrote there (testsHeld),
+     and takes over what the other one wrote, so neither puts old words back. */
+  let testsHeld = '{}';
+  function carry(to, now, was) {
+    for (const k of new Set([...Object.keys(now), ...Object.keys(was)])) {
+      if (k === '__jobs' || JSON.stringify(now[k]) === JSON.stringify(was[k])) continue;
+      if (k in now) to[k] = now[k]; else delete to[k];
+    }
+  }
+  function storedElsewhere(e) {
+    if (!tests || e.key !== TKEY(stationKey)) return;
+    const now = readTests(stationKey), was = JSON.parse(testsHeld), box = $('#wf-send-in');
+    carry(tests, now, was); carry(S.testJob, savedJobs(now), savedJobs(was));
+    testsHeld = JSON.stringify(now);
+    if (box) box.value = S.testJob[S.lineKey] || '';
+    if (el) paintAll();
+  }
+  if (typeof addEventListener === 'function') addEventListener('storage', storedElsewhere);
   function saveTests() {
     const cut = typeof Workstreams !== 'undefined' && Workstreams.cutKeys ? Workstreams.cutKeys : String;
     tests.__jobs = {};
     for (const line in S.testJob) if (S.testJob[line]) tests.__jobs[line] = cut(S.testJob[line]);
     // a step's test keeps the text it was given, so a key pasted there is left out of the save as well
-    try { localStorage.setItem(TKEY(stationKey), JSON.stringify(tests, (k, v) => k === 'input' && typeof v === 'string' ? cut(v) : v)); } catch (e) {}
+    try {
+      const mine = JSON.stringify(tests, (k, v) => k === 'input' && typeof v === 'string' ? cut(v) : v), there = localStorage.getItem(TKEY(stationKey));
+      const now = JSON.parse(mine), was = there ? JSON.parse(testsHeld) : {}, all = readTests(stationKey);
+      all.__jobs = savedJobs(all);
+      carry(all, now, was); carry(all.__jobs, now.__jobs, savedJobs(was));
+      localStorage.setItem(TKEY(stationKey), JSON.stringify(all));
+      testsHeld = mine;
+    } catch (e) {}
   }
   const testOf = pid => (tests && pid && tests[pid] && typeof tests[pid] === 'object' && pid !== '__jobs') ? tests[pid] : null;
   function testsMap() { const o = {}; for (const k in (tests || {})) if (k !== '__jobs') o[k] = tests[k]; return o; }

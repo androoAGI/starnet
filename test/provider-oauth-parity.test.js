@@ -87,7 +87,7 @@ for (const [file, src, name] of NORMALIZERS) {
     require: require('node:module').createRequire(path.join(__dirname, '..', 'frontend', 'app', 'modeldock.js')) };
   vm.runInNewContext(dockSrc, dockContext);
   const Dock = dockContext.module.exports;
-  const handler = dockSrc.slice(dockSrc.indexOf('  const heldEffort = new Map();'), dockSrc.indexOf('  function applyEffort(id)'));
+  const handler = dockSrc.slice(dockSrc.indexOf('  const hasLevels = item =>'), dockSrc.indexOf('  function applyEffort(id)'));
   A.ok(handler.includes('function applyModel(item)'), 'quick-picker selection handler is exercised');
   for (const id of OAUTH_IDS) {
     const picked = { id: id + '/catalog-model', provider: id, supportsReasoning: false };
@@ -101,6 +101,7 @@ for (const [file, src, name] of NORMALIZERS) {
         getKey: () => { throw new Error('OAuth selection must not require a browser key'); }
       },
       opts: { apply: value => { state.applied = value; } },
+      models: [], cataloged: () => false, normalizeEffort: Dock.normalizeEffort,
       reflect() {}, renderList() {}, closeDock: () => { state.closed = true; }
     };
     vm.runInNewContext(handler + '\nthis.choose = applyModel;', context);

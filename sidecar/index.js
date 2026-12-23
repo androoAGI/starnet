@@ -20826,16 +20826,17 @@ async function applyAgentModel(agentId, model, provider, effort, clientKey) {
   // does (handleRoster): never the StarNet window, never a bare station's own terminal. The effort alone never did.
   const raw = agentRosterRaw.get(agentId);
   const dropFull = cur.approvalMode === 'full' && clientKey && fullAccessDriveOf(Object.assign({}, cur, { model, provider })) !== fullAccessDriveOf(cur);
-  const next = Object.assign({}, cur, { model, provider }, effort ? { reasoningEffort: effort } : {}, dropFull ? { approvalMode: 'ask' } : {});
+  const kept = !effort && raw && typeof raw.effortChoice === 'string' ? raw.effortChoice : '';   // no level named: the agent's own last choice comes along (the page's ModelDock.moveEffort), never the OFF of a model that has none
+  const next = Object.assign({}, cur, { model, provider }, effort || kept ? { reasoningEffort: effort || kept } : {}, dropFull ? { approvalMode: 'ask' } : {});
   // LEANER CREW DEFAULTS (W3.3): an effort named here is a hand pick, never a class default the crew rule may lower
   if (effort) { if (CrewDefaults.isOn(crewDefaultsMode())) next.effortSource = 'pin'; else delete next.effortSource; }
   // WIRE THE CLAUDE-CLI EFFORT (W3.8): ...and it is the Commander's own pick (effortPickedFor), marked only while that switch is on
   if (effort) { if (cliEffortMode() !== EffortClamp.CLI_OFF) next.effortPicked = true; else delete next.effortPicked; }
   agentRoster.set(agentId, next);
-  if (dropFull) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, { approvalMode: 'ask' }));
-  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
+  if (dropFull || effort) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, dropFull ? { approvalMode: 'ask' } : {}, effort ? { effortChoice: effort } : {}));
+  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull || effort) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
   // the app opens with its own save, so the save takes it too; `save` says whether it did (as /yolo off)
-  const held = saveCrewRow(agentId, Object.assign({ model, provider }, effort ? { reasoningEffort: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
+  const held = saveCrewRow(agentId, Object.assign({ model, provider }, kept ? { reasoningEffort: kept } : {}, effort ? { reasoningEffort: effort, effortChoice: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
   return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'roster', save: held.save }, held.why ? { saveError: held.why } : {}, effort ? { effort } : {},
     dropFull ? { fullAccessDropped: true, note: 'its model changed, so it asks first now; give it Full Access again at the desk' } : {}));
 }

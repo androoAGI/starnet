@@ -43,7 +43,23 @@ function stripComments(src) {
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1');   // line comments (the [^:] keeps http:// in string literals intact)
 }
 
-const offenders = [];
+/* AN ASSERTION BELOW report() NEVER COUNTS (2026-12-23). onboarding.test asked seven more things after its report() and none of
+   them ever ran. _assert.js fails the run when such code runs; what waits for something first (an await, a timer) would only
+   start after the process has left, so it is found here: no line of the same block below a report() may assert. */
+function assertsAfterReport(code) {
+  const lines = code.split(/\r?\n/), indent = l => l.length - l.trimStart().length;
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*(?:await\s+)?[A-Za-z_$][\w$]*\.report\s*\(/.test(lines[i]) || /process\.exit\s*\(/.test(lines[i])) continue;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (!lines[j].trim()) continue;
+      if (indent(lines[j]) < indent(lines[i]) || /^\s*process\.exit\s*\(/.test(lines[j])) break;
+      if (/\b[A-Z][\w$]*\.(?:ok|eq|throws|notThrows)\s*\(/.test(lines[j])) return j + 1;
+    }
+  }
+  return 0;
+}
+
+const offenders = [], late = [];
 let checked = 0;
 for (const rel of steps) {
   let src;
@@ -59,6 +75,14 @@ for (const rel of steps) {
      reading the counter yourself via fails(). */
   const settles = /\.report\s*\(/.test(code) || /\.fails\s*\(\s*\)/.test(code);
   if (!settles) offenders.push(rel);
+  const at = assertsAfterReport(code);
+  if (at) late.push(rel + ' (line ' + at + ' without its comments)');
+}
+
+if (late.length) {
+  console.log('FAIL: ' + late.length + ' gate step(s) still assert after report(). Those checks never run. Move report() to the end:');
+  for (const o of late) console.log('        ' + o);
+  process.exit(1);
 }
 
 if (offenders.length) {
