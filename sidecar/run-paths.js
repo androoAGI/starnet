@@ -104,7 +104,7 @@ function makeResolver(deps) {
     // but we still await the snapshot, so a timed-out/cancelled call cannot turn into a late write or race its snapshot.
     const release = typeof ctx.holdTimeout === 'function' ? ctx.holdTimeout() : null;
     const holdTimer = typeof release === 'function' ? setTimeout(release, CHECKPOINT_HOLD_MAX_MS) : null;
-    try { const point = await ctx.checkpointMutation(base, 'fs mutation', { resolvedRoot: true, fresh }); return !point ? {} : point.missed ? { missed: point.missed } : point.holds ? { holds: point.holds } : {}; }
+    try { const { missed, holds } = await ctx.checkpointMutation(base, 'fs mutation', { resolvedRoot: true, fresh }) || {}; return missed ? { missed } : holds ? { holds } : {}; }
     catch (e) { failNote('runpaths.checkpoint', e); return { missed: 'failed' }; }
     finally { if (holdTimer) clearTimeout(holdTimer); if (typeof release === 'function') release(); }
   }
