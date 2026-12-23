@@ -747,16 +747,17 @@ const Onboarding = (() => {
       if (last) fileTalk();   // said to another model before the app was closed
       talk.pace = 'quick';    // what is left after its mission is what quick setup asks
       let mission = '';
+      const has = later && docs?.purpose && docs.purpose !== EXPLORING;   // offered to add to what they told us: the first answer took the mission's place (12-23)
       await AgyCard.interview({
         depth: pace.value, alive: () => running, send: AgyCard.talk,
         say: text => Dialogue.say([seg(text, 46, 0)]),
         ask: async (question, index) => {
-          const step = index === 0 ? fallbackPurposeStep() : {
-            optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
+          const step = index === 0 && !has ? fallbackPurposeStep() : {
+            optional: true, options: [{ label: index ? 'Finish here' : 'Keep my current setup', value: '', skip: true }], custom: true,
             placeholder: 'Your answer…', build: () => null
           };
           const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
-          if (!index) mission = text;
+          if (!index && !has) mission = text;
           else if (text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
           return text;
         }

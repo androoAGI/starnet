@@ -429,6 +429,15 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     A.eq([t.docs().purpose, t.docs().context, t.goals()], [MINE, KNOWN, [MINE]], 'C2: with ' + what + ', it stays as it was');
   }
 
+  // (12-23) the later talk with an Antigravity lead is offered to add to what they told us: its first answer took the mission's place
+  for (const [mission, after] of [[MINE, MINE], [null, 'Chase the three late invoices']]) {
+    const t = sit(finished(), { prov: 'antigravity', model: () => ({ outcome: 'succeeded', text: 'Which ones first?' }) });
+    if (!mission) t.docs().purpose = 'Help me try small tasks and discover what is useful as we go.';
+    await t.later(); await t.press('A short conversation'); await t.readOn(); await t.say('Chase the three late invoices');
+    A.eq(t.docs().purpose, after, mission ? 'a mission they have stays the mission' : 'with none, the answer becomes it');
+    A.eq(t.docs().context, mission ? KNOWN + '\n\nChase the three late invoices' : KNOWN, 'and an answer that is no mission is in the dossier');
+  }
+
   /* ---------- the app is closed in the middle: reopening brings the answers back ---------- */
   const BACK = 'welcome back. your answer is still here.', MISSION = 'Help me send every client update by Friday noon.';
   const AWAY = 'while you’re away, how much should i run on my own?', GOAL = 'should i plan quests for this goal? you can narrow it to one milestone.';
