@@ -83,12 +83,12 @@ const put = o => runs.record(Object.assign({ agentId: 'nova', reason: 'interrupt
 put({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1' }); put({ runId: 'r5', streamId: 'cron-r1', surface: 'autonomous' }); put({ runId: 'r6', streamId: 'cron-r1', surface: 'interactive' }); put({ runId: 'q1', cronJobId: 'c2', streamId: 'cron-q1' });
 put({ runId: 'r2', cronJobId: 'c1', streamId: 'cron-r2', reason: 'done', startedAt: due + 8 * MIN }); put({ runId: 'r9', cronJobId: 'c1', streamId: 'cron-r9', startedAt: due + 20 * MIN });
 // (the run that ended, its schedule after that: the schedule's fields can belong to another date by then)
-const FIRE = { jobId: 'c1', runId: 'r2', status: 'ok', reason: 'done', once: true, changed: false, startedAt: due + 8 * MIN }, note = (fire, sched) => { w.noteRan(sched === undefined ? ran[0] : sched, Object.assign({}, FIRE, fire), () => runs.all(), r => runs.record(r)); return kept(); };
-const NONE = [['r1', ''], ['r5', ''], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], none = { runId: 'r3', status: 'error', reason: 'error' };
+const FIRE = { jobId: 'c1', runId: 'r2', status: 'ok', once: true, changed: false, startedAt: due + 8 * MIN }, note = (fire, sched) => { w.noteRan(sched === undefined ? ran[0] : sched, Object.assign({}, FIRE, fire), () => runs.all(), r => runs.record(r)); return kept(); };
+const NONE = [['r1', ''], ['r5', ''], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], none = { runId: 'r3', status: 'error' };
 A.eq(note({ once: false }), NONE, 'a repeating schedule never makes up a run');
 A.eq(note(none), NONE, 'turned away before it did anything: nothing is kept');
-A.eq(note({ status: 'error', reason: 'error' }, Object.assign({}, ran[0], { retryCount: 1 })), NONE, 'it failed after a step and is tried again: not yet');
-A.eq(note({ runId: 'r3', status: 'stopped', reason: 'cancelled' }), [['r1', 'stopped'], ['r5', 'stopped'], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], 'stopped before it did anything: the work is undone, and its chat asks first');
+A.eq(note({ status: 'error' }, Object.assign({}, ran[0], { retryCount: 1 })), NONE, 'it failed after a step and is tried again: not yet');
+A.eq(note({ runId: 'r3', status: 'stopped' }), [['r1', 'stopped'], ['r5', 'stopped'], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], 'stopped before it did anything: the work is undone, and its chat asks first');
 const DONE = [['r1', 'r2'], ['r5', 'r2'], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']];
 A.eq(note({}, store.updateJob(claimed, 'c1', NEXT, { now: due + 8 * MIN + 5 })[0]), DONE, 'done, by a run that was at work when its schedule was given a new date: the run and the later step that were cut off; no message, no other schedule, not the run that did it, none after it');
 put({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', recoveryStatus: 'resumable' }); A.eq([runs.latest('r1').redoneBy, runs.latest('r1').stoppedAgain, runs.latest('r1').spendUnknown], ['r2', true, true], 'a later note on that record keeps it');

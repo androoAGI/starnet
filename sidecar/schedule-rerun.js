@@ -17,8 +17,9 @@ const { SEND_AGAIN } = require('./routing/linejobs.js');
 
 // A run that did nothing: turned away (a limit, no sign-in, no connection, or no run was made at all), or stopped before its first answer. The
 // work is still undone. `changed`: it had begun a step that a second run would do again; its own record can come after its end (a time limit).
-const undone = (fire, worked) => (fire.status === 'error' || fire.status === 'stopped') && fire.reason !== 'interrupted' && !fire.changed && !worked(fire.runId);
-const lastFire = job => ({ runId: job.lastRunId, status: job.lastStatus, reason: job.lastReason, changed: !!job.lastRetryHeld && job.lastRetryHeld.runId === job.lastRunId });
+// `closed`: an outside agent that was cut off in its turn, which may have done it.
+const undone = (fire, worked) => (fire.status === 'error' || fire.status === 'stopped') && !fire.closed && !fire.changed && !worked(fire.runId);
+const lastFire = job => ({ runId: job.lastRunId, status: job.lastStatus, closed: job.lastReason === 'interrupted', changed: !!job.lastRetryHeld && job.lastRetryHeld.runId === job.lastRunId });
 // Pressed by hand before its own date, and never started by the schedule: that was an extra run, and the schedule's own is still to come.
 // (Only a press: the schedule's own run, cut off and then given another date, is what that date makes up.)
 const extra = (sched, at) => cron.onceAt(sched.schedule) > at && sched.fireClaim == null && !sched.cutOffAt && !sched.retryAnchorAt && !sched.lastRunAt;
@@ -46,7 +47,7 @@ function makeScheduleRerun(d) {
     const again = r && r.reason === 'interrupted' && CONTINUES.test(String(r.error || '')) ? ofRun(r) : null;
     return again ? Object.assign({}, r, { error: r.error.replace(CONTINUES, again.state === 'ran' ? '; its schedule has run it again since' : '; its schedule runs it again from the start') }) : r;
   }
-  /* A one-time schedule's run is settled (fire: jobId, runId, status, reason, once, changed, startedAt): the runs of it that were cut off before
+  /* A one-time schedule's run is settled (fire: jobId, runId, status, once, changed, startedAt): the runs of it that were cut off before
      keep, on their own records, that it did their work, or that it was stopped before it did. One that failed and is tried again says nothing yet. */
   function noteRan(sched, fire, rows, write) {
     if (!fire.once || (fire.status === 'error' && sched && sched.retryCount > 0)) return;

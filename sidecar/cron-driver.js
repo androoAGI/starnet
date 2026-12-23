@@ -656,7 +656,7 @@
       if ((!owned || committed) && !alreadyReported) try { emit('cron.result', resultPayload); } catch (_) {}
       if (owned && committed) noteSettled(runId);
       // the run that just ended, as itself: the schedule's own fields are for its new date when one was given meanwhile
-      const firedNow = owned ? { jobId: jobId, runId: runId, status: ok ? 'ok' : (stopped ? 'stopped' : 'error'), reason: fireReason, once: lease.isOnce === true || lease.once === true, changed: !!(lease.changing && lease.changing.length), startedAt: lease.startedAt } : null;
+      const firedNow = owned ? { jobId: jobId, runId: runId, status: ok ? 'ok' : (stopped ? 'stopped' : 'error'), once: lease.isOnce === true || lease.once === true, changed: !!(lease.changing && lease.changing.length), startedAt: lease.startedAt } : null;
       const continueAfterCommit = !(owned && committed && afterFinalizationCommitted && afterFinalizationCommitted(cronStore.getJob(getJobs(), jobId), firedNow) === false);
       if (owned && committed && continueAfterCommit) {
         const liveJob = cronStore.getJob(getJobs(), jobId) || { id: jobId };
