@@ -16198,9 +16198,9 @@ async function startLineFor(spec) {
       const pol = await triggerFolderPolicy.check(fields.config.path);
       if (!pol.ok) return { ok: false, error: pol.error };
       fields.config.path = pol.path;
-      const base = await triggerWatcher.baseline(pol.path);
+      const base = await triggerWatcher.baseline(pol.path, Date.now());
       if (!base.ok) return { ok: false, error: base.error };
-      extra.baselineKeys = base.keys;
+      extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
     } else extra.secretHash = mintTriggerSecret().hash;   // the key itself is never kept or handed on
     const r = triggerRunner.create(fields, extra);
     if (!r.ok) return { ok: false, error: r.error };
@@ -16234,9 +16234,9 @@ async function handleTriggerCreate(req, res) {
     const pol = await triggerFolderPolicy.check(fields.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   } else if (fields.kind === 'webhook') {
     const m = mintTriggerSecret(); secret = m.secret; extra.secretHash = m.hash;
   }
@@ -16276,9 +16276,9 @@ async function handleTriggerId(req, res, gm) {
     const pol = await triggerFolderPolicy.check(newPath ? fields.config.path : cur.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     if (newPath) fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   }
   const r = triggerRunner.update(id, fields, extra);
   triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger), existingSkipped: !!extra.baselineKeys } : r);
