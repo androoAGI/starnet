@@ -325,6 +325,23 @@ async function open(over = {}, more = []) {
     A.eq(await run((n, s) => { if (n === 2) s.put(tasks => tasks.slice(0, 2)); }), ['orion luna', REST, 'by luna'], 'the last step was taken away: not a finished run');
     const gone = await run((n, s) => { if (n === 1) { const d = s.w.st.doc(); s.w.st.setWorkflows(d.meta.workflows.filter(w => w.id !== s.key)); } });
     A.eq(gone, ['orion', 'stage_incomplete: this workflow was taken off the station while it ran, so the rest was not started. Press Redo in Build Mode to bring it back, or delete the schedule', 'by orion'], 'the whole workflow was taken away: it says that');
+    /* a desk taken away meanwhile (0.17 reread, 4): the station's plan has no route for the workflow then, so the record said "the belt from
+       luna does not reach the OUTBOX", or nothing at all, and "succeeded". Never finished: the words, and a failed run, whatever ended it. */
+    const drop = aid => (n, s) => { for (const p of s.w.st.serialize().props) if (p.agentId === aid) s.w.st.removeProp(p.id); };
+    const during = (step, f) => (n, s) => { if (n === step) f(n, s); }, DESK = 'SAGE has no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one';
+    const FAILED = why => ['failed', why.replace('stage_incomplete: ', ''), 'failed'], archive = (n, s) => s.w.st.setWorkflows(s.w.st.doc().meta.workflows.map(w => ({ ...w, mode: 'archived' })));
+    const PUT = 'this workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right';
+    for (const [step, change, ranNow, why] of [[1, drop('sage'), 'orion', DESK], [2, drop('sage'), 'orion luna', DESK], [2, archive, 'orion luna', PUT], [1, (n, s) => s.put(third('Delete it.')), 'orion', REST], [2, (n, s) => s.put(tasks => tasks.slice(0, 2)), 'orion luna', REST]]) {
+      const [did, said] = await run(during(step, change));
+      A.eq([did, said, run.fire], [ranNow, 'stage_incomplete: ' + why.replace('stage_incomplete: ', ''), FAILED(why)], 'during step ' + step + ', ' + why.slice(0, 60) + ': said, and not finished');
+      A.eq(require('../frontend/app/friendlyerror.js').friendlyError(run.fire[1]).userMessage, (run.fire[1].charAt(0).toUpperCase() + run.fire[1].slice(1)).replace(/\.?$/, '.'), 'and every screen says it as it is');
+    }
+    // RUN NOW on a one-time schedule that is over, and one that has no record of its steps yet: the same rule for their runs
+    const old = { schedule: { kind: 'once', runAt: 1 }, lastRunAt: new Date().toISOString(), state: 'completed', enabled: false };
+    for (const over of [old, {}]) { A.eq((await run(during(1, (n, s) => s.put(third('Delete it.'))), false, over)).slice(0, 2), ['orion', REST], 'its steps changed during its run'); A.eq((await run(during(2, drop('sage')), false, over)).slice(0, 2), ['orion luna', 'stage_incomplete: ' + DESK], 'and a desk that went away'); }
+    A.eq([(await run(during(3, drop('sage'))))[0], run.fire], ['orion luna sage', ['succeeded', null, 'done']], 'every approved step ran: finished');
+    const drawn = await run(during(2, drop('sage')), true);
+    A.ok(drawn[0] === 'orion luna' && !/any more, so the rest was not started/.test(drawn[1]) && run.fire[0] === 'succeeded', 'a line that no schedule of WORK started keeps its own words and record: ' + JSON.stringify([drawn, run.fire]));
     // on a station the saved floor refuses to name a bay of a workflow that is gone, before the walk starts
     const job = {}, cut = makeLineRunner({ runOnce: () => null, restHeld: () => '' }).cutLine, floor = Object.assign(Error('held'), { held: true, why: 'the saved floor is still being saved' });
     A.eq([cut(floor, { routineId: 'job1', text: 'by orion', job }).stop, job.lastLine.text, cut(Error('boom'), { text: 'x' })], [{ code: 'stage_incomplete', why: floor.why }, 'by orion', null], 'that ends the line too, with the floor\'s own words, and no other error does');
