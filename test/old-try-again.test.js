@@ -29,5 +29,17 @@ const AGAIN = '↻ Try again', DOOR = '▸ OPEN AI & MODELS';
   await p.send('count the coins'); await fail(p, runs(p)[4], 'HTTP 401 invalid api key');
   await p.send('hello again'); await runs(p)[5].end('Hello.'); await p.settle();
   A.eq(buttons(p), [DOOR], 'the door of an old failure stays');
+
+  // the station's service vanished in the middle of a run, and the run went on by itself once it was back: nothing is left to try again
+  const q = await open(), work = q.chat('Budget', 'agent'); await q.go(work);
+  const recoveries = rows => q.station.refuse.set('/api/run-recoveries', { status: 200, body: { recoveries: rows } }); recoveries([]);
+  await q.send('count the invoices'); const lost = runs(q)[0]; await lost.line('agent.token', { delta: 'Counting' }); await lost.drop(); await q.sleep(20); await q.settle();
+  A.eq(buttons(q), [AGAIN], 'the reply that broke off offers Try again');
+  recoveries([{ runId: lost.id, streamId: work.id, agentId: 'agent', canAutoContinue: true, startedAt: Date.now(), userTitle: 'count the invoices', recoveryToken: 't' }]);
+  q.station.refuse.set('/api/run-recoveries/continue', { status: 200, body: { continuationToken: 'c' } });
+  await q.ring(2000); await q.sleep(20); await q.settle();
+  A.eq([runs(q).length, !!runs(q)[1].body.recovery, buttons(q)], [2, true, []], 'the run goes on by itself: the button is gone while it works');
+  await runs(q)[1].end('There are 4.'); await q.settle(); A.eq(buttons(q), [], 'and after it went well');
+  await q.go(q.chat('Other', 'mira')); await q.go(work); A.eq(buttons(q), [], 'also when the chat is opened again');
   A.report('old-try-again');
 })();

@@ -81,7 +81,10 @@ const RemoteSessions = (() => {
     if (run.runId) settled.add(run.runId);
     if (answersDesk(run, ws)) StationUI.settleNotifs(needsKey(id));   // before the busy state and lastActiveAt below move
     // clear only a busy state this module set (or one a reload restored with no page run behind it)
-    if (hasCh() && Channels.isBusy(id) && (busyMine.has(id) || !(Channels.runIdOf && Channels.runIdOf(id)))) Channels.end(id);
+    if (hasCh() && Channels.isBusy(id) && (busyMine.has(id) || !(Channels.runIdOf && Channels.runIdOf(id)))) {
+      Channels.end(id);
+      if (hasChat() && Chat.runOver) Chat.runOver(id, run.ok === true || run.outcome === 'succeeded');   // what was typed at the desk behind it
+    }
     busyMine.delete(id);
     if (Number(run.endedAt) > (Number(ws.lastActiveAt) || 0)) ws.lastActiveAt = Number(run.endedAt);
     if (Workstreams.activeId && Workstreams.activeId() === id) ws.lastReadAt = Math.max(Number(ws.lastReadAt) || 0, Number(ws.lastActiveAt) || 0);   // on screen: read as it lands, not unread once it is left

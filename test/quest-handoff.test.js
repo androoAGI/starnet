@@ -110,7 +110,7 @@ const ASK = 'Help me with this quest: Draft the partner update — Do it.\n\nIt 
     'function prefill'].map(name => A.fnBody(chat, name)).join('\n');
   const rigChat = busy => {
     const h = { queued: new Map(), sent: [], busy, input: { value: '', focus() {}, setSelectionRange() {} }, ws1: { id: 'ws1' }, ws2: { id: 'ws2' } };
-    const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {}, input: h.input, activeWs: h.ws1, focusVersion: 0, queued: h.queued, crewJoining: new Set(), console, pendingAtts: [],
+    const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {}, input: h.input, activeWs: h.ws1, focusVersion: 0, queued: h.queued, crewJoining: new Set(), stoppedOutside: new Set(), console, pendingAtts: [],
       isBusy: () => h.busy, recordSent() {}, closeSlash() {}, autoGrowInput() {}, renderQueued() {}, renderAttachStrip() {}, stepOfferAside() {}, composerContextIssue: () => null, pendingAskFor: () => false,
       typedTaskCompletesHandoff() {}, SFX: undefined, send: (text, o) => { h.sent.push([text, o]); } });
     vm.runInContext(code + '\n;this.__submit = submitComposer; this.__flush = flushQueued; this.__prefill = prefill;', ctx);

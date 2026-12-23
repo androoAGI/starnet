@@ -281,6 +281,9 @@ const StationCommands = (() => {
     const current = Channels.runIdOf && Channels.runIdOf(ws.id);
     if (busy && (!runId || String(current || '') !== String(runId))) return false;
     Channels.end(ws.id);
+    // what was typed behind it goes on after a delivery that says how the work ended, by itself; else it comes back (Chat.runOver)
+    const why = (ws.runIds || []).map(String).pop() === String(runId || '') && ws.lastRunReason, how = why && typeof RunOutcome !== 'undefined' && RunOutcome.ofWord(why).outcome;
+    if (typeof Chat !== 'undefined' && Chat.runOver) Chat.runOver(ws.id, !!how && how !== 'stopped');
     return true;
   }
 
