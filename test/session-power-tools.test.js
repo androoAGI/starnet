@@ -71,6 +71,21 @@ A.ok(parsed.messages.every(m => m.role === 'user' || m.role === 'assistant'), 't
 // the export reads the station's DISPLAY view when it has one: a row the station no longer shows (it quotes a deleted session) is not exported
 const viaDisplay = W.exportConversation('s17', 'json', { exportedAt: 123, rows: [{ role: 'user', content: 'from the station' }, { role: 'assistant', content: 'a file chip', kind: 'deliverable' }, { role: 'assistant', content: 'station reply' }] });
 A.eq(viaDisplay.doc.messages.map(m => m.content), ['from the station', 'station reply'], 'with the display rows of the station the export is those turns only (system-kind rows are not dialogue)');
+// a search finds what the chat draws (0.17 list): never the instructions StarNet itself hands from step to step, or adds to a message
+{
+  const P = require('../frontend/app/pipeline.js'), G = require('../frontend/app/goalloop.js'), M = require('../frontend/app/turnmerge.js'), chat = W.get('s30'), was = chat.history.slice();
+  const rows = [{ role: 'user', content: 'Write the harbor digest' }, { role: 'assistant', content: 'Three ships came in.' },
+    { role: 'user', content: P.handoffPrompt('Write the harbor digest', 'nova', 'Three ships came in.', 1, 'Turn it into bullets with a mango emoji.') }, { role: 'assistant', content: 'Bullets: papaya.' },
+    { role: 'user', content: 'Shared conversation context (quokka)' }, { role: 'user', content: 'What is this?\n\n[Attached file: walrus.txt]', typed: 'What is this?' },
+    { role: 'user', content: G.continuationPrompt({ goal: 'sail to the reef', subgoals: [], status: 'active', turnsUsed: 1, maxTurns: 5 }) }, { role: 'user', from: 'nova', content: 'Check the kelp beds' }];
+  chat.history.push(...rows);
+  const drawn = M.shownRows(rows).map(r => (r.typed != null ? r.typed : r.content)).join('\n').toLowerCase(), finds = q => W.search(q).some(h => h.id === 's30');
+  for (const [q, there] of [['harbor digest', true], ['ships came', true], ['papaya', true], ['kelp beds', true], ['what is this', true], ['sail to the reef', true],
+    ['PIPELINE HANDOFF', false], ['mango', false], ['upstream stage', false], ['quokka', false], ['walrus', false], ['CONTINUING TOWARD YOUR STANDING', false]]) {
+    A.eq([finds(q), drawn.includes(q.toLowerCase())], [there, there], '"' + q + '": ' + (there ? 'on screen, so found' : 'not on screen, so not found'));
+  }
+  chat.history.splice(0, chat.history.length, ...was);
+}
 // the key shapes a draft is held back for (workstreams.js KEY_RES) are hidden in an export and in a search preview too; a long hex still is
 for (const key of ['gsk_', 'AIza', 'xai-', 'pplx-'].map(start => start + 'aB3dE5fG7hJ9kL2mN4pQ6rS8tU0vW1xY3zA').concat('9f8e7d6c5b'.repeat(4))) {
   const words = 'zebra key ' + key + ' end';

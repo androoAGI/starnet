@@ -41,7 +41,8 @@ const { makeOrchestrationTools } = require('../sidecar/tools/builtin/orchestrati
   A.ok(W.isHidden('w1') && !W.isHidden('orphan') && !W.isHidden('made'), 'isHidden: a worker with its conversation present');
   const hit = W.search('undercut');
   A.eq(hit.length + '|' + hit[0].id + '|' + hit[0].match + '|' + hit[0].workerId, '1|home|delegated|w1', 'a worker\'s words are found as its conversation\'s hit, naming whose work it was');
-  A.eq(W.search('Scan competitors').length, 0, 'a worker\'s title is never a hit of its own');
+  A.eq(W.search('scan comp').map(h => [h.id, h.match, h.workerId, h.snippet]), [['home', 'delegated', 'w1', 'Scan competitors']], 'what a worker was asked finds the conversation that asked, never the worker\'s thread');
+  A.eq(W.search('Lost work').map(h => [h.id, h.match]), [['orphan', 'title']], 'a worker whose conversation is gone is found as itself');
   W.init(JSON.parse(JSON.stringify(W.serialize())));
   A.eq(String(W.get('w1').worker) + '/' + String(W.get('made').worker), 'true/false', 'the worker mark survives a save and reload; an old saved session reads as not-a-worker');
   W.removeByAgent('researcher');
