@@ -342,27 +342,31 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
       A.ok(!I.TRANSPARENT_ASK.test(p), 'not a transparency ask: ' + p);
 
     // J2. transparent:true on the OpenRouter wire: off the Gemini default, an explicit alpha instruction, a verified file
-    const logoFetch = stubFetch(() => imageReply(logo));
+    const imagesReply = buf => jsonResp({ created: 1, data: [{ b64_json: buf.toString('base64'), media_type: 'image/png' }], usage: { cost: 0.04 } });   // OpenRouter's Images API
+    const isImagesApi = url => /\/api\/v1\/images$/.test(url);
+    const logoFetch = stubFetch(url => (isImagesApi(url) ? imagesReply(logo) : imageReply(logo)));
     const TT = makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: logoFetch });
     const tEmits = [];
     const tr = await TT.generateTool.run({ prompt: 'a fox logo', transparent: true, path: 'art/fox' }, { agentId: 'hero', emit: (n, p) => tEmits.push({ n, p }) });
     const sent = logoFetch.calls[0].body;
     A.eq(sent.model, I.TRANSPARENT_IMAGE_MODEL, 'transparent:true leaves the Gemini default for an alpha-capable model');
-    A.eq(I.TRANSPARENT_IMAGE_MODEL, 'openai/gpt-5-image-mini', 'the alpha model is the one proven live on the OpenRouter wire');
-    A.ok(sent.messages[0].content.indexOf('a fox logo ') === 0 && /fully transparent background \(PNG with an alpha channel\)/.test(sent.messages[0].content), 'the prompt gains an explicit transparency instruction');
-    A.ok(/\nModel: google\/gemini-3\.1-flash-image cannot output transparency, so openai\/gpt-5-image-mini rendered this\./.test(tr.content), 'the result names the switch: ' + JSON.stringify(tr.content));
+    A.eq(I.TRANSPARENT_IMAGE_MODEL, 'openai/gpt-image-2.6-flare', 'the alpha model is one OpenRouter lists with a transparent background (2026-12-23)');
+    A.ok(isImagesApi(logoFetch.calls[0].url), 'OpenRouter serves its GPT Image models on the Images API alone: ' + logoFetch.calls[0].url);
+    A.eq([sent.background, sent.output_format, sent.messages, sent.modalities], ['transparent', 'png', undefined, undefined], 'transparency is asked as the parameter it is there, in an Images API body');
+    A.ok(sent.prompt.indexOf('a fox logo ') === 0 && /fully transparent background \(PNG with an alpha channel\)/.test(sent.prompt), 'the prompt gains an explicit transparency instruction');
+    A.ok(/\nModel: google\/gemini-3\.1-flash-image cannot output transparency, so openai\/gpt-image-2\.6-flare rendered this\./.test(tr.content), 'the result names the switch: ' + JSON.stringify(tr.content));
     A.ok(/\nTransparent background verified in the saved file: 83\.3% of pixels are see-through\./.test(tr.content), 'the result carries the verified coverage');
     A.eq(tr.summary, 'image → art/fox.png', 'a verified transparent render keeps the plain summary');
     A.ok(fssync.readFileSync(path.join(ROOT, 'hero', 'art', 'fox.png')).equals(logo), 'the saved bytes are the RGBA render');
     A.ok(tEmits.some(e => e.n === 'deliverable' && e.p.kind === 'image'), 'the transparent render is delivered');
-    A.ok(/TRANSPARENT background/.test(TT.generateTool.description) && TT.generateTool.description.indexOf('openai/gpt-5-image-mini') >= 0, 'the tool teaches transparent:true and the model it uses');
+    A.ok(/TRANSPARENT background/.test(TT.generateTool.description) && TT.generateTool.description.indexOf('openai/gpt-image-2.6-flare') >= 0, 'the tool teaches transparent:true and the model it uses');
     A.eq(TT.generateTool.schema.properties.transparent.type, 'boolean', 'the schema exposes transparent');
 
     // J3. a prompt that plainly asks counts as asking; an explicit false wins; a transparent SUBJECT is not a background
     await TT.generateTool.run({ prompt: 'a sticker of a cat on a transparent background' }, ctx);
     const askBody = logoFetch.calls[logoFetch.calls.length - 1].body;
-    A.eq(askBody.model, 'openai/gpt-5-image-mini', 'a transparency prompt routes to the alpha model without the flag');
-    A.eq(askBody.messages[0].content, 'a sticker of a cat on a transparent background', 'a prompt that already asks is sent unchanged');
+    A.eq(askBody.model, 'openai/gpt-image-2.6-flare', 'a transparency prompt routes to the alpha model without the flag');
+    A.eq(askBody.prompt, 'a sticker of a cat on a transparent background', 'a prompt that already asks is sent unchanged');
     await TT.generateTool.run({ prompt: 'a logo on a transparent background', transparent: false }, ctx);
     A.eq(logoFetch.calls[logoFetch.calls.length - 1].body.model, 'google/gemini-3.1-flash-image', 'transparent:false keeps the default model');
     const glass = await TT.generateTool.run({ prompt: 'a transparent glass vase on a table' }, ctx);
@@ -371,9 +375,9 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
 
     // J4. explicit models: Gemini is switched (and named), an alpha model is kept, an unknown one is kept and judged by its bytes
     await TT.generateTool.run({ prompt: 'hero logo', model: 'google/gemini-3-pro-image', transparent: true }, ctx);
-    A.eq(logoFetch.calls[logoFetch.calls.length - 1].body.model, 'openai/gpt-5-image-mini', 'an explicit Gemini model cannot make alpha, so it is switched');
-    const kept = await TT.generateTool.run({ prompt: 'hero logo', model: 'openai/gpt-5-image', transparent: true }, ctx);
-    A.eq(logoFetch.calls[logoFetch.calls.length - 1].body.model, 'openai/gpt-5-image', 'an explicit alpha-capable model is kept');
+    A.eq(logoFetch.calls[logoFetch.calls.length - 1].body.model, 'openai/gpt-image-2.6-flare', 'an explicit Gemini model cannot make alpha, so it is switched');
+    const kept = await TT.generateTool.run({ prompt: 'hero logo', model: 'openai/gpt-image-2.5-sunburst', transparent: true }, ctx);
+    A.eq(logoFetch.calls[logoFetch.calls.length - 1].body.model, 'openai/gpt-image-2.5-sunburst', 'an explicit alpha-capable model is kept');
     A.ok(!/\nModel: /.test(kept.content) && /Transparent background verified/.test(kept.content), 'no switch note when nothing was switched');
     const checkerFetch = stubFetch(() => imageReply(checker));
     const cEmits = [];
@@ -389,17 +393,30 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
     const ledger = require('../sidecar/artifacts.js').makeArtifactCollector();
     ledger.observe({ toolName: 'image_generate', args: { prompt: 'badge', transparent: true }, result: Object.assign({ ok: true, isError: false }, opaque) });
     A.eq(ledger.list(), [{ kind: 'image', path: 'art/badge.png' }], 'the artifact ledger records the real saved path for an opaque verdict');
-    const flatFetch = stubFetch(() => imageReply(encodePng({ w: 8, h: 8, ctype: 6, pixel: () => [1, 2, 3, 255] })));
+    const flatFetch = stubFetch(() => imagesReply(encodePng({ w: 8, h: 8, ctype: 6, pixel: () => [1, 2, 3, 255] })));
     const flat = await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: flatFetch }).generateTool.run({ prompt: 'logo', transparent: true }, ctx);
     A.ok(/no pixel is see-through/.test(flat.content) && /The model ignored the request/.test(flat.content), 'an alpha model that ignored the request is reported as such, with no model hint');
 
     // J5. slug drift on a transparent render falls back to another ALPHA model, never onto the opaque legacy slug
-    const driftFetch = stubFetch((url, body) => body && body.model === 'openai/gpt-5-image-mini'
-      ? jsonResp({ error: { message: 'openai/gpt-5-image-mini is not a valid model ID' } }, 400)
-      : imageReply(logo));
+    const driftFetch = stubFetch(url => (isImagesApi(url) ? jsonResp({ error: { message: 'openai/gpt-image-2.6-flare is not a valid model ID' } }, 400) : imageReply(logo)));
     const drift = await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: driftFetch }).generateTool.run({ prompt: 'logo', transparent: true }, ctx);
-    A.eq(driftFetch.calls.map(c => c.body.model), ['openai/gpt-5-image-mini', 'openai/gpt-5-image'], 'a transparent render retries on the alpha fallback');
-    A.ok(/model openai\/gpt-5-image\)/.test(drift.content), 'the result names the model that actually rendered');
+    A.eq(driftFetch.calls.map(c => c.body.model), ['openai/gpt-image-2.6-flare', 'openai/gpt-5.4-image-2'], 'a transparent render retries once, off Gemini');
+    A.ok(/model openai\/gpt-5\.4-image-2\)/.test(drift.content) && /could not be reached on this connection, so openai\/gpt-5\.4-image-2 rendered this/.test(drift.content), 'the result names the model that actually rendered: ' + JSON.stringify(drift.content));
+    // a base with no Images API (StarNet credits: a plain 404 page) is not a dead end; the painted checkerboard that comes back is said, with no retry
+    const noRouteFetch = stubFetch(url => (isImagesApi(url) ? { status: 404, headers: { get: () => 'text/plain' }, json: async () => { throw new Error('not json'); } } : imageReply(checker)));
+    const noRoute = await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: noRouteFetch }).generateTool.run({ prompt: 'logo', transparent: true }, ctx);
+    A.eq(noRouteFetch.calls.map(c => c.body.model), ['openai/gpt-image-2.6-flare', 'openai/gpt-5.4-image-2'], 'a base without that route falls back to chat completions');
+    A.ok(/NOT TRANSPARENT/.test(noRoute.content) && /do not retry, tell the user plainly/.test(noRoute.content) && !/Retry with/.test(noRoute.content), 'and an opaque picture is reported, never sent round again: ' + JSON.stringify(noRoute.content));
+    // a bad key, no credit or a rate limit there is that failure, never a second paid picture
+    for (const status of [401, 402, 429]) {
+      const paid = stubFetch(url => (isImagesApi(url) ? jsonResp({ error: { message: 'refused for this model' } }, status) : imageReply(logo)));
+      let said = ''; try { await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: paid }).generateTool.run({ prompt: 'logo', transparent: true }, ctx); } catch (e) { said = String(e.message); }
+      A.ok(paid.calls.length === 1 && said.indexOf(String(status)) >= 0, status + ' on the Images API is reported and not retried: ' + said);
+    }
+    // a reference photo and a shape ride the Images API in its own words
+    await TT.generateTool.run({ prompt: 'a sticker like this', transparent: true, reference: 'art/fox.png', aspect_ratio: '16:9' }, ctx);
+    const refBody = logoFetch.calls[logoFetch.calls.length - 1].body;
+    A.eq([refBody.aspect_ratio, (refBody.input_references || []).length, /^data:image\/png;base64,/.test(((refBody.input_references || [])[0] || { image_url: {} }).image_url.url)], ['16:9', 1, true], 'the reference picture and the ratio are sent');
 
     // J6. the OpenAI Images API takes transparency as a parameter; DALL-E has none, so it is switched
     const oaFetch = stubFetch(() => jsonResp({ data: [{ b64_json: logo.toString('base64') }] }));
@@ -408,7 +425,7 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
     const ob = oaFetch.calls[0].body;
     A.eq([ob.model, ob.size, ob.background, ob.output_format], ['gpt-image-2', '1024x1024', 'transparent', 'png'], 'the Images API gets background:transparent with a PNG output');
     A.ok(/Transparent background verified/.test(oa.content), 'an Images API render is verified the same way');
-    A.ok(/real alpha channel/.test(TOA.generateTool.description) && !/gpt-5-image-mini/.test(TOA.generateTool.description), 'the OpenAI route teaches its own transparency path');
+    A.ok(/real alpha channel/.test(TOA.generateTool.description) && !/gpt-image-2\.6-flare/.test(TOA.generateTool.description), 'the OpenAI route teaches its own transparency path');
     const dalle = stubFetch(() => jsonResp({ data: [{ b64_json: logo.toString('base64') }] }));
     await makeImageTools({ openrouter: { apiKey: 'openai-key', provider: 'openai', protocol: 'openai-images' }, imageModel: 'dall-e-3', fsp, pathMod: path, root: ROOT, fetchImpl: dalle })
       .generateTool.run({ prompt: 'logo', transparent: true }, ctx);
@@ -425,8 +442,8 @@ const imageReply = png => jsonResp({ choices: [{ message: { images: [{ image_url
     const square = encodePng({ w: 32, h: 32, ctype: 6, pixel: (x, y) => (x > 8 && x < 24 && y > 8 && y < 24) ? [200, 40, 20, 255] : [0, 0, 0, 0] });
     const sqFetch = stubFetch(() => imageReply(square));
     const sq = await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: sqFetch }).generateTool.run({ prompt: 'logo', transparent: true, aspect_ratio: '16:9' }, ctx);
-    A.eq(sqFetch.calls[0].body.image_config, { aspect_ratio: '16:9' }, 'the ratio is still asked for');
-    A.ok(/model openai\/gpt-5-image-mini, 32x32, not the requested 16:9\)/.test(sq.content), 'an ignored ratio is reported as the real pixel size: ' + JSON.stringify(sq.content));
+    A.eq(sqFetch.calls[0].body.aspect_ratio, '16:9', 'the ratio is still asked for');
+    A.ok(/model openai\/gpt-image-2\.6-flare, 32x32, not the requested 16:9\)/.test(sq.content), 'an ignored ratio is reported as the real pixel size: ' + JSON.stringify(sq.content));
     const wideFetch = stubFetch(() => imageReply(encodePng({ w: 32, h: 18, ctype: 2, pixel: () => [1, 2, 3] })));
     const wideOk = await makeImageTools({ openrouter: { apiKey: 'k' }, fsp, pathMod: path, root: ROOT, fetchImpl: wideFetch }).generateTool.run({ prompt: 'vista', aspect_ratio: '16:9' }, ctx);
     A.ok(/model google\/gemini-3\.1-flash-image, 16:9\)/.test(wideOk.content) && !/not the requested/.test(wideOk.content), 'an honoured ratio is named as before');

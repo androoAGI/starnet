@@ -243,7 +243,7 @@ async function drain(p, req) {
     const runAdapter = makeOpenAICompatibleProvider({ key: 'fixture-only', baseUrl: 'https://managed.studio.test/v1', fetch: fakeFetch(runAdapterPosts) });
     await runAdapter.listModels();
     for (const [label, sees, expectModel] of [
-      ['catalog says text-only', () => runAdapter.supportsImages('vendor/text-only'), 'google/gemini-2.5-flash'],
+      ['catalog says text-only', () => runAdapter.supportsImages('vendor/text-only'), 'google/gemini-3.5-flash-lite'],
       ['capability unknown', () => null, 'vendor/text-only'],
       ['catalog says it sees', () => true, 'vendor/text-only'],
       ['no thunk wired', undefined, 'vendor/text-only']
@@ -301,10 +301,10 @@ async function drain(p, req) {
         'provider drift fixture: the fallback catalog does not list the primary\'s model');
       const knownTextOnly = (id) => runAdapter.supportsImages(id) === false || p2Adapter.supportsImages(id) === false;
       for (const [label, startModel, driftTo, driftProvider, expectModel] of [
-        ['text-only run moves to a vision model', 'vendor/text-only', 'vendor/sees', null, 'google/gemini-2.5-flash'],
+        ['text-only run moves to a vision model', 'vendor/text-only', 'vendor/sees', null, 'google/gemini-3.5-flash-lite'],
         ['vision run moves to a text-only model', 'vendor/sees', 'vendor/text-only', null, 'vendor/sees'],
-        ['text-only run falls back to another provider\'s vision model', 'vendor/text-only', 'p2/sees', p2Adapter, 'google/gemini-2.5-flash'],
-        ['text-only run falls back to another provider\'s text-only model', 'vendor/text-only', 'p2/text-only', p2Adapter, 'google/gemini-2.5-flash'],
+        ['text-only run falls back to another provider\'s vision model', 'vendor/text-only', 'p2/sees', p2Adapter, 'google/gemini-3.5-flash-lite'],
+        ['text-only run falls back to another provider\'s text-only model', 'vendor/text-only', 'p2/text-only', p2Adapter, 'google/gemini-3.5-flash-lite'],
         ['vision run falls back to another provider\'s text-only model', 'vendor/sees', 'p2/text-only', p2Adapter, 'vendor/sees']
       ]) {
         if (!m) break;

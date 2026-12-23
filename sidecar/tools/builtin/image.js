@@ -103,14 +103,18 @@
   const DEFAULT_IMAGE_MODEL  = 'google/gemini-3.1-flash-image';   // text->image; override per call via args.model
   const PREMIUM_IMAGE_MODEL  = 'google/gemini-3-pro-image';       // readable text, hero/marketing quality
   const LEGACY_IMAGE_MODEL   = 'google/gemini-2.5-flash-image';   // known-good everywhere; the fallback wire
-  const DEFAULT_VISION_MODEL = 'google/gemini-2.5-flash';         // image->text (multimodal); override via args.model
+  const DEFAULT_VISION_MODEL = 'google/gemini-3.5-flash-lite';    // image->text (multimodal); override via args.model
   // 2026-09-28 transparency escape: a user asked for "a design with a transparent background" and the agent, stuck
   // on the Gemini default, went hunting for raw API access it can never be given. Live probe on the OpenRouter wire,
-  // same prompt: gemini-3.1-flash-image returned an RGB PNG with a checkerboard PAINTED in ($0.067);
-  // openai/gpt-5-image-mini returned a real RGBA PNG, 66% of its pixels alpha 0 ($0.043).
-  const TRANSPARENT_IMAGE_MODEL    = 'openai/gpt-5-image-mini';   // alpha-capable default for transparent renders
-  const TRANSPARENT_FALLBACK_MODEL = 'openai/gpt-5-image';        // slug-drift net that still outputs alpha
-  const ALPHA_MODEL  = /^openai\/gpt-[\w.-]*image/i;              // OpenRouter slugs known to return an alpha channel
+  // same prompt: gemini-3.1-flash-image returned an RGB PNG with a checkerboard PAINTED in ($0.067).
+  // 2026-12-23: the two models that made real alpha there (gpt-5-image-mini, gpt-5-image) are gone from OpenRouter (404),
+  // so every transparent render failed. Its GPT Image models live on its Images API alone (POST /images, not chat
+  // completions), where background:'transparent' is a real parameter of the 2.5 and 2.6 ones. A base without that route
+  // (StarNet credits, an own endpoint) answers 404: then one try on the chat model that still draws, judged by its bytes.
+  const TRANSPARENT_IMAGE_MODEL    = 'openai/gpt-image-2.6-flare';  // alpha-capable default for transparent renders
+  const TRANSPARENT_FALLBACK_MODEL = 'openai/gpt-5.4-image-2';      // draws over chat completions; paints a checkerboard
+  const IMAGES_API_MODEL = /^openai\/gpt-image-/i;                  // OpenRouter serves these on /images alone
+  const ALPHA_MODEL  = /^openai\/gpt-image-2\.\d/i;                // OpenRouter slugs that take background:'transparent'
   const OPAQUE_MODEL = /^google\/gemini-/i;                       // known never to return one
   // A prompt that plainly wants transparency counts as asking for it. Deliberately narrow: "a transparent glass
   // vase" is a subject, and "no background blur" is a photo note, not a request for alpha.
@@ -419,6 +423,7 @@
     const codexCatalogTimeoutMs = Number(deps.codexCatalogTimeoutMs) > 0 ? Number(deps.codexCatalogTimeoutMs) : CODEX_CATALOG_TIMEOUT_MS;
     const orBaseUrl = String(or.baseUrl || deps.baseUrl || '').trim().replace(/\/+$/, '');
     const orUrl = orBaseUrl ? orBaseUrl + '/chat/completions' : DEFAULT_OR_URL;
+    const orImagesUrl = orUrl.replace(/\/chat\/completions$/, '/images');
     const openAIImageUrl = orBaseUrl ? orBaseUrl + '/images/generations' : DEFAULT_OPENAI_IMAGE_URL;
     const openAIEditUrl = openAIImageUrl.replace(/\/images\/generations$/, '/images/edits');
     const codexUrl = (isCodex && orBaseUrl ? orBaseUrl : DEFAULT_CODEX_URL) + '/responses';
@@ -516,13 +521,13 @@
        x-starnet-run-id (providers/registry.js runIdHeader). Image and vision posts went out without it, so the cloud ledger
        showed a run's image_analyze calls as spend of no run. Our own proxy only: a run id never goes to a third party. */
     const starnetRunId = (or.provider === 'starnet' && deps.runId != null) ? String(deps.runId).replace(/[^\x21-\x7e]/g, '').slice(0, 128) : '';
-    async function orPost(body, timeoutMs, parentSignal) {
+    async function orPost(body, timeoutMs, parentSignal, url) {
       checkCancelled(parentSignal);
       if (!apiKey) throw new Error('STUDIO image generation is unavailable: no media connection is configured. Open SETTINGS and connect an OpenRouter API key for image generation, or link this station to your StarNet account, then retry; no image was produced.');
       keyStillHeld();
       const headers = { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://starnet.local', 'X-Title': 'STARNET' };
       if (starnetRunId) headers['x-starnet-run-id'] = starnetRunId;
-      const res = await withTimeout(signal => doFetch(orUrl, {
+      const res = await withTimeout(signal => doFetch(url || orUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
@@ -539,6 +544,16 @@
         throw new Error(providerLabel + ' ' + res.status + ': ' + (typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg)));
       }
       return res.json || {};
+    }
+
+    // One render on the OpenRouter route: chat completions, or its Images API for the models it serves nowhere else.
+    function orImagePost(model, chatBody, prompt, inputs, transparent, signal) {
+      if (!IMAGES_API_MODEL.test(model)) return orPost(Object.assign({ model }, chatBody), GEN_TIMEOUT_MS, signal);
+      const body = { model, prompt };
+      if (chatBody.image_config) body.aspect_ratio = chatBody.image_config.aspect_ratio;
+      if (transparent) { body.background = 'transparent'; body.output_format = 'png'; }
+      if (inputs.length) body.input_references = inputs.map(i => ({ type: 'image_url', image_url: { url: i.url } }));
+      return orPost(body, GEN_TIMEOUT_MS, signal, orImagesUrl);
     }
 
     async function openAIImagePost(body, timeoutMs, parentSignal) {
@@ -808,7 +823,7 @@
         if (aspect) baseBody.image_config = { aspect_ratio: aspect };
         await save.startRestorePoint();   // the files there now are noted, then the restore point runs beside the render, never after it
         checkCancelled(signal);
-        let data;
+        let data, fellBack = false;
         if (isCodex) {
           // the hosted tool takes the Images API's own parameters; quality is pinned (see CODEX_IMAGE_QUALITY)
           let renderSignal = null;
@@ -846,22 +861,23 @@
           }
           if (!data) data = await openAIImagePost(body, GEN_TIMEOUT_MS, signal);
         } else try {
-          data = await orPost(Object.assign({ model }, baseBody), GEN_TIMEOUT_MS, signal);
+          data = await orImagePost(model, baseBody, refPrompt, inputs, transparent, signal);
         } catch (e) {
           // slug-drift safety net: if the CHOSEN model is rejected as unknown/unavailable (400/404 "not a valid
           // model" / "no endpoints"), retry ONCE on the known-good legacy slug instead of failing the whole task.
           // Only for model-shaped rejections — a rate-limit/timeout/content error propagates untouched.
           checkCancelled(signal);
           const msg = String((e && e.message) || e);
-          const modelish = /\b(400|404)\b/.test(msg) && /model|endpoint/i.test(msg);
-          // A transparent render never falls back onto an opaque-only model.
+          const modelish = (/\b(400|404)\b/.test(msg) && /model|endpoint/i.test(msg)) || (IMAGES_API_MODEL.test(model) && /\b40[45]\b/.test(msg));
+          // A transparent render keeps off Gemini (it paints a checkerboard); what comes back is judged by its bytes.
           const fallback = transparent ? TRANSPARENT_FALLBACK_MODEL : LEGACY_IMAGE_MODEL;
           if (!modelish || model === fallback) throw e;
-          model = fallback;
-          data = await orPost(Object.assign({ model }, baseBody), GEN_TIMEOUT_MS, signal);
+          if (transparent) switchNote = model + ' could not be reached on this connection, so ' + fallback + ' rendered this';
+          model = fallback; fellBack = true;
+          data = await orImagePost(model, baseBody, refPrompt, inputs, transparent, signal);
         }
         checkCancelled(signal);
-        const url = gptImageRoute ? parseOpenAIImageResponse(data) : parseImageFromResponse(data);
+        const url = (gptImageRoute ? '' : parseImageFromResponse(data)) || parseOpenAIImageResponse(data);
         if (!url) {
           const txt = textFromResponse(data);
           throw new Error('model returned no image' + (txt ? ' (' + txt.slice(0, 200) + ')' : '') + ' — is "' + model + '" an image-output model?');
@@ -904,7 +920,8 @@
             alphaNote = '\nTransparent background verified in the saved file: ' + cov.clearPct + '% of pixels are see-through.';
           } else if (cov.state === 'opaque') {
             alphaNote = '\nNOT TRANSPARENT: ' + cov.why + '. A checkerboard in the picture is painted, not transparency, so do not ' +
-              'describe this image as transparent. ' + (!gptImageRoute && !ALPHA_MODEL.test(model)
+              'describe this image as transparent. ' + (fellBack ? 'This connection reaches no model that makes a transparent background: do not retry, tell the user plainly.'
+              : !gptImageRoute && !ALPHA_MODEL.test(model)
                 ? 'Retry with transparent:true and no model override, which uses a model that outputs alpha.'
                 : 'The model ignored the request: retry once, and if it is still opaque tell the user plainly.');
           } else {
