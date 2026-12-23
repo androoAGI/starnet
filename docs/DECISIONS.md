@@ -63,16 +63,18 @@ many of these — they win on any wording conflict.
     One predicate decides it everywhere: `sidecar/execution-profiles.js` `reachesWholeHost` / `fencesHost`.
     Asked for by a user running unattended "departments" who wanted no approvals but not their whole PC.
   - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B1 — `test/upgrade/scenarios/full-access-reach.js`):**
-    The 6 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. An existing Full Access agent whose
-    reach was left on the unpicked default (`TRUSTED PROJECT`) is **not** silently migrated to whole-computer
-    reach on upgrade: outside-workspace reads/writes ask on a watched run and are refused unattended, and
-    drive-absolute host paths (`C:\…`) stay refused in the terminal unless the owner explicitly switches that
-    agent's reach to `THIS COMPUTER`.
+    A Full Access agent whose owner put it on `TRUSTED PROJECT` stays fenced through every update:
+    outside-workspace reads and writes ask on a watched run and are refused unattended, and the owner alone
+    switches it to `THIS COMPUTER`. The scenario checks that with an agent fenced on purpose. (Wording corrected
+    2026-12-23: this entry also said an agent on the unpicked default is not moved. The entries of 11-20 and
+    11-25 below move those once, and the code since 0.15.5 does.)
   - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B3 — `test/upgrade/scenarios/routine-grants.js`):**
-    The 2 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. Changing an agent's model withholds
-    its previously granted unattended routine permissions (`sidecar/index.js:7471`) until the Commander
-    explicitly re-grants them for the new model. The routine list UI must truthfully surface those withheld
-    grants as paused/stale rather than active (tracked in `qa/bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md`).
+    Changing an agent's model withholds the unattended permissions its routine was given
+    (`sidecar/routine-access.js`) until the Commander confirms them for the new model. The schedule says its
+    access is paused, and one yes at the desk gives it back; the scenario checks both. **A Full Access agent needs
+    no saved permission, so its scheduled script keeps running after a model change, as its commands always did**
+    (built 2026-12-23 for the 0.17.0 review; the 12-05 note had counted that check among those withheld by
+    design; Andrew to confirm).
   - **Amended 2026-11-19 (Andrew) — FULL POWER NEVER ASKS.** "Full power is full power": once the Commander
     sets an agent to Full Access (or turns FULL BYPASS on) it stays zero prompts, for every tool, whatever the run
     has read. 0.15.2 and 0.15.3 (GHSA-2hpj #2 and #6) asked before EVERY shell command, and before a request that
