@@ -24,14 +24,14 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   const doc = require('./helpers/work-window')().doc;
   const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function perFireLine(', '\n    }\n') + '\n    }\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
   const page = new Function('esc', 'scheduleLines', 'roster', 'document', 'listedJobs', 'Harness', 'agentLabel', 'WorkflowsWindow', 'closeEdit', 'let editSaving = false; const EDIT_PROMPT_MAX = 8000, EDIT_BODY_MAX = 65536, human = String, notify = () => {}, sfx = () => {}, refresh = () => {}, utf8Bytes = s => s.length;\n' +
-    lifted + '\nreturn { runsLine, openEdit, ownRequest, perFireLine };');
+    lifted + '\nreturn { runsLine, openEdit, ownRequest, askedLine, perFireLine };');
   function open(job) {
     const posts = []; let host = null;
     const p = page(esc, lines, Object.keys(names).map(id => ({ id, name: names[id] })), doc, [job],
       { api: { why: () => '', post: async (url, body) => { posts.push([url, body]); return { ok: true, j: { job: { ...job, ...body.patch } } }; } } }, id => names[id] || id, { scheduleSummary: () => '' }, () => {});
     p.openEdit({ insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } }, job.id, { classList: { add() {} } });
     const press = async q => { host.dispatchEvent({ type: 'click', target: host.querySelector(q) }); await new Promise(r => setTimeout(r, 5)); };
-    return { posts, runs: p.runsLine(job), own: p.ownRequest(job), spend: p.perFireLine(job), text: host.textContent, has: q => !!host.querySelector(q), of: q => host.querySelector(q)?.value,
+    return { posts, runs: p.runsLine(job), own: p.ownRequest(job), asked: p.askedLine(job).replace(/<[^>]*>/g, ''), spend: p.perFireLine(job), text: host.textContent, has: q => !!host.querySelector(q), of: q => host.querySelector(q)?.value,
       note: () => host.querySelector('[data-edit-request]')?.textContent, back: () => host.querySelector('[data-edit-same]')?.style.display !== 'none', said: () => host.querySelector('[data-edit-error]').textContent,
       type: (q, v) => { const n = host.querySelector(q); n.value = v; n.dispatchEvent({ type: 'input', target: n }); }, press, save: () => press('[data-edit="save"]') };
   }
@@ -71,10 +71,24 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     const gone = open({ ...own, dockId: 'wf_' + 'b'.repeat(24) + '_d0' });
     A.eq([gone.of('[data-edit-prompt]'), gone.has('[data-edit-request]'), gone.own], ['Include sales for New York.', false, ''], 'a step this page cannot read: the request is shown, nothing is said about step 1');
   }
+  // words that were step 1's before it changed are no request of its own, and nobody is said to have written them (second review)
+  {
+    const old = { ...flowJob, prompt: 'Collect two facts.' }, asked = job => open(job).asked;
+    A.eq(asked(old), 'Also sends its own request: “Collect two facts.” · change it in MANAGE › EDIT TASK', 'a request somebody wrote is called one');
+    A.eq(asked({ ...old, stepWords: 'earlier' }), 'Also asks for: “Collect two facts.” · change it in MANAGE › EDIT TASK', 'where nobody knows who wrote it, the words are quoted and no more');
+    A.eq(asked({ ...old, stepWords: 'step', stepsChanged: true }), '', 'step 1\'s own earlier words are no request: the row says that the steps wait for a review');
+    const step = open({ ...old, stepWords: 'step', stepsChanged: true }), earlier = open({ ...old, stepWords: 'earlier' });
+    A.eq([step.note(), step.back()], ['Step 1 said this before it changed. Review the steps in WORK, and runs ask for step 1 as it is now.', true], 'EDIT TASK says whose words they were');
+    A.eq(earlier.note(), 'Sent along with step 1, which says: “Collect three facts.”', 'or what happens to them');
+    step.type('[data-edit-prompt]', 'Only Boston.');
+    A.ok(/^This schedule’s own request\. /.test(step.note()), 'new words are its own: ' + step.note());
+  }
   // the number beside its spend says what it counts (item 10)
   {
     const f = open({ ...flowJob, tokensPerFire: { tokens: 26400, starts: 3 } });
     A.ok(/~26k tokens a run, cached text at a tenth</.test(f.spend) && /counts toward the limit for unattended work, averaged over its last 3 runs\. Cached text counts at a tenth/.test(f.spend) && !/tokens one run used/.test(f.spend), 'tokens a run: ' + f.spend);
+    const more = cached => /read more than this/.test(open({ ...flowJob, tokensPerFire: { tokens: 26400, starts: 3, ...cached } }).spend);
+    A.eq([more({ cached: true }), more({})], [true, false], 'the model read more than that only when cached text was in it');
   }
   {
     const f = open({ ...flowJob, agentId: 'agent' });
@@ -87,8 +101,6 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]') && !f.has('[data-edit-request]') && !f.own, 'an ordinary schedule keeps both');
   }
 
-    const more = cached => /read more than this/.test(open({ ...flowJob, tokensPerFire: { tokens: 26400, starts: 3, ...cached } }).spend);
-    A.eq([more({ cached: true }), more({})], [true, false], 'the model read more than that only when cached text was in it');
   // a fire refused before it began says so, never the station's own word for it
   const ended = new Function(cut('    function failedAs(', '\n    }\n') + '\n    }\nreturn failedAs;')();
   A.eq([ended(null, '', 'context-error'), ended(null, '', 'timeout')], ['could not start', 'timeout'], 'the row says it could not start');

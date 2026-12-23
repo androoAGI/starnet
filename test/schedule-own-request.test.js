@@ -126,12 +126,7 @@ async function open(over = {}) {
     A.ok(/steps changed/i.test(w.$('footer')?.textContent || ''), what + ': Work says why it waits: ' + w.$('footer')?.textContent);
     await w.press('[data-strip="save"]');
     A.ok(/Apply to future runs\?/.test(w.text()) && was.every(t => w.text().includes(t.text)), what + ': Work shows the review it was sent for, with the steps as they are: ' + w.text().slice(-300));
-    A.eq(!!w.$('#ws-request-0'), !was.some(t => t.text === s.jobs[0].prompt), what + ': words that are one of the steps are no request of its own');
-    if (w.$('#ws-request-0')) {
-      A.eq(w.$('#ws-request-0')?.value, s.jobs[0].prompt, what + ': the words the undone step left in the schedule are on it');
-      await w.press('Apply changes'); A.ok(/Choose what runs ask for/.test(s.asked()) && s.ready(), what + ': and nobody sends them by accident');
-      await w.press('Use step 1 only');
-    }
+    A.ok(!w.$('#ws-request-0'), what + ': the words the undone step left in the schedule are no request somebody wrote');
     await w.press('Apply changes');
     A.eq([s.ready(), s.jobs[0].enabled, s.jobs[0].agentId, s.jobs[0].dockId, s.jobs[0].prompt, s.jobs[0].unattendedGrants.length], ['', true, was[0].aid, was[0].id, was[0].text, 0], what + ': approved, the next run starts at step 1 with its words, and extra access is asked for again');
     A.eq(w.line(key).route.row.tasks, was, what + ': the workflow itself is as Undo left it');
@@ -156,13 +151,47 @@ async function open(over = {}) {
     A.eq(reads, n, 'an unchanged floor is not asked about again');
     A.ok(w.st.undo().ok); await w.settle(); await w.settle();
     await w.press('[data-strip="save"]');
-    A.ok(/Apply to future runs\?/.test(w.text()) && w.text().includes(FIRST) && w.$('#ws-request-0')?.value === NEXT, 'the review is of the steps as they are: ' + w.text().slice(-300));
-    await w.press('Use step 1 only'); await w.press('Apply changes'); await w.settle();
+    A.ok(/Apply to future runs\?/.test(w.text()) && w.text().includes(FIRST) && !w.$('#ws-request-0') && !w.text().includes(NEXT), 'the review is of the steps as they are: ' + w.text().slice(-300));
+    await w.press('Apply changes'); await w.settle();
     A.eq([s.ready(), s.step1(), s.jobs[0].prompt], ['', FIRST, FIRST], 'approved: the schedule runs what the floor has');
     // words being typed stay, whatever the floor does
     await s.edit(NEXT); await w.press('Apply changes'); await w.settle(); await w.type('#ws-purpose', 'Half a sent');
     A.ok(w.st.undo().ok); await w.settle(); await w.settle();
     A.eq(w.$('#ws-purpose')?.value, 'Half a sent', 'words being typed are never replaced');
+  }
+
+  /* ---- every schedule is tied to the steps it was made for (second review): sidecar/index.js runs bind at every write of the schedules, and
+     once at a start that finds one an older build made. schedule-binding.http.test.js proves both on a real station. ---- */
+  {
+    const tie = (s, plan = s.plan(), read) => { const was = JSON.stringify(s.jobs); s.jobs = Edit.bind(s.jobs, read || (() => ({ status: 'ok', doc: { station: s.w.st.serialize() } })), () => { if (plan === 'held') throw Error('held'); return plan; }); return JSON.stringify(s.jobs) !== was; };
+    const floor = (s, text, aid = 'orion') => { const row = s.w.line(s.key).route.row, r = s.w.ctx.WorkRoutes.change(s.w.st, s.w.env, { ...row, routeVersion: JSON.stringify(row), tasks: [{ ...row.tasks[0], text, aid }, row.tasks[1]] }, 'saved', s.key); if (!r.ok) throw Error(r.msg); };
+    const s = await open([{ prompt: FIRST }, { name: 'New York' }]);
+    A.ok(tie(s) && !tie(s), 'tied once, and a later write changes nothing');
+    A.eq([s.jobs.map(j => j.prompt), s.jobs.map(Edit.stepWords), s.ready(0), s.ready(1)], [[FIRST, OWN], ['step', ''], '', ''], 'what they send is as it was, and both run');
+    floor(s, NEXT);
+    A.ok(/review the steps/.test(s.ready(0)) && /review the steps/.test(s.ready(1)) && s.listed().every(j => j.stepsChanged), 'step 1 changed on the floor: both wait for the person');
+    // the save and the plan disagree while an edit is on its way: tying it to either could be wrong
+    const mid = await open({ prompt: FIRST }), before = mid.plan(); floor(mid, NEXT);
+    A.ok(!tie(mid, before) && !tie(mid, 'held') && !tie(mid, undefined, () => { throw Error('EBUSY'); }), 'left alone while the two differ, on a held floor and when the save cannot be read');
+    A.ok(tie(mid) && mid.jobs[0].prompt === FIRST && mid.ready() === '', 'and tied at the next write, to the steps it runs, with the words it had');
+    // from the start on the station looks again by itself: nothing else may write the schedules before the floor changes once more
+    const late = await open({ prompt: FIRST }); let held = true, writes = 0;
+    Edit.keepTied({ jobs: () => late.jobs, every: 5, write: async f => { writes++; late.jobs = f(late.jobs); tie(late); },
+      tie: jobs => { const t = { ...late, jobs }; tie(t, held ? 'held' : undefined); return t.jobs; } });
+    await new Promise(r => setTimeout(r, 40)); A.eq([writes, !!late.jobs[0].workflowBinding], [0, false], 'a floor that cannot be read at the start: nothing is written');
+    held = false; await new Promise(r => setTimeout(r, 60)); A.eq([writes, late.jobs[0].prompt, !!late.jobs[0].workflowBinding], [1, FIRST, true], 'and it is tied once as soon as it can be');
+    for (const [over, why] of [[{ agentId: 'luna' }, 'another agent'], [{ runsLine: false }, 'an ordinary schedule'], [{ state: 'completed', enabled: false }, 'one that is over'], [{ dockId: 'p12' }, 'a line drawn in Build Mode']]) {
+      const o = await open({ prompt: FIRST, ...over }); A.ok(!tie(o) && !Edit.stepWords(o.jobs[0]), why + ': not touched');
+    }
+    // a request put back to step 1's words in EDIT TASK follows step 1 again
+    const back = await open(); tie(back); A.eq(Edit.stepWords(back.jobs[0]), '', 'a request somebody wrote');
+    back.jobs = Store.updateJob(back.jobs, 'job1', { prompt: FIRST }, { now: Date.now() }); A.ok(tie(back) && Edit.stepWords(back.jobs[0]) === 'step', 'put back to step 1: its words are step 1\'s again');
+    back.jobs = Store.updateJob(back.jobs, 'job1', { prompt: 'Only Boston.' }, { now: Date.now() }); A.eq(Edit.stepWords(back.jobs[0]), '', 'and a new one is its own again');
+    // an older one with only its automatic name: the review quotes its words, asks, and does not say that somebody wrote them
+    const e = await open({ prompt: 'Summarize everything.', name: 'Summarize everything.', meta: { autoName: 'Summarize everything.' } }); tie(e);
+    A.eq(Edit.stepWords(e.jobs[0]), 'earlier'); await e.edit(NEXT);
+    A.ok(e.w.$('#ws-request-0')?.value === 'Summarize everything.' && /Your schedule also asks for:/.test(e.w.text()) && !/its own request/.test(e.w.text()), 'the review: ' + e.w.text().slice(-260));
+    await e.w.press('Apply changes'); A.ok(/Choose what runs ask for/.test(e.asked()) && e.jobs[0].prompt === 'Summarize everything.', 'only a choice changes them');
   }
 
   // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----

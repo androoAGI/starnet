@@ -9142,8 +9142,8 @@ const cronLock = makeCronLock({ fs: fs, path: path, lockfile: CRON_LOCK_FILE, no
 const _sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); if (t && t.unref) t.unref(); });
 // CRON_WRITE_RETRIES × CRON_WRITE_RETRY_MS bounds the async wait for a live cross-process lock holder (was a
 // CPU-pinning busy-wait; the critical section is one sub-ms file write so a handful of yields is plenty).
-const CRON_WRITE_RETRIES = 20;
-const CRON_WRITE_RETRY_MS = 3;
+const CRON_WRITE_RETRIES = 20, CRON_WRITE_RETRY_MS = 3;
+const tieSchedules = jobs => require('./workflow-edit.js').bind(jobs, () => saveStore.loadState('agent'), () => admit.getPlan());
 
 // withCronWrite — run a cron mutation as a re-read-modify-write UNDER the lock: re-load the freshest store
 // from disk (so a concurrent process's advance is visible), apply `mutate(jobs)` to it, mirror + persist
@@ -9156,7 +9156,7 @@ async function withCronWrite(mutate) {
     const prior = cronJobs;
     const loaded = loadCronJobs();
     if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The saved routine publication metadata is read-only');
-    cronJobs = pairCronJobWires(mutate(loaded)).jobs;   // a write never stores a provider without a model (pairCronJobWires)
+    cronJobs = pairCronJobWires(mutate(loaded)).jobs; cronJobs = tieSchedules(cronJobs);   // a write never stores a provider without a model (pairCronJobWires), nor a workflow's schedule that is not tied to its steps
     try { saveCronJobs(); }
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
@@ -14950,7 +14950,7 @@ function startSidecar() {
     process.exit(1);
   });
   server.listen(PORT, '127.0.0.1', async () => {
-  verdictReview.resumeHeld(launchVerdictReview);
+  verdictReview.resumeHeld(launchVerdictReview); require('./workflow-edit.js').keepTied({ jobs: () => cronJobs, tie: tieSchedules, write: withCronWrite });   // a schedule an older build made is tied to its steps
   const url = 'http://127.0.0.1:' + PORT;
   const bar = '═'.repeat(58);
   console.log('\n' + bar);
@@ -18598,7 +18598,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepsChanged === 'function' && routineStepsChanged(j) ? { stepsChanged: true } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepsChanged === 'function' && routineStepsChanged(j) ? { stepsChanged: true } : {}, require('./workflow-edit.js').stepWords(j) ? { stepWords: require('./workflow-edit.js').stepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit

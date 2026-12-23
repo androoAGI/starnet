@@ -256,9 +256,16 @@
     const stepText = j => plainText(flowOf(j)?.task);
     const ownRequest = j => { const step = stepText(j), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
     const clip = (t, n) => { t = t.replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
+    // The words step 1 had when the schedule was made are nobody's own request: they follow step 1 once its steps are reviewed ('step'). Of an
+    // older schedule's nobody knows who wrote them ('earlier'), so they are quoted and no more. (GET /api/cron stepWords)
+    const askedLine = j => {
+      const asks = savedFlow(j) && j.stepWords !== 'step' ? ownRequest(j) : '';
+      return !asks ? '' : '<div class="mc-url dim" data-own-request>' + (j.stepWords ? 'Also asks for' : 'Also sends its own request') + ': “' + esc(clip(asks, 160)) + '” · change it in MANAGE › EDIT TASK</div>';
+    };
     const requestNote = (j, asks) => {
-      const step = stepText(j);
-      return !step ? '' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
+      const step = stepText(j), kept = j.stepWords && plainText(asks) === plainText(j.prompt) && plainText(asks) !== step ? j.stepWords : '';
+      return !step ? '' : kept === 'step' ? 'Step 1 said this before it changed. Review the steps in WORK, and runs ask for step 1 as it is now.'
+        : kept ? 'Sent along with step 1, which says: “' + clip(step, 240) + '”' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
         : 'This schedule’s own request. It is sent along with step 1, which says: “' + clip(step, 240) + '”';
     };
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
@@ -479,7 +486,7 @@
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
-        (j.runsLine === true && ownRequest(j) ? '<div class="mc-url dim" data-own-request>Also sends its own request: “' + esc(clip(ownRequest(j), 160)) + '” · change it in MANAGE › EDIT TASK</div>' : '') +
+        (j.runsLine === true ? askedLine(j) : '') +
         (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after you approved them. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
         (j.lastError && !(j.stepsChanged && /review the steps/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
