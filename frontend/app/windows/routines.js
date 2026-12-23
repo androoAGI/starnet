@@ -479,7 +479,7 @@
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
-        (ownRequest(j) ? '<div class="mc-url dim" data-own-request>Also sends its own request: “' + esc(clip(ownRequest(j), 160)) + '” · change it in MANAGE › EDIT TASK</div>' : '') +
+        (j.runsLine === true && ownRequest(j) ? '<div class="mc-url dim" data-own-request>Also sends its own request: “' + esc(clip(ownRequest(j), 160)) + '” · change it in MANAGE › EDIT TASK</div>' : '') +
         (j.lastError ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
