@@ -1361,7 +1361,9 @@ const Harness = (() => {
   /* public model catalog (no key required) — populates the connect dropdown.
      GH #208: a CUSTOM endpoint may require its key for /models too (Hermes Agent's API server does). opts.key = a key the
      setup screen holds but has not saved yet: it rides a POST body to the station for this one list (never a URL, never
-     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before. */
+     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before.
+     Every provider whose list needs a key is asked the same way (2026-12-23): the setup screen suggests from the
+     provider's own list, so it has to read that list with the key just typed. OpenRouter's list is public: no key goes. */
   async function listModels(provider, opts) {
     try {
       let list;
@@ -1371,7 +1373,7 @@ const Harness = (() => {
           const reply = await api.get('/api/auth/antigravity/models', { timeoutMs: 45000 });
           return reply && reply.source === 'agy' && Array.isArray(reply.models) ? reply.models : [];
         }
-        const typed = p === 'custom' && opts && opts.key ? cleanKey(opts.key) : '';
+        const typed = p !== 'openrouter' && opts && opts.key ? cleanKey(opts.key) : '';
         const q = (p === 'custom' && getBaseUrl(p)) ? ('?baseUrl=' + encodeURIComponent(getBaseUrl(p))) : '';
         list = typed
           ? await fetchModelCatalog('/api/models/' + encodeURIComponent(p), 'models',

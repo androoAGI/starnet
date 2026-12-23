@@ -24483,7 +24483,7 @@ async function runOnceCore(o) {
     refuse({ message: 'The model "' + model + '" does not support tool calls, so it can\'t run tasks. '
       // A local station's alternative is another LOCAL model, not a cloud one it has no key for.
       + (providerId === 'ollama' ? 'Pick an installed model that lists "tools" (run `ollama show <model>` to check), or pull one, e.g. `ollama pull qwen3:8b`.'
-        : 'Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.'), failureCode: 'model_no_tools' });
+        : 'Pick a model that can use tools on the connect screen.'), failureCode: 'model_no_tools' });
     return;
   }
 

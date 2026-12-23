@@ -375,7 +375,7 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
         emit('agent.run.start', { agentId, runId, trigger: trigger, model, ...runStartExtra });
         emit('agent.run.error', { agentId, runId, transient: false, message: 'The model "' + model + '" does not support tool calls, so it can\'t run tasks. '
           + (providerId === 'ollama' ? 'Pick an installed model that lists "tools" (run `ollama show <model>` to check), or pull one, e.g. `ollama pull qwen3:8b`.'
-            : 'Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.'), failureCode: 'model_no_tools' });
+            : 'Pick a model that can use tools on the connect screen.'), failureCode: 'model_no_tools' });
         emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }])),
     ["runJournal.checkpoint(runId, { phase: 'initial'", { e: new Error('ENOSPC: no space left on device') }, (emit, { agentId, runId, trigger, model, runStartExtra, e }) => {
       emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });

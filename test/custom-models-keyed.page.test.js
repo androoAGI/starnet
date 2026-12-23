@@ -63,13 +63,13 @@ module.exports = (async () => {
 
   // 4. the setup screen
   const load = region(app, '  async function loadModels(provider) {', '\n  }\n');
-  A.ok(/const typedKey = p === 'custom' && el\('in-key'\) \? el\('in-key'\)\.value : '';/.test(load), 'row 4: loadModels reads the typed key for CUSTOM only');
+  A.ok(/const typedKey = providerUsesKeyBox\(p\) && el\('in-key'\) \? el\('in-key'\)\.value\.trim\(\) : '';/.test(load), 'row 4: loadModels reads the typed key of a provider that has a key box');
   A.ok(/Harness\.listModels\(p, typedKey \? \{ key: typedKey \} : undefined\)/.test(load), 'row 4: and lists with it');
-  A.ok(/if \(p === 'custom' && list\.length && !list\.some\(m => m && m\.fallback !== true && m\.id === defId\)\)/.test(load)
+  A.ok(/if \(p === 'custom' && list\.length\) \{/.test(load)
     && /const served = list\.find\(m => m && m\.fallback !== true && m\.supportsTools !== false\) \|\| list\.find\(m => m && m\.fallback !== true\);/.test(load),
     'row 4: a live CUSTOM catalog defaults to a model it serves (never a fallback seed)');
   const pick = region(app, '  function selectProviderUI(p) {', '\n  }\n');
-  A.ok(/keyInput\.onchange = \(\) => \{ if \(pickedProvider === 'custom' && Harness\.getBaseUrl && Harness\.getBaseUrl\('custom'\)\) loadModels\('custom'\); \};/.test(pick),
-    'row 4: a CUSTOM key typed after its URL re-lists the endpoint');
+  A.ok(/keyInput\.onchange = \(\) => \{ if \(pickedProvider !== 'openrouter' && \(pickedProvider !== 'custom' \|\| \(Harness\.getBaseUrl && Harness\.getBaseUrl\('custom'\)\)\)\) loadPickedModels\(\); \};/.test(pick),
+    'row 4: a CUSTOM key typed after its URL re-lists the endpoint (and any other provider\'s key re-lists that provider)');
   A.report('custom-models-keyed page (GH #208)');
 })();
