@@ -11,8 +11,7 @@
    conditions change, is recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
    land AFTER arming do.
    When not every one of them could be recorded (more than `armEntries`, or one the system would not describe), the rule goes by the
-   dates of what it has no record of: neither written nor created since the arming is old and starts nothing (`oldBefore`, 12-23). The same
-   once a full record has let its oldest entries go (trigger-runner.js saveSeen).
+   dates of what it has no record of: neither written nor created since the arming is old and starts nothing (`oldBefore`, 12-23).
 
    Injected fs/path/clock only (determinism law). The host owns the timer, the seen-store and admission.
 

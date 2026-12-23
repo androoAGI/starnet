@@ -167,7 +167,7 @@ function validateInput(body, opts) {
 
 /* normalizeSeen(v) — the folder triggers' fired-file record: { [triggerId]: { [fileKey]: firedAtMs } }. A baseline
    (a file already there when the trigger was armed) is stamped with the arming time. Past SEEN_MAX the runner forgets the oldest of what
-   has left the folder (trigger-runner.js saveSeen); here nothing is cut, because nothing here knows which files are still there. */
+   left the folder an hour ago (trigger-runner.js saveSeen); here nothing is cut, because nothing here knows which files are still there. */
 const SEEN_MAX = 5000;
 function normalizeSeen(v) {
   const out = {};

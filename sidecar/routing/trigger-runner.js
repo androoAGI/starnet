@@ -46,6 +46,7 @@ const Pipeline = require('../../frontend/app/pipeline.js');
 const MAX_PENDING = 5;   // work items waiting behind the one in flight, per trigger — a burst beyond this is refused
 const UNRECORDED = 'the files already in this folder could not be recorded, so nothing starts from it yet';
 const UPDATING = 'StarNet is holding new work for an update or a backup — this trigger works again when that is done';
+const GONE_MS = 60 * 60 * 1000;   // a file that every look missed for this long has left the folder
 const READ_BACKOFF_MS = 15000, READ_BACKOFF_MAX_MS = 10 * 60 * 1000;   // an unreadable folder file's retry backoff
 
 /* crewedDocksOnLine(plan, lineId?) -> the reached, crewed entry points of a line (lineId null = any line). Side-effect
@@ -120,21 +121,26 @@ function makeTriggerRunner(deps) {
     const next = records.slice(); next[i] = nx;
     return commit(next) ? get(id) : null;
   }
+  // what a look, or an arming, found in the folder: since which look a name is missing (one that was in none of them: since the first)
+  function looked(s, names) {
+    const at = now(), here = new Set(names);
+    if (!s.gone) { s.gone = new Map(); s.firstLook = at; }
+    for (const n of s.here || []) if (!here.has(n)) s.gone.set(n, at);
+    for (const [n, since] of s.gone) if (here.has(n) || at - since >= GONE_MS) s.gone.delete(n);
+    s.here = here;
+  }
   function saveSeen() {
     /* bound each trigger's record in place (callers hold references to the inner maps): drop the OLDEST stamps, but never the one a file
        that is still in the folder goes by. Those were the first to go: the files that were there when the rule was armed carry the oldest
-       stamps of all, and each of them then started a job (0.17 hold). What was there at the last look is `names`; before a look nothing goes.
-       A look can miss a file for a moment (a network drive, a sync). So once the oldest entries go, the rule goes by the dates of what it has
-       no record of, as after an arming that could not record everything: older than those entries is old and starts nothing (`oldBefore`). */
+       stamps of all, and each of them then started a job (0.17 hold). A look can miss a file for a moment (a network drive, a sync), so one
+       is gone when every look missed it for an hour (`looked`); the record is longer until then, by what fired in that hour. Going by the dates of
+       the files instead skipped every file of a big drop that had not had its turn. */
     for (const id of Object.keys(seen)) {
-      const m = seen[id], keys = m ? Object.keys(m) : [], names = (live.get(id) || {}).names;
-      if (keys.length <= T.SEEN_MAX || !names) continue;
-      const here = new Set(names), current = new Map();   // a file saved again has a key per version: only its newest is kept for it
+      const m = seen[id], keys = m ? Object.keys(m) : [], s = live.get(id);
+      if (keys.length <= T.SEEN_MAX || !(s && s.here)) continue;
+      const at = now(), current = new Map();   // a file saved again has a key per version: only its newest is kept for it
       keys.sort((a, b) => m[a] - m[b]).forEach(k => current.set(T.nameOfKey(k), k));
-      const go = new Set(keys.filter(k => { const name = T.nameOfKey(k); return !here.has(name) || current.get(name) !== k; }).slice(0, keys.length - T.SEEN_MAX));
-      const low = m[keys.find(k => !go.has(k))], past = Math.max(0, ...Array.from(go, k => m[k]).filter(at => at <= low));   // the oldest that stays; the newest that goes and is as old
-      if (past && !patch(id, t => ({ oldBefore: Math.max(t.oldBefore || 0, past + 1) }))) continue;   // that is on disk first, or nothing goes
-      go.forEach(k => { delete m[k]; });
+      keys.filter(k => { const name = T.nameOfKey(k); return current.get(name) !== k || (!s.here.has(name) && at - (s.gone.get(name) || s.firstLook) >= GONE_MS); }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
     }
     try { seenStore.save(seen); return true; } catch (e) { warn('[triggers] fired-file record persist failed: ' + ((e && e.message) || e)); return false; }
   }
@@ -528,13 +534,13 @@ function makeTriggerRunner(deps) {
     const t = get(id);
     if (!t) return { ok: false, code: 'unknown', error: 'no such trigger' };
     if (fields.kind && fields.kind !== t.kind) return { ok: false, error: 'a trigger\'s kind cannot change — delete it and create a new one' };
-    const rebase = t.kind === 'folder' && !!extra && Array.isArray(extra.baselineKeys), prev = seen[id], names = stateOf(id).names;
+    const rebase = t.kind === 'folder' && !!extra && Array.isArray(extra.baselineKeys), prev = seen[id];
     if (rebase) {
       const sameFolder = !fields.config || fields.config.path === undefined || fields.config.path === t.config.path;
       seen[id] = Object.assign({}, sameFolder ? prev : null);
       { const at = now(), waiting = stateOf(id).queuedKeys; for (const k of extra.baselineKeys) if (!waiting.has(k)) seen[id][k] = at; }
-      stateOf(id).names = extra.baselineKeys.map(T.nameOfKey);
-      if (!saveSeen()) { seen[id] = prev; stateOf(id).names = names; return { ok: false, error: 'the folder\'s existing files could not be recorded — refused' }; }
+      looked(stateOf(id), extra.baselineKeys.map(T.nameOfKey));
+      if (!saveSeen()) { seen[id] = prev; return { ok: false, error: 'the folder\'s existing files could not be recorded — refused' }; }
       stateOf(id).pending = new Map(); stateOf(id).scanError = null;
     }
     const changes = Object.assign({}, fields);
@@ -550,7 +556,7 @@ function makeTriggerRunner(deps) {
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
     const nx = patch(id, () => changes);
     if (!nx) {
-      if (rebase) { seen[id] = prev || {}; stateOf(id).names = names; saveSeen(); }   // nothing changed, so what waited in the folder still waits
+      if (rebase) { seen[id] = prev || {}; saveSeen(); }   // nothing changed, so what waited in the folder still waits
       return { ok: false, error: 'the trigger could not be saved' };
     }
     if (fields.enabled === false) dropQueue(stateOf(id));   // a disabled trigger drops what was waiting (files stay unfired)
@@ -585,7 +591,7 @@ function makeTriggerRunner(deps) {
     if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt || seen[t.id] !== mine) return false;
     if (!left.ok) return true;   // unreadable: the scan says so, and it is asked again
     if (left.at) {
-      s.names = left.names;
+      looked(s, left.names);
       for (const k of left.keys) mine[k] = left.at;
       if (!saveSeen() || !patch(t.id, cur => ({ allRecorded: true, leftAt: left.leftAt, oldBefore: Math.max(cur.oldBefore || 0, left.oldBefore) }))) {
         for (const k of left.keys) delete mine[k];
@@ -619,7 +625,7 @@ function makeTriggerRunner(deps) {
         // over the limit of one look, or with old files that start nothing (trigger-folder.js): the rule still runs for the other files, and
         // says what it can miss. A real failure is never painted over, and the note goes when there is nothing to say any more.
         { const last = get(t.id).lastError; if (!last || OVER_RE.test(last)) { if (res.over) recordError(t.id, res.over); else if (last) clearError(t.id); } }
-        s.pending = res.pending; s.names = res.names;
+        s.pending = res.pending; looked(s, res.names);
         /* NO prune on absence (live proof 2026-09-23): a folder moved by copy+delete, a cloud-sync placeholder or a
            flaky share makes files vanish for a moment — forgetting them would refire every one of them (real spend)
            the instant they reappear. The record is bounded by count instead (SEEN_MAX per trigger: saveSeen). */
