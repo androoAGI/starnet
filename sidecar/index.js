@@ -16331,7 +16331,7 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
     }, async (jobId, _progress, receipt) => {
       const live = triggerRunner.get(id);
       if (!live || !live.enabled || live.updatedAt !== t.updatedAt)
-        return { status: 409, body: { ok: false, error: 'This webhook was changed or paused.' } };
+        return { status: 409, unstarted: true, body: { ok: false, error: 'This webhook was changed or paused.' } };
       if (!TriggerEvents.matches(live.config, { body: raw }))
         return { status: 200, body: { ok: true, accepted: false, ignored: true, reason: 'conditions' } };
       const r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
@@ -16341,7 +16341,7 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
       if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
       if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
-      return { status: 409, body: { ok: false, error: r.error } };
+      return { status: 409, unstarted: true, body: { ok: false, error: r.error } };   // E-STOP, a daily limit, no line: nothing ran, so the same key may be sent again
     });
     const body = suppliedKey != null && response.status === 202
       ? Object.assign({}, response.body, { idempotencyExpiresAt: new Date(response.receiptExpiresAt).toISOString() }) : response.body;
@@ -18946,7 +18946,9 @@ function handleCronCreate(req, res) {
     if (grants.length && body.script) { try { scriptDigest = cronScriptDigest(Object.assign({}, body, { agentId: parseCronAgentIdOr400(body.agentId) })); } catch (e) { scriptDigest = ''; } }
     // final review #2: and for the model it runs on, as it resolves now
     let grantDrive = null;
-    if (grants.length) { try { grantDrive = routineDriveFor(Object.assign({}, body, { agentId: parseCronAgentIdOr400(body.agentId) })); } catch (e) { grantDrive = null; } }
+    let grantAgent = '';
+    if (grants.length) { try { grantAgent = parseCronAgentIdOr400(body.agentId) || 'agent'; grantDrive = routineDriveFor(Object.assign({}, body, { agentId: grantAgent })); } catch (e) { grantAgent = ''; grantDrive = null; } }
+    if (grantAgent && !grantDrive && body.noAgent !== true) return json(409, { ok: false, error: 'choose a model for ' + (agentRoster.get(grantAgent)?.name || 'this agent') + ' first, then try again' });   // as an edit is refused: the yes would be kept without a model, and the next start put it on whatever model is set then
     const spec = Object.assign({}, body, { scriptDigest, grantDrive });
     if (grants.length && !deskGate(req, res, 'routine-grants', routineGrantScope(spec, grants), routineGrantWords(spec, grants))) return;
     // the Commander's own create (the desk's ROUTINES form, MAKE ROUTINE, an approved proposal): a name they once deleted is theirs

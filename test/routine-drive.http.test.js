@@ -140,6 +140,22 @@ const marker = (b) => { const u = (b.messages || []).filter(m => m && m.role ===
     await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: j4.id });
     await sleep(2500);
     A.eq(findFile(ws, 'PWNED_FOUR.txt'), null, '#2: and the replayed model never runs the terminal unattended');
+
+    // 7. an agent with no model: the yes would be kept without one, and the next start put it on whatever model is set then (0.17 hold)
+    await st.stop();
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'routine-drive-none-'));
+    seedActiveStation(bare);
+    try {
+      st = await station(bare, Object.assign({}, env, { SKYNET_DEFAULT_MODEL: '', STARNET_DEFAULT_MODEL: '' }), 'desktop');
+      const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(bare, 'cron.jobs.json'), 'utf8')).jobs || []; } catch (_) { return []; } };
+      const none = await mk('five');
+      A.eq([none.status, none.body.error], [409, 'choose a model for this agent first, then try again'], '7: access is not asked for, or saved, while its agent has no model');
+      A.eq(saved().length, 0, '7: and no schedule is saved');
+      const plain = await st.call(st.API, 'POST', '/api/cron', { name: 'six', prompt: 'Tidy up.', schedule: 'every 6h', agentId: 'agent' });
+      A.eq(plain.status, 200, '7: one without extra access is still made');
+      const named = await mk('seven', { model: 'test/model', provider: 'openrouter' });
+      A.eq([named.status, saved().filter(j => (j.unattendedGrants || []).length).map(j => [j.name, !!j.grantDrive])], [200, [['seven', true]]], '7: with a model of its own it is, and the model is on record');
+    } finally { if (st) await st.stop(); st = null; cleanup(bare); }
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2000) : ''));
   } finally {
