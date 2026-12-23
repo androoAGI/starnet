@@ -401,6 +401,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
    header row carries the block's name, what it has ("none yet") and the key that adds one; rows and the add form open
    under it. The rows, the forms and the WHEN picker are shared pieces (refit.css / app.css) drawn for a 14px card: here
    they are restated on the panel's scale — nothing under 15px — in the panel's glass. */
+.wf-starts-wait { min-height: 640px; align-content: start; }   /* the place of the starts while they are read (workflowpanel.js startsReading) */
 .wf-start { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--wf-edge); border-radius: 10px; background: var(--wf-plate); box-shadow: var(--wf-light); }
 .wf-start-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .wf-panel .wf-start-h h4 { margin: 0; flex: 0 0 auto; font-size: 18px; line-height: 1.2; letter-spacing: .4px; color: var(--ph-bright); }

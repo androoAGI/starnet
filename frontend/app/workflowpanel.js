@@ -26,6 +26,7 @@ const WorkflowPanel = (() => {
     lineKey: null, lone: null, sel: null, view: 'edit', insertAt: null,
     seam: null, trying: {}, tryErr: {}, session: null, sessionErr: null, pollTimer: 0, pollFor: null,
     hop: null, handoff: null, handoffFor: null, busy: false,
+    unread: null,   // the four facts the INBOX card reads, until each has answered once (startsReading)
     cron: null, chans: null, trgOpen: false, trgDock: null, drafts: {}, testJob: {}, testMode: null,   // testMode: the TEST view's last-picked mode
     projects: null, projectMsg: null,   // GET /api/projects answer (trusted folders for the INBOX working-folder pick)
     lt: null, ltSig: null, ltForm: null, ltMsg: null, ltReveal: null, ltTimer: 0, ltReadError: '',   // live line triggers + the once-only webhook key
@@ -123,19 +124,31 @@ const WorkflowPanel = (() => {
     if (!W || !f) return { schedules: [], channels: [], routines: [], chanRows: [], events: [], offSchedules: [] };
     return W.lineStarts(f, { lt: S.lt, lineKey: S.lineKey, cron: S.cron, chans: S.chans, agents: H.agents(), human: H.human });
   }
+  /* THE FIRST READ (0.17 hold): every answer drew its rows above the keys of the next start, so a press landed on another key than the one
+     aimed at. Until all four have answered once the INBOX card keeps the place of its automatic starts, and they come together. A failed
+     read counts as an answer, and one that never comes holds them back for a few seconds only. */
+  const READ_MS = 4000;
+  const startsReading = () => !!S.unread && S.unread.size > 0;
   function refreshServerFacts() {
     const panel = el;
+    if (!S.unread) {
+      S.unread = new Set(['cron', 'chans', 'projects', 'lt']);
+      setTimeout(() => { if (startsReading()) { S.unread.clear(); paint(); } }, READ_MS);
+    }
+    const came = k => S.unread.delete(k);
     api('/api/cron').catch(() => null).then(r => {
+      came('cron');
       if (panel !== el) return;
       if (r?.status === 200 && Array.isArray(r.j?.jobs)) S.cron = r.j;
       paint(false);
     });
-    api('/api/channels/status').then(r => { if (r.j && typeof r.j === 'object' && r.status === 200) S.chans = r.j; paint(); }).catch(() => {});
+    api('/api/channels/status').then(r => { came('chans'); if (r.j && typeof r.j === 'object' && r.status === 200) S.chans = r.j; paint(); }).catch(() => { if (came('chans')) paint(); });
     api('/api/projects').then(r => {
+      came('projects');
       S.projects = (r.status === 200 && r.j && Array.isArray(r.j.projects)) ? { rows: r.j.projects.filter(x => x && x.blessed === true) } : { err: 'Could not load trusted projects.' };
       paint();
-    }).catch(() => { S.projects = { err: 'Could not load trusted projects.' }; paint(); });
-    ltRefresh();
+    }).catch(() => { came('projects'); S.projects = { err: 'Could not load trusted projects.' }; paint(); });
+    ltRefresh().then(() => { if (came('lt')) paint(); });
     H.pollFeed().then(() => paint(), () => {});   // the floor-wide FEED truth, re-asked now (never a 60 s-stale NO FEED)
   }
   function probeSeam() {
@@ -925,6 +938,14 @@ const WorkflowPanel = (() => {
     // a field has focus: refresh only the facts that follow the floor, never the field being typed in
     for (const n of $$('[data-live]')) { const fn = LIVE[n.dataset.live]; if (fn) { const h = fn(f, n); if (h != null) n.innerHTML = h; } }   // (null: leave it — the cursor is inside)
     wireLive();
+    // the first read came while a job was being typed: its starts appear, and the typing goes on
+    const job = $('#wf-send-in');
+    if ($('.wf-starts-wait') && !startsReading()) {
+      const at = job && document.activeElement === job ? [job.selectionStart, job.selectionEnd] : null;
+      paintBody(f);
+      const now = at && $('#wf-send-in');
+      if (now) { now.focus({ preventScroll: true }); now.setSelectionRange(at[0], at[1]); }
+    }
   }
   const LIVE = {};
   LIVE.send = (f, n) => (n.contains(document.activeElement) ? null : sendDynHTML(f));   // the SEND box follows the job; never rebuilt under the cursor
@@ -1291,6 +1312,11 @@ const WorkflowPanel = (() => {
       + '<textarea id="wf-send-in" class="refit-input refit-brief" rows="3" maxlength="2000" aria-label="The job to send down this line" placeholder="What should the line work on? e.g. Find this week’s most useful research on sleep and memory.">'
       + esc(S.testJob[S.lineKey] || '') + '</textarea>'
       + '<div data-live="send">' + sendDynHTML(f) + '</div></section>';
+    const wireInbox = () => { const job = $('#wf-send-in'); job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; saveTests(); }); wireSend(); };   // the job to send (it is also this line's test job)
+    if (startsReading()) {
+      body.innerHTML = sendHTML + '<section class="wf-sec wf-starts-wait" id="wf-starts"><h3>Or start it automatically</h3><p class="wf-help" role="status">Reading what starts this workflow…</p></section>';
+      return wireInbox();
+    }
     body.innerHTML = sendHTML + '<section class="wf-sec" id="wf-starts"><h3>Or start it automatically</h3>'
       + '<p class="wf-help">Any of these runs the <b>whole line</b> by itself. A direct COMMS message only runs the agent you message.</p>'
       + startHead('A schedule', !S.cron ? 'reading…' : routines.length ? '' : 'none yet', 'rt',
@@ -1330,10 +1356,7 @@ const WorkflowPanel = (() => {
       + limField('lb-msg', 'maxUsdPerMessage', '$ per message, whole line', LD.maxUsdPerMessage.toFixed(2), '0.05')
       + limField('lb-day', 'maxUsdPerDay', '$ per day, this line', 'off', '0.50')
       + '<div class="wf-help lb-note" id="lb-note">' + esc(lbDefaultNote) + '</div></details>';
-    // the job to send (it is also this line's test job)
-    const job = $('#wf-send-in');
-    job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; saveTests(); });
-    wireSend();
+    wireInbox();
     $$('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go) select(b.dataset.go); });
     // LINE BUDGET: one save for the three fields; the saved (clamped) answer is re-painted INTO the fields
     const lbNums = $$('.lb-num'), lbNote = $('#lb-note');
