@@ -11,14 +11,15 @@
    conditions change, is recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
    land AFTER arming do.
    When not every one of them could be recorded (more than `armEntries`, or one the system would not describe), the rule goes by the
-   dates of what it has no record of: neither written nor created since the arming is old and starts nothing (`oldBefore`, 12-23).
+   dates of what it has no record of: neither written nor created since the arming is old and starts nothing (`oldBefore`, 12-23). The same
+   once a full record has let its oldest entries go (trigger-runner.js saveSeen).
 
    Injected fs/path/clock only (determinism law). The host owns the timer, the seen-store and admission.
 
    makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, armEntries?, readCap? })
      baseline(dir, nowMs)                  -> Promise<{ ok, keys[], oldBefore, error? }>   oldBefore: nowMs when keys are not all of them, else 0
-     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at, oldBefore, names[] }>   the old files a rule of before 0.17 has no record of
-     scan(dir, seen, pending, nowMs, oldBefore) -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, names[], error? }>
+     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at, leftAt, oldBefore, names[] }>   the old files a rule of before 0.17 has no record of
+     scan(dir, seen, pending, nowMs, oldBefore, leftAt) -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, names[], error? }>
        names: everything in the folder, also past the look (what the record of fired files must not forget: trigger-runner.js saveSeen)
        over: the words for a folder with more files than one look reads, or with old files that start nothing (null when there is nothing to say)
      readItem(abs, name)                   -> Promise<{ ok, binary, content, truncated, error? }> */
@@ -29,8 +30,8 @@ const { note: failNote } = require('../failopen.js');
 const overWords = n => 'this folder has more than ' + n + ' files, so new ones can be missed. Move finished files out of it, or choose another folder.';
 /* A file MOVED in keeps both its dates, and some systems give a copy no date of its own either: those cannot be told from the old ones, so
    the rule says it. Shown while such a file is in view; true on every system. */
-const oldWords = n => 'ome files here are from before this rule was last set or resumed and start no job: not all of them could be recorded then. An old file you add now can be left alone too. To record them all, leave at most ' + n + ' files here and press PAUSE, then RESUME.';
-const OVER_RE = /^(?:this folder has more than \d+ files|some files here are from before this rule)/;
+const oldWords = n => 'ome files here are older than this rule\'s record and start no job. An old file you add now can be left alone too. To run one, save it again. To record them all, leave at most ' + n + ' files here and press PAUSE, then RESUME.';
+const OVER_RE = /^(?:this folder has more than \d+ files|some files here are (?:from before|older than) this rule)/;
 function makeFolderWatcher(deps) {
   const d = deps || {};
   const fsp = d.fsp, P = d.pathMod;
@@ -65,20 +66,21 @@ function makeFolderWatcher(deps) {
      neither written nor created (a copy is) after that moment; nobody saw it land, and the note says those can be missed. Inside the
      look, only when nothing at all happened to it since: a move changes changedMs, so a file moved in still starts.
      A RECORD THAT IS FULL has lost keys as well: 0.16 dropped the oldest, also of files still in the folder. All it lost was stamped
-     before the oldest it still has, so that is the moment to go by. */
+     before the oldest it still has, so that is the moment to go by, and what is written down now goes one before it: it is older. A file that
+     was waiting for its turn looks just the same, so the rule says that these start no job, and how to run one (leftAt, their stamp). */
   async function leftOut(dir, seen) {
-    const same = new Map(), stamps = Object.values(seen || {}); let at = stamps.length >= T.SEEN_MAX ? stamps.reduce((a, b) => Math.min(a, b)) : 0;
+    const same = new Map(), stamps = Object.values(seen || {}), full = stamps.length >= T.SEEN_MAX; let at = full ? stamps.reduce((a, b) => Math.min(a, b)) : 0;
     for (const stamp of stamps) { const n = (same.get(stamp) || 0) + 1; same.set(stamp, n); if (n >= maxEntries && stamp > at) at = stamp; }
     if (!at) return { ok: true, keys: [], at, oldBefore: 0 };
     let files;
     try { files = await listFiles(dir, armEntries); } catch (e) { void e; return { ok: false, keys: [], at, oldBefore: 0 }; }   // the scan that follows says why
     const old = files.filter((f, i) => Math.max(f.mtimeMs, f.bornMs, i < maxEntries ? f.changedMs : 0) <= at).map(f => T.fileKey(f.name, f)).filter(k => !Object.prototype.hasOwnProperty.call(seen, k));
-    return { ok: true, at, keys: old, oldBefore: files.over || files.unread ? at : 0, names: files.names };
+    return { ok: true, at: full ? at - 1 : at, leftAt: full && old.length ? at - 1 : 0, keys: old, oldBefore: files.over || files.unread ? at : 0, names: files.names };
   }
 
   /* scan — `seen` is a key->firedAt map (read-only here), `pending` the previous scan's name->{size,mtimeMs,since}.
      Returns the files that have SETTLED and were never seen, plus the next pending map to carry forward. */
-  async function scan(dir, seen, pending, nowMs, oldBefore) {
+  async function scan(dir, seen, pending, nowMs, oldBefore, leftAt) {
     let files, left = false;
     try { files = await listFiles(dir, maxEntries); }
     catch (e) { return { ok: false, ready: [], pending: new Map(), error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
@@ -86,7 +88,7 @@ function makeFolderWatcher(deps) {
     const next = new Map(), ready = [];
     for (const f of files) {
       const key = T.fileKey(f.name, f);
-      if (seen && Object.prototype.hasOwnProperty.call(seen, key)) continue;
+      if (seen && Object.prototype.hasOwnProperty.call(seen, key)) { if (leftAt && seen[key] === leftAt) left = true; continue; }
       if (oldBefore && Math.max(f.mtimeMs, f.bornMs) < oldBefore) { left = true; continue; }
       const p = prev.get(f.name);
       const same = !!(p && p.size === f.size && p.mtimeMs === f.mtimeMs);

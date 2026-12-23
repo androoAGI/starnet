@@ -72,7 +72,7 @@ function fixture(dir) {
   } });
   const trigger = runner.create({ kind: 'webhook', lineId: plan.lines[0].lineId, maxPerHour: 60 }).trigger.id;
   return { book, runner, trigger, calls, events, warnings, state: () => state, disk: () => store.load().value,
-    fail: (terminal, rate) => { failTerminal = terminal; failRate = !!rate; },
+    later: ms => { time += ms; }, fail: (terminal, rate) => { failTerminal = terminal; failRate = !!rate; },
     depth: () => depths.get('writer') || 0, hub: () => hub, close: () => { if (hub) hub.close(); } };
 }
 
@@ -136,6 +136,34 @@ function fixture(dir) {
         A.eq(f.runner.view(f.trigger).lastOutcome.jobId, next, 'trigger readback advances to the actual following job');
         A.eq(f.book.stop(held, 'user'), false, 'repeated cancellation cannot replay terminal projection');
         A.eq(f.events.filter(event => event.name === 'workitem.delivered').length, 1, 'only the following confirmed job publishes a delivered crate');
+      } finally { f.close(); }
+    }
+    // 0.17 hold: the refused ending is written by the next delivery or the next tick, not by a STOP alone. Until then nothing of the rule ran.
+    for (const how of ['delivery', 'tick']) {
+      const f = fixture(path.join(root, 'heal-' + how)), id = 'job-refused00001', next = 'job-after0000001';
+      try {
+        f.fail(true, true); let refusal = null;
+        try { f.runner.enqueue(f.trigger, { jobId: id, text: 'Never started.' }); } catch (e) { refusal = e; }
+        A.eq(!!(refusal && refusal.nothingRan), true, how + ': the refusal says that nothing ran, so the sender\'s key is let go');
+        f.fail(false);
+        if (how === 'tick') { await f.runner.tickFolders(); A.eq([J.get(f.disk(), id).status, f.runner.view(f.trigger).queued], ['failed', 0], 'the tick writes the refused ending'); }
+        A.ok(f.runner.enqueue(f.trigger, { jobId: next, text: 'Second job.' }).ok, how + ': the next delivery is accepted');
+        for (let i = 0; i < 100; i++) await turn();
+        A.eq([J.get(f.disk(), id).status, J.get(f.disk(), next).outcome, f.calls.length, f.runner.view(f.trigger).queued], ['failed', 'delivered', 1, 0], how + ': it runs, once, and the refused one never does');
+        A.ok(/nothing ran/.test(J.get(f.disk(), id).error), how + ': the refused one says that nothing ran');
+      } finally { f.close(); }
+    }
+    {
+      const f = fixture(path.join(root, 'heal-ran')), ran = 'job-ran000000001', next = 'job-after0000002';
+      try {
+        f.fail(true); f.runner.enqueue(f.trigger, { jobId: ran, text: 'First job.' });
+        for (let i = 0; i < 100; i++) await turn();
+        A.ok(f.runner.enqueue(f.trigger, { jobId: next, text: 'Second job.' }).ok, 'a delivery behind it is accepted while the disk refuses');
+        await f.runner.tickFolders(); for (let i = 0; i < 20; i++) await turn();
+        A.eq([J.get(f.disk(), ran).status, f.calls.length], ['running', 1], 'a tick on the full disk changes nothing');
+        f.fail(false); f.later(16000); await f.runner.tickFolders(); for (let i = 0; i < 100; i++) await turn();
+        A.eq([J.get(f.disk(), ran).outcome, J.get(f.disk(), ran).usd, J.get(f.disk(), next).outcome], ['delivered', 0.1, 'delivered'], 'then the finished job gets its own ending and the one behind it runs');
+        A.eq([f.calls.length, f.runner.view(f.trigger).queued, f.depth(), f.events.filter(e => e.name === 'workitem.delivered').length], [2, 0, 0, 2], 'no work ran twice, and each is delivered once');
       } finally { f.close(); }
     }
   } finally {

@@ -123,13 +123,18 @@ function makeTriggerRunner(deps) {
   function saveSeen() {
     /* bound each trigger's record in place (callers hold references to the inner maps): drop the OLDEST stamps, but never the one a file
        that is still in the folder goes by. Those were the first to go: the files that were there when the rule was armed carry the oldest
-       stamps of all, and each of them then started a job (0.17 hold). What was there at the last look is `names`; before a look nothing goes. */
+       stamps of all, and each of them then started a job (0.17 hold). What was there at the last look is `names`; before a look nothing goes.
+       A look can miss a file for a moment (a network drive, a sync). So once the oldest entries go, the rule goes by the dates of what it has
+       no record of, as after an arming that could not record everything: older than those entries is old and starts nothing (`oldBefore`). */
     for (const id of Object.keys(seen)) {
       const m = seen[id], keys = m ? Object.keys(m) : [], names = (live.get(id) || {}).names;
       if (keys.length <= T.SEEN_MAX || !names) continue;
       const here = new Set(names), current = new Map();   // a file saved again has a key per version: only its newest is kept for it
       keys.sort((a, b) => m[a] - m[b]).forEach(k => current.set(T.nameOfKey(k), k));
-      keys.filter(k => { const name = T.nameOfKey(k); return !here.has(name) || current.get(name) !== k; }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
+      const go = new Set(keys.filter(k => { const name = T.nameOfKey(k); return !here.has(name) || current.get(name) !== k; }).slice(0, keys.length - T.SEEN_MAX));
+      const low = m[keys.find(k => !go.has(k))], past = Math.max(0, ...Array.from(go, k => m[k]).filter(at => at <= low));   // the oldest that stays; the newest that goes and is as old
+      if (past && !patch(id, t => ({ oldBefore: Math.max(t.oldBefore || 0, past + 1) }))) continue;   // that is on disk first, or nothing goes
+      go.forEach(k => { delete m[k]; });
     }
     try { seenStore.save(seen); return true; } catch (e) { warn('[triggers] fired-file record persist failed: ' + ((e && e.message) || e)); return false; }
   }
@@ -227,8 +232,21 @@ function makeTriggerRunner(deps) {
     if (s.queue.indexOf(item) < 0) s.queue.unshift(item);
     job.stopHandle = queueStopOwner(id, s, item);
   }
+  /* AN ENDING THE DISK REFUSED IS WRITTEN AGAIN by the next delivery and the next tick, not by a STOP alone: until it is on disk nothing
+     behind it may start, so a rule whose disk had been full once took every later delivery and ran none of them. This only writes the end
+     of an item that never started, was withdrawn or has already run: it never runs one. */
+  function writeHeld(id, s) {
+    for (const item of s.queue.filter(x => x.finishHeld)) {
+      let result = null;
+      try { result = item.job ? lineRunner.settle(item.job, item.job.pendingFinish || item.withdrawalFacts || {}) : null; }
+      catch (e) { s.heldAt = now(); warn('[triggers] the refused ending still cannot be written: ' + ((e && e.message) || e)); return; }
+      releaseQueued(s, item, result);
+    }
+    if (s.removed && !s.busy && !s.queue.length) retire(id, s);
+  }
   function enqueue(id, item) {
     const nowMs = now();
+    if (live.has(id)) writeHeld(id, live.get(id));
     const c = canAccept(id, nowMs);
     if (!c.ok) { if (c.code === 'refused' || c.code === 'rate' || c.code === 'busy') recordError(id, c.error); return c; }
     const t = get(id);
@@ -260,7 +278,7 @@ function makeTriggerRunner(deps) {
     if (!message && !reserve()) {
       if (queued.job) {
         try { lineRunner.settle(queued.job, { error: 'The trigger rate admission could not be saved; nothing ran.' }); }
-        catch (error) { holdFinish(id, s, queued, queued.job); throw error; }
+        catch (error) { holdFinish(id, s, queued, queued.job); error.nothingRan = true; throw error; }   // the sender's key is let go (index.js)
       }
       return refused;
     }
@@ -526,7 +544,7 @@ function makeTriggerRunner(deps) {
        new mail after a change (trigger-mail.js revision). A new name or hourly limit leaves what starts, and what is asked, as it was:
        the rule stays the same one, so mail waiting for its turn is not skipped (0.17 hold). */
     const starts = r => r && JSON.stringify([r.enabled, r.lineId, r.config, r.secretHash]);
-    if (rebase) { changes.allRecorded = true; changes.oldBefore = extra.oldBefore; }
+    if (rebase) { changes.allRecorded = true; changes.oldBefore = extra.oldBefore; changes.leftAt = 0; }
     if (rebase || starts(T.normalizeTrigger(Object.assign({}, t, changes))) !== starts(t)) changes.updatedAt = Math.max(now(), t.updatedAt + 1);
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
@@ -569,7 +587,7 @@ function makeTriggerRunner(deps) {
     if (left.at) {
       s.names = left.names;
       for (const k of left.keys) mine[k] = left.at;
-      if (!saveSeen() || !patch(t.id, () => ({ allRecorded: true, oldBefore: left.oldBefore }))) {
+      if (!saveSeen() || !patch(t.id, cur => ({ allRecorded: true, leftAt: left.leftAt, oldBefore: Math.max(cur.oldBefore || 0, left.oldBefore) }))) {
         for (const k of left.keys) delete mine[k];
         recordError(t.id, UNRECORDED);
         return false;
@@ -582,6 +600,7 @@ function makeTriggerRunner(deps) {
 
   /* ---- the FOLDER poll: one pass over every enabled folder trigger (the host arms the interval) ---- */
   async function tickFolders() {
+    for (const [id, s] of Array.from(live)) if (s.queue.some(x => x.finishHeld) && !(now() - s.heldAt < READ_BACKOFF_MS)) { writeHeld(id, s); pump(id); }
     if (!d.watcher) return 0;
     let admitted = 0;
     for (const t of records.slice()) {
@@ -592,7 +611,7 @@ function makeTriggerRunner(deps) {
       try {
         const mine = seen[t.id] || (seen[t.id] = {});
         if (!t.allRecorded && !s.allRecorded && !await recordLeftOut(t, s, mine)) continue;
-        const res = await d.watcher.scan(t.config.path, mine, s.pending, now(), (get(t.id) || t).oldBefore);
+        const res = await d.watcher.scan(t.config.path, mine, s.pending, now(), (get(t.id) || t).oldBefore, (get(t.id) || t).leftAt);
         if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) continue;
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }
         // the folder is readable again: a scan failure on record is no longer true — clear it (a fire error stays)

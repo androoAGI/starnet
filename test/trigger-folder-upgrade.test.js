@@ -132,7 +132,7 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
     } finally { s.end(); }
   }
   /* ---- MORE FILES THAN AN ARMING READS (0.17 hold): the ones behind them have no record, only their dates ---- */
-  const OLDER = /[Ss]ome files here are from before this rule was last set or resumed and start no job/, UNDATED = p => Object.assign({}, p, { stat: async f => { const st = await p.stat(f); st.birthtimeMs = 0; return st; } });
+  const OLDER = /[Ss]ome files here are older than this rule's record and start no job\. .*To run one, save it again\./, UNDATED = p => Object.assign({}, p, { stat: async f => { const st = await p.stat(f); st.birthtimeMs = 0; return st; } });
   for (const upgraded of [false, true]) {
     const s = await station(NAMES, { arm: 5, fresh: !upgraded }), how = upgraded ? 'armed before 0.17: ' : 'armed now: ';
     try {
@@ -184,7 +184,28 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
       A.eq(await up.looks(8), ['moved.txt'], how + 'a file moved in is new too, whatever its own dates');
       s.drop('moved.txt'); for (let i = 0; i < 4; i++) { s.put('again.txt'); fs.appendFileSync(s.at('again.txt'), ' '.repeat(i)); await up.looks(2); }
       A.eq([Object.keys(s.disk.seen[id]).length, Object.keys(s.disk.seen[id]).filter(k => /^again/.test(k)).length], [FULL, 4], how + 'a file saved over and over takes the place of files that are gone');
-      A.eq([await s.start().looks(8), up.R.view(id).lastError], [[], null], how + 'nothing starts after a restart either');
+      const later = s.start(), said = () => later.R.view(id).lastError || '';
+      A.eq([await later.looks(8), OLDER.test(said())], [[], v016], how + 'nothing starts after a restart either' + (v016 ? ', and the rule still says that these two start no job: ' : '') + said());
+      if (v016) {
+        // 0.16.0 cannot have told us whether they ever started: they are left alone, and the rule says it and what to do
+        fs.appendFileSync(s.at('a.txt'), '!');
+        A.eq([await later.looks(8), OLDER.test(said())], [['a.txt!'], true], how + 'one of them saved again starts its job, as the note says');
+        s.drop('b.txt'); A.eq([await later.looks(8), said()], [[], ''], how + 'none of them is left: there is nothing to say');
+      }
+    } finally { s.end(); }
+  }
+  // the list a folder gives is not always whole (a network drive, a sync): a file out of it for a moment is not gone, and its entry can go meanwhile
+  for (const v016 of [false, true]) {
+    let hidden = false; const how = v016 ? 'old files out of the list for a moment, a record of 0.16.0: ' : 'old files out of the list for a moment: ';
+    const s = await station(['a.txt', 'b.txt'], { fresh: !v016, wrote: 0, fsp: p => Object.assign({}, p, { readdir: async (...x) => (await p.readdir(...x)).filter(e => !hidden || !/^[ab]\.txt$/.test(e.name)) }) });
+    try {
+      const id = v016 ? ID : await s.start().make(); fill(s.disk.seen[id], Date.now()); await wait(30);
+      const up = s.start(); await up.looks(); hidden = true; s.put('new.txt');
+      A.eq(await up.looks(8), ['new.txt'], how + 'the new one starts meanwhile');
+      hidden = false;
+      A.eq([await up.looks(8), OLDER.test(up.R.view(id).lastError || '')], [[], true], how + 'they are back and start nothing, and the rule says so');
+      s.drop('new.txt'); s.put('newer.txt');
+      A.eq([await s.start().looks(8)], [['newer.txt']], how + 'the same after a restart, and a new file starts its job');
     } finally { s.end(); }
   }
   // more files still in the folder than the record is long: none of them is forgotten, also not by a restart

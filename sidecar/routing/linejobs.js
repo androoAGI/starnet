@@ -466,6 +466,12 @@ function note(state, id, n) {
    job says what the station recorded of it instead of a bare "send it again" ('' = any other stage; sidecar/agy/steps.js). */
 const SEND_AGAIN = ' — send it again';   // sidecar/schedule-rerun.js takes it back while the job's own schedule runs it again
 const BOOT_WHY = 'the station stopped while this job was out' + SEND_AGAIN;
+/* A job the station restarted under before any stage of it was on record (a stage is written down BEFORE its run starts): what a webhook
+   answers when its Idempotency-Key comes again, or '' for every other job. */
+function cutBeforeStart(j) {
+  return j && j.status === 'interrupted' && j.stop && j.stop.code === 'restart' && !(j.stages || []).length && !(j.runs || []).length && !owns(j, 'entryAdmission') && !owns(j, 'continuation')
+    ? 'StarNet restarted before any step of this job was on record, and the job will not run any more. Look at it in Workflows, then send the work with a new key if it is still needed.' : '';
+}
 function boot(state, at, ownedIds, closedNote) {
   // Do not replace original bytes while boot-normalizing another row beside an
   // oversized/uncapturable payload. Every public mutation helper refuses it too.
@@ -768,6 +774,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { SEND_AGAIN, glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

@@ -167,8 +167,8 @@ const FULL = () => Object.assign(new Error('ENOSPC: no space left on device, wri
       A.ok(asked.length === 0 && /^nothing was rendered: (cut(_?\d+\.exr|\.mp4)?|Cafe\u0301 1\.mp4) is already in renders and no restore point holds it/i.test(no), 'render beside ' + names.join(' and ') + ': nothing is sent (' + no + ')');
       j.put('renders/other.fcpxml', 'x'); j.put('renders/other.txt', 'y'); await render('other');
       A.eq(asked.length, 1, 'render: files a restore point holds do not stop it');
-      for (const n of ['take-2.mp4', 'take 2.mp4', 'take_2.mp4', 'takes.mp4', '2take.mp4']) j.put('renders/' + n, 'FINISHED'); await render('take');
-      A.eq(asked.length, 2, 'render: nor do files of another name');
+      for (const n of ['take-2.mp4', 'take 2.mp4', 'take_2.mp4', 'takes.mp4', '2take.mp4', 'take2.mp4', 'take_2024.mp4', 'take12.mov.mp4']) j.put('renders/' + n, 'FINISHED'); const other = await fails(render('take'));
+      A.eq([asked.length, other], [2, ''], 'render: nor do films of another name, a number behind it included (take2, Episode 12 beside Episode 1)');
     })())
   ]);
   fs.rmSync(BASE, { recursive: true, force: true });
