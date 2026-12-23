@@ -53,6 +53,7 @@ const say = async a => { answer = a; await QuerySpine.invalidate('cron', { refre
   vm.runInContext(read('frontend/app/crewactivity.js') + '\nthis.CrewActivity = CrewActivity;', ctx);
   const crew = ctx.CrewActivity.collect({ sessions: [], needs: rows, jobs: [], agents: ['agent', 'nova'], scope: '' });
   A.eq([...crew].map(([aid, list]) => [aid, [...list].map(r => r.need + ' ' + r.detail)]), [['nova', ['schedule:a waits for a review in WORK', 'schedule:b KAI needs a desk or computer', 'schedule:c its workflow is gone', 'schedule:d step 1 is KAI now, not NOVA']]], 'under the agent, once each');
+  A.eq([NY.kindLabel(charge), [...crew.get('nova')].map(r => r.tag)], ['Schedule', Array(4).fill('Schedule')], 'and calls it what it is: a schedule need not have a workflow');
   // ONE row per schedule: its failed run is not a second one, and running it again would be refused
   sessions.push({ id: 'cron-r1', title: 'Weekly digest', agentId: 'nova', lastRunOk: false, lastRunReason: 'error', lastActiveAt: NOW - 60000, automation: { kind: 'routine', id: 'a', name: 'Weekly digest' } },
     { id: 'cron-r2', title: 'Fine', agentId: 'nova', lastRunOk: false, lastRunReason: 'error', lastActiveAt: NOW - 60000, automation: { kind: 'routine', id: 'f', name: 'Fine' } });

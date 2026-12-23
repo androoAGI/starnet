@@ -363,7 +363,7 @@ const NeedsYou = (() => {
     if (i.kind === 'group') return /approval/.test(String(i.what)) ? 'Approval' : 'Question';
     if (i.kind === 'build') return (i.n > 1 ? i.n + ' builds' : 'Build') + ' to review';
     if (END_LABEL[i.kind]) return END_LABEL[i.kind][endOf(i)];
-    return KIND_LABEL[i.kind] || 'Waiting';
+    return i.schedule ? 'Schedule' : KIND_LABEL[i.kind] || 'Waiting';
   }
   // a build's door is its own session, named for the build its line already names: the card says that place once
   // ...and so is a routine fire's (its session is titled for the routine its line names)
