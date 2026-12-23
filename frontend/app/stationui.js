@@ -9484,7 +9484,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // COLLAPSED trail (clarity fix 2026-07-15): the driver records one decision per ~minute, so raw rows were
         // twelve identical "declined · you were here" lines — pure noise. trailLines groups consecutive same-reason
         // rows into "4:26–4:37 PM · declined ×12 · …" (every row still derives from real ledger entries).
-        const lines = NightReport.trailLines(Array.isArray(entries) ? entries : [], tz()).slice(0, 12);
+        const lines = NightReport.trailLines(Array.isArray(entries) ? entries : [], tz(), Date.now()).slice(0, 12);
         if (!lines.length) { nsTrail.innerHTML = '<p class="set-about">No decisions yet.</p>'; return; }
         nsTrail.innerHTML = lines.map(t => '<div class="set-row"><span class="dim">' + esc(t) + '</span></div>').join('');
       };

@@ -69,7 +69,7 @@ A.eq(acted.drafts.length, 2, 'drafts carried through for the "show me" reveal');
 /* ---------- compose(): the honest DECLINED half — grouped by gate, LOCAL time ---------- */
 const mixed = NR.compose({
   status: { active: true, binding: 'leash' },
-  awaySince: 1000, nowMs: 999999, tzOffsetMin: -300,
+  awaySince: 1000, nowMs: T0610Z + 3600000, tzOffsetMin: -300,
   ledger: [
     { source: 'nightshift', kind: 'act', ts: 2000 },
     { source: 'nightshift', kind: 'decline', binding: 'leash', ts: T0610Z },
@@ -247,6 +247,23 @@ A.ok(/verify|check/i.test(NR.bindingPhrase('precheck-error')) && /stood down saf
 A.eq(NR.trailLine({ ts: T0610Z, kind: 'decline', binding: 'leash' }, -300), '1:10 AM · declined · today’s job limit was already used', 'a decline row: local time · declined · gate reason');
 A.eq(NR.trailLine({ ts: T0610Z, kind: 'act', detail: { title: 'Wrote X' } }, -300), '1:10 AM · acted · Wrote X', 'an act row names the title from detail');
 A.ok(/noted/.test(NR.trailLine({ ts: T0610Z, kind: 'note', reason: 'delivered' }, -300)), 'a note row renders its reason');
+
+/* ---------- another day says its date, and no line holds the station's own codes (12-22) ---------- */
+{
+  const at = T0610Z, day = 86400000;   // 1:10 AM local
+  A.eq(NR.trailLine({ ts: at, kind: 'act', detail: { title: 'Wrote X' } }, -300, at + 3600000), '1:10 AM · acted · Wrote X', 'today: the clock alone');
+  const old = NR.trailLine({ ts: at, kind: 'act', detail: { title: 'Wrote X' } }, -300, at + day);
+  A.ok(/^[A-Z][a-z]{2} \d{1,2}, 1:10 AM · acted · Wrote X$/.test(old), 'yesterday: its date too: ' + old);
+  const span = [{ ts: at, kind: 'decline', binding: 'leash' }, { ts: at - 4 * 3600000, kind: 'decline', binding: 'leash' }];
+  A.ok(/^[A-Z][a-z]{2} \d{1,2}, 9:10 PM–[A-Z][a-z]{2} \d{1,2}, 1:10 AM · declined ×2/.test(NR.trailLines(span, -300, at + 60000)[0]), 'a span over midnight names both days: ' + NR.trailLines(span, -300, at + 60000)[0]);
+  const status = { active: true, lastBeatAt: at, nextEligibleAt: at + day };
+  const m = NR.panelModel({ status, tzOffsetMin: -300, nowMs: at + day - 3600000 });
+  A.ok(/^[A-Z][a-z]{2} \d{1,2}, 1:10 AM$/.test(m.lastBeatText), 'LAST JOB of yesterday: ' + m.lastBeatText);
+  A.eq(NR.panelModel({ status: { ...status, lastBeatAt: at + day - 7200000 }, tzOffsetMin: -300, nowMs: at + day - 3600000 }).nextEligibleText, '1:10 AM', 'a time still today stays a clock');
+  for (const reason of ['duplicate-backlog', 'duplicate-veto', 'queue-refused', 'not-ready:cold', 'no-workshop-grant', 'workshop-grant:auto', 'posture-revoked', 'off-focus', 'focus', 'stood-down', 'no-deliverable', 'error: ECONNRESET at 10.0.0.1', 'some-new-code'])
+    A.ok(!/[a-z]-[a-z]+-?|:auto|ECONNRESET|error:/.test(NR.trailLine({ ts: at, kind: 'note', reason }, -300).replace('1:10 AM · noted', '')), 'plain words, never a code: ' + NR.trailLine({ ts: at, kind: 'note', reason }, -300));
+  A.eq(NR.trailLine({ ts: at, kind: 'note', reason: 'duplicate-backlog' }, -300), '1:10 AM · noted · its idea was already on its list, so nothing new was made', 'and it says what happened');
+}
 
 /* ---------- collapseTrail()/trailLines(): the per-tick decline spam collapses to one honest span (2026-07-15) ----------
    The driver records a decision every ~minute; the panel used to print 12 identical "declined · you were here"
