@@ -204,6 +204,12 @@ const MODEL = 'hook-job-fixture';
     A.eq(count('queued-estop'), 0, 'E-STOP never starts a waiting job');
     A.eq((await hook(trigger, 'while-halted', { token: 'never-halted' })).status, 409, 'halted station refuses new keyed work');
     A.eq(count('never-halted'), 0, 'halt refusal buys no provider call');
+    // the sender sends it again once automation is back: the refusal is not kept as that key's answer for a day (0.17 hold)
+    await api('POST', '/api/halt/resume', { confirm: true });
+    const again = await hook(trigger, 'while-halted', { token: 'never-halted' });
+    A.eq(again.status, 202, 'sent again after automation resumes, the same key is accepted: ' + again.text.slice(0, 160));
+    A.eq([(await settled(again.body.jobId)).outcome, count('never-halted')], ['delivered', 1], 'and its work runs, once');
+    A.eq([(await hook(trigger, 'while-halted', { token: 'never-halted' })).body.jobId, count('never-halted')], [again.body.jobId, 1], 'and the key then stands for that one job');
     A.report('line-hook-jobs.e2e');
   } catch (error) {
     // Synthetic-only evidence survives fixture cleanup. Preserve actual request text and durable jobs so a

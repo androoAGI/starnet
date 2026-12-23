@@ -157,6 +157,7 @@ const ImproveCommit=(()=>{
       if(jobs.length && !op.summary && !(op.undo && last?.summary===summary)) {
         op.summary=summary;
         op.review=true;
+        op.requests=jobs.map(j=>String(j.prompt||'').trim()).filter((p,i,all)=>p && all.indexOf(p)===i);
         ui.paint(); ui.focus('[data-strip="edit-back"]');
         return;
       }
@@ -199,7 +200,8 @@ const ImproveCommit=(()=>{
       const title=op.wrote?'Saving this step…':'Checking schedules…';
       const body=op.review?'<div class="ws-toolbar">'+btn('edit-back','‹ Back')+
         '<strong>Apply to future runs?</strong></div><div class="ws-floor-summary">Only this step changes. '+
-        'Scheduled requests stay as written. Check them in Schedules.</div>'+
+        'Scheduled requests stay as written'+esc(op.requests.map((p,i)=>(i?', ':': ')+'“'+(p.length>160?p.slice(0,159)+'…':p)+'”').join(''))+
+        '. Check them in Schedules.</div>'+
         '<ol class="ws-scheduled-steps" tabindex="0"><li><b>Step '+(op.target.index+1)+' · '+
         esc(name(op.target.aid))+'</b> '+esc(op.text)+'</li></ol><div class="ws-actions">'+
         btn('edit-apply','Apply changes','ws-primary')+'</div>':'<div class="ws-floor-summary" role="status">'+title+'</div>';

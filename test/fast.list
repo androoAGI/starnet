@@ -1063,6 +1063,7 @@ test/model-loop-control.test.js
 test/loop-review-controls.test.js
 test/loop-review-needs-you.test.js
 test/automation-lane-poller.test.js
+test/automation-door-front.test.js
 test/browser-chip-wait.test.js
 test/pollgate.test.js
 test/poll-fetch-deadline.test.js
@@ -1867,6 +1868,7 @@ test/improve-chat.test.js
 test/workflow-improve.test.js
 test/workflow-schedule-summary.test.js
 test/workflow-schedule-edit.test.js
+test/schedule-own-request.test.js
 test/crew-focus.test.js
 test/crew-search.test.js
 test/crew-search-names.test.js

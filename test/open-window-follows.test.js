@@ -100,6 +100,20 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
 
     key('b', 'run').textContent = '… posting line'; key('b', 'run').disabled = true; station.jobs[1].last = 'x'; await end();
     A.eq(key('b', 'run').textContent, '… posting line', 'a RUN NOW still on its way is not handed back to be pressed twice');
+    // RUN NOW takes minutes. What was opened and typed meanwhile was thrown away when it ended (0.17 hold): the real press, its real end
+    {
+      key('b', 'run').textContent = '▶ RUN NOW'; key('b', 'run').disabled = false;
+      const out = document.createElement('div'); out.innerHTML = '<div class="rt-out-b"></div>';
+      const press = vm.runInContext('(async (btn, rowEl, id) => {' + slice(src, "      if (act === 'run') {\n", '\n      }\n    });').replace("if (act === 'run') {", '{') + '\n}})', Object.assign(scope, { sfx() {}, showRunOut() {}, notify() {}, outEl: out, TextDecoder, Error,
+        fetch: async () => { const typing = document.createElement('div'); typing.className = 'rt-edit'; typing.innerHTML = '<textarea>half a sentence</textarea>'; $('[data-id="a"]').after(typing); $('[data-id="a"] .rt-manage').setAttribute('open', ''); station.jobs[1].last = '✓ pressed'; return { ok: true, body: { getReader: () => ({ read: async () => ({ done: true }) }) } }; } }));
+      await press(key('b', 'run'), $('[data-id="b"]'), 'b'); await later(12);
+      A.eq([$('.rt-edit textarea')?.value ?? $('.rt-edit textarea')?.textContent, $('[data-id="a"] .rt-manage').hasAttribute('open')], ['half a sentence', true], 'a run that ends leaves an open editor, its words and an open MANAGE alone');
+      A.eq([/✓ pressed/.test(text('b')), key('b', 'run').textContent, key('b', 'run').disabled], [true, '▶ RUN NOW', false], 'and its own row says how it went');
+      await scope.refresh();   // DISABLE or DELETE pressed on another row draws the whole list
+      A.eq([$('.rt-edit textarea')?.value ?? $('.rt-edit textarea')?.textContent, $('.rt-edit')?.previousElementSibling?.dataset.id], ['half a sentence', 'a'], 'a press on another row keeps the editor under its own');
+      const kept = station.jobs.shift(); await scope.refresh(); A.ok(!$('.rt-edit'), 'its schedule deleted: the editor goes with it'); station.jobs.unshift(kept); await scope.refresh();
+      $('.rt-edit')?.remove(); $('[data-id="a"] .rt-manage').removeAttribute('open'); repaints = 0;
+    }
     key('b', 'run').textContent = '▶ RUN NOW'; key('b', 'run').disabled = false;
 
     // two jobs end while a read is under way: the last word is read too

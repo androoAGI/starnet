@@ -68,8 +68,9 @@ function makeRequestReservations(d) {
           const saved=read(); const current=saved.find(r=>r.id===id);
           if(!current) throw failure('reservation_store_unavailable','Reserved request disappeared');
           // The HTTP handler emits 429 only before run dispatch. A capacity rejection
-          // must remain retryable, not become this key's permanently cached answer.
-          if(response.status===429) {store.set('requests',saved.filter(r=>r.id!==id));return;}
+          // must remain retryable, not become this key's permanently cached answer. The same goes for a refusal that
+          // says nothing was started (unstarted: a webhook that is paused, or automation that is stopped).
+          if(response.status===429 || response.unstarted===true) {store.set('requests',saved.filter(r=>r.id!==id));return;}
           committed=finish(saved,current,response);
         });
         return committed;

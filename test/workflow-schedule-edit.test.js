@@ -4,7 +4,9 @@
 
    MANAGE › EDIT TASK on it offered "Run as" and a task text. Another agent there made a schedule that could never start: RUN NOW and every
    fire ended in "sidecar failure: Saved routing authority is held: workflow-changed". And its name was the first step's words, never the
-   workflow's. The real form, the real check before a run, the real words. */
+   workflow's. The real form, the real check before a run, the real words.
+   12-23 (release hold, item 4a): the form shows what its runs ask for. A request that differs from step 1 was kept and sent, and no screen
+   showed it. */
 const A = require('./_assert.js');
 const fs = require('node:fs'), path = require('node:path');
 const { esc } = require('./helpers/frontend-esc');
@@ -18,28 +20,61 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
 (async () => {
   // ---- the form and the row, lifted as they are ----
   const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); A.ok(i > 0 && j > i, 'fixture: ' + a.trim()); return src.slice(i, j); };
-  const lines = [{ key: ID, name: 'Shop <digest>', dockId: DOCK, agentId: 'orion', ready: true }];
+  const lines = [{ key: ID, name: 'Shop <digest>', dockId: DOCK, agentId: 'orion', ready: true, task: 'Collect three facts.' }];
   const doc = require('./helpers/work-window')().doc;
-  const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
+  const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function perFireLine(', '\n    }\n') + '\n    }\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
   const page = new Function('esc', 'scheduleLines', 'roster', 'document', 'listedJobs', 'Harness', 'agentLabel', 'WorkflowsWindow', 'closeEdit', 'let editSaving = false; const EDIT_PROMPT_MAX = 8000, EDIT_BODY_MAX = 65536, human = String, notify = () => {}, sfx = () => {}, refresh = () => {}, utf8Bytes = s => s.length;\n' +
-    lifted + '\nreturn { runsLine, openEdit };');
+    lifted + '\nreturn { runsLine, openEdit, ownRequest, perFireLine };');
   function open(job) {
     const posts = []; let host = null;
     const p = page(esc, lines, Object.keys(names).map(id => ({ id, name: names[id] })), doc, [job],
       { api: { why: () => '', post: async (url, body) => { posts.push([url, body]); return { ok: true, j: { job: { ...job, ...body.patch } } }; } } }, id => names[id] || id, { scheduleSummary: () => '' }, () => {});
     p.openEdit({ insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } }, job.id, { classList: { add() {} } });
-    return { posts, runs: p.runsLine(job), text: host.textContent, has: q => !!host.querySelector(q), type: (q, v) => { host.querySelector(q).value = v; },
-      save: async () => { host.dispatchEvent({ type: 'click', target: host.querySelector('[data-edit="save"]') }); await new Promise(r => setTimeout(r, 5)); } };
+    const press = async q => { host.dispatchEvent({ type: 'click', target: host.querySelector(q) }); await new Promise(r => setTimeout(r, 5)); };
+    return { posts, runs: p.runsLine(job), own: p.ownRequest(job), spend: p.perFireLine(job), text: host.textContent, has: q => !!host.querySelector(q), of: q => host.querySelector(q)?.value,
+      note: () => host.querySelector('[data-edit-request]')?.textContent, back: () => host.querySelector('[data-edit-same]')?.style.display !== 'none', said: () => host.querySelector('[data-edit-error]').textContent,
+      type: (q, v) => { const n = host.querySelector(q); n.value = v; n.dispatchEvent({ type: 'input', target: n }); }, press, save: () => press('[data-edit="save"]') };
   }
   const flowJob = { id: 'j1', runsLine: true, dockId: DOCK, agentId: 'orion', name: 'Shop <digest>', prompt: 'Collect three facts.', enabled: true };
   {
     const f = open(flowJob);
-    A.ok(!f.has('[data-edit-agent]') && !f.has('[data-edit-prompt]'), 'a workflow\'s schedule: no Run as, no task text');
+    A.ok(!f.has('[data-edit-agent]'), 'a workflow\'s schedule: no Run as');
+    A.eq([f.of('[data-edit-prompt]'), f.back(), f.own], ['Collect three facts.', false, ''], 'it shows what its runs ask for: step 1\'s own words, nothing to go back from');
+    A.ok(/Same as step 1\./.test(f.note()), 'and says they are step 1\'s: ' + f.note());
     A.ok(f.has('[data-edit-name]') && f.has('[data-edit-context]') && /starts the workflow Shop <digest>\./.test(f.text) && /changed in WORK\. The time is changed with RESCHEDULE\./.test(f.text), 'it says which workflow and where the rest is changed: ' + f.text.slice(0, 160));
     await f.save();
     A.eq(f.posts, [], 'nothing changed, nothing sent');
     f.type('[data-edit-name]', 'Every morning'); await f.save();
     A.eq(f.posts, [['/api/cron/update', { id: 'j1', patch: { name: 'Every morning' } }]], 'a new name alone is sent, never the task or the agent');
+  }
+  // a request of its own (one an agent, an older build or START THIS LINE saved): shown, editable, and back to step 1 in one press
+  {
+    const own = { ...flowJob, name: 'New York', prompt: 'Include sales for New York.' };
+    const f = open(own);
+    A.eq([f.own, f.of('[data-edit-prompt]'), f.back()], ['Include sales for New York.', 'Include sales for New York.', true], 'the row and the form both show it');
+    A.ok(/own request/.test(f.note()) && /sent along with step 1, which says: “Collect three facts\.”/.test(f.note()), 'beside what step 1 says: ' + f.note());
+    await f.save();
+    A.eq(f.posts, [], 'looking changes nothing');
+    f.type('[data-edit-prompt]', 'Include sales for Boston.'); await f.save();
+    A.eq(f.posts, [['/api/cron/update', { id: 'j1', patch: { prompt: 'Include sales for Boston.' } }]], 'new words are sent as its request');
+    const g = open(own);
+    await g.press('[data-edit="step"]');
+    A.ok(g.of('[data-edit-prompt]') === 'Collect three facts.' && /Same as step 1/.test(g.note()) && !g.back() && !g.posts.length, 'USE STEP 1 ONLY fills in step 1\'s words and saves nothing yet');
+    await g.save();
+    A.eq(g.posts, [['/api/cron/update', { id: 'j1', patch: { prompt: 'Collect three facts.' } }]], 'and SAVE CHANGES puts it back to step 1');
+    const e = open(own);
+    e.type('[data-edit-prompt]', ' '); await e.save();
+    A.ok(!e.posts.length && /what its runs ask for, or use step 1 only/.test(e.said()), 'an empty one is refused in words: ' + e.said());
+    const crlf = open({ ...own, prompt: 'Two\r\nlines \n' });
+    crlf.type('[data-edit-prompt]', 'Two\nlines \n'); crlf.type('[data-edit-name]', 'NY'); await crlf.save();
+    A.eq(crlf.posts, [['/api/cron/update', { id: 'j1', patch: { name: 'NY' } }]], 'a line ending the field changed is no new request');
+    const gone = open({ ...own, dockId: 'wf_' + 'b'.repeat(24) + '_d0' });
+    A.eq([gone.of('[data-edit-prompt]'), gone.has('[data-edit-request]'), gone.own], ['Include sales for New York.', false, ''], 'a step this page cannot read: the request is shown, nothing is said about step 1');
+  }
+  // the number beside its spend says what it counts (item 10)
+  {
+    const f = open({ ...flowJob, tokensPerFire: { tokens: 26400, starts: 3 } });
+    A.ok(/~26k tokens a run, cached text at a tenth</.test(f.spend) && /counts toward the limit for unattended work, averaged over its last 3 runs\. Cached text counts at a tenth/.test(f.spend) && !/tokens one run used/.test(f.spend), 'tokens a run: ' + f.spend);
   }
   {
     const f = open({ ...flowJob, agentId: 'agent' });
@@ -49,7 +84,7 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   }
   {
     const f = open({ id: 'j2', agentId: 'agent', name: 'Daily scout', prompt: 'Look around.', enabled: true });
-    A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]'), 'an ordinary schedule keeps both');
+    A.ok(f.has('[data-edit-agent]') && f.has('[data-edit-prompt]') && !f.has('[data-edit-flow]') && !f.has('[data-edit-request]') && !f.own, 'an ordinary schedule keeps both');
   }
 
   // a fire refused before it began says so, never the station's own word for it
@@ -97,5 +132,21 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   A.ok(/const routineName = require\('\.\/workflow-edit\.js'\)\.shownNames\(\(\) => admit\.getPlan\(\)\);/.test(host) && /\{ name: routineName\(j\) \}/.test(host)
     && /jobName: [^\n]*routineName\(j\)/.test(host) && /row\.name = routineName\(cronJobs\[i\]\)/.test(host), 'GET /api/cron, the phone and the briefing name it alike');
 
+  // ---- RESCHEDULE on a finished or paused job leaves it paused, and the notice said only "rescheduled" (0.17 hold) ----
+  {
+    const heard = [];
+    const go = async enabled => {
+      let host = null;
+      const row = { dataset: { sched: '', tz: '' }, insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } };
+      const openResched = new Function('document', 'notify', 'Harness', cut('    function openResched(', '\n    }\n') + '\n    }\nconst human = String, sfx = () => {}, refresh = () => {}, closeResched = () => {}, wirePreview = () => {};\nreturn openResched;')(
+        doc, (t, kind) => heard.push([t, kind]), { api: { why: () => '', post: async () => ({ ok: true, j: { job: { enabled, scheduleDisplay: 'once at 9:00' } } }) } });
+      openResched(row, 'j1', { classList: { add() {} } });
+      host.querySelector('[data-sp-input]').value = 'in 2h';
+      host.dispatchEvent({ type: 'click', target: host.querySelector('[data-resched="save"]') });
+      await new Promise(r => setTimeout(r, 5));
+    };
+    await go(true); await go(false);
+    A.eq(heard, [['rescheduled — once at 9:00', 'good'], ['rescheduled — once at 9:00. It is paused: press ENABLE so it runs', 'warn']], 'a paused one says it will not run until it is enabled');
+  }
   A.report('workflow-schedule-edit.test');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -121,6 +121,19 @@ function fixture(dir) {
       A.ok(failed.error && /reservation disk fault/.test(failed.error.message), 'write-ahead reservation failure is surfaced');
       A.eq([f.calls(), f.state().jobs.length], [0, 0], 'failed reservation creates no job and dispatches nothing');
     }
+    {
+      // a delivery refused because nothing could start (automation stopped) is not this key's answer for the next 24 hours
+      const f = fixture(path.join(root, 'refused')), request = f.args('stopped');
+      const refused = await f.ledger().run(request, async () => ({ status: 409, body: { ok: false }, unstarted: true }));
+      A.eq([refused.status, f.calls()], [409, 0], 'the sender hears the refusal and nothing ran');
+      const later = await f.ledger().run({ ...request, runId: 'job-afterresume1' }, f.execute);
+      A.eq([later.status, f.calls(), later.body.jobId], [202, 1, 'job-afterresume1'], 'sent again with the same key once automation is back, it runs');
+      A.eq((await f.ledger().run(request, f.execute)).body.jobId, 'job-afterresume1', 'and from then on the key keeps its one job');
+      A.eq(f.calls(), 1, 'the accepted delivery is never run twice');
+      const kept = f.args('answered');
+      await f.ledger().run(kept, async () => ({ status: 409, body: { ok: false } }));
+      A.eq((await f.ledger().run(kept, f.execute)).status, 409, 'an answer that does not say so stays the key’s answer');
+    }
     A.report('line-hook-reservations.test');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

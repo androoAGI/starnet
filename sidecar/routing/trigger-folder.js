@@ -15,26 +15,31 @@
 
    makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, readCap? })
      baseline(dir)                         -> Promise<{ ok, keys[], error? }>
-     scan(dir, seen, pending, nowMs)       -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, error? }>
+     scan(dir, seen, pending, nowMs)       -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, error? }>
+       over: the words for a folder with more files than one look reads (null when it reads them all)
      readItem(abs, name)                   -> Promise<{ ok, binary, content, truncated, error? }> */
 'use strict';
 const T = require('./triggers.js');
 const { note: failNote } = require('../failopen.js');
 
+const overWords = n => 'this folder has more than ' + n + ' files, so new ones can be missed. Move finished files out of it, or choose another folder.';
+const OVER_RE = /^this folder has more than \d+ files/;
 function makeFolderWatcher(deps) {
   const d = deps || {};
   const fsp = d.fsp, P = d.pathMod;
   if (!fsp || !P) throw new Error('trigger-folder: fsp and pathMod are required');
   const settleMs = (typeof d.settleMs === 'number' && d.settleMs >= 0) ? d.settleMs : 2000;
   const maxEntries = (typeof d.maxEntries === 'number' && d.maxEntries > 0) ? d.maxEntries : 500;
+  // arming looks further than a poll does: it is done once, and a file it does not record would start as new when room is made
+  const armEntries = Math.max(maxEntries, T.SEEN_MAX / 2);
   const readCap = (typeof d.readCap === 'number' && d.readCap > 0) ? d.readCap : T.CONTENT_CAP;
 
-  async function listFiles(dir) {
+  async function listFiles(dir, limit) {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
     const out = [];
     for (const e of entries) {
-      if (out.length >= maxEntries) break;
       if (!e.isFile() || T.isIgnoredName(e.name)) continue;
+      if (out.length >= limit) { out.over = overWords(limit); break; }
       const abs = P.join(dir, e.name);
       let st = null;
       try { st = await fsp.stat(abs); } catch (_) { st = null; }   // vanished between readdir and stat: not a file any more
@@ -44,7 +49,7 @@ function makeFolderWatcher(deps) {
   }
 
   async function baseline(dir) {
-    try { const files = await listFiles(dir); return { ok: true, keys: files.map(f => T.fileKey(f.name, f)) }; }
+    try { const files = await listFiles(dir, armEntries); return { ok: true, keys: files.map(f => T.fileKey(f.name, f)) }; }
     catch (e) { return { ok: false, keys: [], error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
   }
 
@@ -52,7 +57,7 @@ function makeFolderWatcher(deps) {
      Returns the files that have SETTLED and were never seen, plus the next pending map to carry forward. */
   async function scan(dir, seen, pending, nowMs) {
     let files;
-    try { files = await listFiles(dir); }
+    try { files = await listFiles(dir, maxEntries); }
     catch (e) { return { ok: false, ready: [], pending: new Map(), error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
     const prev = pending instanceof Map ? pending : new Map();
     const next = new Map(), ready = [];
@@ -65,7 +70,7 @@ function makeFolderWatcher(deps) {
       next.set(f.name, { size: f.size, mtimeMs: f.mtimeMs, since });
       if (same && (nowMs - since) >= settleMs && (nowMs - f.mtimeMs) >= settleMs) ready.push({ name: f.name, abs: f.abs, size: f.size, mtimeMs: f.mtimeMs, key });
     }
-    return { ok: true, ready, pending: next };
+    return { ok: true, ready, pending: next, over: files.over || null };
   }
 
   async function readItem(abs, name) {
@@ -157,4 +162,4 @@ function makeFolderPolicy(deps) {
   return { check, inside };
 }
 
-module.exports = { makeFolderWatcher, makeFolderPolicy, lineOutputError };
+module.exports = { makeFolderWatcher, makeFolderPolicy, lineOutputError, OVER_RE };

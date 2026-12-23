@@ -216,7 +216,7 @@ function say(d, t) {
       + Math.max(0, 100 - th.windowPct) + '% is kept for you, so unattended work waits until it resets at ' + utc(w.resetsAt);
   }
   if (d.binding === UNATTENDED_RAIL) {
-    return 'unattended work used ' + short(w.tokens) + ' tokens since ' + utc(w.since) + ' (the limit is ' + short(w.limit)
+    return 'unattended work used ' + short(w.tokens) + ' tokens since ' + utc(w.since) + ', cached text counted at a tenth (the limit is ' + short(w.limit)
       + '), so it is paused' + (isNum(w.liftsAt) ? ' until ' + utc(w.liftsAt) : '') + '. To go on now, open SETTINGS › AUTONOMY and press SMALL JOBS or FREE under ON ITS OWN';
   }
   return '';

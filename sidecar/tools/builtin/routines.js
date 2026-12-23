@@ -580,10 +580,13 @@
         // in index.js) — say so, or the model promises the Commander a routine that will now be locked out.
         const cleared = updated && Array.isArray(updated._grantsCleared) ? updated._grantsCleared : [];
         const out = { ok: true, action: action, changed: touched, job: pack(updated || job) };
+        // A schedule made in WORK starts a workflow: words given here become its own request, beside step 1's, never step 1 itself.
+        const own = patch.prompt != null && job.runsLine === true && /^wf_/.test(String(job.dockId || ''));
+        if (own) out.note = 'this schedule starts a workflow: the new prompt is the schedule\'s own request, sent along with step 1\'s instructions. It did not change step 1; the Commander sees both in WORK › AUTOMATIONS › SCHEDULES and can go back to step 1 only there';
         if (cleared.length) out.standingGrantsCleared = { grants: cleared, note: 'the new instruction was not approved by the Commander, so its unattended ' + cleared.join('/') + ' grant was removed; the Commander can re-grant it in WORK › AUTOMATIONS › SCHEDULES' };
         return {
           content: JSON.stringify(out),
-          summary: 'updated routine "' + job.name + '" (' + touched.join(', ') + ')' + (cleared.length ? ' — unattended grants cleared' : '')
+          summary: 'updated routine "' + job.name + '" (' + touched.join(', ') + ')' + (own ? ' — its own request, step 1 is unchanged' : '') + (cleared.length ? ' — unattended grants cleared' : '')
         };
       }
     };

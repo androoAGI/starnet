@@ -69,10 +69,28 @@ function manualConflict(line,plan,expectedSteps,now) {
     return changed;
   return null;
 }
+/* A SCHEDULE'S OWN REQUEST. A schedule made in WORK asks for its first step's words. One can also carry a request of its own, sent along
+   with that step. When the step changes, the two may no longer agree, so nobody but the person decides which one runs ask for: the
+   review shows the request, and the save is refused until its choice comes with it, whatever sent it. */
+const MAX_REQUEST=8000;
+const words=text=>String(text||'').replace(/\r\n?/g,'\n').trim();
+function requestFor(j,next,ask,choice,ctx) {
+  if(!choice) {
+    if(ask) throw new Refusal('This workflow has a schedule with its own request. Choose what its runs ask for before changing step 1.');
+    return j.prompt;
+  }
+  if(choice.use==='step') return next.text;
+  if(choice.use!=='own') stale();
+  if(choice.text===undefined || words(choice.text)===words(j.prompt)) return j.prompt;
+  const text=typeof choice.text==='string'?words(choice.text):'';
+  if(!text || text.length>MAX_REQUEST) throw new Refusal('Write the schedule’s request in 1 to 8,000 characters, or use step 1 only.');
+  if(!ctx.scan(text).ok) throw new Refusal('Check the schedule’s own request before saving.');
+  return text;
+}
 function checkIdle(id,ctx) {
   if(ctx.running(id)) throw new Refusal('Wait for this workflow to finish before changing its steps.');
 }
-function prepare(spec,ctx,jobs) {
+function prepare(spec,ctx,jobs,saving=false) {
   const {id,tasks}=spec;
   if(!key.test(id) || ctx.degraded()) stale();
   checkIdle(id,ctx);
@@ -90,7 +108,8 @@ function prepare(spec,ctx,jobs) {
     try { aid=ctx.parseAgent(step.aid); } catch (_) { throw invalid; }
     if(aid!==step.aid || !ctx.hasAgent(aid)) throw invalid;
   }
-  const nextById=new Map();
+  const nextById=new Map(), prompts=new Map();
+  const named=shownNames(()=>({lines:[{lineId:id,name:before.name}],dockBays:before.tasks.map(t=>({propId:t.id,brief:t.text}))}));
   const summary=linked.map(j=>{
     if(j.blockedConfig || j.state==='blocked_config') throw new Refusal('Check the blocked schedule before editing these steps.');
     if(ctx.leases.has(j.id) || j.fireClaim || j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt)
@@ -102,15 +121,19 @@ function prepare(spec,ctx,jobs) {
       throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
     if(j.enabled && !(Date.parse(j.nextRunAt)>ctx.now()+15000))
       throw new Refusal('A schedule is due. Wait for it to finish or pause it first.');
-    const follows=j.prompt===old.text;
-    nextById.set(j.id,{...j,agentId:next.aid,prompt:follows?next.text:j.prompt});
-    return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom:!follows,
+    const custom=![old.text,next.text].some(text=>words(text)===words(j.prompt));
+    const ask=custom && (old.text!==next.text || old.aid!==next.aid);
+    const prompt=custom?requestFor(j,next,ask && saving,saving && spec.requests?.[j.id],ctx):next.text;
+    prompts.set(j.id,prompt);
+    nextById.set(j.id,{...j,agentId:next.aid,prompt});
+    return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
+      ...(custom?{ask,name:named(j) || '',request:j.prompt}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
   // A collision on the boot sweep's exact key would delete a schedule on restart.
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
-  return {before,edits,summary,stamp:digest([before,edits,frozen(linked)])};
+  return {before,edits,summary,prompts,stamp:digest([before,edits,frozen(linked)])};
 }
 function checkDuplicates(old,planned) {
   const prior=new Set(Mint.sweepDuplicates(old).removed.map(j=>j.id));
@@ -122,7 +145,7 @@ async function hold(spec,ctx) {
   const {id}=spec;
   let record;
   await ctx.withCronWrite(jobs=>{
-    const plan=prepare(spec,ctx,jobs);
+    const plan=prepare(spec,ctx,jobs,true);
     if(!plan.stamp || !spec.stamp || plan.stamp!==spec.stamp) stale();
     const old=forLine(jobs,id);
     const held=old.map(j=>({...j,enabled:false,state:'paused',disabledReason:'workflow-edit',
@@ -156,9 +179,10 @@ async function finish({ticket,cancel},ctx) {
         const step=row.tasks[0], patch={};
         if(j.dockId!==step.id) patch.dockId=step.id;
         if(j.agentId!==step.aid) patch.agentId=step.aid;
-        if(!r.summary[i].custom) patch.prompt=step.text;
+        const prompt=r.prompts.get(j.id), old=r.before.tasks.find(t=>t.id===j.dockId);
+        if(prompt!==j.prompt) patch.prompt=prompt;
         if(r.summary[i].approvals || Store.grantsRevokedByEdit(j,patch).length) patch.unattendedGrants=[];
-        next={...Store.updateJob([j],j.id,patch)[0],workflowBinding:fingerprint(row)};
+        next={...Store.updateJob([Store.keepAutoName(j,old?.text)],j.id,patch)[0],workflowBinding:fingerprint(row)};
       }
       // Never replay an occurrence that came due during an interrupted save.
       if(next.enabled && !(Date.parse(next.nextRunAt)>ctx.now())) {
@@ -195,13 +219,16 @@ async function handle(spec,ctx) {
 /* WHAT A WORKFLOW'S SCHEDULE IS CALLED. WORK gives it a name made of the first step's words, which nobody chose and nobody changes when
    the workflow is renamed. While it still has that name (meta.autoName, or the words themselves on one made before that was kept) it
    is shown under the workflow's own name, as the station's plan has it now. A name somebody typed stays. */
-const autoName=text=>String(text||'').replace(/\s+/g,' ').trim().slice(0,64).trim();
 function shownNames(getPlan) {
   return job=>{
-    const id=String(job?.dockId||'').slice(0,27), name=String(job?.name||'');
-    if(job?.runsLine!==true || !key.test(id) || name.trim()!==autoName(job.meta?.autoName || job.prompt)) return job?.name;
+    const id=String(job?.dockId||'').slice(0,27), name=String(job?.name||'').trim(), kept=job?.meta?.autoName;
+    if(job?.runsLine!==true || !key.test(id)) return job?.name;
     // a held floor names nothing: the stored name is shown
-    try { return getPlan()?.lines?.find(l=>l.lineId===id)?.name || job.name; } catch (_) { return job.name; }
+    let plan;
+    try { plan=getPlan(); } catch (_) { return job.name; }
+    // One made before the mark was kept and given a request of its own since still has its step's words for a name.
+    const auto=kept?[kept]:[job.prompt,plan?.dockBays?.find(b=>b.propId===job.dockId)?.brief];
+    return auto.some(text=>text && Store.autoName(text)===name) && plan?.lines?.find(l=>l.lineId===id)?.name || job.name;
   };
 }
 module.exports={handle,assertReady,manualConflict,shownNames};

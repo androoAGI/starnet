@@ -250,6 +250,17 @@
     const flowOf = j => savedFlow(j) ? scheduleLines.find(l => l.dockId === j.dockId) : null;
     // who the workflow's first step has now, when that is not who its schedule names ('' = they agree, or the floor does not say)
     const stepAgent = j => { const l = flowOf(j); return l && l.agentId && l.agentId !== (j.agentId || 'agent') ? l.agentId : ''; };
+    /* WHAT ITS RUNS ASK FOR. A schedule made in WORK asks for its first step's words. One can carry a request of its own, sent along with
+       that step: `own` says so when the floor says what step 1 is. Never a guess: '' for a step this page cannot read. */
+    const plainText = t => String(t || '').replace(/\r\n?/g, '\n').trim();
+    const stepText = j => plainText(flowOf(j)?.task);
+    const ownRequest = j => { const step = stepText(j), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
+    const clip = (t, n) => { t = t.replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
+    const requestNote = (j, asks) => {
+      const step = stepText(j);
+      return !step ? '' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
+        : 'This schedule’s own request. It is sent along with step 1, which says: “' + clip(step, 240) + '”';
+    };
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
        line's spend (entry run + every hop; cron-driver / Run Now both add the chain's usd before markRun).
        Shown only once a run has settled. A sign-in plan's run and one whose spend nobody settled say so (`lastBill`), never $0. */
@@ -269,7 +280,7 @@
       if (!(n > 0)) return '';
       const k = n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
       const of = Number(t.starts) > 0 ? Number(t.starts) : 1;
-      return ' · <span class="mc-spend" title="tokens one run used, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '">~' + k + ' tokens a run</span>';
+      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth, so the model read more than this. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
     }
     // TYPED OUTCOMES: a run that did not succeed reads as the outcome the station recorded for it (RunOutcome.line: "the reply
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
@@ -468,6 +479,7 @@
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
+        (j.runsLine === true && ownRequest(j) ? '<div class="mc-url dim" data-own-request>Also sends its own request: “' + esc(clip(ownRequest(j), 160)) + '” · change it in MANAGE › EDIT TASK</div>' : '') +
         (j.lastError ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
@@ -675,6 +687,9 @@
         const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         paintGate(j);
+        // a press on one row never throws away what is being typed under another: the open form goes back under its own row
+        const form = listEl.querySelector('.rt-edit, .rt-resched'); let formRow = form;
+        while (formRow && !formRow.matches('.mc-row')) formRow = formRow.previousElementSibling;
         drawn.clear();
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => (drawn.set(j.id, row(j)), drawn.get(j.id)).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
@@ -682,6 +697,8 @@
             (typeof RailIcons !== 'undefined' ? RailIcons.svg('clock') : '◷') + '</span>' +
             '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
+        const under = formRow && Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === formRow.dataset.id);
+        if (under) { under.after(form); under.querySelector('button[data-act="' + (form.matches('.rt-edit') ? 'edit' : 'resched') + '"]')?.classList.add('on'); }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
         if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector(atKey)?.focus({ preventScroll: true });
       } catch (_) {
@@ -823,7 +840,8 @@
         '</select></label>';
       host.innerHTML = flowNote +
         '<label class="sn-menu-field">Name<input class="key-input" data-edit-name maxlength="80" autocomplete="off"></label>' + runAsField +
-        (flow ? '' : '<label class="sn-menu-field">What should it do?<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>') +
+        '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
         '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
         (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
@@ -841,16 +859,25 @@
       const withoutBtn = host.querySelector('[data-edit="save-without"]');
       const contextEl = host.querySelector('[data-edit-context]');
       nameEl.value = job.name || '';
-      if (promptEl) promptEl.value = job.prompt || '';
+      promptEl.value = job.prompt || '';
+      const requestEl = host.querySelector('[data-edit-request]');
+      const sayRequest = () => {
+        if (!requestEl) return;
+        requestEl.textContent = requestNote(job, promptEl.value);
+        host.querySelector('[data-edit-same]').style.display = plainText(promptEl.value) === stepText(job) ? 'none' : '';
+      };
+      promptEl.addEventListener('input', sayRequest);
+      sayRequest();
       contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
-        const name = nameEl.value.trim(), prompt = promptEl ? promptEl.value.trim() : job.prompt || '';
+        if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
+        const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(job.prompt) ? job.prompt || '' : promptEl.value.trim();
         const ctx = contextEdit(job.contextFrom, contextEl.value);
-        const error = !name ? 'give this routine a name' : (!prompt && !job.script ? 'enter instructions for this routine' : '')
+        const error = !name ? 'give this routine a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this routine') : '')
           || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
@@ -933,7 +960,8 @@
         try {
           const res = await Harness.api.post('/api/cron/update', { id, patch: { schedule: value } });
           const r = res.j;
-          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value), 'good'); sfx('click'); closeResched(); }
+          const off = !!(r && r.job && r.job.enabled === false);   // a finished or paused job stays off until ENABLE, whatever its new time
+          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value) + (off ? '. It is paused: press ENABLE so it runs' : ''), off ? 'warn' : 'good'); sfx('click'); closeResched(); }
           else { notify('could not reschedule: ' + Harness.api.why(res) + ' — it still runs on its old schedule', 'warn'); sfx('bad'); b.disabled = false; b.textContent = '✓ SAVE SCHEDULE'; return; }
         } catch (_) {
           notify('could not reach the station — the schedule was NOT changed', 'warn'); sfx('bad');
@@ -1138,7 +1166,8 @@
             notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'routine ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
           }
         } catch (e) { ob.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'run failed') + '</span>'; sfx('bad'); }
-        btn.disabled = false; btn.textContent = old; refresh();
+        btn.disabled = false; btn.textContent = old;
+        refresh(false, true);   // a run takes minutes: what was opened or typed here meanwhile stays, the rows still follow
       }
     });
 

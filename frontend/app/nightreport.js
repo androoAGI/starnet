@@ -78,7 +78,7 @@
     const n = w && Number(w.tokens), lim = w && Number(w.limit);
     if (binding === 'unattended-rail' && Number.isFinite(n) && Number.isFinite(lim)) {
       const lifts = fmtLocalWhen(w.liftsAt, tzOffsetMin, nowMs);
-      return 'unattended work used ' + shortTokens(n) + ' tokens in the last 24 hours (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
+      return 'unattended work used ' + shortTokens(n) + ' tokens in the last 24 hours, cached text counted at a tenth (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
         + ' — to go on now, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY';
     }
     return BINDING_PHRASE[binding] || bindingPhrase(binding);
@@ -320,7 +320,7 @@
         : NO_CLOCK_BINDINGS.has(String(s.binding || '')) ? 'not scheduled — held until the reason above is fixed'
         : (fmtLocalWhen(s.nextEligibleAt, tz, now) || 'when the next window opens'),
       // W3.1: what one away job spent, weighted (fresh input + cache writes + output + a tenth of cache reads), over its newest jobs; '' until one is recorded
-      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' tokens a job' : '',
+      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' tokens a job, cached text at a tenth' : '',
       modeText: modeText(s),
       modeWarn: s.buildMode === 'draft' && s.draftReason === 'no-workshop-grant',
       readinessText: readinessText(s.readiness)

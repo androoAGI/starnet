@@ -260,5 +260,72 @@ function harness(opts) {
     A.ok(/E-STOP/.test(H2.R.view(c2.trigger.id).blockedBy || ''), 'the Commander’s E-STOP still says E-STOP');
   }
 
+  /* ---- A NEW NAME OR HOURLY LIMIT IS THE SAME RULE (0.17 hold): the Gmail watcher keeps its place in the Inbox per rule revision, so
+     mail waiting for its turn was skipped when the rule was renamed. The real watcher reads the revision off the real record. ---- */
+  {
+    const { makeMailWatcher, MAIL_POLL_MS } = require('../sidecar/routing/trigger-mail.js');
+    const { startFakeImap } = require('./helpers/fake-gmail.js');
+    const { ENDPOINT } = require('../sidecar/mcp/transport.gmail-imap.js');
+    const net = require('node:net');
+    const mail = uid => ({ uid, msgid: String(1000 + uid), thrid: '1', flags: [], labels: [], inbox: true, raw: 'From: a@example.com\r\nSubject: Job ' + uid + '\r\n\r\nText.' });
+    const server = await startFakeImap({ messages: [mail(1)] });
+    const H = harness(); let disk = {}; const got = [];
+    const W = makeMailWatcher({ now: H.now, configs: () => [{ id: 'g', url: ENDPOINT, token: 'me@example.com:abcdefghijklmnop', transport: 'http', enabled: true }],
+      list: () => H.R.records(), halted: () => false, connect: () => net.connect({ host: '127.0.0.1', port: server.port }), canAccept: () => ({ ok: true }),
+      admit: (t, m) => { got.push(t.name + ': ' + m.subject); return { ok: true }; }, load: () => disk, save: v => { disk = JSON.parse(JSON.stringify(v)); }, error: () => {} });
+    try {
+      const made = H.R.create({ kind: 'email', lineId: 'L1', name: 'Orders', maxPerHour: 5, config: { accountId: W.accounts()[0].id, task: 'Read it', conditions: [] } });
+      A.ok(made.ok, 'a Gmail rule is made: ' + (made.error || ''));
+      const id = made.trigger.id, poll = async () => { H.advance(MAIL_POLL_MS); await W.poll(); };
+      await poll();
+      server.state.messages.push(mail(2));
+      // the form sends every field back on each save
+      const same = () => JSON.parse(JSON.stringify(H.R.get(id).config));
+      A.ok(H.R.update(id, { name: 'New orders', maxPerHour: 9, config: same() }).ok, 'the rule is renamed while mail waits');
+      await poll();
+      A.eq(got, ['New orders: Job 2'], 'the waiting mail starts under the new name');
+      server.state.messages.push(mail(3));
+      H.R.update(id, { config: Object.assign(same(), { task: 'Something else' }) });
+      await poll();
+      A.eq(got, ['New orders: Job 2'], 'other instructions still start with the next new mail');
+      server.state.messages.push(mail(4));
+      H.R.update(id, { enabled: false }); H.R.update(id, { enabled: true });
+      await poll();
+      A.eq(got, ['New orders: Job 2'], 'and so does a rule switched off and on');
+    } finally { W.close(); if (server.close) await server.close(); }
+    const hook = harness(), w = hook.R.create({ kind: 'webhook', lineId: 'L1', maxPerHour: 10 }, { secretHash: T.hashSecret('k') }), before = hook.R.get(w.trigger.id).updatedAt;
+    hook.R.update(w.trigger.id, {}, { secretHash: T.hashSecret('k2') });
+    A.ok(hook.R.get(w.trigger.id).updatedAt > before, 'a new secret is still a change: a delivery under the old one is refused');
+  }
+
+  /* ---- A FOLDER OVER THE LIMIT SAYS SO (0.17 hold): only its first 500 files are looked at, and a new one past them never started ---- */
+  {
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const { makeFolderWatcher } = require('../sidecar/routing/trigger-folder.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-trg-many-'));
+    try {
+      const put = (n, text) => { const f = path.join(dir, n); fs.writeFileSync(f, text || 'x'); fs.utimesSync(f, 1e9, 1e9); };
+      for (const n of ['a', 'b', 'c']) put(n + '.txt');
+      const watcher = makeFolderWatcher({ fsp: fs.promises, pathMod: path, settleMs: 0, maxEntries: 3 });
+      const H = harness({ watcher }), look = async () => { for (let i = 0; i < 3; i++) { H.advance(3000); await H.R.tickFolders(); } };
+      const id = H.R.create({ kind: 'folder', lineId: 'L1', config: { path: dir } }, { baselineKeys: (await watcher.baseline(dir)).keys }).trigger.id;
+      const said = () => H.R.view(id).lastError;
+      await look(); A.eq(said(), null, 'a folder at the limit has nothing to say');
+      put('.hidden'); put('half.part'); await look(); A.eq(said(), null, 'files a folder rule never starts from do not count');
+      put('z.txt'); await look();
+      A.ok(/more than 3 files/.test(said() || '') && /miss/.test(said() || ''), 'one file over: the rule says new files can be missed: ' + said());
+      A.eq(H.R.view(id).blockedBy, null, 'and it is not shown as stopped, because it still works for the files it sees');
+      H.R.recordError(id, 'the run failed'); await look();
+      A.eq(said(), 'the run failed', 'a real failure is not painted over');
+      H.R.clearError(id); await look(); A.ok(/more than 3 files/.test(said() || ''), 'once it is gone the limit is said again');
+      fs.unlinkSync(path.join(dir, 'a.txt')); await look();
+      A.eq(said(), null, 'back under the limit the note goes away');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    // what is already in the folder when the rule is made never starts, also past the first 500
+    const many = Array.from({ length: 9 }, (_, i) => 'f' + i + '.txt'), fsp = { readdir: async () => many.map(name => ({ name, isFile: () => true })), stat: async () => ({ isFile: () => true, size: 1, mtimeMs: 1 }) };
+    const w = makeFolderWatcher({ fsp, pathMod: path, settleMs: 0, maxEntries: 3 });
+    A.eq((await w.baseline('d')).keys.length, 9, 'every file already there is recorded, not only the ones a look reads');
+  }
+
   A.report('trigger-sweep.test');
 })().catch(e => { console.log('FAIL: trigger-sweep.test threw - ' + (e && e.stack || e)); process.exit(1); });

@@ -722,6 +722,38 @@ const iso = ms => new Date(ms).toISOString();
     }
   }
 
+  /* ---- 4f. A ONE-OFF MOVED TO A NEW TIME WHILE IT RUNS (0.17 hold): the station answered "rescheduled", then the run that was going
+     finished the one-off and wiped the new time. The run is settled, and the new time still stands. Through the real driver. */
+  {
+    const T = Date.parse('2026-12-21T10:00:00Z'), M = 60e3, H = 60 * M;
+    const once = at => ({ kind: 'once', runAt: at, display: 'once' });
+    const { makeCronDriver } = require('../sidecar/cron-driver.js');
+    const ends = [['it worked', {}, 'ok'], ['it failed', { reason: 'error', error: 'net', transient: true }, 'error'], ['someone stopped it', { reason: 'cancelled' }, 'stopped']];
+    for (const [how, end, status] of ends) {
+      for (const [what, first, change, again] of [
+        ['a one-off moved to later', once(T), { schedule: once(T + 2 * H) }, true],
+        ['a daily job made a one-off', { kind: 'interval', minutes: 1440, display: 'every 1d' }, { schedule: once(T + 2 * H) }, true],
+        ['a one-off given the time it had', once(T), { schedule: once(T) }, false],
+        ['a one-off with only its name changed', once(T), { name: 'renamed' }, false]
+      ]) {
+        let clock = T, n = 0, jobs = cronStore.createJob([], { id: 'j', agentId: 'agent', prompt: 'p', schedule: first, enabled: true }, { id: 'j', now: T - H });
+        jobs = jobs.map(j => Object.assign({}, j, { nextRunAt: new Date(T).toISOString() }));
+        const runs = [];
+        const d = makeCronDriver({ getJobs: () => jobs, setJobs: v => { jobs = v; }, now: () => clock, newId: () => 'r' + (++n), newAbort: () => new AbortController(), emit: () => {}, getKey: () => 'k', defaultModel: 'm', maxRunMs: H,
+          runOnce: o => new Promise(done => runs.push(e => { if (e.error) o.emit('agent.run.error', { runId: o.runId, message: e.error, transient: e.transient }); o.emit('agent.run.end', Object.assign({ runId: o.runId, reason: 'done' }, e)); done(); })) });
+        clock = T + 1e3; d.applyTick(clock); await new Promise(r => setTimeout(r, 5));
+        const name = how + ', ' + what + ': ';
+        A.eq(runs.length, 1, name + 'its run is going');
+        jobs = cronStore.updateJob(jobs, 'j', change, { now: clock });
+        clock = T + 5 * M; runs[0](end); await new Promise(r => setTimeout(r, 10));
+        const job = cronStore.getJob(jobs, 'j'), fires = at => (cron.planTick(jobs, at, {}).fire || []).length;
+        A.eq([job.lastRunId, job.lastStatus], ['r1', status], name + 'the run is on record');
+        if (again) A.eq([job.enabled, job.state, job.nextRunAt, fires(T + H), fires(T + 2 * H + M)], [true, 'scheduled', new Date(T + 2 * H).toISOString(), 0, 1], name + 'the new time still stands, once, and nothing runs before it');
+        else if (status === 'ok') A.eq([job.enabled, job.state, job.nextRunAt], [false, 'completed', null], name + 'that was its run');
+      }
+    }
+  }
+
   // tidy up (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 
