@@ -3400,9 +3400,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       wOn.disabled = true;
       sfx('click');
       setWMsg(next ? 'saving…' : 'saving…', true);
-      Promise.resolve(access.config.setWorkshop(a && a.id, next)).then(ok => {
+      const said = {}; Promise.resolve(access.config.setWorkshop(a && a.id, next, said)).then(ok => {
         wOn.disabled = false;
-        if (!ok) { setWMsg('could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
+        if (!ok) { setWMsg(budgetDeskWords(said, 'not switched ' + (next ? 'on' : 'off')) || 'could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
         setWMsg(next ? 'on — this agent can build in its sandbox while you’re away' : 'off — this agent stays idle while you’re away', true);
         loadWsLive();   // grant flips arm/disarm the shift → the next-shift line changes
       }).catch(() => {

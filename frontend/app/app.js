@@ -556,8 +556,8 @@ const App = (() => {
   // (the roster ingest drops the workshop field), so without this POST the toggle would be a silent no-op:
   // the shift would never fire. We write a.workshop locally + pushRoster (so the away-driver's dossier still
   // sees the flag) + persist for reload, but the RETURNED promise resolves off the real route so the toggle
-  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false.
-  function setAgentWorkshop(agentId, enabled) {
+  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false, and finds the station's refusal in `said` ({ code, j }).
+  function setAgentWorkshop(agentId, enabled, said) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
     if (!a) return Promise.resolve(false);
     const on = !!enabled;
@@ -565,7 +565,7 @@ const App = (() => {
     pushRoster();
     persist();
     return fetch('/api/workshop/grant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: a.id, on: on }) })
-      .then(r => r.json().catch(() => null))
+      .then(r => r.json().catch(() => null).then(j => { if (said) Object.assign(said, { code: (r.headers && r.headers.get('X-StarNet-Code')) || (j && j.code) || '', j }); return j; }))
       .then(j => {
         const ok = !!(j && j.ok);
         if (!ok) { a.workshop = !on; pushRoster(); persist(); }   // revert local truth: the station didn't record it
