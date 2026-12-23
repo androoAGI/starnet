@@ -2845,6 +2845,7 @@
         // H2.2: a long-running process — hand it to the singleton bg manager (detached, ring-buffered, capped)
         // and return immediately. Inherits this run's cwd. Still consent-gated (this IS shell.exec).
         if (args && args.background) return checkpoint.then(function () {
+          if (ctx.signal && ctx.signal.aborted) throw new Error('this was stopped while its restore point was being made, so nothing was started');
           if (!environment && !bg) return { content: 'Background processes are not available in this build.', summary: 'unavailable' };
           const started = environment && typeof environment.startBackground === 'function'
             // ctx.surface (host authority, from runInputContext) rides along so the backend hands this child only
@@ -2882,6 +2883,7 @@
         const forPerson = isWin && remoteOwner && (!environment || environmentBackendId === 'local') && !!opensVisibleWindow(cmd, shellDialect);
         const nonce = markerNonce();   // S1: this call's marker token — printed content cannot forge the cwd or exit code (code the command runs could; it already has shell reach)
         const run = checkpoint.then(function () {
+          if (ctx.signal && ctx.signal.aborted) throw Object.assign(new Error('this was stopped while its restore point was being made, so nothing was run'), { toolSummary: 'cancelled' });
           return environment && typeof environment.execute === 'function'
             ? environment.execute({ agentId: aid, cmd: buildMarkedCmd(runCmd, markerIsWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, surface: ctx.surface, ledgerCmd: redact(cmd), breakaway: forPerson })
             : runCommand({ spawn: forPerson ? breakaway.spawnVia(spawn) : spawn, cmd: buildMarkedCmd(runCmd, isWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, isWin: isWin, ledger: ledger, ledgerCmd: ledger ? redact(cmd) : '', env: ownEnv || undefined });
@@ -3131,6 +3133,8 @@
         ? environment.workspaceRoot(aid) : jailRoot;
       try { await ctx.checkpointMutation(hostRoot, 'shell.bg.write', { always: true }); }
       catch (e) { shellFailNote('shell.bg.checkpoint', e); }
+      // the call was stopped or ran out of time while it waited: the agent was told so, so nothing is sent late
+      if (ctx.signal && ctx.signal.aborted) throw new Error('this was stopped while its restore point was being made, so nothing was sent');
     }
 
     /* H2.3 — STDIN. A background process was write-only: an installer that asks one question, or a REPL, sat

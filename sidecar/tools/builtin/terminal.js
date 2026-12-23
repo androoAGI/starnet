@@ -112,6 +112,8 @@ function makeTerminalTools(deps) {
   // sends is screened whole (input-lines.js); a session's unique id keys it, so a new session by the same name starts empty
   const typed = makeInputLines({ editing: true });
   const lineKey = (agentId, s) => agentId + '\u0000' + String((s && (s.sessionId || s.id || s.name)) || '');
+  // the call was stopped or ran out of time while its restore point was made: the agent was told so, so nothing happens late
+  function notStopped(ctx) { if (ctx && ctx.signal && ctx.signal.aborted) throw new Error('this was stopped while its restore point was being made, so nothing was sent'); }
   function fail(r) { if (!r || !r.ok) throw new Error((r && r.error) || 'terminal operation failed'); return r; }
   function terminalSummary(s) {
     return '[' + s.name + '] ' + String(s.state || 'unknown').toUpperCase()
@@ -154,6 +156,7 @@ function makeTerminalTools(deps) {
       const firstReal = admitRealCwd(where, ctx || {}, agentId);
       if (ctx && typeof ctx.checkpointMutation === 'function') {
         try { await ctx.checkpointMutation(where.cwd, 'terminal.start', { always: true }); } catch (_) {}
+        notStopped(ctx);
       }
       /* CHECK, THEN USE THE SAME FOLDER (review minor). The checkpoint await is a window in which a folder proven inside
          the project could be swapped for a link pointing out. Prove it again after the await, and start the PTY in the
@@ -258,6 +261,7 @@ function makeTerminalTools(deps) {
       }
       if (ctx && typeof ctx.checkpointMutation === 'function') {
         try { await ctx.checkpointMutation(s.cwd, 'terminal.write', { always: true }); } catch (_) {}
+        notStopped(ctx);
       }
       const r = fail(manager.write(agentId, ref, { data, submit: args.submit }));
       if (plan.ok) typed.commit(lineKey(agentId, s), plan); else typed.clear(lineKey(agentId, s));

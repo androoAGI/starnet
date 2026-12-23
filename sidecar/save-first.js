@@ -19,12 +19,16 @@
    other write.
 
    The tool may now return while its restore point still runs. The host hands out one restore point per turn and folder, so
-   the next write asked, was told "already taken" and changed files that were not in it yet: oneAtATime makes it wait. Node only. */
+   the next write asked, was told "already taken" and changed files that were not in it yet: oneAtATime makes it wait. That wait
+   ends too: a restore point is a safety net, never a gate, so past its limit the next write goes on as it always did. Node only. */
 'use strict';
 const { note: failNote } = require('./failopen.js');
-const { existsSync, readdirSync, statSync } = require('node:fs');
+const { existsSync, statSync, promises: disk } = require('node:fs');
 
 const OFF_CLOCK_MAX_MS = 120000;   // the same ceiling run-paths.js gives a restore point
+// How long the next write waits for it. Under half of what the tool has, because its own restore point comes after the wait:
+const WAIT_FILE_MS = 60000;        // a file tool's clock is held for up to 120 s
+const WAIT_OTHER_MS = 12000;       // a terminal's is not: it has 30 s for everything
 
 // run `work` with the tool's own timeout paused, never for longer than the ceiling
 async function offTheClock(ctx, work) {
@@ -34,18 +38,44 @@ async function offTheClock(ctx, work) {
   finally { if (timer) clearTimeout(timer); if (typeof release === 'function') release(); }
 }
 
-// The host's restore-point maker, one call after the other: a caller gets its answer only when the one before is finished.
-function oneAtATime(take) {
-  let last = Promise.resolve();
+// `work` (it never rejects), or the end of the limit, whichever comes first
+function atMost(work, ms) {
+  let timer = null;
+  const limit = new Promise(resolve => { timer = setTimeout(() => { failNote('savefirst.wait', new Error('a restore point still runs after ' + ms + ' ms')); resolve(); }, ms); });
+  return Promise.race([work, limit]).then(() => clearTimeout(timer));
+}
+
+// The host's restore-point maker, one call after the other: a caller gets its answer when the ones before are finished, or
+// when they have had their time. That time counts from when each began, so a stuck one costs one wait, not one for every
+// write after it; and one that has not begun holds nobody up, for the write's own comes first then. `patient` (the pictures
+// above: they have a limit of their own, and go beside) waits for them all.
+function oneAtATime(take, { now, file = WAIT_FILE_MS, other = WAIT_OTHER_MS }) {
+  const open = new Set();   // asked for and not finished, oldest first
   return (...args) => {
-    const mine = last.then(() => take(...args));
-    last = mine.then(() => {}, () => {});   // the caller sees its own failure; the next one starts either way
+    const opts = args[2] || {}, limit = opts.resolvedRoot ? file : other;
+    const before = [...open], me = { began: null, done: null };
+    const mine = (async () => {
+      for (const one of before) {
+        if (opts.patient) { await one.done; continue; }
+        const left = one.began == null ? 0 : limit - (now() - one.began);
+        if (left > 0) await atMost(one.done, left);
+      }
+      me.began = now();
+      return take(...args);
+    })();
+    me.done = mine.then(() => {}, () => {}).then(() => { open.delete(me); });   // the caller sees its own failure; the next one starts either way
+    open.add(me);
     return mine;
   };
 }
 
-// the version of a file: enough to see that it was replaced or edited. '' = not there
-const stampOf = abs => { const st = statSync(abs, { throwIfNoEntry: false }); return st ? st.mtimeMs + ':' + st.size + ':' + st.ino : ''; };
+// the version of a file: enough to see that it was replaced or edited. '' = not there, '?' = it cannot be read, so nothing is known
+const versionOf = st => st.mtimeMs + ':' + st.size + ':' + st.ino;
+function stampOf(abs) {
+  try { const st = statSync(abs, { throwIfNoEntry: false }); return st ? versionOf(st) : ''; }
+  catch (e) { failNote('savefirst.version', e); return '?'; }
+}
+const keyOf = name => name.normalize('NFC').toLowerCase();   // macOS may list an accent as two characters
 
 function makeSaveFirst(deps) {
   const fsp = deps.fsp, P = deps.pathMod, resolveInside = deps.resolveInside;
@@ -70,22 +100,23 @@ function makeSaveFirst(deps) {
     const proven = await offTheClock(ctx, () => resolveInside(aid, rel, { scope: 'write', ctx: proofCtx }));
     const dir = P.dirname(proven.abs);
     const realDir = await realTarget(dir);
-    const stem = P.basename(proven.abs, P.extname(proven.abs)).toLowerCase();
+    const stem = keyOf(P.basename(proven.abs, P.extname(proven.abs)));
     let running = false, settled = Promise.resolve(), before = null;
 
     // the files the bytes could land on, as they are when the restore point is asked for (the exact name can come later)
-    function noteVersions() {
+    async function noteVersions() {
       before = new Map();
-      let names = [];
-      try { names = readdirSync(dir); } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) failNote('savefirst.versions', e); }
-      for (const name of names) if (name.toLowerCase().startsWith(stem)) before.set(name.toLowerCase(), stampOf(P.join(dir, name)));
+      try {
+        const names = (await disk.readdir(dir)).filter(name => keyOf(name).startsWith(stem));
+        await Promise.all(names.map(async name => { try { before.set(keyOf(name), versionOf(await disk.stat(P.join(dir, name)))); } catch (e) { if (!e || e.code !== 'ENOENT') failNote('savefirst.versions', e); } }));
+      } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) failNote('savefirst.versions', e); }
     }
 
     function startRestorePoint() {
       if (running || !ctx || typeof ctx.checkpointMutation !== 'function') return;
-      running = true; noteVersions();
-      settled = Promise.resolve()
-        .then(() => ctx.checkpointMutation(proven.base, 'fs mutation', { resolvedRoot: true }))
+      running = true;
+      settled = noteVersions()
+        .then(() => ctx.checkpointMutation(proven.base, 'fs mutation', { resolvedRoot: true, patient: true }))
         .catch(e => failNote('savefirst.checkpoint', e))
         .then(() => { running = false; });
     }
@@ -108,7 +139,7 @@ function makeSaveFirst(deps) {
     // call in the same tick as the publish
     function free(abs) {
       const now = stampOf(abs);
-      if (!now || (!running && (!before || before.get(P.basename(abs).toLowerCase()) === now))) return abs;
+      if (!now || (!running && (!before || (now !== '?' && before.get(keyOf(P.basename(abs))) === now)))) return abs;
       const ext = P.extname(abs), stem = abs.slice(0, abs.length - ext.length);
       let out = abs;
       for (let n = 2; existsSync(out); n++) out = stem + '-' + n + ext;

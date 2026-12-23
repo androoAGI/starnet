@@ -45,6 +45,8 @@ async function play(o) {
     }, o.ctx || {})).then(r => { done = r; });
     const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => realSet(r, 12)); await new Promise(r => setImmediate(r)); } };
     await settle();
+    // the clock stands still until the restore point was asked for: reading the folder first is real disk work
+    for (let i = 0; i < 25 && !snapshots && !done && !(o.ctx && 'checkpointMutation' in o.ctx); i++) await settle();
     while (!done && timers.size) {
       const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
       timers.delete(next[0]); now = Math.max(now, next[1].at); next[1].fn(); await settle();
@@ -121,30 +123,45 @@ const say = x => String(x.r.content).slice(0, 140);
     const { makeFsTools } = require('../sidecar/tools/builtin/fs.js');
     const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'starnet-save-first-next-')), home = path.join(ROOT, 'hero');
     fs.mkdirSync(home); fs.writeFileSync(path.join(home, 'notes.md'), 'old notes'); fs.writeFileSync(path.join(home, 'fox.png'), 'approved');
-    const pause = ms => new Promise(r => realSet(r, ms)), points = [], taken = new Set(); let turn = 0;
+    const pause = ms => new Promise(r => realSet(r, ms)), points = [], taken = new Set(); let turn = 0, held = null;
     const checkpointMutation = oneAtATime(async root => {
       const key = turn + '|' + root; if (taken.has(key)) return null;
-      taken.add(key); await pause(250);   // slow: what it holds is read at its end
+      taken.add(key); if (held) await held;   // slow: what it holds is read at its end
       points.push(Object.fromEntries(fs.readdirSync(home).filter(f => !/pending/.test(f)).map(f => [f, fs.readFileSync(path.join(home, f), 'latin1')])));
       turn++; return { created: true };
-    });
+    }, { now: Date.now });
     const picture = makeImageTools({ fsp, pathMod: path, root: ROOT, openrouter: { provider: 'codex', protocol: 'codex-responses', getToken: async () => 'tok' }, codexHostModels: async () => ['gpt-5.6-luna'],
       fetchImpl: async () => ({ status: 200, text: async () => sse({ type: 'image_generation_call', status: 'completed', result: PNG_B64 }) }) }).generateTool;
     const clock = { now: () => Date.now() }, reg = makeRegistry({ clock }); reg.register(picture); reg.register(makeFsTools({ fsp, pathMod: path, root: ROOT }).writeTool);
     const run = (name, args) => reg.dispatch({ id: name, name, args }, { agentId: 'hero', emit() {}, consent: async () => ({ allow: true }), clock, checkpointMutation });
+    let finish; held = new Promise(r => { finish = r; });
     const first = await run('image_generate', { prompt: 'a new one', path: 'new.png' });
     A.eq([first.ok, points.length], [true, 0], 'the new picture is saved before its restore point is finished');
-    const wrote = await run('fs.write', { path: 'notes.md', content: 'new notes' });
+    const writing = run('fs.write', { path: 'notes.md', content: 'new notes' });
+    await pause(60); A.eq(fs.readFileSync(path.join(home, 'notes.md'), 'utf8'), 'old notes', 'the next write waits while that restore point runs');
+    finish(); held = null; const wrote = await writing;
     A.eq([wrote.ok, fs.readFileSync(path.join(home, 'notes.md'), 'utf8')], [true, 'new notes'], 'the next write goes through');
     A.ok(points.length >= 1 && points.every(p => p['notes.md'] === 'old notes'), 'after a restore point that holds the old notes');
     await run('image_generate', { prompt: 'another', path: 'other.png' });
     const over2 = await run('image_generate', { prompt: 'the logo', path: 'fox.png' });
-    A.ok(over2.ok && points.some(p => p['fox.png'] === 'approved') && points[points.length - 1]['fox.png'] === 'approved', 'a second picture replaces a file only when a finished restore point holds it (' + String(over2.content).slice(0, 80) + ')');
-    await pause(300); fs.rmSync(ROOT, { recursive: true, force: true });
-    const say2 = []; const q = oneAtATime(async n => { say2.push(n); if (n === 1) throw new Error('store'); return n; });
+    A.ok(over2.ok && fs.readFileSync(path.join(home, 'fox.png')).toString('base64') === PNG_B64 && !fs.existsSync(path.join(home, 'fox-2.png')) && points[points.length - 1]['fox.png'] === 'approved', 'a second picture replaces a file only when a finished restore point holds it (' + String(over2.content).slice(0, 80) + ')');
+    await pause(50); fs.rmSync(ROOT, { recursive: true, force: true });
+    const say2 = []; const q = oneAtATime(async n => { say2.push(n); if (n === 1) throw new Error('store'); return n; }, { now: Date.now });
     const got = await Promise.allSettled([q(1), q(2)]);
     A.eq([got[0].status, got[1].value, say2], ['rejected', 2, [1, 2]], 'a restore point that fails does not hold up the next');
-    A.ok(/checkpointMutation: require\('\.\/save-first\.js'\)\.oneAtATime\(async \(rootCandidate/.test(require('./helpers/source.js').readSidecarIndex()), 'the station hands every tool that one');
+    // the wait ends: a restore point that never finishes must not stop the agent from working
+    const log = [], slow = oneAtATime(async (n, _l, o) => { log.push(n); if (n === 'stuck') await new Promise(() => {}); return n; }, { now: Date.now, file: 900, other: 200 });
+    slow('stuck'); const at = Date.now();
+    A.eq(await slow('terminal', '', { always: true }), 'terminal', 'a terminal goes on after its own limit');
+    A.ok(log.length === 2 && Date.now() - at >= 190, 'not before');
+    A.eq(await slow('write', '', { resolvedRoot: true }), 'write', 'and so does a file write');
+    const again = Date.now(); await slow('next', '', { resolvedRoot: true }); await slow('next', '', { always: true });
+    A.ok(Date.now() - again < 500, 'the stuck one had its time: the writes after that do not wait for it again (' + (Date.now() - again) + ' ms)');
+    let told = false; slow('picture', '', { resolvedRoot: true, patient: true }).then(() => { told = true; });
+    await pause(100); const third = Date.now(); await slow('next', '', { resolvedRoot: true });
+    A.ok(Date.now() - third < 500, 'nor for a picture that queues behind it (' + (Date.now() - third) + ' ms)');
+    A.eq(told, false, 'a picture is not told "done" for one that is not: it goes beside instead');
+    A.ok(/checkpointMutation: require\('\.\/save-first\.js'\)\.oneAtATime\(async \(rootCandidate[\s\S]{200,3500}?\n    \}, \{ now: \(\) => performance\.now\(\) \}\),/.test(require('./helpers/source.js').readSidecarIndex()), 'the station hands every tool that one');
   }
   A.report('save-first.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

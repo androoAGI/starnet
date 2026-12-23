@@ -284,8 +284,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       &.sel .ws-dot:is(.seen,.unseen,.failed,.working,.connecting) ~ .ws-meta { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
       /* A chat that waits on the Commander says what it wants where its age would be. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .cf-state:not(:empty) ~ .ws-meta { display: none !important; }
-      /* While it works, its clock is the word: one slot, never the two printed over each other. */
-      &:is([data-id],[data-cf=pinned]) > .ws-dot:is(.working,.connecting) ~ .cf-state { display: none !important; }
+      /* While it works, its clock is the word: one slot, never the two printed over each other. A touch screen shows no clock here. */
+      @media (hover: hover) { &:is([data-id],[data-cf=pinned]) > .ws-dot:is(.working,.connecting) ~ .cf-state { display: none !important; } }
       &:is(:hover,:focus-visible,:has(.ws-kebab:focus-visible)) .ws-meta,
       &.cf-stamped:not(:has(> .ws-dot:is(.seen,.unseen,.working,.connecting))) .ws-meta { visibility: hidden; }
       @media (hover: none) { & .ws-meta { visibility: hidden; } }

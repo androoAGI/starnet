@@ -97,7 +97,9 @@
           ? Promise.resolve().then(function () { return ctx.checkpointMutation(hostCwd, 'verify.run', { always: true }); }).catch(function () { return null; })
           : Promise.resolve(null);
         const timeoutMs = clamp((args && args.timeoutMs) || DEFAULT_MS, 1000, MAX_MS);
-        const run = checkpoint.then(function () { return environment && typeof environment.execute === 'function'
+        const run = checkpoint.then(function () {
+          if (ctx.signal && ctx.signal.aborted) throw Object.assign(new Error('this was stopped while its restore point was being made, so nothing was run'), { toolSummary: 'cancelled' });
+          return environment && typeof environment.execute === 'function'
           // ctx.surface rides along (host authority): an unattended run receives only the service keys whose
           // unattended grant is flipped ON — the same rule resolveForRequest enforces on web_request.
           ? environment.execute({ agentId: aid, cmd: cmd, cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, surface: ctx.surface })

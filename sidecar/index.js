@@ -24043,7 +24043,7 @@ async function runOnceCore(o) {
         }
         return snap;
       } catch (_) { return null; }
-    }),
+    }, { now: () => performance.now() }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
     // own workspace before the clamp destroys its middle, and the result points the model at the file — the
     // work was already done and paid for, so the part that did not fit is recoverable instead of gone. Lands

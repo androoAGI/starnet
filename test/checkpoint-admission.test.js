@@ -90,6 +90,16 @@ function link(target, at) { fs.symlinkSync(target, at, isWin ? 'junction' : 'dir
       A.eq(checkpoints[0] && [path.resolve(checkpoints[0][0]), checkpoints[0][1], checkpoints[0][2] && checkpoints[0][2].always], [path.resolve(root, 'a1'), 'shell.bg.write', true], 'of the agent workspace, labelled, taken whatever the fs.* flag says');
       await fam.bgWriteTool.run({ id: 'bg_1', eof: true }, ctx);
       A.eq(checkpoints.length, 2, 'closing stdin (which can start the work) checkpoints too');
+      const stop = new AbortController(), sentBefore = written.length;   // stopped while its restore point was being made
+      try { await fam.bgWriteTool.run({ id: 'bg_1', input: 'echo hi' }, { agentId: 'a1', signal: stop.signal, checkpointMutation: async () => { stop.abort(); } }); why = 'SENT'; } catch (e) { why = e.message; }
+      A.ok(/stopped while its restore point/.test(why) && written.length === sentBefore, 'a stopped call sends nothing late (' + why.slice(0, 80) + ')');
+      let spawned = 0; const spawn = () => { spawned++; throw new Error('spawned'); };
+      const shellTool = makeShellTool({ spawn, fs, pathMod: path, root, bg }), verifyTool = require('../sidecar/tools/builtin/verify.js').makeVerifyTool({ spawn, fs, pathMod: path, root });
+      for (const [tool, args] of [[shellTool.execTool, { cmd: 'echo hi' }], [shellTool.execTool, { cmd: 'echo hi', background: true }], [verifyTool.verifyTool, { cmd: 'echo hi' }]]) {
+        const s = new AbortController(); why = 'RAN';
+        try { await tool.run(args, { agentId: 'a1', signal: s.signal, checkpointMutation: async () => { s.abort(); } }); } catch (e) { why = e.message; }
+        A.ok(/stopped while its restore point/.test(why) && !spawned, tool.name + (args.background ? ' (background)' : '') + ' starts nothing once it was stopped (' + why.slice(0, 80) + ')');
+      }
       A.eq(['shell.bg.status', 'shell.bg.read', 'shell.bg.wait'].map((n) => fam[{ 'shell.bg.status': 'bgStatusTool', 'shell.bg.read': 'bgReadTool', 'shell.bg.wait': 'bgWaitTool' }[n]].scope), ['read', 'read', 'read'], 'the polls are read-scope (the generic hook skips them)');
     }
 

@@ -317,7 +317,7 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   group.tags=new Map([['c9','Review']]);rail.fold(group);
   eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'a quiet one still is');
 }
-ok(/&:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot:is\(\.working,\.connecting\) ~ \.cf-state \{ display: none !important; \}/.test(require('fs').readFileSync(require('path').join(__dirname,'../frontend/css/crew-metal.css'),'utf8')),
+ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot:is\(\.working,\.connecting\) ~ \.cf-state \{ display: none !important; \}/.test(require('fs').readFileSync(require('path').join(__dirname,'../frontend/css/crew-metal.css'),'utf8')),
   'a working chat shows its clock alone: its word and its clock share one place');
 {
   const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastRunReason:'succeeded',lastActiveAt:23,unread:true};
