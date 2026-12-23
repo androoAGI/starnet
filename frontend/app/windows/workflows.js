@@ -894,6 +894,9 @@ const WorkflowsWindow = (() => {
         return times.length?'Next '+new Date(Math.min(...times)).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
       },
       routine: l => ownJobs(l)[0],
+      // A schedule of its own waits: the steps changed after they were approved for it (Undo in Build Mode, an older station put back).
+      waits: l => ownJobs(l).some(j => j.stepsChanged),
+      webNote,
       // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
       // Only what this page has read. A fact it has not read is left out, so a notice never claims it.
       armed: l => [ownJobs(l).some(j => j.enabled) && 'schedules',
@@ -1356,11 +1359,20 @@ const WorkflowsWindow = (() => {
     return '<div class="wfw-mapwrap"><div class="wf-strip wfw-map' + (l.ready.ready ? ' live' : '') + '">' + tiles.join(join) + '</div></div>';
   }
   // a step, opened: who does it (one click changes it) and what it does (edited in the full editor)
+  // Which starts leave this step without the web, in the words Build's step card uses (equipmenthelp.js webGaps). '' = none of its own.
+  function webNote(l, s) {
+    const read = typeof World !== 'undefined' && World.startFacts?.(), st = stationOf(), agent = roster().find(a => a.id === s.agentId);
+    if (!read || !st || !agent || !l?.flow || typeof EquipmentHelp === 'undefined') return '';
+    const starts = W().lineStarts(l.flow, { lt: read.lt, lineKey: l.key, cron: read.cron, chans: read.chans, agents: roster() });
+    return EquipmentHelp.stepWeb({ station: st, step: s, agent, agentName: NAME(agent.id), flow: l.flow, starts,
+      rules: (read.lt?.triggers || []).filter(t => t.lineId === l.key).length, fed: !!l.senderNames?.length, prop: id => st.propById(id) });
+  }
+  const webHTML = (l, s) => (t => t ? '<p class="wfw-note">' + esc(t) + '</p>' : '')(webNote(l, s));
   function stepHTML(l, s) {
     const crew = roster();
     // a workflow made in Work keeps its steps there: this box reads them, and EDIT WORKFLOW opens the step in Work
     if (l.route) return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(s.agentId ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
-      + '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief) + '</div>'
+      + '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief) + '</div>' + webHTML(l, s)
       + (testCopy(l) ? '' : '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + '</section>';
     return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
@@ -1370,7 +1382,7 @@ const WorkflowsWindow = (() => {
         + '<textarea class="wfw-field" id="wfw-task" rows="4" maxlength="2000">' + esc(s.brief) + '</textarea>'
         + '<div class="wf-row"><button class="bb refit-primary" data-act="save-task">SAVE INSTRUCTIONS</button><button class="bb" data-act="operator">BACK TO INBOX</button></div>'
         : '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief || '(no instructions — it does what the job asks)') + '</div>'
-        + '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + '</section>';
+        + '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + webHTML(l, s) + '</section>';
   }
   function setupHTML(l) {
     const crew = roster(), items = [];
@@ -1652,7 +1664,7 @@ const WorkflowsWindow = (() => {
       + (S.port === l.key ? '' : '<span class="wfw-k">INBOX</span>') + '<span class="wfw-line-name">' + esc(label) + '</span>'
       + (!w ? '<button type="button" class="wf-link" data-act="home">‹ Work</button>' : '') + '</header>';
     if (changed) return heading + '<p class="wfw-bad">The assignment changed. Review it before saving.</p><button class="bb" data-act="cancel-time">BACK TO INBOX</button>';
-    if (S.step === s.id && !w) return '<section class="wfw-inbox">' + heading + operatorHTML(s, savedTask) + '</section>';
+    if (S.step === s.id && !w) return '<section class="wfw-inbox">' + heading + operatorHTML(s, savedTask) + webHTML(l, s) + '</section>';
     const prompt = text && text.trim() === task ? 'Your request' : preset && !text && preset.hint ? preset.hint : 'What should ' + who + ' do' + (w ? ' each time' : '') + '?';
     const example = demoStation() ? demoExample : preset?.sample;
     const name = demoStation() ? 'Load sample' : 'Use example';

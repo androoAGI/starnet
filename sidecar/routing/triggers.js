@@ -91,6 +91,7 @@ function normalizeTrigger(raw) {
     t.secretSetAt = num(raw.secretSetAt);
   }
   if (typeof raw.intakeId === 'string' && LINE_RE.test(raw.intakeId)) t.intakeId = raw.intakeId;
+  if (kind === 'folder' && raw.allRecorded === true) t.allRecorded = true;   // every file there at arming is on record (trigger-folder.js leftOut)
   return t;
 }
 

@@ -1066,6 +1066,7 @@ test/loop-review-controls.test.js
 test/loop-review-needs-you.test.js
 test/automation-lane-poller.test.js
 test/automation-door-front.test.js
+test/inbox-card-first-read.test.js
 test/browser-chip-wait.test.js
 test/pollgate.test.js
 test/poll-fetch-deadline.test.js
@@ -1858,6 +1859,7 @@ test/workflows-window.test.js
 test/workflow-strip.test.js
 test/work-job-page.test.js
 test/work-stale-draft.test.js
+test/work-step-web.test.js
 test/work-two-windows.test.js
 test/work-needs-desk.test.js
 test/work-keeps-place.test.js
@@ -1900,6 +1902,7 @@ test/floor-wave2.test.js
 test/buildmode-halls.test.js
 test/trigger-sweep.test.js
 test/trigger-folder-edit.test.js
+test/trigger-folder-upgrade.test.js
 test/steptest-restart-spend.test.js
 test/userprops.test.js
 test/userprops-catalog.test.js

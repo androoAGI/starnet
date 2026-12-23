@@ -34,6 +34,8 @@ function expire(now) {
 function assertReady(job,read,now) {
   if(!job?.runsLine) return;
   const id=String(job.dockId||'').slice(0,27);
+  // Steps that are not the approved ones come first: the review in Work puts all of it right, the agent too.
+  if(job.workflowBinding && (!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read)))) stale();
   if(key.test(id)) {
     // The step decides who starts. A schedule that names somebody else can never run: say so before it spends a run on it.
     const first=Pipeline.workflowRows(read()?.doc?.station?.meta?.workflows).find(r=>r.id===id)?.tasks[0];
@@ -48,7 +50,6 @@ function assertReady(job,read,now) {
     return;
   }
   expire(now);
-  if(!key.test(id) || job.workflowBinding!==fingerprint(saved(id,read))) stale();
   if([...reservations.values()].some(r=>r.id===id)) throw new Refusal('Saving this workflow. Wait for it to finish.');
 }
 // Manual submissions and schedule saves share one per-line exclusion boundary.
@@ -115,14 +116,17 @@ function prepare(spec,ctx,jobs,saving=false) {
     if(ctx.leases.has(j.id) || j.fireClaim || j.retryCount || j.retryAnchorAt || j.personAskedAt && j.personAskedAt===j.nextRunAt)
       throw new Refusal('Wait for the current scheduled run or retry to finish.');
     const old=before.tasks.find(t=>t.id===j.dockId), next=edits[0];
-    if(!old || old.aid!==j.agentId)
+    // Steps that changed without a review (Undo in Build Mode, an older station put back) left this schedule waiting. The review of the
+    // steps as they are now moves it to the first of them, whoever that was before, and asks about the words it still carries.
+    const waits=!!j.workflowBinding && j.workflowBinding!==fingerprint(before);
+    if(!waits && (!old || old.aid!==j.agentId))
       throw new Refusal('A schedule starts at a missing or reassigned step. Check it in Schedules.');
-    if(j.script || j.noAgent || j.skills?.length && old.aid!==next.aid)
+    if(j.script || j.noAgent || j.skills?.length && j.agentId!==next.aid)
       throw new Refusal('Check this schedule’s script or agent skills in Schedules first.');
     if(j.enabled && !(Date.parse(j.nextRunAt)>ctx.now()+15000))
       throw new Refusal('A schedule is due. Wait for it to finish or pause it first.');
-    const custom=![old.text,next.text].some(text=>words(text)===words(j.prompt));
-    const ask=custom && (old.text!==next.text || old.aid!==next.aid);
+    const custom=![old?.text,next.text].some(text=>words(text)===words(j.prompt));
+    const ask=custom && (waits || old.text!==next.text || old.aid!==next.aid);
     const prompt=custom?requestFor(j,next,ask && saving,saving && spec.requests?.[j.id],ctx):next.text;
     prompts.set(j.id,prompt);
     nextById.set(j.id,{...j,agentId:next.aid,prompt});
@@ -231,4 +235,16 @@ function shownNames(getPlan) {
     return auto.some(text=>text && Store.autoName(text)===name) && plan?.lines?.find(l=>l.lineId===id)?.name || job.name;
   };
 }
-module.exports={handle,assertReady,manualConflict,shownNames};
+/* A SCHEDULE THAT WAITS FOR A REVIEW: its workflow's steps, as the station's plan has them, are not the ones approved for it. The run
+   refuses (assertReady) and names Work, so the schedule's row says it too and Work offers the review. */
+function stepsChanged(getPlan) {
+  return job=>{
+    const id=String(job?.dockId||'').slice(0,27);
+    if(job?.runsLine!==true || !job.workflowBinding || job.state==='completed' || !key.test(id)) return false;
+    let plan;
+    try { plan=getPlan(); } catch (_) { return false; }   // a held floor: the run says why it waits
+    const bays=(plan?.dockBays||[]).filter(b=>b.workflow && b.lineId===id);
+    return !!bays.length && job.workflowBinding!==fingerprint({id,tasks:bays.map(b=>({aid:b.agentId,text:b.brief}))});
+  };
+}
+module.exports={handle,assertReady,manualConflict,shownNames,stepsChanged};

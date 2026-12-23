@@ -44,6 +44,7 @@ const Pipeline = require('../../frontend/app/pipeline.js');
 // TYPED OUTCOMES: a stage finished only when its run row's outcome SUCCEEDED (a provider-cut 'done' did not)
 
 const MAX_PENDING = 5;   // work items waiting behind the one in flight, per trigger — a burst beyond this is refused
+const UNRECORDED = 'the files already in this folder could not be recorded, so nothing starts from it yet';
 const UPDATING = 'StarNet is holding new work for an update or a backup — this trigger works again when that is done';
 const READ_BACKOFF_MS = 15000, READ_BACKOFF_MAX_MS = 10 * 60 * 1000;   // an unreadable folder file's retry backoff
 
@@ -485,6 +486,7 @@ function makeTriggerRunner(deps) {
     const id = 'trg_' + String(newId()).replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 12);
     const raw = Object.assign({ id, enabled: true, createdAt: at, updatedAt: at, fires: 0, recent: [] }, fields);
     if (raw.kind === 'webhook') { raw.secretHash = extra && extra.secretHash; raw.secretSetAt = at; }
+    if (raw.kind === 'folder') raw.allRecorded = true;
     const t = T.normalizeTrigger(raw);
     if (!t) return { ok: false, error: 'invalid trigger' };
     if (t.kind === 'folder') {
@@ -518,6 +520,7 @@ function makeTriggerRunner(deps) {
        new mail after a change (trigger-mail.js revision). A new name or hourly limit leaves what starts, and what is asked, as it was:
        the rule stays the same one, so mail waiting for its turn is not skipped (0.17 hold). */
     const starts = r => r && JSON.stringify([r.enabled, r.lineId, r.config, r.secretHash]);
+    if (rebase) changes.allRecorded = true;
     if (rebase || starts(T.normalizeTrigger(Object.assign({}, t, changes))) !== starts(t)) changes.updatedAt = Math.max(now(), t.updatedAt + 1);
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
@@ -552,6 +555,24 @@ function makeTriggerRunner(deps) {
     if (s.removed && seen[id]) { delete seen[id]; saveSeen(); }
   }
 
+  /* a folder armed before 0.17: the old files its arming left out are written down once, before anything may start from it */
+  async function recordLeftOut(t, s, mine) {
+    const left = typeof d.watcher.leftOut === 'function' ? await d.watcher.leftOut(t.config.path, mine) : { ok: true, at: 0 };
+    if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt || seen[t.id] !== mine) return false;
+    if (!left.ok) return true;   // unreadable: the scan says so, and it is asked again
+    if (left.at) {
+      for (const k of left.keys) mine[k] = left.at;
+      if (!saveSeen() || !patch(t.id, () => ({ allRecorded: true }))) {
+        for (const k of left.keys) delete mine[k];
+        recordError(t.id, UNRECORDED);
+        return false;
+      }
+      if (t.lastError === UNRECORDED) clearError(t.id);
+    }
+    s.allRecorded = true;
+    return true;
+  }
+
   /* ---- the FOLDER poll: one pass over every enabled folder trigger (the host arms the interval) ---- */
   async function tickFolders() {
     if (!d.watcher) return 0;
@@ -563,6 +584,7 @@ function makeTriggerRunner(deps) {
       s.scanning = true;
       try {
         const mine = seen[t.id] || (seen[t.id] = {});
+        if (!t.allRecorded && !s.allRecorded && !await recordLeftOut(t, s, mine)) continue;
         const res = await d.watcher.scan(t.config.path, mine, s.pending, now());
         if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) continue;
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }

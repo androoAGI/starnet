@@ -40,6 +40,8 @@ const WorkflowStrip = (() => {
     const auto=()=>R && d && (!d.key || !!d.routeVersion);
     const routeMode=l=>l?.route?.row.mode;
     const reusable=l=>routeMode(l)==='saved';
+    // Its schedule names this page as the way out: the steps are not the ones approved for it, so the save key opens their review.
+    const reviewWaits=l=>!!l && auto() && reusable(l) && !demo() && !!edits && !!ui.waits?.(l);
     const projection=()=>typeof FloorRoutes==='undefined'?null:FloorRoutes;
     const rooms = () => RoomScope.rooms();
     // Resolve only for display. A saved draft still addresses its original floor section.
@@ -848,13 +850,13 @@ const WorkflowStrip = (() => {
       }
       return '<div class="ws-room-context">'+field+other+'</div>';
     }
-    function editor(t, live, issue) {
+    function editor(t, live, issue, l) {
       const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
       const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
         (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
-      const next=d.tasks[d.i+1],who=name(t.aid);
+      const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
       const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
       const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
@@ -873,6 +875,7 @@ const WorkflowStrip = (() => {
         '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
+        (web?'<div class="ws-flow">'+esc(web)+'</div>':'')+
         (d.others?.[t.id]?'<div class="ws-received"><b>Other version of this step · '+esc(name(d.others[t.id].aid))+'</b>'+
           '<div class="ws-value" tabindex="0">'+esc(d.others[t.id].text)+'</div></div>':'')+
         test+receive;
@@ -976,10 +979,11 @@ const WorkflowStrip = (() => {
       const plan=!R && !!d.pendingId && !d.dirty;
       const once=auto() && !reusable(l), readyToKeep=once && !!d.job && !d.dirty;
       const when=routine?'Schedule ›':'Repeat…';
-      const keep=readyToKeep?'Save workflow':d.dirty && shapeChanged(l,d.tasks.length)?'Update conveyor':d.dirty && l?'Save changes':'Save';
+      const keep=readyToKeep?'Save workflow':d.dirty && shapeChanged(l,d.tasks.length)?'Update conveyor':d.dirty && l?'Save changes':reviewWaits(l)?'Review steps':'Save';
       const runLabel=reusable(l) && !demo()?'▶ Run…':l && !once?'▶ Run':'▶ Run once';
       const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
-      const save=change && !plan && (!d.key || d.dirty || once);
+      const waits=change && !d.dirty && reviewWaits(l);
+      const save=change && !plan && (!d.key || d.dirty || once || waits);
       const needsSave=d.dirty && reusable(l);
       const retry=!trials && improve && !demo() && !d.locked && !timing && !live && d.dirty && t.text.trim() &&
         (d.job?d.mode==='step' && !!content().text && !!content().r:!d.i);
@@ -993,7 +997,7 @@ const WorkflowStrip = (() => {
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
-          btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave?'ws-primary':''):'')+
+          btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
       const webRecord=d.job && !d.dirty && !live && !d.showTest && ui.web((d.job.text||'')+' '+d.tasks[0].text) && attempts(d.tasks[0])[0];
@@ -1011,7 +1015,7 @@ const WorkflowStrip = (() => {
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (waits?'The steps changed after you approved them for the schedule, so it waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -1022,7 +1026,7 @@ const WorkflowStrip = (() => {
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
-            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue))+'</div></div>')+homeBanner(issue,f.st)+
+            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
         ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
           (!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
@@ -1093,8 +1097,9 @@ const WorkflowStrip = (() => {
         const existing=line()?.route?.row;
         if(existing?.layout && (existing.room!==d.room || existing.layout.n!==d.tasks.length))
           return floorPreview(true);
-        if(!approved && edits && d.dirty && existing?.mode==='saved' && !demo())
-          return edits.check(d,existing,()=>saveOnly(expand,true));
+        const waits=!d.dirty && reviewWaits(line());
+        if(!approved && edits && (d.dirty || waits) && existing?.mode==='saved' && !demo())
+          return edits.check(d,existing,()=>saveOnly(expand,true),waits);
         const l=save(false,true,false,approved);
         if (!l) return;
         const row=l.route.row;

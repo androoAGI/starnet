@@ -25,6 +25,8 @@ async function open(over = {}) {
   s.send = req => new Promise((done, no) => Edit.handle(req, { ...cron, json: (status, j) => done({ __status: status, ...j }) }).catch(no));
   w.reply = (url, body) => body?.workflowEdit ? s.send(body.workflowEdit) : null;
   s.ready = i => { try { Edit.assertReady(s.jobs[i || 0], cron.read, Date.now()); return ''; } catch (e) { return e.message; } };
+  // the list as GET /api/cron gives it
+  s.listed = () => { const plan = w.env.Pipeline.compileRoutingPlan(w.st.projectGeometry()); return s.jobs.map(j => Edit.stepsChanged?.(() => plan)(j) ? { ...j, stepsChanged: true } : j); };
   s.step1 = () => w.line(key).steps[0].brief;
   s.edit = async (text, i = 0) => { w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]'); if (i) await w.press('[data-pos="' + i + '"]'); await w.type('#ws-purpose', text); await w.press('Save changes'); };
   s.asked = () => w.$('[role="alert"]')?.textContent || '';
@@ -94,6 +96,46 @@ async function open(over = {}) {
     A.ok(/“New York” also sends its own request:/.test(w.text()) && !/“Daily”/.test(w.text()), 'named: ' + w.text().slice(-260));
     await w.press('Keep this request'); await w.press('Apply changes');
     A.eq(s.jobs.map(j => j.prompt), [NEXT, OWN], 'one follows, one was kept');
+  }
+
+  /* ---- steps that changed without a review (Undo in Build Mode, an older copy of the station put back): the schedule waits, says "Reopen it
+     in Work and review the steps", and Work had nothing to review: its save key shows for typed changes only ---- */
+  for (const [what, from, change, first] of [
+    ['its words', [{ aid: 'orion', text: FIRST }], [{ aid: 'orion', text: NEXT }], 0],
+    ['its agent', [{ aid: 'orion', text: FIRST }], [{ aid: 'luna', text: FIRST }], 0],
+    ['a first step that was added', [{ aid: 'orion', text: FIRST }], 'add', 0],
+    ['a first step that was removed', [{ aid: 'luna', text: 'Collect.' }, { aid: 'orion', text: FIRST }], 'drop', 0]
+  ]) {
+    const s = await open({ prompt: FIRST, unattendedGrants: ['studio'] }), { w, key } = s;
+    const write = tasks => { const row = w.line(key).route.row; const r = w.ctx.WorkRoutes.change(w.st, w.env, { ...row, routeVersion: JSON.stringify(row), tasks }, 'saved', key); if (!r.ok) throw Error(r.msg); };
+    write(from.concat({ aid: 'sage', text: 'Polish the summary.' }));
+    const was = w.line(key).route.row.tasks, now = change === 'add' ? [{ aid: 'luna', text: 'Collect.' }, ...was] : change === 'drop' ? was.slice(1) : [{ ...was[0], ...change[0] }, was[1]];
+    Object.assign(s.jobs[0], { agentId: was[0].aid, dockId: was[0].id, prompt: was[0].text });
+    // approved in the review
+    const spec = { id: key, tasks: now }, seen = await s.send({ ...spec, op: 'review' }), held = await s.send({ ...spec, op: 'hold', stamp: seen.stamp });
+    write(now); A.eq((await s.send({ op: 'finish', ticket: held.ticket })).ok, true, what + ': approved');
+    A.eq(s.ready(), '', what + ': and it runs');
+    const approved = JSON.stringify(s.jobs[0]);
+    A.ok(w.st.undo().ok, 'Undo in Build Mode');
+    A.ok(/Reopen it in Work and review the steps/.test(s.ready()), what + ': the schedule waits and says where to go: ' + s.ready());
+    A.ok(w.st.redo().ok && s.ready() === '' && JSON.stringify(s.jobs[0]) === approved, what + ': Redo brings back the approved steps, and it runs with nothing to review');
+    A.ok(w.st.undo().ok);
+    w.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs: s.listed() } });
+    w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]');
+    A.ok(/steps changed/i.test(w.$('footer')?.textContent || ''), what + ': Work says why it waits: ' + w.$('footer')?.textContent);
+    await w.press('[data-strip="save"]');
+    A.ok(/Apply to future runs\?/.test(w.text()) && was.every(t => w.text().includes(t.text)), what + ': Work shows the review it was sent for, with the steps as they are: ' + w.text().slice(-300));
+    A.eq(!!w.$('#ws-request-0'), !was.some(t => t.text === s.jobs[0].prompt), what + ': words that are one of the steps are no request of its own');
+    if (w.$('#ws-request-0')) {
+      A.eq(w.$('#ws-request-0')?.value, s.jobs[0].prompt, what + ': the words the undone step left in the schedule are on it');
+      await w.press('Apply changes'); A.ok(/Choose what runs ask for/.test(s.asked()) && s.ready(), what + ': and nobody sends them by accident');
+      await w.press('Use step 1 only');
+    }
+    await w.press('Apply changes');
+    A.eq([s.ready(), s.jobs[0].enabled, s.jobs[0].agentId, s.jobs[0].dockId, s.jobs[0].prompt, s.jobs[0].unattendedGrants.length], ['', true, was[0].aid, was[0].id, was[0].text, 0], what + ': approved, the next run starts at step 1 with its words, and extra access is asked for again');
+    A.eq(w.line(key).route.row.tasks, was, what + ': the workflow itself is as Undo left it');
+    w.win.openHome(); await w.settle(); await w.press('[data-route="' + key + '"]');
+    A.ok(!w.$('[data-strip="save"]') && !/steps changed/i.test(w.$('footer')?.textContent || ''), what + ': and Work asks no more');
   }
 
   // ---- no other door saves it silently: the station itself refuses a step 1 change with no choice ----

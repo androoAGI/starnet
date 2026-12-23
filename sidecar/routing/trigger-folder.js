@@ -15,6 +15,7 @@
 
    makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, readCap? })
      baseline(dir)                         -> Promise<{ ok, keys[], error? }>
+     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at }>   the old files an arming before 0.17 did not record
      scan(dir, seen, pending, nowMs)       -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, error? }>
        over: the words for a folder with more files than one look reads (null when it reads them all)
      readItem(abs, name)                   -> Promise<{ ok, binary, content, truncated, error? }> */
@@ -43,7 +44,7 @@ function makeFolderWatcher(deps) {
       const abs = P.join(dir, e.name);
       let st = null;
       try { st = await fsp.stat(abs); } catch (_) { st = null; }   // vanished between readdir and stat: not a file any more
-      if (st && st.isFile()) out.push({ name: e.name, abs, size: st.size, mtimeMs: st.mtimeMs });
+      if (st && st.isFile()) out.push({ name: e.name, abs, size: st.size, mtimeMs: st.mtimeMs, bornMs: st.birthtimeMs || 0, changedMs: st.ctimeMs > 0 ? st.ctimeMs : Infinity });
     }
     return out;
   }
@@ -51,6 +52,20 @@ function makeFolderWatcher(deps) {
   async function baseline(dir) {
     try { const files = await listFiles(dir, armEntries); return { ok: true, keys: files.map(f => T.fileKey(f.name, f)) }; }
     catch (e) { return { ok: false, keys: [], error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
+  }
+
+  /* AN ARMING BEFORE 0.17 RECORDED ONLY THE FILES OF ONE LOOK, and the rest would each start a job once room is made: what the over note
+     asks for. Such an arming left `maxEntries` files under one stamp, the moment it was made. Past the look, a file is old when it was
+     neither written nor created (a copy is) after that moment; nobody saw it land, and the note says those can be missed. Inside the
+     look, only when nothing at all happened to it since: a move changes changedMs, so a file moved in still starts. */
+  async function leftOut(dir, seen) {
+    const same = new Map(); let at = 0;
+    for (const stamp of Object.values(seen || {})) { const n = (same.get(stamp) || 0) + 1; same.set(stamp, n); if (n >= maxEntries && stamp > at) at = stamp; }
+    if (!at) return { ok: true, keys: [], at };
+    let files;
+    try { files = await listFiles(dir, armEntries); } catch (e) { void e; return { ok: false, keys: [], at }; }   // the scan that follows says why
+    const old = files.filter((f, i) => Math.max(f.mtimeMs, f.bornMs, i < maxEntries ? f.changedMs : 0) <= at).map(f => T.fileKey(f.name, f));
+    return { ok: true, at, keys: old.filter(k => !Object.prototype.hasOwnProperty.call(seen, k)).slice(0, Math.max(0, T.SEEN_MAX - Object.keys(seen).length)) };
   }
 
   /* scan — `seen` is a key->firedAt map (read-only here), `pending` the previous scan's name->{size,mtimeMs,since}.
@@ -92,7 +107,7 @@ function makeFolderWatcher(deps) {
     }
   }
 
-  return { baseline, scan, readItem, settleMs };
+  return { baseline, leftOut, scan, readItem, settleMs };
 }
 
 /* makeFolderPolicy — may this folder be watched? The SAME jail the station already applies to paths a user
