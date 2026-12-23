@@ -227,8 +227,21 @@ function makeTriggerRunner(deps) {
     if (s.queue.indexOf(item) < 0) s.queue.unshift(item);
     job.stopHandle = queueStopOwner(id, s, item);
   }
+  /* AN ENDING THE DISK REFUSED IS WRITTEN AGAIN by the next delivery and the next tick, not by a STOP alone: until it is on disk nothing
+     behind it may start, so a rule whose disk had been full once took every later delivery and ran none of them. This only writes the end
+     of an item that never started, was withdrawn or has already run: it never runs one. */
+  function writeHeld(id, s) {
+    for (const item of s.queue.filter(x => x.finishHeld)) {
+      let result = null;
+      try { result = item.job ? lineRunner.settle(item.job, item.job.pendingFinish || item.withdrawalFacts || {}) : null; }
+      catch (e) { s.heldAt = now(); warn('[triggers] the refused ending still cannot be written: ' + ((e && e.message) || e)); return; }
+      releaseQueued(s, item, result);
+    }
+    if (s.removed && !s.busy && !s.queue.length) retire(id, s);
+  }
   function enqueue(id, item) {
     const nowMs = now();
+    if (live.has(id)) writeHeld(id, live.get(id));
     const c = canAccept(id, nowMs);
     if (!c.ok) { if (c.code === 'refused' || c.code === 'rate' || c.code === 'busy') recordError(id, c.error); return c; }
     const t = get(id);
@@ -260,7 +273,7 @@ function makeTriggerRunner(deps) {
     if (!message && !reserve()) {
       if (queued.job) {
         try { lineRunner.settle(queued.job, { error: 'The trigger rate admission could not be saved; nothing ran.' }); }
-        catch (error) { holdFinish(id, s, queued, queued.job); throw error; }
+        catch (error) { holdFinish(id, s, queued, queued.job); error.nothingRan = true; throw error; }   // the sender's key is let go (index.js)
       }
       return refused;
     }
@@ -582,6 +595,7 @@ function makeTriggerRunner(deps) {
 
   /* ---- the FOLDER poll: one pass over every enabled folder trigger (the host arms the interval) ---- */
   async function tickFolders() {
+    for (const [id, s] of Array.from(live)) if (s.queue.some(x => x.finishHeld) && !(now() - s.heldAt < READ_BACKOFF_MS)) { writeHeld(id, s); pump(id); }
     if (!d.watcher) return 0;
     let admitted = 0;
     for (const t of records.slice()) {

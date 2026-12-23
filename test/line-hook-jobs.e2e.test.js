@@ -47,7 +47,9 @@ const MODEL = 'hook-job-fixture';
     + "if(path.basename(String(to))==='api-requests.json'&&fs.existsSync(marker)){const m=JSON.parse(fs.readFileSync(marker,'utf8'));"
     + "const id=crypto.createHash('sha256').update('trigger:'+m.triggerId+'\\n'+m.key).digest('hex');"
     + "const rows=JSON.parse(fs.readFileSync(from,'utf8'));if(rows.some(r=>r.id===id&&r.response))throw Object.assign(new Error('fixture response write refusal'),{code:'EIO'});}"
-    + "if(fs.existsSync(" + JSON.stringify(refuse) + ")&&path.basename(String(to))===fs.readFileSync(" + JSON.stringify(refuse) + ",'utf8'))throw Object.assign(new Error('fixture disk refusal'),{code:'EIO'});"
+    // 'name' refuses that one file; 'name|on' refuses it and, from then on, every file, until the marker is gone (a disk that fills up and stays full)
+    + "const full=fs.existsSync(" + JSON.stringify(refuse) + ")?fs.readFileSync(" + JSON.stringify(refuse) + ",'utf8').split('|'):null;if(!full)globalThis.fixtureFull=0;"
+    + "else if(globalThis.fixtureFull||path.basename(String(to))===full[0]){globalThis.fixtureFull=full[1]?1:0;throw Object.assign(new Error('fixture disk refusal'),{code:'EIO'});}"
     + "return rename.apply(this,arguments);};\n"
     // Drop only the synthetic delivery's HTTP response, after triggerJson has already received its durable receipt.
     + "const Response=require('node:http').ServerResponse,end=Response.prototype.end;Response.prototype.end=function(){"
@@ -185,8 +187,9 @@ const MODEL = 'hook-job-fixture';
     A.eq(count('lost-response'), 1, 'failed response persistence does not duplicate the walk');
 
     // the job, or the hour's count, could not be saved: nothing ran, the sender is told to send it again with the same key, and that works (0.17 hold)
-    for (const file of ['line-jobs.json', 'triggers.json']) {
-      const key = 'full-' + file.slice(0, 4), token = 'never-lost-' + file.slice(0, 4);
+    // '|on': the job is saved, the count is not and neither is the job's own ending: it used to stay in front of every later delivery until a restart
+    for (const file of ['line-jobs.json', 'triggers.json', 'triggers.json|on']) {
+      const key = 'full-' + file.slice(0, 4) + file.slice(-3), token = 'never-lost-' + file.slice(0, 4) + file.slice(-3);
       fs.writeFileSync(refuse, file);
       const full = await hook(trigger, key, { token });
       A.ok(full.status === 503 && /same Idempotency-Key/.test(full.text), file + ' cannot be written: refused, and the sender is told to send it again with the same key: ' + full.text.slice(0, 200));
@@ -200,6 +203,8 @@ const MODEL = 'hook-job-fixture';
 
     const interrupted = await hook(trigger, 'restart-live', { token: 'hold-restart' });
     await until(() => held.has('hold-restart'), 'run before restart');
+    const behind = await hook(trigger, 'restart-queued', { token: 'queued-restart' });
+    A.eq(behind.status, 202, 'a delivery behind it is accepted');
     // A CRASH, not a stop: on POSIX restart() is SIGTERM, whose graceful shutdown settles the held job "stopped"
     // (the race this test used to win on Linux). Work lost to a crash is what reads "interrupted".
     await fixture.crash();
@@ -208,6 +213,9 @@ const MODEL = 'hook-job-fixture';
     A.eq(replay.body.jobId, interrupted.body.jobId, 'restart returns the same unfinished job identity');
     A.eq((await job(replay.body.jobId)).outcome, 'interrupted', 'accepted work lost at restart is not advertised as still running');
     A.eq(count('hold-restart'), 1, 'restart never reruns interrupted paid work');
+    const unbegun = await hook(trigger, 'restart-queued', { token: 'queued-restart' });
+    A.eq([unbegun.status, unbegun.body.accepted, unbegun.body.jobId, count('queued-restart')], [409, undefined, behind.body.jobId, 0], 'a job that never began before the crash is not called accepted again: ' + unbegun.text.slice(0, 300));
+    A.ok(/will not run any more\..*with a new key/.test(unbegun.body.error), 'the refusal says so, and what to do');
     await api('POST', '/api/routing', hint);
 
     const haltLive = await hook(trigger, 'halt-live', { token: 'hold-estop' });
