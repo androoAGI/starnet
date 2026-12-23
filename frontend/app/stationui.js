@@ -6336,7 +6336,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const stat = linked
       ? ('● LINKED · ' + esc(bal == null ? 'BALANCE UNAVAILABLE' : bal) + (creditsProv.tier ? ' · $' + esc(creditsProv.tier) + '/MO' : ''))
       : (saved ? '◌ LINK SAVED · SERVICE UNAVAILABLE' : '○ NOT LINKED');
-    return '<div class="prov-card ' + cls + '" data-provider="' + esc(p.id) + '" role="group" aria-label="' + esc(p.name) + ' provider" style="--ci:' + pi + '">' +
+    return '<div class="prov-card ' + cls + '" data-provider="' + esc(p.id) + '" data-configured="' + (linked || saved ? '1' : '0') + '" role="group" aria-label="' + esc(p.name) + ' provider" style="--ci:' + pi + '">' +
       '<button class="prov-select" data-act="prov-select" aria-label="Select ' + esc(p.name) + ' provider">' +
         providerLogoHtml(p.id) +
         '<span class="prov-main">' +
@@ -6717,7 +6717,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (card.dataset.configured === '0' && (p !== activeProv() || p === 'antigravity')) {
           const ed = card.querySelector('.prov-key-edit');
           if (ed) { ed.hidden = false; const f = ed.querySelector('input'); if (f) f.focus(); }
-          notify(provName(p) + ' is not set up yet — ' + (ed ? 'add it here first' : 'sign in on its card first') + '. Your agents stay on ' + provName(activeProv()) + '.', 'warn');
+          notify(provName(p) + ' is not set up yet — ' + (ed ? 'add it here first' : p === 'starnet' ? 'link this station on its card first' : 'sign in on its card first') + '. Your agents stay on ' + provName(activeProv()) + '.', 'warn');
           sfx('click');
           return;
         }
@@ -8566,7 +8566,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="mc-hint">Uses OpenRouter or StarNet credits for outages, sign-in errors, low credit and rate limits.</div>' +
       '<div class="mc-form" id="fbc-form">' +
         '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading chain…</div></div>' +
-        '<div class="set-row"><select id="fbc-add" class="fbc-sel"><option value="">＋ Add a model…</option></select></div>' +
+        '<div class="set-row"><select id="fbc-add" class="fbc-sel" aria-label="Add a fallback model"><option value="">＋ Add a model…</option></select></div>' +
         '<div class="mc-hint">Up to <span id="fbc-max">8</span> models.</div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="fbc-save">SAVE CHAIN</button>' +
