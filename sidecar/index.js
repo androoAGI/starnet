@@ -18595,7 +18595,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.overSay(j) ? { done: SchedulerState.overSay(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit

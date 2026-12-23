@@ -66,7 +66,7 @@ function makeSlashActions(deps) {
   // panel), so a row owned by someone else is named — otherwise a positional /routine rm could delete another
   // agent's routine with nothing on screen to warn you.
   function jobLine(j, i, me) {
-    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.doneOf(j);   // a one-time schedule that is over says so once
+    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.overSay(j);   // a schedule that is over says so once
     const state = j.enabled === false ? 'paused' : s.held ? 'held' : 'scheduled';
     const when = j.enabled === false ? 'paused'
       : (next ? ('next ' + next) : 'no next fire');

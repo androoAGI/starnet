@@ -679,7 +679,7 @@
     for (const a of (entryAgentIds || [])) entry[a] = true;
     for (const d of (entryDockIds || [])) entryDock[d] = true;
     // a one-time schedule that ran, failed or was stopped is over, not paused (SCHEDULES reads it the same way: windows/routines.js)
-    const over = j => j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
+    const over = j => !!j.done || j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
     const atEntry = j => (j.dockId && entryDockIds) ? !!entryDock[j.dockId] : !!entry[j.agentId];
     return (Array.isArray(jobs) ? jobs : []).filter(j => j && docks[j.agentId]).map(j => ({
       id: j.id, name: j.name || '(unnamed)', agentId: j.agentId, dockId: j.dockId || null, enabled: j.enabled !== false, display: j.scheduleDisplay || '',

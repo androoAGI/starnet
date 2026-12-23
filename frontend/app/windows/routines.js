@@ -417,7 +417,7 @@
         : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
         : on ? '<span style="color:var(--gold)">● scheduled</span>'
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
-        : '<span class="dim">○ paused</span>';
+        : j.done === 'finished its repeats' ? '<span class="dim">✓ finished its repeats</span>' : '<span class="dim">○ paused</span>';
       // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
       // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
