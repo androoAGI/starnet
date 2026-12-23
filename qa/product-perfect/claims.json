@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "778c42fd714031d1ed545aaa4cfa13b4b06af144",
+    "sourceCommit": "880550e900ef6ef9390b1ef8251efafdce8b836a",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2245,8 +2245,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 752261,
-        "sha256": "2b0ef685cb13b00b2c7b3d2dd0d645c7664a36c6eb696c5e460660976d373d7d"
+        "bytes": 752323,
+        "sha256": "f7dfe3546a804f09ff1381dfa0494be938b4f395a2cff85d6ff4aab0fe85b2eb"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -2380,8 +2380,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 41985,
-        "sha256": "25a75d080aa981029ffe7e09d01777a33e9202a248001055d8213afa4837eaa4"
+        "bytes": 42046,
+        "sha256": "0ba6042a289422d4a2e7a065ed6452e21add34508349b0722dcab7bda1f4511a"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -2795,8 +2795,8 @@
       },
       {
         "path": "frontend/app/modeldock.js",
-        "bytes": 63784,
-        "sha256": "1b8e38dd8fdaf478b231afc59bc54417f21a63b9481fbde567ef746583b1e3ac"
+        "bytes": 63937,
+        "sha256": "abb20e08cafc651b1a79538acfda2ec5d25120cf1b7da834dfeb988f28b51fca"
       },
       {
         "path": "frontend/app/modelpicker.js",
@@ -3430,8 +3430,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1027251,
-        "sha256": "6e99ef9894bc51e1b1f3342a2e5eb2085519035a33d73d9fa8ff94708ee0644e"
+        "bytes": 1027399,
+        "sha256": "85562cafc456262bcb694d35cf4f5935b2b564c2a92599995d350c9ec503dffc"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3725,8 +3725,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 242518,
-        "sha256": "2f099798d679fa5f5ab0bfb060411744495c8fc9ecc22ff168a3806ac9ad75e5"
+        "bytes": 242593,
+        "sha256": "6f27dbb9b6e21afb0fb43e7b93cf9d4fc548558da91d5b2fe6a6e02f37bd8a0b"
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
@@ -3970,8 +3970,8 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 49814,
-        "sha256": "760ab68a5e93d9f7d9a68eeac4b6f9dfa746d7a83f2c45665d6aa053f5e811dd"
+        "bytes": 50030,
+        "sha256": "3f86036b7fb3384e53624eaa02a327b0d650a2c0c2207a21b8f9535ba77ba336"
       },
       {
         "path": "frontend/css/crew-rail.css",
