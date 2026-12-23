@@ -49,6 +49,8 @@ const cutShort = async shipped => {
     await server.crash(); hang = false; await server.start();
 
     const claim = await until('the job of the run that was cut off', 15000, async () => { const j = (await jobs())[0], r = await row(once); return j && j.status === 'interrupted' && { j, r }; });
+    const step = (await api('/api/run-recoveries')).j.recoveries.find(x => x.agentId === 'luna');
+    A.eq([step.canAutoContinue, step.operationalState, (await api('/api/runs?agent=luna&runId=' + step.runId)).j.runs[0].error], [false, 'recovering', 'interrupted: StarNet stopped before this run finished; its schedule runs it again from the start'], 'nor is the step that was cut off continued by itself');
     const { j, r } = claim, back = Date.parse(r.nextFireAt), began = r.fireClaim;
     if (shipped) {
       const CUT = 'the station stopped while luna was working on this job. ', OWED = CUT + 'Its schedule runs it again from the start once the charge of an earlier call is settled', WAITS = 'waits for a charge to be settled';

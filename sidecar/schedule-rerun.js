@@ -27,7 +27,8 @@ function makeScheduleRerun(d) {
     const scheduler = d.scheduler(), owes = sched.enabled !== false && (sched.fireClaim == null || SchedulerState.runsAgain(scheduler, sched));
     return owes ? { state: 'owed', at: SchedulerState.nextFireOf(scheduler, sched), say: 'Its schedule runs it again from the start ' + SchedulerState.whenOwed(scheduler, sched) } : null;
   }
-  const ofRun = r => (r && r.cronJobId ? rerunOf({ status: 'interrupted', entry: 'schedule', cronJobId: String(r.cronJobId), streamId: r.streamId, startedAt: Number(r.startedAt) || 0 }) : null);
+  // a later step of a workflow names only the stream of its fire; a message somebody typed into that chat is interactive, and stays theirs
+  const ofRun = r => (r && (r.cronJobId || r.surface === 'autonomous') ? rerunOf({ status: 'interrupted', entry: 'schedule', cronJobId: String(r.cronJobId || ''), streamId: r.streamId, startedAt: Number(r.startedAt) || 0 }) : null);
   const CONTINUES = /(; it can continue from its last durable step| and needs review before continuing)$/;   // index.js INTERRUPTED_HISTORY_LINES
   function row(r) {
     const again = r && r.reason === 'interrupted' && CONTINUES.test(String(r.error || '')) ? ofRun(r) : null;

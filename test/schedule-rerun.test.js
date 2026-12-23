@@ -49,13 +49,14 @@ A.eq(cron.planTick(every, due + 30 * MIN, limits).fire, [], 'a repeating schedul
 A.eq(read(every), SAID, 'so its job still says send it again');
 for (const o of [{ entry: 'manual' }, { entry: 'sample', streamId: 'sample-1a2b3c4d' }, { streamId: 'cron-r9' }]) A.eq(read(claimed, { job: J.get(start(o), 'job-aaaaaaaaaaaa') }), SAID, 'not the job of that fire: ' + JSON.stringify(o));
 // the run itself, as its chat and its record ask (test/once-cut-chat.http.test.js is the same on a station)
-const run = (jobs, more) => { const state = schedulerState({ enabled: true, jobs, again: j => cron.claimEndsAt(j, limits) }), w = makeScheduleRerun({ scheduleOf: () => undefined, worked: () => false, schedule: id => store.getJob(jobs, id), liveRun: () => null, scheduler: () => state });
+const run = (jobs, more) => { const state = schedulerState({ enabled: true, jobs, again: j => cron.claimEndsAt(j, limits) }), w = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => false, schedule: id => store.getJob(jobs, id), liveRun: () => null, scheduler: () => state });
   const meta = { runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', startedAt: due + 5 }, rec = Object.assign({ reason: 'interrupted', error: 'interrupted: StarNet stopped mid-action; an action may already have happened and needs review before continuing' }, meta, more);
   return [(w.ofRun(Object.assign({}, meta, more)) || {}).state, w.row(rec).error.split('; ')[1]]; };
 const REVIEW = 'an action may already have happened and needs review before continuing';
 A.eq(run(claimed), ['owed', undefined].slice(0, 1).concat('an action may already have happened'), 'owed: the record keeps what it knows');
 A.eq(run(store.pauseJob(claimed, 'c1', { now: due + MIN })), [undefined, REVIEW], 'switched off: as it was');
-A.eq(run(claimed, { cronJobId: '' }), [undefined, REVIEW], 'a run of no schedule');
+A.eq(run(claimed, { runId: 'r5', cronJobId: '', surface: 'autonomous' }), ['owed', 'an action may already have happened'], 'a later step of its workflow');
+A.eq(run(claimed, { runId: 'r5', cronJobId: '', surface: 'interactive' }), [undefined, REVIEW], 'a message somebody typed into its chat');
 A.eq(run(claimed, { streamId: 'work-1' }), [undefined, REVIEW], 'a run that is not its fire');
 A.eq(run(every), [undefined, REVIEW], 'a repeating schedule never makes it up');
 A.report('schedule-rerun.test');
