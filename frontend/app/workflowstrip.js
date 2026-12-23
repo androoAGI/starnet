@@ -8,7 +8,7 @@ const WorkflowStrip = (() => {
     let d = null, seq = 0, oldRoom = null;
     const drafts = new Map(), checking = new Map();
     const R=ui.routes;
-    let draftNo=0, allRooms=false, receipt=null, undoKey='', matchKeys=null;
+    let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
       const token=++request;
@@ -16,6 +16,27 @@ const WorkflowStrip = (() => {
       const snapshot=await WorkActivity.read(get);
       if (current() && page==='activity' && token===request) { activity=snapshot; paint(); }
     }
+    // Unsaved work survives a restart (StripModel.keepDrafts). Written a moment after a change, and as the window closes.
+    const known=new Set();
+    let station=null, filing=0;
+    function recall(st) {
+      if (!st || (station && M.stationKey(st)===M.stationKey(station))) return;
+      if (station) { drafts.clear(); known.clear(); }   // another station
+      station=st;
+      for (const v of M.keptDrafts(st)) {
+        known.add(v.slot);
+        if (!drafts.has(v.slot)) drafts.set(v.slot,Object.assign(base(v.room,v.key),v,{dirty:true}));
+      }
+    }
+    function file() {
+      clearTimeout(filing); filing=0;
+      if (!station) return;
+      const live=[...drafts.values()].filter(v=>v.dirty && v!==d).concat(d?.dirty?d:[]);
+      for (const v of live) known.add(v.slot);
+      M.keepDrafts(station,known,live);
+    }
+    const soon=()=>{ if (typeof setTimeout==='function') filing ||= setTimeout(file,400); };
+    if (typeof addEventListener==='function') addEventListener('pagehide',file);
     const auto=()=>R && d && (!d.key || !!d.routeVersion);
     const routeMode=l=>l?.route?.row.mode;
     const reusable=l=>routeMode(l)==='saved';
@@ -122,6 +143,7 @@ const WorkflowStrip = (() => {
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
       if (d && d.dirty) drafts.set(d.slot,d);
+      soon();
       seq++;
     }
     // Words with no saved workflow behind them: a new one, or one that was removed or archived while they waited.
@@ -211,6 +233,7 @@ const WorkflowStrip = (() => {
     }
     function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
+      if (!station) recall(floor()?.st);
       const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
       catchUp(next,l);
@@ -516,7 +539,7 @@ const WorkflowStrip = (() => {
       const recent=!matchKeys && S.jobs?.find(j=>{
         if(j.entry==='steptest')return false;
         const l=lineOf(f,j.line);
-        return l?.route && !reusable(l) && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
+        return l?.route && routeMode(l)!=='archived' && j.status!=='running' && (!roomId || roomId===display(l.roomId) || l.route.rooms.some(id=>display(id)===roomId));
       });
       const last=recent && !notice && !undo ? '<button class="ws-last" data-result="'+esc(recent.id)+'"><span>Last run · '+esc(lineOf(f,recent.line).name)+'</span><b>View result ›</b></button>' : '';
       return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
@@ -915,6 +938,7 @@ const WorkflowStrip = (() => {
         '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details></div>';
     }
     function html(f) {
+      recall(f?.st);
       if (!d) return '<section class="ws-strip">'+(page==='activity'?WorkActivity.html(activity,esc,name,btn):directory(f))+'</section>';
       const l=lineOf(f,d.key), live=running(), t=d.tasks[d.i];
       if (!t || d.key && !l) {
@@ -1004,7 +1028,7 @@ const WorkflowStrip = (() => {
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }
     function changed() {
-      receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
+      soon(); receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false, runId=null) {
       // The Outbox links to a specific delivery even when this step has a newer test.
@@ -1215,6 +1239,7 @@ const WorkflowStrip = (() => {
       home();
     }
     function wire(body) {
+      soon();
       const strip=body.querySelector('.ws-strip');
       if (!strip) return;
       // The in-flight handler only accepts Stop. Match that in the rendered

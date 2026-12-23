@@ -1855,6 +1855,7 @@ test/work-two-windows.test.js
 test/work-needs-desk.test.js
 test/work-keeps-place.test.js
 test/work-unsaved-listed.test.js
+test/work-draft-restart.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js
 test/improve-call.test.js
