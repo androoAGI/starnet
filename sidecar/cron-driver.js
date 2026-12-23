@@ -670,6 +670,19 @@
       if (!dead && was && was.binding === hold.binding && was.say === hold.say) return;
       try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
     }
+    // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history scan
+    // usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal. The tick asks
+    // for it, and so does a review of its workflow in WORK (workflow-edit.js), which would start the work again and need not wait for a tick.
+    function closeCut(jobs, nowMs) {
+      let out = jobs;
+      for (const c of cron.planTick(jobs.filter(j => j && j.claimOutside), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs }).cut || []) {
+        if (leases.has(c.jobId)) continue;
+        let error = '';   // an unreadable journal costs the words, never the settlement
+        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
+        out = cronStore.markInterrupted(out, c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error });
+      }
+      return out;
+    }
     // what a workflow's schedule waits for before it may run (the `hold` of contextFor's refusal), or null. Any other fault is fireJob's to say.
     function workflowHold(job) {
       if (job.runsLine !== true) return null;
@@ -1150,15 +1163,7 @@
       //    one-shot fire-claim ceiling (G4.5): planTick suppresses a one-shot with a FRESH claim (in flight)
       //    and reclaims a ZOMBIE claim past this age — the SAME ceiling the lease sweep above uses.
       const plan = cron.planTick(getJobs(), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs });
-      // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history
-      // scan usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal.
-      for (const c of plan.cut || []) {
-        if (leases.has(c.jobId)) continue;
-        let error = '';   // an unreadable journal costs the words, never the settlement
-        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
-        try { setJobs(cronStore.markInterrupted(getJobs(), c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error })); }
-        catch (e) { failNote('cron.outside-cut', e); }
-      }
+      if ((plan.cut || []).length) try { const was = getJobs(), closed = closeCut(was, nowMs); if (closed !== was) setJobs(closed); } catch (e) { failNote('cron.outside-cut', e); }
       // 2a. A ONE-TIME schedule that waits for a person (its workflow, or a charge to settle) keeps its one occurrence: it is left due, not
       //     claimed and in nobody's slot, so the first tick after that starts it.
       plan.fire = plan.fire.filter(function (f) {
@@ -1321,7 +1326,7 @@
       return n;
     }
 
-    return { applyTick: applyTick, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
+    return { applyTick: applyTick, closeCut: closeCut, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
       _internals: { fireJob: fireJob, finishFire: finishFire, deliverFinalization: deliverFinalization } };
   }
 

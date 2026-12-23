@@ -243,6 +243,15 @@ async function open(over = {}, more = []) {
     const WAIT = 'Wait for the current scheduled run or retry to finish.';
     for (const [over, why] of [[{ fireClaim: Date.now() - MIN }, 'a new claim'], [{ fireClaim: Date.now() - 60 * MIN, heartbeatAt: Date.now() - MIN }, 'an old one that still beats']]) { const [asked, ready] = await claimed(over); A.ok(asked.includes(WAIT) && ready, why + ': refused: ' + asked); }
     for (const [over, why] of [[{ fireClaim: Date.now() - 9 * MIN, heartbeatAt: Date.now() - 9 * MIN }, 'a dead one'], [{ fireClaim: Date.now() - 9 * MIN, enabled: false, state: 'paused' }, 'a dead one on a paused schedule, which no tick looks at']]) A.eq(await claimed(over), ['', ''], why + ': reviewed');
+    /* an outside agent had the work when the station died (0.17 reread): the next tick closes that run and never does it again, but a review
+       pressed after the claim ran out and before that tick (scheduling off, the E-STOP) started the work a second time. It closes it first now. */
+    const outside = async over => { const c = await once(-60 * MIN), jobs = c.jobs, limits = { maxRunMs: 8 * MIN, heartbeatStaleMs: 8 * MIN }; c.cron.claimLive = j => Cron.claimLive(j, Date.now(), limits); c.jobs = [{ ...jobs[0], claimOutside: 'fire-1', ...over }];
+      const driver = require('../sidecar/cron-driver.js').makeCronDriver({ getJobs: () => c.jobs, setJobs: j => { c.jobs = j; return true; }, runOnce: async () => { c.runs = 1; return { text: '' }; }, emit() {}, newId: () => 'r9', newAbort: () => new AbortController(), now: Date.now, getKey: () => 'k', defaultModel: 'm', persona: 'P', closedNote: () => 'it had written a file', ...limits });
+      c.cron.cut = j => driver.closeCut(j, Date.now()); const asked = await c.approve(), j = c.jobs[0]; driver.applyTick(Date.now()); return [asked, j.enabled, j.state, j.lastError, c.runs]; };
+    const dead = { fireClaim: Date.now() - 9 * MIN, heartbeatAt: Date.now() - 9 * MIN };
+    A.eq(await outside(dead), ['', false, 'error', 'it had written a file', undefined], 'closed as interrupted with what it had done, and not started again');
+    A.eq((await outside({ fireClaim: Date.now() - MIN }))[0], WAIT, 'that agent may still be at it: refused');
+    A.eq((await outside({ ...dead, nextRunAt: at(-MIN) })).slice(0, 3), ['', true, 'scheduled'], 'given a new time since: a new word to run it, as the tick has it');
     // a review given up leaves it waiting, not switched off
     const kept = await once(-60000), spec = { id: kept.key, tasks: [{ aid: 'orion', text: NEXT }, { aid: 'luna', text: 'Polish the summary.' }] }, seen = await kept.send({ ...spec, op: 'review' });
     const held = await kept.send({ ...spec, op: 'hold', stamp: seen.stamp }); await kept.send({ op: 'finish', ticket: held.ticket, cancel: true });

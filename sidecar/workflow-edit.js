@@ -191,7 +191,9 @@ function checkIdle(id,ctx) {
 }
 // The station's own write ties a schedule to its steps and marks the words that are step 1's (bind). That is done here first, so what is
 // frozen and compared below is what the write then keeps.
-const tied=(ctx,jobs)=>ctx.tie?ctx.tie(jobs):jobs;
+// First of all a run that died while an outside agent had the work is closed, as the next tick would (cut): it is not to be done again, and
+// this review is what would start it.
+const tied=(ctx,all)=>{ const jobs=ctx.cut?ctx.cut(all):all; return ctx.tie?ctx.tie(jobs):jobs; };
 function prepare(spec,ctx,all,saving=false) {
   const {id,tasks}=spec, jobs=tied(ctx,all);
   if(!key.test(id) || ctx.degraded()) stale();
