@@ -931,7 +931,7 @@
     $('back').hidden = !pushed; $('gear').hidden = pushed; $('tabs').hidden = pushed || S.linkState === 'removed';
     const openRow = S.thread && S.threads.find(x => x.streamId === S.thread.streamId);
     const bw = $('bar-well'); bw.hidden = !S.thread; if (S.thread) bw.replaceChildren(well(S.thread.agentId, 'sm'));
-    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user');
+    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user' && !t.station);
     $('bar-title').textContent = S.thread ? ((openRow && (plain(openRow.title) || plain(openRow.preview))) || (firstSaid && plain(firstSaid.content).slice(0, 80)) || agentName(S.thread.agentId)) : S.file ? (S.file.name || 'FILE') : S.page === 'settings' ? 'SETTINGS'
       : S.tab === 'sessions' ? 'SESSIONS' :  ((S.status && S.status.station) || 'STATION');
     const sub = $('bar-sub'); sub.hidden = !S.thread;
@@ -1287,6 +1287,7 @@
     if (turns) {
       const hasPics = (t) => Array.isArray(t.attachments) && t.attachments.length > 0;
       const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path));
+      if (!shown.length && !S.thread.retry && !streamLive(S.thread.streamId)) log.appendChild(el('div', 'empty', 'No messages here yet.'));   // a chat holding only the desk's own notes opened as a blank screen
       let lastProse = -1;
       shown.forEach((t, i) => { if (!t.deliverable) lastProse = i; });
       shown.forEach((t, i) => {
@@ -1297,7 +1298,7 @@
           log.appendChild(m); return;
         }
         const m = el('div', 'msg ' + (t.role === 'user' ? 'user' : 'agent'));
-        m.appendChild(el('span', 'who', t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
+        m.appendChild(el('span', 'who', t.station ? 'WORKFLOW' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
         if (hasPics(t)) {   // the pictures sent with this turn (from the phone or the desk), kept in the agent's workspace
           const box = el('div', 'files');
           for (const a of t.attachments) box.appendChild(fileNode(S.thread.agentId, a.path, a.name, a.kind === 'image'));

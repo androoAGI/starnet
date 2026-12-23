@@ -174,6 +174,12 @@ function makeRemoteHost(d) {
     const all = SteeringMessage.displayRows(mergeCanonical(local, projection.turns, projection.identity)).filter(keeps(more)).map(r => Object.assign({}, r, { content: redactText(r.content) }, typeof r.typed === 'string' ? { typed: redactText(r.typed) } : null));
     return Number(limit) > 0 ? all.slice(-Number(limit)) : all;
   }
+  // a workflow's hand-off is the station's text, not words somebody typed: its line in the list is the request it carries
+  const asSaid = (text) => {
+    if (TurnKinds.classify({ role: 'user', content: String(text || '') }).cell !== 'hop') return text;
+    const m = /The original request was:\s*([\s\S]+?)(?:\s+The upst(?:r|re|rea|ream)?(?![a-z])[\s\S]*)?$/.exec(String(text));
+    return m ? m[1] : 'Workflow step';
+  };
   const lastUserLine = (turns) => { for (let i = turns.length - 1; i >= 0; i--) if (turns[i].role === 'user') return clip(turns[i].content.replace(/\s+/g, ' ').trim(), 140); return ''; };
 
   async function threads(o) {
@@ -220,7 +226,7 @@ function makeRemoteHost(d) {
       out.push({ streamId: r.streamId, agentId, title: '', turns: r.turns, lastAt: r.lastAt, preview: r.preview || '', source: /^remote_/.test(r.streamId) ? 'phone' : 'station' });
     }
     out.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
-    return out.slice(0, o.limit).map(r => Object.assign({}, r, { title: redactText(r.title), preview: redactText(r.preview) }));
+    return out.slice(0, o.limit).map(r => Object.assign({}, r, { title: redactText(asSaid(r.title)), preview: redactText(asSaid(r.preview)) }));
   }
 
   /* WHICH CONVERSATIONS A PHONE SEES, as one yes/no (#205: a desk run streams to the phones only inside one of these). The
@@ -258,11 +264,12 @@ function makeRemoteHost(d) {
     return TurnAttachment.wordsOf(r) === '' ? { attachments: out, labelOnly: true } : { attachments: out };
   }
   async function thread(o) {
-    const all = mergedTurns(o.streamId, undefined, true);
+    // what the station sent itself: a workflow step is one short line, a screen capture or its own prompt is not shown (the desk's rule)
+    const all = mergedTurns(o.streamId, undefined, true).map(r => { const s = TurnMerge.stationSent(r); return !s ? r : s.step ? Object.assign({}, r, { content: 'Step ' + s.step + ' of the workflow', station: true }) : null; }).filter(Boolean);
     const cursor = Number(o.beforeRowId);
     const cursorAt = Number.isSafeInteger(cursor) && cursor > 0 ? all.findIndex(r => r.streamId === o.streamId && r.rowId >= cursor) : -1;
     const end = cursorAt >= 0 ? cursorAt : Number.isSafeInteger(cursor) && cursor > 0 ? all.length : Math.max(0, all.length - (Number(o.before) || 0));
-    const rows = all.slice(Math.max(0, end - (o.limit || 60)), end).map(r => Object.assign({ role: r.role, agentId: r.agentId || null, ts: r.ts || null, content: clip(r.content, 20000) }, TurnMerge.idsOf(r), typeof r.typed === 'string' ? { typed: clip(r.typed, 20000) } : null, isFileRow(r) ? { deliverable: TurnKinds.deliverableFields(r.deliverable) } : null, isSteerRow(r) && r.noteId ? { noteId: r.noteId } : null, attachmentsOf(r)));
+    const rows = all.slice(Math.max(0, end - (o.limit || 60)), end).map(r => Object.assign({ role: r.role, agentId: r.agentId || null, ts: r.ts || null, content: clip(r.content, 20000) }, r.station === true ? { station: true } : null, TurnMerge.idsOf(r), typeof r.typed === 'string' ? { typed: clip(r.typed, 20000) } : null, isFileRow(r) ? { deliverable: TurnKinds.deliverableFields(r.deliverable) } : null, isSteerRow(r) && r.noteId ? { noteId: r.noteId } : null, attachmentsOf(r)));
     let used = 0, keep = rows.length;
     for (let i = rows.length - 1; i >= 0; i--) { used += Buffer.byteLength(JSON.stringify(rows[i])) + 1; if (used > THREAD_BUDGET && i < rows.length - 1) break; keep = i; }
     const page = rows.slice(keep);
