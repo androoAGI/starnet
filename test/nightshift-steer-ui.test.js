@@ -46,7 +46,16 @@ A.ok(src.includes("dSteer = host.querySelector('#auto-steer')"), '#auto-steer is
 A.ok(src.includes("const raw = dSteer ? String(dSteer.value).trim() : ''"), 'STEER reads the input value (the DOM→body link)');
 A.ok(src.includes("if (raw.toLowerCase() === 'goal') return { ref: 'goal', kind: 'goal' };"), 'the literal "goal" selects the goal kind');
 A.ok(src.includes("if (/^thread:/i.test(raw)) return { ref: raw.slice(7).trim(), kind: 'thread' };"), '"thread:<id>" selects the thread kind and strips the prefix');
-A.ok(src.includes("Harness.api.post('/api/nightshift/focus', parseRef(raw))"), 'the steer POSTs /api/nightshift/focus with the parsed { ref, kind? } — the value drives the request body');
+{
+  // 12-22: the box said "Folder or goal", a person typed a goal in words, and the answer was "requires an absolute path"
+  const body = src.slice(src.indexOf('const parseRef = (raw) => {'), src.indexOf('const REF_HINT = '));
+  const parseRef = new Function(body + '\nreturn parseRef;')();
+  A.eq([parseRef('GOAL'), parseRef('thread: t1'), parseRef('C:\\\\my\\\\app'), parseRef('/home/me/app'), parseRef('finish the login page')],
+    [{ ref: 'goal', kind: 'goal' }, { ref: 't1', kind: 'thread' }, { ref: 'C:\\\\my\\\\app' }, { ref: '/home/me/app' }, null], 'a path, the word goal and a thread are taken; plain words are not sent');
+  A.eq((src.match(/placeholder="Full folder path, or the word goal"/g) || []).length, 2, 'both boxes say what they take');
+  A.eq((src.match(/REF_HINT/g) || []).length, 4, 'and both answer plain words with the same hint');
+}
+A.ok(src.includes("const ref = parseRef(raw);") && src.includes("Harness.api.post('/api/nightshift/focus', ref)"), 'the steer POSTs /api/nightshift/focus with the parsed { ref, kind? } — the value drives the request body');
 A.ok(src.includes("if (!ok || !j || j.ok === false) { dMsg((j && j.error) || 'could not steer'); sfx('bad'); return; }"), 'a rejected steer surfaces the route error (never an optimistic success)');
 A.ok(src.includes("if (dSteer) dSteer.value = '';") && src.includes("sfx('click'); refreshDirection();"), 'a successful steer repaints the FOCUS readout from the route (server truth)');
 // CLEAR: DELETE the steer

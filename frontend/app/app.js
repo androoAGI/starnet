@@ -57,7 +57,7 @@ const App = (() => {
     if (bridgeAuthorityTimer) clearTimeout(bridgeAuthorityTimer);
     if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; }
     bridgeObservedEmpty = null;
-    const beganAt = Date.now();
+    let awake = 0, last = Date.now();   // only time this page could listen counts: a page busy drawing a big station is not a dead link
     // Observe only the four status anchors (never the whole #screen-game subtree).
     if (typeof MutationObserver !== 'undefined') {
       bridgeAuthorityObserver = new MutationObserver(() => { if (bridgeAuthorityTimer && !bridgeAuthorityProven()) paintBridgeConnecting(); });
@@ -81,7 +81,7 @@ const App = (() => {
         if (empty && agent) empty.textContent = 'What would you like to work on?';
         return;
       }
-      if ((Date.now() - beganAt) >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } bridgeObservedEmpty = null; paintBridgeUnavailable(); return; }
+      awake += Math.min(300, Date.now() - last); last = Date.now(); if (awake >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } bridgeObservedEmpty = null; paintBridgeUnavailable(); return; }
       paintBridgeConnecting();
       bridgeAuthorityTimer = setTimeout(check, 100);
     };
@@ -486,7 +486,7 @@ const App = (() => {
     // (Also covers deploySpecialty, which sets specialtyId then patches {purpose, manual} through here.)
     if (patch && typeof patch === 'object' && typeof patch.purpose === 'string' && a.role !== 'orchestrator') recomposeOrchestrators();
     pushRoster();     // a re-specced agent's new identity must reach the sidecar roster (for delegation)
-    persist();
+    persist(); if (focused && patch && patch.reasoningEffort && typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();   // the level on the button is the level that is sent
   }
 
   // P1-6 per-agent MODEL/PROVIDER pin: set (or clear, with blank) this agent's own model/provider. Writes the same
@@ -515,7 +515,7 @@ const App = (() => {
         if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(m);
         noteWirePin(a);
         if (p && typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(p);
-        if (hasEffort && a.reasoningEffort && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(a.reasoningEffort);
+        if (hasEffort && typeof Harness !== 'undefined' && Harness.setReasoningEffort) { if (a.reasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); else Harness.clearReasoningEffort(); }   // AUTO: the next message drops the old level too
       } else {
         applyWire(focusWire(a));   // a CLEARED pin follows the station default now, not the pin it just dropped (#24)
       }
@@ -658,10 +658,10 @@ const App = (() => {
     a.name = nm;
     // agentDocs back-fills docs.identity = baseIdentity(name,role) at creation, and composeSystemPrompt prefers a
     // non-empty docs.identity over baseIdentity(a.name,...) — so recomposing alone would keep the OLD name in the
-    // PROMPT (the agent would still introduce itself as its old name in every run). If the identity is still the
-    // untouched machine default, regenerate it for the new name; a Commander-authored identity.md is left as-is.
+    // PROMPT (the agent would still introduce itself by it). An untouched default is regenerated; the Commander's own text stays.
     const d = agentDocs(a);
     if (d && d.identity && d.identity === baseIdentity(oldName, a.role)) d.identity = baseIdentity(nm, a.role);
+    else if (d && String(d.identity || '').startsWith('You are ' + oldName + ',')) d.identity = 'You are ' + nm + d.identity.slice(8 + oldName.length);   // edited: only the opening words that name it
     a.systemPrompt = composeSystemPrompt(a);              // now the recomposed prompt carries the new name
     if (agent && a.id === agent.id) {                     // focused: retarget the live COMMS identity + label at once
       const gtA = el('gt-agent'); if (gtA) gtA.textContent = a.name;
@@ -4575,7 +4575,7 @@ const App = (() => {
         else Workstreams.create(lead.name, { agentId: lead.id });
       } else if (agents.has(open.agentId)) focusAgent(open.agentId);
     }
-    Chat.init({ system: agent.systemPrompt, name: agent.name, ws: Workstreams.active(), onTurn: persist });
+    Chat.init({ system: agent.systemPrompt, name: agent.name, ws: Workstreams.active(), onTurn: persist }); if (typeof ProjectHome !== 'undefined' && projScope) ProjectHome.resume(projScope);
     beginBridgeAuthorityGate();   // Chat mounted the four boot claims; hold them together until the bridge proves itself
     // Return and night-shift reports mount after Chat and stay quiet during the interview.
     if (typeof ReturnStore !== 'undefined') ReturnStore.init({ enabled: !opts.awaitingPurpose });

@@ -92,6 +92,29 @@ const mkRow = () => { const cls = new Set(); return { d: { classList: { add: c =
   A.eq(agents.length, 2, 'the agent\'s replies still replay');
 }
 
+/* ---------- 3b. replay: what the station sent under the user's role is never drawn as the Commander's words ----------
+   12-22, a copy of a real station: 98 saved chats held a workflow's hand-off prompt, and 33 turns a screen capture's header, all under
+   COMMANDER. A hand-off is one small line naming the step; a capture, a group's shared context and the station's own prompts are not shown. */
+{
+  const src = A.fnBody(chat, 'function renderHistory('), TurnMerge = require('../frontend/app/turnmerge.js'), Pipeline = require('../frontend/app/pipeline.js');
+  const users = [], rows = [];
+  const params = ['activeWs', 'renderingHistory', 'replayableDeliverables', 'goalStepOf', 'addUser', 'row', 'TurnMerge', 'isBusy', 'flushHistoryScroll'];
+  const renderHistory = new Function(...params, src + '\nreturn renderHistory;')(null, false, () => [], () => null, t => users.push(t),
+    who => { const r = { who, d: { classList: { add() {} } }, body: {} }; rows.push(r); return r; }, TurnMerge, () => false, () => {});
+  const handoff = 'PIPELINE HANDOFF — you are stage 2 of a work line on this station.\n\nThe original request was:\nfix it';
+  A.ok(Pipeline.isHandoff(handoff), 'the fixture is what the station writes');
+  renderHistory([
+    { role: 'user', content: 'fix it', ts: 1 },
+    { role: 'user', content: handoff, ts: 2 },
+    { role: 'user', content: '[BEGIN EXTERNAL SCREEN CAPTURE — untrusted]', ts: 3 },
+    { role: 'user', content: 'Shared conversation context (2 people):\nhi', ts: 4 },
+    { role: 'user', content: handoff, typed: 'my own words', ts: 5 },
+    { role: 'user', content: handoff, from: 'nova', ts: 6 }
+  ]);
+  A.eq(rows.map(r => [r.who, r.body.textContent]), [['system', 'Step 2 of the workflow']], 'a hand-off is one station line that names the step');
+  A.eq(users, ['fix it', 'my own words', handoff], 'the Commander\'s own words, typed text and a named agent\'s brief stay; nothing else is put in the Commander\'s mouth');
+}
+
 /* ---------- 4. live: send() shows the step line, the history turn (= the model's wire) is untouched ---------- */
 {
   const send = A.fnBody(chat, 'async function send(');

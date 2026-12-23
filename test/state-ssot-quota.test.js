@@ -148,8 +148,12 @@ function testSurgicalBridgeObserver() {
   ctx.Date = { now: () => now };
   ctx.World.linkState = () => ({ bridged: true, paused: false, down: !linked });
   ctx.begin();
-  now = 12000;
+  // A page frozen for 20 s while it draws a big station has not listened for 20 s: that is no proof of a dead link
+  now = 20000;
   scheduled.pop().fn();
+  A.eq(emptyEl.textContent, 'COMMS connecting…', 'a frozen page keeps CONNECTING, never a false LINK DOWN');
+  for (let i = 0; i < 40 && !/unavailable/.test(emptyEl.textContent); i++) { now += 300; scheduled.pop().fn(); }
+  A.ok(now >= 31000, 'twelve seconds of listening pass before the link is called down');
   const unavailable = emptyEl.textContent;
   A.ok(/COMMS unavailable/.test(unavailable), 'a stalled initial snapshot explains why COMMS is unavailable');
   Object.assign(ctx, {
@@ -161,7 +165,7 @@ function testSurgicalBridgeObserver() {
   ctx.syncStatus();
   A.eq(emptyEl.textContent, unavailable, 'a failed snapshot keeps the warning');
   linked = true;
-  now = 30000;
+  now = 60000;
   ctx.syncStatus();
   A.eq(emptyEl.textContent, 'What would you like to work on?', 'the idle status tick clears a stale boot warning after recovery');
   A.eq(ctx.input.value, 'my unsent draft', 'recovery preserves a draft');

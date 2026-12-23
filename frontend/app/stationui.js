@@ -8188,11 +8188,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const f of definitions) {
           const el = form.querySelector('#adv-' + f.key); if (!el || el.disabled) continue;
           const raw = String(el.value).trim();
+          if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
           if (raw === '') { payload[f.key] = null; continue; }   // blank -> clear override
           const n = Number(raw);
           if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }
           payload[f.key] = Math.floor(n);
         }
+        if (!Object.keys(payload).length) { setMsg('Nothing changed.'); return; }
         setMsg('saving…');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => {
@@ -8459,11 +8461,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       EasyPanel.settingFold('auto-focus-fold', 'target', 'Focus', 'direction interests exclusions off-limits avoid', 'auto-focus-value') +
       '<div class="set-option-body">' +
       '<div class="set-sub"><span class="set-sub-k">CURRENT FOCUS</span><span class="set-sub-d" id="auto-focus">…</span></div>' +
-      '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" aria-label="Focus on a project folder, thread or goal" placeholder="Folder or goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
+      '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" aria-label="Focus on a project folder, thread or goal" placeholder="Full folder path, or the word goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
       '<div class="mc-hint">Focus clears after 7 days. For a thread, use thread:&lt;id&gt;.</div>' +
       '<div class="set-sub"><span class="set-sub-k">OFF-LIMITS</span></div>' +
       '<div class="key-list" id="auto-avoid"><p class="set-about">reading directives…</p></div>' +
-      '<div class="set-row ns-steer" data-search="avoid off-limits exclusions"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" aria-label="Exclude a project folder, thread or goal" placeholder="Folder or goal"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
+      '<div class="set-row ns-steer" data-search="avoid off-limits exclusions"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" aria-label="Exclude a project folder, thread or goal" placeholder="Full folder path, or the word goal"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
       '<div class="mc-hint">Applies to unattended work until you remove it.</div>' +
       '<div class="set-sub"><span class="set-sub-k">INTERESTS</span></div>' +
       '<div class="key-list" id="auto-interests"><p class="set-about">reading interests…</p></div>' +
@@ -9241,8 +9243,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const parseRef = (raw) => {
         if (raw.toLowerCase() === 'goal') return { ref: 'goal', kind: 'goal' };
         if (/^thread:/i.test(raw)) return { ref: raw.slice(7).trim(), kind: 'thread' };
-        return { ref: raw };
+        return /[\\/]/.test(raw) ? { ref: raw } : null;   // plain words are neither: say what the box takes
       };
+      const REF_HINT = 'Type a folder\'s full path, or the word goal. The folder has to be in Projects.';
       const paintAvoid = (list) => {
         if (!dAvoid) return;
         if (!Array.isArray(list)) { dAvoid.innerHTML = '<p class="set-about">directives unreachable right now.</p>'; return; }
@@ -9295,9 +9298,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       };
       if (dSteerSet) dSteerSet.addEventListener('click', () => {
         const raw = dSteer ? String(dSteer.value).trim() : '';
-        if (!raw) { dMsg('enter a trusted project path, thread:<id>, or goal'); sfx('bad'); return; }
+        if (!raw) { dMsg(REF_HINT); sfx('bad'); return; }
+        const ref = parseRef(raw); if (!ref) { dMsg(REF_HINT); sfx('bad'); return; }
         dMsg('steering…');
-        Harness.api.post('/api/nightshift/focus', parseRef(raw))
+        Harness.api.post('/api/nightshift/focus', ref)
           .then(({ ok, j }) => {
             if (!ok || !j || j.ok === false) { dMsg((j && j.error) || 'could not steer'); sfx('bad'); return; }
             if (dSteer) dSteer.value = '';
@@ -9316,9 +9320,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       });
       if (dAvoidAdd) dAvoidAdd.addEventListener('click', () => {
         const raw = dAvoidRef ? String(dAvoidRef.value).trim() : '';
-        if (!raw) { sfx('bad'); if (dAvoid) dAvoid.innerHTML = '<p class="set-about">enter a trusted project path, thread:&lt;id&gt;, or goal to rule out.</p>'; return; }
+        const ref = raw && parseRef(raw);
+        if (!ref) { sfx('bad'); if (dAvoid) dAvoid.innerHTML = '<p class="set-about">' + REF_HINT + '</p>'; return; }
         dAvoidAdd.disabled = true;
-        Harness.api.post('/api/nightshift/avoid', parseRef(raw))
+        Harness.api.post('/api/nightshift/avoid', ref)
           .then(({ ok, j }) => {
             dAvoidAdd.disabled = false;
             if (!ok || !j || j.ok === false) { if (dAvoid) dAvoid.innerHTML = '<p class="set-about">' + esc((j && j.error) || 'could not rule that out') + '</p>'; sfx('bad'); return; }

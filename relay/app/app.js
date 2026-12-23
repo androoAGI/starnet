@@ -288,7 +288,7 @@
     if (S.linkState === 'open') { lamp.classList.add('ok'); label.textContent = 'LINKED'; }
     else if (S.linkState === 'offline') { lamp.classList.add('down'); label.textContent = 'OFFLINE' + (S.lastOkAt ? ' · ' + ago(Date.now() - S.lastOkAt).toUpperCase() : ''); }
     else if (S.linkState === 'removed') { lamp.classList.add('down'); label.textContent = 'NOT PAIRED'; }
-    else { lamp.classList.add('busy'); label.textContent = 'CONNECTING'; }
+    else { lamp.classList.add('busy'); label.textContent = S.waiting ? 'WAITING' : 'CONNECTING'; }
   }
 
   /* ---------- connection ---------- */
@@ -301,9 +301,11 @@
     c.onEvent(onEvent);
     c.onStatus((s, detail) => {
       if (c !== S.client) return;
-      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; resetClock(); }
+      if (s === 'open') { S.linkState = 'open'; S.waiting = false; S.retryMs = 1000; resetClock(); }
       else if (s === 'closed') {
         const code = detail && detail.code;
+        S.waiting = /waiting for approval/.test((detail && detail.reason) || '');   // a new phone: the computer has not approved it yet
+        if (S.waiting) S.retryMs = 3000;
         S.linkState = code === 4401 ? 'removed' : (code === 4404 ? 'offline' : (S.lastOkAt ? 'offline' : 'connecting'));
         S.latency = null;
         if (S.linkState !== 'removed') scheduleReconnect();
@@ -658,6 +660,8 @@
       if (S.viewNone && S.deskOpen) { hero.eb.textContent = 'ALMOST THERE'; hero.es.textContent = 'StarNet is open on your computer but has not drawn your station yet. Bring its window to the front for a moment.'; }
       else if (S.viewNone) { hero.eb.textContent = 'NO PICTURE YET'; hero.es.textContent = 'Open StarNet on your computer and your station appears here.'; }
       else if (S.linkState === 'open') { hero.eb.textContent = 'LOADING YOUR STATION'; hero.es.textContent = ''; }
+      else if (S.waiting) { hero.eb.textContent = 'APPROVE THIS PHONE'; hero.es.textContent = 'On your computer, open SETTINGS › REMOTE in StarNet and approve it' + (S.rec.station.fingerprint ? '. Its code is ' + S.rec.station.fingerprint : '') + '.'; }
+      else if (S.linkState === 'connecting' && !S.lastOkAt) { hero.eb.textContent = 'CONNECTING'; hero.es.textContent = ''; }
       else { hero.eb.textContent = 'STATION OFFLINE'; hero.es.textContent = 'The picture appears when your station is reachable.'; }
       return;
     }

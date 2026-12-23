@@ -112,6 +112,20 @@ const ProjectHome = (() => {
       notice('Could not open project. ' + error.message + ' Select the project to retry.');
     }
   }
+  /* StarNet opened again on the conversation it was closed on. When that is this project's own conversation its CHAT, CREW
+     and ACTIVITY keys come back with it; in any other conversation the remembered folder means nothing. */
+  async function resume(projectRoot, tries = 4) {
+    if (!projectRoot || root) return false;
+    try {
+      const data = await request('/api/projects/workspace?root=' + encodeURIComponent(projectRoot));
+      if (root || !data.session || !data.session.id || data.session.id !== Workstreams.activeId()) return false;
+      await open(projectRoot); return true;
+    } catch (_) {
+      if (tries <= 1) return false;
+      await new Promise(done => setTimeout(done, 1500));
+      return resume(projectRoot, tries - 1);
+    }
+  }
   function countCrew() {
     const n = panel.querySelectorAll('.ph-crew-list input:checked').length;
     panel.querySelector('.ph-crew-count').textContent = n ? n + ' selected' : 'Any station agent';
@@ -235,5 +249,5 @@ const ProjectHome = (() => {
     title.setAttribute('data-tip', path);
   }
   // owns(): the project home names the COMMS title while it is shown (Chat.paintTitle steps aside)
-  return { open, close, paintTitle, owns: () => !!root, onSession: id => { if (root && id !== homeId) close(); } };
+  return { open, close, resume, paintTitle, owns: () => !!root, onSession: id => { if (root && id !== homeId) close(); } };
 })();

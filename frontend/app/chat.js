@@ -8851,6 +8851,8 @@ const Chat = (() => {
       if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
+        const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // the station sent it under this role: never the Commander's words
+        if (sent) { if (sent.step) { const r = row('system'); r.d.classList.add('goal-step'); r.body.textContent = 'Step ' + sent.step + ' of the workflow'; lastReal = null; } continue; }
         const step = m.from ? null : goalStepOf(shownUser);   // a goal-loop continuation replays as the station's line, not the Commander's
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
         lastReal = m; continue;
@@ -11041,7 +11043,7 @@ const Chat = (() => {
      The old handler answered "Reasoning effort is not a separate StarNet toggle yet", which was simply false:
      Harness stores it per PROVIDER, persists it, the model dock sets it alongside model+provider, and every run
      payload carries it (harness.js chat()). The command just never reached any of that. */
-  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   // normalizeReasoningEffort maps ANY unknown token to 'medium'. These are the inputs that legitimately mean
   // medium, so a typo can be told apart from a real request instead of silently applying a level nobody asked for.
   const MEDIUM_ALIASES = ['med', 'mid', 'medium'];
@@ -11073,7 +11075,7 @@ const Chat = (() => {
       if (typeof ModelDock === 'undefined' || !ModelDock._internals || !ModelDock._internals.supportsReasoning) return '';
       const model = (Harness.getModel && Harness.getModel()) || '';
       if (!model) return '';
-      const ok = ModelDock._internals.supportsReasoning({ id: model, provider: (Harness.getProv && Harness.getProv()) || '' });
+      const own = ModelDock._internals.knownEfforts(), ok = !own || own.some(e => e !== 'none');   // no list yet: nothing is known either way
       return ok ? '' : ' Note: ' + model + " doesn't appear to expose a reasoning dial, so this may have no effect until you pick a model that does.";
     } catch (_) { return ''; }
   }
@@ -11081,13 +11083,15 @@ const Chat = (() => {
     if (typeof Harness === 'undefined' || !Harness.getReasoningEffort) return localLine('Reasoning controls are not available in this surface.');
     const raw = String(args || '').trim().toLowerCase();
     const prov = (Harness.getProv && Harness.getProv()) || '';
-    const cur = Harness.getReasoningEffort(prov);
+    const cur = Harness.getReasoningEffort(prov), own = typeof ModelDock !== 'undefined' && ModelDock._internals ? ModelDock._internals.knownEfforts() : null;
+    const levels = own && own.length > 1 ? own : REASONING_LEVELS;   // the levels this model takes, once the list has said
     if (!raw || raw === 'status') {
       return localLine('Reasoning effort: ' + cur + (prov ? ' (for ' + prov + ')' : '') + '. Set it with /reasoning '
-        + REASONING_LEVELS.join('|') + (effortReachesModel() ? ' — lower answers faster and cheaper, higher thinks longer first.' : '.') + reasoningModelNote());
+        + levels.join('|') + (effortReachesModel() ? ' — lower answers faster and cheaper, higher thinks longer first.' : '.') + reasoningModelNote());
     }
     const want = reasoningLevelOf(raw);
-    if (!want) return localLine('"' + raw + '" is not a reasoning level. Pick one of: ' + REASONING_LEVELS.join(', ') + '.');
+    if (!want) return localLine('"' + raw + '" is not a reasoning level. Pick one of: ' + levels.join(', ') + '.');
+    if (levels.indexOf(want) < 0) return localLine('This model has no ' + want + ' level. Pick one of: ' + levels.join(', ') + '.');
     if (want === cur) return localLine('Reasoning effort is already ' + cur + '.' + reasoningModelNote());
     if (typeof App === 'undefined' || !App.applyConfig) return localLine('Reasoning effort could not be changed on this surface.');
     App.applyConfig({ reasoningEffort: want });

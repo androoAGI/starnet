@@ -64,7 +64,11 @@ const t = P.handoffPrompt('Write the weekly newsletter.', 'writer', 'the draft',
 A.eq(P.parseHandoff(t), { stage: 2, original: 'Write the weekly newsletter.', from: 'writer' }, 'parseHandoff inverts handoffPrompt');
 A.eq(P.parseHandoff('Write the weekly newsletter.'), null, 'an ordinary request is not a hand-off');
 A.ok(/Pipeline\.parseHandoff\(users\[0\]\.content\)/.test(outbox) && /firstLine\(hand \? hand\.original : users\[0\]\.content, 64\)/.test(outbox), 'the OUTBOX titles a line result by the original request');
-A.ok(/lineTitle \? 'work line result'/.test(outbox), '…and never shows the machine prompt as the provisional title');
+A.ok(/lineTitle \? firstLine\(asked, 64\) \|\| 'Workflow result'/.test(outbox), '…and never shows the machine prompt as the provisional title');
+{
+  const re = new RegExp(/const asked = lineTitle \? \(\/(.+?)\/\.exec/.exec(outbox)[1]), title = 'PIPELINE HANDOFF — you are stage 3 of a work line on this station.\n\nThe original request was:\nWrite the weekly report';
+  A.eq([(re.exec(title) || [])[1], (re.exec(title + '\n\nThe upstream stage (NOVA) finished') || [])[1]], ['Write the weekly report', 'Write the weekly report'], 'the card is named by the request, whole or cut');
+}
 const NL = String.fromCharCode(10);
 A.eq(P.stripVerdictLine(['the post', '', 'VERDICT: approved'].join(NL)), 'the post', 'the OUTBOX shows a line result without its VERDICT control line');
 A.eq(P.stripVerdictLine('VERDICT: approved'), 'VERDICT: approved', 'a reply that is only the verdict is left as it is');

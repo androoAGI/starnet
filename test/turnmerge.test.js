@@ -197,5 +197,15 @@ A.eq(M.compare([station(U('old secret'), 1)], [station(U('stored'), 1)]).classes
   });
   const retainedCollision = unmatchedCollision.rows.find(r => r.content === rawCollision.content);
   A.ok(retainedCollision && retainedCollision.rowId === undefined && retainedCollision.idFrom === 'collision', 'restoring unmatched original wording cannot restore a disavowed key');
+  // 12-22: a page row from before turns had ids (its run, no turn, no rowId) beside the station's row of the same message, in every merge mode
+  for (const merge of ['legacy', 'shadow', 'id']) {
+    const said = { role: 'user', content: 'please look again', sourceRunId: 'old', ts: 100 }, there = { streamId: 's', rowId: 30, role: 'user', content: 'please look again', sourceRunId: 'old', ts: 101 };
+    const reply = { streamId: 's', rowId: 31, role: 'assistant', content: 'done', sourceRunId: 'old', ts: 102 }, later = { streamId: 's', rowId: 90, role: 'user', content: 'later', sourceRunId: 'new', ts: 900 };
+    const read = async (local, turns) => (await M.reconcile(local, { stream: 's', turns, identity: identity({ modes: { merge } }) }, { redactAsk })).rows.filter(r => /please look/.test(r.content));
+    A.eq((await read([there, reply, said], [there, reply])).map(r => r.rowId), [30], merge + ': the same run and the same words are one message');
+    A.eq((await read([there, reply, said], [later])).map(r => r.rowId), [30], merge + ': also when the station\'s row is older than the window it sent');
+    A.eq((await read([there, reply, Object.assign({}, said, { sourceRunId: 'other' })], [there, reply])).length, 2, merge + ': the same words in another run are another message');
+    A.eq((await read([there, reply, Object.assign({}, said, { attachments: [{ id: 'a', path: 'x' }] })], [there, reply])).some(r => r.attachments), true, merge + ': a copy that carries a file keeps it');
+  }
   A.report('turnmerge');
 })().catch(e => { console.error(e); process.exit(1); });

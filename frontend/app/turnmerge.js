@@ -565,6 +565,15 @@ function legacyMerge(local, turns) {
 
   function merge(local, station, opts) { const out = mergeState(local, station, opts); return { rows: out.rows, report: out.report }; }
 
+  /* Before turns had ids the page kept a message with the run it started and nothing else, and the station's row of that message has
+     the same run and the same words. Neither merge matched the two, so an October chat showed each message twice, the copy out of
+     place (12-22, a copy of a real station). The station's row stays; a copy that carries a file or typed text is never dropped. */
+  function withoutOldCopies(rows) {
+    const said = row => isUser(row) && !row.sys && row.sourceRunId ? String(row.sourceRunId) + '\u0000' + String(row.content == null ? '' : row.content) : '';
+    const kept = new Set(rows.filter(row => isUser(row) && isRowId(row.rowId)).map(said));
+    return rows.filter(row => !(said(row) && kept.has(said(row)) && !isRowId(row.rowId) && !row.turnId && !row.kind && row.typed == null && row.typedText == null
+      && !(Array.isArray(row.attachments) && row.attachments.length)));
+  }
   async function reconcile(local, response, opts) {
     const o = opts || {}, reply = response || {}, station = Array.isArray(reply.turns) ? reply.turns : [];
     const identity = reply.identity && reply.identity.v === 2 ? reply.identity : null;
@@ -612,7 +621,7 @@ function legacyMerge(local, turns) {
     const diff = compare(legacy, next.rows);
     if (identity && mode !== 'legacy' && !diff.same) note({ event: 'merge-divergence', classes: [...new Set(diff.classes.concat(next.report.classes))], onlyLegacy: diff.onlyA, onlyNew: diff.onlyB });
     const out = mode === 'id' ? { rows: next.rows, report: next.report } : { rows: legacy, report: { classes: mode === 'shadow' ? diff.classes : [], counts: {}, healed: [], mode } };
-    out.rows = demoteRows(out.rows, station, identity);
+    out.rows = withoutOldCopies(demoteRows(out.rows, station, identity));
     for (const [row, removal] of dropped) recordProof(out.report, removal.name, row, null, removal.proof);
     return out;
   }
@@ -666,5 +675,14 @@ function legacyMerge(local, turns) {
         ? Object.assign({}, row, { role: 'user', content: String(row.content || '').startsWith('[steering] ') ? row.content : '[steering] ' + String(row.content || '') }) : row));
   }
 
-  return { pendingRow, newTurnId, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  /* What a chat draws for a row under the user's role that the station itself sent: { step: 2 } for the hand-off that opens a
+     workflow's second step, { hidden: true } for a screen capture, a group's shared context or the station's own prompt, null for a
+     message somebody wrote. 12-22, a copy of a real station: 98 saved chats showed such text as the Commander's words. */
+  function stationSent(row) {
+    if (!isUser(row) || row.typed != null || row.from) return null;
+    const cell = TurnKinds.classify(row).cell, step = cell === 'hop' && /^\D{0,60}\bstage (\d+)/.exec(String(row.content || ''));
+    return step ? { step: Number(step[1]) } : TurnKinds.MATRIX[cell].display === false ? { hidden: true } : null;
+  }
+
+  return { pendingRow, newTurnId, stationSent, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });

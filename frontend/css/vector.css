@@ -120,7 +120,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3::before {
   box-shadow: 0 0 6px rgba(var(--ph-rgb), 1), 0 0 0 2px rgba(0, 0, 0, .9), 0 0 0 3px var(--vx-line-mid);
 }
 html body.vx:not(.hud-mode) #screen-game #left > h3 #crew-sum { color: color-mix(in srgb, var(--vx-core) 70%, transparent); letter-spacing: 2px; text-shadow: none; }
-html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 :is(#comms-title, #chat-status) { color: inherit; }
+html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 #comms-title { color: inherit; }
 
 /* ============================================================
    3 · THE STATION VIEW — a vector monitor set into the chassis

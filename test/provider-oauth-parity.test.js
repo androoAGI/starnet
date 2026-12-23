@@ -87,14 +87,14 @@ for (const [file, src, name] of NORMALIZERS) {
     require: require('node:module').createRequire(path.join(__dirname, '..', 'frontend', 'app', 'modeldock.js')) };
   vm.runInNewContext(dockSrc, dockContext);
   const Dock = dockContext.module.exports;
-  const handler = dockSrc.slice(dockSrc.indexOf('  function applyModel(item)'), dockSrc.indexOf('  function applyEffort(id)'));
+  const handler = dockSrc.slice(dockSrc.indexOf("  let heldEffort = '';"), dockSrc.indexOf('  function applyEffort(id)'));
   A.ok(handler.includes('function applyModel(item)'), 'quick-picker selection handler is exercised');
   for (const id of OAUTH_IDS) {
     const picked = { id: id + '/catalog-model', provider: id, supportsReasoning: false };
     const state = {};
     const context = {
       provider: () => 'openrouter', normalizeProvider: Dock.labels.normProvider,
-      currentEffort: () => 'medium', clampEffortForModel: Dock.efforts.clamp,
+      currentEffort: () => 'medium', clampEffortForModel: Dock.efforts.clamp, effortOptionsFor: Dock.efforts.optionsFor, currentModelItem: () => ({ id: 'openai/gpt-5', provider: 'openrouter' }),
       Harness: {
         setProv: value => { state.provider = value; }, setModel: value => { state.model = value; },
         setReasoningEffort: value => { state.effort = value; },

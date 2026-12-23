@@ -530,9 +530,14 @@ const ModelDock = (() => {
     return clampEffortForModel(currentEffort(), item || currentModelItem());
   }
 
+  /* The level is the person's choice, and only what a catalog SAID about the model may change it. Until the list is in, a
+     model outside the few known families reads as "no levels", and saving that wrote OFF over the choice each time the
+     station was opened: the next message went out with no thinking at all (12-22; 0.16.0 did it too). */
+  const cataloged = item => models.indexOf(item) >= 0 && !item.unverifiedCurrent;
   function ensureCurrentEffort() {
     const item = currentModelItem();
     const raw = currentEffort();
+    if (!cataloged(item)) return raw;
     const effort = clampEffortForModel(raw, item);
     if (effort !== raw && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
     return effort;
@@ -840,12 +845,22 @@ const ModelDock = (() => {
     wrap.appendChild(frag);
   }
 
+  /* The level a newly picked model starts on. A model with no levels runs at 'none', which is not a choice: the level held
+     before it comes back with the next model that has levels (never the 'none', which stuck as OFF). */
+  let heldEffort = '';
+  const hasLevels = item => effortOptionsFor(item).some(e => e !== 'none');
+  function carriedEffort(picked) {
+    const from = currentModelItem(), now = currentEffort();
+    if (now !== 'none' || hasLevels(from)) heldEffort = now;
+    return clampEffortForModel(now === 'none' && !hasLevels(from) && hasLevels(picked) ? (heldEffort || 'medium') : now, picked);
+  }
+
   function applyModel(item) {
     const picked = typeof item === 'string' ? { id: item, provider: provider() } : (item || {});
     const id = String(picked.id || '').trim();
     const pickedProvider = normalizeProvider(picked.provider || provider());
     if (!id) return;
-    const effort = clampEffortForModel(currentEffort(), picked);
+    const effort = carriedEffort(picked);
     if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(pickedProvider);
     if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(id);
     if (typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
@@ -1138,7 +1153,9 @@ const ModelDock = (() => {
     starnetDry,
     labels: { model: modelLabel, provider: providerLabel, group: groupOf, short: shortModelName, normProvider: normalizeProvider, orGroup: openRouterGroupName },
     efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },
-    _internals: { tierIndexFrom, tiersFor, reasoningPresetsFor, reasoningPresetFor, effortForPreset, effortOptionsFor, clampEffortForModel, modelFamily, supportsReasoning, selectorLabel, catalogEquivalent, isAgentModel, asModel, dialLess, effortShown, effortMeaning }
+    _internals: { tierIndexFrom, tiersFor, reasoningPresetsFor, reasoningPresetFor, effortForPreset, effortOptionsFor, clampEffortForModel, modelFamily, supportsReasoning, selectorLabel, catalogEquivalent, isAgentModel, asModel, dialLess, currentModelItem, cataloged,
+      // the levels the model in use takes, or null while the list has not said
+      knownEfforts: () => { const item = currentModelItem(); return cataloged(item) ? effortOptionsFor(item) : null; }, effortShown, effortMeaning }
   };
 })();
 

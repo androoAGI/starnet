@@ -212,6 +212,10 @@ function machineCheck() {
   assert.deepEqual(moves,[],'preview and Save never pan or change the Crew room');
   f.focus({key:id,route:line},1);
   assert.deepEqual(moves,[line.rooms[1],line.rooms[1]],'explicit navigation follows the selected step');
+  // 12-22: running a workflow with every room showing left Crew at 5 of 13 agents, and nothing widened it again.
+  moves.length=0; ctx.RoomScope={activeRoomId:()=>null,setRoom:r=>moves.push(['crew',r])};
+  f.focus({key:id,route:line},1);
+  assert.deepEqual(moves,[line.rooms[1]],'with every room showing the camera moves and Crew stays whole');
   ctx.RoomScope={activeRoomId:()=>line.rooms[0]};
   let share;
   ctx.World.frameReviewRoom=()=>{

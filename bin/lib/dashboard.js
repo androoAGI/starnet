@@ -1289,7 +1289,7 @@ function runDashboard(station, opts) {
   }
   // /reasoning, /fast: the agent's effort dial, saved on the station (POST /api/agent/model: the app's own page when one is
   // open, else the roster), and sent with every message from here
-  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   // the dial reaches an agent's messages only on a route whose runs are given it (the provider registry's
   // effortDialReachesRuns, read by COMMS too): Claude Code runs them on its own default, so no line promises a change there
   // ...unless the station wires that route (STARNET_CLI_EFFORT, W3.8; the registry's effortDialWiring): '' | 'picked' | 'all',
