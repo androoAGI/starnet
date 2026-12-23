@@ -544,7 +544,7 @@ function makeTriggerRunner(deps) {
        new mail after a change (trigger-mail.js revision). A new name or hourly limit leaves what starts, and what is asked, as it was:
        the rule stays the same one, so mail waiting for its turn is not skipped (0.17 hold). */
     const starts = r => r && JSON.stringify([r.enabled, r.lineId, r.config, r.secretHash]);
-    if (rebase) { changes.allRecorded = true; changes.oldBefore = extra.oldBefore; }
+    if (rebase) { changes.allRecorded = true; changes.oldBefore = extra.oldBefore; changes.leftAt = 0; }
     if (rebase || starts(T.normalizeTrigger(Object.assign({}, t, changes))) !== starts(t)) changes.updatedAt = Math.max(now(), t.updatedAt + 1);
     // re-enabling (or editing) clears a stale failure: the next fire writes the new truth
     if (fields.enabled === true || fields.config || fields.lineId) { changes.lastError = null; changes.lastErrorAt = null; }
@@ -587,7 +587,7 @@ function makeTriggerRunner(deps) {
     if (left.at) {
       s.names = left.names;
       for (const k of left.keys) mine[k] = left.at;
-      if (!saveSeen() || !patch(t.id, cur => ({ allRecorded: true, oldBefore: Math.max(cur.oldBefore || 0, left.oldBefore) }))) {
+      if (!saveSeen() || !patch(t.id, cur => ({ allRecorded: true, leftAt: left.leftAt, oldBefore: Math.max(cur.oldBefore || 0, left.oldBefore) }))) {
         for (const k of left.keys) delete mine[k];
         recordError(t.id, UNRECORDED);
         return false;
@@ -611,7 +611,7 @@ function makeTriggerRunner(deps) {
       try {
         const mine = seen[t.id] || (seen[t.id] = {});
         if (!t.allRecorded && !s.allRecorded && !await recordLeftOut(t, s, mine)) continue;
-        const res = await d.watcher.scan(t.config.path, mine, s.pending, now(), (get(t.id) || t).oldBefore);
+        const res = await d.watcher.scan(t.config.path, mine, s.pending, now(), (get(t.id) || t).oldBefore, (get(t.id) || t).leftAt);
         if (!get(t.id) || get(t.id).updatedAt !== t.updatedAt) continue;
         if (!res.ok) { s.scanError = res.error; recordError(t.id, res.error); s.pending = new Map(); continue; }
         // the folder is readable again: a scan failure on record is no longer true — clear it (a fire error stays)

@@ -184,7 +184,14 @@ const over = R => /more than 3 files/.test(R.view('trg_abcdef012345').lastError 
       A.eq(await up.looks(8), ['moved.txt'], how + 'a file moved in is new too, whatever its own dates');
       s.drop('moved.txt'); for (let i = 0; i < 4; i++) { s.put('again.txt'); fs.appendFileSync(s.at('again.txt'), ' '.repeat(i)); await up.looks(2); }
       A.eq([Object.keys(s.disk.seen[id]).length, Object.keys(s.disk.seen[id]).filter(k => /^again/.test(k)).length], [FULL, 4], how + 'a file saved over and over takes the place of files that are gone');
-      A.eq([await s.start().looks(8), up.R.view(id).lastError], [[], null], how + 'nothing starts after a restart either');
+      const later = s.start(), said = () => later.R.view(id).lastError || '';
+      A.eq([await later.looks(8), OLDER.test(said())], [[], v016], how + 'nothing starts after a restart either' + (v016 ? ', and the rule still says that these two start no job: ' : '') + said());
+      if (v016) {
+        // 0.16.0 cannot have told us whether they ever started: they are left alone, and the rule says it and what to do
+        fs.appendFileSync(s.at('a.txt'), '!');
+        A.eq([await later.looks(8), OLDER.test(said())], [['a.txt!'], true], how + 'one of them saved again starts its job, as the note says');
+        s.drop('b.txt'); A.eq([await later.looks(8), said()], [[], ''], how + 'none of them is left: there is nothing to say');
+      }
     } finally { s.end(); }
   }
   // the list a folder gives is not always whole (a network drive, a sync): a file out of it for a moment is not gone, and its entry can go meanwhile
