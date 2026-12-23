@@ -18031,7 +18031,7 @@ async function handleSetKey(req, res) {
       const body = JSON.parse(trimmed);
       if (body && typeof body === 'object' && !Array.isArray(body)) {
         provider = body.provider || body.id || provider;
-        patch = {};
+        patch = { seq: body.seq };
         if (Object.prototype.hasOwnProperty.call(body, 'key')) patch.key = body.key;
         if (Object.prototype.hasOwnProperty.call(body, 'apiKey')) patch.key = body.apiKey;
         if (Object.prototype.hasOwnProperty.call(body, 'api_key')) patch.key = body.api_key;
@@ -18116,15 +18116,16 @@ async function handleProviderConnect(req, res) {
   for (const [s, v] of connectSlots) if (Date.now() - v.at > CONNECT_SLOT_MS) connectSlots.delete(s);
   const slot = crypto.randomUUID();
   connectSlots.set(slot, { provider: id, key, baseUrl, at: Date.now() });
-  let out;
+  let out, taken = false;
   try { out = await stationBridge.request('provider.key', { provider: id, slot, desktop: DESKTOP_SHELL }, { timeoutMs: 45000 }); }
-  finally { connectSlots.delete(slot); }
+  finally { taken = !connectSlots.delete(slot); }
   if (out && out.ok) {
     const r = out.result || {};
     return json(200, { ok: true, provider: id, via: 'page', store: r.store || (DESKTOP_SHELL ? 'keychain' : 'browser'), verified: r.verified !== false,
       configured: providerHasCredential(id, providerRuntimeKey(id, ''), providerRuntimeBaseUrl(id, '')) });
   }
   if (out && out.unattended) {
+    if (taken) return json(504, { ok: false, provider: id, code: 'unconfirmed', error: 'StarNet has the key but has not said yet that it is saved — look under SETTINGS › AI & MODELS before you try again' });   // a slow check, a keychain prompt: "nothing was saved" would be a guess
     if (DESKTOP_SHELL) return json(409, { ok: false, provider: id, code: 'open-app', error: 'the StarNet window did not answer — open StarNet, then try again (nothing was saved)' });
     return json(409, { ok: false, provider: id, code: 'no-page' });
   }
@@ -18146,6 +18147,7 @@ function engineKeyPresence(id) { return credStore.presence(id); }
 /* desktop channel-token push (T1.4): the parent shell stores a bot token in the OS keychain and pushes it here
    (token-gated, mirrors /api/key) so a token change never restarts the sidecar. Body: { channel, token }. An
    empty token CLEARS the runtime token for that channel. Never echoes the token back — only booleans. */
+const channelPushedAt = Object.create(null);   // channel -> the number of the push that set its token
 async function handleSetChannelToken(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!ipcTokenOk(req)) { res.writeHead(403); return res.end('forbidden'); }
@@ -18155,6 +18157,8 @@ async function handleSetChannelToken(req, res) {
     && channelSecretsMod.telegramBotSecretId(channel.slice('telegram:'.length)) === channel;
   if (channelSecretsMod.CHANNEL_IDS.indexOf(channel) < 0 && !dynamicTelegram) return json(400, { error: 'unknown channel' });
   const tok = String(body.token || '').trim();
+  if (body.seq < channelPushedAt[channel]) return json(200, { ok: true, channel: channel, configured: !!channelTokenRuntime[channel] });   // a push the shell gave up on, arriving late (credential-store.js pushedAt)
+  if (Number.isSafeInteger(body.seq)) channelPushedAt[channel] = body.seq;
   if (tok) {
     channelTokenRuntime[channel] = tok;
     // The shell only reaches this endpoint AFTER a successful keychain set_password, so a pushed token IS durable.
@@ -18679,7 +18683,11 @@ function lifecycleArmedSnapshot(now) {
   for (const id of channels.connected) reasons.push((id.charAt(0).toUpperCase() + id.slice(1)) + ' connected');
   if (nsArmedActive) reasons.push('Autonomy armed');
   if (terminals.armed) reasons.push(terminals.count === 1 ? '1 terminal running' : (terminals.count + ' terminals running'));
-  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, ts: now };
+  // WORKING: how many agents have a run in flight now (one waiting for an answer included, the station's own internal calls not).
+  // Never a reason to stay in the tray: a window close that would end them asks first (src-tauri decide_close, frontend quitguard.js).
+  let working = 0;
+  try { working = new Set(runTable.live().filter(r => !r.internal).map(r => r.agentId || r.runId)).size; } catch (e) { failNote('lifecycle.working', e); }
+  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, working: working, ts: now };
 }
 // small wrapper so lifecycleArmedSnapshot never throws on the nightshift day-roll (state may be uninitialized
 // in edge boots); returns a benign shape rather than propagating.
@@ -20708,7 +20716,7 @@ async function handleRoster(req, res) {
       const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
       const profiles = widened.map(id => nameOf(id) + ' use the ' + label(id) + ' profile');
       if (askingRaise) profiles.unshift('FULL ACCESS for ' + raised.map(nameOf).join(', '));
-      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]), askingRaise ? raised : []])).digest('hex');
+      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]).map(pair => pair.map(require('./crew-access.js').askedAbout)), askingRaise ? raised : []])).digest('hex');
       // final review B5: 'Let FULL ACCESS for "Overseer", and "Overseer" use the ...' read garbled; ask it as one question
       let question = '';
       if (askingRaise) {
@@ -20917,6 +20925,7 @@ async function handleAgentApproval(req, res) {
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
   agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
+  agentRoster.set(agentId, require('./access-words.js').restated(agentRoster.get(agentId)));   // its instructions say the new access too
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveCrewRow(agentId, { approvalMode: mode }) : null;
   return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));

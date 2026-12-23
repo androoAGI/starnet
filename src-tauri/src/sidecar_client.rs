@@ -1,6 +1,14 @@
 //! Unified loopback HTTP/1.1 client for sidecar mutations, lifecycle probes, and graceful shutdown (Wave 6A).
 use super::*;
 
+/// The number of this push, rising for as long as the app runs. A push the station was too busy to answer is given up on
+/// here and rolled back, but the station still reads it later: it drops one that arrives after a higher number
+/// (sidecar/credential-store.js `push`, handleSetChannelToken), so a given-up key never lands on the one after it.
+fn push_number() -> serde_json::Value {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::SeqCst).into()
+}
+
 /// Push the live provider config to the already-running sidecar (no restart). The JSON body is
 /// authenticated by the per-launch IPC token. Blocks until the sidecar acks, so the config is live
 /// before the caller proceeds to a run.
@@ -11,6 +19,7 @@ pub(crate) fn push_provider_config(
     base_url: Option<&str>,
 ) -> Result<(), String> {
     let mut payload = serde_json::Map::new();
+    payload.insert("seq".to_string(), push_number());
     payload.insert(
         "provider".to_string(),
         serde_json::Value::String(normalize_provider(provider).to_string()),
@@ -37,6 +46,7 @@ pub(crate) fn push_key(state: &AppState, key: &str) -> Result<(), String> {
 
 pub(crate) fn push_provider_key_pool(state: &AppState, provider: &str, keys: &[String]) -> Result<(), String> {
     let body = serde_json::json!({
+        "seq": push_number(),
         "provider": normalize_provider(provider),
         "keyPool": keys,
     })
@@ -205,6 +215,7 @@ mod sidecar_ack_tests {
 /// token — mirrors push_provider_config. An empty token clears it on the sidecar.
 pub(crate) fn push_channel_token(state: &AppState, channel: &str, token: &str) {
     let mut payload = serde_json::Map::new();
+    payload.insert("seq".to_string(), push_number());
     payload.insert(
         "channel".to_string(),
         serde_json::Value::String(channel.to_string()),
@@ -302,7 +313,9 @@ pub(crate) fn parse_lifecycle_response(text: &str) -> Option<LifecycleArmed> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(LifecycleArmed { armed, reasons })
+    // a station from before 0.17.0 says nothing about working agents: nothing is known, so nothing is asked
+    let working = json.get("working").and_then(|v| v.as_u64()).unwrap_or(0);
+    Some(LifecycleArmed { armed, reasons, working })
 }
 
 /// Blocking poll of GET /api/lifecycle/armed, classified per LifecycleProbe. Uses the per-launch API token as
@@ -408,6 +421,15 @@ mod lifecycle_probe_tests {
         let l = parse_lifecycle_response(raw).expect("valid idle snapshot parses");
         assert!(!l.armed);
         assert!(l.reasons.is_empty());
+        assert_eq!(l.working, 0, "a station that says nothing about working agents is not asked about");
+    }
+
+    #[test]
+    fn parses_how_many_agents_are_working() {
+        let raw = "HTTP/1.1 200 OK\r\n\r\n{\"armed\":false,\"reasons\":[],\"working\":2}";
+        let l = parse_lifecycle_response(raw).expect("valid busy snapshot parses");
+        assert!(!l.armed, "working agents never arm the tray");
+        assert_eq!(l.working, 2);
     }
 
     #[test]

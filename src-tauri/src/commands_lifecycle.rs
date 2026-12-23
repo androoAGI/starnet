@@ -722,7 +722,10 @@ pub(crate) async fn starnet_erase_everything(
         st.sidecar_log.release_handle();
         let report = erase_all::remove_all(&targets);
 
-        // Every credential this shell can have created, under the ai.skynet.harness keychain service.
+        // Every credential this shell can have created, under the ai.skynet.harness keychain service. A save still being
+        // written ends first, and one still waiting is refused: neither may put a key back after this.
+        let keys_at_rest = save_order::SAVES.hold(save_order::SAVE_WAIT);
+        keys_at_rest.drop_waiting();
         let channels: Vec<&str> = SIDECAR_CHANNEL_TOKEN_ENVS
             .iter()
             .map(|(id, _)| *id)
@@ -739,6 +742,10 @@ pub(crate) async fn starnet_erase_everything(
             }
         }
         clear_provider_cache();
+        if !keys_at_rest.quiet {
+            keychain_failed.push("a key was still being saved and may have been stored after this: remove it in AI & MODELS".to_string());
+        }
+        drop(keys_at_rest);
 
         let autostart_disabled = {
             use tauri_plugin_autostart::ManagerExt;
@@ -829,6 +836,12 @@ pub(crate) async fn starnet_start_report(report: serde_json::Value, state: State
         log_startup(&state.inner().startup_log, line);
     }
     Ok(())
+}
+
+/// The page has the "agents are still working" card on screen (quitguard.js handleShellAsks, close_ask.rs).
+#[tauri::command]
+pub(crate) fn starnet_close_asked(state: State<'_, AppState>) {
+    state.close_ask.shown();
 }
 
 #[tauri::command]
