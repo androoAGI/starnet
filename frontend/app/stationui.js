@@ -13237,7 +13237,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const nk of Object.keys(np)) { if (!(nk in d) || typeof np[nk] !== 'boolean') throw new Error('notifyPrefs.' + nk + ' is not an alert setting (use ' + Object.keys(d).join(', ') + ' as true/false)'); next[k][nk] = np[nk]; }
       } else throw new Error('"' + k + '" is not a look setting (use ' + Object.keys(opts).join(', ') + ')');
     }
-    if (next.theme && next.theme !== 'custom' && PRESET_HS[next.theme] && next.themeHue == null && next.themeSat == null) { next.themeHue = PRESET_HS[next.theme][0]; next.themeSat = PRESET_HS[next.theme][1]; }
+    { const own = PRESET_HS[next.theme], tint = next.themeHue != null || next.themeSat != null;   /* hue and saturation show only with the CUSTOM theme: naming one switches to it, as its slider does */ if (tint && !next.theme) next.theme = 'custom'; if (own && ((next.themeHue != null && next.themeHue !== own[0]) || (next.themeSat != null && next.themeSat !== own[1]))) throw new Error('themeHue and themeSat show only with theme "custom"; leave theme out, or set it to "custom"'); if (own) { next.themeHue = own[0]; next.themeSat = own[1]; } }
     Object.assign(store.settings, next);
     applySettings();
     const kept = save();
