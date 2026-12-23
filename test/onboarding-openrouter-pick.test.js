@@ -100,7 +100,7 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
 
   // what the empty dialog and the line under the field say: loading, not connected, and connected but unread are three things
   for (const [what, o, want] of [['no address yet', { provider: 'custom' }, 'your models are listed once you connect'], ['an address that lists nothing', { provider: 'custom', base: 'http://127.0.0.1:8642/v1' }, 'type a model name'],
-    ['no key', { provider: 'openai' }, 'your models are listed once you connect'], ['nothing installed', { provider: 'ollama' }, 'type a model name']]) {
+    ['no key', { provider: 'openai' }, 'your models are listed once you connect'], ['nothing installed', { provider: 'ollama' }, 'no models found in Ollama']]) {
     const pg = setupPage({}, o);
     A.eq(pg.api.empty(), 'loading your models…', 'B: ' + o.provider + ', ' + what + ': before the answer it says it is loading');
     await pg.api.loadPickedModels();
@@ -122,6 +122,19 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     pg.els['in-key'].value = 'sk-typed'; await pg.api.loadPickedModels();
     A.eq([pg.listed[pg.listed.length - 1], pg.field(), pg.chips().map(c => c.label)], [['openai', 'sk-typed'], 'gpt-6-sol', ['gpt-6-sol · balanced', 'gpt-6-luna · cheap']],
       'C: a typed key reads the API\'s own list with that key, the route WAKE will take, and names the newest that can use tools there');
+    // the other order: the key is there first and the ChatGPT sign-in finishes after it. WAKE still takes the key's route
+    await pg.api.loadCodexModels();
+    A.eq([pg.field(), pg.chips().map(c => c.id), pg.els['model-count'].textContent], ['gpt-6-sol', ['gpt-6-sol', 'gpt-6-luna'], '(10 in catalog)'.replace('10', String(LIVE.openai.length))], 'C: ...a sign-in that finishes while a key is typed leaves the key\'s list and model alone');
+    pg.els['in-key'].value = ''; await pg.api.loadPickedModels();
+    A.eq(pg.field(), 'gpt-6.2-sol', 'C: ...the key cleared: the ChatGPT account\'s again');
+    await pg.api.signOut('codex'); await new Promise(r => setImmediate(r));
+    A.eq([pg.field(), pg.chips(), pg.els['model-count'].textContent, pg.api.state().genesisModels], ['', [], '(connect first to see your models)', []], 'C: signed out: the account\'s list and its suggestion are gone');
+    const kept = setupPage({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex: CHATGPT }, logoutFails: true });
+    await kept.api.loadPickedModels(); await kept.api.signOut('codex'); await new Promise(r => setImmediate(r));
+    A.eq(kept.field(), 'gpt-6.2-sol', 'C: a sign-out the station could not do changes nothing');
+    const grok = setupPage({}, { provider: 'grok', signedIn: { grok: true }, accounts: { grok: { default: 'grok-4.3', models: rows(LIVE.xai) } } });
+    await grok.api.loadPickedModels(); const had = grok.field(); grok.env.fetch = null; await grok.api.signOut('grok'); await new Promise(r => setImmediate(r));
+    A.eq([had, grok.env.signedIn.grok], ['grok-4.7', false], 'C: the same for Grok and Kimi');
   }
   for (const [what, codex] of [['the station answered with its own offline names', CHATGPT_UNREAD], ['an error', { models: [], default: null, error: 'not connected' }], ['nothing at all', null]]) {
     const pg = setupPage({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex } });
@@ -145,6 +158,13 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     pg.api.signIn('codex'); await pg.api.loadCodexModels();
     release(); await first;
     A.eq([pg.field(), pg.api.state().genesisOffline, pg.chips().length], ['gpt-6.2-sol', false, 3], 'C: a slower, older answer never paints over the newer list');
+    {
+      // the account's list is asked for, the Commander clicks Antigravity (which asks for nothing itself), then the answer lands
+      let land; const wait = new Promise(r => { land = r; });
+      const moved = setupPage({}, { provider: 'openai', signedIn: { codex: true }, accounts: { codex: async () => { await wait; return CHATGPT; } } });
+      const load = moved.api.loadPickedModels(); moved.api.pick('antigravity'); land(); await load;
+      A.eq([moved.field(), moved.api.state().genesisModels, moved.els['model-count'].textContent], ['', [], ''], 'C: a ChatGPT list that answers on another card is not painted there');
+    }
     pg.api.pick('anthropic'); const before = pg.field(); await pg.api.loadCodexModels();
     A.eq([pg.field(), pg.listed.length], [before, 1], 'C: a sign-in that finishes after the Commander moved to another card changes nothing there');
   }
@@ -164,7 +184,10 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
   {
     const pg = setupPage({ anthropic: [] }, { provider: 'anthropic', stored: ['anthropic'] });
     await pg.api.loadPickedModels();
-    A.eq([pg.field(), pg.chips(), pg.els['model-count'].textContent, pg.api.state().genesisModels.every(m => m.fallback)], ['', [], '(your models could not be read — type or pick one)', true], 'D: a saved key whose list cannot be read: offline, nothing suggested');
+    A.eq([pg.field(), pg.chips(), pg.els['model-count'].textContent, pg.api.state().genesisModels.every(m => m.fallback)], ['', [], '(your models could not be read — check the key)', true], 'D: a saved key whose list cannot be read: offline, nothing suggested, and the key named as the thing to check');
+    const none = setupPage({ ollama: [] }, { provider: 'ollama' });
+    await none.api.loadPickedModels();
+    A.eq([none.field(), none.els['model-count'].textContent], ['', '(no models found in Ollama)'], 'D: Ollama with nothing installed is not a list that "could not be read"');
   }
   {
     // the list comes and goes: what setup filled in itself follows it, both ways
@@ -203,6 +226,29 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     A.eq([await pg.api.modelForWake(msg), msg.textContent], ['gpt-6.2-sol', ''], 'E: a sign-in that answers while WAKE reads the list is waited for');
   }
   {
+    // signed in with ChatGPT, then a key pasted and WAKE pressed at once: the field still holds the account's model
+    const pg = setupPage({ openai: openaiRows(LIVE.openai) }, { provider: 'openai', signedIn: { codex: true }, accounts: { codex: CHATGPT } });
+    await pg.api.loadPickedModels();
+    pg.els['in-key'].value = 'sk-pasted'; const asked = pg.api.loadPickedModels();   // what leaving the key box does
+    A.eq([pg.field(), await pg.api.modelForWake({})], ['', 'gpt-6-sol'], 'E: the ChatGPT name goes as the key\'s list is asked for, and a WAKE pressed at once waits for that list');
+    await asked; const again = pg.api.loadPickedModels();
+    A.eq(pg.field(), 'gpt-6-sol', 'E: ...the same list asked for again leaves its own suggestion standing');
+    await again; pg.els['in-model'].value = 'their-own'; pg.els['in-key'].value = 'sk-other'; const other = pg.api.loadPickedModels();
+    A.eq(pg.field(), 'their-own', 'E: ...a model the Commander chose or typed is never dropped');
+    await other;
+    const own = setupPage({ custom: [row('hermes-agent')] }, { provider: 'custom', base: 'http://127.0.0.1:1/v1' });
+    await own.api.loadPickedModels(); own.els['in-base-url'].value = 'http://127.0.0.1:2/v1'; const moved = own.api.loadPickedModels();
+    A.eq(own.field(), '', 'E: ...the same for a custom address changed since'); await moved;
+    A.ok(/el\('in-key'\)\.onkeydown = e => \{ if \(e\.key === 'Enter' && !e\.isComposing && genesisFrom !== genesisRoute\(\) && el\('in-key'\)\.onchange\) el\('in-key'\)\.onchange\(\); enterWakes\(e\); \};/.test(app), 'E: Enter in the key box asks for that key\'s list before it wakes');
+  }
+  {
+    // another card clicked while WAKE reads: that WAKE was not for it
+    const msg = {}, pg = setupPage({ anthropic: async () => { pg.api.pick('custom'); return rows(LIVE.anthropic); } }, { provider: 'anthropic', key: 'k' });
+    A.eq([await pg.api.modelForWake(msg, { open: () => true }), msg.textContent, pg.field(), pg.listed.length], ['', '', '', 1], 'E: a card picked while WAKE reads the list: it stands down, says nothing and starts nothing');
+  }
+  for (const [fn, again] of [['refreshCodexStatus', /retryLater\('genesis:codex', \(\) => refreshCodexStatus\(\)\.then\(\(\) => \{ if \(onChatGPT\(\) && genesisOffline\) loadCodexModels\(\); \}\)\)/], ['refreshOAuthGenesisStatus', /retryLater\('genesis:' \+ pid, \(\) => refreshOAuthGenesisStatus\(pid\)\.then\(\(\) => \{ if \(oauthConnected\[pid\] && pickedProvider === pid && genesisOffline\) loadOAuthModels\(pid\); \}\)\)/]])
+    A.ok(again.test(functionSourceIn(app, fn)), 'E: ' + fn + ': a status read that failed first and then says signed in reads the list too');
+  {
     // an attempt overtaken while its list is read: whatever the newer attempt put on the screen stays, and no further load starts
     for (const listed of [[], openaiRows(LIVE.openai)]) {
       let open = true;
@@ -213,7 +259,7 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     }
   }
   A.eq(await wake({}, { provider: 'custom' }), ['', '', 'type the model name your endpoint serves above, then WAKE.'], 'E: a custom endpoint that lists nothing: no name of ours is right');
-  A.eq(await wake({}, { provider: 'ollama' }), ['', '', 'no model is installed in Ollama yet. pull one first, then WAKE.'], 'E: Ollama with nothing installed says so');
+  A.eq(await wake({}, { provider: 'ollama' }), ['', '', 'no models found in Ollama. start Ollama or pull a model, then WAKE.'], 'E: Ollama with nothing installed says so');
   A.eq(await wake({ openai: rows(['gpt-5.5']) }, { provider: 'openai', key: 'k' }), ['', '', 'choose a model above, then WAKE.'], 'E: a live list with no line we know: the Commander chooses');
   const wakeSrc = functionSourceIn(app, 'onWakeAttempt');
   A.ok(/if \(!model && \(isOAuthProviderId\(pickedProvider\) \|\| onChatGPT\(\) \|\| modelsReadable\(pickedProvider, typedKey\)\)\) \{\s*\n\s*model = await modelForWake\(msg, door\);\s*\n\s*if \(door && !door\.open\(\)\) return true;\s*\n\s*if \(!model\) return false;/.test(wakeSrc),

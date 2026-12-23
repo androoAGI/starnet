@@ -8,9 +8,9 @@ const registry = require('../../frontend/app/provider-registry.js');
 const ModelPicks = require('../../frontend/app/model-picks.js');
 
 const app = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend/app/app.js'), 'utf8');
-const FUNCTIONS = ['providerNeedsKey', 'providerUsesKeyBox', 'defaultModelFor', 'modelsReadable', 'loadPickedModels', 'showNoModels', 'loadModels',
-  'tierPicksFrom', 'loadGenesisTiers', 'modelPicksFor', 'buildModelPicks', 'syncModelPicks', 'loadCodexModels', 'fillFromAccount', 'loadOAuthModels', 'modelForWake'];
-const LINES = [/const noModelsLine = [^;]*;/, /const TIER_PICKS_AGENT_MAX = [^;\n]*;/, /const onChatGPT = [^\n]*;/];
+const FUNCTIONS = ['askList', 'providerNeedsKey', 'providerUsesKeyBox', 'defaultModelFor', 'modelsReadable', 'loadPickedModels', 'showNoModels', 'loadModels',
+  'tierPicksFrom', 'loadGenesisTiers', 'modelPicksFor', 'buildModelPicks', 'syncModelPicks', 'loadCodexModels', 'fillFromAccount', 'loadOAuthModels', 'modelForWake', 'codexLogout', 'oauthGenesisLogout'];
+const LINES = [/const noModelsLine = [^;]*;/, /const TIER_PICKS_AGENT_MAX = [^;\n]*;/, /const onChatGPT = [^\n]*;/, /const genesisRoute = [^\n]*;/];
 
 /* catalogs: provider -> the list Harness.listModels answers ([] = the catalog could not be read), read at call time.
    o: provider, field, key (typed), base (a custom endpoint's address), stored (providers with a saved key), linked (StarNet), signedIn ({codex,grok,kimi}),
@@ -24,6 +24,7 @@ function setupPage(catalogs, o) {
     'model-picks': { children: [], set innerHTML(_) { this.children = []; }, appendChild(c) { this.children.push(c); } }
   };
   const node = () => ({ dataset: {}, children: [], _cls: new Set(), type: '', className: '', title: '', textContent: '', appendChild(c) { this.children.push(c); }, classList: null });
+  els['codex-code'] = { classList: { add() {}, remove() {} } }; els['btn-codex-open'] = els['codex-code'];
   const asked = [], listed = [];
   const env = {
     el: id => els[id] || null, ModelPicks,
@@ -42,6 +43,7 @@ function setupPage(catalogs, o) {
     normalizeProviderId: p => registry.normalizeProviderId(p || 'openrouter', ''),
     isOAuthProviderId: p => { const prof = registry.getProviderProfile(p); return !!(prof && prof.authType === 'oauth_device_code'); },
     OAUTH_GENESIS: { grok: { sub: 'SuperGrok subscription' }, kimi: { sub: 'Kimi subscription' }, codex: { sub: 'ChatGPT subscription' } },
+    CodexSignIn: { logout: async () => { env.signedIn.codex = !!o.logoutFails; } }, OAuthSignIn: { for: p => ({ logout: async () => { env.signedIn[p] = false; } }) },
     refusedPageLine: () => o.refused || '', renderModelPop: () => {}, SFX: { click() {} }, window: {},
     document: {
       createElement: () => { const n = node(); n.classList = { toggle: (c, on) => { if (on) n._cls.add(c); else n._cls.delete(c); }, contains: c => n._cls.has(c) }; return n; },
@@ -51,12 +53,13 @@ function setupPage(catalogs, o) {
     signedIn: Object.assign({ codex: false, grok: false, kimi: false }, o.signedIn), linked: o.linked !== false
   };
   const src = [
-    'const { el, ModelPicks, Harness, fetch, normalizeProviderId, isOAuthProviderId, OAUTH_GENESIS, refusedPageLine, renderModelPop, SFX, window, document } = env;',
-    'let pickedProvider = env.picked, genesisModels = [], genesisOffline = false, genesisAutoFill = "", genesisLoad = 0, agyCatalog = 0;',
+    'const { el, ModelPicks, Harness, fetch, normalizeProviderId, isOAuthProviderId, OAUTH_GENESIS, refusedPageLine, renderModelPop, SFX, window, document, CodexSignIn, OAuthSignIn } = env;',
+    'let pickedProvider = env.picked, genesisModels = [], genesisOffline = false, genesisAutoFill = "", genesisLoad = 0, genesisFrom = "", agyCatalog = 0;',
     'let codexConnected = env.signedIn.codex, starnetLinked = env.linked; const oauthConnected = env.signedIn;',
+    'const refreshCodexStatus = async () => { codexConnected = env.signedIn.codex; }, refreshOAuthGenesisStatus = async () => {};',
     'const updateHint = () => syncModelPicks();',   // the page's updateHint ends by syncing the chip highlight
     ...LINES.map(re => (app.match(re) || [''])[0]), ...FUNCTIONS.map(f => functionSourceIn(app, f)),
-    'return { loadModels, loadCodexModels, loadOAuthModels, loadPickedModels, buildModelPicks, modelForWake, empty: noModelsLine, rule: modelPicksFor, tierPicks: tierPicksFrom, defaultModelFor,',
+    'return { loadModels, loadCodexModels, loadOAuthModels, loadPickedModels, buildModelPicks, modelForWake, signOut: oauthGenesisLogout, empty: noModelsLine, rule: modelPicksFor, tierPicks: tierPicksFrom, defaultModelFor,',
     '  mark(v) { genesisAutoFill = v; }, pick(p) { pickedProvider = p; }, signIn(p) { oauthConnected[p] = true; if (p === "codex") codexConnected = true; }, link() { starnetLinked = true; },',
     '  state: () => ({ genesisModels, genesisOffline, genesisAutoFill }) };'
   ].join('\n');
