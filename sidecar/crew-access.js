@@ -15,6 +15,15 @@ function localGain(previous, target, full) {
   return previous === 'safe-cell' && target !== 'safe-cell' ? 'Full Access can now run local commands' : '';
 }
 
+/* What a yes at the desk is bound to: the rows as they were asked about, without the earned track record. The page writes that
+   line again whenever an agent finishes a run, and a yes given while someone was working used to be void for it. Everything
+   that says who the agent is, what drives it or what it may do still voids the yes when it changes. */
+function askedAbout(row) {
+  if (!row) return row;
+  const { track, ...bound } = row;
+  return bound;
+}
+
 const presets = new Set(['careful', 'balanced', 'open']);
 
 function describe(a, next) {
@@ -93,7 +102,7 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
     return approvalMode !== a.approvalMode || executionProfile !== a.executionProfile;
   });
   if (changed.length && (full || projects)) {
-    const scope = createHash('sha256').update(JSON.stringify([agentId, preset, [...targets], [...next]])).digest('hex');
+    const scope = createHash('sha256').update(JSON.stringify([agentId, preset, [...targets].map(([id, a]) => [id, askedAbout(a)]), [...next]])).digest('hex');
     if (!confirm(scope, question(full, targets, next, fits))) return;
   }
 
@@ -119,4 +128,4 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
   return json(200, { ok: true, crewAccess: [...next].map(([agentId, a]) => ({ agentId, ...a })) });
 }
 
-module.exports = { applyCrewAccess, localGain };
+module.exports = { applyCrewAccess, askedAbout, localGain };

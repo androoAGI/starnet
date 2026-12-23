@@ -43,7 +43,7 @@ try {
 const liveKey = !!key && key.indexOf('placeholder') < 0;
 
 materializeSeedWorkspace(scratch);
-const sidecar = bootSeededSidecar(Object.assign({ port, scratchDir: scratch }, liveKey ? { key } : {}));
+const sidecar = bootSeededSidecar(Object.assign({ port, scratchDir: scratch }, liveKey ? { key, net: true } : {}));
 const chrome = launchChrome({ cdpPort, profileDir: profile });
 let cdp = null;
 try {

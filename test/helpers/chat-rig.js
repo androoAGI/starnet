@@ -28,7 +28,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const PAGE = read('frontend/index.html');
 const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-readiness', 'apiticket', 'harness', 'updatecore', 'fork', 'goalloop', 'classify', 'friendlyerror',
-  'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords',
+  'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords', 'pipeline',
   'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'speech-split', 'voice-state', 'voice', 'save']);
 const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
 const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
@@ -52,11 +52,13 @@ const settle = async (rounds = 30) => { for (let i = 0; i < rounds; i++) await n
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /* the station: what it was asked, and what it keeps */
-function makeStation() {
+// opts.env: the turn-identity switches this station runs with (sidecar/turn-dual.js)
+function makeStation(opts) {
   const s = { uploads: [], removed: [], runs: [], groups: new Map(), asked: [], refuse: new Map(), crew: [], skills: [], late: 0 }, held = new Map();   // late: how far its clock was moved on (page.pass)
-  const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex') });
+  const now = () => Date.now() + s.late, live = new Set(), dual = Dual.make({ now, hash: text => crypto.createHash('sha256').update(text).digest('hex'), env: opts && opts.env });
   s.store = makeTranscriptStore({ io: makeMemoryTranscriptIo(), clock: { now }, redact, live: () => live, pick: dual.pick });
   const project = (chat, rows) => dual.project(chat, rows, { liveRunIds: live });
+  Object.assign(s, { dual, project, live });   // what a phone's host reads beside the store
   // hold(route) -> release(): requests to that route wait until then
   s.hold = route => { let open; const gate = new Promise(done => { open = done; }); held.set(route, gate); return () => { if (held.get(route) === gate) held.delete(route); open(); return settle(); }; };
   s.answer = async (url, init) => {
@@ -80,6 +82,7 @@ function makeStation() {
       // the run's own rows, written by the real writer: what was asked as it starts, what was answered as it ends
       const writer = body.streamId && makeRunTranscript({ store: s.store, streamId: body.streamId, agentId: body.agentId, runId: id, turnId: () => body.turnId, stamp: true, onFailure: (_at, e) => { throw e; } });
       const run = { id, body, agent: body.agentId, chat: body.streamId, said: String(last.content), files: (last.attachments || []).map(a => a.path), line, writer, messages,
+        drop() { live.delete(id); try { out.error(new TypeError('network error')); } catch (_) {} return settle(); },   // the station vanished: the stream dies with no end
         async end(text, reason) { if (text) { await line('agent.token', { delta: text }); run.messages.push({ role: 'assistant', content: text }); } live.delete(id); if (writer) writer.drain(run.messages); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
       if (init.signal) init.signal.addEventListener('abort', () => { live.delete(id); try { out.error(init.signal.reason); } catch (_) {} });
       s.runs.push(run); live.add(id);
@@ -157,7 +160,7 @@ async function open(opts) {
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} }, IntersectionObserver: class { observe() {} disconnect() {} },
     FileReader: class { readAsDataURL(f) { f.arrayBuffer().then(b => { this.result = 'data:' + (f.type || 'text/plain') + ';base64,' + Buffer.from(b).toString('base64'); this.onload(); }, () => this.onerror()); } },
     Event: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } }, CustomEvent: class { constructor(type, init) { Object.assign(this, Dom.event(type, init)); } },
-    SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {} },
+    SFX: new Proxy({}, { get: () => () => {} }), World: { setActivity() {}, setActivityFor() {}, focusAgent() {}, say() {} },
     StationUI: { notify: (text, cls, cat, extra) => { page.toasts.push({ text: String(text), cls, go: extra && extra.go }); }, focusProvider: id => { page.windows.push('provider:' + id); }, flashSave() {}, refreshSave() {}, seenSession() {}, refreshCrew() {} },
     __crew: crew, __page: page
   }));

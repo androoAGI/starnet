@@ -7135,6 +7135,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       scheduleSettingsRepaint();
     });
   }
+  if (typeof U !== 'undefined' && U.bus && U.bus.on) U.bus.on('credits.low', () => { creditsChanged(); });   // the alert names the balance as it is now: a card read before it may not say another
   // Provider probes preserve the live store. Re-read it when its own watch
   // finishes, without touching any new pairing session in the same window.
   function finishTopupWatch() {
@@ -7157,9 +7158,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (now == null) return;                                         // the cloud did not answer this time: keep watching
         if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
         if (Math.abs(now - watch.from) < 0.000001) return;
-        if (typeof notify === 'function') notify(now > watch.from
-          ? '✓ credits added — your balance is now ' + fmtUsd(now)
-          : 'your StarNet balance is now ' + fmtUsd(now), 'good');
+        if (now < watch.from) { watch.from = now; return; }   // a run spent some while the person pays: the payment is still to come
+        if (typeof notify === 'function') notify('✓ credits added — your balance is now ' + fmtUsd(now), 'good');
         return finishTopupWatch();
       }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
         watch.busy = false;
@@ -7657,7 +7657,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : damagedLines ? open + ' items in your spend history have no recorded charge'
           : evals ? open + ' runs never recorded what they spent'
             : (open === 1 ? 'an interrupted run never recorded what it spent' : open + ' interrupted runs never recorded what they spent');
-        const floor = (st.atLeast && typeof st.atLeast.today === 'number') ? ' At least ' + fmtUsd(st.atLeast.today) + ' today.' : '';
+        const floor = (st.atLeast && typeof st.atLeast.today === 'number') ? ' At least ' + fmtUsd(st.atLeast.today) + ' today, without the ' + (open === 1 ? 'item' : 'items') + ' below.' : '';
         // Estimates are recovery choices, not measured spend or permission to waive a chosen cap.
         spendEl.textContent = acc.writeError
           ? 'Spend history unavailable — it could not be saved to disk, so your spending limits can’t be checked. Restart StarNet to recover it.'
@@ -8444,11 +8444,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       EasyPanel.settingFold('auto-direction-fold', 'sliders', 'Limits', 'fine-tune reach pace daily limit jobs per day observe local only send &amp; publish', 'auto-limits-value') +
       '<div class="set-option-body"><div class="set-sub"><span class="set-sub-k">REACH</span></div>' +
       '<div class="set-themes" id="auto-reach" role="group" aria-label="Reach">' +
-        '<button class="set-theme" data-reach="observe" data-tip="read / research only — writes nothing">OBSERVE</button>' +
-        // LOCAL ONLY (org pass 10-14): "sandbox" read as a restriction, not as "stays on this machine"; the stored value is unchanged
-        '<button class="set-theme" data-reach="sandbox" data-tip="build &amp; write locally — nothing leaves the machine">LOCAL ONLY</button>' +
-        '<button class="set-theme" data-reach="reach" data-tip="the highest rung: unattended actions may leave the machine — send, publish, or contact external services">SEND &amp; PUBLISH</button>' +
+        '<button class="set-theme" data-reach="observe" data-tip="Leaves a written draft: no tools, no files">OBSERVE</button>' +
+        // LOCAL ONLY is the stored 'sandbox'. No host gate reads REACH past "may it build", so no tip promises that nothing leaves (test/reach-levels.e2e.test.js)
+        '<button class="set-theme" data-reach="sandbox" data-tip="Leaves files for you. Told not to send or publish, but an agent on FULL ACCESS still can">LOCAL ONLY</button>' +
+        '<button class="set-theme" data-reach="reach" data-tip="Works like LOCAL ONLY. Gives the agent no new permission: its CREW ACCESS decides what it can send">SEND &amp; PUBLISH</button>' +
       '</div>' +
+      '<p class="mc-hint">Reach sets what a job leaves for you. Crew access decides what it can send. The AI model runs wherever you connected it.</p>' +
       '<div class="set-sub"><span class="set-sub-k">JOBS PER DAY</span></div>' +
       '<div class="set-themes" id="auto-pace" role="group" aria-label="Daily job limit">' +
         '<button class="set-theme" data-pace="1">1</button>' +

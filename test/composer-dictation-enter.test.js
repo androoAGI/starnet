@@ -182,6 +182,16 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     };
     { const { p, got } = await setup(); await p.mic().finish(WHOLE); A.eq([got, p.box(), said(p)], [[WHOLE], '', []], 'setup: the whole answer reaches the question, not the agent'); }
     { const { p, got } = await setup(); await p.mic().finish(''); A.eq([got, p.box(), said(p)], [[SHOWN], '', []], 'setup: no more words come: the shown ones are the answer'); }
+    { // StarNet dies while the last words are waited for: the ones that were shown are back in the box after the restart, and it says why
+      const { p } = await setup(); await p.sleep(100);
+      const q = await open({ disk: new Map(p.disk), station: p.station });
+      A.eq([q.box(), q.log().split('Your message was not sent').length - 1, said(q)], [SHOWN, 1, []], 'setup: closed while it waits: the answer is not lost');
+    }
+    { // and once the answer was given nothing of it is a draft
+      const { p, got } = await setup(); await p.mic().finish(WHOLE); await p.sleep(100);
+      const q = await open({ disk: new Map(p.disk), station: p.station });
+      A.eq([got, q.box()], [[WHOLE], ''], 'setup: an answer that was given does not come back');
+    }
     const next = {
       'the setup was left': p => p.Chat.endInterview(),
       'another setup asks': (p, got) => p.Chat.beginInterview(t => got.push('other: ' + t), {}),

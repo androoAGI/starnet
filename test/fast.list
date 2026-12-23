@@ -312,6 +312,7 @@ test/model-conformance.test.js
 test/iteration-budget.test.js
 test/updatecore.test.js
 test/quitguard.test.js
+test/close-asks.test.js
 test/desktop-lifecycle-preferences.test.js
 test/desktop-station-stop.test.js
 test/desktop-installed-cdp-forwarding.test.js
@@ -629,6 +630,8 @@ test/turnmerge.trimmed-marker.test.js
 test/turn-dual.test.js
 test/save-merge.identity.test.js
 test/turnmerge.phone.test.js
+test/phone-desk-agree.test.js
+test/privacy-pages-agree.test.js
 test/turn-identity.property.test.js
 test/turn-view.matrix.test.js
 test/turn-owner-proof.test.js
@@ -637,6 +640,7 @@ test/transcript-view.bounds.test.js
 test/history-upgrade-178.test.js
 test/history-unvouched-words.test.js
 test/branch-stream-stamp.test.js
+test/new-chat-keeps-project.test.js
 test/transcript-cursor-read.test.js
 test/owner-proof-disk.test.js
 test/owner-evidence.collision.test.js
@@ -732,6 +736,8 @@ test/inputpolicy.test.js
 test/image.test.js
 test/image-reference.test.js
 test/save-first.test.js
+test/save-first-restore.test.js
+test/loopback-only.test.js
 test/image-task.test.js
 test/voice-tool.test.js
 test/media-project-placement.test.js
@@ -954,11 +960,17 @@ test/reasoning-dials.test.js
 test/dock-effort-wording.test.js
 test/provider-connections-ui.test.js
 test/harness-key-status.test.js
+test/key-save-order.test.js
+test/key-save-order.e2e.test.js
 test/newhero-reset.test.js
 test/harness-internal.test.js
 test/stale-token-recovery.test.js
 test/chat-runmeta.test.js
 test/chat-stopped-retry.test.js
+test/old-try-again.test.js
+test/stop-from-outside.test.js
+test/steer-note-not-read.test.js
+test/damaged-chat-row.test.js
 test/retry-user-transcript.http.test.js
 test/comms-history-pin.test.js
 test/comms-deliverable-replay.test.js
@@ -972,6 +984,7 @@ test/composer-dictation-enter.test.js
 test/composer-new-chat.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js
+test/group-reply-target.test.js
 test/comms-station-lines.test.js
 test/comms-error-doors.test.js
 test/attach-chip-contrast.test.js
@@ -1391,6 +1404,7 @@ test/channels.first-message-stream.test.js
 test/channels.outbox.test.js
 test/channels.inbox-recovery.test.js
 test/channels.outside-next-turn.test.js
+test/channels.estop-kept.test.js
 test/channels.delivery.golden.test.js
 test/channels.commands.test.js
 test/channels.desktop-commands.test.js
@@ -1664,6 +1678,7 @@ test/page-cascade-helper.test.js
 test/setup-undo.test.js
 test/status-lines.page.test.js
 test/desk-proof.test.js
+test/access-yes.e2e.test.js
 test/granted-context.census.test.js
 test/desk-breakages.test.js
 test/taint-host-write.test.js
@@ -1860,6 +1875,7 @@ test/work-needs-desk.test.js
 test/work-keeps-place.test.js
 test/work-unsaved-listed.test.js
 test/work-draft-restart.test.js
+test/work-draft-windows.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js
 test/improve-call.test.js

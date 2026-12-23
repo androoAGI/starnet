@@ -8,12 +8,15 @@
 const assert = require('node:assert/strict');
 const store = new Map();
 global.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
-global.Workstreams = { cutKeys: s => String(s).replace(/sk-[A-Za-z0-9]{20,}/g, '[key removed]') };
+global.Workstreams = require('../frontend/app/workstreams.js');   // the filter customers get, never a stand-in (12-23: a stand-in here hid that the real one kept this test's key)
 const SM = require('../frontend/app/stripmodel');
 const workWindow = require('./helpers/work-window');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const KEPT = 'starnet.workflow-drafts.v1';
 const TASKS = [{ aid: 'orion', text: 'Read the notes.' }, { aid: 'luna', text: 'Write the summary.' }];
+// made up while the test runs: one of letters only, as the check of 12-23 typed it, and one as they are handed out
+const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(97 + i)).join(''), LETTER_KEY = 'sk-' + letters, REAL_KEY = 'sk-proj-' + 'aB3dE5fG7hJ9kL2m'.repeat(3);
+const GONE = '[key not saved, paste it again]';
 const kept = () => JSON.parse(store.get(KEPT) || '{"drafts":[]}').drafts;
 async function open(prepare) {
   const w = workWindow({ globals: { localStorage: global.localStorage, Workstreams: global.Workstreams } });
@@ -29,15 +32,16 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   const a = await open();
   await a.press('+ New workflow');
   await a.type('#ws-name', 'Shop digest');
-  await a.type('#ws-purpose', 'Collect three facts. sk-abcdefghijklmnopqrstuvwxyz');
+  await a.type('#ws-purpose', 'Collect three facts. ' + LETTER_KEY + ' and ' + REAL_KEY + ' open the shop.');
   await wait(600);
   assert.equal(kept().length, 1, 'the words are on this computer before anything closes');
-  assert.doesNotMatch(store.get(KEPT), /sk-abcdef/, 'a key never is');
+  for (const key of [LETTER_KEY, REAL_KEY]) assert.equal(store.get(KEPT).includes(key.slice(0, 16)), false, 'a key never is: ' + key.slice(0, 10));
+  assert.equal(a.$('#ws-purpose').value.includes(REAL_KEY), true, 'on the screen it stays as typed');
   const b = await open();
   assert.match(b.text(), /Shop digest.*Unsaved ›/, 'it is in the list after a restart');
   await b.press(b.$('[data-resume]') ? '[data-resume]' : '[data-route]');
   assert.equal(b.$('#ws-name')?.value, 'Shop digest');
-  assert.match(b.$('#ws-purpose')?.value, /^Collect three facts\./);
+  assert.equal(b.$('#ws-purpose')?.value, 'Collect three facts. ' + GONE + ' and ' + GONE + ' open the shop.', 'only the keys are gone, and it says so');
   // cleared: gone for good
   await b.press('•••');
   await b.press('Discard draft');
@@ -73,7 +77,7 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   store.clear();
   const st = d.st, many = new Map();
   for (let i = 0; i < 40; i++) many.set('new:' + i, { ...whole.drafts[0], slot: 'new:' + i, id: undefined, name: 'Draft ' + i, dirty: true });
-  SM.keepDrafts(st, new Set(), [...many.values()]);
+  SM.shelf(st, 'drafts').sync([...many.values()]);
   assert.deepEqual([kept().length, kept()[19].name], [20, "Draft 39"]);
 
   // "Last run" is the newest run that ended, a saved workflow's too

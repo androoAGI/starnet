@@ -170,6 +170,7 @@ test/workshop.e2e.test.js
 test/workshop-next-shift-truth.http.test.js
 test/workspace-view.e2e.test.js
 test/nightshift-act.e2e.test.js
+test/reach-levels.e2e.test.js
 test/nightshift-grant.e2e.test.js
 test/nightshift-contextpack.e2e.test.js
 test/session-delete-forgets.e2e.test.js

@@ -2,6 +2,7 @@
 'use strict';
 const GroupChat = (() => {
   let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
+  const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
   let generation = 0, lastPaint = '', notice = '', draftKey = null;
   let openedFileUrl = null, openedFile = null;
   // the ADD AGENTS window: which session it edits, and its repaint (so a member who joins by @mention shows in it)
@@ -628,7 +629,9 @@ const GroupChat = (() => {
     // (a read that failed made no URL, so there is nothing to release for it — it already showed as not found)
     for (const p of sharedBlobs.values()) p.then(u => URL.revokeObjectURL(u), () => {});
     sharedBlobs.clear();
-    active = ws; group = null; replyTo = null; selected = []; lastPaint = ''; generation++;
+    // whom the unsent words were for stays with them (12-23): back in the group, a line written to FINN went to everyone
+    if (active) aims.set(active.id, { replyTo, selected });
+    active = ws; group = null; ({ replyTo, selected } = aims.get(ws?.id) || { replyTo: null, selected: [] }); lastPaint = ''; generation++;
     clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
     $('gc-log')._resetView?.(enabled ? ws.id : null);
     if (enabled) { $('gc-log').append(h('p', { class: 'gc-empty', role: 'status' }, 'Loading this chat…')); poll(generation); }   // the first paint takes it away; a slow read was a blank panel
@@ -1500,6 +1503,7 @@ const GroupChat = (() => {
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
+      aims.delete(id);
       if (active?.id === id) { group = result; closeMentions(); selected = []; replyTo = null; draftKey = null; notice = ''; $('gc-notice').textContent = ''; paint(); }
       return true;
     } catch (e) { showError(e); return false; } finally { busy = false; }

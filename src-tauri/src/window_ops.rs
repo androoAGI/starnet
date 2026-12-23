@@ -13,7 +13,7 @@ pub(crate) fn webview_init_script(port: u16, api_token: &str) -> String {
     // a page that ever loads in this window (a dropped link, a stray navigation) never receives
     // it. The on_navigation guard in build_main_window is the primary control; this is the second layer.
     let init = format!(
-        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false,_first=0;var _later=function(){{return new Promise(function(r){{setTimeout(r,100)}})}};var _probe=function(){{var s=Date.now();return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store'}}).then(function(){{var n=Date.now();if(!_first)_first=n;if(n-s<=1000||n-_first>=8000){{_up=true;return}}return _later().then(_probe)}},function(){{return _later().then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
+        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false,_first=0;var _later=function(){{return new Promise(function(r){{setTimeout(r,100)}})}};var _probe=function(){{var c=new AbortController(),t=setTimeout(function(){{c.abort()}},15000),s=Date.now();return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store',signal:c.signal}}).then(function(){{clearTimeout(t);var n=Date.now();if(!_first)_first=n;if(n-s<=1000||n-_first>=8000){{_up=true;return}}return _later().then(_probe)}},function(){{clearTimeout(t);return _later().then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
     );
     // Windows runs WITHOUT native decorations (see the window builder below): this flag
     // tells the frontend (app/titlebar.js) to render its own themed titlebar with
@@ -31,6 +31,20 @@ pub(crate) struct MainWindowRestore {
     maximized: bool,
     position: Option<tauri::PhysicalPosition<i32>>,
     size: Option<tauri::PhysicalSize<u32>>,
+}
+
+/// startup.log names every load of the page after the first (7f43bdba, gh#181: "it went back to the start screen"). With a
+/// `webview-recovery:` line just before it the system stopped the page and the shell brought it back; without one the
+/// page itself, or a Reload from the window's own menu, asked for it. A page that loops cannot fill the log.
+fn note_page_load(app: &AppHandle) {
+    static LOADS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = LOADS.fetch_add(1, Ordering::SeqCst) + 1;
+    if (2..=32).contains(&n) {
+        log_startup(
+            &startup_log_path(app),
+            format!("page-load: the window's page is loading again (load {n} since StarNet started)"),
+        );
+    }
 }
 
 /// Build the `main` webview window: at startup (`restore: None`) and again when WebView2 crash
@@ -68,6 +82,9 @@ pub(crate) fn build_main_window(
         // Page-load hooks fire for Started AND Finished. Reveal only once,
         // after Finished; a close cancels any still-pending startup reveal.
         .on_page_load(move |window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                note_page_load(window.app_handle());
+            }
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 if let Some(state) = window.app_handle().try_state::<AppState>() {
                     let startup = state.startup_reveal.finish_load();
@@ -129,7 +146,8 @@ pub(crate) fn build_main_window(
     // On a close request: ALWAYS intercept + hide immediately (instant feedback, and the poll must not
     // block the UI thread — review m1), then decide on a worker thread from the classified probe (M2):
     //   Armed{armed:true}  -> keep the ONE sidecar running, window lives in the tray (explicit there).
-    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process.
+    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process. While agents
+    //                         work, the window comes back with the page's own question first (close_ask.rs).
     //   NotRunning         -> connect refused: no sidecar is listening, so no armed work can exist —
     //                         full quit is safe (this is the ONLY failure that may quit).
     //   Ambiguous (x2)     -> the sidecar ACCEPTED the connection but the poll failed (slow/garbled):
@@ -176,7 +194,7 @@ pub(crate) fn build_main_window(
                         return;
                     }
                     st.launched_for_terminal.store(false, Ordering::SeqCst);
-                    decide_close(&app2, st);
+                    decide_close(&app2, st, true);
                 });
             }
         });

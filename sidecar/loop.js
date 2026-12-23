@@ -1213,7 +1213,8 @@
     new RegExp(MEM_LEAD + 'I(?:[\'’]ll| will)\\b[^.!?\\n]{0,80}\\b' + MEM_FUTURE + '\\b', 'i'),
     new RegExp(MEM_LEAD + 'I(?:[\'’]ll| will)\\s+(?:always|never)\\s+(?!be\\b|have\\b|get\\b|know\\b)\\w', 'i')
   ];
-  const MEM_BARE_ACK = /^(?:saved|noted|remembered|got\s+it[,.!—–-]*\s*(?:saved|noted|remembered))\b[\s!.—–-]*(?:[^\n]{0,140})$/i;
+  // the word alone, or with what was kept ("Noted, blue it is", "Saved to memory"): "Noted author Toni Morrison…" is an answer, and ended FAILED (12-23)
+  const MEM_BARE_ACK = /^(?:saved|noted|remembered|got\s+it[,.!—–-]*\s*(?:saved|noted|remembered))(?=\s*(?:$|[!.,:;—–-])|\s+(?:that|this|it|your|to|for|down|in\s+(?:my|the|memory))\b)[^\n]{0,150}$/i;
   function memorySaveClaim(text, ranTools) {
     const t = String(text == null ? '' : text).replace(/```[\s\S]*?(?:```|$)/g, ' ').trim();
     if (!t) return null;

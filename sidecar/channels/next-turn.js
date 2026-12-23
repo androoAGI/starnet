@@ -19,7 +19,7 @@
                                         took the place of the message it edits. undefined when that turn never came
      over(chatId)                       the run that was in flight there has left: the oldest one goes
      drop(chatId) -> [{ ids, text }]    all of them are taken back, oldest first: the caller settles their receipts and says so }
-   waiting(who, asks) / notSent(who, texts) / neverSent(texts) -> the words for it (who: the agent's name, '' = not known).
+   waiting(who, asks) / notSent(who, texts) / neverSent(texts) / estopped(texts) -> the words for it (who: the agent's name, '' = not known).
    Pure: no clock, no io. */
 'use strict';
 
@@ -85,6 +85,11 @@ function waiting(who, asks) {
 function notSent(who, texts) {
   return '↪ Not sent to ' + (who || 'the agent') + ': ' + named(texts) + '. Send ' + (texts.length === 1 ? 'it' : 'them') + ' again if you still want ' + (texts.length === 1 ? 'it' : 'them') + '.';
 }
+// E-STOP: what an update, a backup or a full lane kept for later in this chat (delivery-ledger.js haltKept)
+function estopped(texts) {
+  const one = texts.length === 1;
+  return '⏹ E-STOP was pressed in the station, so what was waiting here will not run: ' + named(texts) + '. Send ' + (one ? 'it' : 'them') + ' again if you still want ' + (one ? 'it' : 'them') + '.';
+}
 // the end of the notice about a job StarNet's stop cut off
 function neverSent(texts) {
   if (!texts.length) return '';
@@ -92,4 +97,4 @@ function neverSent(texts) {
     : ' Your ' + texts.length + ' follow-ups were never sent: ' + named(texts) + '. Send those again if you still want them.';
 }
 
-module.exports = { makeNextTurn, waiting, notSent, neverSent };
+module.exports = { makeNextTurn, waiting, notSent, neverSent, estopped };

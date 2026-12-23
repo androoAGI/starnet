@@ -103,7 +103,7 @@ mkdirSync(OUT, { recursive: true });
 const mock = await startMock();
 const scratch = join(OUT, '_seed-workspace');
 materializeSeedWorkspace(scratch, 'test/model');
-const side = spawn(process.execPath, [join(REPO, 'sidecar', 'index.js')], {
+const side = spawn(process.execPath, ['--require', join(REPO, 'scripts', 'lib', 'loopback-only.cjs'), join(REPO, 'sidecar', 'index.js')], {
   cwd: REPO, stdio: 'ignore',
   env: Object.assign({}, process.env, {
     SKYNET_DEV: '1', SKYNET_FULL_ACCESS: '1', SKYNET_WORKSPACES: scratch, SKYNET_PORT: String(PORT),

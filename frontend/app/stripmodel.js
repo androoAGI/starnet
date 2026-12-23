@@ -98,39 +98,113 @@ const StripModel = (() => {
     return saved.ok ? {ok:true,row} : saved;
   }
   /* WHAT IS NOT SAVED YET IS STILL THERE AFTER A RESTART (2026-12-22). A new workflow, or changed steps, lived in this page only, so
-     closing StarNet lost them without a word. They are kept on this computer for this one station: its words, agents and name, never
-     Inbox text or a result. As in a chat's draft, a key is cut out of the words and says so (Workstreams.cutKeys). It is cut on both
-     sides of a saved workflow's step, so rebase() takes that step from the station. The oldest go first when there are too many. */
-  const KEPT='starnet.workflow-drafts.v1', KEPT_MAX=20, KEPT_CHARS=300000;
-  const KEPT_FIELDS=['slot','key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned'];
+     closing StarNet lost them without a word. They are kept on this computer for this one station: its words, agents and name, and the
+     Inbox words no run has taken yet; never a result. As in a chat's draft, a key is cut out of the words and says so
+     (Workstreams.cutKeys). It is cut on both sides of a saved workflow's step, so rebase() takes that step from the station. The
+     oldest go first when there are too many.
+
+     TWO WINDOWS OVER ONE SHELF (2026-12-23). A window wrote every draft it held, so closing one nobody had typed in put its old words
+     back over the newer ones. Each draft now remembers the row it came from (`kept`), and a row is written only by the window whose
+     words differ from that row:
+       changed here only → written;   changed there only → taken over;   gone there, untouched here → gone here;
+       changed in both → both are kept, this window's under an id of its own. */
+  const KEPT='starnet.workflow-drafts.v1', KEPT_INBOX='starnet.workflow-inbox.v1';
+  const KEPT_FIELDS=['key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned'];
   const stationKey = st => st?.doc?.()?.meta?.createdAt || 0;
+  const text = s => typeof s==='string';
   const wholeDraft = v => {
     try {
-      if (!v || [v.slot,v.room,v.name].some(s=>typeof s!=='string') || !Array.isArray(v.tasks) || !v.tasks.length || v.tasks.length>6 ||
-          v.tasks.some(t=>typeof t?.aid!=='string' || typeof t.text!=='string' || (t.id!=null && typeof t.id!=='string'))) return false;
+      if (!v || ![v.slot,v.room,v.name].every(text) || !Array.isArray(v.tasks) || !v.tasks.length || v.tasks.length>6 ||
+          v.tasks.some(t=>!text(t?.aid) || !text(t.text) || (t.id!=null && !text(t.id)))) return false;
       if (v.key==null) return true;
       const steps=JSON.parse(v.version)[10], row=v.routeVersion ? JSON.parse(v.routeVersion) : null;
-      return typeof v.key==='string' && steps.every(s=>typeof s[3]==='string') && (!v.key.startsWith('wf_') || typeof row.id==='string');
+      return text(v.key) && steps.every(s=>text(s[3])) && (!v.key.startsWith('wf_') || text(row.id));
     } catch (_) { return false; }
   };
-  function keptDrafts(st) {
-    try {
-      const kept=JSON.parse(localStorage.getItem(KEPT));
-      return kept.station===stationKey(st) && Array.isArray(kept.drafts) ? kept.drafts.filter(wholeDraft)
-        .map(v=>({...v, i:Math.max(0,Math.min(v.i|0,v.tasks.length-1))})) : [];
-    } catch (_) { return []; }
-  }
-  // `known` names every draft this window has read or written. Another window's stay as they are.
-  function keepDrafts(st, known, drafts) {
-    if (typeof Workstreams==='undefined' || !Workstreams.cutKeys) return;
-    const clean = (k,v) => typeof v!=='string' ? v : /ersion$/.test(k) ? JSON.stringify(JSON.parse(v),clean) : Workstreams.cutKeys(v);
-    let room=KEPT_CHARS;
-    try {
-      const rows=[...keptDrafts(st).filter(v=>!known.has(v.slot)), ...drafts.map(v=>JSON.parse(JSON.stringify(Object.fromEntries(KEPT_FIELDS.map(k=>[k,v[k]])),clean)))]
-        .slice(-KEPT_MAX).reverse().filter(v=>(room-=JSON.stringify(v).length)>=0).reverse();
-      if (rows.length) localStorage.setItem(KEPT,JSON.stringify({station:stationKey(st),drafts:rows}));
-      else if (known.size) localStorage.removeItem(KEPT);
-    } catch (_) {}   // no room or no storage: the page still holds them
+  const clean = (k,v) => !text(v) ? v : /ersion$/.test(k) ? JSON.stringify(JSON.parse(v),clean) : Workstreams.cutKeys(v);
+  const fields = (v,names) => Object.fromEntries(names.map(k=>[k,v[k]]));
+  const SHELVES={
+    drafts:{ key:KEPT, max:20, chars:300000,
+      whole:v=>wholeDraft(v) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1))},
+      row:v=>fields(v,KEPT_FIELDS),
+      // what a person wrote or chose. The open step and the version the edits started from are carried along, never compared.
+      words:v=>JSON.stringify([v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true]),
+      take:(v,row)=>Object.assign(v,fields(row,KEPT_FIELDS),{i:Math.min(v.i|0,row.tasks.length-1),dirty:true}),
+      same:(v,row)=>(v.key||null)===(row.key||null) },   // saved, or taken off its workflow, since: another draft now
+    // slot: the draft or workflow these words were typed in; view: enough of it to show them when nothing else of it is left
+    inbox:{ key:KEPT_INBOX, max:40, chars:300000,
+      whole:v=>v && text(v.slot) && text(v.text) && !!v.text.trim() && (!v.view || wholeDraft({slot:v.slot,...v.view,key:null})) && v,
+      row:v=>({text:v.text,view:v.view && !v.view.pendingId ? fields(v.view,['key','room','name','tasks']) : undefined}),
+      take:(v,row)=>Object.assign(v,{text:row.text,typed:true,sent:false}),
+      words:v=>v.text, same:(v,row)=>v.slot===row.slot,
+      // one Inbox is one box: the words of both windows stand in it, one below the other
+      join:(mine,theirs)=>mine.includes(theirs)?mine:theirs.includes(mine)?theirs:theirs+'\n\n'+mine }
+  };
+  function shelf(st, kind) {
+    const {key,max,chars,whole,row:pack,words,same,join,take:copy}=SHELVES[kind];
+    const packed=(v,slot)=>JSON.parse(JSON.stringify({slot,...pack(v)},clean));
+    const take=(v,row)=>Object.assign(copy(v,JSON.parse(JSON.stringify(row))),{kept:row});   // a copy: what is typed next must not change the row it is compared with
+    let seen=new Map(), made=0;   // id → the row this window last read or wrote there
+    // null = nothing of this station can be read there, which is not the same as "every draft was cleared"
+    const read=raw=>{
+      try {
+        const doc=JSON.parse(raw);
+        return doc.station===stationKey(st) && Array.isArray(doc.drafts) ? new Map(doc.drafts.map(whole).filter(Boolean).map(v=>[v.slot,v])) : null;
+      } catch (_) { return null; }
+    };
+    /* `live`: everything this window holds of this kind. `closing`: the last chance to note the open step too.
+       → what changed for the page: add [row], to take() · replace [draft], already taken over · gone [draft] · forked [draft] */
+    function sync(live=[], closing=false) {
+      const out={add:[],replace:[],gone:[],forked:[]};
+      if (typeof Workstreams==='undefined' || !Workstreams.cutKeys) return out;
+      let raw=null;
+      try { raw=localStorage.getItem(key); } catch (_) {}
+      const there=read(raw), rows=new Map(there||[]), mine=new Map(), left=new Set();
+      const full=!!there && (there.size>=max || raw.length>chars*.9);   // a missing row may only have been the oldest of too many
+      const put=(v,row)=>{ mine.set(row.slot,{v,row}); rows.set(row.slot,row); };
+      for (const v of live) if (v.kept && (seen.get(v.kept.slot)!==v.kept || !same(v,v.kept))) v.kept=null;
+      const claimed=new Set(live.map(v=>v.kept?.slot));
+      for (const v of [...live].sort((x,y)=>!x.kept-!y.kept)) {
+        const id=v.kept?.slot || v.slot, theirs=rows.get(id), free=!mine.has(id);
+        const base=v.kept || (!claimed.has(id) && seen.get(id)) || null;   // cleared here and begun again
+        const row=packed(v,id), now=words(row), changed=!v.kept || now!==words(v.kept);
+        if (changed && v.words!==now) { v.words=now; v.at=Date.now(); }
+        row.at=changed?v.at:v.kept.at;
+        if (!theirs && !changed && there && !full) { out.gone.push(v); v.kept=null; }
+        else if (free && theirs && words(theirs)===now) { closing?put(v,row):mine.set(id,{v,row:theirs}); }
+        else if (free && theirs && !changed) { out.replace.push(take(v,theirs)); mine.set(id,{v,row:theirs}); }
+        else if (!theirs || free && base && words(theirs)===words(base)) put(v,row);
+        else if (join) {
+          v.text=join(v.text,theirs.text);
+          out.replace.push(v); put(v,{...packed(v,id),at:Date.now()});
+        } else {
+          left.add(id);   // both are kept. A plan waiting for space is saved once, so this one becomes a new workflow
+          v.pendingId=v.pendingVersion=null; out.forked.push(v);
+          put(v,{...packed(v,'draft-'+Date.now().toString(36)+'-'+(++made)+Math.random().toString(36).slice(2,8)),at:v.at});
+        }
+      }
+      for (const [id,row] of there||[]) if (!mine.has(id)) {
+        const was=seen.get(id);
+        if (was && words(was)===words(row)) rows.delete(id);   // saved, run or cleared here
+        else out.add.push(row);
+      }
+      let room=chars;
+      const kept=[...rows.values()].sort((x,y)=>(x.at||0)-(y.at||0)).slice(-max).reverse().filter(v=>(room-=JSON.stringify(v).length)>=0).reverse();
+      const doc=JSON.stringify({station:stationKey(st),drafts:kept}), held=new Set(kept);
+      let ok=true;
+      if (doc!==raw && (there || kept.length)) try { localStorage.setItem(key,doc); } catch (_) { ok=false; }   // no room or no storage: the page still holds them, and the next change tries again
+      if (!ok) { out.add=out.add.filter(row=>!left.has(row.slot)); out.forked=[]; }
+      const next=new Map(ok?[]:seen);
+      for (const row of out.add) next.set(row.slot,row);
+      for (const [id,{v,row}] of mine) {
+        if (ok ? held.has(row) : there?.get(id)===row) next.set(id,v.kept=row);
+        else if (ok) v.kept=null;
+      }
+      seen=next;
+      return out;
+    }
+    // `pass`: the page has no place for that row now. It stays where it is and is offered again.
+    return { sync, take, pass:row=>{ seen.delete(row.slot); } };
   }
   // A step that failed because of its model says so in the chat's words (friendlyerror.js), never "NOVA failed: openrouter http 402".
   // Any other reason, and one Friendly cannot name, keeps the words the station gave it.
@@ -255,6 +329,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, keptDrafts, keepDrafts, spaceFor, recorded, plainWhy };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, KEPT:[KEPT,KEPT_INBOX], shelf, spaceFor, recorded, plainWhy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

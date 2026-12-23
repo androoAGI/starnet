@@ -18031,7 +18031,7 @@ async function handleSetKey(req, res) {
       const body = JSON.parse(trimmed);
       if (body && typeof body === 'object' && !Array.isArray(body)) {
         provider = body.provider || body.id || provider;
-        patch = {};
+        patch = { seq: body.seq };
         if (Object.prototype.hasOwnProperty.call(body, 'key')) patch.key = body.key;
         if (Object.prototype.hasOwnProperty.call(body, 'apiKey')) patch.key = body.apiKey;
         if (Object.prototype.hasOwnProperty.call(body, 'api_key')) patch.key = body.api_key;
@@ -18116,15 +18116,16 @@ async function handleProviderConnect(req, res) {
   for (const [s, v] of connectSlots) if (Date.now() - v.at > CONNECT_SLOT_MS) connectSlots.delete(s);
   const slot = crypto.randomUUID();
   connectSlots.set(slot, { provider: id, key, baseUrl, at: Date.now() });
-  let out;
+  let out, taken = false;
   try { out = await stationBridge.request('provider.key', { provider: id, slot, desktop: DESKTOP_SHELL }, { timeoutMs: 45000 }); }
-  finally { connectSlots.delete(slot); }
+  finally { taken = !connectSlots.delete(slot); }
   if (out && out.ok) {
     const r = out.result || {};
     return json(200, { ok: true, provider: id, via: 'page', store: r.store || (DESKTOP_SHELL ? 'keychain' : 'browser'), verified: r.verified !== false,
       configured: providerHasCredential(id, providerRuntimeKey(id, ''), providerRuntimeBaseUrl(id, '')) });
   }
   if (out && out.unattended) {
+    if (taken) return json(504, { ok: false, provider: id, code: 'unconfirmed', error: 'StarNet has the key but has not said yet that it is saved — look under SETTINGS › AI & MODELS before you try again' });   // a slow check, a keychain prompt: "nothing was saved" would be a guess
     if (DESKTOP_SHELL) return json(409, { ok: false, provider: id, code: 'open-app', error: 'the StarNet window did not answer — open StarNet, then try again (nothing was saved)' });
     return json(409, { ok: false, provider: id, code: 'no-page' });
   }
@@ -18146,6 +18147,7 @@ function engineKeyPresence(id) { return credStore.presence(id); }
 /* desktop channel-token push (T1.4): the parent shell stores a bot token in the OS keychain and pushes it here
    (token-gated, mirrors /api/key) so a token change never restarts the sidecar. Body: { channel, token }. An
    empty token CLEARS the runtime token for that channel. Never echoes the token back — only booleans. */
+const channelPushedAt = Object.create(null);   // channel -> the number of the push that set its token
 async function handleSetChannelToken(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!ipcTokenOk(req)) { res.writeHead(403); return res.end('forbidden'); }
@@ -18155,6 +18157,7 @@ async function handleSetChannelToken(req, res) {
     && channelSecretsMod.telegramBotSecretId(channel.slice('telegram:'.length)) === channel;
   if (channelSecretsMod.CHANNEL_IDS.indexOf(channel) < 0 && !dynamicTelegram) return json(400, { error: 'unknown channel' });
   const tok = String(body.token || '').trim();
+  if (body.seq < channelPushedAt[channel]) return json(200, { ok: true, channel: channel, configured: !!channelTokenRuntime[channel] }); if (Number.isSafeInteger(body.seq)) channelPushedAt[channel] = body.seq;   // a push the shell gave up on, arriving late (credential-store.js pushedAt)
   if (tok) {
     channelTokenRuntime[channel] = tok;
     // The shell only reaches this endpoint AFTER a successful keychain set_password, so a pushed token IS durable.
@@ -18679,7 +18682,11 @@ function lifecycleArmedSnapshot(now) {
   for (const id of channels.connected) reasons.push((id.charAt(0).toUpperCase() + id.slice(1)) + ' connected');
   if (nsArmedActive) reasons.push('Autonomy armed');
   if (terminals.armed) reasons.push(terminals.count === 1 ? '1 terminal running' : (terminals.count + ' terminals running'));
-  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, ts: now };
+  // WORKING: how many agents have a run in flight now (one waiting for an answer included, the station's own internal calls not).
+  // Never a reason to stay in the tray: a window close that would end them asks first (src-tauri decide_close, frontend quitguard.js).
+  let working = 0;
+  try { working = new Set(runTable.live().filter(r => !r.internal).map(r => r.agentId || r.runId)).size; } catch (e) { failNote('lifecycle.working', e); }
+  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, working: working, ts: now };
 }
 // small wrapper so lifecycleArmedSnapshot never throws on the nightshift day-roll (state may be uninitialized
 // in edge boots); returns a benign shape rather than propagating.
@@ -20708,7 +20715,7 @@ async function handleRoster(req, res) {
       const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
       const profiles = widened.map(id => nameOf(id) + ' use the ' + label(id) + ' profile');
       if (askingRaise) profiles.unshift('FULL ACCESS for ' + raised.map(nameOf).join(', '));
-      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]), askingRaise ? raised : []])).digest('hex');
+      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]).map(pair => pair.map(require('./crew-access.js').askedAbout)), askingRaise ? raised : []])).digest('hex');
       // final review B5: 'Let FULL ACCESS for "Overseer", and "Overseer" use the ...' read garbled; ask it as one question
       let question = '';
       if (askingRaise) {
@@ -20826,16 +20833,17 @@ async function applyAgentModel(agentId, model, provider, effort, clientKey) {
   // does (handleRoster): never the StarNet window, never a bare station's own terminal. The effort alone never did.
   const raw = agentRosterRaw.get(agentId);
   const dropFull = cur.approvalMode === 'full' && clientKey && fullAccessDriveOf(Object.assign({}, cur, { model, provider })) !== fullAccessDriveOf(cur);
-  const next = Object.assign({}, cur, { model, provider }, effort ? { reasoningEffort: effort } : {}, dropFull ? { approvalMode: 'ask' } : {});
+  const kept = !effort && raw && typeof raw.effortChoice === 'string' ? raw.effortChoice : '';   // no level named: the agent's own last choice comes along (the page's ModelDock.moveEffort), never the OFF of a model that has none
+  const next = Object.assign({}, cur, { model, provider }, effort || kept ? { reasoningEffort: effort || kept } : {}, dropFull ? { approvalMode: 'ask' } : {});
   // LEANER CREW DEFAULTS (W3.3): an effort named here is a hand pick, never a class default the crew rule may lower
   if (effort) { if (CrewDefaults.isOn(crewDefaultsMode())) next.effortSource = 'pin'; else delete next.effortSource; }
   // WIRE THE CLAUDE-CLI EFFORT (W3.8): ...and it is the Commander's own pick (effortPickedFor), marked only while that switch is on
   if (effort) { if (cliEffortMode() !== EffortClamp.CLI_OFF) next.effortPicked = true; else delete next.effortPicked; }
   agentRoster.set(agentId, next);
-  if (dropFull) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, { approvalMode: 'ask' }));
-  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
+  if (dropFull || effort) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, dropFull ? { approvalMode: 'ask' } : {}, effort ? { effortChoice: effort } : {}));
+  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull || effort) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
   // the app opens with its own save, so the save takes it too; `save` says whether it did (as /yolo off)
-  const held = saveCrewRow(agentId, Object.assign({ model, provider }, effort ? { reasoningEffort: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
+  const held = saveCrewRow(agentId, Object.assign({ model, provider }, kept ? { reasoningEffort: kept } : {}, effort ? { reasoningEffort: effort, effortChoice: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
   return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'roster', save: held.save }, held.why ? { saveError: held.why } : {}, effort ? { effort } : {},
     dropFull ? { fullAccessDropped: true, note: 'its model changed, so it asks first now; give it Full Access again at the desk' } : {}));
 }
@@ -20915,7 +20923,7 @@ async function handleAgentApproval(req, res) {
   // the station's runs ask first from now). Taking it away also goes into the app's save, the copy the app hydrates its
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
-  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
+  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {})); agentRoster.set(agentId, require('./access-words.js').restated(agentRoster.get(agentId)));   // its instructions say the new access too
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveCrewRow(agentId, { approvalMode: mode }) : null;
   return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
@@ -22760,7 +22768,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants: unattendedGrants.concat(access.withheld.filter(g => g === 'workbench' && !access.missing.includes(g))), scriptTimeoutMs: o.scriptTimeoutMs }, signal); }   // Full Access needs no saved access (routine-access.js `covered`): its script runs on, as its commands do, after a model change
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;
@@ -23943,7 +23951,7 @@ async function runOnceCore(o) {
   // B1 (Cortex seam): thread runId onto capCtx so a tool's dispatch can stamp provenance (sourceRunId)
   // on memory writes. makeCapCtx merges `extra` verbatim; the consumer arrives with M-mem.2.
   let parkSeq = 0;   // distinguishes parked outputs within one run (see parkOutput below)
-  const checkpointedMutationRoots = new Set();
+  const mutationTries = require('./save-first.js').makeTries({ now: () => performance.now() });
   /* MEMORY PROVENANCE (memory-truth lane, 2026-10-11): the text the Commander typed in this run's conversation, so
      notebook.write can PROVE a note is their own words (notebook.js statedSentence). Host-minted from the owner's own
      surfaces only — the watched COMMS run or an owner-admitted channel DM. Never a channel guest, a routine, a
@@ -24032,8 +24040,9 @@ async function runOnceCore(o) {
       const turn = execution.checkpointTurn();
       const rootKey = path.sep === '\\' ? String(workTree || workspace).toLowerCase() : String(workTree || workspace);
       const key = String(turn) + '\0' + rootKey;
-      if (checkpointedMutationRoots.has(key)) return null;
-      checkpointedMutationRoots.add(key);
+      // no snapshot now: null when the last one still holds this folder, { missed } when it failed (save-first.js says what the caller does then)
+      if (!mutationTries.due(key, !!(opts2 && opts2.resolvedRoot))) return mutationTries.ok(key) ? null : { missed: 'failed' };
+      const settle = mutationTries.begin(key);
       try {
         const snap = await checkpointStore.snapshot(agentId, {
           runId, turn, label: label || 'mutation', workTree: workTree || undefined,
@@ -24043,8 +24052,8 @@ async function runOnceCore(o) {
           emit('checkpoint.created', { agentId, runId, turn, snapshotId: snap.id, files: snap.files || 0, bytes: snap.bytes || 0, label: label || 'mutation' });
           execution.advanceCheckpoint();
         }
-        return snap;
-      } catch (_) { return null; }
+        settle(!!snap); return snap || { missed: 'failed' };
+      } catch (e) { settle(false); failNote('checkpoint.mutation', e); return { missed: 'failed' }; }
     }, { now: () => performance.now() }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
     // own workspace before the clamp destroys its middle, and the result points the model at the file — the
@@ -27429,8 +27438,8 @@ async function handleAutonomyWrite(req, res) {
   const autonomyWorkspace = path.resolve(WORKSPACES, agentId);
   const checkpointMutation = async (base) => {
     if (!base || !checkpointPathInside(path.resolve(String(base)), autonomyWorkspace)) return null;   // the agent's own workspace only
-    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap; }
-    catch (_) { return null; /* a checkpoint hiccup must never block the write */ }
+    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap || { missed: 'failed' }; }
+    catch (e) { failNote('checkpoint.autonomy', e); return { missed: 'failed' }; }   // never blocks the write: fs.write saves a copy of the old bytes first
   };
   const call = { name: 'fs.write', args: { path: rel, content: content }, id: sessionKey };
   const r = await reg.dispatch(call, { agentId: agentId, consent: consent, emit: function () {}, timeoutMs: 10000, checkpointMutation: checkpointMutation });
@@ -28410,6 +28419,8 @@ function handleHalt(req, res) {
   const sampleInflights = sampleRuns.halt();
   // Preserve the existing attempted-owner count, then mark/abort hubs before the final fresh-core stop below.
   const halted = runTable.stopOwners('estop') + killAll(null, tgInflight, dcInflight, ...genericInflights, ...tgBotInflights, devInflight, stepTest ? stepTest.inflight : null, ...triggerInflights, lineResumeInflight, ...sampleInflights);   // owned runs + ALL channel hub runs (see sidecar/halt.js) + the walks of held jobs a person let go on
+  let kept = { kept: 0, durable: true };   // chat messages kept for after an update or a full lane: they never run, and each chat is told (delivery-ledger.js haltKept)
+  try { kept = channelStore.ledger.haltKept(); } catch (e) { kept = { kept: 0, durable: false }; failNote('channels.estop.kept', e); }
   // a phone task accepted a moment ago gets its owned admission only on the next tick (host.send's setImmediate): stop it too, so an
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;
@@ -28474,7 +28485,7 @@ function handleHalt(req, res) {
   catch (e) { overseerHaltPersisted = false; console.warn('[overseer] stop could not persist:', e.message); }
   try { cronLock.release(); } catch (_) {}  // G4.3: drop any cron lock this process holds so an E-STOP mid-tick never wedges the next tick (standalone halt-block addition; G2 will add connectors.close here)
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
+  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, keptStopped: kept.kept, keptStopPersisted: kept.durable, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
 }
 
 // POST /api/channels/telegram/connect { token, key?, model, provider? } — the Messaging tab hands over the

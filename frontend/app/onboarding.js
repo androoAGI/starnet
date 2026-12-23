@@ -157,8 +157,10 @@ const Onboarding = (() => {
     // used to be SWALLOWED — box cleared, words gone (sweep/onboarding 2026-10-20) — so it goes back into the
     // composer for the next question instead. It still never reaches the model.
     Chat.beginInterview(text => {
-      if (typeof Dialogue !== 'undefined' && Dialogue.answer && Dialogue.answer(text)) return;
+      const took = typeof Dialogue !== 'undefined' && Dialogue.answer ? Dialogue.answer(text) : false;
+      if (took === true) return;
       if (String(text == null ? '' : text).trim() && Chat.prefill) Chat.prefill(text);
+      if (took && Chat.localLine) Chat.localLine(took);   // too long: why it is back in the box
     });
     if (!opts.wake) return resumeQuestions();
     // enterGame has already checked the configured model. Nothing in this
@@ -215,6 +217,8 @@ const Onboarding = (() => {
   // ONE answer's ceiling. Answers land in context.md, which rides EVERY system prompt, and are quoted into each meeting
   // directive — a pasted 42k-char wall made every later call ~93 KB (sweep/onboarding 2026-10-20). Keep the start.
   const ANSWER_CHARS = 2000;
+  // a question they answer in their own words: the panel refuses a longer answer and says so, clipAnswer is only the last guard
+  const askWords = cfg => Dialogue.node(Object.assign({ limit: ANSWER_CHARS }, cfg));
   const skipped = value => typeof Interview !== 'undefined' && Interview.isSkipAnswer
     ? Interview.isSkipAnswer(value) : !String(value || '').trim();
   const clipAnswer = t => {   // by code point, never splitting an emoji into a lone surrogate (cf. qa/bugs/d1d77332)
@@ -307,7 +311,7 @@ const Onboarding = (() => {
     if (typeof GoalStore !== 'undefined' && GoalStore.activeGoal && GoalStore.activeGoal()) return;
     const draft = goalDraft();
     stage('YOUR GOAL', 'What your quests steer toward');
-    const res = await Dialogue.node({
+    const res = await askWords({
       lines: [seg(draft
         ? 'should i plan quests for this goal? you can narrow it to one milestone.'
         : 'is there a goal you’d like me to plan quests for?', 44, 0)],
@@ -473,7 +477,7 @@ const Onboarding = (() => {
   async function askStep(s, o) {
     o = o || {};
     while (true) {
-      let res = await Dialogue.node({
+      let res = await askWords({
         leadIn: s.leadIn, lines: [seg(s.prompt, 46, 0)], previous: s.previous,
         starters: s.starters, presets: s.presets,
         options: s.options || [],
@@ -492,7 +496,7 @@ const Onboarding = (() => {
       // the Commander's OWN words can land (skipping the steer follow-up counts as a skip, writes nothing).
       const steerOpt = (!res.custom && !res.skip && res.label) ? (s.options || []).find(x => x && x.steer && x.label === res.label) : null;
       if (steerOpt) {
-        res = await Dialogue.node({
+        res = await askWords({
           lines: [seg(steerOpt.steer, 46, 0)],
           options: [{ label: 'Skip for now', value: '', skip: true }],
           allowCustom: true, customFirst: true, customLabel: s.customLabel || 'type your answer', customPlaceholder: s.placeholder,
@@ -640,7 +644,7 @@ const Onboarding = (() => {
       if (available.length) options.push({label:'Show another', value:'another'});
       options.push({label:'No goal yet', value:'later', skip:true});
       const canReply = remaining > 0;
-      const pick = await Dialogue.node({
+      const pick = await askWords({
         previous, demo, options,
         lines:[seg(canReply ? example.question : interviewOnly ? 'want to see another example?' : 'want to try one in chat? you can edit it first.')],
         allowCustom:true, customFirst:canReply, customLabel:'I have my own idea', customPlaceholder:example.hint
@@ -743,16 +747,17 @@ const Onboarding = (() => {
       if (last) fileTalk();   // said to another model before the app was closed
       talk.pace = 'quick';    // what is left after its mission is what quick setup asks
       let mission = '';
+      const has = later && docs?.purpose && docs.purpose !== EXPLORING;   // offered to add to what they told us: the first answer took the mission's place (12-23)
       await AgyCard.interview({
         depth: pace.value, alive: () => running, send: AgyCard.talk,
         say: text => Dialogue.say([seg(text, 46, 0)]),
         ask: async (question, index) => {
-          const step = index === 0 ? fallbackPurposeStep() : {
-            optional: true, options: [{ label: 'Finish here', value: '', skip: true }], custom: true,
+          const step = index === 0 && !has ? fallbackPurposeStep() : {
+            optional: true, options: [{ label: index ? 'Finish here' : 'Keep my current setup', value: '', skip: true }], custom: true,
             placeholder: 'Your answer…', build: () => null
           };
           const { text } = await askStep(Object.assign(step, { prompt: question }), { quietAck: true });
-          if (!index) mission = text;
+          if (!index && !has) mission = text;
           else if (text) { keep({ question, answer: text }); fileAnswers(); }   // more about the mission they just gave ("about forty"), not goals of their own
           return text;
         }
@@ -952,7 +957,7 @@ const Onboarding = (() => {
           continue;
         }
         if (pick && pick.value === 'redirect') {
-          const f = await Dialogue.node({
+          const f = await askWords({
             lines: [seg('what would you actually hand me?', 46, 0)],
             options: [{ label: 'Skip for now', value: '', skip: true }],
             allowCustom: true, customFirst: true, customLabel: 'type your answer', customPlaceholder: 'the task you’d actually hand me…',
@@ -1020,7 +1025,7 @@ const Onboarding = (() => {
         // mode. A typed "no" or "skip" is not permission to adopt a guess.
         let retry = false;
         while (c && c.value === 'adjust') {
-          const own = await Dialogue.node({
+          const own = await askWords({
             lines: [seg(retry ? 'give me a direction in your words, or choose “Keep your version” below.' : 'what should my mission be?', 46, 0)],
             customValue: retry ? '' : proposed, leadIn: retry ? proposed : '', submitLabel: 'Save mission',
             options: [{ label: 'Keep your version', value: 'keep', skip: true }],

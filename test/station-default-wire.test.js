@@ -194,8 +194,8 @@ A.ok(/ModelDock\.stationPicked\(p\)/.test(stationui), 'a key provider\'s model i
   const dock = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'modeldock.js'), 'utf8');
   const cut = n => { const a = dock.indexOf('  function ' + n + '('); return dock.slice(a, dock.indexOf('\n  }\n', a) + 5); };
   const run = open => { const did = [];
-    new Function('normalizeProvider', 'catalogState', 'getModel', 'catalogEquivalent', 'clampEffortForModel', 'currentEffort', 'providerLabel', 'opts', 'App', 'Harness', cut('reconcileCurrentModel') + cut('settleStation') + '\nreconcileCurrentModel("groq", [{ id: "new" }]);')(
-      p => p, { groq: { confirmed: true } }, () => 'gone', () => 'new', e => e, () => 'medium', p => p, { apply: s => did.push('open agent ' + s.model) },
+    new Function('normalizeProvider', 'catalogState', 'getModel', 'catalogEquivalent', 'clampEffortForModel', 'currentEffort', 'choiceNow', 'providerLabel', 'opts', 'App', 'Harness', cut('reconcileCurrentModel') + cut('settleStation') + '\nreconcileCurrentModel("groq", [{ id: "new" }]);')(
+      p => p, { groq: { confirmed: true } }, () => 'gone', () => 'new', e => e, () => 'medium', () => 'medium', p => p, { apply: s => did.push('open agent ' + s.model) },
       { currentAgent: () => open, setStationProvider: (p, m) => did.push('station ' + p + ' ' + m) }, { setProv() {}, setModel() {}, setReasoningEffort() {} });
     return did; };
   A.eq(run({ id: 'scout', model: null }), ['station groq new'], 'a follower on the line: the station\'s model is corrected');

@@ -6,7 +6,7 @@ const WorkflowStrip = (() => {
   function create(ui) {
     const { S, esc, thumb, name, floor, get, open, paint, schedule, lineOf, env, demo } = ui;
     let d = null, seq = 0, oldRoom = null;
-    const drafts = new Map(), checking = new Map();
+    const drafts = new Map(), checking = new Map(), inboxes = new Map();
     const R=ui.routes;
     let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
     let page='', activity=null, request=0, floorReview=null;
@@ -16,27 +16,73 @@ const WorkflowStrip = (() => {
       const snapshot=await WorkActivity.read(get);
       if (current() && page==='activity' && token===request) { activity=snapshot; paint(); }
     }
-    // Unsaved work survives a restart (StripModel.keepDrafts). Written a moment after a change, and as the window closes.
-    const known=new Set();
-    let station=null, filing=0;
+    // Unsaved work survives a restart, and a second window never puts older words over newer ones (StripModel.shelf). Filed a moment
+    // after a change, when another window filed something, and as this one closes.
+    let station=null, filing=0, shelves=null;
+    const drop=v=>{ if (drafts.get(v.slot)===v) drafts.delete(v.slot); };
+    const slotFor=key=>drafts.has(key) || d?.slot===key && d.dirty ? 'draft-'+(++draftNo) : key;
+    // A second version of a workflow's draft waits under a slot of its own (slot is not its key).
+    function aside(v) { drop(v); v.slot='draft-'+(++draftNo); drafts.set(v.slot,v); }
     function recall(st) {
       if (!st || (station && M.stationKey(st)===M.stationKey(station))) return;
-      if (station) { drafts.clear(); known.clear(); }   // another station
-      station=st;
-      for (const v of M.keptDrafts(st)) {
-        known.add(v.slot);
-        if (!drafts.has(v.slot)) drafts.set(v.slot,Object.assign(base(v.room,v.key),v,{dirty:true}));
-      }
+      if (station) { drafts.clear(); inboxes.clear(); }   // another station
+      station=st; shelves={drafts:M.shelf(st,'drafts'),inbox:M.shelf(st,'inbox')};
+      settle(false);
     }
-    function file() {
+    function settle(closing) {
+      let moved=false;
+      const say=(v,text)=>{ moved=v.bad=true; v.note=text; };
+      const shown=v=>{ moved=true; trials?.reset(v); if (v===d && line()) catchUp(v,line()); };
+      const work=shelves.drafts.sync([...drafts.values()].filter(v=>v.dirty && v!==d).concat(d?.dirty && !d.left?d:[]),closing);
+      for (const v of work.replace) { v.others=null; shown(v); }
+      for (const v of work.gone) {
+        if (v===d) { v.left=true; say(v,'This draft was saved or cleared in another window.'); }
+        else { moved=true; drop(v); }
+      }
+      for (const v of work.forked) {
+        if (!v.key) {
+          const from=v.slot, listed=drafts.get(from)===v;
+          if (listed) drafts.delete(from);
+          v.slot=v.kept?.slot || 'draft-'+(++draftNo);
+          if (listed) drafts.set(v.slot,v);
+          moveInput(from,v.slot);
+        }
+        say(v,'This was also changed in another window. Both versions are in Work.');
+      }
+      // a workflow's own row takes the workflow's place, a second version of it does not
+      for (const row of work.add.sort((x,y)=>(x.slot!==x.key)-(y.slot!==y.key))) {
+        const here=!row.key && (d?.slot===row.slot?d:drafts.get(row.slot));   // nothing was typed in it here yet
+        const v=shelves.drafts.take(here && !here.dirty?here:Object.assign(base(row.room,row.key),{slot:slotFor(row.key || row.slot),i:row.i}),row);
+        v.left=false; drafts.set(v.slot,v); shown(v);
+      }
+      if (d && held()) held().view=d;
+      for (const [slot,input] of inboxes) input.slot=slot;
+      const words=shelves.inbox.sync([...inboxes.values()].filter(v=>v.typed && !v.sent && v.text.trim()),closing);
+      if (words.replace.length) moved=true;
+      for (const v of words.gone) {
+        moved=true; v.text='';
+        const alone=drafts.get(v.slot);
+        if (alone && alone!==d && !alone.dirty) drafts.delete(v.slot);
+      }
+      for (const row of words.add) {
+        const input=inboxes.get(row.slot);
+        if (input?.sent) { shelves.inbox.pass(row); continue; }   // a run is taking what stands here
+        moved=true;
+        const view=row.view && Object.assign(base(row.view.room,row.view.key),row.view,{slot:row.slot,mode:'inbox'});
+        inboxes.set(row.slot,shelves.inbox.take(input || {view},row));
+        if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
+      }
+      return moved;
+    }
+    function file(closing) {
       clearTimeout(filing); filing=0;
-      if (!station) return;
-      const live=[...drafts.values()].filter(v=>v.dirty && v!==d).concat(d?.dirty?d:[]);
-      for (const v of live) known.add(v.slot);
-      M.keepDrafts(station,known,live);
+      if (station && settle(closing===true) && current()) schedule();
     }
     const soon=()=>{ if (typeof setTimeout==='function') filing ||= setTimeout(file,400); };
-    if (typeof addEventListener==='function') addEventListener('pagehide',file);
+    if (typeof addEventListener==='function') {
+      addEventListener('pagehide',()=>file(true));
+      addEventListener('storage',e=>{ if (e.key==null || M.KEPT.includes(e.key)) file(); });
+    }
     const auto=()=>R && d && (!d.key || !!d.routeVersion);
     const routeMode=l=>l?.route?.row.mode;
     const reusable=l=>routeMode(l)==='saved';
@@ -89,7 +135,7 @@ const WorkflowStrip = (() => {
     const previewLimit=steps=>trials?.limit?.(steps)||'';
     const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
       ui,active:canImprove,btn,warn,changed(view,{undo,warning,index}){
-        if(!view.dirty)drafts.delete(view.slot);
+        if(!view.dirty)drop(view);
         receipt=null;S.msg=null;
         improve?.forget(view,index); trials?.reset(view);
         view.mode='instructions';
@@ -126,7 +172,6 @@ const WorkflowStrip = (() => {
     }
     // Run input belongs to its workflow, never to a saved step or schedule. It outlives
     // the open view: only a run that took it, or the person, clears it.
-    const inboxes=new Map();
     const held=()=>d && inboxes.get(d.slot);
     const unsent=key=>{const input=inboxes.get(key);return !!input && !input.sent && !!input.text.trim();};
     function openInput() {
@@ -146,13 +191,13 @@ const WorkflowStrip = (() => {
         const input=held(), kept=!!input && (input.sent || !!input.text.trim());
         if (kept) input.view=d; else inboxes.delete(d.slot);
         // A new workflow with nothing but Inbox text still needs a way back to it.
-        if (!d.key && !d.pendingId && !d.dirty) kept?drafts.set(d.slot,d):drafts.delete(d.slot);
+        if (!d.key && !d.pendingId && !d.dirty) kept?drafts.set(d.slot,d):drop(d);
       }
       trials?.cancel();
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
-      if (d && d.dirty) drafts.set(d.slot,d);
+      if (d?.dirty) d.left?drop(d):drafts.set(d.slot,d);
       soon();
       seq++;
     }
@@ -161,10 +206,17 @@ const WorkflowStrip = (() => {
     function loose(f) {
       const all=new Map(drafts);
       for (const [slot,{view}] of inboxes) if (view?.key && !all.has(slot) && unsent(slot)) all.set(slot,view);
-      return new Map([...all].filter(([,v])=>!v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || drafts.has(l.key)))));
+      return new Map([...all].filter(([slot,v])=>!v.key || slot!==v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || drafts.has(l.key)))));
     }
     // What was removed cannot be saved again, so its words go on as a new workflow.
     function resume(v) {
+      const l=v.key && v.slot!==v.key && lineOf(floor(),v.key);
+      if (l && routeMode(l)!=='archived') {   // the other version of this workflow's changes: the two trade places
+        const now=drafts.get(v.key);
+        drop(v); if (now) aside(now);
+        v.slot=v.key; drafts.set(v.key,v);
+        return loadLine(l,v.i);
+      }
       if (v.key) {
         const from=v.slot;
         drafts.delete(from);
@@ -229,7 +281,7 @@ const WorkflowStrip = (() => {
       const {out,removed,back}=M.rebase(v,l), quiet=v.version===version;
       Object.assign(v,out,{version,routeVersion:row||null,bad:false,note:''});
       trials?.reset(v);
-      if (!v.dirty) {drafts.delete(v.slot);return;}
+      if (!v.dirty) {drop(v);return;}
       if (quiet) return;
       const met=v.tasks.flatMap((t,i)=>v.others[t.id] && v.others[t.id]!==before?.[t.id]?[i+1]:[]), many=met.length>1;
       const said=[
@@ -360,7 +412,7 @@ const WorkflowStrip = (() => {
       // A routine ID also identifies past and future runs. Follow only the
       // specific job on this crate, leaving edits and historical views alone.
       if (p?.kind==='cron' && p.jobId && current() && d?.key && p.lineId===d.key &&
-          !S.when && !testing() && !d.showTest && !improve?.isActive() && !commit?.html?.(d) && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
+          !S.when && !testing() && !d.showTest && d.mode!=='inbox' && !improve?.isActive() && !commit?.html?.(d) && !pending(d.key) && !d.dirty && !d.pick && !d.history && !d.activeId &&
           d.job?.id!==p.jobId && d.job?.status!=='running') {
         apps?.close();
         Object.assign(d, {activeId:p.jobId, follow:true, job:null, read:{}, i:0, mode:'step',
@@ -392,7 +444,8 @@ const WorkflowStrip = (() => {
       // there was no placed event to tell us which job to look for.
       if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
-        if(unconfirmed && !id) {d.mode='inbox';d.follow=false;warn('Run unconfirmed. Check the run history before sending again.');}
+        if(!id) d.follow=false;   // no job is known to have begun, so the page waits for none
+        if(unconfirmed && !id) {d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
         if(id) {d.activeId=id; readJob(id);}
       }
       ui.refresh();
@@ -420,7 +473,10 @@ const WorkflowStrip = (() => {
           }
         }
       }
-      if (!selected) return;
+      if (!selected) {
+        if (d?.key===key) { d.activeId=id || null; if (!id) d.follow=false; }   // another page is in front: this one knows it when it is back
+        return;
+      }
       d.activeId=null;
       if (sent && !id) d.mode='inbox'; // keep the input visible on a confirmed refusal
       if (d.mode==='inbox') openInput(); // the box is on screen, so it takes the next words
@@ -515,7 +571,7 @@ const WorkflowStrip = (() => {
           '<span>Workflow room · '+esc(workflowRoom(r))+(timing?'<small>'+esc(timing)+'</small>':'')+'</span>'+
           '<span>'+esc(flag)+' ›</span></button>'});
       };
-      for (const [slot,v] of loose(f)) add(slot,v.room,v.name.trim() || M.description(v.tasks),v.tasks,'Unsaved','', 'data-resume');
+      for (const [slot,v] of loose(f)) add(slot,v.room,v.name.trim() || M.description(v.tasks),v.tasks,v.key && v.slot!==v.key?'Other version':'Unsaved','', 'data-resume');
       for (const row of M.pending(f.st)) {
         if (!drafts.has(row.id)) add(row.id,row.room,row.name,row.tasks,'Needs placement','', 'data-pending');
       }
@@ -625,7 +681,7 @@ const WorkflowStrip = (() => {
       const l=lineOf(floor(),res.key);
       if(!l || !R.recorded(st.doc(),res.row)) {leaveFloor();return warn('Check this workflow in Work. Nothing ran.');}
       floorReview=null;
-      drafts.delete(d.slot); moveInput(d.slot,l.key);
+      drop(d); moveInput(d.slot,l.key);
       Object.assign(d,{key:l.key,slot:l.key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
         pendingId:null,pendingVersion:null,grow:null,space:null,pick:false,bad:false,note:'',job:same?d.job:null,activeId:null});
       S.line=l.key;ui.sync();ui.poll();
@@ -1042,7 +1098,9 @@ const WorkflowStrip = (() => {
             ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
     }
     function changed() {
-      soon(); receipt=null; d.deskStatus=null; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
+      const other=drafts.get(d.slot);
+      if (other && other!==d) aside(other);   // another window's draft of the workflow this page was only showing
+      soon(); receipt=null; d.deskStatus=null; d.left=false; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false, runId=null) {
       // The Outbox links to a specific delivery even when this step has a newer test.
@@ -1080,7 +1138,7 @@ const WorkflowStrip = (() => {
       matchKeys=null; undoKey='';
       receipt={key,record,room:roomId,state:'saving',message:'Saving to Work…'};
       checking.set(key,receipt);
-      drafts.delete(d.slot); moveInput(d.slot,key);
+      drop(d); moveInput(d.slot,key);
       d.dirty=false;
       allRooms=!!scope() && scope()!==display(roomId);
       // Save in place. Keep the selected step and its editor in view while the
@@ -1104,7 +1162,7 @@ const WorkflowStrip = (() => {
         return warn('Not saved. '+error);
       }
       if (auto()) {
-        const existing=line()?.route?.row;
+        const existing=line()?.route?.row, was=existing && JSON.parse(JSON.stringify(existing));
         if(existing?.layout && (existing.room!==d.room || existing.layout.n!==d.tasks.length))
           return floorPreview(true);
         const waits=!d.dirty && reviewWaits(line());
@@ -1116,7 +1174,7 @@ const WorkflowStrip = (() => {
         const message=!l.ready.ready?'Saved in Work. '+needsDesk('Assign the missing computer before running.'):
           shapeChanged(l,d.tasks.length)?'Steps changed · Update conveyor':l.route.displaced?'Saved. Layout blocked. Using animated handoffs.':
           l.route.physical?'Saved. Kept the conveyor.':'Saved in Work. No floor changes.';
-        return saved(l.key,{workflow:row,message},l.roomId);
+        return saved(l.key,{workflow:row,was,message},l.roomId);
       }
       const before=d.pendingId;
       const l=save(expand,true);
@@ -1152,7 +1210,7 @@ const WorkflowStrip = (() => {
       if (!res.ok) { warn(res.msg || 'Couldn’t keep these changes.'); return null; }
       const l=lineOf(floor(),key);
       if (!l || !R.recorded(st.doc(),res.row)) { warn('Check your steps in Work. Nothing ran.'); return null; }
-      drafts.delete(d.slot); moveInput(d.slot,key);
+      drop(d); moveInput(d.slot,key);
       const same=d.key===key && !d.dirty;
       Object.assign(d,{key,slot:key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
         pendingId:null,pendingVersion:null,grow:res.grow,space:null,dirty:false,pick:false,bad:false,note:'',
@@ -1189,7 +1247,7 @@ const WorkflowStrip = (() => {
       const l=lineOf(floor(),res.key);
       if (!l || !M.verify(l,draft.room,draft.tasks)) { warn('Check the layout before running. Nothing was sent.'); return null; }
       if (draft.pendingId) checking.delete(draft.pendingId);
-      drafts.delete(draft.slot); moveInput(draft.slot,l.key);
+      drop(draft); moveInput(draft.slot,l.key);
       Object.assign(draft,{key:l.key,slot:l.key,pendingId:null,pendingVersion:null,space:null,tasks:M.tasksOf(l),version:M.sig(l),name:title(l),dirty:false,pick:false,
         job:same?draft.job:null,activeId:null,note:'',bad:false});
       S.line=l.key; ui.sync(); ui.poll();
@@ -1236,7 +1294,11 @@ const WorkflowStrip = (() => {
       if (l.route) projection()?.start(l);
       d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
       seq++; const requestId=ui.send(l,text);
-      if(confirm && entry.sent)entry.requestId=requestId;
+      if(!requestId) {   // nothing was sent, and the page says why
+        d.follow=false;
+        if(confirm) {entry.sent=false;d.mode='inbox';}
+        schedule();
+      } else if(confirm && entry.sent)entry.requestId=requestId;
     }
     async function archive(view) {
       const l=line();
@@ -1282,7 +1344,7 @@ const WorkflowStrip = (() => {
         on('#ws-run-input',n=>{
           const input=held();
           if (!valid() || !input || input.sent) return;
-          input.text=n.value;input.typed=true;trials?.reset(d);
+          input.text=n.value;input.typed=true;soon();trials?.reset(d);
           const {over,count}=reviewedInput(n.value);
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
@@ -1479,7 +1541,7 @@ const WorkflowStrip = (() => {
         if (a==='discard') {
           const k=d.key, id=d.pendingId, i=d.i;
           if (!k && !id) inboxes.delete(d.slot);
-          drafts.delete(d.slot); d.dirty=false; d=null;
+          drop(d); d.dirty=false; d=null;
           return k?loadLine(lineOf(floor(),k),i):id?openSaved(id):home();
         }
         if (a==='add' && !d.locked && d.tasks.length<6) {

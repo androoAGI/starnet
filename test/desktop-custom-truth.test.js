@@ -42,6 +42,7 @@ function sandbox(opts) {
     getKey: p => opts.desktop ? '' : (store.get('starnet.byok.key.' + p) || ''),
     syncEngineKey: () => Promise.resolve({ ok: true }), setDesktopConfigured: async () => {}, getBaseUrl: () => '',
     invoke: (cmd, args) => { invokes.push({ cmd, args }); return opts.invoke ? opts.invoke(cmd, args) : Promise.resolve(true); },
+    ...(opts.setTimeout ? { setTimeout: opts.setTimeout } : {}),
     console: { warn: m => warns.push(String(m)), log() {} }
   };
   const api = vm.runInNewContext(helpers + queue + credential + baseUrl + saveKey + '\n({ hasStoredCredential, setBaseUrl, setKey })', scope);
@@ -94,11 +95,17 @@ function sandbox(opts) {
     A.eq((await all[1]).engine.ok, false, 'one that failed says so');
     A.eq(await all[2], true, '…and never holds up the next');
     const other = []; let free;
-    const h = sandbox({ desktop: true, invoke: (cmd, args) => { other.push(args.provider + ' ' + args.baseUrl); return args.baseUrl === 'http://hangs/v1' ? new Promise(r => { free = r; }) : Promise.resolve(true); } });
+    const timers = [];
+    const h = sandbox({ desktop: true, setTimeout: (fn, ms) => { timers.push({ fn, ms }); }, invoke: (cmd, args) => { other.push(args.provider + ' ' + args.baseUrl); return args.baseUrl === 'http://hangs/v1' ? new Promise(r => { free = r; }) : Promise.resolve(true); } });
     const hung = h.api.setBaseUrl('http://hangs/v1', 'custom'); await h.api.setBaseUrl('http://x/v1', 'ollama');
     A.eq(other, ['custom http://hangs/v1', 'ollama http://x/v1'], 'another provider never waits for it');
-    A.eq(await h.api.setBaseUrl('http://later/v1', 'custom'), true, 'a save the shell never answers holds the next one up for three seconds, not for good');
-    free(true); await hung;
+    // release hold 12-23: three seconds used to be all it waited, and the slow save then landed on the newer one
+    const later = h.api.setBaseUrl('http://later/v1', 'custom'); timers.shift().fn(); await new Promise(setImmediate);
+    A.eq(other.length, 2, 'nothing passes a save the shell has not answered');
+    timers.shift().fn();
+    A.eq((await later).engine.ok, false, 'and the one that waited half a minute says it was not applied');
+    const last = h.api.setBaseUrl('http://last/v1', 'custom'); free(true); await hung; await last;
+    A.eq(other[2], 'custom http://last/v1', 'the next one goes when the first is done');
     // the OpenRouter key's second command keeps the refused save's place: a corrected key never loses to the one it corrected
     const keys = [];
     const o = sandbox({ desktop: true, invoke: (cmd, args) => new Promise((ok, no) => setTimeout(() => { keys.push(cmd.replace('harness_store_', '') + ' ' + args.key); cmd === 'harness_store_provider_key' && args.key === 'wrong' ? no(new Error('refused')) : ok(true); }, 5)) });

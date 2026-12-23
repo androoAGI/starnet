@@ -78,7 +78,7 @@
     channel:      'your way IN from a messaging app — connect Telegram/Slack/Discord and talk to your agents from your pocket.',
     autonomy:     'how far an agent may act on its own between your messages — you set the ceiling.',
     initiative:   'whether an agent starts work on its own — WAIT, SUGGEST, SMALL JOBS or FREE, set in SETTINGS › AUTONOMY.',
-    reach:        'the farthest a single unattended action may go — the same three rungs everywhere: OBSERVE (read only), LOCAL ONLY (write on this machine), SEND & PUBLISH (contact the outside).',
+    reach:        'what an away job leaves for you: OBSERVE (a written draft, no tools), LOCAL ONLY (uses tools, leaves files), SEND & PUBLISH (the same for now). It gives no new permission; CREW ACCESS decides what an agent can send.',
     pace:         'how many small unattended jobs an agent may do per day at most.',
     xp:           'experience an agent earns from work you rate well — it levels up as it proves itself.',
     workspace:    'the folder on your machine where an agent’s files land (workspaces/<agent>/).',

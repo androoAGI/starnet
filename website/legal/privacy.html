@@ -31,11 +31,11 @@
 <div class="docs-shell" style="grid-template-columns:1fr; max-width:860px;">
   <main class="docs-main">
 <h1>StarNet Privacy</h1>
-<p><em>Google connector disclosure reviewed: 2026-09-06, against the 0.11.0 candidate. Limited Use statement added: 2026-11-30. Other sections last reviewed: 2026-07-25.</em></p>
+<p><em>Last reviewed: 2026-12-23, against the 0.17.0 code. Limited Use statement added: 2026-11-30.</em></p>
 <p>StarNet is a <strong>local-first desktop app</strong>. It runs a small server (the "sidecar") on your own
 machine (<code>localhost</code>) and does the agent work there. Out of the box there is <strong>no StarNet
-account and nothing of yours on a StarNet server</strong> — the app talks only to the providers you
-choose, with your own keys. There is exactly one opt-in exception: if you choose to buy
+account and nothing of yours on a StarNet server</strong> — your agents' work goes only to the providers
+and services you choose, with your own keys. There is exactly one opt-in exception: if you choose to buy
 <strong>StarNet Credits</strong>, that creates an account on our billing service. It is described in full
 under <em>StarNet Credits</em> below. Optional connections to services such as Google have their own
 data flows, described below, whether you use your own model key or StarNet Credits.
@@ -47,8 +47,9 @@ not aspirations.</p>
 <li><strong>The app does not track you.</strong> There is no telemetry, no analytics, no crash reporting, or ad
   SDK. We verified this by searching the whole codebase for the
   usual suspects (Sentry, PostHog, Mixpanel, Segment, Google Analytics, Amplitude, Datadog):
-  none are present. The desktop app does make the automatic update-manifest request described
-  below; that request carries no user data or app identifier. This stays true whether or not you
+  none are present. The app does make a few small requests by itself, such as the update check;
+  section 11 below lists them, and none of them carries your conversations or files or tells us who
+  you are. This stays true whether or not you
   buy credits — buying credits adds a billing account, not tracking.</li>
 <li><strong>Your saved station data lives on your machine</strong>, under your OS user's app-data directory.
   Content used in agent work can also be sent to your selected model provider and connected services,
@@ -59,11 +60,12 @@ not aspirations.</p>
   <code>%LOCALAPPDATA%\StarNet\</code> on Windows.) The <code>ai.skynet.harness</code> folder name is an intentional
   back-compatibility alias kept from before the app was renamed to StarNet on 2026-06-22 — it
   holds your StarNet data.</li>
-<li>The app talks to the network for the configured or requested work described below, plus the
-  desktop app's automatic update-manifest check. These are the only outbound cases.</li>
+<li>The app talks to the network for the configured or requested work described below, plus the small
+  requests of its own in section 11.</li>
 </ul>
-<h2>What leaves your machine — and only these</h2>
-<p>StarNet makes outbound network requests in exactly these situations. Nothing else.</p>
+<h2>What leaves your machine</h2>
+<p>StarNet makes outbound network requests in these situations. An agent that browses the web or runs
+commands for you also reaches the sites and services that work calls for (section 4).</p>
 <h3>1. Your chosen AI model provider (using your key)</h3>
 <p>When an agent runs, StarNet calls the model provider <strong>you</strong> configured, authenticated with
 <strong>your</strong> API key (or your ChatGPT, Grok or Kimi sign-in). Your prompts, conversation, and any content the
@@ -79,6 +81,19 @@ that uses that provider. StarNet is a pass-through here; it does not sit in the 
 <li>Grok via sign-in (<code>api.x.ai</code> / <code>auth.x.ai</code>)</li>
 <li>Kimi for Coding via sign-in (<code>api.kimi.com</code> / <code>auth.kimi.com</code>, or <code>api.kimi.ai</code> /
   <code>auth.kimi.ai</code> for a Global account)</li>
+<li>Claude, through <strong>your own installed Claude Code command</strong> (<code>claude</code>) and its own sign-in, which
+  StarNet never reads. That command talks to Anthropic.</li>
+<li>Google Antigravity, through <strong>your own installed <code>agy</code> command</strong> for an Overseer or crewmate.
+  StarNet sends agy your setup conversation or current task. When agy starts a new session in a chat,
+  StarNet also sends it a recap: the recent messages of that chat, up to about 12,000 characters, and
+  how the last turn ended if it did not finish well. The local Overseer's crew link also
+  includes its name and a short purpose. Antigravity talks to Google with
+  its own sign-in, which StarNet never reads, stores or sends anywhere. agy's own files, commands and
+  web use are agy's, under Google's terms; StarNet starts it without your StarNet keys in its
+  environment, and asks you before agy acts unless you gave that agent FULL ACCESS. While it works,
+  agy can ask StarNet for four things through a local link only that run can use: your crew's names,
+  that agent's own StarNet notebook, and handing a crewmate a task (whose answer comes back to agy).</li>
+<li>Ollama, at the address you give it (your own computer unless you change it)</li>
 <li>or another OpenAI-compatible provider you point it at (xAI, Groq, Mistral, DeepSeek,
   Together, Fireworks, Perplexity, Cerebras).</li>
 </ul>
@@ -103,21 +118,35 @@ contacted unless you connect it:</p>
 <p>If you enable the Spotify integration and authorize it, StarNet calls the Spotify API
 (<code>api.spotify.com</code>, <code>accounts.spotify.com</code>) to read what's playing and control playback, using
 the token you granted. If you don't enable Spotify, no Spotify requests are made.</p>
-<h3>4. Web search / web fetch — only when an agent uses that tool</h3>
-<p>If an agent uses its web tools, StarNet fetches results through independent, keyless services
-— web search via Mojeek (<code>mojeek.com</code>, with DuckDuckGo as a fallback) and page reading via
-Jina Reader (<code>r.jina.ai</code>) — or, if you have an OpenRouter key, OpenRouter's web plugin. If the
-Jina reader is unavailable or rate-limits, the page is fetched <strong>directly from its own host</strong>
-as a fallback, so the site you asked to read may see the request come from your machine. Only
-your search query or the URL you asked to read is sent, and only when an agent actually runs a
-web search or fetch. (The fetch tool also refuses to reach private/internal network addresses,
-as an anti-abuse guard.)</p>
-<h3>5. Voice — two different paths, and they behave differently</h3>
-<p><strong>Spoken agent lines</strong> use local Kokoro when the built-in voice engine is available. Other
-spoken lines use your configured model provider (OpenRouter, OpenAI, or Gemini), or ElevenLabs when
-you configure an ElevenLabs voice, so the line of text is sent to that service. If those paths are
-unavailable, StarNet can use Microsoft's keyless Edge Read Aloud service, which sends the line of text
-to Microsoft. Voices off means no TTS requests at all.</p>
+<h3>4. Web search, web pages and commands — only when an agent uses them</h3>
+<p><strong>Search.</strong> If an agent searches the web, StarNet asks independent, keyless services: Mojeek
+(<code>mojeek.com</code>), then DuckDuckGo (<code>duckduckgo.com</code>), then Bing (<code>bing.com</code>) or DuckDuckGo opened in a
+browser on your machine. If you have an OpenRouter key, OpenRouter's web plugin is asked last. Only
+your search query is sent.</p>
+<p><strong>Reading a page.</strong> The page is fetched <strong>directly from its own host</strong>, so the site sees the request
+come from your machine. If you saved a Jina key, StarNet asks Jina Reader (<code>r.jina.ai</code>) for the page
+first and sends it the page's address. (The fetch tool also refuses to reach private/internal network
+addresses, as an anti-abuse guard.)</p>
+<p><strong>Browsing, web requests and commands.</strong> When an agent opens a site in a browser or sends a request to
+a web service, that site receives the visit from your machine and whatever the agent types, uploads or
+sends there. A command an agent runs on your computer can use the network the way any program can.</p>
+<h3>5. Voice — speaking and listening</h3>
+<p><strong>Spoken lines.</strong> When StarNet speaks a line, the text of that line goes to the voice that makes it. In an
+ordinary chat that is your own OpenRouter, Google Gemini or OpenAI key if you hold one, and otherwise
+Microsoft's free Edge Read Aloud service, which sends the line of text to Microsoft. If you pick a
+built-in voice, in hands-free Live Voice, and on a paired voice device, the built-in Kokoro engine speaks on
+your machine and nothing is sent; when Kokoro is not available, Edge Read Aloud speaks instead, and for a
+paired voice device your own key after that. If you configure an <strong>ElevenLabs</strong> voice with your own ElevenLabs
+key, the line goes to <code>api.elevenlabs.io</code>. With voices off, no line is sent to be spoken.</p>
+<p><strong>Speech-to-text.</strong> Audio you record with the mic, voice notes and audio files that arrive on a chat
+channel you connected, and audio from a paired voice device are turned into text. A Groq, OpenAI or
+OpenRouter key you hold is asked first (<code>api.groq.com</code>, <code>api.openai.com</code>, or the OpenRouter address
+saved with that key). Without one, the local voice engine, or for the mic Windows' own offline dictation,
+transcribes on your machine. If that is missing or cannot read the clip, a Mistral, Together or Gemini
+key you hold is asked (<code>api.mistral.ai</code>, <code>api.together.ai</code>, <code>generativelanguage.googleapis.com</code>). Mic audio
+sent to a Groq, OpenAI, Mistral or Together key carries a few of your crew's names as a spelling hint. With
+none of those, the mic can use the speech recognition built into the browser or system window StarNet runs
+in, and the maker of that window (such as Google, Microsoft or Apple) may process the audio on its own servers.</p>
 <p><strong>Hands-free Live Voice does not use a vendor realtime-voice session.</strong> Listening runs on local
 Whisper when installed; on Windows, offline System.Speech dictation can serve as the fallback. On those
 paths, <strong>your recorded audio never leaves your machine</strong>. The open Whisper and Kokoro weights may
@@ -145,7 +174,12 @@ Google also supplies the account identity shown with a connected service.</p>
   file metadata within the permissions granted.</li>
 <li><strong>Calendar:</strong> read calendars, events and availability.</li>
 <li><strong>Docs and Sheets:</strong> read, create and edit documents or spreadsheets.</li>
+<li><strong>Selected Google files:</strong> only the Docs and Sheets you choose in Google's file picker and the files
+  StarNet creates (<code>drive.file</code>).</li>
+<li><strong>Gmail with an app password:</strong> no Google sign-in; your computer talks to <code>imap.gmail.com</code> and
+  <code>smtp.gmail.com</code> directly, with the app password you made.</li>
 </ul>
+<p>Until StarNet passes Google's review, Google blocks new sign-ins to the first four, and the app says so.</p>
 <p><strong>Use in agent work.</strong> Content returned by these tools can become part of the agent's
 conversation and requests to your chosen model provider. If you use StarNet Credits, those model
 requests also pass through StarNet's credits gateway. Local execution of the Google connector does
@@ -159,9 +193,10 @@ including the Limited Use requirements. Google data is used only to carry out th
 agent to do. StarNet does not sell it, does not use it for advertising, and does not use it to develop,
 improve or train AI models. It is sent to the model provider you selected only to produce that task's
 result. No person at StarNet reads it unless you send it to us yourself, for example in a support request.</p>
-<p><strong>Credentials and disconnecting.</strong> Google sign-in credentials and connector configuration
-are stored in plaintext JSON under your local StarNet workspace, including recovery copies; these
-connector credentials are not stored in the OS keychain. Removing a connected service verifies removal
+<p><strong>Credentials and disconnecting.</strong> In the desktop app, Google sign-in credentials and connector configuration
+are stored encrypted under your local StarNet workspace, including the recovery copy; the key that opens them
+is held in your OS keychain. (In developer mode there is no keychain, and they are plaintext.) Removing a
+connected service verifies removal
 of its saved configuration and credentials from the active state and its recovery copy before reporting
 success. This does not delete prior conversations, artifacts, memories or documents in Google, and it
 does not itself revoke StarNet's authorization in your Google account. Manage or revoke that authorization
@@ -176,7 +211,8 @@ skill's files from <code>https://starnetos.com/skills/</code>. These are plain <
 market is on this station, the app also re-reads the small list of skills the market has pulled
 (<code>https://starnetos.com/.well-known/starnet-skills-revoked.json</code>) shortly after it starts and every few minutes,
 so a skill found to be unsafe is switched off; with no market skills installed, nothing is fetched in the
-background. Every catalog and pulled list is checked against StarNet's signature before it is used.</p>
+background. Every catalog and pulled list is checked against StarNet's signature before it is used. If you
+import a skill from GitHub or another address instead, the app downloads it from there.</p>
 <h3>9. Remote — only if you switch it on</h3>
 <p>If you switch on <strong>SETTINGS &gt; REMOTE</strong> and pair a phone, the station opens an outgoing connection to
 StarNet's relay (<code>remote.starnetos.com</code>) so that phone can reach it from anywhere. The relay only passes sealed
@@ -188,6 +224,25 @@ service carries them and cannot read them. With Remote off, none of this is cont
 by URL, or an API key saved under <strong>CONNECTED &gt; API KEYS</strong> — StarNet calls that service's own address, with
 the credentials you gave it, when an agent uses it or when the app checks that it is connected. A service you have
 not connected is never contacted.</p>
+<h3>11. Small requests the app makes by itself</h3>
+<p>These happen without an agent asking. None of them carries your conversations or your files. As with any
+request, the service sees the internet address it came from.</p>
+<ul>
+<li><strong>Model lists.</strong> Each time it starts, the app downloads OpenRouter's public list of models
+  (<code>openrouter.ai</code>), whichever provider you use. It also asks each provider you connected for its list, using
+  your key or sign-in for that provider.</li>
+<li><strong>Model prices.</strong> About once a day the app downloads a public price list from <code>models.dev</code>, so it can show
+  what a run costs.</li>
+<li><strong>Model ratings.</strong> When you open the model picker or choose a model in setup, the app downloads StarNet's public list of rated models
+  from <code>account.starnetos.com</code>. It needs no account, and nothing about you or your station is sent.</li>
+<li><strong>Voice check.</strong> Shortly after each start, the app asks Microsoft's free Edge Read Aloud service to speak the
+  fixed words "StarNet voice check.", so it can tell you when that voice is down. This happens even with voices off.</li>
+<li><strong>Downloads a feature needs.</strong> If your computer has no Chrome, Edge or Chromium, the app downloads Google's
+  Chrome for Testing the first time a browser is needed (<code>googlechromelabs.github.io</code>, <code>storage.googleapis.com</code>).
+  Voice models come from <code>huggingface.co</code> when a local voice is first used. The optional computer-control helper
+  comes from <code>github.com</code> when you press install.</li>
+<li><strong>Update check.</strong> Described in section 6.</li>
+</ul>
 <h2>What StarNet stores on your machine (and how)</h2>
 <p>Everything below lives under your per-user app-data directory (see the paths in "The short
 version" above for Windows/macOS/Linux). It never leaves your machine except as described
@@ -224,14 +279,19 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> audio files on disk</td>
 </tr>
 <tr>
-<td>Discord / Telegram bot tokens</td>
+<td>Discord, Telegram, Slack and Matrix tokens</td>
 <td>OS keychain (desktop)</td>
 <td><strong>OS keychain</strong> (Windows Credential Manager); plaintext fallback in bare/dev mode — see below</td>
 </tr>
 <tr>
 <td>Your model-provider API keys</td>
 <td>OS keychain (desktop)</td>
-<td><strong>OS keychain</strong> (Windows Credential Manager); loaded into app memory at launch, never written to disk by the app</td>
+<td><strong>OS keychain</strong> (Windows Credential Manager); loaded into app memory at launch, and the desktop app never writes them to a file; plaintext fallback in bare/dev mode — see below</td>
+</tr>
+<tr>
+<td>API keys you save for other services (<strong>CONNECTED &gt; API KEYS</strong>)</td>
+<td><code>connectors/servicekeys.json</code> and its recovery copy</td>
+<td><strong>Plaintext</strong> JSON on disk, also on desktop</td>
 </tr>
 <tr>
 <td>Spotify OAuth token</td>
@@ -239,9 +299,9 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
-<td>Google and other connector configuration, account identity and OAuth credentials</td>
+<td>Google and other connector credentials, account identity and configuration</td>
 <td><code>connectors/state.json</code> and its recovery copy</td>
-<td><strong>Plaintext</strong> JSON on disk, including access/refresh tokens; not the OS keychain</td>
+<td><strong>AES-256-GCM encrypted on desktop</strong>, with an encryption key in the OS keychain; bare sidecar development without a supplied key remains plaintext</td>
 </tr>
 <tr>
 <td>ChatGPT / Codex sign-in token</td>
@@ -259,6 +319,21 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
+<td>Extra ChatGPT, Grok or Kimi accounts you add</td>
+<td><code>.secrets/accounts/</code></td>
+<td><strong>Plaintext</strong> JSON on disk</td>
+</tr>
+<tr>
+<td>Remote pairing (this station's private key and your paired phones)</td>
+<td><code>.secrets/remote.json</code></td>
+<td><strong>Plaintext</strong> JSON on disk</td>
+</tr>
+<tr>
+<td>The link to your StarNet account, if you made one</td>
+<td>OS keychain (desktop)</td>
+<td><strong>OS keychain</strong> (Windows Credential Manager); plaintext fallback in bare/dev mode</td>
+</tr>
+<tr>
 <td>Channel message history (Discord/Telegram chats the bot saw)</td>
 <td><code>channels/*.history.json</code></td>
 <td><strong>Plaintext</strong> JSON on disk</td>
@@ -274,25 +349,36 @@ always under the service name <code>ai.skynet.harness</code>.</p>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 <tr>
-<td>Settings, roster, permissions, cron, connectors</td>
+<td>Settings, roster, permissions, cron</td>
 <td>various <code>*.json</code></td>
 <td><strong>Plaintext</strong> JSON on disk</td>
 </tr>
 </tbody>
 </table>
 <h3>Secrets: keychain vs. plaintext — the honest picture</h3>
-<p>On the <strong>desktop build</strong>, your provider API keys and your Discord/Telegram bot tokens are held
+<p>On the <strong>desktop build</strong>, your provider API keys and your Discord, Telegram, Slack and Matrix tokens are held
 in the <strong>OS keychain</strong> (Windows Credential Manager, under service <code>ai.skynet.harness</code>), not in
 a plaintext file. When you upgrade from an older build, any bot token found in the old
 plaintext <code>channels/secrets.json</code> is migrated into the keychain and stripped from that file.</p>
+<p>Connector credentials use a separate encryption key under the same keychain service,
+account <code>connectors:encryption:v1</code>. Desktop startup encrypts and verifies both active
+and recovery copies before removing legacy connector credential files. If the keychain
+is locked or the original key is missing, StarNet preserves the encrypted files and
+reports that saved connections are unavailable; it does not replace them with empty data.
+Copies of those files alone cannot unlock connections on another OS account or computer.
+Protect and retain your OS credential store when restoring backups. This protects
+connector credentials, not the conversations, memories or exported files that may contain
+Google content; their storage is listed separately above.</p>
 <p>If you instead run the bare sidecar directly (developer mode / <code>node sidecar/index.js</code> /
-tests), the OS keychain isn't reachable, so those bot tokens <strong>fall back to a plaintext file</strong>
-(<code>channels/secrets.json</code>). This is called out plainly in the code rather than hidden.</p>
-<p>These integration secrets are <strong>plaintext even on desktop</strong> today: the <strong>Spotify</strong> OAuth token
-(<code>.secrets/spotify.json</code>) and the <strong>ChatGPT/Codex</strong>, <strong>Grok</strong>, and <strong>Kimi</strong> sign-in tokens
-(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, and <code>kimi/tokens.json</code>), plus
-<strong>Google and other connector OAuth credentials</strong> (<code>connectors/state.json</code> and its recovery copy). If that matters to you,
-keep those integrations off. (Transcripts are run through a redaction step at write-time to avoid
+tests), the OS keychain isn't reachable, so those secrets <strong>fall back to plaintext files</strong>:
+bot tokens in <code>channels/secrets.json</code>, provider keys in <code>.secrets/provider-keys.json</code> and
+<code>.secrets/channel-credentials.json</code>. This is called out plainly in the code rather than hidden.</p>
+<p>These secrets are <strong>plaintext even on desktop</strong> today: the <strong>Spotify</strong> OAuth token
+(<code>.secrets/spotify.json</code>), the <strong>ChatGPT/Codex</strong>, <strong>Grok</strong>, and <strong>Kimi</strong> sign-in tokens
+(<code>codex/tokens.json</code>, <code>grok/tokens.json</code>, <code>kimi/tokens.json</code> and <code>.secrets/accounts/</code>), the <strong>API keys you
+save for other services</strong> (<code>connectors/servicekeys.json</code>), and this station's own <strong>Remote</strong> key
+(<code>.secrets/remote.json</code>). If that matters to you, keep
+those integrations off. (Transcripts are run through a redaction step at write-time to avoid
 capturing secret-shaped tokens in your chat history, but the transcript file itself is plaintext.)</p>
 <p>Because this data sits in plaintext files under your user profile, anyone with access to your
 Windows user account can read it. Protect your machine account accordingly.</p>
@@ -306,7 +392,7 @@ Windows user account can read it. Protect your machine account accordingly.</p>
   authentication information as needed for the model requests and connected-service operations
   described above.</li>
 <li>We do <strong>not</strong> store your prompts or your agents' replies on our servers, even on the credits
-  path — see below.</li>
+  path — see below. The words of a prop you ask us to make are the one exception.</li>
 </ul>
 <h2>StarNet Credits — only if you buy them</h2>
 <p>Credits are optional and off by default. If you never buy them, skip this section: nothing in it
@@ -315,8 +401,9 @@ applies to you, and the app behaves exactly as described above.</p>
 become true:</p>
 <ul>
 <li><strong>What we hold.</strong> Your email address, your credit balance and the ledger of grants and charges
-  behind it, an identifier for each station you link, and the customer/subscription identifiers our
-  payment processor gives us. That's the list.</li>
+  behind it, an identifier, name and last-used time for each station you link, your plan, auto-reload and
+  invite settings if you use them, and the customer/subscription identifiers our
+  payment processor gives us.</li>
 <li><strong>Card details never reach us.</strong> Checkout runs on <strong>Stripe</strong>, in your browser. StarNet never
   sees, receives, or stores a card number — the app has no payment form at all.</li>
 <li><strong>How you sign in.</strong> By emailed one-time link. There is no StarNet password to steal.</li>
@@ -326,20 +413,32 @@ become true:</p>
   do <strong>not</strong> store their contents, and we do <strong>not</strong> train on them. What we keep is the metering —
   model name, token counts, cost, timestamp — which is what your balance is computed from.
   <strong>If you use your own key instead, none of this traffic touches us at all.</strong></li>
+<li><strong>Props you ask for.</strong> If you use MAKE A PROP, the few words you type go to StarNet's servers, which
+  draw the prop through a model provider. We keep the finished picture for two weeks and the job's record,
+  with your words, for ninety days, so a prop you paid for can still reach you.</li>
 <li><strong>Deleting it.</strong> Email androo.agi@gmail.com and we'll delete the account and its data. We keep
   the minimum transaction records that tax and payment rules require us to keep.</li>
 </ul>
 <h2>Deleting your data</h2>
-<p>Your data is just files. To wipe it, uninstall StarNet and delete the <code>ai.skynet.harness</code>
-app-data folder for your OS — Windows: <code>%APPDATA%\ai.skynet.harness\</code>
-(<code>C:\Users\&lt;you&gt;\AppData\Roaming\ai.skynet.harness\</code>); macOS:
+<p>Your data is just files. In the desktop app, <strong>Settings → APP &amp; BACKUP → ERASE EVERYTHING</strong> deletes
+all of it on this computer (station data, the app window's own storage, the voice-model download and
+the credentials StarNet saved in the OS keychain), lists anything it could not remove, and restarts at
+first run. Project folders you let agents use are never touched. The full per-OS list of locations is in
+the <a href="../docs/troubleshooting.html#where-starnet-keeps-your-data">troubleshooting guide</a>.
+To wipe it by hand, uninstall StarNet and delete the <code>ai.skynet.harness</code>
+app-data folders for your OS — Windows: <code>%APPDATA%\ai.skynet.harness\</code>
+(<code>C:\Users\&lt;you&gt;\AppData\Roaming\ai.skynet.harness\</code>) and <code>%LOCALAPPDATA%\ai.skynet.harness\</code>
+(the app window's storage and the voice-model download); macOS:
 <code>~/Library/Application Support/ai.skynet.harness/</code>; Linux: <code>~/.local/share/ai.skynet.harness/</code>.
+Older versions kept the voice-model download in <code>%LOCALAPPDATA%\StarNet\models\</code> on Windows and
+<code>~/Library/Application Support/StarNet/models/</code> on macOS. StarNet moves it the first time it loads a
+voice model; if it is still there, delete it too.
 If you ever ran the developer-mode sidecar on Windows, also delete <code>%LOCALAPPDATA%\StarNet\</code>.
 Provider API keys and channel tokens held in the OS keychain can be removed there too (search
 your credential manager / keychain for <code>ai.skynet.harness</code>).</p>
 <p>Deleting local files or uninstalling StarNet does not revoke permissions granted in a Google
 account or remove data already held by Google or a model provider. For connected Google accounts,
-follow the <a href="#google-workspace">disconnect and revocation steps above</a>. Copies in backups
+follow the disconnect and revocation steps in <a href="#google-workspace">section 7</a>. Copies in backups
 you made outside the workspace must also be deleted separately.</p>
 <h2>This website (starnetos.com)</h2>
 <p>The website you're reading is a static site with no accounts, no cookies, no analytics, and no

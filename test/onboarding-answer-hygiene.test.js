@@ -23,7 +23,7 @@ const A = require('./_assert.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', f), 'utf8');
 
 function awakening(answerFor) {
-  const commits = [], prefills = [];
+  const commits = [], prefills = [], lines = [];
   let nodes = 0;
   let composer = null;
   const ctx = {
@@ -37,7 +37,7 @@ function awakening(answerFor) {
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     World: {},
     Chat: {
-      beginInterview(cb) { composer = cb; }, endInterview() {}, localLine() {},
+      beginInterview(cb) { composer = cb; }, endInterview() {}, localLine(t) { lines.push(t); },
       typeLine(segs, cb) { if (cb) Promise.resolve().then(cb); return () => {}; },
       prefill(t) { prefills.push(t); }
     },
@@ -50,7 +50,7 @@ function awakening(answerFor) {
   };
   vm.createContext(ctx);
   vm.runInContext(read('onboarding.js') + '\nthis.Onboarding = Onboarding;', ctx);
-  return { ctx, commits, prefills, composer: () => composer };
+  return { ctx, commits, prefills, lines, composer: () => composer };
 }
 
 (async () => {
@@ -91,6 +91,10 @@ function awakening(answerFor) {
   A.ok(typeof typed === 'function', 'the awakening owns the composer');
   typed('teaching chemistry');
   A.eq(gate.prefills, ['teaching chemistry'], 'an answer typed at a read gate is handed back to the composer');
+  gate.ctx.Dialogue.answer = () => 'Shorten this to 2,000 characters or fewer.';
+  typed(wall);
+  A.eq([gate.prefills.pop().length, gate.lines], [wall.length, ['Shorten this to 2,000 characters or fewer.']], 'one that is too long is back in the box whole, with the reason');
+  gate.ctx.Dialogue.answer = () => false;
   typed('   ');
   A.eq(gate.prefills.length, 1, 'whitespace is not handed back');
 

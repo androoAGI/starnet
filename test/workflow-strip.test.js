@@ -817,6 +817,11 @@ async function exerciseStrip() {
   strip.placed({...event,lineId:'another-line'});
   strip.placed({...event,jobId:undefined});
   assert.match(view(),/Verified result/);
+  click(strip,{strip:'inbox'});
+  strip.placed(event);
+  assert.match(view(),/id="ws-run-input"/,'a schedule that starts never takes the Inbox away from the person typing in it');
+  strip.loadLine(live,1,true);
+  await new Promise(setImmediate);
   strip.placed(event);
   assert.doesNotMatch(view(),/Verified result|Scheduled for ORION|data-strip="run"/);
   await new Promise(setImmediate);

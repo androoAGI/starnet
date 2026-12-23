@@ -1,5 +1,39 @@
 //! Tauri IPC commands for OS keychain credentials, provider keys, and channel tokens (Wave 6A).
 use super::*;
+use credentials::parse_key_pool;
+use save_order::{Turn, SAVES, SAVE_WAIT};
+
+/// Every command here that changes a credential runs through this: it takes its place in that credential's line where the
+/// command arrives, and does ALL of its work (keychain, station, rollback) in its turn, off the main thread. A newer change
+/// is then always the last to land (save_order.rs). One that was refused its turn, or took more than 5 seconds, leaves one
+/// line in startup.log: a keychain prompt nobody saw reads exactly like that. Never a value.
+async fn in_turn<T: Send + 'static>(
+    app: AppHandle,
+    slot: String,
+    what: &'static str,
+    work: impl FnOnce(&AppState, &Turn) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let place = SAVES.arrive(&slot);
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let asked = Instant::now();
+        let turn = place.turn(SAVE_WAIT).map_err(|why| {
+            log_startup(&state.startup_log, format!("key-save: {slot} refused after {} ms, the change before it has not ended", asked.elapsed().as_millis()));
+            why
+        })?;
+        let began = Instant::now();
+        let out = work(&state, &turn);
+        if began.elapsed() >= Duration::from_secs(5) {
+            log_startup(
+                &state.startup_log,
+                format!("key-save: {slot} took {} ms, {}", began.elapsed().as_millis(), if out.is_ok() { "saved" } else { "not saved" }),
+            );
+        }
+        out
+    })
+    .await
+    .map_err(|e| format!("{what} task failed ({e})"))?
+}
 
 /// Store (or, for an empty value, clear) the BYOK key in the OS keychain, then push it
 /// to the running sidecar — no restart, so the current page is never disrupted.
@@ -12,31 +46,29 @@ pub(crate) async fn harness_store_key(key: String, app: AppHandle) -> Result<(),
     if let Some(why) = key_char_refusal(&trimmed) {
         return Err(why);
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+    in_turn(app, "openrouter".to_string(), "key store", move |state, turn| {
         let entry = keychain_entry().map_err(|e| e.to_string())?;
-        let previous = entry.get_password().ok().filter(|v| !v.trim().is_empty());
-        if trimmed.is_empty() {
-            delete_credential_honest(&entry)?;
-        } else {
-            entry.set_password(&trimmed).map_err(|e| e.to_string())?;
-        }
-        invalidate_provider_cache("openrouter");
-        if let Err(e) = push_key(&state, &trimmed) {
-            let mut failures = Vec::new();
-            if let Err(restore) = restore_credential(&entry, previous.as_deref()) {
-                failures.push(format!("keychain restore failed: {restore}"));
-            }
-            invalidate_provider_cache("openrouter");
-            if let Err(restore) = push_key(&state, previous.as_deref().unwrap_or("")) {
-                failures.push(format!("sidecar restore failed: {restore}"));
-            }
-            return Err(rollback_error(e, failures));
-        }
-        Ok(())
+        turn.replace(
+            || stored_or_empty(&entry),
+            trimmed,
+            |key| {
+                let kept = if key.is_empty() {
+                    delete_credential_honest(&entry)
+                } else {
+                    entry.set_password(key).map_err(|e| e.to_string())
+                };
+                invalidate_provider_cache("openrouter");
+                kept
+            },
+            |key, _| push_key(state, key),
+        )
     })
     .await
-    .map_err(|e| format!("key store task failed ({e})"))?
+}
+
+/// What a credential holds now, "" for nothing: the value a change that fails goes back to.
+fn stored_or_empty(entry: &keyring::Entry) -> String {
+    entry.get_password().ok().filter(|v| !v.trim().is_empty()).unwrap_or_default()
 }
 
 /// wake-key-guard (macOS 0.15.3): a key with a character above U+00FF (a typographic ’ — “ a document or chat app swapped in)
@@ -105,52 +137,32 @@ pub(crate) async fn harness_store_provider_key(
         return Err(why);
     }
     let base_trimmed = base_url.as_ref().map(|u| u.trim().to_string());
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let mut rollback: Option<(keyring::Entry, Option<String>)> = None;
-        if let Some(ref key_value) = key_trimmed {
-            // Only keyed providers in KEYCHAIN_PROVIDERS store an API key in the OS keychain; OAuth/CLI/managed
-            // keyless providers (codex, ollama, claude-cli, antigravity, grok, kimi, starnet) never create one.
-            if KEYCHAIN_PROVIDERS.contains(&provider_id) {
+    in_turn(app, provider_id.to_string(), "provider key store", move |state, turn| {
+        // Only keyed providers in KEYCHAIN_PROVIDERS store an API key in the OS keychain; OAuth/CLI/managed
+        // keyless providers (codex, ollama, claude-cli, antigravity, grok, kimi, starnet) never create one.
+        if KEYCHAIN_PROVIDERS.contains(&provider_id) {
+            if let Some(key_value) = key_trimmed {
                 let entry = keychain_entry_for(provider_id).map_err(|e| e.to_string())?;
-                let previous = entry.get_password().ok().filter(|v| !v.trim().is_empty());
-                if key_value.is_empty() {
-                    delete_credential_honest(&entry)?;
-                } else {
-                    entry.set_password(key_value).map_err(|e| e.to_string())?;
-                }
-                invalidate_provider_cache(provider_id);
-                rollback = Some((entry, previous));
+                return turn.replace(
+                    || stored_or_empty(&entry),
+                    key_value,
+                    |key| {
+                        let kept = if key.is_empty() {
+                            delete_credential_honest(&entry)
+                        } else {
+                            entry.set_password(key).map_err(|e| e.to_string())
+                        };
+                        invalidate_provider_cache(provider_id);
+                        kept
+                    },
+                    // putting the key back leaves the endpoint alone: the station never took the new one
+                    |key, putting_back| push_provider_config(state, provider_id, Some(key.as_str()), base_trimmed.as_deref().filter(|_| !putting_back)),
+                );
             }
         }
-        if let Err(e) = push_provider_config(
-            &state,
-            provider_id,
-            key_trimmed.as_deref(),
-            base_trimmed.as_deref(),
-        ) {
-            if let Some((entry, previous)) = rollback {
-                let mut failures = Vec::new();
-                if let Err(restore) = restore_credential(&entry, previous.as_deref()) {
-                    failures.push(format!("keychain restore failed: {restore}"));
-                }
-                invalidate_provider_cache(provider_id);
-                if let Err(restore) = push_provider_config(
-                    &state,
-                    provider_id,
-                    Some(previous.as_deref().unwrap_or("")),
-                    None,
-                ) {
-                    failures.push(format!("sidecar restore failed: {restore}"));
-                }
-                return Err(rollback_error(e, failures));
-            }
-            return Err(e);
-        }
-        Ok(())
+        push_provider_config(state, provider_id, key_trimmed.as_deref(), base_trimmed.as_deref())
     })
     .await
-    .map_err(|e| format!("provider key store task failed ({e})"))?
 }
 
 /// Replace the complete alternate-key pool for exactly one provider. The old keychain value and live sidecar
@@ -179,33 +191,32 @@ pub(crate) async fn harness_store_provider_key_pool(
             break;
         }
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+    // the provider's own line: its key, its spare keys and its endpoint never overtake each other
+    in_turn(app, provider_id.to_string(), "provider key pool", move |state, turn| {
         let entry = keychain_pool_entry_for(provider_id).map_err(|e| e.to_string())?;
-        let previous_raw = entry.get_password().ok();
-        let previous = read_key_pool_for(provider_id);
-        if cleaned.is_empty() {
-            delete_credential_honest(&entry)?;
+        let count = cleaned.len();
+        // the stored form of the list; None = nothing stored
+        let next = if cleaned.is_empty() {
+            None
         } else {
-            let encoded = serde_json::to_string(&cleaned).map_err(|e| e.to_string())?;
-            entry.set_password(&encoded).map_err(|e| e.to_string())?;
-        }
-        invalidate_provider_cache(provider_id);
-        if let Err(e) = push_provider_key_pool(&state, provider_id, &cleaned) {
-            let mut failures = Vec::new();
-            if let Err(restore) = restore_credential(&entry, previous_raw.as_deref()) {
-                failures.push(format!("keychain restore failed: {restore}"));
-            }
-            invalidate_provider_cache(provider_id);
-            if let Err(restore) = push_provider_key_pool(&state, provider_id, &previous) {
-                failures.push(format!("sidecar restore failed: {restore}"));
-            }
-            return Err(rollback_error(e, failures));
-        }
-        Ok(cleaned.len())
+            Some(serde_json::to_string(&cleaned).map_err(|e| e.to_string())?)
+        };
+        turn.replace(
+            || entry.get_password().ok(),
+            next,
+            |raw: &Option<String>| {
+                let kept = match raw {
+                    Some(raw) => entry.set_password(raw).map_err(|e| e.to_string()),
+                    None => delete_credential_honest(&entry),
+                };
+                invalidate_provider_cache(provider_id);
+                kept
+            },
+            |raw, _| push_provider_key_pool(state, provider_id, &parse_key_pool(raw.as_deref())),
+        )?;
+        Ok(count)
     })
     .await
-    .map_err(|e| format!("provider key pool task failed ({e})"))?
 }
 
 /// Whether a BYOK key is configured — never returns the value itself.
@@ -263,9 +274,8 @@ pub(crate) async fn harness_clear_key(app: AppHandle) -> Result<(), String> {
 /// assume success (a locked keychain leaves the token on disk, by design).
 #[tauri::command]
 pub(crate) async fn harness_adopt_credits_token(app: AppHandle) -> bool {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        migrate_credits_token_from_plaintext(&state.workspaces)
+    in_turn(app, "credits".to_string(), "credits token adopt", |state, _| {
+        Ok(migrate_credits_token_from_plaintext(&state.workspaces))
     })
     .await
     .unwrap_or(false)
@@ -283,13 +293,12 @@ pub(crate) async fn harness_has_credits_token() -> bool {
 /// "unlinked" while a money-spending credential is still in the keychain — truthful telemetry
 /// applies to destruction too. Safe under the secret-durability law: relinking mints a new token.
 #[tauri::command]
-pub(crate) async fn harness_clear_credits_token() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub(crate) async fn harness_clear_credits_token(app: AppHandle) -> Result<(), String> {
+    in_turn(app, "credits".to_string(), "credits token clear", |_, _| {
         let entry = credits_keychain_entry().map_err(|e| e.to_string())?;
         delete_credential_honest(&entry)
     })
     .await
-    .map_err(|e| format!("credits token clear task failed ({e})"))?
 }
 
 /// Store (or, for an empty value, clear) a channel bot token in the OS keychain, then push it to the running
@@ -311,8 +320,7 @@ pub(crate) async fn harness_store_channel_token(
         }
         return Err(format!("unknown channel: {channel}"));
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
+    in_turn(app, format!("channel:{channel}"), "channel token store", move |state, _| {
         let entry = channel_keychain_entry(&channel).map_err(|e| e.to_string())?;
         if trimmed.is_empty() {
             // FORGET path: a swallowed deletion failure here let the UI claim "purged" while the token
@@ -321,11 +329,10 @@ pub(crate) async fn harness_store_channel_token(
         } else {
             entry.set_password(&trimmed).map_err(|e| e.to_string())?;
         }
-        push_channel_token(&state, &channel, &trimmed);
+        push_channel_token(state, &channel, &trimmed);
         Ok(())
     })
     .await
-    .map_err(|e| format!("channel token store task failed ({e})"))?
 }
 
 /// Whether a channel bot token is configured in the keychain — never returns the value itself.

@@ -215,7 +215,6 @@ const SYNC_BASELINE = {
   'tools/builtin/shell.js': 10,
   'tools/builtin/skills.js': 4,
   'tools/builtin/spotify.js': 1,
-  'tools/builtin/terminal.js': 2,
   'tools/builtin/verify.js': 2,
   'tools/builtin/web.js': 2,
   'tools/builtin/webreader.js': 3,

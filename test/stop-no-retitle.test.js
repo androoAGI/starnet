@@ -86,7 +86,7 @@ function rig() {
     Classify: { isTaskDirective: () => true, isAffirmation: () => false },
     activeWs: ws, interview: null, focusVersion: 0, pendingTaskQuestion: null, lastShortVerdict: null, CORRECTION_WINDOW_MS: 600000,
     wiSeq: 0, stick: false, log: null, input: null, activeLiveRow: null, system: 'You are NOVA.', onTurn: null,
-    interrupted: new Set(), stoppedRuns: new Set(), stopSource: new Map(), aborters: new Map(), liveRunRoots: new Map(), queued: new Map(), crewJoining: new Set(),
+    interrupted: new Set(), stoppedRuns: new Set(), stoppedOutside: new Set(), stopSource: new Map(), aborters: new Map(), liveRunRoots: new Map(), queued: new Map(), crewJoining: new Set(),
     TurnMerge: require('../frontend/app/turnmerge.js'), turnRng: Math.random, liveRunTurns: new Map(),   // send()'s turn ids (turn identity)
     RUN_META: new Map(), clarificationRuns: new Set(), notedRuns: new Set(), runWork: new Map(), runCrew: new Map(), interruptedStreams: new Set(),
     warmChat: noop, clearChoices: noop, stepOfferAside: noop, addUser: noop, capHistory: noop, goalStepLine: noop, goalStepOf: () => null, goalOf: () => null,
@@ -95,7 +95,7 @@ function rig() {
     streamingAgent: () => liveRow, ensureHistoryReady: async () => ({ repaint: false }), renderHistory: noop,
     HistoryFit: require('../frontend/app/historyfit.js'), stationCaps: null,
     windowModelOf: () => ({ limit: 0, window: 'legacy' }),
-    retirePriorRatings: noop, recClaimRun: () => null, steerEchoesOf: () => [], markSentNowLanded: noop, fileRunSteers: noop,
+    retirePriorRatings: noop, retireRetry: noop, recClaimRun: () => null, steerEchoesOf: () => [], markSentNowLanded: noop, fileRunSteers: noop,
     presenceToolCall: noop, presenceToolResult: noop, toolChip: noop, resolveChip: noop, skillFlavor: () => false, recentInRunSkill: 0,
     breakLive: noop, toolLine: noop, endLogLine: noop, budgetStopLine: () => '', stoppedByLine: by => 'stopped by ' + by,
     markStoppedTurn: (w, t) => stoppedTurns.push(t),

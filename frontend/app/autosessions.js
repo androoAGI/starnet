@@ -360,6 +360,7 @@ const AutoSessions = ((TurnMerge) => {
 
     foldTurns(ws, loaded.turns, outcome, reason, loaded.fetchOk, endedAt, words);
     if (hasCh()) Channels.end(id);   // clear the busy/running channel state
+    if (hasChat() && Chat.runOver) Chat.runOver(id, outcome !== 'stopped');   // what was typed in it meanwhile
     // a fire that succeeded and said nothing keeps no session (isQuietSession)
     if ((outcome === 'ok' || outcome === 'silent') && loaded.fetchOk && dropIfQuiet(ws)) { refreshRail(); persist(); return; }
     // if this session is the one on screen, re-render it so the folded output is visible immediately.

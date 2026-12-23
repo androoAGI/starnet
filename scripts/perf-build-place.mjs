@@ -48,7 +48,7 @@ try {
 } catch (e) { console.warn('could not restamp the copied save (the page may resume an older local copy):', e.message); }
 const APP_URL = `http://127.0.0.1:${port}/`;
 for (const d of ['appdata', 'local', 'xdg', 'hermes']) mkdirSync(join(home, d), { recursive: true });
-const side = spawn(process.execPath, [join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env: {
+const side = spawn(process.execPath, ['--require', fileURLToPath(new URL('./lib/loopback-only.cjs', import.meta.url)), join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env: {
   ...process.env, SKYNET_DEV: '1', SKYNET_FULL_ACCESS: '1', SKYNET_WORKSPACES: scratch, SKYNET_PORT: port, PORT: port,
   APPDATA: join(home, 'appdata'), LOCALAPPDATA: join(home, 'local'), XDG_DATA_HOME: join(home, 'xdg'), HERMES_HOME: join(home, 'hermes'),
   SKYNET_DEFAULT_MODEL: 'anthropic/claude-sonnet-4.6', SKYNET_OPENROUTER_KEY: 'sk-or-perf-placeholder' } });

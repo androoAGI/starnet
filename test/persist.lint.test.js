@@ -212,6 +212,7 @@ const BASELINE = {
   'provider-accounts.js': [1, "own writer (provider accounts): a new account folder's account.json (0600)"],
   'providers/claude-cli.js': [2, 'scratch: system-prompt files handed to the Claude CLI (0600)'],
   'run-journal.js': [1, "append-only journal: the repair's replace with its in-place fallback (persist owns its evidence copy, quarantine and temps)"],
+  'save-first.js': [2, 'agent jail: a finished picture or voice clip staged exclusively, renamed into place in the same turn as its last checks'],
   'shellhooks.js': [4, 'own writer (shell hooks), not on persist yet: hooks.json and hooks-allowed'],
   'skills/market.js': [4, "directory activation: a market skill's signed files staged, then the directory swap and its restore"],
   'skills/package.js': [2, "bundle staging: a skill package's files unpacked inside its root"],
@@ -220,10 +221,8 @@ const BASELINE = {
   'subagents.js': [2, 'the bundle fallback writer, used only when durable-write cannot load'],
   'tools/builtin/browser.js': [3, "agent jail: screenshots (2); the browser profile's clean-exit Preferences fix (1)"],
   'tools/builtin/fs.js': [4, "agent jail: the file tools' verified write, append, edit and patch"],
-  'tools/builtin/image.js': [2, 'agent jail: a generated image staged exclusively and renamed into place'],
   'tools/builtin/plugin-author.js': [4, "agent jail: plugin authoring files and the staged plugin's activation rename"],
   'tools/builtin/resolve.js': [1, 'agent jail: a built Resolve timeline file'],
-  'tools/builtin/voice.js': [1, 'agent jail: synthesized audio'],
   'userprops.js': [2, 'own writer (userprops), not on persist yet: the fallback writer when no writeDurable is injected'],
   'workspace-owner.js': [1, 'lock protocol: the atomic rename is the owner-lock reclaim'],
   'workspace-recovery.js': [9, 'generation protocol: stage copy, activation/rollback and failed-request renames (7), fresh/recovered migration seals (2)']

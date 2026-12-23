@@ -574,6 +574,8 @@ function legacyMerge(local, turns) {
     return rows.filter(row => !(said(row) && kept.has(said(row)) && !isRowId(row.rowId) && !row.turnId && !row.kind && row.typed == null && row.typedText == null
       && !(Array.isArray(row.attachments) && row.attachments.length)));
   }
+  // the last step of every read, the desk's and a phone's: a key the station disavowed lends nothing, and a message is there once
+  function settled(rows, station, identity) { return withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity)); }
   async function reconcile(local, response, opts) {
     const o = opts || {}, reply = response || {}, station = Array.isArray(reply.turns) ? reply.turns : [];
     const identity = reply.identity && reply.identity.v === 2 ? reply.identity : null;
@@ -621,7 +623,7 @@ function legacyMerge(local, turns) {
     const diff = compare(legacy, next.rows);
     if (identity && mode !== 'legacy' && !diff.same) note({ event: 'merge-divergence', classes: [...new Set(diff.classes.concat(next.report.classes))], onlyLegacy: diff.onlyA, onlyNew: diff.onlyB });
     const out = mode === 'id' ? { rows: next.rows, report: next.report } : { rows: legacy, report: { classes: mode === 'shadow' ? diff.classes : [], counts: {}, healed: [], mode } };
-    out.rows = withoutOldCopies(demoteRows(out.rows, station, identity));
+    out.rows = settled(out.rows, station, identity);
     for (const [row, removal] of dropped) recordProof(out.report, removal.name, row, null, removal.proof);
     return out;
   }
@@ -684,5 +686,40 @@ function legacyMerge(local, turns) {
     return step ? { step: Number(step[1]) } : TurnKinds.MATRIX[cell].display === false ? { hidden: true } : null;
   }
 
-  return { pendingRow, newTurnId, stationSent, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  /* WHAT A CHAT DRAWS, as rows: the one rule behind a phone's conversation and its chat list, with the desk's own recognizers
+     (stationSent, TurnKinds.goalOf, SteeringMessage: chat.js renderHistory). 12-23: the phone's list showed a screen capture its
+     conversation hid, a goal step stood there as words you typed, and a note sent while a reply was written read as the agent's prose.
+       · a message somebody wrote, a reply, a file, a status line: the row as it is
+       · the station's own text under the user's role: left out, or one line of its own { station: 'step' | 'goal' }
+       · a note sent mid-run, a row of its own or inside the reply it landed in: the message it was, in its place; what the station
+         itself said on that wire is { station: 'note' }
+     A part of a reply is no durable row, so it carries no rowId (a page cursor must never point into the middle of one). */
+  function shownRows(input) {
+    const out = [], S = steeringApi();
+    const line = (row, station, content) => { const r = Object.assign({}, row, { role: 'user', sys: false, station, content }); for (const k of ['typed', 'typedText', 'attachments', 'steerEcho']) delete r[k]; return r; };
+    const note = (row, wire) => {
+      const m = S && S.decode(wire), said = !m && S ? S.stationLine(wire) : '';
+      if (said) return line(row, 'note', said);
+      const r = Object.assign({}, row, { role: 'user', sys: false, kind: 'steer', content: m ? m.text : wire });
+      if (m) r.attachments = m.attachments;
+      return r;
+    };
+    for (const row of Array.isArray(input) ? input : []) {
+      if (!objectRow(row)) continue;
+      if (wireOf(row) || row.steerEcho || (row.role === 'system' && row.kind === 'steer')) {
+        const wire = wireOf(row) || textOf(row).replace(/^\[steering\] /, '');
+        if (wire.trim()) out.push(note(row, wire));
+        continue;
+      }
+      const sent = stationSent(row), goal = sent ? null : TurnKinds.goalOf(row);
+      if (sent) { if (sent.step) out.push(line(row, 'step', 'Step ' + sent.step + ' of the workflow')); continue; }
+      if (goal != null) { out.push(line(row, 'goal', '↻ Continuing toward your session goal — ' + goal.replace(/\s+/g, ' ').trim())); continue; }
+      if (row.role !== 'assistant' || row.sys || !STEER_START.test(textOf(row))) { out.push(row); continue; }
+      const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
+      textOf(row).split(STEER_LINES).forEach((part, i) => { if (part.trim()) out.push(i % 2 ? note(base, part) : Object.assign({}, base, { content: part })); });
+    }
+    return out;
+  }
+
+  return { pendingRow, newTurnId, stationSent, shownRows, settled, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });
