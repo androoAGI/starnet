@@ -356,7 +356,7 @@ const ModelDock = (() => {
     if (!current || (Array.isArray(list) && list.some(m => m && m.id === current))) return;
     const next = catalogEquivalent(current, p, list);
     const picked = next && list.find(m => m && m.id === next);
-    const effort = picked ? clampEffortForModel(currentEffort(), picked) : currentEffort();
+    const effort = picked ? clampEffortForModel(choiceNow() || currentEffort(), picked) : currentEffort();
     // an open agent that follows the station has no model of its own: the one that went is the Overseer's
     const open = typeof App !== 'undefined' && App.currentAgent ? App.currentAgent() : null;
     if (open && open.id !== 'agent' && !open.model && App.setStationProvider) return settleStation(p, current, next);
@@ -781,6 +781,7 @@ const ModelDock = (() => {
       return;
     }
     let group = '';
+    const choice = choiceNow();
     const frag = document.createDocumentFragment();
     for (const m of list) {
       const g = groupOf(m);
@@ -823,7 +824,7 @@ const ModelDock = (() => {
       name.textContent = modelLabel(m);
       const eff = document.createElement('span');
       eff.className = 'model-dock-row-effort';
-      eff.textContent = effortShown(effectiveEffort(m), m).label;
+      eff.textContent = effortShown(clampEffortForModel(choice || 'medium', m), m).label;   // the level a press on this row starts it on
       row.appendChild(name);
       if (tiers.length) {
         const badges = document.createElement('span');
@@ -845,15 +846,34 @@ const ModelDock = (() => {
     wrap.appendChild(frag);
   }
 
-  /* The level a newly picked model starts on. A model with no levels runs at 'none', which is not a choice: the level held
-     before it comes back with the next model that has levels (never the 'none', which stuck as OFF). Held for each agent on its
-     own: one agent's level is never handed to another. */
-  const heldEffort = new Map();
+  /* THE LEVEL AN AGENT CHOSE. The model it is on may not take it: one with no levels runs at 'none', one with two at the nearest.
+     That is the model's limit and not the person's choice, so the choice is kept beside the level that runs (the agent's own
+     `effortChoice`, in the station save) and comes back with the next model that takes it, after a restart too. OFF is a choice like
+     the others. One agent's is never handed to another. (12-23: it was held in this page only, and a restart made it MEDIUM.) */
   const hasLevels = item => effortOptionsFor(item).some(e => e !== 'none');
-  function carriedEffort(picked) {
-    const from = currentModelItem(), now = currentEffort(), who = opts.identity ? opts.identity() : '';
-    if (now !== 'none' || hasLevels(from)) heldEffort.set(who, now);
-    return clampEffortForModel(now === 'none' && !hasLevels(from) && hasLevels(picked) ? (heldEffort.get(who) || 'medium') : now, picked);
+  const known = item => hasLevels(item) || cataloged(item);
+  // The choice of an agent that runs at `now` on `item` and kept `kept`; '' = it never made one. A kept choice that does not
+  // explain the level now is older than it (another version, or a hand, set the level since).
+  function chosenEffort(now, kept, item) {
+    if (kept && (!now || !known(item) || clampEffortForModel(kept, item) === now)) return normalizeEffort(kept);
+    return now === 'none' && !hasLevels(item) ? '' : now;
+  }
+  const choiceNow = () => chosenEffort(currentEffort(), (opts.choice && opts.choice()) || '', currentModelItem());
+  /* Agent `a` goes from the model it ran on (`was`: { model, provider }) to another: its level and its kept choice are settled on
+     it. `named`: the level named with the model ('' = AUTO); left out, its choice comes along. */
+  function moveEffort(a, was, id, p, named) {
+    const item = (m, prov) => models.find(x => x.id === m && normalizeProvider(x.provider) === normalizeProvider(prov)) || { id: m, name: m, provider: normalizeProvider(prov) };
+    const from = item(was.model, was.provider), to = item(id, p), now = a.reasoningEffort ? normalizeEffort(a.reasoningEffort) : '';
+    let choice = chosenEffort(now, a.effortChoice, from), effort;
+    if (named !== undefined) {
+      effort = named;
+      if (hasLevels(to) || (named && named !== 'none')) choice = named;   // on a model without levels OFF and AUTO were all there was to name
+    } else {
+      const level = choice || (now && known(from) ? 'medium' : '');
+      effort = level && known(to) ? clampEffortForModel(level, to) : choice || now;
+    }
+    a.reasoningEffort = effort || null;
+    if (choice) a.effortChoice = choice; else delete a.effortChoice;
   }
 
   function applyModel(item) {
@@ -861,11 +881,11 @@ const ModelDock = (() => {
     const id = String(picked.id || '').trim();
     const pickedProvider = normalizeProvider(picked.provider || provider());
     if (!id) return;
-    const effort = carriedEffort(picked);
+    const choice = choiceNow(), effort = clampEffortForModel(choice || 'medium', picked);
     if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(pickedProvider);
     if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(id);
     if (typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
-    if (opts.apply) opts.apply({ model: id, provider: pickedProvider, effort: effort, reason: 'model' });
+    if (opts.apply) opts.apply({ model: id, provider: pickedProvider, effort: effort, choice: choice, reason: 'model' });
     reflect();
     renderList();
     closeDock();
@@ -874,7 +894,7 @@ const ModelDock = (() => {
   function applyEffort(id) {
     const effort = clampEffortForModel(id, currentModelItem());
     if (typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
-    if (opts.apply) opts.apply({ model: getModel(), provider: provider(), effort: effort, reason: 'effort' });
+    if (opts.apply) opts.apply(Object.assign({ model: getModel(), provider: provider(), effort: effort, reason: 'effort' }, hasLevels(currentModelItem()) ? { choice: effort } : {}));
     reflect();
     renderEfforts();
     renderList();
@@ -1140,6 +1160,7 @@ const ModelDock = (() => {
     open: openDock,   // programmatic open — the model_not_found error door lands here (the PRIMARY model picker; Settings→MODELS is only the fallback chain)
     close: closeDock,
     normalizeEffort,
+    moveEffort,
     // reuse surface for per-target pickers (bay / dossier) — pure data + label/effort helpers, no side effects
     catalog: (o) => computeCatalog(!!(o && o.force), o && o.ensure),
     // A successful combined list may still include offline providers and seed rows.
