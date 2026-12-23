@@ -65,7 +65,7 @@
         {
           "kind": "contains",
           "path": "frontend/app/harness.js",
-          "needle": "getKey, setKey"
+          "needle": "getSelectionRevision, getKey, keyPoolSize,\n    setKey: (k, provider) =>"
         },
         {
           "kind": "contains",
@@ -904,7 +904,7 @@
       "surfaceLocators": [
         {
           "path": "PRIVACY.md",
-          "needle": "Discord / Telegram bot tokens | OS keychain"
+          "needle": "Discord, Telegram, Slack and Matrix tokens | OS keychain"
         }
       ],
       "authorityChecks": [
@@ -1101,7 +1101,7 @@
       "surfaceLocators": [
         {
           "path": "PRIVACY.md",
-          "needle": "desktop app's automatic update-manifest check"
+          "needle": "The app does make a few small requests by itself, such as the update check;"
         }
       ],
       "authorityChecks": [
