@@ -10626,7 +10626,7 @@ const Chat = (() => {
   function newWorkstreamCommand(args) {
     if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Workstreams are not available yet.');
     const title = String(args || '').trim() || null;
-    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent' });
+    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', projectRoot: activeWs && activeWs.projectRoot });   // a chat of a project opens the next one in it: its runs keep the project's folder
     load(ws); refreshWorkflowViews();
     localLine('Started a fresh workstream' + (title ? ': ' + title : '.') );
   }
@@ -10635,7 +10635,7 @@ const Chat = (() => {
     if (afterHydration(activeWs, () => branchWorkstreamCommand(args))) return;   // a branch copies the whole thread, not the rows held before it was read back
     const src = activeWs;
     const title = String(args || '').trim() || (Workstreams.titleOf(src) + ' branch');
-    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat' });   // a branch inherits the SOURCE stream's kind
+    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat', projectRoot: src.projectRoot });   // a branch inherits the SOURCE stream's kind, and its project
     // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
     // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
     // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
