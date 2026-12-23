@@ -14,7 +14,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 ### Where things went
 
 - **My Work** and **Automate** are now one **Work** button. Tasks are in **Work › Tasks** and Deliverables in **Work › Results › Files & Reviews**. Schedules and goal loops are in **Work › Automations**, where goal loops are called **Until complete**. Recipes are in the Task library: **Work › + New workflow › Templates**.
-- Chats sit under their agent in **Crew**, on that agent’s own card. A square light shows where each chat stands: your station's second colour for new or waiting on you, green for live, red for failed, empty for read. It moves too: it pulses when it needs your approval, blinks a typing cursor when it waits for your reply, runs while the agent works and splits in two if it failed. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
+- Chats sit under their agent in **Crew**, on that agent’s own card. A square light shows where each chat stands: near white for new, your station's second colour for waiting on you, green for live, red for failed, empty for read. It moves too: it pulses when it needs your approval, blinks a typing cursor when it waits for your reply, runs while the agent works and splits in two if it failed. Press the search box above them to see every chat in one list. What needs you is marked at the agent and listed in the bell at the top right.
 - **Quests** moved from Work to **Crew**. Notifications and their alert settings are in the bell.
 - Windows no longer minimize. Press a window’s dock button to close it, and again to open it.
 - **Test this step** uses the output of the step before it, so it no longer has a text box of its own. To try your own text on a later step, use **Step through** and edit what is handed over.
@@ -33,7 +33,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - In older chats a message could show twice after the station and the page had both saved it. It shows once now, and the instructions StarNet hands to the next step of a workflow read “Step 2 of the workflow” instead of a wall of text.
 - Comms groups consecutive reports from your time away by date. Long previews end at a sentence or word. Expand an action to see what happened.
 - Words and files you have not sent stay with their own chat. They are still there after you reopen StarNet. A key StarNet recognises is left out and marked, so paste that again.
-- Tap the open Work, Crew, Connect or Apps button again to close it. Work keeps what you typed. Crew, Connect and Apps ask before they drop unsaved changes. Long notifications, and long descriptions on an agent’s desk, fold behind a short summary.
+- Tap the open Work, Crew, Connect or Apps button again to close it. Work keeps your Inbox words and step instructions. Crew, Connect and Apps ask before they drop unsaved changes. Long notifications, and long descriptions on an agent’s desk, fold behind a short summary.
 - Voice input handles a quick release or a cancelled hold while the microphone is getting ready. Cancelling a take preserves what you typed. Voice features depend on microphone permission and your configured speech service.
 
 ### Talk to your crew

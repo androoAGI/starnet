@@ -121,6 +121,8 @@ function page(html = '') {
 }
 
 /* ---- the window, on a station of its own ---- */
+const STATION = fs.readFileSync(path.join(APP, 'stationui.js'), 'utf8');
+const dirtyRule = ctx => vm.runInContext('(() => { ' + STATION.slice(STATION.indexOf('  function windowDirty(w) {'), STATION.indexOf('  function requestCloseTerm(')) + '; return windowDirty; })()', ctx);
 let seed = null;
 const scripts = new Map(), script = f => scripts.get(f) || scripts.set(f, new vm.Script(fs.readFileSync(path.join(APP, f + '.js'), 'utf8'), { filename: f + '.js' })).get(f);
 module.exports = function workWindow(opts = {}) {
@@ -214,7 +216,8 @@ module.exports = function workWindow(opts = {}) {
       for (let n = b; n && go; n = n.parentNode) n.onclick?.({ target: b, preventDefault() {}, stopPropagation() { go = false; } });
       return w.settle();
     },
-    type(q, value) { const n = $(q); if (!n) throw Error('no field ' + q); n.focus(); n.value = value; n.oninput?.({ target: n }); n.dispatchEvent({ type: 'input', target: n }); return w.settle(); },
+    type(q, value) { const n = $(q); if (!n) throw Error('no field ' + q); n.focus(); n.value = value; n.oninput?.({ target: n }); n.dispatchEvent({ type: 'input', target: n }); if (n.tagName === 'TEXTAREA') n.dataset.dirty = '1'; return w.settle(); },
+    asks: () => dirtyRule(ctx)(shell),   // would closing it now say UNSAVED? The station's own rule, on the page as it stands (type() marks a box the way toggleTerm does)
     close: () => closeTerm('workflows'),
     async settle() { for (let i = 0; i < 20; i++) await new Promise(setImmediate); }
   });

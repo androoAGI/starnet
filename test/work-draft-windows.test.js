@@ -233,6 +233,20 @@ async function editStep(w, text, step = 0) {
   c = await open(); await resume(c);
   assert.equal(c.$('#ws-run-input').value, 'About whales.');
 
+  /* ---- closing asks "UNSAVED, close again to discard" only about words it would discard (2026-12-23) ---- */
+  fresh();
+  a = await open(); await draft(a, 'Collect three'); await a.type('#ws-purpose', 'Collect three facts.');
+  assert.equal(a.$('#ws-purpose').dataset.dirty, '1', 'the box on the page is the one that was typed in');
+  assert.equal(a.asks(), false, 'a step keeps its instructions, so nothing is asked');
+  a.win.openHome(); a.ctx.StationUI.closeTerm('workflows'); await a.settle(); a.win.openHome(); await a.settle();
+  if (!a.$('#ws-purpose')) await resume(a);
+  assert.equal(a.$('#ws-purpose').value, 'Collect three facts.', 'and they are there when Work opens again');
+  fresh();
+  a = await open(save); await inbox(a); await a.type('#ws-run-input', 'About'); await a.type('#ws-run-input', 'About whales.');
+  assert.equal(a.asks(), false, 'nor about the Inbox');
+  const box = a.$('#ws-run-input'); box.removeAttribute('data-kept');
+  assert.equal(a.asks(), true, 'a box nobody holds the words of is asked about');
+
   /* ---- what is on the disk already, and a disk that takes nothing ---- */
   fresh();
   a = await open(); await draft(a, 'Collect three facts.'); a.close();

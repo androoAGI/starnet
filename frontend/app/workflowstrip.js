@@ -937,7 +937,7 @@ const WorkflowStrip = (() => {
       d.mode='instructions';
       return head+choices+'<div class="ws-actions ws-views">'+stepTabs()+'</div>'+
         '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
-        '<textarea aria-label="Step purpose" id="ws-purpose" rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
+        '<textarea aria-label="Step purpose" id="ws-purpose" data-kept rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
         (web?'<div class="ws-flow">'+esc(web)+'</div>':'')+
         (d.others?.[t.id]?'<div class="ws-received"><b>Other version of this step · '+esc(name(d.others[t.id].aid))+'</b>'+

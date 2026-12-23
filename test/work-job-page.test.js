@@ -115,6 +115,26 @@ async function every(mode, steps, kind, expected) {
   assert.match((await page('saved', 2, 'interrupted')).text(), /The station stopped while this job was out\. Send it again\./);
   assert.equal((await page('past', 2, 'delivered')).$('.wf-more .wfw-acts'), null);
 
+  // What was typed under NEEDS CHANGES is held for that job, so closing the window does not say "close again to discard" (2026-12-23)
+  {
+    const w = workWindow({ globals: { SchedPicker: picker } });
+    w.key = w.place('Weekly triage', TASKS);
+    const l = w.line(w.key);
+    w.jobs.set('job1', { ...record(l, {}), runs: l.steps.map((s, i) => ({ agentId: s.agentId, runId: 'run' + i, dockId: s.id, reason: 'done' })).reverse() });
+    assert.equal(await w.win.openJob('job1'), true); await w.settle();
+    if (!w.$('#wfw-fix-in')) await w.press('[data-act="needs"]');
+    assert.equal(w.asks(), false);
+    await w.type('#wfw-fix-in', 'Too long.');
+    assert.equal(w.$('#wfw-fix-in').dataset.dirty, '1'); assert.equal(w.asks(), false, 'held, so not asked about');
+    w.close(); await w.settle();
+    assert.equal(await w.win.openJob('job1'), true); await w.settle();
+    if (!w.$('#wfw-fix-in')) await w.press('[data-act="needs"]');
+    assert.equal(w.$('#wfw-fix-in').value, 'Too long.', 'and there again');
+    // the time form is not held: it still asks
+    const s = await page('saved', 1, 'delivered'); await s.press('SCHEDULE THIS JOB'); await s.type('#wfw-job', 'Triage these tickets, newest first.');
+    assert.equal(s.asks(), true, 'a schedule being written would be lost');
+  }
+
   // A job its own one-time schedule runs again by itself (sidecar/schedule-rerun.js): the page says so and when, and does not offer to send it too
   {
     const why = 'the station stopped while LUNA was working on this job. ', at = new Date(Date.now() + 5 * 60000).toISOString();

@@ -2112,7 +2112,7 @@ const WorkflowsWindow = (() => {
         S.when.text = n.value;
         if (S.when.from) return;
       }
-      S.draft[k] = n.value;
+      S.draft[k] = n.value; if (!S.when) n.dataset.kept = '';   // held here, so closing loses nothing and does not ask (a schedule's form is not held)
     }));
     const job = body.querySelector('#wfw-job');
     const sample = body.querySelector('[data-act="sample"]'), useTask = body.querySelector('[data-act="use-task"]');
@@ -2216,7 +2216,7 @@ const WorkflowsWindow = (() => {
     if (task) {
       const key = 'task:' + S.step;
       task.value = S.draft[key] ?? task.value;
-      task.addEventListener('input', () => { S.draft[key] = task.value; });
+      task.addEventListener('input', () => { S.draft[key] = task.value; task.dataset.kept = ''; });
     }
     on('.wfw-row[data-line]', n => { sfx('click'); openLine(n.dataset.line); });
     body.querySelectorAll('.wfw-row[data-line]').forEach(n => n.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openLine(n.dataset.line); } }));
