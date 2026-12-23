@@ -1580,7 +1580,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return buildScope || DEAD_SCOPE;
   }
   // what follows the station for a window (U.follow, a QuerySpine read) stops when the window closes, or when that part of it is built again
-  function ownLive(el, name, stop) { const s = scopeOf(el); if (!s.disposed) { s.stop(name); s.own(name, stop); } }
+  function ownLive(el, name, stop) { const s = scopeOf(el); if (s !== DEAD_SCOPE) { s.stop(name); s.own(name, stop); } }   // handed over after the window closed: stopped at once (own)
   function syncBB() {
     const bell = $('#tb-notifs');
     if (bell) bell.setAttribute('aria-expanded', String(!!open.notifs && !suspended.notifs));

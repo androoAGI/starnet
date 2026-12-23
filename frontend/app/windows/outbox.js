@@ -150,6 +150,7 @@
     const DLV = (typeof Deliverables !== 'undefined') ? Deliverables : null;
     const dlvRows = [];                                   // card-shaped rows for Deliverables.handleOpenClick (indexed by data-i)
     const openState = { blobUrl: '', previewHost: null }; // the library's own preview-blob lifecycle state
+    if (H.ownLive && DLV && DLV.revokePreview) H.ownLive(list, 'outbox-preview', () => DLV.revokePreview(openState));   // closing ends one still being fetched
     const dlvJoin = (async () => {
       const byRun = new Map();
       try {

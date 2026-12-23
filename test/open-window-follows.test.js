@@ -50,6 +50,10 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     A.eq(V._following.length, 1, 'or as soon as another window opens, so an idle station keeps no closed one');
     V.follow({ isConnected: true }, ['a'], () => {});
     A.eq(V._following.length, 2, 'while one still being built is left alone');
+    // a window that is closing is on the page for a moment more: a read that lands then asks again, and nothing may start
+    const shutting = { isConnected: true }; let late = 0, f; f = V.follow(shutting, ['z'], () => { late++; f.stop(); f.again(); });
+    V.bus.emit('z'); pass(500); V.bus.emit('z'); pass(9000);
+    A.eq([late, timers.length], [1, 0], 'what was stopped stays stopped: no timer is left behind by a read that was still on its way');
   }
 
   // THE WINDOW'S SCOPE: closing stops it at once, building the part again replaces it (the leak check found a closed SCHEDULES still held)
@@ -61,6 +65,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     const w = { _scope: ctx.make() }, el = { closest: () => w }; let first = 0, second = 0, lost = 0;
     ctx.ownLive(el, 'x', () => { first++; }); ctx.ownLive(el, 'x', () => { second++; }); A.eq([first, second], [1, 0], 'a part that is built again stops its earlier self');
     w._scope.dispose(); A.eq([first, second], [1, 1], 'closing the window stops the last one');
+    ctx.ownLive(el, 'x', () => { first++; }); A.eq([first, second], [2, 1], 'one handed over after its window closed is stopped at once');
     ctx.ownLive({ closest: () => null }, 'x', () => { lost++; }); A.eq(lost, 0, 'a part built outside any open window is left to the rule itself');
     A.ok(/scopeOf, ownLive, sectionsOf,/.test(ui) && /if \(w\._scope\) w\._scope\.dispose\(\);/.test(ui), 'the windows can reach it, and closeTerm runs the scope');
   }
@@ -214,6 +219,13 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       if (/Could not load/.test(node('#dl-msg').textContent)) { down = false; U.bus.emit('agent.run.end', {}); await later(12); A.eq(node('#dl-msg').textContent, '', 'and a failure someone was shown is taken back once the library can be read'); }
       else A.ok(false, 'REFRESH says when the library cannot be read');
       owned['files-live'](); A.eq(listeners(), 0, 'a closed window stops listening to all four');
+      // a picture preview still being fetched when the window closes ends with it (it went on for up to 30 seconds)
+      let signal = null; const host = mk('host'), link = { dataset: { file: '0' }, closest: s => s === 'a[data-file]' ? link : s === '[data-i]' ? { dataset: { i: '0' }, querySelector: () => host } : null };
+      Object.assign(items[0].files[0], { preview: 'image', openUrl: '/api/file?agent=agent&path=second.md' }); node('#dl-refresh')._on.click?.({}); await later(5);
+      global.fetch = (url, o) => new Promise((ok, no) => { signal = o.signal; o.signal.addEventListener('abort', () => no(new Error('aborted'))); });
+      const opened = node('#dl-list')._on.click({ target: link, preventDefault() {}, stopPropagation() {} }); await later(5);
+      A.ok(signal && !signal.aborted && /Loading safe preview/.test(html.host), 'a picture is being fetched');
+      owned['files-preview']?.(); await opened; A.eq([signal.aborted, node('#dl-msg').textContent], [true, ''], 'closing the window ends that request, without a word about it');
     } finally { Object.assign(global, keep); if (!keep.U) delete global.U; if (!keep.document) delete global.document; if (!keep.StationUI) delete global.StationUI; }
   }
 
