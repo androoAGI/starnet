@@ -70,7 +70,9 @@ const CrewJobs = (() => {
   function row(j,r,state,word) {
     if (!r?.agentId || (state==='working' && !r.runId)) return null;
     const st=App.station(), input=j.line?.startsWith('line-') && st?.propById?.(j.line.slice(5));
-    const title=(j.name || input?.label || j.text || st?.lineName?.(j.line) || '').replace(/\s+/g,' ').trim().slice(0,120) || 'Workflow';
+    // a scheduled run is called what its chat is called (its schedule's name): its text is only the first step's words
+    const chat=/^cron-/.test(j.streamId) && typeof Workstreams!=='undefined' && Workstreams.get(j.streamId);
+    const title=(j.name || input?.label || (chat && chat.automation?.name) || j.text || st?.lineName?.(j.line) || '').replace(/\s+/g,' ').trim().slice(0,120) || 'Workflow';
     const detail=state==='needs'?word:state==='working'?String(st?.propById?.(r.dockId)?.brief || 'Workflow'):state==='failed'?'Check workflow':'';
     return {key:'job:'+j.id+':'+(r.runId || 'review'),jobId:j.id,runId:r.runId || '',agentId:r.agentId,
       line:j.line,dockId:r.dockId || '',wsId:j.streamId || '',at:j.endedAt || r.at || j.startedAt || 0,

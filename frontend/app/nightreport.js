@@ -458,7 +458,7 @@
     const kind = e.kind === 'act' ? 'acted' : (e.kind === 'decline' ? 'declined' : 'noted');
     let tail = '';
     if (e.kind === 'decline') tail = declinePhrase(e, tzOffsetMin);
-    else if (e.kind === 'act') tail = (e.detail && e.detail.title) ? String(e.detail.title) : (noteSaid(e.reason) || 'left a draft');
+    else if (e.kind === 'act') tail = (e.detail && e.detail.title) ? String(e.detail.title) : (noteSaid(e.reason) || 'started a job');   // the row written as a job starts: what came of it is a row of its own
     else tail = noteTail(e);
     return when + ' · ' + kind + (tail ? ' · ' + tail : '');
   }

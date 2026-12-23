@@ -262,6 +262,7 @@ A.ok(/noted/.test(NR.trailLine({ ts: T0610Z, kind: 'note', reason: 'delivered' }
   A.eq(NR.panelModel({ status: { ...status, lastBeatAt: at + day - 7200000 }, tzOffsetMin: -300, nowMs: at + day - 3600000 }).nextEligibleText, '1:10 AM', 'a time still today stays a clock');
   for (const reason of ['duplicate-backlog', 'duplicate-veto', 'queue-refused', 'not-ready:cold', 'no-workshop-grant', 'workshop-grant:auto', 'posture-revoked', 'off-focus', 'focus', 'stood-down', 'no-deliverable', 'error: ECONNRESET at 10.0.0.1', 'some-new-code'])
     A.ok(!/[a-z]-[a-z]+-?|:auto|ECONNRESET|error:/.test(NR.trailLine({ ts: at, kind: 'note', reason }, -300).replace('1:10 AM · noted', '')), 'plain words, never a code: ' + NR.trailLine({ ts: at, kind: 'note', reason }, -300));
+  A.eq(NR.trailLine({ ts: at, kind: 'act' }, -300), '1:10 AM · acted · started a job', 'a job that only started never says it left a draft');
   A.eq(NR.trailLine({ ts: at, kind: 'note', reason: 'duplicate-backlog' }, -300), '1:10 AM · noted · its idea was already on its list, so nothing new was made', 'and it says what happened');
 }
 
