@@ -9524,7 +9524,7 @@ const cronDriver = makeCronDriver({
   // crate arrives at the agent's bay and (with the run-lifecycle binding in world.js) the agent goes to work.
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
-  settleWorkitem: settleCronWorkitem, afterFinalizationCommitted: job => { try { withRerun.noteRan(job, () => runStore.all(), r => runStore.record(r)); } catch (e) { failNote('run-history.redone', e); } }, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
+  settleWorkitem: settleCronWorkitem, afterFinalizationCommitted: (job, fire) => { try { withRerun.noteRan(job, fire, () => runStore.all(), r => runStore.record(r)); } catch (e) { failNote('run-history.redone', e); } }, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
   cutLine: (e, jobId, runId, text) => lineRunner.cutLine(e, { routineId: jobId, job: (cronItems.get(runId) || {}).job, text }), contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
@@ -15652,7 +15652,7 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
-const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.toolsOk > 0 || r.turns > 1); }, redone: runId => !!(runStore.latest(runId) || {}).redoneBy, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.toolsOk > 0 || r.turns > 1); }, pressed: runId => (runStore.latest(runId) || {}).pressed === true, runsOf: id => (LineJobs.get(lineJobs, id) || {}).runs, redone: runId => !!(runStore.latest(runId) || {}).redoneBy, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
   lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
   respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
@@ -19398,7 +19398,7 @@ async function handleCronRun(req, res) {
   if (runsAsCommand(assembledPrompt, job.script)) {
     const runIdC = crypto.randomUUID();
     openRunAnswer(res, sink, { runId: runIdC });
-    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
+    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, once: job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
     const busC = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
     const emitC = wrapEmitDiag(makeEmitter(busC, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
     try { cronEmit('cron.fire', { jobId: job.id, runId: runIdC, scheduledFor: firedAt }); } catch (_) {}
@@ -19421,7 +19421,7 @@ async function handleCronRun(req, res) {
   // firing a concurrent duplicate. Heartbeat renews off the tee below; the driver's stale sweep governs a
   // silent manual run by exactly the same rule as a scheduled one. Removed in the finally.
   // pausedAtStart (review 7.1): a press on a routine the Commander had already paused — its result goes out, never held for a resume
-  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
+  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, once: job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
   // res 'close', not req 'close' — same disconnect-detection law as handleRun: readBody() already consumed the
   // request, so req 'close' has fired before this listener attaches and a dead watcher was never noticed (F1).
   // DETACHED (additive, APPS 2026-09-30): an app's REFRESH is the routine's own job, not the watcher's — closing the
@@ -31084,7 +31084,7 @@ function syncInterruptedRunHistory(r) {
     reason: 'interrupted', turns: Number((r.checkpoint && r.checkpoint.turn) || 0) || 0, tokens: 0,
     usd: settled ? settled.usd : 0, spendUnknown: !settled, spendSettled: settled ? settled.attestedAs : '',
     title: TurnDirective.interruptedTitle(meta, liveServiceKeys()), streamId: String(meta.streamId || ''), model: String(meta.model || ''),
-    surface: meta.surface, recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''), startedFrom: meta.startedFrom,
+    surface: meta.surface, pressed: meta.trigger === 'manual', recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''), startedFrom: meta.startedFrom,
     startedAt, endedAt, durationMs: endedAt - startedAt,
     recoveryStatus: next.status, continuedRunId, continuedReason, closedNote: closed ? closedRunNote(r) : '',
     // `error` is the plain line consumers already surface for a run that did not complete (e.g. a cron session's
@@ -31141,13 +31141,13 @@ function canContinueRunRecovery(r) {
   if (!r || r.status !== 'resolved' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.continuationPlan(r); return true; } catch (_) { return false; }
 }
-/* ONE AUTOMATIC RETRY PER INTERRUPTION CHAIN (support 11-20, "charged for failed runs"). A run that is itself a recovery
+const runStoppedAgain = runId => (runStore.latest(runId) || {}).stoppedAgain === true; /* ONE AUTOMATIC RETRY PER INTERRUPTION CHAIN (support 11-20, "charged for failed runs"). A run that is itself a recovery
    continuation (its journal's begin names recoveryOf) and was interrupted AGAIN is never continued on its own: whatever
    stopped the source (a station crash mid-tool) usually stops the retry the same way, and each pass re-sends the whole
    context on the Commander's own provider key. The page used to continue every new interrupted run automatically, so a
    crash that repeats looped paid continuations until the day spending limit stopped it. Such a run is still safe to
-   continue (canAskToContinue): the page asks first, and its yes is the only thing the automatic route accepts for it. */
-function runRecoveryWasContinuation(r) { return !!(r && r.meta && String(r.meta.recoveryOf || '')); }
+   continue (canAskToContinue): the page asks first, and its yes is the only thing the automatic route accepts for it. A run whose second try, by its schedule, was stopped asks too (stoppedAgain). */
+function runRecoveryWasContinuation(r) { return !!(r && r.meta && (String(r.meta.recoveryOf || '') || runStoppedAgain(r.runId))); }
 function canSafelyResumeRunRecovery(r) {
   if (!r || r.status !== 'resumable' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.automaticContinuationPlan(r); return true; } catch (_) { return false; }
@@ -31201,7 +31201,7 @@ function runRecoveryDto(r) {
     canContinue: !redone && canContinueRunRecovery(r),
     canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r) && !redone,
     canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r) && !redone,   // additive: an interrupted continuation, safe to resume only on the Commander's yes
-    recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
+    recoveryOf: String((r.meta && r.meta.recoveryOf) || ''), stoppedAgain: runStoppedAgain(r.runId),   // additive: the interrupted run this one was continuing; why it asks first
     parentRunId: String((r.meta && r.meta.parentRunId) || ''),   // additive: set = a delegated worker's run (WorkerContinuation.isWorkerRun)
     operationalState: redone ? (redone.state === 'ran' ? 'completed' : 'recovering') : runRecoveryOperationalState(r),
     resolution: r.resolution ? {
@@ -31340,7 +31340,7 @@ async function handleRunRecoveryContinue(req, res) {
   // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
   if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true }); const redone = withRerun.ofRun(current.meta); if (redone) return json(409, { error: redone.say + ', so it is not continued here too: that would do the work twice.' });
   if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
-    return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
+    return json(409, { error: (runStoppedAgain(runId) ? 'Its schedule ran this again and that run was stopped' : 'This run was interrupted again while it was being recovered') + ', so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
   }
   if (current.continuation) {
     if (current.continuation.continuationId !== continuationId) return json(409, { error: 'a different continuation already exists' });

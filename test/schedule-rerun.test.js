@@ -15,7 +15,7 @@ const start = o => J.boot(J.start({ jobs: [] }, Object.assign({ id: 'job-aaaaaaa
 const cut = J.get(start(), 'job-aaaaaaaaaaaa'), OUT = 'the station stopped while this job was out';
 const read = (jobs, o) => { o = o || {};
   const live = o.live || null, state = schedulerState(Object.assign({ enabled: true, jobs, again: j => (live ? null : cron.claimEndsAt(j, limits)) }, o.scheduler));
-  const r = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => o.worked === true, redone: id => id === o.redone, schedule: id => store.getJob(jobs, id), liveRun: () => live, scheduler: () => state })(o.job || cut);
+  const r = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => o.worked === true, pressed: () => o.pressed === true, runsOf: () => (o.job || cut).runs, redone: id => id === o.redone, schedule: id => store.getJob(jobs, id), liveRun: () => live, scheduler: () => state })(o.job || cut);
   A.eq(r.stop.why, r.error, 'the reason and the error say one thing');
   return [r.error, r.rerun || null]; };
 const end = new Date(due + 8 * MIN).toISOString(), SAID = [OUT + ' — send it again', null];
@@ -33,8 +33,8 @@ A.eq(read(ran), [OUT + '. Its schedule has run it again since', { state: 'ran', 
 for (const [w, say] of [[{ kind: 'charge' }, 'once the charge of an earlier call is settled'], [{ kind: 'limit', limit: 'PER DAY' }, 'once its spending limit has room']])
   A.eq(read(claimed, { scheduler: { waits: () => w } }), [OUT + '. Its schedule runs it again from the start ' + say, { state: 'owed', at: null }], 'the spending check would refuse it: not "by itself", and no time');
 // its turn was refused before it did anything: it has not run again
-for (const [how, r] of Object.entries({ 'an unsettled charge': { reason: 'error', failureCode: 'spend_history_unavailable' }, 'a limit': { reason: 'budget', outcome: 'out_of_budget' }, 'no run was made': { reason: 'context-error' }, 'its words were refused': { reason: 'blocked' }, 'no sign-in': { reason: 'error', failureCode: 'auth' } })) {
-  const no = store.markRun(claimed, 'c1', Object.assign({ runId: 'r2', status: 'error', error: 'no' }, r), { now: due + 9 * MIN });
+for (const [how, r] of Object.entries({ 'an unsettled charge': { reason: 'error', failureCode: 'spend_history_unavailable' }, 'a limit': { reason: 'budget', outcome: 'out_of_budget' }, 'no run was made': { reason: 'context-error' }, 'its words were refused': { reason: 'blocked' }, 'no sign-in': { reason: 'error', failureCode: 'auth' }, 'stopped before its first answer': { status: 'stopped', reason: 'cancelled' } })) {
+  const no = store.markRun(claimed, 'c1', Object.assign({ runId: 'r2', status: r.status || 'error', error: 'no' }, r), { now: due + 9 * MIN });
   A.eq(read(no), SAID, how + ': the old words, and SEND IT AGAIN, are right');
   A.eq(read(no, { worked: true })[1], { state: 'ran', at: null }, how + ', but only after a step had worked: it ran');
 }
@@ -44,7 +44,17 @@ A.eq(read(store.markInterrupted(store.noteOutsideStart(claimed, 'c1', 'r2'), 'c1
 for (const [how, jobs] of Object.entries({ deleted: [], 'made yearly': store.updateJob(ran, 'c1', { schedule: cron.parseSchedule('0 0 2 1 *', now) }, { now: due + 10 * MIN }), 'given a new date': store.updateJob(ran, 'c1', { schedule: cron.parseSchedule('2027-12-24T09:00:00Z', now), enabled: true }, { now: due + 10 * MIN }) }))
   for (const id of ['r1', 'r5']) A.eq(read(jobs, { redone: id, job: Object.assign({}, cut, { runs: [{ runId: 'r5' }] }) }), [OUT + '. Its schedule has run it again since', { state: 'ran', at: null }], how + ' afterwards, by the record of its ' + (id === 'r1' ? 'first' : 'cut-off') + ' step');
 // RUN NOW before its date is an extra run: the schedule's own is still to come, and it does not make this one up
-A.eq([read(make('2027-12-24T09:00:00Z')), read(store.markRun(make('2027-12-24T09:00:00Z'), 'c1', { runId: 'r2', status: 'ok', manual: true, manualAt: due + MIN }, { now: due + 2 * MIN }))], [SAID, SAID], 'pressed for next year, and once more after that');
+A.eq([read(make('2027-12-24T09:00:00Z'), { pressed: true }), read(store.markRun(make('2027-12-24T09:00:00Z'), 'c1', { runId: 'r2', status: 'ok', manual: true, manualAt: due + MIN }, { now: due + 2 * MIN }), { pressed: true })], [SAID, SAID], 'pressed for next year, and once more after that');
+// its own run, turned away the second time and then given another date: that date makes it up, so the chat does not do it as well
+const NEXT = { schedule: cron.parseSchedule('2027-12-24T09:00:00Z', now) }, turned = store.markRun(claimed, 'c1', { runId: 'r2', status: 'error', reason: 'error', error: 'no' }, { now: due + 9 * MIN });
+const dated = store.updateJob(turned, 'c1', NEXT, { now: due + 10 * MIN });
+A.eq([read(dated), read(store.resumeJob(dated, 'c1', { now: due + 10 * MIN }))[1]], [SAID, { state: 'owed', at: '2027-12-24T09:00:00.000Z' }], 'turned away, then given a new date: owed on that date once it is switched on');
+// its second run was cut by the time limit in the middle of a command; the run's own record comes after that
+const limit = store.markRun(claimed, 'c1', { runId: 'r2', status: 'error', reason: 'error', error: 'timed out', transient: true, changed: ['shell_exec'] }, { now: due + 9 * MIN });
+A.eq([limit[0].lastRetryHeld && limit[0].lastRetryHeld.runId, read(limit)[1]], ['r2', { state: 'ran', at: null }], 'the time limit ended it in the middle of a command: it may have been done, so nobody is told to send it again');
+// the list of jobs carries no step runs of its own (linejobs.js summary): it reads them, and says what the job's page says
+const listed = Object.assign({}, cut); delete listed.runs;
+A.eq(makeScheduleRerun({ scheduleOf: () => undefined, worked: () => false, pressed: () => false, runsOf: id => (id === cut.id ? [{ runId: 'r5' }] : []), redone: id => id === 'r5', schedule: () => null, liveRun: () => null, scheduler: () => null })(listed).rerun, { state: 'ran', at: null }, 'a row of the list, whose later step was done again');
 
 // nothing runs it again: the old words are right, and so is SEND IT AGAIN
 A.eq(read(store.pauseJob(claimed, 'c1', { now: due + MIN })), SAID, 'the schedule was switched off');
@@ -56,7 +66,7 @@ A.eq(cron.planTick(every, due + 30 * MIN, limits).fire, [], 'a repeating schedul
 A.eq(read(every), SAID, 'so its job still says send it again');
 for (const o of [{ entry: 'manual' }, { entry: 'sample', streamId: 'sample-1a2b3c4d' }, { streamId: 'cron-r9' }]) A.eq(read(claimed, { job: J.get(start(o), 'job-aaaaaaaaaaaa') }), SAID, 'not the job of that fire: ' + JSON.stringify(o));
 // the run itself, as its chat and its record ask (test/once-cut-chat.http.test.js is the same on a station)
-const run = (jobs, more) => { const state = schedulerState({ enabled: true, jobs, again: j => cron.claimEndsAt(j, limits) }), w = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => false, redone: () => false, schedule: id => store.getJob(jobs, id), liveRun: () => null, scheduler: () => state });
+const run = (jobs, more) => { const state = schedulerState({ enabled: true, jobs, again: j => cron.claimEndsAt(j, limits) }), w = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => false, pressed: () => false, runsOf: () => undefined, redone: () => false, schedule: id => store.getJob(jobs, id), liveRun: () => null, scheduler: () => state });
   const meta = { runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', startedAt: due + 5 }, rec = Object.assign({ reason: 'interrupted', error: 'interrupted: StarNet stopped mid-action; an action may already have happened and needs review before continuing' }, meta, more);
   return [(w.ofRun(Object.assign({}, meta, more)) || {}).state, w.row(rec).error.split('; ')[1]]; };
 const REVIEW = 'an action may already have happened and needs review before continuing';
@@ -68,11 +78,21 @@ A.eq(run(claimed, { streamId: 'work-1' }), [undefined, REVIEW], 'a run that is n
 A.eq(run(every), [undefined, REVIEW], 'a repeating schedule never makes it up');
 // WHAT IS KEPT WHEN IT HAS DONE IT AGAIN (noteRan), on the station's own store of run records
 const runs = require('../sidecar/runstore.js').makeRunStore({ io: { load: () => [], append() {} }, clock: { now: () => due + 9 * MIN } });
-const w = makeScheduleRerun({ scheduleOf: id => (runs.latest(id) || {}).cronJobId, worked: id => id === 'r2', redone: id => !!(runs.latest(id) || {}).redoneBy, schedule: id => store.getJob(ran, id), liveRun: () => 'r2', scheduler: () => null });
-const put = o => runs.record(Object.assign({ agentId: 'nova', reason: 'interrupted', startedAt: due + 5, spendUnknown: true }, o));
+const w = makeScheduleRerun({ scheduleOf: id => (runs.latest(id) || {}).cronJobId, worked: id => id === 'r2', pressed: () => false, runsOf: () => undefined, redone: id => !!(runs.latest(id) || {}).redoneBy, schedule: id => store.getJob(ran, id), liveRun: () => 'r2', scheduler: () => null });
+const put = o => runs.record(Object.assign({ agentId: 'nova', reason: 'interrupted', startedAt: due + 5, spendUnknown: true }, o)), kept = () => runs.all().map(r => [r.runId, r.redoneBy || (r.stoppedAgain ? 'stopped' : '')]);
 put({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1' }); put({ runId: 'r5', streamId: 'cron-r1', surface: 'autonomous' }); put({ runId: 'r6', streamId: 'cron-r1', surface: 'interactive' }); put({ runId: 'q1', cronJobId: 'c2', streamId: 'cron-q1' });
-put({ runId: 'r2', cronJobId: 'c1', streamId: 'cron-r2', reason: 'done', startedAt: due + 8 * MIN });
-w.noteRan(ran[0], () => runs.all(), r => runs.record(r));
-A.eq(runs.all().map(r => [r.runId, r.redoneBy]), [['r1', 'r2'], ['r5', 'r2'], ['r6', undefined], ['q1', undefined], ['r2', undefined]], 'the run and the later step that were cut off; no message, no other schedule, not the run that did it');
-put({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', recoveryStatus: 'resumable' }); A.eq([runs.latest('r1').redoneBy, runs.latest('r1').spendUnknown], ['r2', true], 'a later note on that record keeps it');
+put({ runId: 'r2', cronJobId: 'c1', streamId: 'cron-r2', reason: 'done', startedAt: due + 8 * MIN }); put({ runId: 'r9', cronJobId: 'c1', streamId: 'cron-r9', startedAt: due + 20 * MIN });
+// (the run that ended, its schedule after that: the schedule's fields can belong to another date by then)
+const FIRE = { jobId: 'c1', runId: 'r2', status: 'ok', reason: 'done', once: true, changed: false, startedAt: due + 8 * MIN }, note = (fire, sched) => { w.noteRan(sched === undefined ? ran[0] : sched, Object.assign({}, FIRE, fire), () => runs.all(), r => runs.record(r)); return kept(); };
+const NONE = [['r1', ''], ['r5', ''], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], none = { runId: 'r3', status: 'error', reason: 'error' };
+A.eq(note({ once: false }), NONE, 'a repeating schedule never makes up a run');
+A.eq(note(none), NONE, 'turned away before it did anything: nothing is kept');
+A.eq(note({ status: 'error', reason: 'error' }, Object.assign({}, ran[0], { retryCount: 1 })), NONE, 'it failed after a step and is tried again: not yet');
+A.eq(note({ runId: 'r3', status: 'stopped', reason: 'cancelled' }), [['r1', 'stopped'], ['r5', 'stopped'], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']], 'stopped before it did anything: the work is undone, and its chat asks first');
+const DONE = [['r1', 'r2'], ['r5', 'r2'], ['r6', ''], ['q1', ''], ['r2', ''], ['r9', '']];
+A.eq(note({}, store.updateJob(claimed, 'c1', NEXT, { now: due + 8 * MIN + 5 })[0]), DONE, 'done, by a run that was at work when its schedule was given a new date: the run and the later step that were cut off; no message, no other schedule, not the run that did it, none after it');
+put({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', recoveryStatus: 'resumable' }); A.eq([runs.latest('r1').redoneBy, runs.latest('r1').stoppedAgain, runs.latest('r1').spendUnknown], ['r2', true, true], 'a later note on that record keeps it');
+A.eq(w.ofRun({ runId: 'r1', cronJobId: 'c1', streamId: 'cron-r1', startedAt: due + 5 }).state, 'ran', 'and done outweighs stopped');
+put({ runId: 'r7', cronJobId: 'c1', streamId: 'cron-r7' }); note(Object.assign({}, none, { changed: true }), null);
+A.eq(runs.latest('r7').redoneBy, 'r3', 'ended in the middle of a command, its schedule deleted meanwhile: it may have been done');
 A.report('schedule-rerun.test');

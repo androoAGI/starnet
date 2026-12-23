@@ -846,7 +846,7 @@ const Chat = (() => {
         const reg = typeof SK !== 'undefined' && SK && SK.providers && SK.providers.registry;
         const route = (reg && reg.getProviderProfile && Harness.getProv) ? reg.getProviderProfile(Harness.getProv()) : null;
         const billed = !!route && !route.unmetered && route.adapter !== 'claude-cli';
-        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ' + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
+        toolLine((again.stoppedAgain ? 'this task was cut off, and the run that its schedule started in its place was stopped before it did anything. ' : 'this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ') + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
         const offer = () => recoveryOffers.set(again.runId, choices([
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }

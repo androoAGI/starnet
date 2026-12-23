@@ -3,7 +3,7 @@
    A chat continues a run that was cut off by itself when it is opened. The one-time schedule of that run starts it again too, so opening its chat
    did the work twice: two mails for one reminder. Only one of them does it now, the schedule, and the record says so, whatever becomes of the
    schedule after that. When nothing runs it again, the chat still offers what it always did: the schedule was switched off, its second run was
-   turned away, or it was RUN NOW on a schedule for another day. A real station, stopped while the answers are out. */
+   turned away, or it was RUN NOW on a schedule for another day. When its second run was stopped by hand it asks first. A real station, stopped while the answers are out. */
 'use strict';
 const A = require('./_assert.js'), http = require('node:http'), { SidecarFixture } = require('./helpers/sidecar-fixture.js');
 const MODEL = 'practice/model', CLAIM = 20000, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -14,8 +14,8 @@ const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.
   const model = http.createServer((q, s) => {
     if (q.url.includes('/models')) { s.writeHead(200, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify({ data: [{ id: MODEL, context_length: 8000, supported_parameters: ['tools'], pricing: { prompt: '0', completion: '0' } }] })); }
     let asked = ''; q.on('data', d => { asked += d; }); q.on('end', () => {
-      const florist = asked.includes('florist'); if (florist || asked.includes('dentist')) others++; else calls++;
-      if (hang) return;
+      const florist = asked.includes('florist'), locksmith = asked.includes('locksmith'); if (florist || locksmith || asked.includes('dentist')) others++; else calls++;
+      if (hang || locksmith) return;
       if (florist) { s.writeHead(401, { 'Content-Type': 'application/json' }); return s.end('{"error":{"message":"No auth credentials found","code":401}}'); }
       s.writeHead(200, { 'Content-Type': 'text/event-stream' });
       s.write('data: ' + JSON.stringify({ id: 'x', choices: [{ index: 0, delta: { role: 'assistant', content: 'It opens at seven.' }, finish_reason: null }] }) + '\n\n');
@@ -32,10 +32,10 @@ const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.
     const made = await server.deskJson('POST', '/api/cron', { name: 'Bakery', prompt: 'Say when the bakery opens.', schedule: 'in 3 seconds', tz: 'America/New_York', agentId: 'agent', arm: true }), id = made.body.job && made.body.job.id;
     A.ok(id, 'a one-time schedule: ' + JSON.stringify(made.body).slice(0, 200));
     const add = async (name, schedule) => (await server.deskJson('POST', '/api/cron', { name, prompt: 'Say when the ' + name + ' opens.', schedule, tz: 'America/New_York', agentId: 'agent' })).body.job.id;
-    const away = await add('florist', 'in 3 seconds'), press = await add('dentist', '2031-12-24T09:00:00Z');
+    const away = await add('florist', 'in 3 seconds'), halted = await add('locksmith', 'in 3 seconds'), press = await add('dentist', '2031-12-24T09:00:00Z');
     server.deskJson('POST', '/api/cron/run', { id: press }).catch(() => {});   // it is cut off too
     const row = async (it = id) => (await get('/api/cron')).jobs.find(j => j.id === it);
-    await until('the three calls', 30000, () => calls === 1 && others === 2); await sleep(500);
+    await until('the four calls', 30000, () => calls === 1 && others === 3); await sleep(500);
     await server.crash(); hang = false; await server.start();
 
     const cutOf = it => until('the record of the run', 15000, async () => (await get('/api/runs?agent=*&limit=20')).runs.find(r => r.cronJobId === it && r.reason === 'interrupted')), cut = await cutOf(id);
@@ -59,6 +59,16 @@ const until = async (what, ms, ask) => { for (const end = Date.now() + ms; Date.
     const OFFER = [[true, false, false, false, 'recoverable'], 'interrupted: StarNet stopped before this run finished; it can continue from its last durable step'];
     const gone = await cutOf(away); await until('the refused run', CLAIM + 20000, async () => (await row(away)).lastRunAt);
     A.eq([(await row(away)).lastStatus, may(await of(gone)), await says(gone)], ['error', ...OFFER], 'its second run was turned away (no sign-in): the work is undone, and the chat may continue it');
+    // its second run is stopped by hand before it said anything: nobody did the work, and somebody stopped it, so the chat asks and does not start
+    const second = await until('the second run to stop', CLAIM + 20000, async () => { const w = await row(halted); return w.lastRunAt ? 'over' : w.inFlightRunId; });
+    A.ok(second !== 'over' && (await server.deskJson('POST', '/api/cancel', { runId: second })).status === 200, 'the second run is stopped by hand');
+    await until('its end', 15000, async () => (await row(halted)).lastRunAt); await sleep(500);
+    const ASK = [[false, true, false, false, 'recoverable'], OFFER[1]], by = await cutOf(halted); let h = await of(by);
+    A.eq([(await row(halted)).lastStatus, h.stoppedAgain, may(h), await says(by)], ['stopped', true, ...ASK], 'its second run was stopped before it did anything: the chat asks first');
+    const unasked = await go(h); A.eq([unasked.status, unasked.body.askFirst, unasked.body.error], [409, true, 'Its schedule ran this again and that run was stopped, so StarNet will not retry it on its own. Ask before continuing it.'], 'and the station starts nothing without that yes');
+    A.eq((await server.deskJson('POST', '/api/cron/remove', { id: halted })).status, 200, 'its schedule is deleted'); h = await of(by);
+    A.eq(may(h), ASK[0], 'which changes nothing about that');
+    A.eq((await server.deskJson('POST', '/api/run-recoveries/continue', { mode: 'automatic', commanderAsked: true, runId: h.runId, agentId: h.agentId, continuationId: 'test-continue-2', recoveryToken: h.recoveryToken })).status, 200, 'with a yes it goes on');
     const extra = await cutOf(press); A.eq([(await row(press)).enabled, may(await of(extra)), await says(extra)], [true, ...OFFER], 'RUN NOW on a schedule for 2031: that run is not made up then, so its chat may continue it');
     A.eq((await server.deskJson('POST', '/api/cron/update', { id, patch: { schedule: '2031-12-24T09:00:00Z' } })).status, 200, 'the finished schedule is given a new date'); r = await of();
     A.eq([r ? may(r) : null, await says(cut)], [[false, false, false, false, 'completed'], WORDS + 'has run it again since'], 'which does not make its work undone');

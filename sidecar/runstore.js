@@ -548,6 +548,7 @@
       // DONE AGAIN (additive, 0.17 hold): the run in which its one-time schedule did this cut-off run's work once more (schedule-rerun.js).
       const redoneBy = str(e.redoneBy || (prior && prior.latest && prior.latest.redoneBy)).slice(0, 100);
       if (e.reason === 'interrupted' && redoneBy) entry.redoneBy = redoneBy;
+      for (const k of ['pressed', 'stoppedAgain']) if (e.reason === 'interrupted' && (e[k] === true || (prior && prior.latest && prior.latest[k] === true))) entry[k] = true;
       // ROUTINE HISTORY (additive, 2026-10-01): the scheduled routine this run fired for, so a routine's past runs are
       // one filter away (GET /api/cron/history). Present only on scheduled runs; every other row stays byte-identical.
       const cronJobId = str(e.cronJobId).slice(0, 100);
