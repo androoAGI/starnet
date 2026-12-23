@@ -166,6 +166,13 @@ const row = (html, label) => { const m = new RegExp('<span class="dim">' + label
     assert.equal(blind.watching(), true); assert.equal(row(blind.host.html, 'BALANCE'), '$21.00', 'and the card shows the number that was said'); assert.match(blind.host.html, /watching your balance/);
     blind.state.status = Object.assign({}, blind.state.status, { historyIncluded: true }); paid(blind, 22); await blind.clock.advance(5000);
     assert.equal(blind.said.length, 2); assert.equal(blind.watching(), false, 'a payment that shows later ends it');
+    // a payment that came by itself (an auto-reload, a renewal) is told, and the one they left to make is still waited for
+    const auto = fixture(); await auto.paint(); await auto.click('#credits-buy');
+    auto.state.status = Object.assign({}, auto.state.status, { balanceUsd: 6, history: [{ ts: 1_000_400, kind: 'credit', label: 'autoreload', usd: 5 }].concat(auto.state.status.history || []) }); await auto.clock.advance(5000);
+    assert.deepEqual([auto.said.length, auto.watching(), row(auto.host.html, 'BALANCE')], [1, true, '$6.00'], 'an auto-reload is told and shown, and does not end the watch');
+    await auto.clock.advance(10000); assert.equal(auto.said.length, 1, 'once');
+    paid(auto, 26); await auto.clock.advance(5000);
+    assert.deepEqual([auto.said.length, auto.said[1], auto.watching()], [2, ['✓ credits added — your balance is now $26.00', 'good'], false], 'their own payment is told too, and ends it');
     // the card could not read the balance: the first number this watch sees may already hold the payment
     const late = fixture({ status: { configured: true, linkSaved: true, linked: true, balanceUsd: null, purchaseUrl: 'https://account.test/account', historyIncluded: false, history: [] } });
     await late.paint(); await late.click('#credits-buy');

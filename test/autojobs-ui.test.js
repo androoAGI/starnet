@@ -43,6 +43,9 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
   A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
   A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
+  const badge = over => /(○ waiting|● scheduled|● running)/.exec(ctx.row({ ...job, ...over }))[1];
+  A.eq([badge({ stepsChanged: true, waits: 'waits for a review in WORK' }), badge({ workflowGone: true, waits: 'its workflow is gone' }), badge({}), badge({ waits: 'x', inFlight: true })],
+    ['○ waiting', '○ waiting', '● scheduled', '● running'], 'a lit "scheduled" stands only beside a schedule that will run by itself');
   // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
   const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
   A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));

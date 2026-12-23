@@ -270,6 +270,24 @@ const told = p => p.then(r => (r && r.replaced ? 'replaced' : 'saved'), e => 'no
     a.api.setKeyPool(['s1'], 'openai'); await a.time.pass(5);
     A.eq(await told(b.api.setKey('last', 'openai')), 'saved', 'two tabs: a change made later in the other tab is kept as usual');
   }
+  // 12b. a browser that lost its last writes in a crash counts from behind: its next save is the newest one all the same, and reaches the station
+  {
+    const s = station({}), p = page({ fetch: s.fetch });
+    for (const k of ['one', 'two', 'three']) { p.api.setKey(k, 'openai').catch(() => {}); await p.time.pass(20); }
+    const by = JSON.parse(p.store.get('starnet.byok.order.openai')).by;
+    const behind = () => page({ fetch: s.fetch, storage: Object.assign(Object.fromEntries(p.store), { 'starnet.byok.order.openai': JSON.stringify({ by, n: 1, key: 1, pool: 0, rev: '' }) }) });
+    const back = behind(); A.eq([await told(back.api.setKey('after', 'openai')), back.api.getKey('openai'), s.key('openai')], ['saved', 'after', 'after'], 'after a crash: the new key is the one the station has too');
+    const old = behind(); old.store.set('skynet.byok.key.openai', 'older'); old.api.init(); await old.time.pass(100);
+    A.eq(s.key('openai'), 'after', 'while a page that only opens never pushes its older key over it');
+  }
+  // 12c. a CUSTOM key and its new address are kept in one step: closing the page in between left the old key with the new address
+  {
+    const s = station({}), seen = [], p = page({ fetch: (u, b, r) => { if (u === '/api/providers/engine-key') seen.push([b.key, b.baseUrl]); return s.fetch(u, b, r); } });
+    await told(p.api.validateAndSetKey('first', 'custom', '', 'http://127.0.0.1:19340/v1')); await p.time.pass(20); seen.length = 0;
+    const pairs = new Set(), set = p.store.set.bind(p.store); p.store.set = (k, v) => { const r = set(k, v); queueMicrotask(() => pairs.add(p.api.getKey('custom') + ' ' + p.api.getBaseUrl('custom'))); return r; };
+    await told(p.api.validateAndSetKey('second', 'custom', '', 'http://127.0.0.1:19341/v1')); await p.time.pass(20);
+    A.eq([[...pairs].filter(x => !/^first .*19340|^second .*19341/.test(x)), seen], [[], [['second', 'http://127.0.0.1:19341/v1']]], 'a new address never stands with the old key, in the browser or on its way to the station');
+  }
   // 13. DESKTOP: a CUSTOM key the keychain refuses leaves the previous key with ITS address
   {
     const sh = shell({ refuse: ['bad'] }), p = page({ shell: sh.invoke });

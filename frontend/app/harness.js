@@ -931,6 +931,8 @@ const Harness = (() => {
         // stale = another page changed this provider on the station since this one last did: keep the revision this
         // page proved (never the newer one — that would let this page's older config win its next boot)
         if (j.stale) out.stale = true;
+        // a crash can take a browser's last writes, its count with them: this change is newer than the one the station names, so it goes on from there
+        if (j.superseded && !boot && Number.isSafeInteger(j.n) && j.n > orderOf(p).n) { noteOrder(p, { n: j.n }); return handEngineKey(p); }
         if (j.superseded) out.superseded = true;   // a newer change of this browser got there first: its answer settles the state
         else if (j.stale || orderOf(p).rev <= n) {
           if (!j.stale) noteOrder(p, { rev: n });
@@ -1445,7 +1447,8 @@ const Harness = (() => {
     }
     if (newest) await newest();   // a key entered after this one, while this one was being checked, is the one to keep
     const before = baseUrlOverride ? getBaseUrl(p) || '' : '';
-    if (baseUrlOverride && typeof setBaseUrl === 'function') await Promise.resolve(setBaseUrl(checkBase, p));
+    // the address is kept in the same step as its key and handed over with it: a reload between two saves left the old key with the new address
+    if (baseUrlOverride) { selectionRevision++; writeScoped(LS.baseUrl, p, checkBase); readinessCache.invalidate(p); }
     let stored;
     try { stored = await Promise.resolve(setKey(candidate, p)); }
     catch (e) {   // the key was not kept: the previous one goes on with its own address, never with the new one (a save still being written keeps both)
@@ -1611,7 +1614,7 @@ const Harness = (() => {
       const withdraw = () => {
         if (withdrawn || !s.id || s.dead) return;   // no id yet: its POST was never sent, so nothing waits on the station
         withdrawn = true;
-        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stream: s.id, key }) })
+        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ stream: s.id, key }, signal && signal.byYou ? { stop: true } : {})) })   // stop: the person's own Stop, not a page that went away
           .catch(e => console.warn('[run-stream] could not withdraw a stopped run:', (e && e.message) || e));
       };
       const onAbort = () => { sink.fail(abortReason(signal)); if (s.sinks.get(key) === sink) s.sinks.delete(key); withdraw(); idleCheck(); };

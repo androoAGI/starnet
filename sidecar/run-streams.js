@@ -76,7 +76,7 @@ function makeRunStreams(opts) {
      the key is malformed or already in use, or the page withdrew this key before the run arrived — the caller refuses
      the run before doing any work. The sink:
        write(name, payload)  one event line (payload already redacted by the caller); false once the run is off the stream
-       onGone(fn)            what the page leaving means for this run (called at most once, never after end/release)
+       onGone(fn)            what the page leaving means for this run (called at most once, never after end/release; fn(true): its Stop)
        end()                 the run is over: its last line, then it leaves the stream
        release()             leave without a last line (the station refused the run after attaching it) */
   function attach(id, key) {
@@ -104,9 +104,9 @@ function makeRunStreams(opts) {
   }
 
   /* The page stopped watching one run (its Stop, or any abort of that run's fetch). A run on the stream is gone at once
-     (its gone callback, as if its own response had closed); a key not yet attached is remembered so the run, arriving
+     (its gone callback, as if its own response had closed; stop: the person pressed Stop, the page is still there); a key not yet attached is remembered so the run, arriving
      later, is refused. { ok, live } — live: a run was on the stream and was let go. */
-  function withdraw(id, key) {
+  function withdraw(id, key, stop) {
     const s = streams.get(String(id == null ? '' : id));
     key = String(key == null ? '' : key);
     if (!s || s.closed || !KEY_RE.test(key)) return { ok: false, live: false };
@@ -114,7 +114,7 @@ function makeRunStreams(opts) {
     if (run) {
       s.runs.delete(key);
       run.live = false;
-      if (typeof run.gone === 'function') { try { run.gone(); } catch (e) { failNote('runstreams.withdraw.gone', e); } }
+      if (typeof run.gone === 'function') { try { run.gone(stop === true); } catch (e) { failNote('runstreams.withdraw.gone', e); } }
       return { ok: true, live: true };
     }
     s.withdrawn.add(key);
