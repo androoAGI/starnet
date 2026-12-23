@@ -1561,7 +1561,7 @@ const WorkflowPanel = (() => {
       + (mail && mail.error && mail.error !== t.lastError && mail.error !== blocked ? '<div class="trg-row-meta trg-warn">' + esc(mail.error) + '</div>' : '')
       + '<div class="trg-row-meta">fired ' + (t.fires || 0) + '× · ' + last + (t.queued ? ' · ' + t.queued + ' waiting' : '') + ' · at most ' + t.maxPerHour + '/hour</div>'
       + (cfg.task ? '<div class="trg-row-meta">Task · ' + esc(cfg.task.length > 90 ? cfg.task.slice(0, 88) + '…' : cfg.task) + '</div>' : '')
-      + (t.lastError && t.lastError !== blocked ? '<div class="trg-row-meta"><span class="trg-warn">Last error · ' + esc(t.lastError) + '</span></div>' : '');
+      + (t.lastError && t.lastError !== blocked ? '<div class="trg-row-meta"><span class="trg-warn">' + (/^(?:this folder has more than|some files here are) /.test(t.lastError) ? 'Note' : 'Last error') + ' · ' + esc(t.lastError) + '</span></div>' : '');
     if (t.kind === 'webhook') {
       html += '<div class="trg-row-meta lt-url">POST <code class="lt-code">' + esc(t.url || '') + '</code> <button type="button" class="bb sm" data-lt-copy="' + esc(t.url || '') + '">COPY URL</button></div>';
       const rv = S.ltReveal && S.ltReveal.id === t.id ? S.ltReveal : null;
