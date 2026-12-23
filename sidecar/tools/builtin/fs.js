@@ -123,19 +123,26 @@ const { note: failNote } = require('../../failopen');
        and stays it: read as UTF-8 and written back it came out damaged. Every other file is UTF-8, as ever. `whole` puts the mark back when
        a change took it along; `bad` says why a part of this text can be neither replaced nor added to.
        `old`: no UTF-8 (a Windows program's older text, one letter one byte; a file with a broken letter in it). One change turned every accent in it
-       into a question mark. It is changed byte for byte now: `text` has one character for each byte, `shown` is what a reader is given. */
+       into a question mark. It is changed byte for byte now: `text` has one character for each byte, `shown` is what a reader is given, and `words` puts what is to be
+       found or put in the same way. Where most of its letters are UTF-8 (`near`) that is UTF-8; else only plain characters are sure. */
+    const plainTrim = l => l.replace(/^[ \t\r\v\f]+|[ \t\r\v\f]+$/g, '');   // one character for each byte: A0 is part of a letter there, not a space at the end
+    function oldTextOf(raw, utf8) {
+      const text = raw.toString('latin1'); let good = 0;
+      const stray = text.replace(/[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}/g, () => { good++; return ''; }).replace(/[^\x80-\xff]+/g, '').length, near = good > stray;
+      return { utf16: false, bad: '', old: true, near, text, shown: raw.toString('utf8'), bytes: utf8, whole: t => Buffer.from(String(t), 'latin1'), words: near ? t => utf8(t).toString('latin1') : String, trim: plainTrim };
+    }
     function textOf(raw) {
       const mark = raw && raw.length > 1 ? raw.readUInt16BE(0) : 0, big = mark === 0xFEFF, utf8 = t => Buffer.from(String(t), 'utf8');
-      const plain = bad => ({ utf16: false, bad, text: raw ? raw.toString('utf8') : '', bytes: utf8, whole: utf8 });
-      if (!big && mark !== 0xFFFE) return !raw || !isUtf8 || isUtf8(raw) ? plain('') : { utf16: false, bad: '', old: true, text: raw.toString('latin1'), shown: raw.toString('utf8'), bytes: utf8, whole: t => Buffer.from(String(t), 'latin1') };
+      const plain = bad => ({ utf16: false, bad, text: raw ? raw.toString('utf8') : '', bytes: utf8, whole: utf8, words: String });
+      if (!big && mark !== 0xFFFE) return !raw || !isUtf8 || isUtf8(raw) ? plain('') : oldTextOf(raw, utf8);
       if (!big && raw.length > 3 && raw.readUInt16BE(2) === 0) return plain('UTF-32 text');
       if (raw.length % 2) return plain('UTF-16 text that ends in half a character');
       const bytes = t => { const b = Buffer.from(String(t), 'utf16le'); return big ? b.swap16() : b; };
-      return { utf16: true, bad: '', text: (big ? Buffer.from(raw).swap16() : raw).toString('utf16le'), bytes, whole: t => bytes(String(t).startsWith('\ufeff') ? t : '\ufeff' + t) };
+      return { utf16: true, bad: '', text: (big ? Buffer.from(raw).swap16() : raw).toString('utf16le'), bytes, words: String, whole: t => bytes(String(t).startsWith('\ufeff') ? t : '\ufeff' + t) };
     }
     function textToChange(raw, name, words) {
       const own = textOf(raw);
-      if (own.old && /[^\0-\x7f]/.test(words)) throw new Error('nothing was changed: ' + name + ' is text in an older encoding, not UTF-8. Only plain letters, digits and signs can be found or put in it: leave accents and symbols out of the part you change, or write the whole text with fs.write instead.');
+      if (own.old && !own.near && /[^\0-\x7f]/.test(words)) throw new Error('nothing was changed: ' + name + ' is text in an older encoding, not UTF-8. Only plain letters, digits and signs can be found or put in it: leave accents and symbols out of the part you change, or write the whole text with fs.write instead.');
       if (own.bad) throw new Error('nothing was changed: ' + name + ' is ' + own.bad + ', so replacing a part of it would damage it. Write the whole text with fs.write instead.');
       return own;
     }
@@ -928,8 +935,7 @@ const { note: failNote } = require('../../failopen');
         const moved = changedSinceSeen(aid, abs, initialBytes);
         if (moved) throw changedSinceReadError('edit', args.path, moved);
         const own = textToChange(initialBytes, args.path, args.find + '' + args.replace), txt = own.text;
-        const find = String(args.find);
-        if (!find) throw new Error('"find" must be a non-empty string');
+        if (!String(args.find)) throw new Error('"find" must be a non-empty string');
         /* UNIQUENESS. Replacing EVERY occurrence silently was the audit's top finding: a "find" like `return x;`
            rewrote five functions when the model meant one, and the result line said "5 replacements" only after
            the damage. Exactly-one-match keeps the historic path; more than one must be asked for explicitly. */
@@ -937,17 +943,18 @@ const { note: failNote } = require('../../failopen');
         const expectedCount = args.expected_count == null ? null : Math.floor(Number(args.expected_count));
         // the whole match/count/size verdict for one version of the file — run on the first read, and again on the
         // bytes found under the lock when another writer changed the file in between (same errors either way)
-        function planEdit(text, whole) {
+        function planEdit({ text, whole, words }) {
+          const find = words(args.find);
           if (text.indexOf(find) < 0) throw new Error('"find" text not found in ' + args.path + ' — read the file and match it exactly');
           const count = text.split(find).length - 1;
           if (expectedCount != null && (!(expectedCount >= 1) || !isFinite(expectedCount))) throw new Error('"expected_count" must be a positive integer');
           if (expectedCount != null && count !== expectedCount) throw new Error('"find" matches ' + count + ' place' + (count === 1 ? '' : 's') + ' in ' + args.path + ' but expected_count is ' + expectedCount + ' — nothing was changed. Re-read the file and adjust "find" or expected_count.');
           if (count > 1 && !replaceAll && expectedCount == null) throw new Error('"find" matches ' + count + ' places in ' + args.path + ' — nothing was changed. Include more surrounding text so "find" is unique to the ONE place you mean, or pass { "replace_all": true } to change all ' + count + ', or { "expected_count": ' + count + ' } to confirm that count.');
-          const next = whole(text.split(find).join(String(args.replace))), bytes = next.length;
+          const next = whole(text.split(find).join(words(args.replace))), bytes = next.length;
           if (bytes > WRITE_BYTES) throw new Error('file too large after edit (' + bytes + ' > ' + WRITE_BYTES + ' bytes)');
           return { next, count };
         }
-        let plan = planEdit(txt, own.whole);
+        let plan = planEdit(own);
         // the baseline stays OUTSIDE the lock: it can take ~10 s, and queued edits would time out behind it
         const diagnosticTicket = await beginEditDiagnostics(aid, [{ abs, base, rel: String(args.path), text: txt }], ctx);
         let drifted = false;
@@ -959,7 +966,7 @@ const { note: failNote } = require('../../failopen');
             // another writer landed during the baseline: the edit lands on THEIR text (a vanished or now-ambiguous
             // "find" refuses with the ordinary errors), never on the stale read that would erase their change
             const theirs = textToChange(current, args.path, args.find + '' + args.replace);
-            plan = planEdit(theirs.text, theirs.whole);
+            plan = planEdit(theirs);
             initial = current; drifted = true;
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
           }
@@ -1004,7 +1011,7 @@ const { note: failNote } = require('../../failopen');
           const own = textOf(bytes);
           content = bytes == null ? null : own.text;
           exists = content != null;
-          const plan = { rel: String(rel), abs: key, base: resolved.base, exists, content, initialContent: content, from: { raw: bytes, text: content, whole: own.whole }, touched: false, net: { missed: resolved.missed, holds: resolved.holds }, original: bytes };
+          const plan = { rel: String(rel), abs: key, base: resolved.base, exists, content, initialContent: content, from: { raw: bytes, text: content, whole: own.whole, words: own.words, trim: own.trim }, touched: false, net: { missed: resolved.missed, holds: resolved.holds }, original: bytes };
           plans.set(key, plan);
           return plan;
         }
@@ -1031,7 +1038,7 @@ const { note: failNote } = require('../../failopen');
             const next = addText(op);
             assertSize(op.path, next);
             plan.content = next;
-            plan.from = { raw: null, text: null, whole: textOf(null).whole };   // a whole new text is UTF-8, whatever was there
+            plan.from = Object.assign(textOf(null), { raw: null, text: null });   // a whole new text is UTF-8, whatever was there
             plan.exists = true;
             plan.touched = true;
           } else if (op.type === 'delete') {
@@ -1062,9 +1069,9 @@ const { note: failNote } = require('../../failopen');
             let current = plan.content;
             for (let h = 0; h < op.hunks.length; h++) {
               const hunk = op.hunks[h];
-              const oldText = hunkOldText(hunk);
-              const newText = hunkNewText(hunk);
-              const res = fuzzyFindAndReplace(current, oldText, newText);
+              const oldText = from.words(hunkOldText(hunk));
+              const newText = from.words(hunkNewText(hunk));
+              const res = fuzzyFindAndReplace(current, oldText, newText, { trim: from.trim });
               // name the hunk: in a multi-hunk update the model must know WHICH one to re-copy from the file
               if (!res.ok) {
                 const where = 'UPDATE ' + op.path + ' (hunk ' + (h + 1) + '/' + op.hunks.length + '): ';
@@ -1073,7 +1080,7 @@ const { note: failNote } = require('../../failopen');
                 // the same refusal: name the earlier hunk as the cause instead.
                 const staleAfterEarlierHunk = /^Could not find a match/.test(res.error)
                   && typeof plan.initialContent === 'string' && current !== plan.initialContent
-                  && fuzzyFindAndReplace(plan.initialContent, oldText, newText).ok;
+                  && fuzzyFindAndReplace(plan.initialContent, oldText, newText, { trim: from.trim }).ok;
                 if (staleAfterEarlierHunk) {
                   throw new Error(where + 'Could not find a match for patch hunk: an earlier hunk in this patch already changed these lines. Write this hunk against the text as the earlier hunks leave it, or merge the overlapping hunks into one.');
                 }

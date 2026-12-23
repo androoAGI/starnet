@@ -56,6 +56,14 @@ const job = () => { const t = makeFsTools({ fsp, pathMod: path, root: ROOT }), r
     A.ok(/^Edited list\.csv \(1 replacement\)\./.test(await o.edit({ path: 'list.csv', find: ';2', replace: ';20' })) && on('list.csv').equals(win(OLD.replace(';2', ';20'))), 'one number is changed, and not one accent');
     A.ok(/^Applied patch/.test(await o.patch(['*** Update File: list.csv', '*** Move to: list2.csv', '@@', '-total;6', '+total;24'])) && on('list2.csv').equals(win(OLD.replace(';2', ';20').replace(';6', ';24'))), 'nor by a patch, under a new name');
     const was = on('list2.csv'); A.eq([await o.edit({ path: 'list2.csv', find: ';3', replace: ';3 é' }), await o.edit({ path: 'list2.csv', find: 'café', replace: 'x' }), await o.patch(['*** Update File: list2.csv', '@@', '-total;24', '+é'])], [SAY('list2.csv'), SAY('list2.csv'), SAY('list2.csv')], 'an accent in the change itself is refused, with what to do'); A.ok(on('list2.csv').equals(was), 'and nothing is changed');
+    // A0 is a letter in an old DOS text and a space for JavaScript: a patch beside such a line dropped it
+    const dos = 'La casa est\xa0\r\nzwei\r\n'; put('dos.txt', win(dos)); const d = job(); await d.read({ path: 'dos.txt' });
+    A.ok(/^REFUSED: UPDATE dos\.txt .*Could not find a match/.test(await d.patch(['*** Update File: dos.txt', '@@', ' La casa est', '-zwei', '+drei'])) && on('dos.txt').equals(win(dos)), 'a line whose last letter is missing in the patch is not that line');
+    await d.patch(['*** Update File: dos.txt', '@@', '-  zwei ', '+drei']); A.ok(on('dos.txt').equals(win(dos.replace('zwei', 'drei'))), 'spaces at the edges may still differ');
+    // UTF-8 with one broken letter: accents and symbols can be found and put in as ever, and the broken letter stays as it is
+    const near = (a, b) => Buffer.concat([Buffer.from('grün à\n' + a + ' ✓\n'), Buffer.from([0x62, 0xE9, 0x0A]), Buffer.from(b + '\n')]); put('near.md', near('Prüfung', 'ende')); const m = job(); await m.read({ path: 'near.md' });
+    await m.edit({ path: 'near.md', find: 'Prüfung ✓', replace: 'Größe ✓' }); A.ok(on('near.md').equals(near('Größe', 'ende')), 'a file with one broken letter takes an accent in an edit');
+    await m.patch(['*** Update File: near.md', '@@', ' grün à', '-Größe ✓', '+Länge ✓']); A.ok(on('near.md').equals(near('Länge', 'ende')), 'and in a patch, beside a letter that ends in A0');
     await o.append({ path: 'list2.csv', content: 'last;9\r\n' }); A.ok(on('list2.csv').equals(Buffer.concat([was, Buffer.from('last;9\r\n')])), 'an append only adds');
 
     // UTF-8 is as ever, with and without its mark, and so is a whole new text
