@@ -65,7 +65,7 @@ async function autonomy() {
   const both = [S.setReach('observe'), S.refresh()];
   A.eq(paint(), 'Saving…', 'a save still on its way keeps saying Saving');
   go(); await Promise.all(both);
-  A.eq(paint(), 'Read only · 7/day', 'and settles on the saved limits');
+  A.eq(paint(), 'Draft only · 7/day', 'and settles on the saved limits');
 
   down = true;
   await S.setLeash(2);
@@ -74,7 +74,7 @@ async function autonomy() {
   A.ok(paint() !== 'Saving…', 'and so does a failed reset');
   down = false;
   await S.refresh();
-  A.eq(paint(), 'Read only · 7/day', 'the next read brings the real limits back');
+  A.eq(paint(), 'Draft only · 7/day', 'the next read brings the real limits back');
   A.eq(S.status().pending, false, 'nothing is left waiting');
 }
 
