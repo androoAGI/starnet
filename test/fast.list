@@ -976,6 +976,7 @@ test/stop-from-outside.test.js
 test/steer-note-not-read.test.js
 test/damaged-chat-row.test.js
 test/ended-run-reopened.test.js
+test/cut-reply.test.js
 test/retry-user-transcript.http.test.js
 test/comms-history-pin.test.js
 test/comms-deliverable-replay.test.js

@@ -392,6 +392,11 @@ function legacyMerge(local, turns) {
      row. When a reload (or a phone) finds the station's row with no echo or streamed '[steering]' line of the same wire in the
      same run, the echo is made from the station's row. The frozen legacyMerge keeps user/assistant rows only, so this runs
      in front of it and the station's steer rows leave its input. */
+  function outcomeApi() {
+    if (typeof RunOutcome !== 'undefined') return RunOutcome;
+    if (typeof require === 'function') { try { return require('./runoutcome.js'); } catch (_) { return null; } }
+    return null;
+  }
   function steeringApi() {
     try { if (typeof module !== 'undefined' && module.exports && typeof require === 'function') return require('./steering-message.js'); } catch (_) {}
     return typeof globalThis !== 'undefined' && globalThis.SteeringMessage ? globalThis.SteeringMessage : null;
@@ -778,6 +783,9 @@ function legacyMerge(local, turns) {
        · the station's own text under the user's role: left out, or one line of its own { station: 'step' | 'goal' }
        · a note sent mid-run, a row of its own or inside the reply it landed in: the message it was, in its place; what the station
          itself said on that wire is { station: 'note' }
+       · how a run ended without finishing is { station: 'ended' }, in the words of the desk's own line (chat.js endLogLine): a stop or a
+         failure under what was said until then, or alone; the station's last line of a run; the line an error left. They read as the
+         agent's own message on a phone, and a stop did not show at all (12-23)
      A part of a reply is no durable row, so it carries no rowId (a page cursor must never point into the middle of one). */
   function shownRows(input) {
     const out = [], S = steeringApi();
@@ -789,8 +797,17 @@ function legacyMerge(local, turns) {
       if (m) r.attachments = m.attachments;
       return r;
     };
+    const ended = (row, content) => { const r = Object.assign({}, row, { role: 'system', sys: false, station: 'ended', content }); for (const k of ['rowId', 'idFrom', 'kind', 'attachments']) delete r[k]; return r; };
+    const endOf = row => {
+      const e = row.stopped && row.stopNote ? row : row.ended && row.ended.stopNote ? row.ended : null; if (!e) return null;
+      const O = outcomeApi(), tone = e.stopWord && O ? O.look(O.ofWord(e.stopWord)).tone : 'stop';
+      return ended(row, (tone === 'bad' ? '✕ ' : tone === 'stop' ? '⏹ ' : tone === 'ask' ? '▲ ' : '⚠ ') + e.stopNote);
+    };
+    const said = (row, parts) => { if (textOf(row).trim()) out.push(...parts); const e = endOf(row); if (e) out.push(e); };
     for (const row of Array.isArray(input) ? input : []) {
       if (!objectRow(row)) continue;
+      if (row.sys && row.synthId && textOf(row).trim()) { out.push(ended(row, textOf(row))); continue; }
+      if (row.role === 'assistant' && !row.sys && row.error && /^[⚠✕■]/.test(textOf(row))) { out.push(Object.assign({}, row, { station: 'ended' })); continue; }
       if (wireOf(row) || row.steerEcho || (row.role === 'system' && row.kind === 'steer')) {
         const wire = wireOf(row) || textOf(row).replace(/^\[steering\] /, '');
         if (wire.trim()) out.push(note(row, wire));
@@ -799,9 +816,10 @@ function legacyMerge(local, turns) {
       const sent = stationSent(row), goal = sent ? null : TurnKinds.goalOf(row);
       if (sent) { if (sent.step) out.push(line(row, 'step', 'Step ' + sent.step + ' of the workflow')); continue; }
       if (goal != null) { out.push(line(row, 'goal', '↻ Continuing toward your session goal — ' + goal.replace(/\s+/g, ' ').trim())); continue; }
-      if (row.role !== 'assistant' || row.sys || !STEER_START.test(textOf(row))) { out.push(row); continue; }
+      if (row.role !== 'assistant' || row.sys) { out.push(row); continue; }
+      if (!STEER_START.test(textOf(row))) { said(row, [row]); continue; }
       const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
-      textOf(row).split(STEER_LINES).forEach((part, i) => { if (part.trim()) out.push(i % 2 ? note(base, part) : Object.assign({}, base, { content: part })); });
+      said(row, textOf(row).split(STEER_LINES).flatMap((part, i) => !part.trim() ? [] : [i % 2 ? note(base, part) : Object.assign({}, base, { content: part })]));
     }
     return out;
   }

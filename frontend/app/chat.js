@@ -8832,7 +8832,7 @@ const Chat = (() => {
     renderingHistory = true;   // suppress the per-row entrance animation across this bulk replay (restored below)
     const delivs = onlyTurns ? [] : replayableDeliverables(activeWs);
     const delivAgent = (activeWs && activeWs.agentId) || 'agent';
-    let di = 0;
+    let di = 0; const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // runs that did not finish: no part of one is offered as an example
     if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // a station file row teaches the ledger's copy of its file the workspace, root and id, before any chip is drawn
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
@@ -8884,7 +8884,7 @@ const Chat = (() => {
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
         if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
-        else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
+        else if (pi === parts.length - 1 && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
