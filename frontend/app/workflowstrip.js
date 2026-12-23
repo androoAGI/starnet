@@ -1081,7 +1081,7 @@ const WorkflowStrip = (() => {
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (waits?'The steps changed after you approved them for the schedule, so it waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&

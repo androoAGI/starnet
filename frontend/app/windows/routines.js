@@ -487,7 +487,7 @@
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
-        (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after you approved them. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
+        (j.stepsChanged ? '<div class="mc-detail">The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.</div>' : '') +
         (j.lastError && !(j.stepsChanged && /review the steps/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
