@@ -89,6 +89,8 @@ const CrewActivity = (() => {
       // A question can become the live chat after answering. Never redirect a
       // held slot to a different decision or another run sharing the same chat.
       if (i<0 && !anchor.job && anchor.wsId) i=list.findIndex(r=>!r.job && !r.need && r.wsId===anchor.wsId);
+      // The open chat itself asks: its question takes the slot. The chat stood there twice, once as "now" and once as "Approval".
+      if (i<0 && !anchor.job && !anchor.need && anchor.wsId) i=list.findIndex(r=>r.need && !r.job && r.wsId===anchor.wsId);
       const row=i<0 ? {...anchor, state:'read', detail:'', need:null, label:''} : list.splice(i,1)[0];
       list.splice(Math.min(list.length,full?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
     }

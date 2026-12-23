@@ -366,6 +366,10 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   eq(rows({needs:waits,sessions:[]}).get('luna').map(r=>[r.need,r.tag,!!r.said,r.urgent]),
     [['b','Review',true,false],['a','Approval',false,true],['w','Unfinished',false,false]],'a build says Review once and keeps a steady lamp; a live ask keeps its own line and its beat');
   ctx.NeedsYou.kindLabel=q=>q.kind;
+  // the open chat works, then asks: one row, still the selected one, and after the answer it is the chat's row again (0.17 list, the crew rows)
+  const chatRow={key:'chat:s',wsId:'s',title:'S',state:'working'}, askRow=list.find(r=>r.need && r.wsId==='s'), openChat={...chatRow,slot:0};
+  eq(activity.page([askRow],openChat).rows.map(r=>[r.key,!!r.selected]),[[askRow.key,true]],'the open chat is not listed twice while it asks');
+  eq(activity.page([chatRow],openChat).rows.map(r=>[r.key,!!r.selected]),[['chat:s',true]],'answered: the chat works on in the same slot');
   const active={...list[1],slot:1};
   const after=activity.page([list[0],list[2]],active);
   eq(after.rows[1].wsId,'current','held until leaving after a completion');
