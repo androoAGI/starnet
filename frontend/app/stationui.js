@@ -8444,11 +8444,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       EasyPanel.settingFold('auto-direction-fold', 'sliders', 'Limits', 'fine-tune reach pace daily limit jobs per day observe local only send &amp; publish', 'auto-limits-value') +
       '<div class="set-option-body"><div class="set-sub"><span class="set-sub-k">REACH</span></div>' +
       '<div class="set-themes" id="auto-reach" role="group" aria-label="Reach">' +
-        '<button class="set-theme" data-reach="observe" data-tip="read / research only — writes nothing">OBSERVE</button>' +
-        // LOCAL ONLY (org pass 10-14): "sandbox" read as a restriction, not as "stays on this machine"; the stored value is unchanged
-        '<button class="set-theme" data-reach="sandbox" data-tip="build &amp; write locally — nothing leaves the machine">LOCAL ONLY</button>' +
-        '<button class="set-theme" data-reach="reach" data-tip="the highest rung: unattended actions may leave the machine — send, publish, or contact external services">SEND &amp; PUBLISH</button>' +
+        '<button class="set-theme" data-reach="observe" data-tip="Leaves a written draft: no tools, no files">OBSERVE</button>' +
+        // LOCAL ONLY is the stored 'sandbox'. No host gate reads REACH past "may it build", so no tip promises that nothing leaves (test/reach-levels.e2e.test.js)
+        '<button class="set-theme" data-reach="sandbox" data-tip="Leaves files for you. Told not to send or publish, but an agent on FULL ACCESS still can">LOCAL ONLY</button>' +
+        '<button class="set-theme" data-reach="reach" data-tip="Works like LOCAL ONLY. Gives the agent no new permission: its CREW ACCESS decides what it can send">SEND &amp; PUBLISH</button>' +
       '</div>' +
+      '<p class="mc-hint">Reach sets what a job leaves for you. Crew access decides what it can send. The AI model runs wherever you connected it.</p>' +
       '<div class="set-sub"><span class="set-sub-k">JOBS PER DAY</span></div>' +
       '<div class="set-themes" id="auto-pace" role="group" aria-label="Daily job limit">' +
         '<button class="set-theme" data-pace="1">1</button>' +
