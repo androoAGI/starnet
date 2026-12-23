@@ -254,6 +254,11 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.doesNotMatch(text(homeRows[0]), /starts a group with/, 'General never reads as converting');
 
   // ---- @ in a DIRECT chat: lists the crew, keyboard picks, picking starts the group ----
+  const reserved = await boot({ crew: [roster[0], { id: 'all', name: 'All' }] });
+  await reserved.type('@al');
+  assert.ok((await reserved.key('Enter')).handled, 'the reserved-name selection is handled');
+  assert.ok(!reserved.sent.some(s => s.body?.op === 'create' || s.body?.op === 'invite'), 'a reserved handle cannot add anyone or share a conversation');
+  assert.equal(reserved.find('chat-input').value, '@al', 'the draft survives a refused address');
   const at = await boot();
   let atMembers = null;
   at.request((url, b) => {

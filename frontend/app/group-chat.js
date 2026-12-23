@@ -1483,6 +1483,12 @@ const GroupChat = (() => {
     if (!item || !ctx || !input || mentionBusy) return;
     if (input.value !== ctx.original) return autocomplete();
     const ws = active;
+    // Reject a reserved address before an invitation could share the conversation.
+    const handle = item.all ? 'all' : handleFor(item.id);
+    if (!item.all && handle.toLowerCase() === 'all') {
+      closeMentions();
+      return showError(new Error('@all reaches everyone. Give this agent a unique name to mention them individually.'));
+    }
     if (!item.member) {
       mentionBusy = true; renderMentions();
       try {
@@ -1492,11 +1498,6 @@ const GroupChat = (() => {
         } else await startGroup(ws, [item.id]);
       } catch (e) { mentionBusy = false; closeMentions(); showError(e); return; }
       mentionBusy = false;
-    }
-    const handle = item.all ? 'all' : handleFor(item.id);
-    if (!item.all && handle.toLowerCase() === 'all') {
-      closeMentions();
-      return showError(new Error('@all reaches everyone. Give this agent a unique name to mention them individually.'));
     }
     // the box may have moved on while the agent was being added: splice into what is there NOW, never the snapshot
     const cur = input.value, head = ctx.original.slice(0, ctx.end);
