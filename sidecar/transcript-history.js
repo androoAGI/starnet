@@ -1356,7 +1356,9 @@ function makeSegmentedTranscriptIo(opts) {
     const contextOnly = options && options.retractionsOnly === true;
     const out = new Map(), groups = new Map(), wanted = new Set(), parsed = new Map(), targets = new Map();
     let complete = !(degraded || unvouched || unsafe);
-    const finish = () => { Object.defineProperties(out, { proofComplete: { value: complete }, retractions: { value: targets } }); return out; };
+    // unread: the ids whose segment this read did not get to (its eight were spent). An id that is neither returned nor unread is not in the store.
+    const finish = () => { Object.defineProperties(out, { proofComplete: { value: complete }, retractions: { value: targets },
+      unread: { value: new Set([...groups].filter(([n]) => !parsed.get(n)).flatMap(([, ids]) => [...ids])) } }); return out; };
     if (!complete) return finish();
     hydrateRetractSummaries();
     for (const id of Array.isArray(rowIds) ? rowIds : []) {
@@ -1536,7 +1538,7 @@ function makeMemoryTranscriptIo(opts) {   // opts: { clock } (see above)
       for (const id of duplicate) out.delete(id);
       for (const row of stored) if (row.kind === 'retract' && Array.isArray(row.targets)) for (const id of row.targets)
         if (wanted.has(id) && (!retractions.has(id) || row.reason !== 'retry')) retractions.set(id, row.reason === 'retry' ? 'retry' : 'undo');
-      Object.defineProperties(out, { proofComplete: { value: true }, retractions: { value: retractions } });
+      Object.defineProperties(out, { proofComplete: { value: true }, retractions: { value: retractions }, unread: { value: new Set() } });
       return out;
     },
     retractionsFor(rowIds) { return this.readByIds(rowIds); },

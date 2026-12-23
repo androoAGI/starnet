@@ -931,7 +931,7 @@
     $('back').hidden = !pushed; $('gear').hidden = pushed; $('tabs').hidden = pushed || S.linkState === 'removed';
     const openRow = S.thread && S.threads.find(x => x.streamId === S.thread.streamId);
     const bw = $('bar-well'); bw.hidden = !S.thread; if (S.thread) bw.replaceChildren(well(S.thread.agentId, 'sm'));
-    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user' && !t.station);
+    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user' && !t.station && !t.from);
     $('bar-title').textContent = S.thread ? ((openRow && (plain(openRow.title) || plain(openRow.preview))) || (firstSaid && plain(firstSaid.content).slice(0, 80)) || agentName(S.thread.agentId)) : S.file ? (S.file.name || 'FILE') : S.page === 'settings' ? 'SETTINGS'
       : S.tab === 'sessions' ? 'SESSIONS' :  ((S.status && S.status.station) || 'STATION');
     const sub = $('bar-sub'); sub.hidden = !S.thread;
@@ -1298,7 +1298,7 @@
           log.appendChild(m); return;
         }
         const m = el('div', 'msg ' + (t.role === 'user' ? 'user' : 'agent'));
-        m.appendChild(el('span', 'who', t.station ? 'WORKFLOW' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
+        m.appendChild(el('span', 'who', t.station ? (t.line && t.line !== 'step' ? 'STATION' : 'WORKFLOW') : t.from ? agentName(t.from).toUpperCase() + ' · BRIEF' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
         if (hasPics(t)) {   // the pictures sent with this turn (from the phone or the desk), kept in the agent's workspace
           const box = el('div', 'files');
           for (const a of t.attachments) box.appendChild(fileNode(S.thread.agentId, a.path, a.name, a.kind === 'image'));

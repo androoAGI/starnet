@@ -64,6 +64,7 @@ function fixture(failQueue) {
   let queueCalls = 0, mapReads = 0;
   const context = {
     console: { error: noop, warn: noop }, failNote: (tag, error) => notes.push([tag, error.message]),
+    channelStore: { ledger: { haltKept() { events.push(['kept-messages', 'taken back']); return { kept: 0, durable: true }; } } },   // what a chat kept for later
     killAll: Halt.killAll, markFaulted: Halt.markFaulted, runTable: table,
     triggerSources: { closed: false, close() { this.closed = true; }, async poll() { this.halted = context.cronHalted; } },
     triggerRunner: {
@@ -120,6 +121,8 @@ for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {
       label + ': its withdrawal marker precedes the abort');
     A.ok(f.coreSignal.aborted, label + ': independent RunTable fallback remains in force');
     A.eq(f.notes.length, failQueue ? 1 : 0, label + ': only the injected storage refusal is reported');
+    // a person's E-STOP takes back what chats kept for later; the station's own fault leaves it to run after the restart
+    A.eq(f.events.filter(event => event[0] === 'kept-messages').length, kind === 'estop' ? 1 : 0, label + ': kept chat messages are taken back by an E-STOP only');
     if (failQueue) A.eq(f.notes[0] && f.notes[0][1], 'fixture queued terminal write refused', label + ': original failure is retained');
     if (kind === 'estop') {
       A.eq(response && response.halted, 6, label + ': counts include exact hub owners, the resumed walk and the fresh independent core');

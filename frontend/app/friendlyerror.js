@@ -99,6 +99,8 @@
     auth:          { retryable: false, action: 'settings', msg: 'No model is connected yet — add a provider key (or sign in with ChatGPT) to let it run.' },
     claude_cli_checking: { retryable: true, action: null, msg: 'StarNet is checking your local Claude Code sign-in. Try again once the check finishes.' },
     claude_cli_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your local Claude Code sign-in. Try again in a moment.' },
+    agy_checking: { retryable: true, action: null, msg: 'StarNet is checking your Antigravity sign-in. Try again once the check finishes.' },
+    agy_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your Antigravity sign-in. Try again in a moment.' },
     claude_cli_missing: { retryable: false, action: 'settings', msg: 'Claude Code is not installed. Open its card in AI & MODELS to set it up.' },
     claude_cli_signed_out: { retryable: false, action: 'settings', msg: 'Claude Code is not signed in. Open its card in AI & MODELS to sign in.' },
     // a provider is connected but no MODEL is picked: the fix is the model dock, not a key or a sign-in
@@ -796,6 +798,10 @@
     if (/local sign-in status unavailable for Claude Code/.test(text)) return 'claude_cli_status_unavailable';
     if (/Claude Code is not installed/.test(text)) return 'claude_cli_missing';
     if (/Claude Code is not signed in/.test(text)) return 'claude_cli_signed_out';
+    // the same for Antigravity (index.js providerReadiness): a check that has not answered is never "isn't signed in"
+    if (/(?:^|— )checking Antigravity(?:$| for | to )/.test(text)) return 'agy_checking';
+    if (/(?:^|— )Could not check Antigravity sign-in\./.test(text)) return 'agy_status_unavailable';
+    if (/— Antigravity \(agy\) is not installed/.test(text)) return 'outside_agent_missing';
     return null;
   }
   function kindFromRaw(raw, status) {

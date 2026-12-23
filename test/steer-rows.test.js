@@ -255,10 +255,10 @@ leg('windows: the desk and the phone hand the model no assistant message holding
       const station = fx.calls.slice(at).pop().messages.filter(m => m.role !== 'system').map(m => m.role + ':' + m.content);
       if (window === 'legacy') A.ok(!station.some(t => /\[steering\]/.test(t)), 'legacy: the rollback phone window never carries a note row');
       else A.ok(station.includes('user:[steering] make it blue') && !station.some(t => /^assistant:.*\[steering\]/.test(t)), window + ': the station\'s steer row reaches the phone window as a user line');
-      // (c) the phone thread shows the row, with its id, and never as prose of the agent's
+      // (c) the phone thread shows the row, with its id, as what you said there (its page draws no system rows: the note was missing, 12-23)
       const thread = await fx.phone.thread({ streamId: 's', limit: 20 });
       const mine = thread.filter(r => r.kind === 'steer');
-      A.eq(mine.map(r => [r.role, r.content, r.noteId]), [['system', 'make it blue', 'sn1']], window + ': the thread carries the steer row (a display row, role system) with its note id');
+      A.eq(mine.map(r => [r.role, r.content, r.noteId]), [['user', 'make it blue', 'sn1']], window + ': the thread carries the steer row as your message, with its note id');
       // (d) the desk: the real page window over the same two kinds of history
       const rng = mulberry32(7);
       const page = new PageModel({ streamId: 'e', now: clockFrom(20000), rng, read: sid => fx.read(sid), dispatch: () => '', redactAsk: async () => new Map(), model: { getModel: () => 'test/model', contextLimitOf: () => 128000 } });

@@ -629,6 +629,8 @@ test/turnmerge.trimmed-marker.test.js
 test/turn-dual.test.js
 test/save-merge.identity.test.js
 test/turnmerge.phone.test.js
+test/phone-desk-agree.test.js
+test/privacy-pages-agree.test.js
 test/turn-identity.property.test.js
 test/turn-view.matrix.test.js
 test/turn-owner-proof.test.js
@@ -1392,6 +1394,7 @@ test/channels.first-message-stream.test.js
 test/channels.outbox.test.js
 test/channels.inbox-recovery.test.js
 test/channels.outside-next-turn.test.js
+test/channels.estop-kept.test.js
 test/channels.delivery.golden.test.js
 test/channels.commands.test.js
 test/channels.desktop-commands.test.js

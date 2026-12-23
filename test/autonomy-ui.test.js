@@ -35,6 +35,12 @@ const autoSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/au
 A.ok(autoSrc.includes('StationUI.initiativeLabel(sum.initiative)') && !autoSrc.includes("leash: 'BUILD'"), 'AUTOMATE names the rung through StationUI.initiativeLabel, never a private BUILD copy');
 A.ok(!src.includes('autonomy to BUILD or FREE') && src.includes("initiativeLabel('leash') + ' or ' + initiativeLabel('free')"), 'the lifecycle note names the arming rungs by their rendered labels');
 for (const lvl of Au.REACH) A.ok(new RegExp('data-reach="' + lvl + '"').test(src), 'the dial has a Reach button for "' + lvl + '"');
+// hold 0.17.0 item 22: no rung's words promise what the station does not hold back (test/reach-levels.e2e.test.js)
+for (const lvl of Au.REACH) {
+  const tip = (new RegExp('data-reach="' + lvl + '" data-tip="([^"]*)"').exec(src) || [])[1] || '';
+  A.ok(tip && !/nothing leaves|leave the machine|may leave|contact external/i.test(tip), 'the ' + lvl + ' tip promises nothing about what leaves: ' + tip);
+}
+A.ok(src.includes('Reach sets what a job leaves for you. Crew access decides what it can send. The AI model runs wherever you connected it.'), 'the open Limits fold says it in plain sight');
 
 // the PACE row surfaces the leashPerDay knob: a #auto-pace container plus a button for each of the four presets
 // (1/3/6/12) covering the engine's LEASH_MIN..LEASH_MAX span, written through AutonomyStore.setLeash.

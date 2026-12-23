@@ -146,6 +146,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-steps-'));
     const late = { id: 'w2', history: [] };
     await Card.closedRun(late, { runId: 'r10', status: 'closed' }, () => { late.history.push({ closed: true, sourceRunId: 'r10' }); return Promise.resolve(true); }, again);
     A.eq(reads, 1, 'a read already on its way is waited for, not doubled');
+    // its record is kept: when the connection drops again later, that run is still the newest unfinished one, and it is old news
+    const kept = { id: 'w3', lastRunReason: 'interrupted', history: [{ closed: true, sourceRunId: 'r11' }] }, old = { runId: 'r11', status: 'closed' };
+    A.eq(await Card.closedRun(kept, old, () => null, again), true, 'opening the chat answers for the stopped run once');
+    A.eq(await Card.closedRun(kept, old, () => null, again), false, 'a later drop is not about it, so the chat says the connection is back');
     delete global.Workstreams; delete global.App;
   }
   // TRY AGAIN under the station's line: chat.js's own repaint, run for real

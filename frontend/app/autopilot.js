@@ -648,7 +648,7 @@
     lines.push('- Do the real work with your tools (web read/search, files). Ground factual claims in what the tools return. Write every file for this deliverable UNDER "' + dir + '/" (use paths like "' + dir + '/<file>").');
     // token-burn audit 2026-10-17: this used to say "You cannot run commands or tests" while shell_exec was wired, so the
     // act wrote its report first and verify-on-stop then bought a second pass to check it (16 of 29 real shifts, ~18M tokens).
-    lines.push('- LOCAL ONLY: never send, publish, spend, or message. If you have a shell, CHECK the work BEFORE you write the manifest (a patch: `git apply --check` from the repo root; code: a syntax check or its test) and claim only what that check proved; list what a human still needs to verify.');
+    lines.push('- LEAVE THE RESULT HERE: never send, publish, spend, or message. If you have a shell, CHECK the work BEFORE you write the manifest (a patch: `git apply --check` from the repo root; code: a syntax check or its test) and claim only what that check proved; list what a human still needs to verify.');
     lines.push('- When finished, write a manifest to "' + dir + '/deliverable.json" with EXACTLY this shape:');
     lines.push('  { "v": 1, "runId": "' + String(ctx.runId || '') + '", "agentId": "<your id>", "backlogId": "' + backlogId + '",');
     // 'patch' MUST be listed here: the PROJECT PATCH rule above tells the agent to set it, and the apply path
