@@ -21,11 +21,13 @@ const Harness = (() => {
 
   // Resolve a model id against the warmed catalogs, preferring the ACTIVE provider's (the same id can
   // exist under two providers with different windows/prices, e.g. a direct slug vs an OpenRouter one).
-  function catalogModel(id) {
+  // `only` (setup's picked card) asks ONE provider's list: a local model must not wear another provider's price for the same id
+  function catalogModel(id, only) {
     if (!id) return null;
-    const p = normalizeProviderId(getProv());
+    const p = normalizeProviderId(only || getProv());
     const own = modelsByProv[p];
     if (own && own[id]) return own[id];
+    if (only) return null;
     for (const k in modelsByProv) { const m = modelsByProv[k] && modelsByProv[k][id]; if (m) return m; }
     return null;
   }
@@ -1118,8 +1120,8 @@ const Harness = (() => {
   }
 
   /* per-million pricing for a model id, if known from the catalog */
-  function priceOf(id) {
-    const m = catalogModel(id);
+  function priceOf(id, only) {
+    const m = catalogModel(id, only);
     if (!m || !m.pricing) return null;
     const inP = parseFloat(m.pricing.prompt) * 1e6;
     const outP = parseFloat(m.pricing.completion) * 1e6;
@@ -1130,8 +1132,8 @@ const Harness = (() => {
   /* the model's real max context-window length (tokens) from the catalog, or 0 if unknown.
      The sidecar's model endpoint carries OpenRouter context_length through to the browser; if
      that endpoint is unavailable we fall back to the public OpenRouter catalog. */
-  function contextLimitOf(id) {
-    const m = catalogModel(id);
+  function contextLimitOf(id, only) {
+    const m = catalogModel(id, only);
     return (m && m.context_length) || 0;
   }
   // the window a RUN on this route works in (the sidecar's /api/models runWindow: the model's own, stopped at a

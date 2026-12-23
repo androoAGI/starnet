@@ -124,7 +124,7 @@ function gauge(cs) {
   // runWindow: starnet is metered (the 200k tier), openrouter books the billed cost (BILLED_COST_ROUTES, the whole
   // window). genesisModels is what Harness.listModels(pickedProvider) returned (normalized rows carry runWindow).
   const harness = read('frontend/app/harness.js');
-  const lookups = ['  function catalogModel(id) {', '  function contextLimitOf(id) {', '  function runWindowOf(id) {', '  function priceOf(id) {']
+  const lookups = ['  function catalogModel(id, only) {', '  function contextLimitOf(id, only) {', '  function runWindowOf(id) {', '  function priceOf(id, only) {']
     .map(sig => { const b = fnBody(harness, sig); A.ok(b && b.length < 2000, 'harness.js ' + sig.trim() + ' is sliced'); return b; }).join('\n');
   const OR_ID = 'google/gemini-2.5-pro';
   const ROWS = {

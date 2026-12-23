@@ -2406,9 +2406,9 @@ const App = (() => {
   function usdPerM(n) { if (!isFinite(n)) return ''; if (n >= 1) return '$' + (Math.round(n * 10) / 10); if (n > 0) return '$' + (Math.round(n * 100) / 100); return '$0'; }
   function modelMetaStr(id) {
     const parts = [];
-    const lim = Harness.contextLimitOf ? Harness.contextLimitOf(id) : 0;
+    const lim = Harness.contextLimitOf ? Harness.contextLimitOf(id, pickedProvider) : 0;
     if (lim) { const fmt = (typeof CtxGauge !== 'undefined' && CtxGauge.fmtTokens) ? CtxGauge.fmtTokens : (n => String(n)); parts.push(fmt(lim)); }
-    const pr = Harness.priceOf ? Harness.priceOf(id) : null;
+    const pr = Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;
     if (pr) parts.push(usdPerM(pr.in) + '/' + usdPerM(pr.out));
     return parts.join('  ·  ');
   }
@@ -2520,8 +2520,8 @@ const App = (() => {
     // the station's stored provider, which only WAKE sets, and two routes can list one id with different run windows
     // (StarNet credits work in a 200k tier, OpenRouter in the whole window) — final-polish 10-23
     const row = genesisModels.find(m => m && m.id === id) || null;
-    const limit = (row && +row.context_length) || (Harness.contextLimitOf ? Harness.contextLimitOf(id) : 0);
-    const price = Harness.priceOf ? Harness.priceOf(id) : null;
+    const limit = (row && +row.context_length) || (Harness.contextLimitOf ? Harness.contextLimitOf(id, pickedProvider) : 0);
+    const price = Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;
     if (limit || price) {
       // the catalog knows this model — surface BOTH context window and $/M in/out (previously ctx only)
       const fmt = (typeof CtxGauge !== 'undefined' && CtxGauge.fmtTokens) ? CtxGauge.fmtTokens : (n => String(n || 0));

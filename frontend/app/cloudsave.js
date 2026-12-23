@@ -660,6 +660,18 @@ const CloudSave = (() => {
     } catch (_) { return null; }
   }
 
+  // How long the read of the saved station may take. The first try stays short, so a hung sidecar never holds up the boot. But a
+  // station that needs longer than that (a big save, a busy disk) lost EVERY try at the same point, and a page with no copy of its
+  // own sat on SAVE REQUEST LOST for good. So a read that ran out of time gives the next one twice as long, up to 20 s, and the
+  // reload that follows a good retry (app.js) starts from there: it is this tab's, in sessionStorage.
+  const PULL_MS = 2500, PULL_MAX_MS = 20000, PULL_KEY = 'starnet.savePullMs';
+  let pullMs = PULL_MS;
+  try { pullMs = Math.min(PULL_MAX_MS, Math.max(PULL_MS, Number(sessionStorage.getItem(PULL_KEY)) || 0)); } catch (_) {}
+  function pullRanOut() {
+    pullMs = Math.min(PULL_MAX_MS, pullMs * 2);
+    try { sessionStorage.setItem(PULL_KEY, String(pullMs)); } catch (_) {}
+  }
+
   // bounded so a hung/slow sidecar can never block boot — on timeout we abort and fall back to the local cache.
   function pull() {
     // DEV-ONLY fault injection (stranded-user testing law): with a SKYNET_DEV seed loaded, a localStorage flag
@@ -672,7 +684,7 @@ const CloudSave = (() => {
       }
     } catch (_) {}
     let ctl = null, t = null;
-    try { ctl = new AbortController(); t = setTimeout(() => { try { ctl.abort(); } catch (_) {} }, 2500); } catch (_) {}
+    try { ctl = new AbortController(); t = setTimeout(() => { pullRanOut(); try { ctl.abort(); } catch (_) {} }, pullMs); } catch (_) {}
     return fetch(ENDPOINT + '?agent=' + encodeURIComponent(AGENT_ID), { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(async r => {
         if (!r.ok) {
