@@ -52,7 +52,7 @@ window.OverseerSetup = (() => {
     screen().dataset.connection = 'choose';
     screen().querySelector('.ov-connection').hidden = true;
     el('ov-brain').scrollTop = 0;
-    clearAgyValidation();
+    clearAgyValidation(); { const m = el('connect-msg'); if (m) m.textContent = ''; }   // what the last provider still needed says nothing about the list
     screen().querySelector('.prov.sel:not(.hidden)')?.focus();
   }
   function reflectModel(item, provider, models) {

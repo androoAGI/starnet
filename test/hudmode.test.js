@@ -544,6 +544,8 @@ const T0 = 1_800_000_000_000;
   A.eq(H.widgetTiles([older, ended, lately], 'agent', agents).tiles[0].step, 'Asked you a question · 20m ago', 'the idle agent\'s LAST finish is its newest end…');
   A.eq(H.widgetTiles([older, lately], 'agent', agents).tiles[0].step, 'Completed · 1h ago', '…never the oldest question the deck puts first');
   A.eq(H.widgetTiles([], 'nobody', []).tiles, [], 'no roster, no tile');
+  A.eq([H.widgetTiles([older, lately], 'agent', agents).tiles[0].asks, H.widgetTiles([], 'agent', agents).tiles[0].asks], [older.state === 'ask', false], 'an idle agent\'s strip knows whether a question is still open');
+  A.ok(/tile\.asks \? 'NEEDS YOU' : 'ALL QUIET'/.test(require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/hudmode.js'), 'utf8')), 'and never says ALL QUIET over one');
   A.eq([H.fmtClock(42_000), H.fmtClock(725_000), H.fmtClock(3_723_000), H.fmtClock(-1)], ['0:42', '12:05', '1:02:03', ''], 'run clock');
 }
 

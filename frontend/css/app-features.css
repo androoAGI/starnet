@@ -515,7 +515,7 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
   & .sk-exchange-row input::placeholder { color: var(--market-sub); opacity: .94; }
   & #sk-link-help { margin: 0; }
   & .sk-more-ways { padding: 0 12px; border: 1px solid var(--market-edge); border-radius: 9px; }
-  & .sk-more-ways > summary { padding: 9px 0; }
+  & .sk-more-ways > summary { padding: 9px 0; border: 0; }
   & .sk-more-ways .consent-btn { flex: 1 1 auto; }
   & .sk-more-ways input { flex-basis: calc(50% - 6px); }
   & .sk-more-ways label.consent-btn { width: fit-content; }

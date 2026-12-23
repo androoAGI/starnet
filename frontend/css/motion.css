@@ -367,7 +367,7 @@ button:active {
    replaced by a quiet inset track and a solid sliding handle.
    Scoped to .set-row so only Settings-style toggles are affected.
    ============================================================ */
-.set-row input[type=checkbox], .mkt input[type=checkbox] {
+.set-row input[type=checkbox], :is(.mkt, .ws-required) input[type=checkbox] {
   -webkit-appearance: none; appearance: none;
   position: relative; vertical-align: middle;
   box-sizing: border-box; width: 44px; height: 24px; margin: 0 8px 0 0; padding: 0;
@@ -379,10 +379,10 @@ button:active {
               background-color var(--t-fast) var(--ease-soft),
               box-shadow var(--t-fast) var(--ease-soft);
 }
-.set-row input[type=checkbox]::before, .mkt input[type=checkbox]::before {
+.set-row input[type=checkbox]::before, :is(.mkt, .ws-required) input[type=checkbox]::before {
   content: none;
 }
-.set-row input[type=checkbox]::after, .mkt input[type=checkbox]::after {
+.set-row input[type=checkbox]::after, :is(.mkt, .ws-required) input[type=checkbox]::after {
   content: ''; position: absolute; top: 2px; left: 2px;
   width: 18px; height: 18px; border-radius: 3px;
   background: color-mix(in srgb, var(--ph) 65%, var(--panel2));
@@ -391,26 +391,26 @@ button:active {
               background-color var(--t-fast) var(--ease-soft),
               box-shadow var(--t-fast) var(--ease-soft);
 }
-.set-row input[type=checkbox]:checked, .mkt input[type=checkbox]:checked {
+.set-row input[type=checkbox]:checked, :is(.mkt, .ws-required) input[type=checkbox]:checked {
   border-color: var(--ph);
   background: color-mix(in srgb, var(--ph) 20%, var(--panel2));
   box-shadow: inset 0 1px 3px rgba(0,0,0,.45);
 }
-.set-row input[type=checkbox]:checked::before, .mkt input[type=checkbox]:checked::before {
+.set-row input[type=checkbox]:checked::before, :is(.mkt, .ws-required) input[type=checkbox]:checked::before {
   content: none;
 }
-.set-row input[type=checkbox]:checked::after, .mkt input[type=checkbox]:checked::after {
+.set-row input[type=checkbox]:checked::after, :is(.mkt, .ws-required) input[type=checkbox]:checked::after {
   transform: translateX(20px);
   background: var(--ph-bright);
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.45), 0 1px 2px rgba(0,0,0,.5);
 }
-.set-row input[type=checkbox]:hover:not(:disabled), .mkt input[type=checkbox]:hover:not(:disabled) {
+.set-row input[type=checkbox]:hover:not(:disabled), :is(.mkt, .ws-required) input[type=checkbox]:hover:not(:disabled) {
   border-color: var(--ph-bright);
 }
-.set-row input[type=checkbox]:focus-visible, .mkt input[type=checkbox]:focus-visible {
+.set-row input[type=checkbox]:focus-visible, :is(.mkt, .ws-required) input[type=checkbox]:focus-visible {
   outline: 2px solid var(--ph-bright); outline-offset: 3px;
 }
-.set-row input[type=checkbox]:disabled, .mkt input[type=checkbox]:disabled {
+.set-row input[type=checkbox]:disabled, :is(.mkt, .ws-required) input[type=checkbox]:disabled {
   opacity: 0.6; cursor: not-allowed;
 }
 /* keep the label text aligned with the new pill — ONLY on rows that carry a

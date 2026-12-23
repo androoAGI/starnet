@@ -464,10 +464,10 @@ const lift = (header, ctx, name) => {
   A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(refollow\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame, a follower re-pinned right behind it)');
   const resized = A.fnBody(chat, '  function followLiveResize() {');
   const runResize = ctx => require('node:vm').runInNewContext(resized + '\nfollowLiveResize()', ctx);
-  for (const [change, follow] of [[{},true],[{stick:false},false],[{userScrollHeld:true},false],[{userScrollAt:Date.now()},false],[{runPendingOf:()=>true},false],[{isBusy:()=>false},false]]) {
-    const log = { scrollTop:12, scrollHeight:830, clientHeight:380 };
-    runResize({log, stick:true, userScrollHeld:false, userScrollAt:0, isBusy:()=>true, activeWs:{}, runPendingOf:()=>null, ...change});
-    A.eq(log.scrollTop,follow ? 830 : 12,'resize follows only a live turn under a follower, leaving approvals alone');
+  for (const [change, follow] of [[{},true],[{stick:false},false],[{userScrollHeld:true},false],[{userScrollAt:Date.now()},false],[{runPendingOf:()=>true},false],[{historyPinPending:3},false],[{greeting:true},false]]) {
+    const log = { scrollTop:12, scrollHeight:830, clientHeight:380, querySelector:()=>change.greeting ? {} : null };
+    runResize({log, stick:true, userScrollHeld:false, userScrollAt:0, historyPinPending:0, activeWs:{}, runPendingOf:()=>null, ...change});
+    A.eq(log.scrollTop,follow ? 830 : 12,'a resize keeps a follower on the newest line, working or idle, and leaves readers, approvals, loading history and a greeting alone');
   }
   const rf = A.fnBody(chat, '  function refollow() {');
   A.ok(/^\s*function refollow\(\) \{\s*if \(!\(stick && log\)\) return;\s*log\.scrollTop = log\.scrollHeight;/.test(rf), 'that re-pin moves only a follower: a reader scrolled up stays where they are');

@@ -19,6 +19,12 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
 const overview = layout(nags, options);
 assert.equal(overview.length, 1);
 assert.equal(overview[0].lines[0], '3 ISSUES', 'aggregate counts real findings, including two on one prop');
+// 0.17.0: a brand-new station's two steps with nobody at them read "2 ISSUES", as if something were broken
+const narrowInk = { ...options, measure: t => Array.from(t).length * 3.2 };   // the floor's own 8 px face
+const bare = nags.slice(0, 2).map(n => ({ ...n, open: true, warn: false }));
+assert.equal(layout(bare, narrowInk)[0].lines[0], '2 STEPS NEED AN AGENT', 'steps nobody works at yet are named, not counted as issues');
+assert.equal(layout(bare.slice(0, 1), narrowInk)[0].lines[0], '1 STEP NEEDS AN AGENT');
+assert.equal(layout([bare[0], nags[2]], narrowInk)[0].lines[0], '2 ISSUES', 'a real finding beside one keeps the count');
 assert.equal(overview[0].warn, false, 'a blocker never becomes a warning when aggregated');
 assert.ok(inside(overview[0], room), 'bottom-right overview text stays inside the room');
 assert.equal(layout([], options).length, 0, 'no label without actual findings');

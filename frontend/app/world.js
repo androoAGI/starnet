@@ -4094,7 +4094,7 @@ const World = (() => {
        body on furniture it never walked to. Only the two real-seat planners set a pendSeat, so a stale one is
        rare enough to be invisible until it isn't. Safe to release before the plan can fail: every caller is the idle
        decision, which only runs when the body is free to move. */
-    releaseSeat();
+    releaseSeat(); if (couch.t === 'booth' && ((couch.r | 0) & 3) === 2) return false;   // a booth seen from behind hides its sitter: nobody vanishes into it
     const w = couch.w || 1, h = couch.h || 1;
     const vertical = !!((couch.r | 0) & 1), span = vertical ? h : w;
     const lo = span >= 3 ? 1 : 0, hi = span >= 3 ? span - 2 : span - 1;   // skip an arm tile each end when wide
@@ -8862,7 +8862,7 @@ const World = (() => {
       const desk=b.sitting&&deskPropFor(aid);
       if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
-      const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
+      if (hx < -panX / scale - 6 || hx > (cv.width - panX) / scale + 6 || top > (cv.height - panY) / scale || bodyPosY(b) < -panY / scale) continue;  /* its agent is out of view: no tag stuck to the edge */  const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
       const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
       // RIGHT ABOVE THE HEAD (Andrew 10-26): centred over the agent; when a neighbour's tag is already there it steps up
       // one row (twice at most), never sideways — so every tag stays over its own agent.
@@ -8890,7 +8890,7 @@ const World = (() => {
       const { p, nm, task, taskLines, what, w, H, x, y, hx, top } = d;
       const { aid, k, b, t0, full } = p;
       const suit = b.color || ink.ph;
-      ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;
+      ctx.shadowBlur = 0; ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;   // (the last tag's glow bled into this plate)
       const sx = Math.round(Math.max(x + 2, Math.min(x + w - 2, hx)));
       ctx.fillRect(sx, y + H - 1, 0.6, Math.max(0, top + 2 - (y + H - 1)));   // a stem down to its own head
       // IDENTITY: a dark, slightly see-through plate (the deck shows through), the suit colour as its edge and its name
@@ -8903,7 +8903,7 @@ const World = (() => {
       if (!full) {
         ctx.shadowColor = suit; ctx.fillStyle = suit; ctx.fillText(nm, tx, base);
         const nx = tx + ctx.measureText(nm).width + cw;
-        ctx.shadowColor = ink.glow; ctx.fillStyle = task ? ink.bright : (k.live ? ink.ph : ink.faint);
+        ctx.shadowColor = ink.glow; ctx.fillStyle = task ? ink.bright : (k.live ? ink.ph : ink.dim);
         fadeText(task || what, nx, base, x + w - PAD - nx, cw);
         continue;
       }
@@ -9255,7 +9255,7 @@ const World = (() => {
         if (ri) label = rp.role + ' — ' + ri.desc.toUpperCase() + ' — CLICK';
       }
       if (e.tile) out.push({ x: e.tile.x, y: e.tile.y, w: 1, h: 1, label, warn: !!e.warn });
-      else { const p = e.propId != null && byId[e.propId]; if (p) out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label, warn: !!e.warn }); }
+      else { const p = e.propId != null && byId[e.propId]; if (p) out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label, warn: !!e.warn, open: e.code === 'UNBOUND_BAY' }); }
     }
     // beyond the compiler — two silent failure modes the floor must also confess:
     // (a) a BOUND bay whose room grants no computer: routed work arrives and the run can't act (the compute
@@ -9432,7 +9432,7 @@ const World = (() => {
           if (row) lines.push(row);
         }
       } else {
-        const text = zoom < 1.5 ? g.nags.length + (g.nags.length === 1 ? ' ISSUE' : ' ISSUES')
+        const text = zoom < 1.5 ? g.nags.length + (g.nags.every(n => n.open) /* only steps nobody works at yet: a fresh station has two, and nothing is wrong */ ? (g.nags.length === 1 ? ' STEP NEEDS AN AGENT' : ' STEPS NEED AN AGENT') : g.nags.length === 1 ? ' ISSUE' : ' ISSUES')
           : g.nags[0].label.split(' — ')[0] + (g.nags.length > 1 ? ' +' + (g.nags.length - 1) : '');
         lines = [fitText(text, maxWidth)];
       }
@@ -9539,7 +9539,7 @@ const World = (() => {
     const p = hoverCap.p;
     ctx.save();
     ctx.font = NAG_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const cx = (p.x + (p.w || 1) / 2) * T, ty = p.y * T - 8, tw = ctx.measureText(hoverCap.text).width, pad = 3;
+    const cx = (p.x + (p.w || 1) / 2) * T, ty = roomOfLocalTile(p.x, p.y - 1) ? p.y * T - 8 : (p.y + (p.h || 1)) * T + 9 /* under a piece on the back wall: the room's sign hangs there */, tw = ctx.measureText(hoverCap.text).width, pad = 3;
     // a small dark plate behind the letters (the AWAITING tag's idiom) so the name never crosses busy sprite pixels
     ctx.globalAlpha = 0.78; ctx.fillStyle = '#04100a';
     ctx.fillRect(Math.round(cx - tw / 2 - pad), Math.round(ty - 7), Math.round(tw + pad * 2), 9);

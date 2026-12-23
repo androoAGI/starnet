@@ -361,6 +361,7 @@ const Marketplace = (() => {
       if (archs.some(a => a && a.id === spec.id)) archiveOpen = true;
     } catch (_) {}
     renderBar(); renderStage();
+    if (isNarrowBay()) { const m = root && root.querySelector('.mkt'); if (m) m.classList.add('show-dossier'); }   // its sheet, not the top of the list
   }
   // R5 "BOTTLE A RUN" consume: app.js seeds ctx.recipeMint (a Recipes.mintFromRun proposal — a DRAFT custom recipe
   // pre-filled from a 👍-rated run's directive, carrying sourceRunId) before opening the bay on the RECIPES tab.

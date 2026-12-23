@@ -3495,13 +3495,13 @@ html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .station-build-meta span {
    ============================================================ */
 /* ---- A · the screens: a window is the same device as CREW and COMMS, a glass body with dark screens set into it.
    The glass shows as an 11px frame round a screen; a narrow window (large TEXT SIZE on a small display) gives that
-   frame back to the screen, so nothing inside is squeezed ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
+   frame back to the screen down to the 8px the metal edge covers, so nothing is squeezed and a scroll bar never hides under it ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-rail, .con-pane, .mkt-stage, .term-body:not(.term-console-body):not(.mkt-window-body)) {
   border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-col { gap: 9px; }
 /* AUTOMATE is one screen per tab: its ON ITS OWN line is a slim screen of its own over the page, the rung in a readout */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .auto-own { padding: 6px 8px 6px 16px; border: 0; border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow); }

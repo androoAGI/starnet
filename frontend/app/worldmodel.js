@@ -1977,7 +1977,7 @@ const WorldModel = (() => {
         const relaid = [], lost = [], ends = new Set();
         for (const l of mine) {
           const A = propById(l.from.prop), B = propById(l.to.prop);
-          const r = (A && B) ? planBelt(A, B, true) : fail('NOT_FOUND', 'no such prop');
+          const r = (A && B) ? planBelt(A, B, true, { anyLength: true }) : fail('NOT_FOUND', 'no such prop');
           if (!r.ok) { lost.push({ id: l.id, from: l.from.prop, to: l.to.prop, msg: r.msg }); continue; }
           for (const d of layBelt(A, B, r, true, l)) dirty.push(d);
           relaid.push(l.id); ends.add(A.id); ends.add(B.id);
@@ -2008,7 +2008,7 @@ const WorldModel = (() => {
       const relaid = [], lost = [], ends = new Set();
       for (const l of mine) {
         const A = propById(l.from.prop), B = propById(l.to.prop);
-        const r = (A && B) ? planBelt(A, B, true) : fail('NOT_FOUND', 'no such prop');
+        const r = (A && B) ? planBelt(A, B, true, { anyLength: true }) : fail('NOT_FOUND', 'no such prop');
         if (!r.ok) { lost.push({ id: l.id, from: l.from.prop, to: l.to.prop, msg: r.msg }); continue; }
         for (const d of layBelt(A, B, r, true, l)) dirty.push(d);
         relaid.push(l.id); ends.add(A.id); ends.add(B.id);
@@ -3052,8 +3052,8 @@ const WorldModel = (() => {
       // rebuild the path start→goal
       const path = [];
       let ck = hit.key;
-      while (ck) { const pp = ck.split(','); path.unshift({ x: +pp[0], y: +pp[1] }); ck = prev.get(ck); }
-      if (via && new Set(path.map(t => beltKey(t.x, t.y))).size !== path.length)
+      while (ck) { const pp = ck.split(','); path.unshift({ x: +pp[0], y: +pp[1] }); ck = prev.get(ck); }  const gapOf = (a, aw, b, bw) => Math.max(0, b - a - aw, a - b - bw), straight = gapOf(A.x, A.w || 1, B.x, B.w || 1) + gapOf(A.y, A.h || 1, B.y, B.h || 1);  // A BELT NEVER TOURS THE STATION: boxed in by another line, two machines 10 tiles apart got 200 tiles through five rooms
+      if (!(o && o.anyLength) && path.length > 40 && path.length > 4 * (straight + 4)) return sendFail('ROUNDABOUT', 'The only free way there is ' + path.length + ' tiles round the station. Something blocks the short way: move a machine, or the belt between them.', 'NO SHORT WAY · THE BELT WOULD RUN ' + path.length + ' TILES');  if (via && new Set(path.map(t => beltKey(t.x, t.y))).size !== path.length)
         return sendFail('NO_WAYPOINT', 'That detour would double back over itself. Pick a tile beside the route instead.', 'THE BELT WOULD DOUBLE BACK HERE');
       // orient each tile at the next; the LAST tile aims into B's footprint (open-end sink at the dock)
       const dirs = [];
@@ -3527,7 +3527,7 @@ const WorldModel = (() => {
       if (!l) return fail('NOT_FOUND', 'no such belt');
       const before = (o && o.routeBefore) || moveRouting();
       return transact(() => {
-        const r = relinkTo(linkId, l.to.prop, Object.assign({}, o, { via: { x, y } })); if (!r.ok) return r;
+        const r = relinkTo(linkId, l.to.prop, Object.assign({}, o, { via: { x, y }, anyLength: true })); if (!r.ok) return r;
         const after = (currentLinks() || []).find(q => q.id === linkId);
         if (!after || !after.path.some(t => t.x === x && t.y === y)) return sendFail('NO_WAYPOINT', 'The belt cannot keep that bend while joining the same machines.', 'NO CLEAR BELT ROUTE THROUGH HERE');
         const no = moveRouteRefusal(before, links); if (no) return no;

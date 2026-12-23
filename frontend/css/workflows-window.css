@@ -377,7 +377,7 @@ body.vx .wfw-deck h3 { border-bottom: 1px solid var(--vx-line-dim); }
 #bottombar #bb-work .lp-badge { margin-left: 6px; }
 @media (min-width: 901px) {
   #screen-game.active:not(.comms-expanded) > #nav-coach {
-    position: absolute; grid-area: center; inset: auto 12px 16px; max-width: 470px; box-sizing: border-box;
+    position: absolute; grid-area: center; inset: auto max(12px, min(196px, 100% - 300px)) 16px 12px; max-width: 470px; box-sizing: border-box; flex-wrap: wrap;
   }
 }
 .wh { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere; }

@@ -3445,7 +3445,7 @@ const Build = (() => {
         return (typeof CronHuman !== 'undefined' && CronHuman.describeDisplay) ? CronHuman.describeDisplay(d, { tz }) : String(d == null ? '' : d); },
       provider: () => (typeof Harness !== 'undefined' && Harness.getProv) ? Harness.getProv() : undefined,
       openTerm: name => { close(); if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm(name); },
-      highlight: id => { wfHighlightId = id || null; if (id) wfShownPart = id; },
+      highlight: id => { wfHighlightId = id || null; if (id) wfShownPart = id; pickFromPanel(id); },
       joinLine: id => armJoin(id),   // JOIN A LINE: BELT armed with this BAY as the destination (onDown's connectTo)
       focusProp: (id, onlyIfHidden) => focusPropOnFloor(id, onlyIfHidden),
       frameLine: key => frameLineOnFloor(key),
@@ -4980,7 +4980,7 @@ const Build = (() => {
       const now = StationBuilder.strandedHalls(station).filter(id => !before.has(id));
       if (!now.length) return r;
       const h = station.roomById(now[0]);
-      return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
+      return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name && !/^CORRIDOR-\d+$/i.test(h.name) && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
     });
   }
   // the ONE room-removal path the card and the DELETE tool both take (flash, undo nudge, honest refusal)
@@ -5531,6 +5531,12 @@ const Build = (() => {
      this ONE dispatch point — select-mode clicks, click-on-machine-wins from armed tools, freshly
      placed configurables, and the openAssign deep link. The follow-up per-dock step editor replaces
      the routing INSIDE this function; callers never fan out on prop type themselves. */
+  // the part picked in the Workflow panel IS the floor's selection: Delete, R and a drag act on the one box that is lit
+  // (they acted on the floor's older pick, so Delete removed another machine). A group already holding it stays a group.
+  function pickFromPanel(id) {
+    if (!id || !running || tool !== 'select' || selectedPropId === id || groupIds.indexOf(id) >= 0 || !station.propById(id)) return;
+    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection();
+  }
   function onInspect(p,ev) {
     if(!p)return;
     // THE HAND part 2: a double-TAP on a conveyor piece takes its whole line (a mouse's double-click is onDblClick)
@@ -6720,8 +6726,9 @@ const Build = (() => {
     }
     sfx('click');
     lastCopy = dupe;
-    flashTip(ev, 'COPIED ' + dupe.label + ' — click to stamp · right-click to drop', true);
-    setHint('holding ' + dupe.label + ' — click to stamp copies · right-click / Esc to drop');
+    const what = dupe.type === 'room' ? 'THE EMPTY ROOM ' + dupe.label : dupe.label;   // a room copies its shape and deck, never its furniture
+    flashTip(ev, 'COPIED ' + what + ' — click to stamp · right-click to drop', true);
+    setHint('holding ' + what + ' — click to stamp copies · right-click / Esc to drop');
   }
   function dupeRectsAt(tx, ty) { return dupe.rects.map(r => ({ x1: r.x1 + tx, y1: r.y1 + ty, x2: r.x2 + tx, y2: r.y2 + ty })); }
   function stampDupe(w, ev) {
@@ -8974,7 +8981,7 @@ const Build = (() => {
     // a role-carrying dock's glance names the role it wants while unbound ("BAY · needs a RESEARCHER")
     const ri = (!bound && p.role && typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(p.role) : null;
     const txt = isIntake ? lineWordOf(p)
-      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(p.agentId).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
+      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
     // dock→dock affordance: a BOUND bay's glance also says where its OUTPUT goes — read from the compiled
     // plan's chain record (valPlan.chains — the same fact the sidecar routes by), so the tag can never
     // claim a handoff dispatch wouldn't perform. Same tag chrome, stacked one line above; still a glance,

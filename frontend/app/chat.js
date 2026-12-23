@@ -178,9 +178,10 @@ const Chat = (() => {
     if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
   }
   function flushHistoryScroll() { if (!historyScrollOwed) return; historyScrollOwed = false; autoscroll(); }
-  // A resize can push a live turn below the fold without a scroll event. Preserve readers and pinned approval cards.
+  // A resize can push the newest line below the fold without a scroll event, working or idle (12-22: maximizing the window left an
+  // idle chat 4,000 px back). Preserve readers, pinned approval cards, a history still settling and an empty chat's greeting.
   function followLiveResize() {
-    if (stick && log && log.clientHeight && !userScrollHeld && Date.now() - userScrollAt >= 1200 && isBusy() && !runPendingOf(activeWs)) log.scrollTop = log.scrollHeight;
+    if (stick && log && log.clientHeight && !userScrollHeld && Date.now() - userScrollAt >= 1200 && !historyPinPending && !runPendingOf(activeWs) && !(log.querySelector && log.querySelector('.cmsg-empty'))) log.scrollTop = log.scrollHeight;
   }
   // Keep a follower on the newest line while a row eases in, for at most 400 ms.
   function refollow() {
@@ -1969,7 +1970,7 @@ const Chat = (() => {
     const station = (typeof Harness !== 'undefined' && Harness.getModel) ? String(Harness.getModel() || '') : '';
     const stationShort = (station && typeof ModelDock !== 'undefined' && ModelDock.labels && ModelDock.labels.short)
       ? ModelDock.labels.short(station) : '';
-    return (stationShort && mine === stationShort) ? 'its own model' : ('runs on ' + mine);
+    return (stationShort && mine === stationShort) ? 'pinned' : ('runs on ' + mine);
   }
   // P1.2 (UPDATE_STATE_SAFETY_AUDIT) — an honest one-line notice shown in the COMMS header's model slot when the
   // focused agent id is NOT in the live registry (roster out of sync). focusAgent sets it instead of silently
@@ -2014,7 +2015,7 @@ const Chat = (() => {
     // the one fact the dock chip genuinely can't carry ("this agent is pinned, it won't follow the default").
     // The full name stays whenever the two actually differ, which is the case worth reading. And an UNPINNED
     // agent no longer prints the self-contradicting "pin: follows station default".
-    if (modelEl) modelEl.textContent = cur ? pinReadout(cur) : '';
+    if (modelEl) { modelEl.textContent = cur ? pinReadout(cur) : ''; modelEl.title = !cur ? '' : cur.model ? (cur.name || 'This agent') + ' always runs on ' + agentModelText(cur) + ', even when the station model changes' : 'Runs on the station model'; }
     if (bar) bar.hidden = !list.length;   // no roster yet (pre-wake) → hide the row rather than show an empty selector
   }
   // DOSSIER RENAME INVALIDATION: setAgentName mutates App's live roster without switching workstreams, so the

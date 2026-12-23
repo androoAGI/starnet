@@ -870,7 +870,8 @@
     // its LAST finish: the newest end, never the first in the deck's order (which puts the oldest waiting question first:
     // "Asked you a question · 8h ago" over a run that completed an hour ago, seen 11-28)
     const last = arr(items).filter(it => it.agentId === a.id).sort((x, y) => (y.sortAt || 0) - (x.sortAt || 0))[0];
-    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', startedAt: 0,
+    const asks = arr(items).some(it => it.agentId === a.id && it.state === 'ask');   // an open question is never "ALL QUIET"
+    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', asks, startedAt: 0,
       step: last ? last.status + (last.time ? ' · ' + last.time : '') : 'Nothing running' }], more: 0 };
   }
 
@@ -1023,7 +1024,7 @@
       v.dot.className = 'dot' + (!down && !checking && tile.state === 'ask' ? ' alert' : '');
       setText(v.name, tile.name);
       if (tile.color) v.name.style.color = tile.color; else v.name.style.removeProperty('color');
-      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : 'ALL QUIET');
+      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : tile.asks ? 'NEEDS YOU' : 'ALL QUIET');
       setText(v.step, down ? 'Status unknown' : checking ? 'Checking activity' : tile.step);
       const status = !down && !checking && tile.working ? 'running ' + v.clock.textContent : v.clock.textContent;
       v.node.setAttribute('aria-label', tile.name + ' · ' + status + ' · ' + v.step.textContent + '. Watch');

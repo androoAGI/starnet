@@ -2777,7 +2777,7 @@ const App = (() => {
     if (hint) {
       hint.textContent = (pid === 'codex')
         ? 'Uses the ChatGPT Plus/Pro account you already have — no API key, no billing setup. Prefer a key? Paste an OpenAI API key above instead.'
-        : 'Uses the ' + c.sub + ' you already have — no API key, no billing setup. Prefer a key? Switch to OPENROUTER (or any provider) above.';
+        : 'Uses the ' + c.sub + ' you already have — no API key, no billing setup. Prefer a key? Go back to All providers and pick one that takes a key.';
     }
     paintKimiRegion(pid);
     // a stale code/status from the previously picked provider must never dress this one's block
@@ -3918,10 +3918,10 @@ const App = (() => {
         // The merged OPENAI card has a second door — say both, in the order the card shows them.
         const url = providerSignupUrl(pickedProvider);
         const host = String(url).replace(/^https?:\/\//, '').replace(/\/$/, '');
-        msg.innerHTML = (pickedProvider === 'openai' ? 'sign in with ChatGPT below, or ' : '')
+        msg.innerHTML = (pickedProvider === 'openai' ? 'sign in with ChatGPT, or ' : '')
           + 'enter your ' + esc(providerLabel(pickedProvider)) + ' API key — get one at '
           + '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" class="connect-link">' + esc(host) + '</a>.';
-        return false;
+        { const door = el(pickedProvider === 'openai' ? 'btn-codex-signin' : 'in-key'); if (door && door.scrollIntoView) door.scrollIntoView({ block: 'nearest' }); } return false;
       }
       // OVERWRITE GUARD: the field was pre-filled from a stored key, and the Commander edited it to a DIFFERENT
       // value — saving would silently replace the stored key. Ask once (inline, no modal) before that happens.
@@ -4005,7 +4005,8 @@ const App = (() => {
       if (wire.outcome === 'stopped') { msg.textContent = 'the wire test was stopped before it finished — nothing is wrong with your model. WAKE again when you’re ready.'; return false; }
       if (wire.outcome === 'out_of_budget') { msg.textContent = 'the wire test hit a spending limit — your model is not the problem. raise the spending limit (or wait for it to reset), then WAKE again.'; return false; }
       if (wire.outcome && wire.outcome !== 'failed' && wire.outcome !== 'empty') { msg.textContent = 'the wire test did not finish — ' + wire.why + '. fix it here, then WAKE again; the awakening won’t start on an unproven wire.'; return false; }
-      msg.textContent = 'your model didn’t answer' + (wireVia ? ' (via ' + wireVia + ')' : '') + ' — ' + wire.why + '. fix it here, then WAKE again; the awakening won’t start on a dead wire.';
+      const said = String(wire.why).replace(/\.+$/, ''), refused = /\b401\b/.test(said) ? 'the provider did not accept this key or sign-in (' + said + ')' : said;   // twin: wireTestLine
+      msg.textContent = 'your model didn’t answer' + (wireVia ? ' (via ' + wireVia + ')' : '') + ' — ' + refused + '. fix it here, then WAKE again; the awakening won’t start on a dead wire.';
       return false;
     }
     msg.textContent = '';
@@ -6176,8 +6177,8 @@ const App = (() => {
     const advance = e => {
       // ignore pure modifier presses so ctrl/alt/cmd chords (devtools, screenshots) don't consume the splash
       if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      if (advanced) return; advanced = true;
-      window.removeEventListener('keydown', advance, true);
+      if (e && e.type === 'keydown' && !e.ctrlKey && !e.metaKey && /^(Enter| )$/.test(e.key)) e.preventDefault();   // Enter here also pressed the provider card focused next
+      if (advanced) return; advanced = true; window.removeEventListener('keydown', advance, true);
       screen.removeEventListener('pointerdown', advance);
       stopSplashStars();
       startCreation();

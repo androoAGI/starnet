@@ -878,7 +878,7 @@ const WorkflowStrip = (() => {
       const length=Math.max(value.length,text.length+heading.length);
       const over=length>inputLimit;
       const count=(heading?'Adds “Run input” heading · ':'')+
-        (over?'Over limit by '+(length-inputLimit):length+' / '+inputLimit);
+        (over?'Over limit by '+(length-inputLimit):(value.trim()?length:0)+' / '+inputLimit);
       return {text:heading+text,over,count};
     }
     function lastInput(){
