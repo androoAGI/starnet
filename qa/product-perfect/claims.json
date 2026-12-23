@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8b9afc5af0b39f7637f5d29d60e86ca6c096d34f",
+    "sourceCommit": "77076b19487f66c13d42bec70c3fa838367820b5",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 11700,
-        "sha256": "8fba1f4957769e07c5897abdfb433fdf5a4a2b086469b72f8e1c784689f39d56"
+        "bytes": 11789,
+        "sha256": "48faff9de40672784deecba5402bd57d4c0126721c1d5c9b666580ad6c2aa623"
       },
       {
         "path": "TERMS.md",
@@ -3430,8 +3430,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1026414,
-        "sha256": "8256ff74d0b77335e0b5c0dbf1d37b86261ae729e16b509b90890acd5fc18bc8"
+        "bytes": 1026562,
+        "sha256": "29c6ebce9d98408f32555e32d815bb37729d970cdceff96f147af1dd34b4eab6"
       },
       {
         "path": "frontend/app/steadyview.js",
