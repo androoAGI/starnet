@@ -3751,12 +3751,12 @@ const App = (() => {
      that comes back while one was running returns to the connect screen with them, saying what happened. Kept: name,
      provider, model, endpoint, character and voice. Never a key (keys live in the keychain and the sidecar), and never FULL
      approval, which has its own two-press confirm: a restored setup asks again at the safe default. The host logs the stop in
-     startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). */
+     startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). A page that is leaving
+     (pageLeaving) keeps the draft: any reload cuts the wire test's own request, and that read as a failed test and cleared it. */
   const WAKE_DRAFT_KEY = 'starnet.wakeDraft.v1', WAKE_DRAFT_MS = 15 * 60 * 1000, WEBVIEW_RECOVERED_FRAGMENT = 'webview-recovered';
-  let pageRecoveredByHost = false;
+  let pageRecoveredByHost = false, pageLeaving = 0; for (const type of ['beforeunload', 'pagehide']) addEventListener(type, () => { pageLeaving = Date.now(); });
   function takeRecoveryMarker() {
-    try {
-      if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
+    try { if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
       history.replaceState(null, '', location.pathname + location.search);
       return true;
     } catch (_) { return false; }
@@ -3768,7 +3768,7 @@ const App = (() => {
         skin: pickedSkin, persona: pickedPersona, traits: pickedTraits, customVoice: String(pickedCustomVoice || '').slice(0, 2000) }));
     } catch (_) {}
   }
-  function clearWakeDraft() { try { localStorage.removeItem(WAKE_DRAFT_KEY); } catch (_) {} }
+  function clearWakeDraft() { if (Date.now() - pageLeaving < 5000) return; try { localStorage.removeItem(WAKE_DRAFT_KEY); } catch (_) {} }
   // read once and gone: a draft older than WAKE_DRAFT_MS (or from the future) is a stale leftover, not a setup in progress
   function takeWakeDraft(now) {
     let d = null;
@@ -3788,8 +3788,8 @@ const App = (() => {
     }
     return out;
   }
-  function restoreWakeDraft(d, recovered) {
-    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  function restoreWakeDraft(d, recovered) {   // kept for three more stops (its 15 minutes run on): the page can be stopped again before the next WAKE
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), back = Math.floor(Number(d.back)) || 0; if (back < 3) try { localStorage.setItem(WAKE_DRAFT_KEY, JSON.stringify(Object.assign({}, d, { back: back + 1 }))); } catch (_) {}
     // the input event keeps the nameplate and the 18-character counter in step, as typing does
     if (str(d.name, 18) && el('in-name')) { el('in-name').value = str(d.name, 18); el('in-name').dispatchEvent(new Event('input')); }
     if (str(d.skin, 64)) pickedSkin = str(d.skin, 64);         // buildSkins falls back to the default for an unknown id
