@@ -92,5 +92,10 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   A.eq(shown(auto), 'Collect three facts.', 'no such workflow on the floor: nothing is made up');
   A.eq(WE.shownNames(() => { throw held; })(auto), 'Collect three facts.', 'nor while the floor is held');
 
+  // the station's list, its phone messages and its return briefing all ask that one rule
+  const host = require('./helpers/source.js').readSidecarSource();
+  A.ok(/const routineName = require\('\.\/workflow-edit\.js'\)\.shownNames\(\(\) => admit\.getPlan\(\)\);/.test(host) && /\{ name: routineName\(j\) \}/.test(host)
+    && /jobName: [^\n]*routineName\(j\)/.test(host) && /row\.name = routineName\(cronJobs\[i\]\)/.test(host), 'GET /api/cron, the phone and the briefing name it alike');
+
   A.report('workflow-schedule-edit.test');
 })().catch(e => { console.error(e); process.exit(1); });

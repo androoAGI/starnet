@@ -27877,7 +27877,8 @@ async function awayBriefingInputs(since, now, tzOffsetMin) {
   // itself is already briefed as "waiting on you", so only reason-only ideas count as drafts here
   const drafts = (Array.isArray(nightshiftDrafts) ? nightshiftDrafts : []).filter(d => d && !(d.wrote && d.wrote.path)).map(d => ({ title: String((d && d.title) || ''), at: Number(d && d.at) || 0 }));
   // its fires' outcomes too (review 5.2): a held line's entry run row reads 'succeeded'; the routine's record holds the fire's (6.2: per fire)
-  const jobs = (cronJobs || []).map(j => ({ id: j && j.id, name: routineName(j), lastRunId: j && j.lastRunId, lastOutcome: j && j.lastOutcome, lastFailureCode: j && j.lastFailureCode, lastFire: j && j.lastFire, fireReceipts: j && j.fireReceipts }));
+  const jobs = (cronJobs || []).map(j => ({ id: j && j.id, name: j && j.name, lastRunId: j && j.lastRunId, lastOutcome: j && j.lastOutcome, lastFailureCode: j && j.lastFailureCode, lastFire: j && j.lastFire, fireReceipts: j && j.fireReceipts }));
+  if (typeof routineName === 'function') jobs.forEach((row, i) => { row.name = routineName(cronJobs[i]); });   // a workflow's schedule goes by the workflow's name
   const loops = (Array.isArray(loopJobs) ? loopJobs : []).map(l => ({ id: l && l.id, name: l && l.name }));
   // "next up" only when the station will actually act on it tonight (initiative ≥ leash) — never a promise it won't keep
   let focus = null;
