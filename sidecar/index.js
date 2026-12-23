@@ -24040,8 +24040,8 @@ async function runOnceCore(o) {
       const turn = execution.checkpointTurn();
       const rootKey = path.sep === '\\' ? String(workTree || workspace).toLowerCase() : String(workTree || workspace);
       const key = String(turn) + '\0' + rootKey;
-      // no snapshot now: null when the last one still holds this folder, { missed } when it failed (save-first.js says what the caller does then)
-      if (!mutationTries.due(key, !!(opts2 && opts2.resolvedRoot))) return mutationTries.ok(key) ? null : { missed: 'failed' };
+      // no snapshot now: { missed } says why, a failed try or an older one a command leans on (save-first.js says what the caller does then)
+      if (!mutationTries.due(key, !!(opts2 && opts2.resolvedRoot))) return mutationTries.reused(key);
       const settle = mutationTries.begin(key);
       try {
         const snap = await checkpointStore.snapshot(agentId, {
@@ -24052,7 +24052,7 @@ async function runOnceCore(o) {
           emit('checkpoint.created', { agentId, runId, turn, snapshotId: snap.id, files: snap.files || 0, bytes: snap.bytes || 0, label: label || 'mutation' });
           execution.advanceCheckpoint();
         }
-        settle(!!snap); return snap || { missed: 'failed' };
+        settle(!!snap); return snap ? Object.assign(snap, { holds: (abs, bytes) => checkpointStore.holds(agentId, snap.id, abs, bytes) }) : { missed: 'failed' };
       } catch (e) { settle(false); failNote('checkpoint.mutation', e); return { missed: 'failed' }; }
     }, { now: () => performance.now() }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
@@ -27438,7 +27438,7 @@ async function handleAutonomyWrite(req, res) {
   const autonomyWorkspace = path.resolve(WORKSPACES, agentId);
   const checkpointMutation = async (base) => {
     if (!base || !checkpointPathInside(path.resolve(String(base)), autonomyWorkspace)) return null;   // the agent's own workspace only
-    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap || { missed: 'failed' }; }
+    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap ? Object.assign(snap, { holds: (abs, bytes) => checkpointStore.holds(agentId, snap.id, abs, bytes) }) : { missed: 'failed' }; }
     catch (e) { failNote('checkpoint.autonomy', e); return { missed: 'failed' }; }   // never blocks the write: fs.write saves a copy of the old bytes first
   };
   const call = { name: 'fs.write', args: { path: rel, content: content }, id: sessionKey };

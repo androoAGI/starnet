@@ -224,5 +224,20 @@ const told = p => p.then(r => (r && r.replaced ? 'replaced' : 'saved'), e => 'no
     A.eq([p.api.getKey('openai'), have.openai, await second], ['right', 'right', 'saved'], 'browser: this page and the station\'s copy both end on the newer key');
     A.ok(/^not saved: /.test(await first), 'browser: the replaced key is not told "saved"');
   }
+  {   // REMOVE on a key card (frontend/app/stationui.js, its own lines): "removed" is said once it is true
+    const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+    const from = ui.indexOf("          if (b.dataset.armed) {\n", ui.indexOf('const keylessCustomRm')), to = ui.indexOf('          // Arm: make', from);
+    A.ok(from > 0 && to > from, 'the REMOVE branch is found');
+    const remove = new Function('b', 'keylessCustomRm', 'h', 'row', 'notify', 'warnIfStationLacksKey', 'provName', 'rerender', 'invalidateProviderHealth', 'sfx', ui.slice(from, to));
+    const press = async (answer, custom) => {
+      const said = []; let settle; const slow = new Promise((ok, no) => { settle = () => (answer instanceof Error ? no(answer) : ok(answer)); });
+      remove({ dataset: { armed: '1' } }, !!custom, { setKey: () => slow, setBaseUrl: () => slow }, { provider: custom ? 'custom' : 'openai' }, (t, tone) => said.push([t, tone]), () => {}, p => p.toUpperCase(), () => {}, () => {}, () => {});
+      const early = said.length; settle(); await flush(); return [early, said];
+    };
+    A.eq(await press({}), [0, [['removed OPENAI key — paste a new one here to reconnect', 'warn']]], 'REMOVE: said after the shell answered, not before');
+    A.eq(await press(new Error('the keychain refused')), [0, [['✕ the keychain refused', 'bad']]], 'REMOVE: a removal that failed never reads as removed');
+    A.eq(await press({ replaced: true }), [0, []], 'REMOVE: replaced by a newer change, it says nothing');
+    A.eq(await press({}, true), [0, [['removed the custom endpoint — add it again anytime from the CUSTOM card', 'warn']]], 'REMOVE: a keyless custom endpoint the same way');
+  }
   A.report('key-save-order');
 })().catch(e => { console.error(e); process.exit(1); });

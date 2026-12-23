@@ -6651,8 +6651,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // otherwise the armed confirm would "remove" nothing and the row would immortally re-render.
           const keylessCustomRm = row.provider === 'custom' && !row.key && !!row.baseUrl;
           if (b.dataset.armed) {
-            if (keylessCustomRm && h.setBaseUrl) { Promise.resolve(h.setBaseUrl('', 'custom')).then(warnIfStationLacksKey); notify('removed the custom endpoint — add it again anytime from the CUSTOM card', 'warn'); }
-            else { if (h.setKey) Promise.resolve(h.setKey('', row.provider)).then(warnIfStationLacksKey); notify('removed ' + provName(row.provider) + ' key — paste a new one here to reconnect', 'warn'); }
+            // said once it is true: a removal that failed, or that a newer change replaced, never reads as removed
+            const gone = said => r => { if (r && r.replaced) return; notify(said, 'warn'); rerender('settings'); return warnIfStationLacksKey(r); };
+            const kept = e => { if (e && e.replaced) return; notify('✕ ' + ((e && e.message) || ('could not remove the ' + provName(row.provider) + ' key')), 'bad'); rerender('settings'); };
+            if (keylessCustomRm && h.setBaseUrl) Promise.resolve(h.setBaseUrl('', 'custom')).then(gone('removed the custom endpoint — add it again anytime from the CUSTOM card'), kept);
+            else if (h.setKey) Promise.resolve(h.setKey('', row.provider)).then(gone('removed ' + provName(row.provider) + ' key — paste a new one here to reconnect'), kept);
             invalidateProviderHealth(row.provider); if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh(); sfx('bad'); rerender('settings'); return;
           }
           // Arm: make the destructive state impossible to miss — filled --bad button + pulse, red hairline on the row,
@@ -7144,9 +7147,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (win && win.querySelector('#credits-store .credits-watch')) { forgetCreditsReads(); wireCredits(win); }
     return creditsChanged();
   }
-  function startTopupWatch(fromUsd) {
+  /* A higher balance is not a payment: a finished run gives back what it reserved and did not spend, and a correction can be a cent up. The
+     account's own history says which it was, so it is read whenever the balance moved, and only a payment row that was not there when
+     the person left to pay is announced as one. */
+  const PAYMENT_LABELS = { topup: 1, autoreload: 1, sub_init: 1, sub_renewal: 1 };
+  const paymentRows = j => (j && j.historyIncluded === true && Array.isArray(j.history)
+    ? j.history.filter(e => e && PAYMENT_LABELS[e.label] && Number(e.usd) > 0).map(e => ({ ts: Number(e.ts) || 0, key: e.ts + '|' + e.label + '|' + e.usd })) : null);
+  function startTopupWatch(shown) {
     stopTopupWatch();
-    const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: Date.now() + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
+    const fromUsd = shown && shown.balanceUsd, known = paymentRows(shown), begun = Date.now();
+    const isNew = row => (known ? !known.some(k => k.key === row.key) : row.ts > begun - 60000);
+    const watch = _topupWatch = { from: (typeof fromUsd === 'number' && isFinite(fromUsd)) ? fromUsd : null, until: begun + TOPUP_WATCH_FOR_MS, timer: null, busy: false };
     const tick = () => {
       if (_topupWatch !== watch) return;
       if (Date.now() > watch.until) return finishTopupWatch();
@@ -7156,11 +7167,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const now = (j && j.configured && typeof j.balanceUsd === 'number' && isFinite(j.balanceUsd)) ? j.balanceUsd : null;
         if (j && j.configured === false) return finishTopupWatch();   // unlinked or revoked meanwhile: nothing to watch
         if (now == null) return;                                         // the cloud did not answer this time: keep watching
-        if (watch.from == null) { watch.from = now; return; }            // the first balance this watch could read
-        if (Math.abs(now - watch.from) < 0.000001) return;
-        if (now < watch.from) { watch.from = now; return; }   // a run spent some while the person pays: the payment is still to come
-        if (typeof notify === 'function') notify('✓ credits added — your balance is now ' + fmtUsd(now), 'good');
-        return finishTopupWatch();
+        if (watch.from != null && Math.abs(now - watch.from) < 0.000001) return;
+        return Harness.api.get('/api/credits', { timeoutMs: 26000 }).then(full => {
+          if (_topupWatch !== watch) return;
+          const paid = paymentRows(full), rose = watch.from != null && now > watch.from;
+          if (paid && paid.some(isNew)) {
+            const usd = typeof full.balanceUsd === 'number' && isFinite(full.balanceUsd) ? full.balanceUsd : now;
+            if (typeof notify === 'function') notify('✓ credits added — your balance is now ' + fmtUsd(usd), 'good');
+            return finishTopupWatch();
+          }
+          watch.from = now;                                            // runs spend and give back meanwhile: the payment is still to come
+          if (paid || !rose) return;
+          if (typeof notify === 'function') notify('your credit balance is now ' + fmtUsd(now), '');   // the history did not answer: only the number is known
+          return creditsChanged();
+        });
       }).catch(() => {}).then(() => {   // a read that failed is not an answer: the next tick asks again
         watch.busy = false;
         if (_topupWatch === watch) watch.timer = setTimeout(tick, TOPUP_WATCH_EVERY_MS);
@@ -7328,7 +7348,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button class="bb xs" id="credits-unlink" title="forget this station’s link" style="margin-left:auto">UNLINK</button></div>' : '');
     const buy = host.querySelector('#credits-buy');
     // the balance this card shows is where the watch starts from (#182 A TOP-UP SHOWS BY ITSELF)
-    const leaveToPay = url => { sfx('click'); openExternal(url); startTopupWatch(j.balanceUsd); wireCredits(body); };
+    const leaveToPay = url => { sfx('click'); openExternal(url); startTopupWatch(j); wireCredits(body); };
     if (buy) buy.addEventListener('click', () => leaveToPay(j.purchaseUrl));
     const manage = host.querySelector('#credits-manage');
     if (manage) manage.addEventListener('click', () => leaveToPay(j.manageUrl || j.purchaseUrl));

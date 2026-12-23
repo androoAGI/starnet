@@ -29,10 +29,10 @@ A.ok(/const CHECKPOINTS_ENABLED = checkpointsEnabledFromEnv\(ENV\('CHECKPOINTS'\
 const cprAt = locateSidecarFunction('checkpointResolvedRoot');
 A.eq(cprAt && cprAt.rel, 'sidecar/run-paths.js', 'the fs mutation snapshot is declared in run-paths.js (checkpointResolvedRoot)');
 const cpr = sidecarFunctionSource('checkpointResolvedRoot');
-A.ok(cpr.length > 0 && cpr.length < 1200, 'checkpointResolvedRoot slices to its own body (' + cpr.length + ' chars)');
+A.ok(cpr.length > 0 && cpr.length < 1300, 'checkpointResolvedRoot slices to its own body (' + cpr.length + ' chars)');
 A.ok(/ctx\.checkpointMutation\(base, 'fs mutation', \{ resolvedRoot: true, fresh \}\)/.test(cpr) && !/always/.test(cpr), 'fs writers snapshot through checkpointMutation without always:true');
 A.ok(/if \(!CHECKPOINTS_ENABLED && !\(opts2 && opts2\.always === true\)\) return null;/.test(src), 'checkpointMutation gates on CHECKPOINTS_ENABLED (default-on) unless always:true');
-A.ok(/return \(point && point\.missed\) \|\| ''; \}\s*catch \(e\) \{ failNote\('runpaths\.checkpoint', e\); return 'failed'; \}/.test(cpr), 'a missing snapshot never throws here: the writer is told, and saves the old bytes first (test/save-first.test.js)');
+A.ok(/return missed \? \{ missed \} : holds \? \{ holds \} : \{\}; \}\s*catch \(e\) \{ failNote\('runpaths\.checkpoint', e\); return \{ missed: 'failed' \}; \}/.test(cpr), 'a missing snapshot never throws here: the writer is told, and saves the old bytes first (test/save-first.test.js, save-first-held.test.js)');
 const fsFile = sidecarSourceFiles().find(f => f.rel === 'sidecar/tools/builtin/fs.js');
 const fsInside = fsFile ? functionSourceIn(fsFile.text, 'resolveInside') : '';
 A.ok(fsInside.length > 0 && fsInside.length < 2000 && (fsInside.match(/resolver\.resolveFor\([^;]*Object\.assign\(\{\}, opts, /g) || []).length === 2,
