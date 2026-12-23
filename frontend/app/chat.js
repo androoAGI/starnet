@@ -41,8 +41,8 @@ const Chat = (() => {
   let stationModes = { window: 'legacy' };   // no v2 station response means the old window contract
   // a turnId's randomness (TurnMerge mints with it): crypto.getRandomValues, which also works outside a secure context
   function turnRng() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
-  const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a
-                                   // graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const stoppedOutside = new Set();   // wsIds whose run was stopped, and not from this chat (E-STOP, the phone, another window): what waits there goes back to the person, never out (flushQueued)
   const stoppedRuns = new Set();   // run ids you pressed Stop on: a message such a run refuses afterwards goes back in the box, never to the queue
   const interruptedStreams = new Set();   // wsIds whose in-flight run lost its stream; durable recovery decides
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
@@ -9135,12 +9135,10 @@ const Chat = (() => {
       Promise.resolve(Harness.cancel(rid)).then(v => { if (v && v.ok) localAbort(); else stopFailed(id, v); }, e => stopFailed(id, { ok: false, error: (e && e.message) || String(e), transport: true }));
     } else { if (!rid) stopReportHolding(id); localAbort(); }
   }
-  /* A SEND STILL WAITING FOR ITS TURN IS NEVER LEFT ON "CONNECTING" (stall report 2026-10-13). A message with no run id yet
-     waits in the station behind whatever holds this conversation, and the one holder this page never started is the
-     overseer's automatic report on delegated work (it takes the same per-conversation turn). STOP never reached that
-     report, so every new message sat on "connecting" until it finished. STOP on such a send now also stops it, by the run
-     id the station lists for it (read fresh, never from a stale poll), and says so only when the station answers that a
-     live report was there to stop (stopped:true): a report that finished in between, or a row left from a restart, says nothing. */
+  /* A SEND STILL WAITING FOR ITS TURN IS NEVER LEFT ON "CONNECTING" (stall report 2026-10-13). A message with no run id yet waits in the station behind whatever holds this conversation, and the one
+     holder this page never started is the overseer's automatic report on delegated work (it takes the same per-conversation turn). STOP never reached that report, so every new message sat on
+     "connecting" until it finished. STOP on such a send now also stops it, by the run id the station lists for it (read fresh, never from a stale poll), and says so only when the station answers that
+     a live report was there to stop (stopped:true): a report that finished in between, or a row left from a restart, says nothing. */
   function stopReportHolding(id) {
     if (typeof Harness === 'undefined' || !Harness.cancel || !Harness.api || !Harness.api.get) return;
     Promise.resolve(Harness.api.get('/api/overseer')).then(j => {
@@ -9451,20 +9449,14 @@ const Chat = (() => {
     }
   }
 
-  /* SEND NOW — a queued follow-up STEERS the live run instead of waiting for it to end (Andrew 2026-10-14). The
-     pill leaves the queue while the POST is in flight (so flushQueued can't also send it as a new turn); it goes
-     back to the FRONT of the queue on any refusal — run not confirmed yet (no runId), the loop already closed its
-     buffer (409), buffer full (429), network — and the line says why. A 200 only means the sidecar holds it: the
-     transcript's own '[steering] …' row is the proof it landed, so the strip shows it SENT ("read at its next step") and
-     nothing more — no SYSTEM line (Andrew 10-26: the success line cluttered the chat above a note it then repeated).
-     STOP OUTRANKS IT (0.13.5 merge): the line stays in sentNow until its run ends; a STOP the station confirms gives back
-     every one the transcript never showed landing (restoreSentNow), and an answer arriving after that changes nothing —
-     no "sent" line, and never a re-queue that would auto-send it behind the stop.
-     ONE LINE ON THE WIRE (0.13.5 review): the loop echoes a note as '\n[steering] <note>\n', and every reader of that echo
-     (the live row, renderHistory, both history merges, markSentNowLanded) reads ONE line — a second line rendered as the
-     agent's own prose and doubled the reply on reload. The run gets the note on one line (steerWire); a STOP gives back
-     what was typed. A pill past the sidecar's 2,000-char note clamp is never posted: the buffer would cut it and still
-     say ok. Every line it prints goes to ITS session's log only — an answer can land after you switched away. */
+  /* SEND NOW — a queued follow-up STEERS the live run instead of waiting for it to end (Andrew 2026-10-14). The pill leaves the queue while the POST is in flight (so flushQueued can't also send it as
+     a new turn); it goes back to the FRONT of the queue on any refusal — run not confirmed yet (no runId), the loop already closed its buffer (409), buffer full (429), network — and the line says
+     why. A 200 only means the sidecar holds it: the transcript's own '[steering] …' row is the proof it landed, so the strip shows it SENT ("read at its next step") and nothing more — no SYSTEM line
+     (Andrew 10-26: the success line cluttered the chat above a note it then repeated). STOP OUTRANKS IT (0.13.5 merge): the line stays in sentNow until its run ends; a STOP the station confirms gives
+     back every one the transcript never showed landing (restoreSentNow), and an answer arriving after that changes nothing — no "sent" line, and never a re-queue that would auto-send it behind the
+     stop. ONE LINE ON THE WIRE (0.13.5 review): the loop echoes a note as '\n[steering] <note>\n', and every reader of that echo (the live row, renderHistory, both history merges, markSentNowLanded)
+     reads ONE line — a second line rendered as the agent's own prose and doubled the reply on reload. The run gets the note on one line (steerWire); a STOP gives back what was typed. A pill past the
+     sidecar's 2,000-char note clamp is never posted: the buffer would cut it and still say ok. Every line it prints goes to ITS session's log only — an answer can land after you switched away. */
   function sendQueuedNow(id, i, text) {
     let note = null;   // this line's sentNow entry, once it is handed to the run
     const say = t => { if (activeWs && activeWs.id === id) localLine(t); };
@@ -9528,14 +9520,11 @@ const Chat = (() => {
     dropSentNow(id, [note.id]);
     return true;
   }
-  /* A SEND-NOW LINE OUTLIVES THE PAGE (live walk on the 0.13.5 candidate, 2026-10-14). sentNow is page memory: a line the
-     station accepted while the lead was inside a ~35 s hand-off was gone after a page reload (which also cancels the run) —
-     not in the message box, not in the history. So every line handed to a run is ALSO kept in this browser (localStorage,
-     per conversation) from the moment it is posted until the page settles it: read, given back into the message box, or
-     a queued pill again. Whatever is still there after the page lost its memory — a reload, a closed window, a crash,
-     DISCONNECT and re-entry, a stream that died — is decided by the STATION on that conversation's next load
-     (reconcileSentNow → GET /api/run/steer, which knows which noteIds the run read), never guessed. Storage that throws
-     (a private window, blocked or cleared site data) leaves SEND NOW exactly as it was: memory only. */
+  /* A SEND-NOW LINE OUTLIVES THE PAGE (live walk on the 0.13.5 candidate, 2026-10-14). sentNow is page memory: a line the station accepted while the lead was inside a ~35 s hand-off was gone after a
+     page reload (which also cancels the run) — not in the message box, not in the history. So every line handed to a run is ALSO kept in this browser (localStorage, per conversation) from the moment
+     it is posted until the page settles it: read, given back into the message box, or a queued pill again. Whatever is still there after the page lost its memory — a reload, a closed window, a crash,
+     DISCONNECT and re-entry, a stream that died — is decided by the STATION on that conversation's next load (reconcileSentNow → GET /api/run/steer, which knows which noteIds the run read), never
+     guessed. Storage that throws (a private window, blocked or cleared site data) leaves SEND NOW exactly as it was: memory only. */
   function sentNowDisk(edit) {
     let all = {};
     try { const raw = typeof localStorage !== 'undefined' && localStorage ? localStorage.getItem('starnet.sentNow.v1') : null; all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
@@ -9554,10 +9543,9 @@ const Chat = (() => {
     });
     sentNowOverdue(id);
   }
-  /* A BOUNDED DISK, NOTHING DROPPED UNSEEN (SEND NOW review, 2026-10-15). A conversation keeps at most 16 undecided lines on
-     disk. Past that, the oldest ones this page is not holding itself (a live run's own lines are never pushed out) go back
-     in the message box — and so does a line the station still cannot decide a day after it was sent (`stale`, from
-     askSentNow) — with a line that says only what is known: no answer came. A line is never deleted unseen. */
+  /* A BOUNDED DISK, NOTHING DROPPED UNSEEN (SEND NOW review, 2026-10-15). A conversation keeps at most 16 undecided lines on disk. Past that, the oldest ones this page is not holding itself (a live
+     run's own lines are never pushed out) go back in the message box — and so does a line the station still cannot decide a day after it was sent (`stale`, from askSentNow) — with a line that says
+     only what is known: no answer came. A line is never deleted unseen. */
   function sentNowOverdue(id, stale) {
     const held = new Set();
     for (const n of sentNow.get(id) || []) held.add(n.id);
@@ -9713,7 +9701,7 @@ const Chat = (() => {
     if (!unread.length) return;
     queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
-    if (activeWs && activeWs.id === id && unread.some(n => !n.next)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
+    if (activeWs && activeWs.id === id && unread.some(n => !n.next) && !stoppedOutside.has(id)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
   }
   /* THE STATION DECIDES WHAT THE PAGE COULD NOT (live walk 2026-10-14). On a conversation's load (once its history merged)
@@ -9833,7 +9821,14 @@ const Chat = (() => {
   }
   // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the
   // DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
-  function flushQueued(id) {
+  // a run this page did not start (a phone task, a schedule, delegated work) held chat `id` and is over. Of what was typed behind it the station knows what that run read (reconcileSentNow). The rest goes on when the run ended by itself (goOn), and back to the person when it did not.
+  function runOver(id, goOn) {
+    if (!goOn && (queued.get(id) || []).length) stoppedOutside.add(id);
+    if (sentNow.has(id)) { releaseSentNow(id); reconcileSentNow(Workstreams.get(id)); }
+    flushQueued(id);
+  }
+  function flushQueued(id) {   // after a stop from outside the chat the waiting messages go in the message box, once it is on screen
+    if (stoppedOutside.has(id)) { if (activeWs && activeWs.id === id) { stoppedOutside.delete(id); restoreQueued(id); } return; }
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
     if (!id || !activeWs || activeWs.id !== id) return;
     if (crewJoining.has(id)) return;   // the chat is becoming a group: a turn sent now would run under the change (the teardown drains when they have joined)
@@ -10549,7 +10544,7 @@ const Chat = (() => {
       // (one armed retry per stream; gives up silently when the loop is paused/cleared meanwhile) and SAY what it waits for
       const said = goalWaitSaid.get(s) || new Set();
       if (!said.has(wait)) { said.add(wait); goalWaitSaid.set(s, said); localLine('⏸ session goal waiting for ' + wait + ' — the next step starts once that is settled.'); }
-      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); setTimeout(() => { goalRetry.delete(ws.id); kickGoal(ws); }, 7000); }
+      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); const since = {}; pausedSince(since); setTimeout(async () => { goalRetry.delete(ws.id); if (goalOf(ws) === s && GoalLoop.isActive(s) && await pausedSince(since)) judgeGoalTurn(ws, null, true, 'automation was paused'); else kickGoal(ws); }, 7000); }
       return;
     }
     const prompt = GoalLoop.continuationPrompt(s);
@@ -10718,31 +10713,30 @@ const Chat = (() => {
     try { clearTimeout(rec.timer); } catch (_) {}
     rec.timer = setTimeout(() => loopTick(rec), rec.ms);
   }
-  function loopTick(rec) {
-    if (!loops.has(rec.wsId)) return;                                  // stopped while we were waiting
-    // The stream this loop belongs to is GONE (deleted with the workstream, or with its agent) — there is
-    // nothing left to watch, and re-arming would leave a timer running for the life of the tab that /loop off
-    // can never reach (it keys off the ACTIVE stream). End it, and leave a note for /loop status.
+  // was automation paused (an E-STOP) since the last look? A loop between two ticks has no run of its own that the stop could end
+  async function pausedSince(rec) { const j = await Harness.api.get('/api/halt').catch(() => null), was = rec.halted; if (j) rec.halted = !!j.automationHalt && j.automationHalt !== 'none'; return was === false && rec.halted; }
+  async function loopTick(rec) {
+    const paused = loops.get(rec.wsId) === rec && await pausedSince(rec);
+    if (loops.get(rec.wsId) !== rec) return;                           // stopped while we were waiting
+    if (paused) return void loopStop(rec.wsId, activeWs && activeWs.id === rec.wsId ? 'automation was paused' : null, 'automation was paused');
+    // The stream this loop belongs to is GONE (deleted with the workstream, or with its agent): there is nothing left to watch, and re-arming would leave
+    // a timer running for the life of the tab that /loop off can never reach (it keys off the ACTIVE stream). End it, and leave a note for /loop status.
     const alive = (typeof Workstreams !== 'undefined' && Workstreams.get) ? !!Workstreams.get(rec.wsId) : true;
     if (!alive) return void loopStop(rec.wsId, null, 'its workstream was deleted');
     const focused = !!activeWs && activeWs.id === rec.wsId;
-    // BUDGET: checked only while focused, because loopStop's line goes to the ONE live transcript element —
-    // announcing "your loop hit its budget" into whatever stream you happen to be reading blames an unrelated
-    // conversation. Unfocused, it waits and announces when you come back.
+    // BUDGET: checked only while focused, because loopStop's line goes to the ONE live transcript element: announcing "your loop hit its budget"
+    // into whatever stream you happen to be reading blames an unrelated conversation. Unfocused, it waits and announces when you come back.
     if (rec.fired >= LOOP_MAX_ITERS) {
       if (focused) return void loopStop(rec.wsId, 'it hit its ' + LOOP_MAX_ITERS + '-run budget');
       return void loopArm(rec);
     }
-    // Fire ONLY into the stream this loop belongs to: send() targets the ACTIVE workstream, so a tick while the
-    // user reads another stream would inject the prompt into the wrong conversation.
-    // goalBlocked() is the SAME discipline the goal loop obeys: an interview, a live beat, an unanswered task
-    // question, an open dialogue or a pending tool approval all own the input. Without it, send() routes the
-    // tick's text into interview(text)/TaskIntent.routeReply — the loop would answer the station's own question
-    // with "check the build" and count it as a run.
+    // Fire ONLY into the stream this loop belongs to: send() targets the ACTIVE workstream, so a tick while the user reads another stream would inject
+    // the prompt into the wrong conversation. goalBlocked() is the SAME discipline the goal loop obeys: an interview, a live beat, an unanswered task
+    // question, an open dialogue or a pending tool approval all own the input. Without it, send() routes the tick's text into
+    // interview(text)/TaskIntent.routeReply: the loop would answer the station's own question with "check the build" and count it as a run.
     if (!focused || isBusy() || goalBlocked(activeWs)) {
       rec.skipped++;
-      // Only an UNFOCUSED tick counts toward the death streak. Being busy or mid-approval is a legitimate,
-      // self-clearing wait — killing a watcher because one long run overlapped it would be a surprise.
+      // Only an UNFOCUSED tick counts toward the death streak. Being busy or mid-approval is a legitimate, self-clearing wait: killing a watcher because one long run overlapped it would be a surprise.
       if (!focused) {
         rec.skipStreak++;
         if (rec.skipStreak >= LOOP_MAX_SKIPS) return void loopStop(rec.wsId, null, 'it went ' + LOOP_MAX_SKIPS + ' turns without its workstream being open');
@@ -10788,7 +10782,7 @@ const Chat = (() => {
     if (ms < LOOP_MIN_MS) return localLine('Minimum loop interval is 1 minute — every run costs a real model turn.');
     if (cur) loopStop(wsId, null);                                     // replace, don't stack two loops on one stream
     const rec = { wsId: wsId, ms: ms, label: loopLabel(ms), prompt: prompt, fired: 0, skipped: 0, skipStreak: 0, timer: null, startedAt: Date.now() };
-    loops.set(wsId, rec);
+    loops.set(wsId, rec); pausedSince(rec);
     loopArm(rec);
     localLine('Looping every ' + rec.label + ' (up to ' + LOOP_MAX_ITERS + ' runs): "' + prompt.slice(0, 60) + '". '
       + 'First run in ' + rec.label + '. Each run costs a real model turn — /loop off to stop, /stop also ends it.');
@@ -11954,7 +11948,7 @@ const Chat = (() => {
     let voiceQuestion = '';   // VOICE-AWARE CHOICES: the parsed FORK/TASK_QUESTION question — spoken naturally at reply end (options stay on-screen chips, never read aloud)
     let busyRefusal = null;   // race-time server mutex refusal: restore the directive instead of minting failed turns
     let goalJudgeReply = null;   // GOAL LOOP: set to the clean assistant reply when a turn should be judged; fired in finally
-    let goalStall = null;        // GOAL LOOP: WHY this step is not judgeable (stopped/failed/cut short/asked) — the loop pauses and says it
+    let goalStall = null, outside = false;   // outside: this run was cancelled and nobody pressed Stop in this chat. GOAL LOOP: WHY this step is not judgeable (stopped/failed/cut short/asked) — the loop pauses and says it
     let presenceStoppedBy = null;   // 'esc' | 'you' when the Commander's own Stop ended this run cleanly (the card names it)
     // VOICE-AWARE CHOICES: never let TTS read the FORK:/TASK_QUESTION: choice markers (they render as
     // one-tap chips; spoken aloud they come out as "TASK QUESTION … pipe pipe …" + every option verbatim).
@@ -12198,7 +12192,7 @@ const Chat = (() => {
         finalReply = (typeof Fork !== 'undefined' && Fork.stripMarkers) ? Fork.stripMarkers(spokenTask) : spokenTask;
         // a real, non-empty reply landed → this stream is eligible for a summary title. Never a cancelled run's partial reply:
         // its own run.end can beat Stop's local abort here, and an E-STOP / HALT ALL cancel never marks the stream stopped
-        titleOk = !!finalReply.trim() && endReason !== 'cancelled';
+        titleOk = !!finalReply.trim() && endReason !== 'cancelled'; outside = endReason === 'cancelled' && !interrupted.has(ws.id);
         if (replyText.trim()) ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: replyText, ts: Date.now(), sourceRunId: thisRunId || undefined, projectRoot: runRoot }, { turnId: thisTurnId, sourceRunId: thisRunId }));   // never persist an empty turn
         // Lane 5 (truthful telemetry): a reply the PROVIDER cut off — finishReason 'length' (hit max_tokens
         // mid-thought) or 'content_filter' (output filtered) — is an AMPUTATED turn even though endReason==='done'.
@@ -12391,13 +12385,13 @@ const Chat = (() => {
       liveRunTurns.delete(ws.id);
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
-      stopSource.delete(ws.id);
+      stopSource.delete(ws.id); if (outside) stoppedOutside.add(ws.id);
       if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides
       reconcileSentNow(ws);   // any line on disk this page no longer holds (released just now, or by a teardown) is asked about now
-      // P1: drain this directive from the QUEUE gauge on ANY teardown (shipped, in-band error, or abort) —
-      // the backlog is "runs in flight", independent of whether the work shipped.
+      if (outside && thisRunId) stoppedRuns.add(thisRunId);   // a line still on its way to that run comes back too
+      // P1: drain this directive from the QUEUE gauge on ANY teardown (shipped, in-band error, or abort): the backlog is "runs in flight", whether or not the work shipped.
       if (wiPlaced) { const depth = wiBump(wiAid, -1); wiEmit('queue.status', { queueId: wiAid, depth: depth, maxCapacity: 64, nextAdvanceAt: 0 }); }
       if (isActiveWs(ws)) {
         activeLiveRow = null;
@@ -12469,16 +12463,16 @@ const Chat = (() => {
       if ((!liveVoiceCall() || liveVoiceOwns(ws)) && typeof Voice !== 'undefined' && Voice.onTurnEnd) Voice.onTurnEnd();
       // CREW THIS REPLY ASKED FOR (station.control group.add): they join now — the reply is saved in the history and the
       // channel has ended — and BEFORE a queued follow-up is sent, so that message goes to the new group, not a new reply
-      const joining = typeof GroupChat !== 'undefined' && GroupChat.drainAfterRun ? GroupChat.drainAfterRun(ws.id, thisRunId, { stopped: stoppedHere }) : null;
+      const joining = typeof GroupChat !== 'undefined' && GroupChat.drainAfterRun ? GroupChat.drainAfterRun(ws.id, thisRunId, { stopped: stoppedHere || outside }) : null;
       // TYPE-AHEAD: the stream just freed — send its next queued follow-up (after this call fully unwinds).
       if (joining) crewJoining.add(ws.id);
       setTimeout(() => { Promise.resolve(joining).catch(() => null).then(() => { crewJoining.delete(ws.id); flushQueued(ws.id); }); }, 0);
       // Queued follow-ups take precedence. Only judge a step against the goal that sent it.
-      const hasQueued = (queued.get(ws.id) || []).length > 0;
+      const hasQueued = (queued.get(ws.id) || []).length > 0; if (outside) loopStop(ws.id, isActiveWs(ws) ? 'the work in this chat was stopped from elsewhere' : null, 'the work in its chat was stopped from elsewhere');
       const currentGoal = typeof GoalLoop !== 'undefined' && goalOf(ws);
       if (currentGoal && GoalLoop.isActive(currentGoal)) {
         const ownStep = goalContinuation && currentGoal === stepGoal && currentGoal.revision === stepRevision;
-        if (ownStep) judgeGoalTurn(ws, goalJudgeReply, !hasQueued, goalStall);
+        if (ownStep || outside) judgeGoalTurn(ws, goalJudgeReply, outside || !hasQueued, goalStall);   // stopped from outside: it pauses, whoever started that run
         else if (!hasQueued) setTimeout(() => { kickGoal(ws); }, 0);
       }
     }
@@ -12727,7 +12721,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
+  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();
