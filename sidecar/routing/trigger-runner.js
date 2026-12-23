@@ -47,6 +47,8 @@ const MAX_PENDING = 5;   // work items waiting behind the one in flight, per tri
 const UNRECORDED = 'the files already in this folder could not be recorded, so nothing starts from it yet';
 const UPDATING = 'StarNet is holding new work for an update or a backup — this trigger works again when that is done';
 const GONE_MS = 60 * 60 * 1000;   // a file that every look missed for this long has left the folder
+const LOOK_MS = 5 * 60 * 1000;    // looks further apart than this: the computer slept or its clock was set, and that time does not count
+const SEEN_OVER = 1000;           // how much longer than T.SEEN_MAX a record may get while it waits for that hour
 const READ_BACKOFF_MS = 15000, READ_BACKOFF_MAX_MS = 10 * 60 * 1000;   // an unreadable folder file's retry backoff
 
 /* crewedDocksOnLine(plan, lineId?) -> the reached, crewed entry points of a line (lineId null = any line). Side-effect
@@ -121,10 +123,13 @@ function makeTriggerRunner(deps) {
     const next = records.slice(); next[i] = nx;
     return commit(next) ? get(id) : null;
   }
-  // what a look, or an arming, found in the folder: since which look a name is missing (one that was in none of them: since the first)
+  // what a look, or an arming, found in the folder: since which look a name is missing (one that was in none of them: since the first),
+  // in the time this rule was looked at (s.watched)
   function looked(s, names) {
-    const at = now(), here = new Set(names);
-    if (!s.gone) { s.gone = new Map(); s.firstLook = at; }
+    const here = new Set(names), step = now() - s.lookedAt;
+    s.watched = (s.watched || 0) + (step > 0 && step <= LOOK_MS ? step : 0); s.lookedAt = now();
+    const at = s.watched;
+    if (!s.gone) s.gone = new Map();
     for (const n of s.here || []) if (!here.has(n)) s.gone.set(n, at);
     for (const [n, since] of s.gone) if (here.has(n) || at - since >= GONE_MS) s.gone.delete(n);
     s.here = here;
@@ -133,14 +138,18 @@ function makeTriggerRunner(deps) {
     /* bound each trigger's record in place (callers hold references to the inner maps): drop the OLDEST stamps, but never the one a file
        that is still in the folder goes by. Those were the first to go: the files that were there when the rule was armed carry the oldest
        stamps of all, and each of them then started a job (0.17 hold). A look can miss a file for a moment (a network drive, a sync), so one
-       is gone when every look missed it for an hour (`looked`); the record is longer until then, by what fired in that hour. Going by the dates of
+       is gone when every look missed it for an hour (`looked`); the record is longer until then (SEEN_OVER). A version that was replaced an hour
+       ago goes too, not at once: a file put back as it was, date included, is no new one. Going by the dates of
        the files instead skipped every file of a big drop that had not had its turn. */
     for (const id of Object.keys(seen)) {
       const m = seen[id], keys = m ? Object.keys(m) : [], s = live.get(id);
       if (keys.length <= T.SEEN_MAX || !(s && s.here)) continue;
-      const at = now(), current = new Map();   // a file saved again has a key per version: only its newest is kept for it
+      const over = keys.length > T.SEEN_MAX + SEEN_OVER, current = new Map();   // a file saved again has a key per version: only its newest is kept for it
       keys.sort((a, b) => m[a] - m[b]).forEach(k => current.set(T.nameOfKey(k), k));
-      keys.filter(k => { const name = T.nameOfKey(k); return current.get(name) !== k || (!s.here.has(name) && at - (s.gone.get(name) || s.firstLook) >= GONE_MS); }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
+      keys.filter(k => {
+        const name = T.nameOfKey(k), last = current.get(name);
+        return last !== k ? over || now() - m[last] >= GONE_MS : !s.here.has(name) && (over || s.watched - (s.gone.get(name) || 0) >= GONE_MS);
+      }).slice(0, keys.length - T.SEEN_MAX).forEach(k => { delete m[k]; });
     }
     try { seenStore.save(seen); return true; } catch (e) { warn('[triggers] fired-file record persist failed: ' + ((e && e.message) || e)); return false; }
   }
