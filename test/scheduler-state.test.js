@@ -89,7 +89,11 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     for (const [kind, word, why, at] of [[{ kind: 'desk', who: 'KAI' }, 'KAI needs a desk or computer', 'KAI has no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', 'WORK'],
       [{ kind: 'desk', who: 'KAI and MIRA', many: true }, 'KAI and MIRA need a desk or computer', 'KAI and MIRA have no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', 'WORK'],
       [{ kind: 'crew', step: 2 }, 'step 2 needs another agent', 'the agent of step 2 is not on the station any more, so this schedule does not run: open the workflow in WORK and choose another agent for that step', 'WORK'],
-      [{ kind: 'agent', who: 'KAI', was: 'NOVA' }, 'step 1 is KAI now, not NOVA', 'step 1 of its workflow is KAI now and this schedule still names NOVA, so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', 'SCHEDULES']]) {
+      [{ kind: 'agent', who: 'KAI', was: 'NOVA' }, 'step 1 is KAI now, not NOVA', 'step 1 of its workflow is KAI now and this schedule still names NOVA, so it does not run: open MANAGE › EDIT TASK in SCHEDULES and press SAVE CHANGES', 'SCHEDULES'],
+      // and what the spending check would refuse (spend-wait.js)
+      [{ kind: 'charge', cause: 'unsettled', exit: 'press COUNT AS $2.00' }, 'waits for a charge to be settled', 'an earlier call has no settled charge, so this schedule does not run: press COUNT AS $2.00', 'USAGE'],
+      [{ kind: 'record', cause: 'write', exit: 'restart StarNet' }, 'waits for its spending check', 'the spend record could not be saved, so this schedule does not run: restart StarNet', 'USAGE'],
+      [{ kind: 'limit', limit: 'PER AGENT', who: 'KAI', exit: 'raise it in SETTINGS › USAGE' }, 'the PER AGENT limit of KAI is reached', 'the PER AGENT limit of KAI is reached, so this schedule does not run until there is room: raise it in SETTINGS › USAGE', 'USAGE']]) {
       const s = await station(kind), row = waitRow({ enabled: true, waits: () => kind }, { id: 'j1' });
       A.eq([s.next, s.automations, s.starts, s.phone, s.chat, s.tool, s.started], [[null, null, null, null], word.charAt(0).toUpperCase() + word.slice(1), [[], ['every 1h (' + word + ')']], ['dot', word], 'scheduled, ' + word, why, '"Board note" was not started: ' + why + '.'], word + ': on every page, with its way out');
       A.eq(row, { waits: word, waitsWhy: why, waitsAt: at, nextFireAt: null }, word + ': its row');
@@ -129,7 +133,8 @@ A.eq(holdOf({ enabled: true, degraded: true }), 'degraded', 'an armed but degrad
     A.ok(cut.chat.includes('[scheduled, next ' + end + ']; last run did not finish, it runs again from the start by itself'), '/routine: ' + cut.chat);
     A.eq(cut.tool, 'its last run did not finish, so it runs again from the start by itself', 'the agent\'s tool, so it does not start it a second time');
     for (const [over, when] of [[{ enabled: false }, 'once scheduling is on again'], [{ halted: true }, 'once the E-STOP is lifted'], [{ degraded: true }, 'once the scheduler storage is recovered'], [{ waits: () => ({ kind: 'steps' }) }, 'after the review it waits for in WORK'], [{ waits: () => ({ kind: 'gone' }) }, 'once its workflow is back'],
-      [{ waits: () => ({ kind: 'agent', who: 'Vela', was: 'Nova' }) }, 'once the schedule names the right agent'], [{ waits: () => ({ kind: 'desk', who: 'Nova' }) }, 'once every agent of its workflow has a desk or computer'], [{ waits: () => ({ kind: 'crew', step: 2 }) }, 'once every step has an agent']]) {
+      [{ waits: () => ({ kind: 'agent', who: 'Vela', was: 'Nova' }) }, 'once the schedule names the right agent'], [{ waits: () => ({ kind: 'desk', who: 'Nova' }) }, 'once every agent of its workflow has a desk or computer'], [{ waits: () => ({ kind: 'crew', step: 2 }) }, 'once every step has an agent'],
+      [{ waits: () => ({ kind: 'charge' }) }, 'once the charge of an earlier call is settled'], [{ waits: () => ({ kind: 'record' }) }, 'once its spending can be checked'], [{ waits: () => ({ kind: 'limit' }) }, 'once its spending limit has room']]) {
       const r = await lists(over);
       A.eq([r.next, r.tool.endsWith('from the start ' + when)], [[null, null, null, null], true], when + ': no time is promised');
     }

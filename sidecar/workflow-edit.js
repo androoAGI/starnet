@@ -35,6 +35,12 @@ const frozen=jobs=>jobs.map(({intakeBinding,...job})=>job);
 const steps=tasks=>tasks.map(t=>({aid:t.aid,text:t.text}));
 const fingerprint=row=>digest([row.id,steps(row.tasks)]);
 const lineOf=job=>String(job?.dockId||'').slice(0,27);
+// who works on it: the agent it names, then each step's as the station's plan has them
+function crewOf(job,getPlan) {
+  let plan=null;
+  try { plan=getPlan(); } catch (_) { return [job.agentId]; }   // a held floor: the run says why it waits
+  return [...new Set([job.agentId,...(job.runsLine===true && key.test(lineOf(job))?armed(plan,lineOf(job)):[]).map(b=>b.aid)])];
+}
 const forLine=(jobs,id)=>jobs.filter(j=>j.runsLine===true && j.state!=='completed' && String(j.dockId||'').startsWith(id+'_d'));
 function saved(id,read) {
   const state=read(), raw=state?.doc?.station?.meta?.workflows;
@@ -229,8 +235,8 @@ function prepare(spec,ctx,all,saving=false) {
     prompts.set(j.id,prompt);
     nextById.set(j.id,{...j,agentId:next.aid,prompt});
     return {id:j.id,enabled:j.enabled===true,at:j.nextRunAt,custom,
-      // its time has passed: it starts with this review, or once scheduling is on again
-      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':'now'}:{}),
+      // its time has passed: it starts with this review, or once scheduling is on again or the spending check allows it
+      ...(owes && j.enabled && !(Date.parse(j.nextRunAt)>ctx.now())?{owed:ctx.off?.()?'off':ctx.spend?.(nextById.get(j.id))?'spend':'now'}:{}),
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
@@ -372,4 +378,4 @@ function restHeld(getPlan,getStation,nameOf) {
   };
 }
 const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)?.kind==='steps'; };
-module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied};
+module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};

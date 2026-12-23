@@ -229,6 +229,8 @@ async function open(over = {}, more = []) {
     A.eq([late.asked(), late.jobs[0].enabled, late.jobs[0].state, Date.parse(late.jobs[0].nextRunAt) <= Date.now(), late.ready(), late.jobs[0].lastHold], ['', true, 'scheduled', true, '', undefined], 'reviewed: on, due now, ready, and its hold is over');
     late.cron.off = () => true; late.floor(FIRST);
     A.ok(/it runs once scheduling is on again\./.test(await review(late)), 'and nothing is promised while scheduling is off');
+    late.cron.off = null; late.cron.spend = j => (j.agentId ? { kind: 'charge' } : null);
+    A.ok(/it runs once the spending check in SETTINGS › USAGE allows it./.test(await review(late)), 'nor while the spending check would refuse it');
     const early = await once(3600000), due = early.jobs[0].nextRunAt, soon = await review(early);
     A.ok(/Scheduled for/.test(soon) && !/as soon as you apply/.test(soon), 'before its time: it keeps it: ' + soon.slice(-200));
     await early.w.press('Apply changes');

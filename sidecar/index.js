@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job);   // one authority for whether a stored routine time may fire, and what a workflow's schedule waits for a person to do (routineWaits)
+const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job) || spendWait.waits(job);   // one authority for whether a stored routine time may fire, and what a schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -9416,7 +9416,7 @@ const routineDelivery = makeRoutineDelivery({
   redact: redact, runStore: runStore, egressReader: egressReader, transcriptStore: transcriptStore, stationBridge: stationBridge, now: () => Date.now(),
   writeDelivery: fields => TurnDelivery.write(transcriptStore, fields)   // a session's return is written here (strict, once per session and run) BEFORE the page is asked
 });
-const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery;
+const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), payer: cliPayer, accounts: p => cliCallAccounts(p), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
 
 const cronDriver = makeCronDriver({
   getJobs: () => cronJobs,
@@ -9534,7 +9534,7 @@ const cronDriver = makeCronDriver({
   },
   // W3.1 THE UNATTENDED HOLD: a scheduled fire is unattended work, asked after the capability gate and before any spend. Held, the
   // occurrence is dropped (a one-shot retries once its claim ages) and its ledger row names the reading or the rail count.
-  admitUnattended: (job, route) => holdRoutineFire(job, route),
+  admitUnattended: (job, route) => holdRoutineFire(job, route), onceHold: job => { const h = spendWait.hold(job); if (h && !h.quiet) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, h); return h; },
   cannotRun: (job, route) => { const say = appRefreshBlock(job, route.provider); return say ? { binding: 'app-tools', say } : null; },   // an app's refresh on an outside agent (sidecar/apps.js)
   hashText: (text) => crypto.createHash('sha256').update(String(text == null ? '' : text), 'utf8').digest('hex'),
   deliverResult: deliverCronResult,
@@ -15652,7 +15652,7 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
-const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.turns > 0); }, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
   lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
   respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
@@ -19128,7 +19128,7 @@ function handleCronUpdate(req, res) {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, spend: spendWait.waits, claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
@@ -19329,7 +19329,7 @@ function cronPreviewOf(scheduleStr, tzIn) {
    records the outcome into the job's last-run record + emits cron.fire/cron.result to the HUD. body: { id } */
 async function handleCronRun(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const job = cronStore.getJob(cronJobs, String(body.id || ''));
+  const spendSaid = SchedulerState.whyOf(await spendWait.press(cronStore.getJob(cronJobs, String(body.id || '')))), job = cronStore.getJob(cronJobs, String(body.id || ''));   // asked first: nothing may wait between the lease check below and the lease
   if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such routine' })); }
   if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES || updateHolding()) {   // refused by the update inside the run, the press would be saved as the schedule's own failure
     res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -19370,7 +19370,7 @@ async function handleCronRun(req, res) {
   const model = runWire.model;
   const provider = runWire.provider || 'openrouter';
   const key = cronKeyFor(provider);
-  { const why = appRefreshBlock(job, provider); if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
+  { const why = appRefreshBlock(job, provider) || spendSaid; if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
   if (!job.noAgent && (!model || !cronHasCredential(provider, key))) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: (!model ? (runWire.unknownProvider ? runWire.error : 'choose a model for this routine agent first') : cronCredentialError(provider)) }));

@@ -326,7 +326,7 @@
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
-          (fl.why && !(j.waits && j.lastHold?.binding === 'workflow-review') ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
+          (fl.why && !(j.waits && ['workflow-review', 'spend'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
       if (!j.lastRunAt) return j.runsAgain ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
       const ok = j.lastStatus === 'ok';

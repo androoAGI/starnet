@@ -15,7 +15,7 @@ const start = o => J.boot(J.start({ jobs: [] }, Object.assign({ id: 'job-aaaaaaa
 const cut = J.get(start(), 'job-aaaaaaaaaaaa'), OUT = 'the station stopped while this job was out';
 const read = (jobs, o) => { o = o || {};
   const live = o.live || null, state = schedulerState(Object.assign({ enabled: true, jobs, again: j => (live ? null : cron.claimEndsAt(j, limits)) }, o.scheduler));
-  const r = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), schedule: id => store.getJob(jobs, id), liveRun: () => live, scheduler: () => state })(o.job || cut);
+  const r = makeScheduleRerun({ scheduleOf: run => (run === 'r1' ? 'c1' : undefined), worked: () => o.worked === true, schedule: id => store.getJob(jobs, id), liveRun: () => live, scheduler: () => state })(o.job || cut);
   A.eq(r.stop.why, r.error, 'the reason and the error say one thing');
   return [r.error, r.rerun || null]; };
 const end = new Date(due + 8 * MIN).toISOString(), SAID = [OUT + ' — send it again', null];
@@ -30,6 +30,14 @@ const retry = store.markRun(claimed, 'c1', { runId: 'r2', status: 'error', reaso
 A.eq([retry[0].fireClaim, read(retry)[1]], [null, { state: 'owed', at: retry[0].nextRunAt }], 'the second try failed for now and is tried once more: still owed');
 const ran = store.markRun(claimed, 'c1', { runId: 'r2', status: 'ok' }, { now: due + 9 * MIN });
 A.eq(read(ran), [OUT + '. Its schedule has run it again since', { state: 'ran', at: null }], 'it has had its turn: nobody is told to send it');
+for (const [w, say] of [[{ kind: 'charge' }, 'once the charge of an earlier call is settled'], [{ kind: 'limit', limit: 'PER DAY' }, 'once its spending limit has room']])
+  A.eq(read(claimed, { scheduler: { waits: () => w } }), [OUT + '. Its schedule runs it again from the start ' + say, { state: 'owed', at: null }], 'the spending check would refuse it: not "by itself", and no time');
+// its turn was refused before it did anything: it has not run again
+for (const [how, r] of Object.entries({ 'an unsettled charge': { reason: 'error', failureCode: 'spend_history_unavailable' }, 'a limit': { reason: 'budget', outcome: 'out_of_budget' }, 'no run was made': { reason: 'context-error' }, 'its words were refused': { reason: 'blocked' } })) {
+  const no = store.markRun(claimed, 'c1', Object.assign({ runId: 'r2', status: 'error', error: 'no' }, r), { now: due + 9 * MIN });
+  A.eq(read(no), SAID, how + ': the old words, and SEND IT AGAIN, are right');
+  A.eq(read(no, { worked: true })[1], { state: 'ran', at: null }, how + ', but only after a step had worked: it ran');
+}
 
 // nothing runs it again: the old words are right, and so is SEND IT AGAIN
 A.eq(read(store.pauseJob(claimed, 'c1', { now: due + MIN })), SAID, 'the schedule was switched off');

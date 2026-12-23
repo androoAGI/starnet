@@ -54,6 +54,9 @@
                                                  // OPTIONAL: a fire the model it would run on has no tools for (an app's
                                                  //   refresh on an outside agent, sidecar/apps.js refreshBlock). Held the same
                                                  //   way, but asked of a person's fire too: asking does not give it the tools.
+     deps.onceHold         -> (job) -> hold | null // OPTIONAL: what keeps a due ONE-TIME schedule from starting (index.js: the spending check,
+                                                 //   spend-wait.js). It stays due, unclaimed, and is asked again each tick; { quiet: true }
+                                                 //   holds it without a note on its record.
      deps.agentExists      -> (agentId) -> bool  // OPTIONAL deleted-agent guard: false = the job's agent no longer
                                                  //   exists (durable roster miss), so the job is REMOVED instead of
                                                  //   fired — an orphaned routine must never keep spending/minting
@@ -277,6 +280,7 @@
     const preflightConfig = typeof d.preflightConfig === 'function' ? d.preflightConfig : null;
     const admitUnattended = typeof d.admitUnattended === 'function' ? d.admitUnattended : null;
     const cannotRun = typeof d.cannotRun === 'function' ? d.cannotRun : null;
+    const onceHold = typeof d.onceHold === 'function' ? d.onceHold : function () { return null; };
     const hashText = typeof d.hashText === 'function' ? d.hashText : function (s) { return String(s == null ? '' : s); };
     const blockedRetryMs = (function () { const n = parseInt(d.blockedRetryMs, 10); return Number.isFinite(n) && n > 0 ? n : 60000; })();
     // Fault-injection seam: false models a process stop after the final receipt is durable, before delivery.
@@ -1155,12 +1159,12 @@
         try { setJobs(cronStore.markInterrupted(getJobs(), c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error })); }
         catch (e) { failNote('cron.outside-cut', e); }
       }
-      // 2a. A ONE-TIME schedule whose workflow waits for a person keeps its one occurrence: it is left due, not claimed and in nobody's slot,
-      //     so the first tick after the review starts it.
+      // 2a. A ONE-TIME schedule that waits for a person (its workflow, or a charge to settle) keeps its one occurrence: it is left due, not
+      //     claimed and in nobody's slot, so the first tick after that starts it.
       plan.fire = plan.fire.filter(function (f) {
         const job = cronStore.getJob(getJobs(), f.jobId);
-        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) : null;
-        if (hold) noteHold(job, hold, nowMs, job.fireClaim != null);
+        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) || onceHold(job) : null;
+        if (hold && !hold.quiet) noteHold(job, hold, nowMs, job.fireClaim != null);
         return !hold;
       });
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job
