@@ -653,6 +653,10 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .q-dismiss).armed {
   color: var(--ink) !important; background: var(--bad) border-box !important; text-shadow: none !important;
 }
+/* The market's recruit and re-spec keys wait for their second press in caution amber (marketplace.css): the same metal caps took that fill. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-cta-main, .mkt-cta-alt).armed:not(:disabled):not(.danger) {
+  color: var(--ink) !important; background: var(--gold) border-box !important; text-shadow: none !important;
+}
 .key-row.rm-armed { border-color: var(--bad); box-shadow: var(--raise), inset 0 0 0 1px var(--bad); }
 .key-row.rm-armed .key-main { opacity: 0.72; }
 .rm-hint { font-size: 10px; letter-spacing: 1px; color: var(--bad); text-align: right; margin-top: 2px; }
