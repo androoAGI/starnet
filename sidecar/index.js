@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now(), stepName);
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now(), stepName, () => admit.getPlan());
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -19128,7 +19128,7 @@ function handleCronUpdate(req, res) {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, waits: routineWaits, spend: spendWait.waits, cut: jobs => cronDriver.closeCut(jobs, Date.now()), claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, waits: routineWaits, plan: () => admit.getPlan(), spend: spendWait.waits, cut: jobs => cronDriver.closeCut(jobs, Date.now()), claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });

@@ -918,9 +918,10 @@
     [/The workflow of this schedule is not on the station any more\. Press Redo in Build Mode to bring it back, or delete the schedule\./],
     [/The saved station could not be read, so the steps of this workflow could not be checked\./],
     [/[^.]+ (?:has|have) no desk or computer on the station, so this workflow cannot run\. Open it in WORK: a button there adds one\./],
+    [/The belts on the station send work round in a circle, so no workflow can run\. Open Build Mode and cut the circle it marks\./],
     [/The agent of step \d+ is not on the station any more, so this workflow cannot run\. Open it in WORK and choose another agent for that step\./],
     // a scheduled run that ended before its last step
-    [/[^.]+, so the rest was not started\. (?:Open the workflow in WORK|Press Redo in Build Mode)[^.]*/]
+    [/[^.]+, so the rest was not started\. (?:Open the workflow in WORK|Press Redo in Build Mode|Open Build Mode)[^.]*/]
   ];
   function workflowSaid(raw) {
     for (const [re, words] of WORKFLOW_SAID) {

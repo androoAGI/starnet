@@ -316,6 +316,25 @@ async function open(over = {}, more = []) {
     // put away in Work: the station refuses it in its own words (routing/saved-hold.js), and no desk is asked for
     const put = await made(); away(put, 'luna'); put.w.st.setWorkflows(put.w.st.doc().meta.workflows.map(r => ({ ...r, mode: 'archived' })));
     A.eq(look(put), [null, '', ''], 'archived: neither a review nor a desk');
+    /* a belt circle anywhere on the floor (0.17 reread): the station has no plan then, and a one-time schedule was used up on "this workflow has
+       changed: it was archived, or one of its agents or computers is gone", none of which was so. One on a line drawn in Build Mode ran its
+       first step alone and was called done. The real router and the real compiler. */
+    const Pipeline = require('../frontend/app/pipeline.js'), { makeRouter } = require('../sidecar/routing/router.js');
+    const routed = (s, ring) => { const g = s.w.st.projectGeometry(), r = makeRouter(), at = (x, y, dir) => ({ x: x + 500, y: y + 500, dir }); if (ring) { delete g.links; g.belts = [...g.belts || [], at(0, 0, 'E'), at(1, 0, 'S'), at(1, 1, 'W'), at(0, 1, 'N')]; }
+      const took = r.setPlan(Pipeline.compileRoutingPlan(g)); A.eq(took.codes || [], ring ? ['CYCLE'] : [], 'fixture: the floor'); return () => r.getPlan(); };
+    const ask = (s, getPlan) => { let e = {}; try { Edit.assertReady(s.jobs[0], s.cron.read, Date.now(), nameOf, getPlan); } catch (x) { e = x; } if (e.message) A.eq(shown(e.message), e.message, 'every screen says it as it is'); return [Edit.waitsFor(getPlan, () => s.w.st.serialize(), nameOf)(s.jobs[0]), e.message || '', e.hold ? e.hold.binding + ': ' + e.hold.say : '']; };
+    const ROUND = [{ kind: 'circle' }, 'The belts on the station send work round in a circle, so no workflow can run. Open Build Mode and cut the circle it marks.', 'workflow-review: The belts on the station sent work round in a circle, so it did not run.'], FREE = [null, '', ''];
+    const loop = await made(), line = await made({ dockId: 'b1' }, false);
+    for (const [s, why] of [[loop, 'made in WORK'], [line, 'on a line drawn in Build Mode']]) A.eq([ask(s, routed(s, true)), ask(s, routed(s, false))], [ROUND, FREE], why + ': it waits, says why, and is ready once the circle is cut');
+    loop.floor(NEXT); A.eq(ask(loop, routed(loop, true))[0], { kind: 'steps' }, 'its steps changed too: the review first');
+    A.eq(ask(over, routed(over, true))[0], null, 'one that is over waits for nothing');
+    A.eq([ask(loop, () => { throw Error('held'); })[0], Edit.waitsFor(() => null, () => null, nameOf)(line.jobs[0])], [null, null], 'a floor that cannot be read, or none at all, is no circle');
+    // the words name a circle for every floor the compiler refuses: it refuses one for nothing else
+    const hard = [...require('node:fs').readFileSync(require.resolve('../frontend/app/pipeline.js'), 'utf8').matchAll(/errors\.push\(([\s\S]*?)\);/g)].map(m => m[1]).filter(t => !/warn: true/.test(t)).flatMap(t => t.match(/code: '\w+'/g));
+    A.eq([...new Set(hard)], ["code: 'CYCLE'", "code: 'CHAIN_CYCLE'"], 'what stops a floor');
+    // the review of one past its time does not promise a run while the circle stands
+    const late = await made({ schedule: { kind: 'once', runAt: new Date(Date.now() - 60000).toISOString() }, nextRunAt: new Date(Date.now() - 60000).toISOString() }); late.floor(NEXT);
+    for (const [ring, owed] of [[true, 'circle'], [false, 'now']]) { late.cron.plan = routed(late, ring); A.eq((await late.send({ id: late.key, tasks: late.w.line(late.key).route.row.tasks, op: 'review' })).summary[0].owed, owed, 'the review: ' + owed); }
   }
 
   /* ---- the steps change WHILE a scheduled run is under way (0.17 hold, A5): an Undo or a floor edit put words in the later steps that nobody
@@ -332,7 +351,7 @@ async function open(over = {}, more = []) {
       const chain = makeChainRunner({ nextAgent: (a, c) => router.chainNext(a, c), stepDock: (d, c) => router.chainStepDock(d, c), entryDockOf: a => router.entryDockOf(a), stageBrief: (a, d) => router.stageBrief(a, d),
         lineOfAgent: (a, d) => router.lineOfAgent(a, d), lastStage: (a, d) => router.chainShipsToOutbox(a, d), now: () => 1, newId: id });
       const runOnce = async o => { ran.push(o.agentId); change(ran.length, s); plan(); const row = { runId: o.runId, agentId: o.agentId, reason: 'done', outcome: 'succeeded' }; o.emit('agent.run.end', row); return { text: 'by ' + o.agentId, ...row }; };
-      const runner = makeLineRunner({ chain, runOnce, newId: id, now: () => 1, restHeld: Edit.restHeld(() => s.plan(), station, id => id.toUpperCase()) }), config = () => ({ key: 'k', model: 'm' });
+      const runner = makeLineRunner({ chain, runOnce, newId: id, now: () => 1, restHeld: Edit.restHeld(() => s.noPlan ? null : s.plan(), station, id => id.toUpperCase()) }), config = () => ({ key: 'k', model: 'm' });
       const profile = person ? profiles.channel({ config }) : profiles.schedule({ config, system: () => '', station: () => null });
       const first = await runner.hopRunner(profile)({ agentId: 'orion', dockId, entry: true, text: FIRST });
       const line = await runner.runLineJob({ seed: { ...first, agentId: 'orion', dockId, lineId: router.lineOfAgent('orion', dockId), originalText: FIRST, ...(person ? {} : { origin: { routineId: 'job1' } }) }, profile });
@@ -355,7 +374,8 @@ async function open(over = {}, more = []) {
     const during = (step, f) => (n, s) => { if (n === step) f(n, s); }, DESK = 'SAGE has no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one';
     const FAILED = why => ['failed', why.replace('stage_incomplete: ', ''), 'failed'], archive = (n, s) => s.w.st.setWorkflows(s.w.st.doc().meta.workflows.map(w => ({ ...w, mode: 'archived' })));
     const PUT = 'this workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right';
-    for (const [step, change, ranNow, why] of [[1, drop('sage'), 'orion', DESK], [2, drop('sage'), 'orion luna', DESK], [2, archive, 'orion luna', PUT], [1, (n, s) => s.put(third('Delete it.')), 'orion', REST], [2, (n, s) => s.put(tasks => tasks.slice(0, 2)), 'orion luna', REST]]) {
+    const CIRCLE = 'the belts on the station send work round in a circle, so the rest was not started. Open Build Mode and cut the circle it marks';
+    for (const [step, change, ranNow, why] of [[1, (n, s) => { s.noPlan = true; }, 'orion', CIRCLE], [1, drop('sage'), 'orion', DESK], [2, drop('sage'), 'orion luna', DESK], [2, archive, 'orion luna', PUT], [1, (n, s) => s.put(third('Delete it.')), 'orion', REST], [2, (n, s) => s.put(tasks => tasks.slice(0, 2)), 'orion luna', REST]]) {
       const [did, said] = await run(during(step, change));
       A.eq([did, said, run.fire], [ranNow, 'stage_incomplete: ' + why.replace('stage_incomplete: ', ''), FAILED(why)], 'during step ' + step + ', ' + why.slice(0, 60) + ': said, and not finished');
       A.eq(require('../frontend/app/friendlyerror.js').friendlyError(run.fire[1]).userMessage, (run.fire[1].charAt(0).toUpperCase() + run.fire[1].slice(1)).replace(/\.?$/, '.'), 'and every screen says it as it is');
