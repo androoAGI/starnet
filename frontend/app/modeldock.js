@@ -1151,7 +1151,7 @@ const ModelDock = (() => {
     // the model ids provider `p`'s catalog last listed (its endpoint's, or the station's registry for it), synchronously from
     // the cache; null before a fetch, or when the list is this page's own offline seed (LEANER CREW DEFAULTS, W3.4: a summon's
     // tier pick is only ever a model the provider's catalog named)
-    catalogIds: (p) => { const k = normalizeProvider(p); return (!seeded[k] && Array.isArray(cache[k]) && cache[k].length) ? cache[k].map(m => m.id) : null; },
+    catalogIds: (p) => { const k = normalizeProvider(p); return (!seeded[k] && Array.isArray(cache[k]) && cache[k].length) ? cache[k].filter(m => m.supportsTools !== false).map(m => m.id) : null; },
     starnetDry,
     labels: { model: modelLabel, provider: providerLabel, group: groupOf, short: shortModelName, normProvider: normalizeProvider, orGroup: openRouterGroupName },
     efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, chosen: chosenEffort, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },

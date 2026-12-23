@@ -48,13 +48,14 @@
   const CLIENT_VERSION = '1.0.0';   // chatgpt.com/backend-api/codex/models?client_version=…
   // Each of these exposes at least the four levels low/medium/high/xhigh (no 'none', no 'minimal'); a live list says more. The
   // Codex CLI's "Fast mode" is just the 'low' level surfaced as a variant — there is no separate fast slug.
-  // Read off a live ChatGPT account's own list on 2026-12-23. The four before them (gpt-5.5, 5.4, 5.4-mini, 5.3-codex-spark)
+  // Read off a live ChatGPT account's own list on 2026-12-23: names, windows, levels and the level each starts on. It states no
+  // output limit; 128000 is the one the rows before these carried. The four before them (gpt-5.5, 5.4, 5.4-mini, 5.3-codex-spark)
   // had left it: OpenAI retired GPT-5.5 for ChatGPT sign-ins on 2026-10-14 (API keys keep it) and names GPT-6.2 Sol instead.
   const CODEX_EFFORT_LIST = ['low', 'medium', 'high', 'xhigh'];
   const STATIC_MODELS = [
-    { id: 'gpt-6.2-sol',   displayName: 'GPT-6.2 Sol',   context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
+    { id: 'gpt-6.2-sol',   displayName: 'GPT-6.2 Sol',   context_length: 500000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'low' },
     { id: 'gpt-6.3-astra', displayName: 'GPT-6.3 Astra', context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
-    { id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra', context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' },
+    { id: 'gpt-6.1-terra', displayName: 'GPT-6.1 Terra', context_length: 500000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'low' },
     { id: 'gpt-6-luna',    displayName: 'GPT-6 Luna',    context_length: 272000, max_completion_tokens: 128000, supportsTools: true, reasoningEfforts: CODEX_EFFORT_LIST.slice(), defaultReasoningLevel: 'medium' }
   ];
   const DEFAULT_MODEL = 'gpt-6.2-sol';

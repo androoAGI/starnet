@@ -2049,6 +2049,17 @@ const App = (() => {
   // The newest list asked for owns the field, the count and the chips: the OPENAI card can have two in flight (the API's and
   // the ChatGPT account's), and the slower one used to paint over the other.
   let genesisLoad = 0;
+  // What the newest list was asked with: the card, and the key or address in its box ("codex" = the ChatGPT sign-in).
+  let genesisFrom = '';
+  const genesisRoute = () => onChatGPT() ? 'codex' : [pickedProvider, el('in-key') ? el('in-key').value.trim() : '', el('in-base-url') ? el('in-base-url').value.trim() : ''].join(' ');
+  // A list is asked for. A name setup filled in from another route's list (a key pasted since, a sign-in finished) goes now, not
+  // when the answer lands: a WAKE pressed meanwhile finds the field empty and reads this route's list (modelForWake).
+  function askList(route) {
+    const inp = el('in-model');
+    if (inp.value && inp.value === genesisAutoFill && genesisFrom !== route) { inp.value = genesisAutoFill = ''; updateHint(); }
+    genesisFrom = route;
+    return ++genesisLoad;
+  }
   /* Can this provider be asked for its models yet? Before it can, StarNet names none: it would be this build's word, and it
      ages (the OPENAI card offered GPT-5.5 for ten weeks after OpenAI retired it for ChatGPT sign-ins). */
   function modelsReadable(provider, typedKey) {
@@ -2062,7 +2073,7 @@ const App = (() => {
   // order WAKE uses to choose the route.
   const onChatGPT = () => pickedProvider === 'openai' && codexConnected && !(el('in-key') && el('in-key').value.trim());
   // what an empty catalog says, in the dialog and under the field
-  const noModelsLine = () => !genesisOffline ? 'loading your models…'
+  const noModelsLine = () => !genesisOffline ? 'loading your models…' : pickedProvider === 'ollama' ? 'no models found in Ollama'
     : modelsReadable(pickedProvider, el('in-key') ? el('in-key').value.trim() : '') ? 'type a model name' : 'your models are listed once you connect';
   function loadPickedModels() {
     if (isOAuthProviderId(pickedProvider)) return loadOAuthModels(pickedProvider);
@@ -2095,7 +2106,7 @@ const App = (() => {
   async function loadModels(provider) {
     const p = normalizeProviderId(provider || pickedProvider);
     if (p !== normalizeProviderId(pickedProvider)) return;   // a sign-in that finished after the Commander moved on asks for nothing
-    const ticket = p === 'antigravity' ? ++agyCatalog : 0, turn = ++genesisLoad;
+    const ticket = p === 'antigravity' ? ++agyCatalog : 0, turn = askList(genesisRoute());
     const countEl = el('model-count'), inp = el('in-model');
     el('model-hint').textContent = 'loading model catalog…';
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
@@ -2164,9 +2175,12 @@ const App = (() => {
     const inp = el('in-model'), refused = refusedPageLine();
     genesisModels = readable ? (ModelPicks.OFFLINE[p] || []).map(id => ({ id, name: id, fallback: true })) : [];
     genesisOffline = true;
+    // Ollama answers the same empty list for "none installed" and "not running"; a provider with a key does for "offline" and
+    // "refused", so the line names the one thing to check (WAKE's key check then says which it was)
+    const unread = p === 'ollama' ? '(no models found in Ollama)' : p === 'custom' ? '(this address lists no models — type one)' : providerNeedsKey(p) ? '(your models could not be read — check the key)' : '(your models could not be read — type or pick one)';
     // #39: a refused page (a stale token after a sidecar restart, or a key the station withheld) is NOT an offline
     // catalog — say the one thing that fixes it.
-    el('model-count').textContent = refused ? '(' + refused + ')' : readable ? '(your models could not be read — type or pick one)' : '(connect first to see your models)';
+    el('model-count').textContent = refused ? '(' + refused + ')' : readable ? unread : '(connect first to see your models)';
     if (fillable) inp.value = genesisAutoFill = '';
     inp.placeholder = readable ? 'type a model name' : 'connect first, then choose a model';
   }
@@ -2436,8 +2450,8 @@ const App = (() => {
   }
 
   function updateHint() {
-    const id = el('in-model').value.trim(), hint = el('model-hint');
-    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider, genesisModels);
+    const id = el('in-model').value.trim(), hint = el('model-hint'), plan = pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim();
+    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, plan ? 'codex' : pickedProvider, genesisModels, noModelsLine());
     if (pickedProvider === 'antigravity') { hint.textContent = !genesisModels.length ? '' : !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
     syncModelPicks();   // keep the recommended-chip highlight in lockstep with whatever's in the field
     if (isOAuthProviderId(pickedProvider)) { hint.textContent = 'included in your ' + OAUTH_GENESIS[pickedProvider].sub.replace(/ subscription$/, '') + ' subscription'; return; }
@@ -2447,11 +2461,12 @@ const App = (() => {
     // (StarNet credits work in a 200k tier, OpenRouter in the whole window) — final-polish 10-23
     const row = genesisModels.find(m => m && m.id === id) || null;
     const limit = (row && +row.context_length) || (Harness.contextLimitOf ? Harness.contextLimitOf(id, pickedProvider) : 0);
-    const price = Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;
-    if (limit || price) {
+    const price = !plan && Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;   // a ChatGPT plan is flat rate: the API's price for the same name is not theirs
+    const noTools = !!row && row.supportsTools === false;
+    if (limit || price || noTools) {
       // the catalog knows this model — surface BOTH context window and $/M in/out (previously ctx only)
       const fmt = (typeof CtxGauge !== 'undefined' && CtxGauge.fmtTokens) ? CtxGauge.fmtTokens : (n => String(n || 0));
-      const bits = [];
+      const bits = noTools ? ['can’t use tools here, so it can chat but not run tasks'] : [];
       // a route that bills a dearer rate past a prompt size runs in a window stopped at it (the picked row's runWindow, the
       // sidecar's runWindow): name THAT window and why, never the 1M a 200k-tier run folds inside (final-polish 10-23). The
       // tier belongs to the ROUTE: an id the picked catalog does not list names none (only another route's catalog has it)
@@ -2464,7 +2479,7 @@ const App = (() => {
     }
     // the catalog has NO data for this slug — split the honest reasons instead of one vague "custom model slug":
     if (genesisOffline) { hint.textContent = 'price and memory size unknown for this model — it will still run'; return; }
-    if (genesisModels.some(m => m.id === id)) { hint.textContent = 'custom model — not priced in the catalog'; return; }
+    if (genesisModels.some(m => m.id === id)) { hint.textContent = plan ? 'included in your ChatGPT subscription' : 'custom model — not priced in the catalog'; return; }
     hint.textContent = 'not in the catalog — double-check the slug, or it runs as a custom model';
   }
 
@@ -2528,7 +2543,7 @@ const App = (() => {
         if (Harness.setBaseUrl) Harness.setBaseUrl(baseInput.value.trim(), pickedProvider);
         loadModels(pickedProvider);
       };
-      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onWake(); } };
+      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (genesisFrom !== genesisRoute()) loadModels(pickedProvider); onWake(); } };
     }
     // The OPENAI card is a TWO-PATH card: ChatGPT sign-in (device-code, no key) or an API key. The shared
     // sign-in block shows there alongside the key box; grok/kimi keep it as their only path.
@@ -2582,8 +2597,9 @@ const App = (() => {
   // 400-rejected one. The rows it falls back to when that list cannot be read (marked `fallback`) prove nothing about the
   // account: they are never suggested, never fill the field, and say they are offline.
   async function loadCodexModels() {
-    if (pickedProvider !== 'openai') return;   // the OPENAI card's own; the sign-in finished after the Commander moved on
-    const turn = ++genesisLoad;
+    // the OPENAI card's own: not once the Commander moved on, nor over a typed key's list (WAKE takes the key's route then)
+    if (pickedProvider !== 'openai' || (el('in-key') && el('in-key').value.trim())) return;
+    const turn = askList('codex');
     let rows = [], top = '';
     try {
       // Entries may be bare id strings (old shape) or rich {id, displayName, …} objects (new shape) — handle both.
@@ -2591,7 +2607,7 @@ const App = (() => {
       rows = (Array.isArray(j.models) ? j.models : []).map(m => (typeof m === 'string' ? { id: m } : m)).filter(m => m && m.id && !m.fallback);
       top = String(j.default || '');
     } catch (_) {}
-    if (turn !== genesisLoad) return;   // a newer list (a typed key's, another provider's) owns the screen
+    if (turn !== genesisLoad || pickedProvider !== 'openai') return;   // a newer list (a typed key's), or another card, owns the screen
     fillFromAccount('codex', rows, top, '(ChatGPT subscription)', true);   // only ever asked for a signed-in account
     buildModelPicks(rows);
     updateHint();
@@ -2617,7 +2633,7 @@ const App = (() => {
     const statusEl = el('codex-status'), signinBtn = el('btn-codex-signin'), logoutBtn = el('btn-codex-logout');
     // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
     const j = await AuthStatusRead.get('/api/auth/codex/status');
-    if (!j) { AuthStatusRead.retryLater('genesis:codex', refreshCodexStatus); return; }
+    if (!j) { AuthStatusRead.retryLater('genesis:codex', () => refreshCodexStatus().then(() => { if (onChatGPT() && genesisOffline) loadCodexModels(); })); return; }
     AuthStatusRead.ok('genesis:codex');
     codexConnected = !!j.connected;
     oauthConnected.codex = codexConnected;   // the generic wake gate reads the map; codex keeps its literal too
@@ -2700,7 +2716,8 @@ const App = (() => {
     SFX.click();
     el('codex-code').classList.add('hidden'); el('btn-codex-open').classList.add('hidden');
     await CodexSignIn.logout();   // also cancels any in-flight device-code poll
-    refreshCodexStatus();
+    await refreshCodexStatus();
+    if (!codexConnected && pickedProvider === 'openai') loadPickedModels();   // the account's list and its suggestion go with it
   }
 
   /* ---------- the OTHER keyless device-code providers on the genesis screen (grok/kimi) ----------
@@ -2748,7 +2765,7 @@ const App = (() => {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return refreshCodexStatus();
     // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
     const j = await AuthStatusRead.get('/api/auth/' + pid + '/status');
-    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid)); return; }
+    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid).then(() => { if (oauthConnected[pid] && pickedProvider === pid && genesisOffline) loadOAuthModels(pid); })); return; }
     AuthStatusRead.ok('genesis:' + pid);
     oauthConnected[pid] = !!j.connected;
     if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, oauthConnected[pid]);
@@ -2785,7 +2802,7 @@ const App = (() => {
   async function loadOAuthModels(pid) {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return loadCodexModels();
     if (pickedProvider !== pid) return;
-    const turn = ++genesisLoad;
+    const turn = askList(genesisRoute());
     let rows = [], top = '';
     try {
       const r = await fetch('/api/auth/' + pid + '/models'); const j = await r.json();
@@ -2826,7 +2843,8 @@ const App = (() => {
     SFX.click();
     el('codex-code').classList.add('hidden'); el('btn-codex-open').classList.add('hidden');
     if (typeof OAuthSignIn !== 'undefined') await OAuthSignIn.for(pid).logout();   // also cancels any in-flight poll
-    refreshOAuthGenesisStatus(pid);
+    await refreshOAuthGenesisStatus(pid);
+    if (!oauthConnected[pid] && pickedProvider === pid) loadPickedModels();
   }
 
   /* ---------- CLAUDE CLI on the genesis screen ----------
@@ -3353,7 +3371,8 @@ const App = (() => {
     // who fills the key or types a model slug and hits Enter wakes the agent instead of nothing happening.
     const enterWakes = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onWake(); } };
     el('in-name').onkeydown = enterWakes;
-    el('in-key').onkeydown = enterWakes;
+    // Enter reaches WAKE before the box says it changed: a key just typed asks for its list first (the click on WAKE leaves the box, which does)
+    el('in-key').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && genesisFrom !== genesisRoute() && el('in-key').onchange) el('in-key').onchange(); enterWakes(e); };
     wireModelField();   // #in-model is a search combobox over #model-pop; it owns its keydown (Enter picks a row, else WAKEs)
     // provider toggle + ChatGPT sign-in wiring; selectProviderUI() also loads the right model catalog.
     // Clear the model on a real USER switch so the new provider's own newest model fills it instead of a
@@ -3756,18 +3775,19 @@ const App = (() => {
   // '' = said on screen what is missing, or `door` (onWakeAttempt's) closed during a read: a newer attempt owns the screen, so
   // nothing is written on it.
   async function modelForWake(msg, door) {
-    const inp = el('in-model');
+    const inp = el('in-model'), card = pickedProvider;
     msg.className = 'msg info'; msg.textContent = 'reading your models…';
     // a sign-in answering meanwhile starts a newer load, which owns the field: wait for that one instead
     for (let i = 0; i < 3; i++) {
       const turn = genesisLoad + 1; await loadPickedModels();
       if (door && !door.open()) return '';
+      if (pickedProvider !== card) { msg.className = 'msg'; msg.textContent = ''; return ''; }   // another card was picked meanwhile: this WAKE was not for it
       if (turn === genesisLoad) break;
     }
     msg.className = 'msg'; msg.textContent = '';
     if (!inp.value.trim() && genesisOffline) { inp.value = genesisAutoFill = defaultModelFor(onChatGPT() ? 'codex' : pickedProvider); updateHint(); }
     if (!inp.value.trim()) {
-      msg.textContent = pickedProvider === 'ollama' ? 'no model is installed in Ollama yet. pull one first, then WAKE.'
+      msg.textContent = pickedProvider === 'ollama' ? 'no models found in Ollama. start Ollama or pull a model, then WAKE.'
         : pickedProvider === 'custom' ? 'type the model name your endpoint serves above, then WAKE.' : 'choose a model above, then WAKE.';
     }
     return inp.value.trim();

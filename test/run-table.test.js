@@ -295,11 +295,11 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
     const message = CORE.slice(at, from).match(/\bconst message = [^\n]+;/);   // the line-budget site hoists its private result's shared wording
     return (message ? message[0] + '\n' : '') + CORE.slice(from, i + 1) + ';';
   }
-  const NAMES = ['RunTable', 'emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'checked', 'lim', 'concurrencyGate', 'refusal', 'agentModelBlocker', 'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere'];
+  const NAMES = ['RunTable', 'emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'checked', 'lim', 'concurrencyGate', 'refusal', 'agentModelBlocker', 'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere', 'provider'];
   const scope = x => Object.assign({ RunTable, agentId: 'forge', runId: 'r-ref', trigger: 'schedule', model: 'test/model', runStartExtra: { dockId: 'bay-1', workitemId: 'wi-1' },
     o: { noAgent: false }, e: Object.assign(new Error('boom'), { reloginRequired: true }), scan: { error: 'blocked: an instruction in the output' }, checked: { wakeAgent: false, output: '' },
     lim: { maxUsdPerDay: 2 }, concurrencyGate: { max: () => 3 }, refusal: null, agentModelBlocker: 'Model unavailable for agent chat', imageBlocker: 'Image task blocked: this agent has no STUDIO.',
-    ref: 'weekly-digest', saved: null, providerId: 'ollama', oauthLabel: () => 'Grok (xAI)',
+    ref: 'weekly-digest', saved: null, providerId: 'ollama', oauthLabel: () => 'Grok (xAI)', provider: {},
     // 2026-11-22 (#193): a sign-in refusal names the account it was for (index.js signInWhere), after the base triple's own words
     signInWhere: (pid, account) => ' · ' + pid + ' account ' + (account || 1) }, x || {});
   const now = (marker, x) => { const s = scope(x); const out = recorder(); s.emit = out; new Function(...NAMES, DECL + '\n' + callAt(marker))(...NAMES.map(k => s[k])); return out.ev; };

@@ -217,7 +217,7 @@ if (rule && tierPicks) {
     'D: loadModels asks for the tier list only for StarNet credit, before it awaits the catalog');
   A.eq((code.match(/loadGenesisTiers\(/g) || []).length, 2, 'D: the tier list is asked for in one place');
   A.eq((code.match(/tierPicksFrom\(/g) || []).length, 2, 'D: ...and read in one place, the rule');
-  A.eq((code.match(/genesisAutoFill = ''/g) || []).length, 7, 'D: the field\'s own-default mark is declared once and cleared by six writers (the sixth: no list, no suggestion)');
+  A.eq((code.match(/genesisAutoFill = ''/g) || []).length, 8, 'D: the field\'s own-default mark is declared once and cleared by seven writers (the sixth: no list, no suggestion; the seventh: another route\'s list is asked for)');
   for (const [fn, what] of [['buildModelPicks', 'a chip click'], ['pickModelFromPop', 'a pick from the list'], ['wireModelField', 'typing']]) {
     A.ok(/genesisAutoFill = ''/.test(functionSourceIn(app, fn)), 'D: ' + what + ' clears the mark');
   }

@@ -55,7 +55,7 @@ window.OverseerSetup = (() => {
     clearAgyValidation(); { const m = el('connect-msg'); if (m) m.textContent = ''; }   // what the last provider still needed says nothing about the list
     screen().querySelector('.prov.sel:not(.hidden)')?.focus();
   }
-  function reflectModel(item, provider, models) {
+  function reflectModel(item, provider, models, none) {
     currentModel = { ...item, provider };
     if (el('ov-model-dialog')?.open) return;
     if (provider === 'antigravity') {
@@ -74,7 +74,7 @@ window.OverseerSetup = (() => {
     // an id with no display name of its own (typed, or a bare catalog row) shows verbatim — humanized it read as StarNet
     // stripping the dashes from the id it would send (#126)
     el('ov-model-name').textContent = !item.id ? 'Choose a model' : (!item.name || item.name === item.id) ? item.id : ModelDock.labels.model(item);
-    el('ov-model-detail').textContent = item.id ? 'Change model or browse the catalog' : models && !models.length ? 'Your models are listed once you connect' : 'Browse the model catalog';
+    el('ov-model-detail').textContent = item.id ? 'Change model or browse the catalog' : models && !models.length && none ? none[0].toUpperCase() + none.slice(1) : 'Browse the model catalog';
     renderReasoning();
   }
   function renderReasoning() {
