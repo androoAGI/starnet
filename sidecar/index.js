@@ -10144,7 +10144,7 @@ function resumeUnattendedRail() {
   try { fs.mkdirSync(WORKSPACES, { recursive: true }); saveResilient(UNATTENDED_RESUME_FILE, { v: 1, resumedAt: now }); }
   catch (e) { failNote('unattended.resume.save', e); }
   recordAutonomy({ ts: now, source: 'nightshift', kind: 'note', agentId: NIGHTSHIFT_AGENT, reason: 'unattended-rail:resumed',
-    detail: { tokens: rail.tokens, limit: UNATTENDED_LIMITS.railTokens, note: 'autonomy re-armed: the unattended rail counts again from now' } });
+    detail: { tokens: rail.tokens, limit: UNATTENDED_LIMITS.railTokens, note: 'unattended work is back on: its 24-hour limit counts again from now' } });
   return true;
 }
 
@@ -20261,7 +20261,7 @@ async function deliverableRows() {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
       status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
-      summary: output.replace(/\s+/g, ' ').slice(0, 220), output: output, authored: false, ask: String(job.text || ''),
+      summary: LineJobs.glance(output, 220), output: output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }
     };

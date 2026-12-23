@@ -116,8 +116,8 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     const editor = document.createElement('div'); editor.className = 'rt-edit'; $('#list').appendChild(editor); go(); hold = null; await later(10);
     A.ok(editor.isConnected && !$('[data-id="d"]'), 'an editor opened while the new list was on its way is not wiped by it');
     editor.remove(); await end(); A.ok($('[data-id="d"]'), 'the list follows once it is closed');
-    station.jobs.push(job('e')); down = true; await end(); A.ok($('[data-id="d"]') && !/offline/.test($('#list').textContent), 'a read that failed behind the scenes changes nothing');
-    await scope.refresh(); A.ok(/offline/.test($('#list').textContent), 'one the person asked for says so');
+    station.jobs.push(job('e')); down = true; await end(); A.ok($('[data-id="d"]') && !/not answering/.test($("#list").textContent), 'a read that failed behind the scenes changes nothing');
+    await scope.refresh(); A.ok(/not answering/.test($("#list").textContent), 'one the person asked for says so');
     down = false; await end(); A.ok($('[data-id="e"]'), 'and the list comes back by itself');
     $('[data-id="a"] .rt-manage summary').focus(); station.jobs.push(job('f')); await end();
     A.ok($('[data-id="f"]') && document.activeElement === $('[data-id="a"] .rt-manage summary'), 'a longer list keeps the keyboard on a closed MANAGE');
@@ -236,10 +236,10 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       runs = [...Array.from({ length: 120 }, (_, n) => errand(n)), ...Array.from({ length: 130 }, (_, n) => job(2000 + n, 'Own job ' + n + '.'))]; await end();
       A.ok(/limit=300$/.test(asked.filter(u => /runs\?/.test(u)).pop()) && /Own job 99\./.test(list()) && !/Own job 100\.|Errand/.test(list()), 'a hundred of the agent\'s own runs, however many errands lie between them');
       runs = before; await end(); }
-    fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/offline/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
+    fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/not answering/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
     // the first read is slow, a run ends meanwhile, and the read that replaced the first one fails: the page says so instead of "loading…"
     { fail = false; let free; wait = new Promise(r => { free = r; }); body.innerHTML = markup.replace('"lb-list">', '"lb-list">loading…'); lanes[0](body).wire(); await later(3); wait = null; fail = true; await end(); fail = false; free(); await later(6);
-      A.ok(/offline/.test(list()) && /offline/.test(counts()), 'a page that never had an answer does not stay on "loading…"');
+      A.ok(/not answering/.test(list()) && /not answering/.test(counts()), 'a page that never had an answer does not stay on "loading…"');
       await end(); A.ok(/Fifth job/.test(list()) && /runs/.test(counts()), 'and shows its runs with the next one'); }
     fail = false; let go; wait = new Promise(r => { go = r; }); runs = [job(7, 'Late job of NOVA'), ...runs]; U.bus.emit('agent.run.end', {}); await later(5); wait = null;
     body.innerHTML = markup; runs = [job(8, 'Job of ADA')]; lanes[0](body).wire(); await later(5); go(); await later(8);

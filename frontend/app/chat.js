@@ -1969,7 +1969,7 @@ const Chat = (() => {
     const station = (typeof Harness !== 'undefined' && Harness.getModel) ? String(Harness.getModel() || '') : '';
     const stationShort = (station && typeof ModelDock !== 'undefined' && ModelDock.labels && ModelDock.labels.short)
       ? ModelDock.labels.short(station) : '';
-    return (stationShort && mine === stationShort) ? 'pinned' : ('pin: ' + mine);
+    return (stationShort && mine === stationShort) ? 'its own model' : ('runs on ' + mine);
   }
   // P1.2 (UPDATE_STATE_SAFETY_AUDIT) — an honest one-line notice shown in the COMMS header's model slot when the
   // focused agent id is NOT in the live registry (roster out of sync). focusAgent sets it instead of silently
@@ -3947,7 +3947,7 @@ const Chat = (() => {
       img.src = u;
     }).catch(() => {
       if (lightbox === mine) closeLightbox();
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not load that image — the sidecar may be unreachable', 'warn');
+      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not load that image — the station did not answer', 'warn');
     });
   }
   // wire an image thumb in the transcript: click enlarges via the jailed /api/file route (fresh blob each
@@ -5792,7 +5792,7 @@ const Chat = (() => {
         acts.appendChild(done);
         note.appendChild(acts);
         autoscroll();
-      }).catch(() => fail('the station didn’t answer — is the sidecar running?'));
+      }).catch(() => fail('the station didn’t answer — try again in a moment'));
     };
     autoscroll();
     sayCovered();
@@ -6197,7 +6197,7 @@ const Chat = (() => {
       if (r === 'no-capability') return 'no model or key is available for unattended runs — set one in KEYS, then press ' + implLabel + ' again';
       if (r === 'source-gone') return 'this deliverable’s files are no longer on disk';
       if (r === 'queue-refused') return 'this work was discarded before, so the station won’t rebuild it';
-      if (r === 'already-implemented') return 'this plan has already been built — its build is in your rail';
+      if (r === 'already-implemented') return 'this plan has already been built — its build is in CREW';
       if (r === 'already-an-implementation') return 'this build IS an implementation already — there is nothing further to build from it';
       if (r === 'no-manifest' || r === 'run-failed') return 'the build ran but produced nothing reviewable';
       if (r === 'stopped') return 'the build was stopped before it finished';   // a stop is no failed build (review r7)
@@ -6230,7 +6230,7 @@ const Chat = (() => {
         await settle(starting, false, '');
         const br = await buildP;
         if (br && br.reason === 'built') {
-          const okLine = 'Built — “' + String((br.manifest && br.manifest.title) || 'the build') + '” is waiting in your rail.';
+          const okLine = 'Built — “' + String((br.manifest && br.manifest.title) || 'the build') + '” is waiting in CREW.';
           decideNote(okLine, true); localLine(okLine);
         } else {
           const bad = 'The build didn’t finish: ' + implFailCopy(br && br.reason)
@@ -7508,19 +7508,19 @@ const Chat = (() => {
       if (verdict === 'keep') {
         Promise.resolve(ThreadStore.keep(prop, batchRunId, agentId, edits || null)).then(res => {
           if (!card.isCurrent()) return;
-          if (!res || res.ok !== true) { settle('✕ couldn’t reach the ledger', true); return; }
-          if (res.reason === 'added') { settle(edits ? '✓ kept (edited) — on the ledger' : '✓ kept — on the ledger', false); recAccept('thread', '', false); }
-          else if (res.reason === 'duplicate') settle('✓ already on the ledger', false);
+          if (!res || res.ok !== true) { settle('✕ the station did not answer', true); return; }
+          if (res.reason === 'added') { settle(edits ? '✓ kept (edited)' : '✓ kept', false); recAccept('thread', '', false); }
+          else if (res.reason === 'duplicate') settle('✓ already kept', false);
           else if (res.reason === 'declined') settle('✕ you discarded this idea before', true);   // the permanent denylist refused it — honest
-          else settle('✕ the ledger refused it', true);   // 'unknown'/stale — nothing was committed
-        }).catch(() => { if (card.isCurrent()) settle('✕ couldn’t reach the ledger', true); });
+          else settle('✕ it could not be saved', true);   // 'unknown'/stale — nothing was committed
+        }).catch(() => { if (card.isCurrent()) settle('✕ the station did not answer', true); });
         return;
       }
       Promise.resolve(ThreadStore.discard(prop, batchRunId, agentId)).then(res => {
         if (!card.isCurrent()) return;
-        settle((res && res.ok === true) ? '✕ discarded — never again' : '✕ couldn’t reach the ledger', true);
+        settle((res && res.ok === true) ? '✕ discarded — never again' : '✕ the station did not answer', true);
         if (res && res.ok === true) recDecline('thread', '', false);
-      }).catch(() => { if (card.isCurrent()) settle('✕ couldn’t reach the ledger', true); });
+      }).catch(() => { if (card.isCurrent()) settle('✕ the station did not answer', true); });
     }
     function renderChoices() {
       btns.innerHTML = '';
@@ -10329,7 +10329,7 @@ const Chat = (() => {
     Object.freeze({ name: 'branch', aliases: ['fork'], desc: 'fork this conversation into a new workstream', argsHint: '[title]', action: 'branch' }),
     Object.freeze({ name: 'status', desc: 'show current stream and run state', action: 'status' }),
     // no local action by design — the sidecar owns the spend ledger (dispatch:'server')
-    Object.freeze({ name: 'usage', desc: 'show real spend from the station ledger', action: 'usage' }),
+    Object.freeze({ name: 'usage', desc: 'show what you have really spent', action: 'usage' }),
     Object.freeze({ name: 'queue', aliases: ['q'], desc: 'show or add queued follow-up text', argsHint: '[message]', action: 'queue' }),
     Object.freeze({ name: 'steer', desc: 'steer the running turn (nothing to steer when idle)', argsHint: '<guidance>', action: 'steer' }),
     Object.freeze({ name: 'undo', desc: 'remove the last local exchange', action: 'undo' }),
@@ -10954,7 +10954,7 @@ const Chat = (() => {
     } catch (_) {}
     // sidecar offline / no fold — honest session-only fallback, never fabricated.
     const t = (typeof Harness !== 'undefined' && Harness.totals) ? Harness.totals() : { tokens: 0, cost: 0, calls: 0 };
-    localLine('Insights: the durable run history is unavailable (sidecar offline). This SESSION only: ' + (t.tokens || 0) + ' tokens, '
+    localLine('Insights: the station is not answering, so this counts only the current session: ' + (t.tokens || 0) + ' tokens, '
       + U.usd(t.cost || 0) + ', ' + (t.calls || 0) + ' calls.');
   }
   function activeAgent() {
@@ -11155,7 +11155,7 @@ const Chat = (() => {
       const r = await fetch('/api/skills?placed=' + encodeURIComponent(key), { cache: 'no-store' });
       // ⛔ AN ERRORED ENDPOINT IS NOT AN EMPTY ONE. A non-2xx used to collapse to `[]` and print the confirmed
       // "No skill recipes are installed." — a station that could not be asked, reported as a station with none.
-      if (!r.ok) return localLine('Could not load skills from the sidecar (HTTP ' + r.status + ') — this is not a claim that you have none.');
+      if (!r.ok) return localLine('Could not load skills from the station (HTTP ' + r.status + ') — this is not a claim that you have none.');
       const j = await r.json();
       const skills = (j && Array.isArray(j.skills)) ? j.skills : [];
       if (!skills.length) return localLine('No skill recipes are installed.');
@@ -11165,7 +11165,7 @@ const Chat = (() => {
       localLine('Skills: ' + active.length + ' active' + (active.length ? ' (' + active.slice(0, 8).join(', ') + ')' : '')
         + (locked.length ? '; ' + locked.length + ' enabled but locked (' + locked.slice(0, 5).join(', ') + ')' : '')
         + (off ? '; ' + off + ' off' : '') + '. Use /<skill-slug> to draft with an available skill.');
-    } catch (_) { localLine('Could not load skills from the sidecar.'); }
+    } catch (_) { localLine('Could not load skills: the station did not answer.'); }
   }
   async function memoryCommand(args) {
     if (typeof Harness === 'undefined' || !Harness.memoryRecords) return localLine('Memory records are not available yet.');
@@ -11179,7 +11179,7 @@ const Chat = (() => {
       localLine('Memory: ' + recs.length + ' record' + (recs.length === 1 ? '' : 's')
         + (q ? ', ' + shown.length + ' matching "' + q + '"' : '')
         + (top.length ? ' - ' + top.join(' | ') : '.'));
-    } catch (_) { localLine('Could not load memory records from the sidecar.'); }
+    } catch (_) { localLine('Could not load memories: the station did not answer.'); }
   }
   async function bundlesCommand() {
     const recipes = (typeof Recipes !== 'undefined' && Recipes.list) ? Recipes.list() : [];
@@ -11195,7 +11195,7 @@ const Chat = (() => {
     localLine('Bundles: ' + recipes.length + ' recipe blueprint' + (recipes.length === 1 ? '' : 's')
       + (recipes.length ? ' (' + recipes.slice(0, 6).map(r => r.id).join(', ') + ')' : '')
       + (skillCount == null
-        ? '; skill recipes could not be read from the sidecar'
+        ? '; skill recipes could not be read'
         : '; ' + skillCount + ' skill recipe' + (skillCount === 1 ? '' : 's')
           + (activeSkills.length ? ', active: ' + activeSkills.slice(0, 6).join(', ') : '')) + '.');
   }
@@ -11269,7 +11269,7 @@ const Chat = (() => {
       const schedulerLine = scheduler && scheduler.halted ? 'stopped (E-STOP)' : scheduler && scheduler.degraded ? 'paused for storage recovery' : (scheduler && scheduler.enabled ? 'on' : 'off');
       reply('Routines: scheduler ' + schedulerLine + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's')
         + (bits.length ? ' - ' + bits.join(' | ') : '.') + (j && j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
-    } catch (_) { reply('Could not load routines from the sidecar.'); }
+    } catch (_) { reply('Could not load routines: the station did not answer.'); }
   }
   async function reloadMcpCommand(args) {
     const target = String(args || '').trim();
@@ -11308,7 +11308,7 @@ const Chat = (() => {
         return localLine('Version: ' + (bits.length ? bits.join(', ') : 'unknown') + '.');
       }
     } catch (_) {}
-    localLine('Version: could not reach the sidecar (/api/version). It is likely offline.');
+    localLine('Version: the station did not answer.');
   }
   function debugCommand() {
     const ws = activeWs || {};

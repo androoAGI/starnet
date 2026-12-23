@@ -4000,7 +4000,7 @@ const Build = (() => {
     g.querySelector('#c-unbind').onclick = () => { station.bindConnector(propId, ''); sfx('click'); flashTip(ev, 'portal unbound', true); closeP(); };
     g.querySelector('#c-cancel').onclick = closeP;
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can\'t list connectors here.</div>'; return; }
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your connections here.</div>'; return; }
     fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const list = (j && j.connectors) || [];
       if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
@@ -4012,7 +4012,7 @@ const Build = (() => {
           + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
       }).join('');
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a connector.</div>'; });
+    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your connections show here once it is back.</div>'; });
   }
 
   /* PLUGIN TERMINAL binder — the connector portal's card, for plugins: which approved plugin this terminal IS. The list
@@ -4037,7 +4037,7 @@ const Build = (() => {
     g.querySelector('#pl-unbind').onclick = () => { station.bindPlugin(propId, ''); sfx('click'); flashTip(ev, 'terminal unbound', true); closeP(); };
     g.querySelector('#pl-cancel').onclick = closeP;
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can’t list plugins here.</div>'; return; }
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your plugins here.</div>'; return; }
     fetch('/api/plugins').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const all = (j && j.plugins) || [];
       const list = all.filter(x => x.active);
@@ -4054,7 +4054,7 @@ const Build = (() => {
       }).join('');
       if (offNote) rowsEl.insertAdjacentHTML('afterbegin', offNote);
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a plugin.</div>'; });
+    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your plugins show here once it is back.</div>'; });
   }
 
   // The free walkthrough runs only on the Build conveyor. A delivered crate
@@ -4747,7 +4747,7 @@ const Build = (() => {
       const errs = (s.errors || []);
       if (errs.length) return { refuse: 'line not posted — fix the floor first: ' + errs.map(e => VAL_LABEL[e.code] || e.code).filter((v, i, a) => a.indexOf(v) === i).join(' · ') };
       if (s.refusedHash && s.refusedHash === s.lastHash) return { refuse: 'the station refused this line — fix the nags on the floor first' };
-      if (s.stale || s.inflight || s.retryPending) return { refuse: 'line not posted — sidecar unreachable, the old line was NOT run' };
+      if (s.stale || s.inflight || s.retryPending) return { refuse: 'the station did not answer, so nothing ran' };
       return null;
     }, () => ({ refuse: 'line not posted — the old line was NOT run' }));
   }
@@ -4784,8 +4784,8 @@ const Build = (() => {
       try {
         fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, requestId, ...(options.text ? {text:options.text} : {}) }) })
           .then(r => r.json().catch(() => null).then(j => settle(sampleResultView(j, r.status, agentLabel),j)))
-          .catch(() => settle(bad('sample failed — sidecar unreachable')));
-      } catch (e) { settle(bad('sample failed — sidecar unreachable')); }
+          .catch(() => settle(bad('test failed — the station did not answer')));
+      } catch (e) { settle(bad('test failed — the station did not answer')); }
     });
   }
   /* ■ STOP (2026-09-29): RUN ONE REAL JOB could not be stopped short of the station-wide E-STOP. The sidecar kills THIS job's
@@ -4799,7 +4799,7 @@ const Build = (() => {
     const undo = j => { if (finSampleRes?.requestId===requestId && finSampleRes?.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
     return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({requestId}) })
       .then(r => r.json().catch(() => null).then(j => (j && j.ok) ? j : undo(j || { ok: false, error: 'the stop was not accepted (HTTP ' + r.status + ')' })))
-      .catch(() => undo({ ok: false, error: 'sidecar unreachable — the job may still be running (E-STOP stops everything)' }));
+      .catch(() => undo({ ok: false, error: 'the station did not answer — the job may still be running (E-STOP stops everything)' }));
   }
   // per-frame: hide while anything coach-like is up (same gate family as the first ride), else pin
   // the card beside the line's bounding box in screen space (the flashTip/clientX coordinate basis).

@@ -137,7 +137,7 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   A.ok(/codex/.test(w) && /5-hour/.test(w) && /92%/.test(w) && w.indexOf(SOURCE) >= 0 && /2026-11-09 09:59 UTC/.test(w) && /2026-11-09 12:00 UTC/.test(w) && /10%/.test(w),
     'the window hold says the provider, the window, the percentage, its source, when it was read, the reset and the share kept: ' + w);
   const r = say({ admit: false, binding: 'unattended-rail', why: { tokens: 2100000, limit: 2000000, since: NOW - 24 * HOUR, liftsAt: NOW + 4 * HOUR } });
-  A.ok(/2\.1M/.test(r) && /2M/.test(r) && /re-arm/i.test(r) && /2026-11-09 14:00 UTC/.test(r), 'the rail pause says the count, the rail, RESUME (re-arm) and when it lifts on its own: ' + r);
+  A.ok(/2\.1M/.test(r) && /2M/.test(r) && /SETTINGS › AUTONOMY and press SMALL JOBS or FREE/.test(r) && /2026-11-09 14:00 UTC/.test(r), 'the rail pause says the count, the rail, where to resume it and when it lifts on its own: ' + r);
   A.eq(say({ admit: true }), '', 'an admitted start says nothing');
 })();
 
@@ -164,17 +164,17 @@ const ask = (origin, readings, extra) => admit(Object.assign({ origin, provider:
   const weekly = NR.panelModel({ status: Object.assign({}, base, { binding: 'window-reserve', hold: { binding: 'window-reserve', why: Object.assign({}, why, { window: 'weekly', resetsAt: NOW + 3 * 24 * HOUR }) } }), tzOffsetMin: -300, nowMs: NOW });
   A.ok(/Nov 12, 5:00 AM/.test(weekly.nextEligibleText) && /the rest is kept/.test(weekly.why), 'a reset days away carries its date, never a bare clock (and no kept share: the plain words): ' + weekly.nextEligibleText);
   const rail = NR.panelModel({ status: Object.assign({}, base, { binding: 'unattended-rail', hold: { binding: 'unattended-rail', why: { tokens: 2100000, limit: 2000000, since: NOW - 20 * HOUR, liftsAt: NOW + 4 * HOUR } } }), tzOffsetMin: -300, nowMs: NOW });
-  A.ok(/2\.1M/.test(rail.why) && /2M/.test(rail.why) && /re-arm autonomy/.test(rail.why) && /9:00 AM/.test(rail.why), 'the rail pause says the count, the rail, RESUME and when it lifts on its own: ' + rail.why);
+  A.ok(/2\.1M/.test(rail.why) && /2M/.test(rail.why) && /jobs are paused until/.test(rail.why) && /9:00 AM/.test(rail.why), 'the rail pause says the count, the rail, RESUME and when it lifts on its own: ' + rail.why);
   // B1: only a rung that turns unattended work on resumes it, so the words name those two, never "an ON ITS OWN rung"
   A.ok(/press SMALL JOBS or FREE under ON ITS OWN/.test(rail.why) && !/an ON ITS OWN rung/.test(rail.why), 'the rail pause names the rungs that resume it (SMALL JOBS or FREE): ' + rail.why);
   A.ok(/press SMALL JOBS or FREE under ON ITS OWN/.test(NR.panelModel({ status: Object.assign({}, base, { binding: 'unattended-rail' }), tzOffsetMin: 0 }).why), '...in the plain phrase too (an older sidecar with no count)');
-  const resumedRow = NR.trailLine({ ts: NOW, kind: 'note', source: 'nightshift', reason: 'unattended-rail:resumed', detail: { tokens: 2100000, limit: 2000000, note: 'autonomy re-armed: the unattended rail counts again from now' } }, -300);
-  A.ok(/noted/.test(resumedRow) && /autonomy re-armed: the unattended rail counts again from now/.test(resumedRow) && !/unattended-rail:resumed/.test(resumedRow), 'the RESUME row reads its own words in the trail, never its reason code: ' + resumedRow);
-  A.eq(rail.nextEligibleText, 'when you re-arm autonomy, or 9:00 AM', 'the next job: a re-arm, or the oldest use rolling off');
+  const resumedRow = NR.trailLine({ ts: NOW, kind: 'note', source: 'nightshift', reason: 'unattended-rail:resumed', detail: { tokens: 2100000, limit: 2000000, note: 'unattended work is back on: its 24-hour limit counts again from now' } }, -300);
+  A.ok(/noted/.test(resumedRow) && /unattended work is back on: its 24-hour limit counts again from now/.test(resumedRow) && !/unattended-rail:resumed/.test(resumedRow), 'the RESUME row reads its own words in the trail, never its reason code: ' + resumedRow);
+  A.eq(rail.nextEligibleText, 'when you press SMALL JOBS or FREE, or 9:00 AM', 'the next job: a press, or the oldest use rolling off');
   A.ok(/kept for you/.test(NR.panelModel({ status: Object.assign({}, base, { binding: 'window-reserve' }), tzOffsetMin: 0 }).why), 'an older sidecar with no hold: the plain phrase, never a made-up number');
   const row = NR.trailLine({ ts: NOW, kind: 'decline', binding: 'window-reserve', detail: why }, -300);
   A.ok(/declined/.test(row) && /92%/.test(row) && /7:00 AM/.test(row), 'a held beat\'s ledger row reads its own reading in the trail: ' + row);
-  A.eq(NR.panelModel({ status: Object.assign({}, base, { tokensPerBeat: { tokens: 152400, starts: 3 } }), tzOffsetMin: 0 }).perJobText, '~152k weighted tokens a job', 'tokens per beat: one short stat on the panel');
+  A.eq(NR.panelModel({ status: Object.assign({}, base, { tokensPerBeat: { tokens: 152400, starts: 3 } }), tzOffsetMin: 0 }).perJobText, '~152k tokens a job', 'tokens per beat: one short stat on the panel');
   A.eq(NR.panelModel({ status: base, tzOffsetMin: 0 }).perJobText, '', '...absent until a beat is recorded');
 })();
 

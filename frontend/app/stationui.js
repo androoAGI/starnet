@@ -2583,7 +2583,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function loadMemoryCore(a) {
     const host = $('#mc-list'); if (!host) return;
-    if (!(typeof Harness === 'object' && Harness.memoryRecords)) { host.textContent = 'Memory Core unavailable — start the sidecar to read it.'; return; }
+    if (!(typeof Harness === 'object' && Harness.memoryRecords)) { host.textContent = 'Memories show here once the station is running.'; return; }
     Harness.memoryRecords(a.id).then(records => {
       const cur = $('#mc-list'); if (!cur) return;   // dossier may have closed/retabbed mid-fetch
       renderMemoryList(cur, records, a);
@@ -2626,7 +2626,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const meta = mkEl('div', 'mc-meta');
     const prov = mkEl('span', 'mc-prov');
     const when = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—';
-    prov.textContent = '◉ raised ' + when + (p.runId ? ' · run ' + String(p.runId).slice(0, 8) : '');
+    prov.textContent = 'from ' + when;
     prov.title = p.runId ? ('proposed in run ' + p.runId) : 'origin run unknown';
     meta.appendChild(prov);
     card.appendChild(meta);
@@ -2709,7 +2709,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (!ok) { setMsg((j && j.error) || 'could not save'); sfx('bad'); return; }
             setMsg('✓ saved', true); sfx('click');
             loadReflectionConfig();   // a raised ceiling can clear the stopped line and the word: repaint from the server's own read
-          }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+          }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     }
   }
@@ -3430,7 +3430,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!ls || !ls.at) return '';
       const when = ago(ls.at);
       const r = String(ls.reason || '');
-      if (r === 'built') return '✓ last shift (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in your rail';
+      if (r === 'built') return '✓ last shift (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in CREW';
       if (r === 'empty-backlog') return '· last shift (' + when + '): nothing queued, so it rested';
       if (r === 'no-capability') return '⚠ last shift (' + when + '): couldn’t run — no model/key available for unattended builds. Fix the provider key in SETTINGS.';
       // a shift someone STOPPED (review r7) is no failed build: the item stays queued, uncounted
@@ -3440,7 +3440,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (r === 'run-failed' || r === 'no-manifest') return '⚠ last shift (' + when + '): tried “' + esc(ls.title || '') + '” but produced nothing reviewable' + (ls.parkedTitle ? ' — it’s now PARKED after repeated failures (retry below to try again)' : ' — it will retry next shift');
       // FREE = FINISHED: the top rung chains a plan straight into its build. When that chain doesn't land we
       // still deliver the plan (never an empty morning) — say so, rather than reporting a clean "built".
-      if (r === 'plan-fallback') return '⚠ last shift (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it in the same shift — the plan is waiting in your rail, press BUILD IT to finish it';
+      if (r === 'plan-fallback') return '⚠ last shift (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it in the same shift — the plan is waiting in CREW, press BUILD IT to finish it';
       if (r === 'not-granted') return '· last shift (' + when + '): skipped — the grant was off';
       return '· last shift (' + when + '): ' + esc(r);
     };
@@ -3500,7 +3500,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       wsLive.querySelectorAll('.ws-bl-review').forEach(b => b.addEventListener('click', () => {
         const run = b.getAttribute('data-run');
         if (run && access.comms && access.comms.openWorkstream) { sfx('click'); access.comms.openWorkstream('workshop-' + run); }
-        else notify('open the ⚒ session in your rail to review it', 'gold');
+        else notify('open the ⚒ session in CREW to review it', 'gold');
       }));
       const nowBtn = wsLive.querySelector('#ag-ws-now');
       if (nowBtn) nowBtn.addEventListener('click', () => {
@@ -3512,11 +3512,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .then(async r => { if (!r.ok) throw new Error((r.j && r.j.error) || 'http ' + r.status); await r.done; return shift; })
           .then(res => {
             const p = res || {};
-            if (p.reason === 'built') notify('⚒ built — it’s waiting as a new session in your rail', 'gold');
+            if (p.reason === 'built') notify('⚒ built — it’s waiting as a new session in CREW', 'gold');
             else if (p.reason === 'no-capability') notify('couldn’t build — no model/key available for unattended runs', 'bad');
             else if (p.reason === 'empty-backlog') notify('nothing queued to build', 'warn');
             else if (p.reason === 'routing-held') notify('held — the saved floor can’t be proved right now, so nothing was tried and the queue is untouched', 'warn');
-            else if (p.chainedFrom) notify('⚒ planned it, then BUILT it — the finished thing is in your rail', 'gold');
+            else if (p.chainedFrom) notify('⚒ planned it, then BUILT it — the finished thing is in CREW', 'gold');
             // a shift someone STOPPED (runWorkshopShift's { fired: true, reason: 'stopped' }, review r7) is no failed build: the item stays queued
             // — said as the away card's lastShiftLine says it, in the plain tone (review 7.3: it toasted "produced nothing reviewable" at warn)
             else if (p.reason === 'stopped') notify('■ the shift was stopped before it finished — the item stays queued', '');
@@ -4365,7 +4365,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       .catch(() => {
         const h = $('#sk-lib');
         if (h && load === skillLibLoad) {
-          h.innerHTML = '<div class="sk-loading">Could not load the skill library — is the sidecar running?</div>';
+          h.innerHTML = '<div class="sk-loading">Could not load the skill library. The station did not answer.</div>';
           requestAnimationFrame(() => fitTermInViewport(open.connectors));
         }
       });
@@ -4936,8 +4936,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
          the summary, plain counts, and a footer with "Read instructions" and a drawn pin — not the June CRT card with ASCII
          * / + / > / v keys, three badge styles side by side, a hyphen-joined stats line and the body as a raw <pre>. */
       const tags = [s.category ? '<span class="sk-tag">' + esc(String(s.category).toUpperCase()) + '</span>' : '',
-        '<span class="sk-tag ' + state + '">' + esc((s.state || 'active').toUpperCase()) + '</span>',
-        held ? '<span class="sk-tag held">WITHHELD</span>' : ''].filter(Boolean).join('<span class="sk-tag-sep"> · </span>');
+        '<span class="sk-tag ' + state + '">' + esc(s.state === 'stale' ? 'NOT USED LATELY' : (s.state || 'active').toUpperCase()) + '</span>',
+        held ? '<span class="sk-tag held">' + (s.guardApprovable ? 'WAITS FOR YOUR OK' : 'NOT GIVEN TO THE AGENT') + '</span>' : ''].filter(Boolean).join('<span class="sk-tag-sep"> · </span>');
       const times = n => (n || 0) + ' time' + ((n || 0) === 1 ? '' : 's');
       html +=
         '<div class="sk-card ' + state + (held ? ' held' : '') + (s.pinned ? ' pinned' : '') + '" data-agent-skill="' + esc(s.id) + '">' +
@@ -4946,11 +4946,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<div class="sk-name-row"><span class="sk-name">' + esc(s.name) + '</span></div>' +
               '<div class="sk-tags">' + tags + '</div>' +
               '<div class="sk-desc">' + esc(s.summary || '') + '</div>' +
-              '<div class="sk-stat ' + state + '">Used ' + times(s.useCount) + ' · viewed ' + (s.viewCount || 0) + ' · patched ' + (s.patchCount || 0) + ' · updated ' + esc(when) + '</div>' +
+              '<div class="sk-stat ' + state + '">Used ' + times(s.useCount) + (s.patchCount ? ' · improved ' + times(s.patchCount) : '') + ' · updated ' + esc(when) + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="sk-card-actions">' +
-            '<button class="sk-expand" data-ag-act="expand" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">Read instructions</button>' +
+            '<button class="sk-expand" data-ag-act="expand" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">' + (held && s.guardApprovable ? 'Read and approve' : 'Read instructions') + '</button>' +
             '<button class="sk-pin' + (s.pinned ? ' on' : '') + '" data-ag-act="pin" aria-pressed="' + (s.pinned ? 'true' : 'false') + '" title="' + (s.pinned ? 'Unpin' : 'Pin') + ' this skill">' + SK_PIN_ICON + '<span>' + (s.pinned ? 'Pinned' : 'Pin') + '</span></button>' +
           '</div>' +
           '<div class="sk-body">' + heldBlock + '<div class="sk-attr">Shared with: ' + esc(skillScopeText(s.scope, s.projectRoot)) + '</div>' + skillInstructions(s.body) + files + absorbed + packageState +
@@ -6367,7 +6367,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="key-main">' +
       '<div class="key-top"><span class="key-prov">' + esc(provName(pid)) + '</span>' +
       (dead
-        ? '<code class="key-mask key-mask-dead" title="the sidecar recorded a dead refresh token — a re-sign-in is the only cure">⚠ EXPIRED</code>'
+        ? '<code class="key-mask key-mask-dead" title="this sign-in has expired — sign in again">⚠ EXPIRED</code>'
         : '<code class="key-mask" title="authenticated by OAuth sign-in — no API key is stored">' + 'ACCOUNT 1 · DEFAULT</code>') + '</div>' +
       '<div class="key-meta">' + meta + '</div>' +
       '</div>' +
@@ -6433,7 +6433,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           '<div class="key-main">' +
           '<div class="key-top"><span class="key-prov">' + esc(provName(k.provider)) + '</span>' +
           (dead
-            ? '<code class="key-mask key-mask-dead" title="the sidecar recorded a dead refresh token — a re-sign-in is the only cure">⚠ EXPIRED</code>'
+            ? '<code class="key-mask key-mask-dead" title="this sign-in has expired — sign in again">⚠ EXPIRED</code>'
             : '<code class="key-mask" title="authenticated by ChatGPT sign-in (OAuth) — no API key is stored">ACCOUNT 1 · DEFAULT</code>') + '</div>' +
           '<div class="key-meta">' + meta + '</div>' +
           '</div>' +
@@ -6628,7 +6628,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               if (pr && pr.reachable) setMsg(pr.credentialVerified ? '✓ endpoint reachable · credentials verified' : '✓ endpoint reachable — not verified', 'ok');
               else setMsg('✕ endpoint unreachable' + (pr && pr.error ? ' — ' + pr.error : ''), 'bad');
             });
-          }).catch(() => setMsg('✕ could not reach the sidecar to apply', 'bad'));
+          }).catch(() => setMsg('✕ the station did not answer, so nothing changed', 'bad'));
         } else if (act === 'save') {
           const inp = body.querySelector('#key-in-' + i);
           const v = inp ? inp.value.trim() : '';
@@ -7716,7 +7716,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           }
           paint(j); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
         })
-        .catch(() => { setActMsg('could not reach the sidecar'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
+        .catch(() => { setActMsg('the station did not answer'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
     };
     const paintUnsettled = (st) => {
       if (!unsettledEl) return;
@@ -7838,7 +7838,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               setActMsg('✓ ' + scope + ' pool resumed — runs may continue this session', true); sfx('click');
               refresh();   // repaint pools + spend from the server truth (the hit row clears only when the governor says so)
             })
-            .catch(() => { setActMsg('could not reach the sidecar'); sfx('bad'); btn.disabled = false; });
+            .catch(() => { setActMsg('the station did not answer'); sfx('bad'); btn.disabled = false; });
         });
         row.appendChild(txt); row.appendChild(btn);
         poolsEl.appendChild(row);
@@ -7885,7 +7885,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (!ok) { setMsg(budgetDeskWords(reply, 'limits not saved') || (j && j.error) || 'could not save limits'); sfx('bad'); return; }
           paint(j); setMsg('✓ limits saved & applied', true); sfx('click');
         })
-        .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+        .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
     if (resetBtn) resetBtn.addEventListener('click', () => {
       if (!loaded) return;
@@ -7894,7 +7894,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       setMsg('resetting…');
       Harness.api.post('/api/budget/caps', payload)
         .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); })
-        .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+        .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
   }
 
@@ -7966,7 +7966,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       paint();
     };
     Harness.api.get('/api/fallback/chain').then(applyStatus)
-      .catch(() => { if (listEl) listEl.innerHTML = '<div class="fbc-row dim">chain unavailable — sidecar unreachable</div>'; });   // never paint an error body as an empty chain
+      .catch(() => { if (listEl) listEl.innerHTML = '<div class="fbc-row dim">Could not load the list. The station did not answer.</div>'; });   // never paint an error body as an empty chain
     // catalog for the ADD picker — the same warmed OpenRouter catalog the model dock uses. Best-effort: an empty
     // catalog just leaves the picker with its placeholder (the chain itself still paints + saves fine).
     openRouterCatalog().then(models => {
@@ -7996,7 +7996,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const warn = (j && j.warnings && j.warnings.length) ? ' — not in the catalog (kept anyway): ' + j.warnings.join(', ') : '';
           setMsg('✓ ' + okText + warn, true); sfx('click');
         })
-        .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+        .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     };
     if (saveBtn) saveBtn.addEventListener('click', () => post(chain, 'chain saved & applied'));
     if (resetBtn) resetBtn.addEventListener('click', () => post(null, 'reset to environment default'));
@@ -8111,7 +8111,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     if (hintEl) hintEl.textContent = 'reading the voice chat model…';
     Harness.api.get('/api/voice/chat-model').then(apply)
-      .catch(() => { if (hintEl) hintEl.textContent = 'voice chat model unavailable — sidecar unreachable'; });
+      .catch(() => { if (hintEl) hintEl.textContent = 'voice chat model unavailable — the station did not answer'; });
     const baseUrl = active === 'custom' && Harness.getBaseUrl ? Harness.getBaseUrl(active) : '';
     Harness.api.get('/api/models/' + encodeURIComponent(active) + (baseUrl ? '?baseUrl=' + encodeURIComponent(baseUrl) : '')).then(j => {
       if (!j || j.error || !Array.isArray(j.models)) throw new Error('catalog unavailable');
@@ -8129,7 +8129,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           apply(j);
           setMsg('✓ ' + (next.model ? 'spoken replies will use ' + next.model : 'spoken replies use the agent’s model'), true); sfx('click');
         })
-        .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); paint(); });
+        .catch(() => { setMsg('the station did not answer'); sfx('bad'); paint(); });
     };
     if (modelSel) modelSel.addEventListener('change', post);
     if (effortSel) effortSel.addEventListener('change', post);
@@ -8198,7 +8198,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .then(({ ok, j }) => {
             if (!ok) { setMsg((j && j.error) || 'could not save'); sfx('bad'); return; }
             render(j); setMsg(j.appliesMessage || 'Saved.', true); sfx('click');
-          }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+          }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
       const resetBtn = form.querySelector('#adv-reset');
       if (resetBtn) resetBtn.addEventListener('click', () => {
@@ -8206,7 +8206,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         setMsg('resetting…');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => { if (!ok) { setMsg('reset failed'); sfx('bad'); return; } render(j); setMsg(j.appliesMessage || 'Reset to defaults.', true); sfx('click'); })
-          .catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+          .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     };
     Harness.api.get('/api/runtime/knobs').then(render)
@@ -8401,7 +8401,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 freshMsg.className = 'msg ok';
               }
               sfx('level');
-            }).catch(() => { setMsg('could not reach the sidecar'); sfx('bad'); });
+            }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
         }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });
     }
@@ -8748,7 +8748,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : 'If something breaks, copy a <b>diagnostic readout</b> and paste it into your bug report. ';
         return '<p class="set-about">' + lead +
           'It carries your app version, platform, provider &amp; model, and the tail of recent errors — ' +
-          '<b>never your keys, tokens, messages, or prompts</b>. Assembled and scrubbed by the local sidecar.</p>';
+          '<b>never your keys, tokens, messages, or prompts</b>. Put together and cleaned on this computer.</p>';
       })()) +
       '<div class="set-save"><button class="bb sm" id="diag-copy">⧉ COPY DIAGNOSTICS</button></div>' +
       '<div id="diag-msg" class="msg"></div>' +
@@ -9266,7 +9266,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 if (!ok || !j || j.ok === false) { label.textContent = String(e.label || e.ref) + ' — could not remove: ' + ((j && j.error) || 'error'); sfx('bad'); rm.disabled = false; return; }
                 sfx('click'); refreshDirection();   // repaint from the route's truth
               })
-              .catch(() => { label.textContent = String(e.label || e.ref) + ' — could not reach the sidecar'; sfx('bad'); rm.disabled = false; });
+              .catch(() => { label.textContent = String(e.label || e.ref) + ' — the station did not answer'; sfx('bad'); rm.disabled = false; });
           });
           row.appendChild(label); row.appendChild(rm);
           dAvoid.appendChild(row);
@@ -9303,7 +9303,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (dSteer) dSteer.value = '';
             sfx('click'); refreshDirection();
           })
-          .catch(() => { dMsg('could not reach the sidecar'); sfx('bad'); });
+          .catch(() => { dMsg('the station did not answer'); sfx('bad'); });
       });
       if (dSteerClear) dSteerClear.addEventListener('click', () => {
         dMsg('clearing…');
@@ -9312,7 +9312,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (!ok || !j || j.ok === false) { dMsg((j && j.error) || 'could not clear the steer'); sfx('bad'); return; }
             sfx('click'); refreshDirection();
           })
-          .catch(() => { dMsg('could not reach the sidecar'); sfx('bad'); });
+          .catch(() => { dMsg('the station did not answer'); sfx('bad'); });
       });
       if (dAvoidAdd) dAvoidAdd.addEventListener('click', () => {
         const raw = dAvoidRef ? String(dAvoidRef.value).trim() : '';
@@ -9325,7 +9325,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             if (dAvoidRef) dAvoidRef.value = '';
             sfx('click'); refreshDirection();   // the avoid may have dethroned the focus — repaint both from truth
           })
-          .catch(() => { dAvoidAdd.disabled = false; if (dAvoid) dAvoid.innerHTML = '<p class="set-about">could not reach the sidecar.</p>'; sfx('bad'); });
+          .catch(() => { dAvoidAdd.disabled = false; if (dAvoid) dAvoid.innerHTML = '<p class="set-about">the station did not answer.</p>'; sfx('bad'); });
       });
       // LEARNED INTERESTS — GET /api/scout's evidence-cited topic histogram. Every row shows the count it earned
       // and quotes the real activity behind it; an empty histogram renders the honest cold state, never a fake profile.
@@ -9383,7 +9383,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 if (!ok || !j || j.ok === false) { label.textContent = title + ' — could not stop: ' + ((j && j.error) || 'error'); sfx('bad'); stop.disabled = false; return; }
                 sfx('click'); refreshHelpers();   // repaint from the ledger (the row leaves only when the server says interrupted)
               })
-              .catch(() => { label.textContent = title + ' — could not reach the sidecar'; sfx('bad'); stop.disabled = false; });
+              .catch(() => { label.textContent = title + ' — the station did not answer'; sfx('bad'); stop.disabled = false; });
           });
           // STEER — redirect a RUNNING helper mid-flight instead of killing it (G6: previously STOP was the
           // Commander's only control). Inline station input (never window.prompt — OS-modal law); posts the
@@ -9414,7 +9414,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                   if (!ok || !j || j.ok === false) { label.textContent = title + ' — could not steer: ' + ((j && j.error) || 'error'); sfx('bad'); send.disabled = false; input.disabled = false; return; }
                   sfx('click'); if (steerRow) { steerRow.remove(); steerRow = null; } refreshHelpers();   // repaint: the queued note shows from the ledger's own steerHistory
                 })
-                .catch(() => { label.textContent = title + ' — could not reach the sidecar'; sfx('bad'); send.disabled = false; input.disabled = false; });
+                .catch(() => { label.textContent = title + ' — the station did not answer'; sfx('bad'); send.disabled = false; input.disabled = false; });
             };
             send.addEventListener('click', submit);
             input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -11813,12 +11813,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const outcomeHtml = recent.length ? '<div class="q-proof-list">' + recent.map(o => '<div class="sub"><span class="q-outcome">' + esc(o.kind) + '</span> '
       + esc(o.title || o.sourceId) + ' <span class="dim">&middot; ' + proofLabel(o.kind, o.verifiedBy) + '</span></div>').join('') + '</div>' : '';
     const staleHtml = journeyState && journeyState.stale
-      ? '<div class="sub warn q-journey-stale">Journey snapshot is unconfirmed — showing the last verified sidecar response while the live read recovers.</div>'
+      ? '<div class="sub warn q-journey-stale">Showing the last saved progress while the station catches up.</div>'
       : '';
 
     return '<div class="q-journey-card">' + staleHtml + constellation + '<div class="q-progress-overview">' + growthHtml
       + '<div class="q-evolution"><div><span class="q-ns-eyebrow">STATION EVOLUTION</span><div class="q-evolution-name">' + esc(evo.name) + '</div></div>'
-      + '<span class="gx-tag">' + (Number(evo.goalsReached) || 0) + ' distinct goals reached</span>'
+      + '<span class="gx-tag">' + (Number(evo.goalsReached) || 0) + ' goals reached</span>'
       + (evo.next ? '<p class="sub">Next chapter: <b>' + esc(evo.next) + '</b><br>One more distinct goal outcome, confirmed by you.</p>' : '') + '</div>'
       + '</div><div class="q-progress-goal">' + goalHtml + '</div>' + metricsHtml + masteryHtml + receiptHtml
       + (outcomeHtml ? '<details class="q-progress-section"><summary><span>Recent progress</span><span class="q-section-note">Recorded evidence</span></summary><div class="q-section-body">' + outcomeHtml + '</div></details>' : '')

@@ -777,6 +777,9 @@
     }
     if (kind === 'template_refusal') m = /\bthe chat template of [\s\S]+$/i.exec(s);
     else if (kind === 'unreachable') {
+      // a name that was not found is almost always this computer's own connection: say that, in words
+      m = /the name (\S+) (?:did not resolve|could not be looked up)/i.exec(s);
+      if (m) return 'This computer could not find ' + m[1] + '. Check the internet connection, or the address in SETTINGS › AI & MODELS, then try again.';
       m = /(?:nothing is listening at |the connection to \S+ was refused|the name \S+ (?:did not resolve|could not be looked up)|the name of the provider's server)[\s\S]*$/i.exec(s);
       return m ? 'StarNet is running, but ' + m[0].replace(/[.\s]*$/, '') + '.' : '';
     } else if (kind === 'tls_certificate') m = /\btls certificate verification failed[\s\S]*$/i.exec(s);

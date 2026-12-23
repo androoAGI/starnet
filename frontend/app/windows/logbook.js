@@ -157,7 +157,7 @@
           const btn = row.querySelector('.lb-tx-btn');
           if (btn) btn.addEventListener('click', ev => { ev.stopPropagation(); toggleTx(row); });
         });
-      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">The station is not answering. Past runs show here once it is back.</div>'; }
     }
     // SLAG: the unproductive-run post-mortems (World.slagLog), synchronous — no fetch, just the live ring.
     function loadSlag() {
@@ -175,7 +175,7 @@
         const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
         const h = body.querySelector('#lb-insights'), html = insightsHtml(j);
         if (h === host && seq === insightsSeq && html !== insightsShown) h.innerHTML = insightsShown = html;
-      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">The station is not answering. Insights show here once it is back.</div>'; }
     }
     // all three hosts exist up-front in the one section, so load each once — no tab gating.
     // LEFT OPEN, RECORD FOLLOWS THE WORK (0.17 live look, 2026-12-22): it kept the run count it was opened with. A run that ends is

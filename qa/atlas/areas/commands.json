@@ -1376,7 +1376,7 @@
       "id": "command/usage",
       "kind": "command",
       "area": "commands",
-      "name": "/usage — show real spend from the station ledger",
+      "name": "/usage — show what you have really spent",
       "purpose": "Tell the Commander what the station has actually SPENT, from the same ledger the budget caps enforce against.",
       "promise": "Typing /usage prints today's spend (against the daily cap when one is set), all-time spend with run count and token total, and this agent's share — every figure read from the sidecar spend ledger, so it includes headless runs (routines, away shifts, night shift, messaging) the browser never observed. Sub-cent spend renders as </usr/bin/bash.01, never /usr/bin/bash.00. An unreadable ledger refuses rather than reporting zero.",
       "wiring": {

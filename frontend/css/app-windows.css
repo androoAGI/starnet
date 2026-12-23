@@ -189,7 +189,7 @@
 .mc-adv { margin: 4px 0 6px; }
 .mc-adv > summary { cursor: pointer; color: var(--ph-dim); font-size: 11px; letter-spacing: .5px; list-style: none; padding: 2px 0; }
 .mc-adv > summary::-webkit-details-marker { display: none; }
-.mc-adv > summary:hover { color: var(--ph); }
+.mc-adv > summary:hover { color: var(--ph-bright); }
 .mc-adv[open] > summary { color: var(--ph); margin-bottom: 4px; }
 /* ONE FLAT LIST (UX night 10-26): CONNECTED's two "add your own" forms fold under their own lists; the closed line reads as
    the action it opens, with the category folds' ＋ / − mark */
@@ -1165,7 +1165,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .perm-crew-row .pc-posture-chips .ov-vchip.danger:not(.sel) { color: var(--bad); }
 .perm-crew-row .pc-exact { margin-top: 10px; }
 .perm-crew-row .pc-exact > summary { font-size: 13px; color: var(--ph-dim); cursor: pointer; }
-.perm-crew-row .pc-exact > summary:hover { color: var(--ph); }
+.perm-crew-row .pc-exact > summary:hover { color: var(--ph-bright); }
 .perm-crew-row .pc-more .mc-acts { margin: 0 0 6px; }
 .perm-crew-row .pc-more .mc-acts:last-child { margin-bottom: 0; }
 .perm-crew-row .exec-ssh { margin: 0; }

@@ -6591,7 +6591,7 @@ const App = (() => {
         if (!response.ok || !result.ok) throw new Error(result.error || 'recovery request refused');
         if (status) status.textContent = result.desktopWillRestart
           ? '＋ recovery accepted — station service restarting now…'
-          : '＋ recovery accepted — restart the manual sidecar; this screen will resume automatically';
+          : '＋ recovery accepted — restart StarNet; this screen continues by itself';
         const timer = setInterval(async () => {
           try {
             const probe = await fetch('/api/save?agent=agent', { cache: 'no-store' });
@@ -6679,7 +6679,7 @@ const App = (() => {
           if (!response.ok || !result.ok) throw new Error(result.error || 'start-fresh request refused');
           if (status) status.textContent = result.desktopWillRestart
             ? '＋ station service restarting — the old station is set aside as it comes back, then your new station opens…'
-            : '＋ restart the manual sidecar — the old station is set aside as it boots, and this screen will continue automatically';
+            : '＋ restart StarNet — the old station is set aside as it starts, and this screen continues by itself';
           // poll until the respawned sidecar answers, then reload: boot re-runs every gate and, with the
           // evidence gone, lands on the first-run ceremony. A newer lastFresh is that boot's own word on the request.
           const timer = setInterval(async () => {

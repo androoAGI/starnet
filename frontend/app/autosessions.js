@@ -272,7 +272,8 @@ const AutoSessions = ((TurnMerge) => {
      spend_history_unavailable. It is a failure, and the routine stays on (cron-store markRun), so every fire lands here until
      the spend item is settled; "⚠ Routine failed — error" told nobody how. The record's own sentence (lastError, the loop's
      stopForSpend words, bound to its lastRunId) is said in the chat's words (friendlyerror.js spendUnknownMessage), which keep
-     its one-click exit: COUNT AS, or setting that limit to 0. Any other failure keeps its words as before. */
+     its one-click exit: COUNT AS, or setting that limit to 0. Any other failure says its reason in the chat's words too, when Friendly can name it
+     (12-22: a schedule that could not reach its model read only "⚠ Routine failed — error"); one it cannot name keeps its words. */
   const SPEND_PAUSE = 'spend_history_unavailable';
   function lastFailureOf(j) {
     if (!j || !j.lastRunId || j.lastStatus !== 'error' || typeof j.lastError !== 'string' || !j.lastError) return null;
@@ -280,9 +281,9 @@ const AutoSessions = ((TurnMerge) => {
   }
   function spendPauseWords(jobId, runId) {
     const job = routineFor(jobId), last = job && job.last;
-    if (!last || last.runId !== String(runId || '') || last.failureCode !== SPEND_PAUSE) return '';
+    if (!last || last.runId !== String(runId || '')) return '';
     if (typeof Friendly === 'undefined' || !Friendly || typeof Friendly.friendlyError !== 'function') return '';
-    try { const v = Friendly.friendlyError(last.error); return v && v.kind === 'spend_unknown' ? String(v.userMessage || '') : ''; } catch (_) { return ''; }
+    try { const v = Friendly.friendlyError(last.error); return v && (last.failureCode === SPEND_PAUSE ? v.kind === 'spend_unknown' : v.kind && v.kind !== 'unknown') ? String(v.userMessage || '') : ''; } catch (_) { return ''; }
   }
 
   // ---- session lifecycle ----------------------------------------------------------------------

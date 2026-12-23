@@ -526,7 +526,7 @@ function boot(state, at, ownedIds, closedNote) {
 // the window's list: newest first, the heavy output cut to a glance (the full record is one GET away)
 function summary(j) {
   const s = { id: j.id, line: j.line, name: j.name, text: j.text.slice(0, 240), status: j.status, startedAt: j.startedAt, endedAt: j.endedAt,
-    usd: j.usd, steps: j.runs.length, preview: j.output.replace(/\s+/g, ' ').trim().slice(0, 240), error: j.error, retryOf: j.retryOf,
+    usd: j.usd, steps: j.runs.length, preview: glance(j.output, 240), error: j.error, retryOf: j.retryOf,
     streamId: j.streamId, notes: j.notes.length, from: j.from || null, sentTo: j.sentTo || null };
   if (s.text.length < j.text.length || j.inputStatus === 'preview') s.inputStatus = 'preview';
   if (j.repeats > 1) s.repeats = j.repeats;
@@ -760,6 +760,13 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
-module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+// a job's answer on one row: whole words, and three dots when there is more
+function glance(text, max) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
+  return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
+}
+module.exports = { glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

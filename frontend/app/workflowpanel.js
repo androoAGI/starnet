@@ -1267,7 +1267,7 @@ const WorkflowPanel = (() => {
         if (status === 200 && r && r.ok) { H.sfx('chime'); S.trgMsg = { t: '✓ scheduling is on — saved schedules will fire at their times', bad: false }; }
         else { H.sfx('bad'); S.trgMsg = { t: 'could not turn scheduling on' + (r && r.error ? ' — ' + r.error : ''), bad: true }; }
         refreshServerFacts();
-      }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'sidecar unreachable — scheduling was not changed', bad: true }; paint(true); });
+      }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'the station did not answer — scheduling was not changed', bad: true }; paint(true); });
     }; };
     setTimeout(wireArm, 0);
     const feedTxt = triggerFeedText(p, tr);
@@ -2181,7 +2181,7 @@ const WorkflowPanel = (() => {
         if (r.j && r.j.session) { S.session = r.j.session; S.sessionErr = null; if (S.session.state === 'paused') { S.handoff = null; S.handoffFor = null; H.sfx('chime'); } }
         else S.sessionErr = (r.j && r.j.error) || 'lost the session (HTTP ' + r.status + ')';
         paint(!typing()); poll();
-      }).catch(() => { S.sessionErr = 'sidecar unreachable — the test may still be running'; paint(!typing()); S.pollTimer = setTimeout(poll, 2000); });
+      }).catch(() => { S.sessionErr = 'the station did not answer — the test may still be running'; paint(!typing()); S.pollTimer = setTimeout(poll, 2000); });
     }, 700);
   }
   /* (sweep 2026-09-25) THE FLOOR FIRST: the sidecar resolves a paused crate's next dock (and a re-run's brief) from the
@@ -2209,7 +2209,7 @@ const WorkflowPanel = (() => {
     return api('/api/routing/steptest/' + encodeURIComponent(s.id) + '/' + verb, 'POST', body || {}).then(r => {
       if (r.j && r.j.session) { S.session = r.j.session; S.sessionErr = null; }
       else S.sessionErr = (r.j && r.j.error) || verb + ' refused (HTTP ' + r.status + ')';
-    }).catch(() => { S.sessionErr = 'sidecar unreachable'; }).then(() => { S.busy = false; paint(true); poll(); });
+    }).catch(() => { S.sessionErr = 'the station did not answer'; }).then(() => { S.busy = false; paint(true); poll(); });
   }
   function startSession(text, pause) {
     const c = comp(); if (!c) return;

@@ -54,7 +54,7 @@ const tick = () => new Promise(r => setImmediate(r));
   const r2 = await mkGate({ syncPlan: () => Promise.resolve(Object.assign({}, clean, { refusedHash: 'h' })) })({});
   A.ok(r2 && /refused this line/.test(r2.refuse), 'a 422-refused floor refuses');
   const r3 = await mkGate({ syncPlan: () => Promise.resolve(Object.assign({}, clean, { stale: true, retryPending: true })) })({});
-  A.ok(r3 && /NOT run/.test(r3.refuse), 'an unanswered POST refuses — the old line is never run');
+  A.ok(r3 && /nothing ran/.test(r3.refuse), 'an unanswered POST refuses — the old line is never run');
   const r4 = await mkGate({ syncPlan: () => Promise.reject(new Error('x')) })({});
   A.ok(r4 && r4.refuse, 'a throwing sync refuses');
   A.eq(await mkGate(null)({}), null, 'no world (headless harness) = no gate, unchanged behavior');

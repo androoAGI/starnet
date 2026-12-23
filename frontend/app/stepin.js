@@ -139,6 +139,7 @@ const StepIn = (() => {
     const q = s => host.querySelector(s);
     view = { host, root: q('.si-root'), img: q('.si-img'), vp: q('.si-view'), frame: null, seq: 0, streamId: '', abort: null, pending: [], inflight: false, moveAt: 0, moveTimer: 0, clockTimer: 0, note: '' };
     wireInput(view);
+    q('.si-more > summary').addEventListener('click', () => { if (view) view.foldKept = true; });
     q('.si-take').addEventListener('click', () => act('take'));
     q('.si-back').addEventListener('click', () => act('back'));
     const cancelBtn = q('.si-cancel');
@@ -237,6 +238,7 @@ const StepIn = (() => {
       }
     }
     paintClock();
+    if (!view.foldKept) q('.si-more').open = !h;   // with no request the saved sign-ins are what this window is open for
     paintMore(q('.si-hist'), q('.si-saved'));
     if (q('.si-note').textContent !== view.note) q('.si-note').textContent = view.note;
   }

@@ -89,7 +89,8 @@
       const a = agentFor(id);
       if (!a) return id || 'agent';
       const nm = a.name || a.id;
-      return nm === a.id ? nm : (nm + ' [' + a.id + ']');
+      // the id only tells two agents of one name apart
+      return nm === a.id || !roster.some(b => b && b !== a && b.name === nm) ? nm : (nm + ' [' + a.id + ']');
     }
     function agentButton(a) {
       const id = (a && a.id) || 'agent';
@@ -262,7 +263,7 @@
       if (!(n > 0)) return '';
       const k = n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
       const of = Number(t.starts) > 0 ? Number(t.starts) : 1;
-      return ' · <span class="mc-spend" title="weighted tokens one scheduled fire used (fresh input + cache writes + output + a tenth of cache reads), averaged over its last ' + of + ' fire' + (of === 1 ? '' : 's') + '">~' + k + ' weighted tokens a fire</span>';
+      return ' · <span class="mc-spend" title="tokens one run used, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '">~' + k + ' tokens a run</span>';
     }
     // TYPED OUTCOMES: a run that did not succeed reads as the outcome the station recorded for it (RunOutcome.line: "the reply
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
@@ -358,6 +359,12 @@
     // and disables the job at the ceiling with disabledReason:'consecutive-failures'. Both fields come straight
     // off GET /api/cron (real store state) — a paused-by-failures row says so, and a still-enabled row with a
     // streak shows how close it is to the ceiling. Nothing is rendered for a clean job (honest no-signal).
+    // what went wrong, in the words the chat uses for the same failure; one it cannot name keeps the station's own words
+    function failureWords(raw) {
+      if (raw === 'schedule-unfireable') return 'schedule can never fire — reschedule this routine';
+      const f = typeof Friendly !== 'undefined' ? Friendly.friendlyError(raw) : null;
+      return f && f.kind && f.kind !== 'unknown' && f.userMessage ? f.userMessage : raw;
+    }
     let maxConsecutive = 0;   // GET /api/cron .maxConsecutiveFailures (0 = the ceiling is off)
     let maxPendingDeliveries = 0;   // GET /api/cron .maxPendingDeliveries (0 = an older sidecar that does not say)
     function failureStreakLine(j) {
@@ -450,12 +457,12 @@
       const repeated = (j.name || '') + ' · ';
       const detail = summary?.startsWith(repeated) ? summary.slice(repeated.length) : summary;
       const schedTz = j.schedule && j.schedule.kind === 'cron' ? String(j.schedule.tz || '') : '';
-      const tzLabel = schedTz ? ' [' + schedTz + ']' : '';
+      const tzLabel = schedTz && schedTz !== deviceTz() ? ' [' + schedTz + ']' : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
-        (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
+        (j.lastError ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +
@@ -679,7 +686,7 @@
         listedJobs = []; painted = '';
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
-        listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';
+        listEl.innerHTML = '<div class="mc-detail">The station is not answering. Your schedules show here once it is back.</div>';
       } finally { if (id === refreshId) fullRead = asked = false; }
     }
 
@@ -724,7 +731,7 @@
             // cron schedule reads honestly across DST (e.g. "next: 9:00 AM EDT (in 3h)"). Falls back to the
             // relative-only line when the server didn't supply a localNext (interval/once).
             const ln = Array.isArray(r.localNext) ? r.localNext : [];
-            const tzNote = (r.kind === 'cron' && r.tz && r.tz !== 'UTC') ? ' <span class="dim">[' + esc(r.tz) + ']</span>' : '';
+            const tzNote = (r.kind === 'cron' && r.tz && r.tz !== 'UTC' && r.tz !== deviceTz()) ? ' <span class="dim">[' + esc(r.tz) + ']</span>' : '';
             const nxt = r.next.slice(0, 1).map((t, i) => {
               // r.next carries the AUTHORITATIVE instants; r.localNext is the server rendering them in the
               // SCHEDULE's zone, which for an interval or a one-shot is UTC. Rendering the same instant in
@@ -1060,7 +1067,7 @@
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
           if (sync && (sync.stale || sync.inflight || sync.retryPending)) {
-            ob.innerHTML = '<span style="color:var(--bad)">✕ line not posted — sidecar unreachable, the routine was NOT run</span>';
+            ob.innerHTML = '<span style="color:var(--bad)">✕ the station did not answer, so the routine did NOT run</span>';
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
         } catch (_) {}
@@ -1182,7 +1189,7 @@
         // success toasted "scheduled", cleared the form, and the list redrew WITHOUT the routine — the
         // user's work silently gone. Say what actually happened and keep their text in the form.
         if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a routine with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
-        // any other refusal is the station's answer in its words (a plain-text refusal used to read as "failed to reach the sidecar")
+        // any other refusal is the station's answer in its words (a plain-text refusal used to read as "the station did not answer")
         else if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); }
         else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar routine already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
         else {
@@ -1220,7 +1227,7 @@
           // redraw from the server rather than blanking one half of the pair.
           if (picker) picker.refresh(); else { body.querySelector('#rt-sched').value = ''; pvEl.textContent = ''; }
         }
-      } catch (e) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'failed to reach the sidecar') + '</span>'; sfx('bad'); }
+      } catch (e) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'the station did not answer') + '</span>'; sfx('bad'); }
       addBtn.disabled = false;
       refresh();
     });

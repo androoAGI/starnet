@@ -34,7 +34,7 @@ A.ok(host.indexOf('station generation changed; reload before updating journey') 
 A.ok(/define\('journey',[\s\S]*path:\s*'\/api\/journey'/.test(spine), 'QuerySpine owns the canonical Journey GET resource');
 A.ok(/QuerySpine/.test(journeyStore) && !/fetch\(\s*'\/api\/journey'\s*,\s*\{\s*cache:\s*'no-store'/.test(journeyStore),
   'JourneyStore owns no private GET cache or poller outside QuerySpine');
-A.ok(/journey snapshot is unconfirmed/i.test(ui), 'cached journey proof is visibly labeled unconfirmed after a read failure');
+A.ok(/q-journey-stale">Showing the last saved progress while the station catches up/.test(ui), 'cached journey proof is visibly labeled unconfirmed after a read failure');
 // org pass 10-14 (P19): automation doors land in the right AUTOMATE tab
 {
   const tut = read('frontend/app/tutorial.js');

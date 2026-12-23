@@ -458,10 +458,10 @@ A.ok(new RegExp(D + ' \\.bb \\.bb-i \\{[^}]*background: var\\(--vx-well\\); box-
 const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.cc-filter, \\.q-filter\\)';
 const pkeyN = ruleN(KEYS);
 A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
-A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-core\\) !important;').test(cssN),
+A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-key-ink, var\\(--vx-core\\)\\) !important;').test(cssN),
   'a key’s legend is lit in the station’s hue, and a danger or deny key keeps its own warning ink');
-A.ok(new RegExp(W + KEYS + ':is\\(:hover, :focus-visible\\):not\\(:disabled\\) \\{\\s*background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
-  'a hovered or focused key is the hot cap, and a disabled key does not answer the pointer');
+A.ok(new RegExp(W + KEYS + ':where\\(:hover, :focus-visible\\):where\\(:not\\(:disabled\\)\\) \\{\\s*--vx-key-ink: color-mix\\(in srgb, var\\(--vx-core\\) 45%, #fff\\); background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
+  'a hovered or focused key is the hot cap with whiter words, and a disabled key does not answer the pointer');
 const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
 const litN = ruleN(LIT);
 A.ok(/background: var\(--vx-cap-on\) border-box !important; box-shadow: var\(--vx-cap-on-shadow\) !important;/.test(litN) && /color: #020604 !important; text-shadow: none !important;/.test(litN),

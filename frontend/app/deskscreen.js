@@ -281,6 +281,19 @@ const DeskScreen = (() => {
 
   // one step → what its screen shows: { app, target, kind: 'code'|'diff'|'term'|'text', body, note }. A held step shows what it
   // was asked to do, with the honest status: it has not run yet (it runs once the task brief settles).
+  /* the note an agent files, or reads back, with a finished build (workshop/<run>/deliverable.json) is a form for the station: the screen says
+     what it holds in words; the form itself stays under the screen's details. null = not that file, or not readable yet */
+  function finishedWork(a, form) {
+    if (!/(^|[\\/])workshop[\\/][^\\/]+[\\/]deliverable\.json$/.test(pick(a, ['path', 'file', 'filename']))) return null;
+    let m; try { m = JSON.parse(form); } catch (_) { return null; }
+    if (!m || typeof m !== 'object' || !m.title) return null;
+    const list = v => (Array.isArray(v) ? v : []).map(x => String((x && x.path) || x || '')).filter(Boolean);
+    const files = list(m.files), open = list(m.notVerified);
+    return [String(m.title), m.ready, m.summary, files.length && 'Files: ' + files.join(', '), m.howToUse && 'How to use it: ' + m.howToUse,
+      open.length && 'Not checked yet:\n' + open.map(x => '- ' + x).join('\n')].filter(Boolean).map(String).join('\n\n');
+  }
+  // workshop/<run id>/notes.md reads as notes.md: the folder is the station's bookkeeping
+  const plainPath = p => String(p || '').replace(/^workshop[\\/][0-9a-f-]{16,}[\\/]/i, '');
   function screenOf(s) {
     const sc = stepScreen(s);
     if (s && s.held) sc.note = (typeof TaskIntent !== 'undefined' && TaskIntent.GATE_HELD) || 'not run yet';
@@ -298,6 +311,8 @@ const DeskScreen = (() => {
         body: capText(s.isError ? res || 'The description could not be saved.' : summary),
         detail: capText(JSON.stringify(a, null, 2) + (res && !s.isError ? '\n\n' + res : '')) };
     }
+    const form = n === 'fs.write' ? pick(a, ['content', 'text', 'data']) : n === 'fs.read' && !s.isError ? res : '', done = form ? finishedWork(a, form) : null;
+    if (done) return { app, target: 'Finished work', kind: 'text', note: waiting, body: capText(done), detail: capText(form) };
     if (/^fs\.(write|append)$/.test(n)) return { app, target: pick(a, ['path', 'file', 'filename']), kind: 'code', body: capText(pick(a, ['content', 'text', 'data'])), note: n === 'fs.append' ? 'appending' + (waiting ? ' · ' + waiting : '') : (waiting ? 'writing…' : (s.isError ? 'not written: ' + clip(res, 160) : clip(res, 160))) };
     if (n === 'fs.edit') return { app, target: pick(a, ['path', 'file']), kind: 'diff', body: capText(String(a.find || '').split('\n').map(l => '- ' + l).join('\n') + '\n' + String(a.replace || '').split('\n').map(l => '+ ' + l).join('\n')), note: waiting || clip(res, 160) };
     if (n === 'fs.patch') return { app, target: 'patch', kind: 'diff', body: capText(pick(a, ['patch'])), note: waiting || clip(res, 160) };
@@ -424,7 +439,7 @@ const DeskScreen = (() => {
     const partial = s.partial && !(s.args && Object.keys(s.args).length)
       ? '<p class="ds-dim ds-partial">' + (v.src && v.src.stream ? 'Loading this step…' : 'This run was started outside this window, so its full screen is available once it ends. For now the station reports only the tool name.') + '</p>' : '';
     return '<div class="ds-app" data-app="' + sc.app.toLowerCase() + '" data-s="' + (!s.done ? 'run' : s.held ? 'held' : s.isError ? 'bad' : 'ok') + '">'
-      + '<div class="ds-bar"><span class="ds-appname">' + esc(sc.app) + '</span><span class="ds-target">' + esc(clip(sc.target, 120)) + '</span>'
+      + '<div class="ds-bar"><span class="ds-appname">' + esc(sc.app) + '</span><span class="ds-target">' + esc(clip(plainPath(sc.target), 120)) + '</span>'
       + (canOpenPage(s, sc) ? '<button type="button" class="bb xs ds-openpage" data-a="page" data-path="' + esc(sc.target) + '">OPEN PAGE</button>' : '')
       + '<span class="ds-pager"><button type="button" class="bb xs" data-a="prev"' + (idx <= 0 ? ' disabled' : '') + ' aria-label="Previous screen">‹</button>'
       + '<span class="ds-pos">' + (idx + 1) + '/' + total + '</span>'

@@ -98,7 +98,7 @@
           ? '<div class="mc-detail rec-warning">' + triggers + ' Restoring undoes all later changes and removes new files in the listed location.</div>' + snaps.map(row).join('')
           : '<div class="fb-empty">NO RESTORE POINTS YET. <span>' + triggers + '</span></div>';
         listEl.innerHTML = healthNote(j && j.health, snaps) + content;
-      } catch (_) { listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage restore points.</div>'; }
+      } catch (_) { listEl.innerHTML = '<div class="mc-detail">The station is not answering. Restore points show here once it is back.</div>'; }
     }
     let armTimer = 0;
     listEl.addEventListener('click', async ev => {

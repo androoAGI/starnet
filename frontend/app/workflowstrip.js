@@ -910,7 +910,7 @@ const WorkflowStrip = (() => {
           (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
         (needSave?'<span>Save changes before running.</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
         '<div id="ws-run-help">'+(required?'Inbox text is required. ':'Leave blank to use the first step’s instructions. ')+
-        'Runs use model quota. Stop cancels remaining work when possible.</div>'+
+        'Runs use your model. Stop cancels the rest when it can.</div>'+
         '<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
         '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details></div>';
     }

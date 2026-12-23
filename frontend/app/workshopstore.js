@@ -113,7 +113,7 @@ const WorkshopStore = (() => {
   function queueConfirmLine(name) {
     const who = String(name || 'it').trim() || 'it';
     return 'Queued for the away workshop — ' + who + ' will build this in its private sandbox on its next away shift '
-      + '(recurring, roughly every 6 hours while the station is up). The result arrives as a new session in your rail — '
+      + '(recurring, roughly every 6 hours while the station is up). The result arrives as a new session in CREW — '
       + 'see the build list (and a “build now” button) on the agent’s dossier › CONFIG.';
   }
 

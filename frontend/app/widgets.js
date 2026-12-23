@@ -233,7 +233,7 @@ const Widgets = (() => {
     cron: {
       stats: true,
       lbl: 'ROUTINES',
-      tip: 'Scheduled routines on the sidecar (/api/cron) — count + whether the scheduler is armed. The value pulses when a routine fires.',
+      tip: 'How many jobs are scheduled, and whether the schedule is on. It pulses when one runs.',
       paint() {
         if (!cron) return { val: null, sub: '' };
         const n = Array.isArray(cron.jobs) ? cron.jobs.length : 0;

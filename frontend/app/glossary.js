@@ -89,7 +89,7 @@
     leash:        'the cap on how many jobs an agent may do on its own before it stops and waits for you.',
     beat:         'one small unattended job the station does while you’re away — the daily limit caps how many.',
     'restore point': 'a saved snapshot of an agent’s workspace you can roll it back to.',
-    uplink:       'the live link to your local sidecar — full bars while telemetry flows, red when it drops.'
+    uplink:       'the live link to your station — full bars while it answers, red when it stops.'
   };
 
   // lookup: case-insensitive, trims surrounding whitespace. Returns the sentence or null (caller shows nothing).

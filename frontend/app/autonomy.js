@@ -97,8 +97,8 @@
     return [
       { id: 'wait',    initiative: 'wait',    reach: 'observe', label: "wait for me — do nothing until i'm back" },
       { id: 'suggest', initiative: 'propose', reach: 'observe', label: 'line up suggestions i can one-tap when i return' },
-      { id: 'build',   initiative: 'leash',   reach: 'sandbox', label: 'quietly build a few small things while i’m away (a beat every ~45 min, up to the daily leash) — each one arrives as a new session in my rail to review' },
-      { id: 'free',    initiative: 'free',    reach: 'sandbox', label: 'run free toward my goals while i’m away — build all night up to the leash; everything arrives as new sessions in my rail when i’m back' }
+      { id: 'build',   initiative: 'leash',   reach: 'sandbox', label: 'quietly build a few small things while i’m away (a beat every ~45 min, up to the daily leash) — each one arrives as a new session in CREW to review' },
+      { id: 'free',    initiative: 'free',    reach: 'sandbox', label: 'run free toward my goals while i’m away — build all night up to the leash; everything is waiting as new sessions in CREW when i’m back' }
     ];
   }
   function presetById(id) { return cadencePresets().filter(p => p.id === id)[0] || null; }
@@ -147,7 +147,7 @@
       : s.reach === 'sandbox' ? 'builds locally, nothing leaves the machine'
       : 'can send, publish, or contact external services';
     const how = s.initiative === 'leash' ? ('up to ' + s.leashPerDay + ' small jobs a day') : ('freely toward your goals (up to ' + s.leashPerDay + ' jobs a day)');
-    return 'While you’re away it works on its own ' + how + ' — one small job about every 45 min — ' + reachWord + '. Each finished job arrives as a new session in your rail; drafts show under LAST REPORT below. You see everything it did.';
+    return 'While you’re away it works on its own ' + how + ' — one small job about every 45 min — ' + reachWord + '. Each finished job arrives as a new session in CREW; drafts show under LAST REPORT below. You see everything it did.';
   }
 
   return {

@@ -14,7 +14,7 @@ const job = more => ({ id: 'job-aaaaaaaa1', line: 'l1', name: '', text: 'Only th
   const source = sidecarTopLevelFunction('deliverableRows');
   const file = async one => {
     const args = { workshopAgentIds: () => [], workshopStore: { read: () => ({ backlog: [] }) }, deliverableStore: { list: () => [] }, deliverableFile: (a, r, f) => ({ path: f.path }),
-      deliverableSize: () => 0, validateWorkshopManifest: async () => null, workshopBuiltAtOf: () => 0, lineJobs: { jobs: [one] }, runStore: { list: () => [], all: () => [] }, contextpack: { isInternalStream: () => false }, LineJobs: { list: () => [], all: () => [] }, RunOutcome, lifecycleRow: () => ({}), path,
+      deliverableSize: () => 0, validateWorkshopManifest: async () => null, workshopBuiltAtOf: () => 0, lineJobs: { jobs: [one] }, runStore: { list: () => [], all: () => [] }, contextpack: { isInternalStream: () => false }, LineJobs: { glance: require('../sidecar/routing/linejobs.js').glance, list: () => [], all: () => [] }, RunOutcome, lifecycleRow: () => ({}), path,
       makeProvenanceIndex: () => ({ projectOf: () => '', contributorsOf: () => [], factsOf: () => null }) };
     const rows = await new Function(...Object.keys(args), source + '\nreturn deliverableRows;')(...Object.values(args))();
     const deliverables = read('frontend/app/deliverables.js'), a = deliverables.indexOf('  const PILLS = {'), b = deliverables.indexOf('  // A raw agentId reads', a);

@@ -63,7 +63,7 @@
     // 24-hour rail of unattended tokens (status.hold names the reading or the count: unattendedHoldPhrase)
     'window-reserve': 'your plan’s usage window is nearly used — the rest is kept for you, so jobs wait until it resets',
     // RESUME is a press of a rung that turns unattended work on (the sidecar resumes the rail only for SMALL JOBS or FREE)
-    'unattended-rail': 'unattended work used its 24-hour token rail — jobs are paused until you re-arm autonomy (press SMALL JOBS or FREE under ON ITS OWN)'
+    'unattended-rail': 'unattended work reached its 24-hour limit, so jobs are paused — to go on, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY'
   };
   // the same two holds in the station's own numbers (status.hold.why, or a ledger row's detail): the reading, its source and the
   // reset, or the count and how it resumes — in LOCAL time; the plain phrase when the numbers are missing
@@ -78,8 +78,8 @@
     const n = w && Number(w.tokens), lim = w && Number(w.limit);
     if (binding === 'unattended-rail' && Number.isFinite(n) && Number.isFinite(lim)) {
       const lifts = fmtLocalWhen(w.liftsAt, tzOffsetMin, nowMs);
-      return 'unattended work used ' + shortTokens(n) + ' weighted tokens in the last 24 hours (the rail is ' + shortTokens(lim) + ') — jobs are paused until you re-arm autonomy (press SMALL JOBS or FREE under ON ITS OWN)'
-        + (lifts ? ', or until ' + lifts : '');
+      return 'unattended work used ' + shortTokens(n) + ' tokens in the last 24 hours (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
+        + ' — to go on now, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY';
     }
     return BINDING_PHRASE[binding] || bindingPhrase(binding);
   }
@@ -316,11 +316,11 @@
         : s.binding === 'leash' ? ((fmtLocalTime(s.leashResetsAt, tz) ? 'not before ' + fmtLocalTime(s.leashResetsAt, tz) : 'tomorrow') + ' — today’s job limit is used')
         // the unattended hold: the window's own reset, or the rail's re-arm (and when its oldest use rolls off)
         : s.binding === 'window-reserve' ? (heldUntil ? 'not before ' + heldUntil + ' — when the usage window resets' : 'when the usage window resets')
-        : s.binding === 'unattended-rail' ? 'when you re-arm autonomy' + (heldUntil ? ', or ' + heldUntil : '')
+        : s.binding === 'unattended-rail' ? 'when you press SMALL JOBS or FREE' + (heldUntil ? ', or ' + heldUntil : '')
         : NO_CLOCK_BINDINGS.has(String(s.binding || '')) ? 'not scheduled — held until the reason above is fixed'
         : (fmtLocalTime(s.nextEligibleAt, tz) || 'when the next window opens'),
       // W3.1: what one away job spent, weighted (fresh input + cache writes + output + a tenth of cache reads), over its newest jobs; '' until one is recorded
-      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' weighted tokens a job' : '',
+      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' tokens a job' : '',
       modeText: modeText(s),
       modeWarn: s.buildMode === 'draft' && s.draftReason === 'no-workshop-grant',
       readinessText: readinessText(s.readiness)
@@ -331,7 +331,7 @@
   // buildMode/draftReason (server-proven). An older sidecar without the field → '' (render nothing, never guess).
   function modeText(s) {
     if (!s || (s.buildMode !== 'build' && s.buildMode !== 'draft')) return '';
-    if (s.buildMode === 'build') return 'jobs build real deliverables — each arrives as a new session in your rail';
+    if (s.buildMode === 'build') return 'jobs build real deliverables — each arrives as a new session in CREW';
     if (s.draftReason === 'no-workshop-grant') return 'drafts only — the away-workshop grant is off, so jobs can only draft';
     return 'drafts only — to let it build real things while you’re away, set REACH to LOCAL ONLY under FINE-TUNE above';
   }
@@ -384,7 +384,7 @@
       const n = Number(s.leashPerDay);
       const jobs = Number.isFinite(n) && n > 0 ? 'up to ' + plural(n, 'small job') + ' a day' : 'small jobs';
       // (org P09/P31 wire) no ⚒: postureOutlook speaks this in the Dialogue panel, where a symbol glyph falls back to another font
-      return 'While you’re away I’ll do ' + jobs + '; each arrives as a new session in your rail.';
+      return 'While you’re away I’ll do ' + jobs + '; each arrives as a new session in CREW.';
     }
     const why = s.draftReason === 'no-workshop-grant' ? ' (the away-workshop grant is off)' : '';
     return 'While you’re away I’ll draft small jobs, not build them' + why + ' — see LAST REPORT in SETTINGS › AUTONOMY.';
