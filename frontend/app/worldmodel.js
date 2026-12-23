@@ -3000,10 +3000,10 @@ const WorldModel = (() => {
       if (via && (!Number.isInteger(via.x) || !Number.isInteger(via.y) || !pathable(via.x, via.y) || nearOther.has(beltKey(via.x, via.y))))
         return sendFail('NO_WAYPOINT', 'The belt cannot pass through that tile. Pick clear deck away from other lines.', 'NO CLEAR BELT ROUTE THROUGH HERE');
       const viaKey = via ? beltKey(via.x, via.y) : null;
-      function bfs(avoid) {
+      function bfs(avoid, from) {
         const want = (avoid && cleanGoals.size) ? cleanGoals : goals;
         const prev = new Map(), q = [];
-        for (const s of starts) {
+        for (const s of from || starts) {
           const pos = beltKey(s.x, s.y), passed = !via || pos === viaKey, k = via ? pos + ',' + Number(passed) : pos;
           if (!prev.has(k) && !(avoid && foreignRing.has(pos))) { prev.set(k, null); q.push({ x: s.x, y: s.y, passed, key: k }); }
         }
@@ -3032,7 +3032,7 @@ const WorldModel = (() => {
         }
         return { hit, prev };
       }
-      const search = () => { let f = bfs(true); if (!f.err && !f.hit) f = bfs(false); return f; };
+      const sides = (aJ || aOn) ? [] : starts.filter(t => (t.x >= A.x && t.x < A.x + (A.w || 1)) || (t.y >= A.y && t.y < A.y + (A.h || 1))), steps = f => { let n = 0; for (let k = f.hit.key; k; k = f.prev.get(k)) n++; return n; }, leave = avoid => { const any = bfs(avoid), side = !any.err && any.hit && sides.length && sides.length < starts.length ? bfs(avoid, sides) : null; return side && side.hit && steps(side) <= steps(any) + 1 ? side : any; }, search = () => { let f = leave(true); if (!f.err && !f.hit) f = leave(false); return f; };   // a belt leaves a machine by one of its SIDES: a tile at its corner is a hookup too and one step shorter, but reads as cut off, so a side wins unless it costs more than that step
       let found = search();
       if (found.err) return found.err;
       /* R FLIPS THE CORNER: the same search, asked to try the vertical step toward B first (then the horizontal one) — the

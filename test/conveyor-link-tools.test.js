@@ -102,6 +102,20 @@ const inBox = (p, t) => t.x >= p.x - 1 && t.x <= p.x + p.w && t.y >= p.y - 1 && 
   A.eq(s.links(), before, 'one UNDO puts the WRITER and both its belts back');
 }
 
+/* ---------- MOVE UP: the belt still leaves by a SIDE of the machine, never from the tile at its corner ---------- */
+for (const size of [1, 2]) {
+  const s = fresh(), X = 31, Y = 5, add = (t, x, y) => s.addProp({ t, x: X + x, y: Y + y, w: size, h: size, block: true }).id;
+  const I = add('intake', 0, 0), W = add('bay', 4, 0), O = add('outbox', 10, 0);
+  s.assignPropAgent(W, 'writer');
+  for (const [a, b] of [[I, W], [W, O]]) A.ok(s.connectBelt(a, b).ok, 'fixture: ' + a + ' → ' + b);
+  const touches = (p, t) => (t.x >= p.x && t.x < p.x + p.w && (t.y === p.y - 1 || t.y === p.y + p.h)) || (t.y >= p.y && t.y < p.y + p.h && (t.x === p.x - 1 || t.x === p.x + p.w));
+  for (const dy of [-3, 6]) {
+    const mv = s.moveProp(W, 0, dy); A.ok(mv.ok && mv.lost.length === 0, size + 'x' + size + ': the workstation moves ' + dy);
+    for (const l of s.links()) A.ok(touches(s.props().find(p => p.id === l.from.prop), l.path[0]), size + 'x' + size + ' moved ' + dy + ': the belt out of ' + l.from.prop + ' starts at one of its sides, not at ' + JSON.stringify(l.path[0]));
+  }
+  A.eq(plan(s).errors, [], 'and the line still reads whole');
+}
+
 /* ---------- MOVE: a FILTER's routes ride its links ---------- */
 {
   const s = fresh(), X = 38, Y = 6;
