@@ -8887,7 +8887,7 @@ const Chat = (() => {
         else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
-      const end = m.stopped ? m : m.ended; if (end && end.stopNote) endLogLine(end.stopNote, end.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
+      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m;
     }
