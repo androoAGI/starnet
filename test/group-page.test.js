@@ -116,6 +116,116 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     A.ok(/GroupChat\.crewChanged\(\)/.test(A.fnBody(chat, 'function refreshAgentIdentity(')), 'the rename hook (App.setAgentName → Chat.refreshAgentIdentity) reaches the open group');
   }
 
+  // Descriptions explain what the other agents see. Moving focus alone must never opt into more turns.
+  {
+    const p = page(base()); p.G.bind(p.ws); await p.settle();
+    const bar = p.el('gc-modes'), info = p.el('gc-mode-info');
+    const lead = p.el('gc-mode-lead'), discussion = p.el('gc-mode-discussion'), independent = p.el('gc-mode-independent');
+    A.eq([info.attrs.role, info.hidden, info.textContent], ['status', false, 'NOVA replies'], 'the visible status names the default lead');
+    let focused = lead;
+    for (const [button, meaning] of [[lead, /lead.*@name/i], [discussion, /in order.*earlier replies/i], [independent, /separately.*lead compares.*extra turn/i]]) {
+      const explanation = button.attrs['aria-description'];
+      A.ok(meaning.test(explanation) && explanation === button.attrs['data-tip'], button.textContent + ' has the same accessible and hover explanation');
+      button.focus = () => { focused = button; };
+    }
+    const move = (key, expected, mods = {}, handled = true) => {
+      let prevented = false, stopped = false;
+      const event = { key, target: focused, ...mods, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
+      for (const fn of bar.events.keydown) fn(event);
+      A.eq([focused.id, prevented, stopped], [expected.id, handled, handled], key + ' moves focus only for unmodified navigation keys');
+    };
+    move('ArrowLeft', independent); move('ArrowRight', lead); move('ArrowRight', discussion);
+    move('End', independent); move('Home', lead); move('ArrowRight', lead, { ctrlKey: true }, false); move('Tab', lead, {}, false);
+    const pressed = () => bar.children.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.id);
+    A.eq([pressed(), info.textContent, p.posts.length], [[lead.id], 'NOVA replies', 0], 'navigation alone neither changes mode nor sends anything');
+    discussion.events.click[0]();
+    A.eq([pressed(), info.textContent], [[discussion.id], '2 agents take turns'], 'discussion counts the participants');
+    independent.events.click[0]();
+    A.eq([pressed(), info.textContent], [[independent.id], '2 separate replies + comparison'], 'independent names the extra comparison');
+    const solo = page(base({ members: ['agent'], messages: [], turns: [] })); solo.G.bind(solo.ws); await solo.settle();
+    solo.el('gc-mode-independent').events.click[0]();
+    A.eq(solo.text('gc-mode-info'), 'NOVA replies', 'one remaining participant cannot produce a comparison');
+  }
+
+  // An omission belongs to the affected reply only, even when its turn updates after the message was painted.
+  {
+    const g = base(), p = page(g); p.G.bind(p.ws); await p.settle();
+    const notes = () => p.log().filter(n => n.classList.contains('gc-image-omitted'));
+    A.eq(notes().length, 0, 'no warning without an omission reported by the host');
+    g.turns[1].imagesOmitted = true; g.revision++;
+    p.ctx.performance.now = () => 1e9 + 2000; await p.poll();
+    const affected = notes()[0];
+    A.eq([notes().length, affected?.parentElement.attrs['data-message-id']], [1, 'b1'], 'only the affected agent reply gains a warning on refresh');
+    A.ok(/model received a request without its images/i.test(affected?.textContent), 'the warning describes the request, not what the model understood');
+    const saved = page(g); saved.G.bind(saved.ws); await saved.settle();
+    A.eq(saved.log().filter(n => n.classList.contains('gc-image-omitted')).length, 1, 'the warning survives reopening the conversation');
+    delete g.turns[1].imagesOmitted;
+    g.turns[1].imagesOverBudget = 1; g.turns[1].attachmentsMissing = 1;
+    const partial = page(g); partial.G.bind(partial.ws); await partial.settle();
+    const note = partial.log().find(n => n.classList.contains('gc-image-omitted')).textContent;
+    A.ok(/size limit/i.test(note) && /unavailable/i.test(note) && !/without its images/i.test(note), 'missing or oversized files can coexist with received images');
+  }
+
+  // A clicked speaker is the fallback while a manual address is in the composer.
+  {
+    const p = page(base()); p.G.bind(p.ws); await p.settle();
+    const box = p.el('chat-input');
+    const type = value => { box.value = value; for (const fn of box.events.input) fn(); };
+    const select = () => p.log().find(e => e.attrs['aria-label'] === 'Reply to COPY').events.click[0]();
+    const send = async () => { A.ok(await p.G.sendText(box.value), 'message sent'); return p.posts.at(-1); };
+    type('Keep the draft'); select();
+    A.ok(p.el('gc-mode-info').hidden && p.el('gc-modes').classList.contains('gc-override'), 'a clicked recipient replaces the mode explanation');
+    p.el('gc-mode-lead').events.click[0]();
+    A.eq([box.value, p.text('gc-recipients'), p.text('gc-mode-info'), p.el('gc-modes').classList.contains('gc-override')],
+      ['Keep the draft', '', 'NOVA replies', false], 'reselecting the current mode clears the target and preserves the draft');
+    const plain = await send();
+    A.eq([plain.recipients, plain.replyTo, !!plain.all], [[], null, false], 'neither the target nor its reply reference leaks into the next send');
+    select();
+    A.ok(p.text('gc-recipients').includes('COPY'), 'clicked speaker is selected');
+    type('@NOVA please review');
+    A.eq(p.text('gc-recipients'), '', 'a pasted mention takes precedence over the clicked speaker');
+    A.ok(!box.placeholder.includes('COPY'), 'the composer no longer names the overridden recipient');
+    type('please review');
+    A.ok(p.text('gc-recipients').includes('COPY'), 'removing the mention restores the clicked speaker');
+    for (const example of ['> @NOVA', 'Example `say @NOVA', '```text\n@NOVA']) {
+      type(example);
+      A.eq(p.el('gc-mentions').children.length, 0, 'Enter must not select an agent inside a quote or code example');
+    }
+    type('> @NOVA\n```text\n@NOVA\n```\n@NOV');
+    A.ok(p.el('gc-mentions').children.length, 'autocomplete resumes outside the quote and code fence');
+    type('Example `@NOVA`\n> @all quoted\n```\n@NOVA\n```');
+    A.ok(p.text('gc-recipients').includes('COPY'), 'code and quoted mentions leave the clicked speaker selected');
+    const reply = await send();
+    A.eq([reply.recipients, reply.replyTo], [['copy'], 'b1'], 'the clicked speaker and original message travel together');
+    for (const mention of ['@NOVA please review', '@all please review']) {
+      type(''); select(); type(mention);
+      A.eq(p.text('gc-recipients'), '', mention + ' hides the fallback recipient');
+      A.eq([p.text('gc-mode-info'), p.el('gc-mode-lead').attrs['aria-pressed']], [mention.startsWith('@all') ? '2 agents take turns' : 'Mentioned agents only', 'true'], 'a typed address explains this turn without changing the selected mode');
+      const sent = await send();
+      A.eq([sent.text, sent.recipients, sent.replyTo], [mention, [], null], 'only the typed address determines who receives this message');
+    }
+  }
+  {
+    const p = page(base({ questions: [{ id: 'q1', agentId: 'agent', state: 'pending', question: 'What was the example?' }] }));
+    p.G.bind(p.ws); await p.settle();
+    A.eq(p.text('gc-mode-info'), 'Answering NOVA', 'a waiting question takes precedence over the selected mode');
+    p.ctx.Composer = { hasAttachments: () => true }; p.G.refreshRecipients();
+    A.ok(/New request/.test(p.text('gc-mode-info')) && !p.el('chat-input').placeholder.startsWith('Answer '), 'a staged file cannot be an answer to a pending question');
+    p.ctx.Composer.hasAttachments = () => false; p.G.refreshRecipients();
+    p.log().find(e => e.attrs['aria-label'] === 'Reply to NOVA').events.click[0]();
+    await p.G.sendText('> @COPY was the example');
+    A.eq([p.posts.at(-1).op, p.posts.at(-1).questionId], ['answerQuestion', 'q1'], 'a quote does not redirect a pending answer');
+    A.eq(p.text('gc-recipients'), '', 'answering a clicked asker clears that target');
+  }
+  {
+    const p = page(base()); p.crew[1].name = 'All'; p.G.bind(p.ws); await p.settle();
+    const box = p.el('chat-input'); box.value = '@Al'; for (const fn of box.events.input) fn();
+    const choices = p.el('gc-mentions').children;
+    A.eq(choices.length, 2, 'both the broadcast and a person named All can be selected');
+    await choices[1].events.click[0](); await p.settle();
+    A.eq(box.value, '@copy ', 'choosing a person named All uses a stable, non-broadcast address');
+  }
+
   /* ---- 3. B1 ---- */
   {
     const p = page(base()); p.G.bind(p.ws); await p.settle();

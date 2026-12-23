@@ -78,6 +78,22 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('+ Add agents'); await app.click('CANCEL'); late.resolve(success()); await settle();
   assert.equal(app.find('gc-picker'), undefined, 'late success cannot reopen a canceled picker');
 
+  // A search miss is different from having already added everyone.
+  const many = [...roster, ...['Ada', 'Grace', 'June', 'Kit'].map(name => ({ id: name.toLowerCase(), name }))];
+  const searchApp = await boot({ crew: many });
+  searchApp.request(async () => ok({ roster: many, groups: [] }));
+  await searchApp.click('+ Add agents');
+  const picker = searchApp.find('gc-picker'), field = walk(picker).find(e => e.attrs.type === 'search');
+  const filter = value => { field.value = value; field.events.input(); };
+  filter('no such name');
+  assert.match(text(picker), /No matching agents.*clear the search/i);
+  filter('  gRaCe ');
+  assert.doesNotMatch(text(picker), /No matching agents/);
+  assert.ok(walk(picker).some(e => e.dataset.agentName === 'grace' && !e.hidden));
+  filter('');
+  assert.equal(walk(picker).filter(e => e.dataset.agentName && !e.hidden).length, many.length);
+  await searchApp.click('DONE');
+
   // ---- + ADD SAVES AT ONCE: nothing is listed IN THIS CHAT until the backend confirmed it ----
   let members = ['agent'], rev = 3;
   const create = deferred();
@@ -107,6 +123,7 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('Add Third to this chat');
   assert.equal(app.sent.filter(s => s.body && s.body.op === 'invite').at(-1).body.agentId, 'third', 'the next + ADD invites into the existing group');
   assert.match(text(app.find('gc-picker')), /Third joined · saved/);
+  assert.match(text(app.find('gc-picker')), /whole crew is already in this chat/i, 'a full group keeps the recruitment hint');
   await app.click('Remove Peer from this chat');
   assert.deepEqual([...app.sent.filter(s => s.body && s.body.op === 'configure').at(-1).body.members], ['agent', 'third'], '✕ REMOVE saves at once');
   assert.match(text(app.find('gc-picker')), /Peer left · saved/);
@@ -120,6 +137,8 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('Make Third the lead');
   assert.equal(owner, 'third');
   assert.equal(app.workstreams.get('direct').agentId, 'third');
+  assert.equal(text(app.find('gc-mode-info')), 'Third replies', 'the next reply names the newly confirmed lead');
+  assert.match(app.find('chat-input').placeholder, /Third/, 'the composer follows the same lead');
   assert.ok(!app.button('Remove Third from this chat') && app.button('Remove Lead from this chat'));
   await app.click('DONE');
   const send = async text => {
@@ -142,6 +161,75 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.ok((await send('Example `@Third`')).all);
   await app.click('Lead');
   assert.ok(!(await send('Back to lead')).all);
+
+  // Each upload stays in the agent's workspace where it was staged, even across a lead change and restart.
+  const composerSource = fs.readFileSync(path.join(__dirname, '../frontend/app/composer.js'), 'utf8');
+  for (const reload of [false, true]) {
+    const test = await boot(), { ctx, workstreams } = test, ws = workstreams.get('direct');
+    const other = { id: 'other', agentId: 'third' }; workstreams.set(other.id, other);
+    const storage = new Map(), reads = [], attached = [], removed = [];
+    let leadId = 'agent', revision = 1, saveDraft, chips, shown;
+    ctx.Workstreams.all = () => [...workstreams.values()];
+    ctx.Workstreams.cutKeys = s => s;
+    ctx.Workstreams.watchUnsent = (_, save) => { saveDraft = save; };
+    ctx.SteeringMessage = { displayRows: history => history };
+    ctx.URL = { createObjectURL: () => 'blob:preview', revokeObjectURL() {} };
+    ctx.FileReader = class { readAsDataURL(file) { this.result = file.data; this.onload(); } };
+    ctx.btoa = btoa;
+    ctx.Harness = { api: { async post(route, body) {
+      assert.equal(route, '/api/attachments');
+      if (body.op === 'delete') { removed.push(body.agent); return; }
+      const id = 'b3472825-2880-47c4-8455-59176524805' + storage.size, path = '.attachments/' + id + '.png';
+      storage.set(path, { agent: body.agent, bytes: Buffer.from(body.dataUrl.split(',')[1], 'base64') });
+      return { ok: true, j: { id, path, name: body.name, kind: 'image', mediaType: 'image/png' } };
+    } } };
+    test.request(async (url, b) => {
+      if (url.startsWith('/api/file?')) {
+        const q = new URLSearchParams(url.split('?')[1]), file = storage.get(q.get('path'));
+        reads.push(q.get('agent'));
+        return { ok: file?.agent === q.get('agent'), arrayBuffer: async () => Uint8Array.from(file.bytes).buffer };
+      }
+      if (!b && !url.includes('?id=')) return success();
+      if (b?.op === 'configure') leadId = b.leadId;
+      if (b?.op === 'attach') {
+        attached.push(b.content);
+        return ok({ artifacts: [{ id: 'artifact-' + b.key, attachmentKey: b.key, agentId: 'user' }] });
+      }
+      return ok(group(['agent', 'peer'], { leadId, revision: revision++ }));
+    });
+    const open = w => { shown = w; ctx.Composer.show(w); };
+    const mount = () => {
+      ctx.Composer = vm.runInContext('(() => {\n' + composerSource + '\nreturn Composer; })()', ctx);
+      ctx.Composer.connect({ input: test.find('chat-input'), files: () => chips, agent: () => shown.agentId, waiting: () => [],
+        set: list => { chips = list; ctx.GroupChat.refreshRecipients(); }, changed() {} });
+      open(ws);
+    };
+    mount();
+    await test.click('+ Add agents'); await test.click('Add Peer to this chat');
+    const stage = async data => {
+      ctx.Composer.attach([{ name: 'same.png', type: 'image/png', data: 'data:image/png;base64,' + data }]);
+      assert.equal(ctx.Composer.hasAttachments(ws.id), true, 'an uploading file is staged');
+      await chips.at(-1).p;
+    };
+    await stage('YQ==');
+    await test.click('Make Peer the lead'); await test.click('DONE');
+    assert.equal(ws.agentId, 'peer');
+    await stage('Yg==');
+    open(other);
+    assert.equal(ctx.Composer.hasAttachments(other.id), false, 'the other chat has no staged files');
+    assert.equal(ctx.Composer.hasAttachments(ws.id), true, 'this chat keeps its own uploads');
+    open(ws);
+    if (reload) { saveDraft(); ws.draft = JSON.parse(JSON.stringify(ws.draft)); mount(); }
+    const refs = chips.map(f => f.ref);
+    assert.equal(ctx.Composer.attachmentOwner({ ...refs[0], agent: 'third' }), '', 'a copied file ref cannot select another workspace');
+    assert.ok(await ctx.GroupChat.sendText('Compare', { attachments: refs, attachmentAgent: ws.agentId }));
+    assert.deepEqual(reads, ['agent', 'peer'], 'each file is read under its upload owner' + (reload ? ' after reload' : ''));
+    assert.deepEqual(attached, ['YQ==', 'Yg=='], 'both original payloads reached the group in order');
+    ctx.Composer.sent(ws.id, 'Compare', refs);
+    assert.equal(ctx.Composer.hasAttachments(ws.id), false, 'the sent files leave the composer');
+    ctx.Composer.prune(refs[0], ws.agentId);
+    assert.deepEqual(removed, ['agent'], 'cleanup follows the original upload owner');
+  }
 
   // ---- the General home stream is never converted: a fresh group opens beside it ----
   const home = await boot({ general: true });

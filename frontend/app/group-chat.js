@@ -238,7 +238,8 @@ const GroupChat = (() => {
      fold into "+N", which opens the full list, so a name never drops alone onto a second line. */
   function participantsHeader(element, ids, paused, leadId) {
     const order = leadId && ids.includes(leadId) ? [leadId, ...ids.filter(id => id !== leadId)] : ids.slice();
-    const people = h('button', { type: 'button', class: 'gc-people', title: order.map(name).join(' · '), 'aria-label': 'Agents in this chat: ' + order.map(name).join(', ') + '. Add or remove agents', onclick: () => picker(true) });
+    const summary = order.map(id => name(id) + (id === leadId ? ' (lead)' : '')).join(', ');
+    const people = h('button', { type: 'button', class: 'gc-people', title: summary, 'aria-label': 'Agents in this chat: ' + summary + '. Add or remove agents or change lead', onclick: () => picker(true) });
     for (const id of order) {
       const p = h('span', { class: 'gc-person' + (id === leadId ? ' lead' : '') }, name(id));
       const c = colorOf(id); if (c) p.style.color = c;
@@ -253,12 +254,17 @@ const GroupChat = (() => {
   function fitPeople(people) {
     if (!people || typeof people.querySelectorAll !== 'function' || !people.isConnected) return;
     const persons = [...people.querySelectorAll('.gc-person')], more = people.querySelector('.gc-more');
+    people.classList.toggle('gc-folded', false);
+    people.classList.toggle('gc-tight', false);
     for (const p of persons) p.hidden = false;
     if (more) more.hidden = true;
+    // If names wrap, reclaim the redundant count before folding members into +N.
+    if (people.scrollHeight > people.clientHeight + 1) people.classList.add('gc-tight');
     let hidden = 0;
     while (people.scrollHeight > people.clientHeight + 1 && hidden < persons.length - 1) {
       persons[persons.length - 1 - hidden].hidden = true; hidden++;
       if (more) { more.hidden = false; more.textContent = '+' + hidden; }
+      if (hidden === persons.length - 1) people.classList.add('gc-folded');
     }
   }
   /* Per-row description for the picker (the row's hover tip, never a line under the name): the class tagline when the agent was recruited from the
@@ -270,9 +276,9 @@ const GroupChat = (() => {
   }
   // The choice belongs to this conversation. Opening an old group never opts it into extra runs.
   const replyModes = [
-    ['lead', 'Lead', 'Only the lead answers unless you mention someone.'],
-    ['discussion', 'Discussion', 'Everyone answers in turn and sees the replies before theirs.'],
-    ['independent', 'Independent', 'Everyone answers separately, then the lead compares the replies in one extra turn.']
+    ['lead', 'Lead', 'The lead answers. Use @name to pick another agent.'],
+    ['discussion', 'Discussion', 'Everyone replies in order. Each agent sees the earlier replies.'],
+    ['independent', 'Independent', 'Everyone answers separately. The lead compares the answers in one extra turn.']
   ];
   let mode = 'lead';
   const modeKey = id => 'starnet.gc.mode.' + id;
@@ -282,29 +288,57 @@ const GroupChat = (() => {
     mode = replyModes.some(([key]) => key === saved) ? saved : 'lead';
     showMode();
   }
-  function showMode() {
-    for (const [key] of replyModes) $('gc-mode-' + key).setAttribute('aria-pressed', String(mode === key));
+  function showMode(route = addresses($('chat-input')?.value)) {
     const info = $('gc-mode-info'), g = group?.id === active?.id ? group : null;
     const pending = g?.questions?.find(q => q.state === 'pending');
-    const { addressed, everyone } = addresses($('chat-input')?.value);
-    const hint = mode === 'independent' ? (g?.members.length > 1 ? 'Replies + comparison' : 'One participant')
-      : mode === 'discussion' || everyone ? 'Replies in order' : '';
-    const line = pending || selected.length || !g ? '' : addressed && !everyone ? 'Mentioned agents only' : hint;
-    if (info.textContent !== line) info.textContent = line;
-    info.hidden = !line;
-    setGroupPlaceholder();
+    const files = pending && typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id);
+    const { addressed, everyone, recipients } = route;
+    // An explicit recipient overrides the saved mode for this message only.
+    const direct = addressed ? !everyone : recipients.length > 0;
+    const effective = everyone && mode === 'lead' ? 'discussion' : mode;
+    for (const [key] of replyModes) {
+      const control = $('gc-mode-' + key);
+      control.setAttribute('aria-pressed', String(key === mode));
+    }
+    const count = g?.members.length || 0;
+    const next = !g || recipients.length ? '' : direct ? 'Mentioned agents only'
+      : pending && !addressed ? files ? 'New request · ' + name(pending.agentId) + ' is waiting' : 'Answering ' + name(pending.agentId)
+      : !count ? '' : count === 1 || effective === 'lead' ? name(g.leadId) + ' replies'
+      : effective === 'discussion' ? count + ' agents take turns'
+      : count + ' separate replies + comparison';
+    if (info.textContent !== next) info.textContent = next;
+    info.hidden = !next;
+    $('gc-modes').classList.toggle('gc-override', !!(direct || pending && !addressed || effective !== mode));
+    setGroupPlaceholder(route);
   }
-  // Keep the hint and dispatch in agreement. Quoted examples and code are not addresses.
+  // Keep the menu, hint and dispatch in agreement. Quoted examples and code are not addresses.
+  function addressText(value) {
+    return String(value || '').trim().replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
+  }
   function addresses(value) {
-    const plain = String(value || '').replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
-    return { addressed: /(?:^|\s)@(?=[\w-])/.test(plain), everyone: /(?:^|\s)@all(?![\w-])/i.test(plain) };
+    const plain = addressText(value);
+    const addressed = /(?:^|\s)@(?=[\w-])/.test(plain), everyone = /(?:^|\s)@all(?![\w-])/i.test(plain);
+    // A typed address overrides both parts of a clicked reply until that address is deleted.
+    return { addressed, everyone, recipients: addressed ? [] : selected, reply: addressed ? null : replyTo };
   }
   function modeBar() {
     const bar = h('div', { id: 'gc-modes', role: 'group', 'aria-label': 'Who replies to your next message' });
+    // Keep the three ordinary buttons usable with Tab and add directional navigation within the row.
+    bar.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const i = replyModes.findIndex(([key]) => e.target === $('gc-mode-' + key));
+      if (i < 0) return;
+      const n = replyModes.length;
+      const j = e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'ArrowRight' ? (i + 1) % n
+        : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      $('gc-mode-' + replyModes[j][0]).focus();
+    });
     for (const [key, label, hint] of replyModes) {
       const choose = h('button', { type: 'button', id: 'gc-mode-' + key, 'aria-pressed': String(key === mode),
         'aria-description': hint, 'data-tip': hint, onclick: () => {
-          if (active?.conversationMode !== 'group' || mode === key) return;
+          if (active?.conversationMode !== 'group' || (mode === key && !selected.length)) return;
           mode = key; draftKey = null; selected = []; replyTo = null;
           try { localStorage.setItem(modeKey(active.id), key); } catch (_) {}
           recipientLabel();
@@ -406,12 +440,12 @@ const GroupChat = (() => {
     // the @ menu is the COMPOSER's, not the group's: it sits over the message box in a direct chat too, so
     // "@finn" works from any chat (a direct chat becomes a group the moment a second agent is picked)
     const mentions = h('div', { id: 'gc-mentions', role: 'listbox', 'aria-label': 'Mention an agent' });
-    $('chat-input').addEventListener('input', () => { draftKey = null; autocomplete(); if (active?.conversationMode === 'group') showMode(); for (const c of questionCards.values()) syncPicks(c); });
+    $('chat-input').addEventListener('input', () => { draftKey = null; autocomplete(); if (active?.conversationMode === 'group') recipientLabel(); for (const c of questionCards.values()) syncPicks(c); });
     $('chat-input').addEventListener('blur', () => setTimeout(() => { if (!mentionBusy && document.activeElement !== $('chat-input') && !$('gc-mentions')?.contains?.(document.activeElement)) closeMentions(); }, 150));
     const tray = h('div', { id: 'gc-tray', class: 'gc-tray' }), trayScroll = h('div', { class: 'gc-tray-scroll scrolly' });
     trayScroll.append(questions, states, preview); tray.append(trayScroll, files);
     trayScroll.addEventListener('scroll', () => trayEdge(trayScroll), { passive: true });
-    root.append(modeBar(), h('div', { id: 'gc-mode-info', hidden: '' }));
+    root.append(modeBar(), h('div', { id: 'gc-mode-info', role: 'status', 'aria-atomic': 'true', hidden: '' }));
     root.append(transcript, tray, recipient, h('div', { id: 'gc-notice', role: 'status' }));
     tray.before(bindScroll(transcript));
     $('chat-log').before(root);
@@ -427,13 +461,30 @@ const GroupChat = (() => {
       /* a group has no one face: every skin's idbar rule (VECTOR's portrait well sets display:grid at 2 ids + 3 classes) must lose to this */
       #chat-panel #comms-idbar.gc-group>:is(.comms-agent-wrap,#comms-agent-model,.comms-identity,.comms-portrait){display:none!important}
       #gc-header{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--ph)}
-      #gc-modes{margin:5px 10px 6px;display:grid;grid-template-columns: .64fr 1fr 1.15fr;gap:2px;flex:none;background:rgba(0,0,0,.26);padding:3px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(var(--ph-rgb),.18)}
-      #chat-panel #gc-modes button,#chat-panel #gc-latest{appearance:none;display:block;min-width:0;min-height:29px;padding:3px 2px;cursor:pointer;font-family:inherit;font-size:var(--sn-type-meta,15px);letter-spacing:.4px;color:var(--text);background:transparent;border:1px solid transparent;border-radius:3px;text-shadow:none;box-shadow:none}
-      #chat-panel #gc-modes button:is(:hover,:focus-visible){color:var(--ph-bright);background:var(--ph-faint);border-color:var(--ph-dim)}
-      #chat-panel #gc-modes [aria-pressed=true]{color:var(--ph-bright);border-color:color-mix(in srgb,var(--ph) 60%,transparent);background:rgba(var(--ph-rgb),.16);box-shadow:inset 0 -2px var(--ph)}
-      #gc-mode-info{color:var(--ph);font-size:var(--sn-type-meta,14px);text-align:center;line-height:1.15;padding:0 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
-      #group-chat .gc-nav{position:relative;height:0;flex:none;z-index:2}
-      #chat-panel #gc-latest{position:absolute;bottom:6px;right:16px;padding:3px 12px;border-color:var(--ph-dim);color:var(--ph-bright);background:var(--panel);box-shadow:0 3px 9px #0007}
+      /* The choice applies to the next message. Keep the help outside the scrolling history. */
+      #gc-modes{margin:6px 12px 0;display:grid;grid-template-columns:.78fr 1.06fr 1.16fr;gap:3px;flex:none;padding:3px;
+        border-radius:7px;border:1px solid rgba(var(--ph-rgb),.32);background:rgba(0,0,0,.36);box-shadow:inset 0 2px 4px #0007}
+      #chat-panel #gc-modes button,#chat-panel #gc-latest{appearance:none;display:flex;gap:7px;align-items:center;justify-content:center;
+        min-width:0;min-height:34px;padding:3px 2px;cursor:pointer;font-family:inherit;font-size:var(--sn-type-control,16px);line-height:1.15;
+        letter-spacing:.35px;color:var(--text);background:rgba(var(--ph-rgb),.045);border:1px solid transparent;border-radius:4px;text-shadow:none;box-shadow:none}
+      #chat-panel #gc-modes button:hover{color:var(--ph-bright);background:var(--ph-faint);border-color:var(--ph-dim)}
+      #chat-panel #gc-modes button:focus-visible{outline:2px solid var(--ph-bright);outline-offset:2px}
+      #chat-panel #gc-modes [aria-pressed=true]{background:var(--ph);color:var(--ink);text-shadow:none;border-color:var(--ph-bright);box-shadow:inset 0 -2px #0004}
+      #chat-panel #gc-modes.gc-override [aria-pressed=true]{color:var(--ph);background:var(--ph-faint);border-color:var(--ph-dim);box-shadow:none}
+      #gc-mode-info{color:var(--ph-bright);font-size:var(--sn-type-meta,15px);text-align:center;line-height:1.2;padding:4px 6px 5px;
+        overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;border-bottom:1px solid rgba(var(--ph-rgb),.16)}
+      #gc-modes button::before,.gc-person.lead::before{content:'';display:inline-block;flex:none;width:16px;height:16px;background:currentColor}
+      #gc-mode-lead::before,.gc-person.lead::before{clip-path:polygon(0 18%,28% 46%,50% 5%,72% 46%,100% 18%,88% 77%,12% 77%,12% 85%,88% 85%,88% 96%,12% 96%,12% 77%)}
+      .gc-person.lead::before{width:13px;height:13px;color:var(--gold);margin-right:5px;vertical-align:-1px}
+      #gc-mode-discussion::before{clip-path:polygon(0 5%,72% 5%,72% 55%,42% 55%,20% 72%,20% 55%,0 55%,0 5%,82% 5%,82% 30%,100% 30%,100% 79%,88% 79%,88% 98%,65% 79%,39% 79%,54% 66%,82% 66%,82% 5%)}
+      #gc-mode-independent::before{clip-path:polygon(0 7%,43% 7%,43% 66%,31% 66%,14% 88%,14% 66%,0 66%,0 7%,57% 7%,100% 7%,100% 66%,86% 66%,86% 88%,69% 66%,57% 66%,57% 7%)}
+      @container (max-width:375px){#chat-panel #gc-modes{margin-inline:5px;grid-template-columns:.63fr 1fr 1.15fr}
+        #chat-panel #gc-modes button{letter-spacing:0;font-size:15px;padding-inline:0}#gc-modes button::before{display:none}}
+      @container (max-width:320px){#chat-panel #gc-modes{margin-inline:3px;gap:1px}#chat-panel #gc-modes button,#gc-mode-info{font-size:14px}}
+      #gc-log .gc-image-omitted{display:block;color:var(--gold);font-size:var(--sn-type-meta,15px);line-height:1.2;margin:0 0 6px;white-space:normal}
+      /* Keep the jump button outside the transcript so it can never cover a retry or a file. */
+      #group-chat .gc-nav{flex:none;display:flex;justify-content:center}
+      #chat-panel #gc-latest{min-height:29px;margin:2px 0;padding:3px 12px;border-color:var(--ph-dim);color:var(--ph-bright);background:var(--panel);box-shadow:0 3px 9px #0007}
       #chat-panel #gc-latest:hover{border-color:var(--ph)}
       @media(max-height:680px){
         #gc-modes{order:-2}
@@ -444,7 +495,15 @@ const GroupChat = (() => {
       @media(max-width:600px) and (max-height:600px){
         #screen-game #chat-panel #group-chat #gc-log{padding-block:3px!important}
         #gc-modes{margin-block:0;padding-block:1px}
-        html body:not(.hud-mode) #screen-game #chat-panel #comms-idbar.gc-group{padding-block:0!important;margin-bottom:0!important}
+        #chat-panel #gc-modes button{min-height:30px}
+        #gc-mode-info{padding-block:2px}
+        /* On a short phone share the title rail, leaving the transcript more space. */
+        html body:not(.hud-mode) #screen-game #chat-panel:has(#comms-idbar.gc-group:not(.ph-project))>.cf-comms-head{height:43px;flex:none;padding-right:56%!important}
+        html body:not(.hud-mode) #screen-game #chat-panel #comms-idbar.gc-group:not(.ph-project){height:42px;margin:-44px 0 2px 44%!important;padding:0 12px 0 0!important;gap:4px!important}
+        #comms-idbar.gc-group .gc-count{display:none}
+        #comms-idbar.gc-group #gc-header{gap:4px}
+        #comms-idbar.gc-group .gc-person{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+        #comms-idbar.gc-group .gc-more{margin-left:4px}
       }
       #chat-panel #group-chat :is(#gc-latest,#gc-mode-info)[hidden]{display:none!important}
       #gc-log>.gc-past-failure{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere;padding:6px 10px;color:var(--bad);border-left:2px solid currentColor;background:rgba(0,0,0,.15)}
@@ -460,14 +519,17 @@ const GroupChat = (() => {
       #gc-picker{container-type:inline-size}
       @container (max-width:350px){#gc-picker .gc-row.in:has(.gc-set-lead) :is(.gc-led,.gc-pic){display:none}}
       #group-chat{container-type:inline-size}
-      @container (max-width:320px){#chat-panel #gc-modes{margin-inline:4px}#chat-panel #gc-modes button{letter-spacing:0;padding-inline:0;font-size:14px}}
+      @container (max-width:275px){#chat-panel #gc-modes button{font-size:14px;letter-spacing:0}}
       .gc-count{order:2;flex:0 0 auto;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim);white-space:nowrap}
       #gc-add-agents{flex:0 0 auto;white-space:nowrap}
       .gc-people{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;row-gap:2px;flex:1 1 0;min-width:0;max-height:18px;overflow:hidden;margin:0;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ph)}
       .gc-person{display:inline-block;font-size:15px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-bright);white-space:nowrap;text-shadow:var(--pg-glow-soft,none)}.gc-person[hidden],.gc-more[hidden]{display:none}
       /* names are told apart by the masthead's own dim " · " (a two-word name never runs into the next one); the dot rides
          the name AFTER it, so a name folded into "+N" takes its dot with it, and it is inline-block so the hover underline skips it */
-      .gc-person~.gc-person::before{content:'·';display:inline-block;margin:0 9px;color:var(--ph-dim);text-shadow:none}
+      .gc-person:first-child{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      .gc-people.gc-tight + .gc-count{display:none}
+      .gc-people.gc-folded{flex-wrap:nowrap}.gc-people.gc-folded .gc-more{flex:none}
+      .gc-person~.gc-person::before{content:'·';display:inline-block;margin:0 3px;color:var(--ph-dim);text-shadow:none}
       .gc-more{display:inline-block;margin-left:9px;font-size:var(--sn-type-control,16px);line-height:18px;letter-spacing:1px;color:var(--ph)}
       .gc-people:hover .gc-person,.gc-people:hover .gc-more{text-decoration:underline;text-underline-offset:3px}
       #group-chat .bb,#gc-add-agents{margin:0;padding:3px 8px;min-height:26px;font-size:13px;line-height:18px;letter-spacing:1px;border:1px solid var(--ph-faint);border-radius:3px;background:var(--panel2);color:var(--ph);box-shadow:var(--raise)}
@@ -489,7 +551,7 @@ const GroupChat = (() => {
       .gc-message .gc-partial{display:block;margin-top:4px;font-size:12px;letter-spacing:.5px;color:var(--gold)}
       #gc-log>.gc-retired{flex:0 0 auto}#gc-log>.gc-retired .consent-result{display:block;margin-top:4px}
       #gc-recipients:not(:empty){padding:4px 12px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--ph-dim);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-      #gc-recipients .gc-to{color:var(--ph)}#gc-recipients .bb{font-size:11px!important;min-height:20px!important;padding:0 6px!important}
+      #gc-recipients .gc-to{color:var(--ph);overflow-wrap:anywhere}#gc-recipients .bb{font-size:14px!important;min-width:28px;min-height:28px!important;padding:0 6px!important}
       #gc-mentions{flex:0 0 auto;display:flex;flex-direction:column;max-height:min(40vh,264px);overflow:auto;margin:0 0 6px;padding:0;border:1px solid rgba(var(--ph-rgb),.35);border-radius:4px;background:color-mix(in srgb,var(--panel2) 94%,var(--ph));scrollbar-color:var(--ph-dim) transparent}
       #gc-mentions:empty{display:none}
       #gc-mentions .gc-mention{display:flex;align-items:center;gap:10px;width:100%;min-height:30px;margin:0;padding:4px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
@@ -596,12 +658,14 @@ const GroupChat = (() => {
     save();
   }
   // the message box says who hears it: everyone in the group, or — while a question waits — whom the reply answers
-  function setGroupPlaceholder() {
+  function setGroupPlaceholder(route = addresses($('chat-input')?.value)) {
     const box = $('chat-input'); if (!box || active?.conversationMode !== 'group') return;
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
-    box.placeholder = waiting ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
-      : selected.length ? 'Reply to ' + selected.map(name).join(', ')
-      : mode === 'lead' ? 'Ask the lead or @name' : 'Ask everyone or @name';
+    const answering = waiting && (!route.recipients.length || route.recipients.includes(waiting.agentId)) &&
+      !(typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id));
+    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+      : route.recipients.length ? 'Reply to ' + route.recipients.map(name).join(', ')
+      : mode === 'lead' ? 'Ask ' + (group?.id === active.id && group.leadId ? name(group.leadId) : 'the lead') + ' or @name' : 'Ask everyone or @name';
   }
   // the strip never ends on a half-drawn line: while more is below, its last rows fade out
   function trayEdge(sc) { if (sc && sc.classList) sc.classList.toggle('more-below', sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2); }
@@ -862,7 +926,13 @@ const GroupChat = (() => {
       // a reply the Commander STOPPED says so; any other unfinished one stays "partial" (failed, cut off)
       const endedTurn = m.partial ? turnOf(m.turnId) : null;
       const unfinished = endedTurn && endedTurn.state === 'stopped' && /^stopped by you$/i.test(String(endedTurn.reason || '')) ? 'stopped by you · work did not complete' : 'partial · work did not complete';
-      const rowKey = JSON.stringify([m, content, attachments, group.members, name(m.author), colorOf(m.author), clock, askedQ && askedQ.question, m.partial && unfinished]);
+      const delivery = m.author !== 'user' && turnOf(m.turnId);
+      const omitted = delivery && [
+        delivery.imagesOmitted && 'The model received a request without its images.',
+        delivery.imagesOverBudget && 'Image skipped · attachment size limit reached.',
+        delivery.attachmentsMissing && 'Attachment unavailable.'
+      ].filter(Boolean).join(' ');
+      const rowKey = JSON.stringify([m, content, attachments, group.members, name(m.author), colorOf(m.author), clock, askedQ && askedQ.question, m.partial && unfinished, omitted]);
       const row = keep('m:' + m.id, rowKey, () => {
         const row = h('article', { class: 'gc-message cmsg' + (m.author === 'user' ? ' user' : ' agent'), 'data-message-id': m.id });
         const body = h('div', { class: 'body' });
@@ -877,6 +947,7 @@ const GroupChat = (() => {
           const head = h('span', { class: 'cmsg-head' }); head.append(who, h('span', { class: 'cmsg-ts' }, clock));
           row.dataset.ts = String(at.getTime()); row.append(head); if (asked) row.append(asked); row.append(body);
         } else { row.append(who); if (asked) row.append(asked); row.append(body); }
+        if (omitted) row.insertBefore(h('small', { class: 'gc-image-omitted' }, omitted), body);
         if (m.partial) row.append(h('small', { class: 'gc-partial' }, unfinished));
         if (attachments.length) renderMessageAttachments(row, group.id, attachments);
         row.append(copyKey(content));
@@ -1093,11 +1164,16 @@ const GroupChat = (() => {
     row.append(view);
   }
   function recipientLabel() {
-    const e = $('gc-recipients'); e.replaceChildren();
-    showMode();
-    if (!selected.length) return;
-    e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, selected.map(name).join(', ')));
-    e.append(button('✕', () => { selected = []; replyTo = null; recipientLabel(); }));
+    const e = $('gc-recipients'), route = addresses($('chat-input')?.value);
+    showMode(route);
+    const label = route.recipients.map(name).join(', ');
+    if (label === e._gcSig) return;
+    e._gcSig = label;
+    e.replaceChildren();
+    if (!label) return;
+    e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, label));
+    e.append(h('button', { type: 'button', class: 'bb', 'aria-label': 'Cancel reply to ' + label,
+      onclick: () => { selected = []; replyTo = null; recipientLabel(); $('chat-input').focus(); } }, '✕'));
   }
   /* Inline files belong to the message's author and version. Prefer its run's published copy, otherwise the
      newest copy that author had shared when the message was written. An old reply must never open a later
@@ -1349,15 +1425,19 @@ const GroupChat = (() => {
     const input = $('chat-input'); if (!input) return null;
     const v = String(input.value || ''); if (v[0] === '/') return null;   // the slash palette owns a leading /
     const caret = typeof input.selectionStart === 'number' ? input.selectionStart : v.length;
-    const m = v.slice(0, caret).match(/(?:^|\s)@([\w-]*)$/);
-    return m ? { q: m[1], start: caret - m[1].length - 1, end: caret, original: v } : null;
+    const prefix = v.slice(0, caret), m = prefix.match(/(?:^|\s)@([\w-]*)$/);
+    if (!m) return null;
+    // Never offer an invite on Enter inside a quote or while the caret is inside a code span or fence.
+    const plain = addressText(prefix);
+    if (!plain.endsWith('@' + m[1]) || plain.includes('`')) return null;
+    return { q: m[1], start: caret - m[1].length - 1, end: caret, original: v };
   }
   // the handle written into the message: the agent's name when it is one word no one else wears, else its stable id
   function handleFor(id) {
     const list = crew(), nm = list.find(a => a.id === id)?.name || id;
     const lower = nm.toLowerCase();
     const clash = list.some(a => a.id !== id && (a.name.toLowerCase() === lower || a.id === nm || a.name.toLowerCase().startsWith(lower + ' ')));
-    return /^[\w-]+$/.test(nm) && !clash ? nm : id;
+    return /^[\w-]+$/.test(nm) && !clash && lower !== 'all' ? nm : id;
   }
   function autocomplete() {
     const e = $('gc-mentions'); if (!e) return;
@@ -1414,6 +1494,10 @@ const GroupChat = (() => {
       mentionBusy = false;
     }
     const handle = item.all ? 'all' : handleFor(item.id);
+    if (!item.all && handle.toLowerCase() === 'all') {
+      closeMentions();
+      return showError(new Error('@all reaches everyone. Give this agent a unique name to mention them individually.'));
+    }
     // the box may have moved on while the agent was being added: splice into what is there NOW, never the snapshot
     const cur = input.value, head = ctx.original.slice(0, ctx.end);
     if (cur.slice(0, ctx.end) === head) {
@@ -1469,22 +1553,25 @@ const GroupChat = (() => {
   async function sendText(value, options = {}) {
     if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
     const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
-    const reply = replyTo, recipients = [...selected], key = draftKey || (draftKey = uid()); busy = true;
+    const key = draftKey || (draftKey = uid()); busy = true;
     const projectRoot = active.projectRoot || group?.projectRoot;
-    const { addressed, everyone } = addresses(value);
+    const { addressed, everyone, recipients, reply } = addresses(value);
     const round = !addressed && !reply && !recipients.length && mode !== 'lead';
     const independent = mode === 'independent' && (round || everyone);
     try {
       const question = (group?.questions || []).find(q => q.state === 'pending');
       // a plain reply — or one aimed at the asker (their name clicked) — answers the waiting question
-      if (question && !/(?:^|\s)@/.test(value) && (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId)) && !options.attachments?.length) {
-        await answerQuestion(id, question.id, String(value).trim()); draftKey = null; return true;
+      if (question && !addressed && (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId)) && !options.attachments?.length) {
+        await answerQuestion(id, question.id, String(value).trim());
+        if (active?.id === id) { selected = []; replyTo = null; draftKey = null; recipientLabel(); }
+        return true;
       }
       const artifactIds = [];
       for (const file of options.attachments || []) {
         const attachmentKey = id + ':' + file.id;
         if (sharedAttachments.has(attachmentKey)) { artifactIds.push(sharedAttachments.get(attachmentKey)); continue; }
-        const response = await fetch('/api/file?agent=' + encodeURIComponent(agentId) + '&path=' + encodeURIComponent(file.path));
+        const owner = (typeof Composer !== 'undefined' && Composer.attachmentOwner?.(file)) || agentId;
+        const response = await fetch('/api/file?agent=' + encodeURIComponent(owner) + '&path=' + encodeURIComponent(file.path));
         if (!response.ok) throw new Error('Could not share ' + file.name);
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (bytes.length > 8 * 1024 * 1024) throw new Error('Group files can be up to 8 MiB each. ' + file.name + ' is still attached.');
@@ -1496,7 +1583,7 @@ const GroupChat = (() => {
       }
       // a paused group (E-STOP, a restart, PAUSE) resumes INSIDE the send, only once the message is valid
       const result = await api({ op: 'send', id, key, text: String(value || '').trim() || 'Please review the attached files.', replyTo: reply,
-        recipients: addressed ? [] : recipients, artifactIds, ...(paused ? { resume: true } : {}),
+        recipients, artifactIds, ...(paused ? { resume: true } : {}),
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
@@ -1549,7 +1636,7 @@ const GroupChat = (() => {
       if (search) dialog.append(search);
       const inHead = h('div', { class: 'gc-sect-h' }), inList = h('div', { class: 'gc-sect-list', role: 'list', 'aria-label': 'Agents in this chat' });
       const outHead = h('div', { class: 'gc-sect-h' }), outList = h('div', { class: 'gc-sect-list', role: 'list', 'aria-label': 'Agents you can add' });
-      const outEmpty = h('div', { class: 'gc-empty' });
+      const outEmpty = h('div', { class: 'gc-empty', role: 'status' });
       const inSect = h('div', { class: 'gc-sect in' }), outSect = h('div', { class: 'gc-sect out' });
       inSect.append(inHead, inList); outSect.append(outHead, outList, outEmpty);
       dialog.append(inSect, outSect);
@@ -1609,14 +1696,16 @@ const GroupChat = (() => {
         r.append(b); return r;
       }
       function render() {
-        const q = (search?.value || '').toLowerCase(), chosen = membersNow();
+        const q = (search?.value || '').trim().toLowerCase(), chosen = membersNow();
         const ins = roster.filter(a => chosen.includes(a.id)), outs = roster.filter(a => !chosen.includes(a.id));
         inHead.replaceChildren('In this chat ', h('b', {}, String(ins.length)));
         outHead.replaceChildren('Add to this chat');
         inList.replaceChildren(...ins.map(a => row(a, true))); outList.replaceChildren(...outs.map(a => row(a, false)));
-        for (const r of [...inList.children, ...outList.children]) r.hidden = !!q && !r.dataset.agentName.includes(q);
+        const rows = [...inList.children, ...outList.children];
+        for (const r of rows) r.hidden = !!q && !r.dataset.agentName.includes(q);
         outEmpty.replaceChildren();
-        if (!outs.length) { outEmpty.append('Your whole crew is already in this chat. Recruit more under CREW.'); }
+        if (q && rows.every(r => r.hidden)) outEmpty.append('No matching agents. Try another name or clear the search.');
+        else if (!outs.length) outEmpty.append('Your whole crew is already in this chat. Recruit more under CREW.');
         hint.replaceChildren('Talk to one agent with ', h('b', {}, '@name'), '. ', h('b', {}, name(leadNow())), ' leads. Members see conversation history and shared files.');
         if (current?.projectRoot || (!isGeneral(origin) && origin?.projectRoot)) hint.append(' Project folder access follows each agent’s permissions.');
         if (current) shown = current.members.join('\n') + '|' + current.leadId;
@@ -1696,5 +1785,5 @@ const GroupChat = (() => {
   const goneOk = e => { if (!/not found/i.test(e.message || '')) throw e; };
   async function remove(id) { await api({ op: 'control', id, action: 'delete' }).catch(goneOk); states.delete(id); }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

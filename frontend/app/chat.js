@@ -1812,8 +1812,7 @@ const Chat = (() => {
     window.addEventListener('blur', reset);
   }
   function handleFiles(files) { Composer.attach(files); }
-  // wait for every still-uploading staged file to settle (resolve or fail) so a send never silently drops one
-  // that was mid-flight. Local-sidecar uploads are near-instant; this is a very short await in practice.
+  // Wait for pending uploads to settle before sending so an in-flight attachment cannot disappear.
   async function settleAttachments() {
     const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
     if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
@@ -1821,6 +1820,7 @@ const Chat = (() => {
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
     if (typeof Composer !== 'undefined') Composer.touched(true);
+    if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.();
     if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
