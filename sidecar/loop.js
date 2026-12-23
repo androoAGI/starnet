@@ -1751,9 +1751,8 @@
     let refundsUsed = 0;
 
     const generationReceipt = receiptApi ? receiptApi.makeGenerationReceipt() : { begin: () => () => {}, fields: () => ({}) };
-    let spentUsd = 0, turns = 0, spentTokens = 0;
-    // the part of spentTokens' input the provider served from its prompt cache (token-burn audit 2026-10-17): `tokens`
-    // counts a cache read at full weight, so without this a run row could never show whether caching worked
+    let spentUsd = 0, turns = 0, spentTokens = 0, imagesOmitted = false;
+    // Track prompt cache reads separately because spentTokens counts them at full weight (token-burn audit 2026-10-17).
     let spentCachedTokens = 0;
     const unpricedUsage = [];
     let unpricedTokens = 0;          // tokens reconciled at $0 on a model nothing could price (feeds maxUnpricedTokens)
@@ -2248,6 +2247,7 @@
       const terminalText = tail && tail.role === 'assistant' && !tail.tool_calls ? String(tail.content == null ? '' : tail.content) : '';
       const out = { reason, messages, text: terminalText, usd: spentUsd, turns, tokens: spentTokens, cachedTokens: spentCachedTokens, model, unpricedUsage: unpricedUsage.slice(), ...generationReceipt.fields() };
       if (cut) out.finishReason = cut;
+      if (imagesOmitted) out.imagesOmitted = true;
       if (subscriptionTokens > 0) out.subscriptionUsed = true;   // a nested loop's aux row names the $0 route it drew on (issue #105)
       if (typeof o.billingClassOf === 'function') out.billingClasses = billingClasses.slice();   // the host's row says what the attempts were
       if (endPayload.budgetScope) { out.budgetScope = endPayload.budgetScope; if (endPayload.budgetCapUsd != null) out.budgetCapUsd = endPayload.budgetCapUsd; if (endPayload.budgetProjected) out.budgetProjected = true; if (endPayload.budgetPayer) { out.budgetPayer = endPayload.budgetPayer; if (endPayload.budgetProvider) out.budgetProvider = endPayload.budgetProvider; } }
@@ -3012,9 +3012,9 @@
             : 'a history edit at message ' + view.editAt + ' unbound the thinking of ' + view.stripped + ' earlier turn(s) on ' + String(model) + '; those blocks were removed before the request');
           const req = requestFields({ model, messages: view ? view.messages : outgoing, tools, signal: attempt.signal, stream: true });
           if (deferKey) req.nativeDefer = nativeDefer;
-          // W3.7: the conversation this run continues and the time of this request, for the Claude Code replay ledger
-          // (providers/cli-replay-ledger.js). Only when the host names one (index.js cliReplayStream: STARNET_CLI_REPLAY_LEDGER);
-          // without it the request has no such field and every adapter's bytes are as before.
+          if (o.groupActivity) req.onImagesOmitted = () => { imagesOmitted = true; };
+          // W3.7: only a host-named stream (index.js cliReplayStream, STARNET_CLI_REPLAY_LEDGER) supplies a
+          // conversation and request time to the Claude Code replay ledger (providers/cli-replay-ledger.js).
           // The host's forget epoch rides it (cliReplayEpoch): a note written before a session was deleted or a memory forgotten is
           // never replayed. An epoch that cannot be read sends no replay at all (today's bytes).
           if (o.cliReplayStream) {

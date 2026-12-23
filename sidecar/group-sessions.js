@@ -243,7 +243,8 @@ function makeGroupSessions(d) {
         if (body.length > 100000) body = body.slice(0, 99960) + '\n[the rest of this message was cut when this chat became a group]';   // one huge paste must not block the conversion
         message(g, m.role === 'user' ? 'user' : String(m.agentId || b.originalAgentId || leadId),
           body, { imported: true, ...(m.role !== 'user' && m.projectRoot === projectRoot ? scope : {}),
-            ...(Number.isFinite(m.ts) ? { at: m.ts } : {}), ...(artifactIds.length ? { artifactIds } : {}) });
+            ...(Number.isFinite(m.ts) ? { at: m.ts } : {}), ...(artifactIds.length ? { artifactIds } : {}),
+            ...(missing.length ? { attachmentsMissing: missing.length } : {}) });
       }
       if (kickoff) { const origin = [...g.messages].reverse().find(m => m.author === 'user'); if (origin) turn(g, origin.id, leadId, { request: kickoff, kickoff: true }); }
       s.groups[id] = g;
@@ -568,9 +569,14 @@ function makeGroupSessions(d) {
       const t = turns.get(agentId), m = t && replies.get(t.id);
       const reply = !m?.content?.trim() ? 'missing' : m.partial || t.state !== 'completed' ? 'partial' :
         shortened.has(m) ? 'truncated' : carried.has(m) ? 'complete' : 'omitted';
-      return { agentId, state: t?.state || 'missing', reply, messageId: m?.id || null };
+      return { agentId, state: t?.state || 'missing', reply, messageId: m?.id || null,
+        ...(t?.imagesOmitted ? { imagesOmitted: true } : {}),
+        ...(t?.imagesOverBudget ? { imagesOverBudget: t.imagesOverBudget } : {}),
+        ...(t?.attachmentsMissing ? { attachmentsMissing: t.attachmentsMissing } : {}) };
     });
+    const gaps = rows.some(r => r.imagesOmitted || r.imagesOverBudget || r.attachmentsMissing);
     return '\nCoordinator reply status for this request only: ' + JSON.stringify(rows) +
+      (gaps ? '\nName participants whose model omitted images (imagesOmitted), whose image budget skipped files (imagesOverBudget), or whose attachments were unavailable (attachmentsMissing). Do not count their replies as visual verification of those files.' : '') +
       '\nCompare only the participants’ actual responses identified above. Preserve disagreements. Explicitly name missing, partial, truncated or omitted responses. Do not infer an opinion or consensus from earlier messages or unfinished work.';
   }
   // Keep the user's attachments first, even when an older file was re-used. A peer reads by immutable
@@ -604,6 +610,7 @@ function makeGroupSessions(d) {
     const ids = origin?.artifactIds || [];
     let room = FILES_ALL;
     const rows = ids.map(id => g.artifacts.find(a => a.id === id && a.agentId === 'user')).filter(Boolean).map(a => {
+      if (typeof a.content !== 'string' || (!a.content && a.bytes !== 0)) return { file: a.name, note: 'unavailable' };
       const words = d.decodeFile(a).text;
       if (typeof words !== 'string') return { file: a.name, note: 'not text: it cannot be read here' };
       const part = words.slice(0, Math.min(FILE_ONE, room)); room -= part.length;
@@ -852,6 +859,8 @@ function makeGroupSessions(d) {
         if (spoke.length) output = spoke.at(-1).content;
         await update(id, state => {
           const current = state.turns.find(x => x.id === t.id);
+          Object.assign(current, ctx.attachmentReport);
+          if (result?.imagesOmitted === true) current.imagesOmitted = true;
           const waiting = (state.questions || []).some(q => q.turnId === t.id && q.state === 'pending');
           const stopped = ac.signal.aborted || current.state === 'stopping';
           // the run's OUTCOME decides (its own stamped end, else the facts its result carries): a cut-short reply is a partial turn
@@ -879,6 +888,7 @@ function makeGroupSessions(d) {
           const cur = state.turns.find(x => x.id === t.id);
           // claimed in the moment the barrier went up: refused before it began, so it is queued again, never failed
           if (/^UPDATE_/.test(e.code || '') && !output && cur.state !== 'stopping' && !ac.signal.aborted) { Object.assign(cur, { state: 'queued', reason: UPDATE_WAIT }); return; }
+          Object.assign(cur, ctx.attachmentReport);
           Object.assign(cur, { state: (state.questions || []).some(q => q.turnId === t.id && q.state === 'pending') ? 'waiting for answer' : ac.signal.aborted ? 'stopped' : 'failed', reason: e.message, endedAt: d.now() });
           if (['stopped', 'failed'].includes(cur.state)) retireApproval(cur);
           delete cur.approval;

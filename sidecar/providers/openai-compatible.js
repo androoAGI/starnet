@@ -956,7 +956,11 @@
       // the loop's re-send of a busy silence (req.localBusyResent, loop.js): this request is that ONE re-send
       if (localCall && req.localBusyResent === true) localCall.busyResent = true;
       const onWait = (((wire && wire.native) || localCall) && waitNoteMs > 0) ? w => { waits.push(w); rouse(); } : null;
-      const onSend = sent => effortSent.set(sentKey(req.model, req.reasoningEffort, req), sent);   // effortAsSent
+      let retriedWithoutImages = false;
+      const onSend = (effort, stripped) => {
+        effortSent.set(sentKey(req.model, req.reasoningEffort, req), effort);   // effortAsSent
+        retriedWithoutImages = stripped;
+      };
       const pending = requestWithRetry(body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length), requestHeaders(req), wire, onWait, localCall, onSend);
       let noted = false;
       if (onWait) {
@@ -970,6 +974,8 @@
       let res;
       try { res = await pending; }
       catch (e) { if (isAbort(e, req.signal)) return; throw e; }
+      // After acceptance, report only actual removal, either up front or on this same-model retry.
+      if (typeof req.onImagesOmitted === 'function' && ((req.messages && sent !== req.messages) || retriedWithoutImages)) req.onImagesOmitted();
       // the model refused the images and the request went again without them (requestWithRetry): say so while it answers
       if (res && res.imagesDropped) yield { type: 'waiting', phase: 'first_byte', note: String(req.model || 'this model') + ' cannot see images, so your message was sent without them' };
       // A LOCAL /v1 stream says its idle ceiling once the headers are in (the wait line's "gives up after … of silence") —
@@ -1175,7 +1181,7 @@
       return err;
     }
 
-    // onSend(effort) (optional): told the effort each attempt's exact payload carries as it leaves, after any heal rewrote
+    // onSend(effort, stripped) reports image removal and the effort each attempt's payload carries after any heal rewrote
     // it: the chat wire's reasoning_effort, native Ollama's think:false as 'none' (null: no effort on the wire)
     async function requestWithRetry(body, signal, maxRetries, wireHeaders, wire, onWait, localCall, onSend) {
       // maxRetries: the loop may LOWER this ladder (req.preStreamRetries = 0 once it owns the pacing — provider.js).
@@ -1194,7 +1200,8 @@
         const probe = (native && onWait) ? waitProbe(body, onWait, wire.openCall)   // WAIT TRUTH (#99): one per attempt
           : (!native && localCall && onWait) ? localWaitProbe(onWait, localCall) : null;
         const payload = native ? ollamaNative.toNativeRequest(body, { numCtx: wire.numCtx, think: wire.think }) : (wire && wire.agentBody) || body;
-        if (onSend) onSend(native ? (payload.think === false ? 'none' : null) : (payload.reasoning_effort || null));
+        if (onSend) onSend(native ? (payload.think === false ? 'none' : null) : (payload.reasoning_effort || null),
+          healedImages && (native || payload === body));   // a separate agentBody did not take the rewritten body
         try {
           res = await doFetch(native ? nativeBase + '/api/chat' : baseUrl + chatPath, {
             method: 'POST',
