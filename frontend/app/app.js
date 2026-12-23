@@ -3362,7 +3362,7 @@ const App = (() => {
     document.querySelectorAll('.provider-row .prov').forEach(b => { b.onclick = () => {
       if (b.dataset.prov === 'starnet' && _starnetLinkStarting) return;
       SFX.click(); userPickedProvider = true;
-      if (b.dataset.prov !== pickedProvider) el('in-model').value = '';
+      if (b.dataset.prov !== pickedProvider) { el('in-model').value = ''; window.OverseerSetup?.reflectModel({ id: '', name: '' }, b.dataset.prov, null); }   // the model button too: a slow list left the last card's model on it
       selectProviderUI(b.dataset.prov);
       window.OverseerSetup?.beginConnection();
       // The explicit StarNet card click starts account connection; automatic selection never opens a window.

@@ -220,6 +220,22 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     'E: WAKE asks for it only when the field is empty and the provider can be read, and honours its one door after the wait');
   A.ok((wakeSrc.match(/modelForWake\(msg, door\)/g) || []).length === 2 && wakeSrc.lastIndexOf('modelForWake(msg, door)') < wakeSrc.indexOf("Harness.setProv('starnet')"), 'E: ...and once more for a StarNet account linked since the screen last looked');
 
+  // a press on another provider: the field AND the model button are empty before its list is asked for (12-23: with a slow list the
+  // Ollama card kept saying gpt-6-sol, the model of the OpenAI card just left)
+  {
+    const press = (app.match(/querySelectorAll\('\.provider-row \.prov'\)\.forEach\(b => \{ b\.onclick = \(\) => (\{[\s\S]*?\n    \}); \}\);/) || [])[1] || '';
+    const run = (from, to) => {
+      const field = { value: 'gpt-6-sol' }, said = { button: 'gpt-6-sol' }, seen = [];
+      new Function('b', 'el', 'pickedProvider', 'window', 'selectProviderUI', 'SFX', '_starnetLinkStarting', 'starnetLinked', 'startStarnetLink', 'let userPickedProvider;' + press)(   // eslint-disable-line no-new-func
+        { dataset: { prov: to } }, () => field, from, { OverseerSetup: { reflectModel: m => { said.button = m.id; }, beginConnection() {} } },
+        () => seen.push(field.value, said.button), { click() {} }, false, true, () => {});
+      return seen;
+    };
+    A.ok(press.length > 100, 'E: the press on a provider card is found in the page');
+    A.eq(run('openai', 'ollama'), ['', ''], 'E: another provider: neither the field nor the model button keeps the last card\'s model while its list loads');
+    A.eq(run('openai', 'openai'), ['gpt-6-sol', 'gpt-6-sol'], 'E: the same provider again: the chosen model stays');
+  }
+
   /* ---- F. ONE HAND-WRITTEN LIST ------------------------------------------------------------------------------------------- */
   const OFF = ModelPicks.OFFLINE;
   for (const p of Object.keys(OFF)) A.ok(OFF[p].length > 0 && OFF[p].every(id => !RETIRED.test(id)), 'F: ' + p + ': the offline names hold no retired model: ' + OFF[p].join(', '));
