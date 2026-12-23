@@ -760,15 +760,17 @@ const Harness = (() => {
     try { for (const [s, v] of values) if (v != null && stored(s) !== v) { before.push([s, stored(s)]); localStorage.setItem(s, v); } return true; }
     catch (_) { for (const [s, v] of before) { try { if (v == null) localStorage.removeItem(s); else localStorage.setItem(s, v); } catch (__) {} } return false; }
   }
-  let provBefore = null;   // the provider this page stored a moment ago, and the one that stood there with the model it still has
+  let half = null;   // the half of the pair this page stored last: slot, value, the one that stood there, and the other half beside it then
   function holdSlot(k, v) {
-    const now = group(k).map(s => [s, s === k ? String(v) : readSlot(s)]), old = stored(LS.prov);
+    const now = group(k).map(s => [s, s === k ? String(v) : readSlot(s)]), old = stored(k), other = PAIR.includes(k) && PAIR.find(s => s !== k);
     if (!putAll(now)) {
-      if (k === LS.model && provBefore && old === provBefore.now) putAll([[LS.prov, provBefore.was]]);
+      if (half && other === half.slot && stored(other) === half.now && old === half.beside) {   // nobody chose the two that stand there now
+        try { if (half.was == null) localStorage.removeItem(other); else localStorage.setItem(other, half.was); } catch (_) { /* it stays as it is: this page holds the pair */ }
+      }
       for (const [s, value] of now) heldSlots.set(s, { value, was: stored(s) });
       return;
     }
-    if (k === LS.prov) provBefore = old != null && old !== v ? { now: v, was: old } : provBefore; else if (k === LS.model) provBefore = null;
+    if (other && half?.slot === other) half = null; else if (other && old !== String(v)) half = { slot: k, now: String(v), was: old, beside: stored(other) };
     for (const [s] of now) heldSlots.delete(s);
     for (const s of [...heldSlots.keys()]) { readSlot(s); const ks = group(s).filter(x => heldSlots.has(x)); if (ks.length && putAll(ks.map(x => [x, heldSlots.get(x).value]))) ks.forEach(x => heldSlots.delete(x)); }
   }

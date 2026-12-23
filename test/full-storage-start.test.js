@@ -69,5 +69,13 @@ const open = p => { p.setProv('codex'); p.setReasoningEffort('high'); p.setModel
     room.max = 100000; p.setReasoningEffort('high');
     A.eq(disk(), prov + ' / ' + model, 'and both go in when there is room');
   }
+  // R12-33, 34: app.js also names the model first; and a pair that another window made of this page's half is a choice
+  const full = () => { room.max = [...store].reduce((n, [k, v]) => n + k.length + v.length, 0); };
+  store.set('starnet.byok.prov', 'codex'); store.set('starnet.byok.model', 'gpt-6-sol-large');
+  const c = page(store, room); full(); c.setModel('claude-opus-5-6'); c.setProv('claude-cli');
+  A.eq([c.getModel(), disk()], ['claude-opus-5-6', 'codex / gpt-6-sol-large'], 'model first: a model that fits does not stay beside the old provider');
+  room.max = 100000; store.set('starnet.byok.prov', 'codex'); store.set('starnet.byok.model', 'gpt-6-sol');
+  const e = page(store, room), f = page(store, room); e.setProv('ollama'); f.setModel('qwen3:8b'); full(); e.setModel('llama-4-maverick-400b-instruct');
+  A.eq([disk(), pair(f)], Array(2).fill('ollama / qwen3:8b'), 'the pair the other window chose stands');
 }
 A.report('full-storage-start.test');

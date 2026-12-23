@@ -456,6 +456,28 @@ async function receiptOf(files, over) {
     A.eq([c.installCalls(), o.lose], [1, true], 'INSTALL ANYWAY installs, and the shell is told that a person agreed');
     await c.updates.install();
     A.eq([c.installCalls(), card(c)], [1, true], 'the next install asks again');
+    // that yes ends with its install, also when the install never began (R12-30)
+    for (const why of ['prepareFails', 'saveFails']) {
+      o = { lost: true, prepareFails: why === 'prepareFails', saveOk: why !== 'saveFails' }; c = makeCase(o);
+      await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+      A.eq(c.installCalls(), 0, why + ': nothing was installed');
+      o.prepareFails = false; o.saveOk = true; await c.updates.install();
+      A.eq([c.installCalls(), card(c)], [0, true], why + ': the next press asks again');
+    }
+    // the station knows of a run this window does not: one card names both, one yes covers both
+    o = { lost: true, prepareBody: { ok: false, code: 'UPDATE_RUNS_ACTIVE', error: 'agent runs are still active' }, prepareBodyOnce: true }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+    A.eq([c.installCalls(), card(c)], [0, true], 'the card with the working agent names the words too');
+    await press(c, 'up-install-force');
+    A.eq([c.installCalls(), o.lose], [1, true], 'and then it installs');
+    // INSTALL ANYWAY while the update waits for agents: asked before a run is stopped, never after (R12-32)
+    const drain = { runs: [{ runId: 'r1', agentId: 'nova', source: 'chat', startedAt: 1 }], prepares: [], view: () => ({ ok: true, draining: true, drain: { id: 7, canFinalize: false }, liveRuns: drain.runs, liveRunCount: drain.runs.length }), status: () => drain.view() };
+    o = { drain, timers: [], busy: 1 }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-guard-wait');
+    o.lost = true; await press(c, 'up-drain-force');
+    A.eq([!!drain.forced, card(c)], [false, true], 'no run was stopped, and the waiting card names the words');
+    await press(c, 'up-drain-force');
+    A.eq([drain.forced, card(c)], [true, false], 'the second press is the yes');
     // the shell looks a last time after its download
     o = { installError: LOST }; c = makeCase(o);
     await ready(c); s = await c.updates.install();
