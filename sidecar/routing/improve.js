@@ -97,12 +97,9 @@ function context(b,deps) {
   const job=deps.readJob(jobId);
   // A bounded test deliberately stops without delivering. Only accept an
   // exact, successful run in a verified chain ending at the named stop.
-  const hop=job?.runs?.[0];
-  const tested=job?.entry==='steptest' && job.status==='problem' && job.outcome==='stopped_short' &&
-    job.stop?.code==='no_outbox' && hop && job.stop.dockId===hop.dockId && job.stop.agentId===hop.agentId &&
+  const tested=RunOutcome.lineTested(job) &&
     job.runs.some(r=>r.runId===id && r.dockId===dock && r.agentId===aid) &&
-    new Set(job.runs.map(r=>r.runId)).size===job.runs.length &&
-    job.runs.every(r=>r.runId && r.outcome==='succeeded' && RunOutcome.resolve(r).ok);
+    new Set(job.runs.map(r=>r.runId)).size===job.runs.length;
   if(!job||job.id!==jobId||job.line!==line||(!tested&&!['delivered','failed','stopped'].includes(job.status))
      ||job.unapproved||job.continuation||job.from?.unapproved||job.entryIssue||job.continuationIssue)
     refuse('Choose a finished step from this workflow.');

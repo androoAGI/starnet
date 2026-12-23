@@ -211,7 +211,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     let runs = [job(1, 'First job'), job(90, 'Morning schedule', { internal: true, housekeeping: false }), job(91, 'Suggest tasks', { internal: true, housekeeping: true })], fail = false, wait = null, picking = false, clicks = 0;
     document.addEventListener('click', () => { clicks++; });
     const lanes = [], win = { DossierLanes: lanes, getSelection: () => '' }, sel = { present: [{ id: 'agent', name: 'NOVA' }, { id: 'two', name: 'ADA' }], sel: 0 };
-    vm.runInNewContext(read('frontend/app/windows/logbook.js'), { window: win, document, U: Object.assign(Object.create(U), { selecting: () => picking }), console, encodeURIComponent, JSON, Array,
+    vm.runInNewContext(read('frontend/app/windows/logbook.js'), { window: win, document, TurnKinds: require('../frontend/app/turnkinds.js'), U: Object.assign(Object.create(U), { selecting: () => picking }), console, encodeURIComponent, JSON, Array,
       StationUI: { h: Object.assign({ esc: String, fmtRel: String, ownLive }, sel) },
       Harness: { api: { get: async url => { asked.push(url); const mine = runs.slice(), w = wait; if (w) await w; if (fail) throw new Error('offline'); return /insights/.test(url) ? { totalRuns: mine.length, byReason: {}, byModel: [] } : /transcript/.test(url) ? { turns: [{ role: 'user', content: 'hello' }] } : { runs: mine }; } } } });
     lanes[0](body).wire(); await later(5);

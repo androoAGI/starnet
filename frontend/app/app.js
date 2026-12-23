@@ -5358,7 +5358,7 @@ const App = (() => {
   function renderSessionSearch() {
     const input = el('ws-search'), out = el('ws-search-results'), sessions = el('workstreams'); if (!input || !out) return;
     const focused = document.activeElement?.closest?.('.ws-search-hit')?.dataset.id;
-    const q = input.value.trim(); out.innerHTML = '';
+    const q = input.value.trim(); out.innerHTML = ''; out.setAttribute('data-room', String((typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj && RoomScope.activeRoomObj() || {}).name || '').toUpperCase());
     // Results replace ordinary sessions while searching.
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     const agentHits = typeof StationUI !== 'undefined' && StationUI.filterCrew(q);

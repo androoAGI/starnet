@@ -6124,7 +6124,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }).catch(err => {
       notify('✕ ' + ((err && err.message) || 'could not save the custom endpoint'), 'bad');
       sfx('bad');
-      rerender('settings');
+      if (key && h.validateAndSetKey && keyInp) keyInp.focus(); else rerender('settings');   // a refused key saved nothing: the address stays typed
     });
   }
   /* ONE KEY BOX PER PROVIDER (org P04): a provider whose card shows ＋ ADD KEY / ⏼ SIGN IN takes its key THERE — a second

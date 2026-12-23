@@ -124,7 +124,9 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
 
   c.RoomScope.setRoom(bridge,{pan:false});
   eq([chats().sort(),only()],[['f1','n1'],''],'a room without that agent shows the room’s chats');
+  eq(id('ws-search-results').getAttribute('data-room'),c.RoomScope.activeRoomObj().name.toUpperCase(),'and the heading above them names that room');
   c.RoomScope.setRoom(null,{pan:false});
+  eq(id('ws-search-results').getAttribute('data-room'),'','a search of all rooms names none');
   eq([chats().sort(),leave()],[all,null],'and All rooms shows every chat');
 
   c.expanded.clear();c.open(row('agent'));c.open(row('finn'));c.choose('agent');

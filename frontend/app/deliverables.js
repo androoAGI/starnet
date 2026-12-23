@@ -301,7 +301,8 @@
     stopped: { label: 'STOPPED', cls: 'off' },
     discarded: { label: 'DISCARDED', cls: 'off' }
   };
-  function pillOf(status) {
+  function pillOf(status, tested) {
+    if (tested && status === 'produced') return { label: 'TESTED', cls: 'ok' };
     return Object.prototype.hasOwnProperty.call(PILLS, status) ? PILLS[status] : { label: String(status || 'UNKNOWN').toUpperCase(), cls: 'off' };
   }
   // A raw agentId reads as debug output; resolve through the live roster the same way every other window does.
@@ -427,7 +428,7 @@
     }
 
     function cardHtml(r, i, now) {
-      const pill = pillOf(r.status);
+      const pill = pillOf(r.status, r.tested);
       const nFiles = (r.files || []).length;
       // THE SAY BAND — the agent's words, or an honest admission that there aren't any.
       /* (rc walk #48) the one-line summary is read as plain words — a workflow job's summary is the head of its markdown answer,

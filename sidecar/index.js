@@ -14018,7 +14018,7 @@ const groupSessions = require('./group-sessions.js').makeGroupSessions({
         system: String(ident.system || '') + '\n' + ctx.system + input.suffix, messages: input.messages,
         projectRoot: input.projectRoot, initialTaint: input.initialTaint,
         runId, signal, emit, broadcast: true, streamId: g.id, sessionTitle: g.title,
-        isTask: Classify.isTaskDirective(g.messages.find(m => m.id === t.origin)?.content || '', { priorAgentTurn: require('./group-sessions.js').askedBefore(g, t) }), trigger: 'directive',
+        typedDirective: g.messages.find(m => m.id === t.origin)?.content || '', isTask: Classify.isTaskDirective(g.messages.find(m => m.id === t.origin)?.content || '', { priorAgentTurn: require('./group-sessions.js').askedBefore(g, t) }), trigger: 'directive',
         taskKey: 'stream:' + g.id, taskSource: 'interactive',
         // THE GROUP'S LEAD IS THE ORCHESTRATOR (2026-10-13): with lead:false here a lead asked to configure a conveyor had no
         // station tools and drove StarNet's own window by computer use for 21 minutes. The lead now holds the station kit
@@ -20260,7 +20260,7 @@ async function deliverableRows() {
     const row = {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
-      status: job.status === 'delivered' ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), kind: 'workflow',   // a stopped job is no failure (review r7)
+      status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
       summary: output.replace(/\s+/g, ' ').slice(0, 220), output: output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }

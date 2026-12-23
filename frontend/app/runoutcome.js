@@ -290,6 +290,13 @@
   /* ONE JOB, ONE WORD (0.17 sweep A8): what every list of jobs says about a record — the job table, the Work list and its run history,
      Results, the crew panel. A held job waits for a person's decision; a delivery nobody approved, or one the caller could not confirm
      (unsure), needs a look; one whose save failed was interrupted. The rest is lineLook. jobWord is the same word as Work writes it. */
+  /* A TEST THAT FINISHED: a step test stops at its chosen step on purpose, so its record keeps the 'problem' status and the no_outbox stop of a
+     job that never reached its OUTBOX. It is good only when it stopped at its newest run and every run in it succeeded. */
+  function lineTested(j) {
+    const last = j && Array.isArray(j.runs) ? j.runs[0] : null;
+    return !!last && j.entry === 'steptest' && j.status === 'problem' && j.outcome === 'stopped_short' && !!j.stop && j.stop.code === 'no_outbox' &&
+      j.stop.dockId === last.dockId && j.stop.agentId === last.agentId && j.runs.every(r => !!r && !!r.runId && r.outcome === 'succeeded' && resolve(r).ok);
+  }
   const HELD_LOOK = Object.freeze({ word: 'waiting for you', tone: 'warn' }), REVIEW_LOOK = Object.freeze({ word: 'needs review', tone: 'warn' });
   const saveInterrupted = j => !!j && j.status === 'stopped' && !!j.stop && j.stop.code === 'station_fault' &&
     /\b(?:EPERM|EBUSY|EACCES)\b.*rename.*line-jobs\.json/i.test(j.stop.why || j.error || '');
@@ -401,5 +408,5 @@
   }
 
   return { OUTCOMES, BY_REASON, NO_TERMINAL, PROVIDER_CODES, LOOK, resolve, ofEnd, ofRow, ofLine, ofWord, ofWorker, reasonOf, stamp, sink, line, look, isProviderCode, providerAnswered, isOutcome: v => KNOWN.has(v),
-    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, jobLook, jobWord, saveInterrupted, billOf, costWords, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome, notAllowedSaid };
+    LINE_STOPS, LINE_OUTCOMES, lineOutcomeOf, lineStatus, lineLook, jobLook, jobWord, lineTested, saveInterrupted, billOf, costWords, isLineStop: v => LINE_STOP_SET.has(v), fireLook, recordOutcome, notAllowedSaid };
 });

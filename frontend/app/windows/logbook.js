@@ -44,7 +44,7 @@
       // (typed-outcomes) the row's OUTCOME-aware reason: a provider-cut 'done' reads cut short, a row with no reason never "✓ done"
       const rk = typeof RunOutcome !== 'undefined' ? RunOutcome.reasonOf(r) : String(r.reason || 'error');
       const rl = LB_REASON[rk] || esc(rk);
-      const title = r.title ? esc(r.title) : esc(String(r.runId || 'run').slice(0, 12));
+      const title = esc(TurnKinds.runName(r));
       const model = esc(r.model || '(unknown)');
       // H3.2: a run with a streamId can OPEN its transcript inline (the join the audit found was missing).
       const sid = r.streamId ? esc(String(r.streamId)) : '';

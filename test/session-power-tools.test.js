@@ -124,7 +124,7 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   const vm = require('node:vm');
   const row = { hidden: false, classList: { toggle() {} } };
   const status = { closest: () => row, getAttribute: () => null };
-  const input = {}, sessions = {}, results = { children: [], set innerHTML(_) { this.children = []; }, appendChild(n) { this.children.push(n); } };
+  const input = {}, sessions = {}, results = { children: [], setAttribute() {}, set innerHTML(_) { this.children = []; }, appendChild(n) { this.children.push(n); } };
   const ctx = vm.createContext({
     present: [{ id: 'pilot', name: 'Orchid' }], runningAgents: new Map(), crewQuery: '',
     activity: () => '', agentLive: () => false, $: sel => sel === '#cs-pilot' ? status : null,

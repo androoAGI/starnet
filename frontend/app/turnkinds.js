@@ -341,6 +341,12 @@
     }
     return true;
   }
+  // A run is titled with what it was sent. A later workflow step and an older group reply were sent the station's own framing, so a list of
+  // runs names the work instead. The Commander's words stay as they are; a run without any keeps the start of its id.
+  function runName(row) {
+    const r = row || {}, t = String(r.title || ''), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line/.exec(t);
+    return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t || String(r.runId || 'run').slice(0, 12);
+  }
   function legacyKind(row, ctx) {
     const r = row || {}, c = ctx || {}, run = runOf(r, c), text = typeof r.content === 'string' ? r.content : '';
     if (r.dispatchState === 'internal' || (run && run.internal === true) || legacyPrompt(r)
@@ -410,6 +416,6 @@
     QUOTES_MAX, SATURATED, quoteStamp, quotesForgotten, quoteEntriesOf, stationTime, clientTurnTime,
     KINDS, isKind, SYSTEM_KINDS, tag, tagOf, ofRun, messageKind,
     mediaKindOf, DELIVERABLE_MEDIA, DELIVERABLE_PATH_MAX, DELIVERABLE_ROOT_MAX, deliverablePathProblem, deliverableRootProblem, deliverableFields, artifactIdOf, sameDeliverable,
-    VIEWS, MATRIX, legacyPrompt, legacyKind, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
+    VIEWS, MATRIX, legacyPrompt, legacyKind, runName, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
   };
 });

@@ -67,6 +67,7 @@ A.ok(/ws\.id === Workstreams\.generalId\(\) \|\| !Workstreams\.setAgent\(ws\.id,
   const vm = require('node:vm'), items = [];
   const search = { value: 'quartz' }, out = {
     appendChild(n) { items.push(n.dataset.id || n.textContent); },
+    setAttribute() {},
     set innerHTML(_) { items.length = 0; }
   };
   W.init({ generalId: hero.id, activeId: hero.id, workstreams: [hero, direct, group, unknownGroup].map(w =>

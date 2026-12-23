@@ -206,6 +206,8 @@ body:not(.rows-inbox) #screen-game #left.cf-browse #cf-stack #workstreams > .ws-
 #screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
   content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
 }
+/* A search stays in the chosen room, so the heading names it. */
+#screen-game #left.cf-searching #cf-stack #ws-search-results[data-room]:not([data-room=""]):has(> .ws-search-hit)::before {content:'CHATS IN ' attr(data-room);}
 /* Whose chats a search covers, in line with the list below. The number counts that agent's chats, not the ones found. */
 #screen-game #left.cf-on #ws-agent-filter {margin:3px 4px 5px;font-size:17px;}
 #screen-game #left.cf-on #ws-agent-filter .waf-name::before {content:'Only ';}

@@ -94,22 +94,25 @@ async function main() {
         setBaseUrl, setKey, validateAndSetKey: H.validateAndSetKey,
         probeProvider: async () => ({ reachable: true, credentialVerified: !!store.keys.custom })
       };
-      const notes = [];
+      const notes = [], redraws = [];
       const saveCustom = new Function('H', 'sfx', 'notify', 'warnIfStationLacksKey', 'invalidateProviderHealth', 'rerender', 'providerHealth',
         normSrc + '\n' + saveSrc + '\nreturn saveCustomEndpoint;')(
-        () => harnessApi, () => {}, (msg, kind) => notes.push({ msg, kind }), () => {}, () => {}, () => {}, {}
+        () => harnessApi, () => {}, (msg, kind) => notes.push({ msg, kind }), () => {}, () => {}, w => redraws.push(w), {}
       );
-      return { store, calls, notes, saveCustom };
+      return { store, calls, notes, redraws, saveCustom };
     }
 
     // Rejected key -> nothing saved (neither baseUrl nor key)
     const rej = runHarness(() => ({ ok: false, credentialVerified: false, status: 401, error: 'provider rejected this key (HTTP 401)' }));
-    rej.saveCustom({ value: 'https://api.surplusintelligence.ai/v1', focus() {} }, { value: 'bad-key' });
+    let back = 0;
+    rej.saveCustom({ value: 'https://api.surplusintelligence.ai/v1', focus() {} }, { value: 'bad-key', focus() { back++; } });
     await new Promise(r => setTimeout(r, 20));
     A.eq(rej.store.baseUrl.custom, undefined, 'rejected key does NOT persist baseUrl');
     A.eq(rej.store.keys.custom, undefined, 'rejected key does NOT persist key');
     A.eq(rej.calls.map(c => c[0]), ['validate'], 'only validate ran on rejection');
     A.ok(rej.notes.some(n => n.kind === 'bad' && /nothing was saved/.test(n.msg)), 'user sees truthful nothing-was-saved error');
+
+    A.eq([rej.redraws, back], [[], 1], 'the form stays open on the key, so the address is not typed again');
 
     // Accepted key -> validates first with candidate baseUrl, then commits baseUrl before key
     const okRun = runHarness(() => ({ ok: true, credentialVerified: true, reachable: true }));

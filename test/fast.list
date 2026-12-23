@@ -1856,6 +1856,7 @@ test/work-needs-desk.test.js
 test/work-keeps-place.test.js
 test/work-unsaved-listed.test.js
 test/improve.test.js
+test/workflow-test-filed.test.js
 test/improve-call.test.js
 test/improve-commit.test.js
 test/improve-chat.test.js
