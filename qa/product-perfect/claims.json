@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "8b9afc5af0b39f7637f5d29d60e86ca6c096d34f",
+    "sourceCommit": "eebc1ebe5e8f62550bd05b76cb227677abf02696",
     "pathSetSha256": "3f511e62ad38a2ca8939d75526cc0b5bd5dfb23166d2ea7abe4545372d2c4c29",
     "files": [
       {
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 988369,
-        "sha256": "584b101e6db5f387d6a6d6d9cb94ade4ecc4e606ad1767e310aa74f3d110f385"
+        "bytes": 988327,
+        "sha256": "a8d660f3bfa50c457d81dd72df60eb5a2edf847853edfabbadf49536fa494de1"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2310,8 +2310,8 @@
       },
       {
         "path": "frontend/app/composer.js",
-        "bytes": 21924,
-        "sha256": "93c79f6a11939881e4fb952cecb40a2d2cee00885f7500f91b622e37627cdf13"
+        "bytes": 23355,
+        "sha256": "bf90e4ef32437e22af2e4864ab97bd43e4bcdeb7d3fd6024baf0d6d272be1bf1"
       },
       {
         "path": "frontend/app/confbeats.js",
@@ -2595,8 +2595,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 147806,
-        "sha256": "41dcbe05081c9dffb8c9f23253292ee06b331bc6f8de8dacb2b73a0250c3a91e"
+        "bytes": 154579,
+        "sha256": "f34148cf58ba2b40c553e108d9b5656e1b8775496d602e3b1e1b5b58c6591d20"
       },
       {
         "path": "frontend/app/harness.js",
