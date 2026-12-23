@@ -17,7 +17,7 @@ const worldSrc = readWorld('frontend');
 /* ---- 1. Execute the app-side resolver: stable id -> the matching dossier roster index. ---- */
 const resolverMatch = appSrc.match(/function openWorldAgent\(agentId\) \{[\s\S]*?\n  \}/);
 A.ok(resolverMatch, 'app.js defines the world-body -> dossier resolver');
-if (!resolverMatch) A.report('world-agent-click.test');
+if (!resolverMatch) { A.report('world-agent-click.test'); process.exit(); }
 
 const roster = [{ id: 'agent', name: 'NOVA' }, { id: 'strategist-1', name: 'STRATEGIST' }];
 const opened = [];

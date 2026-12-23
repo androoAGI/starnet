@@ -28,7 +28,7 @@ const m = appjs.match(/function applyAgentConfig\(patch, agentId\) \{[\s\S]*?\n 
 A.ok(m, 'applyAgentConfig(patch, agentId) found in app.js — the target id is part of the signature');
 // no signature, no behaviour to test: report the one real failure instead of crashing the runner on an
 // empty extraction (which is exactly what a revert to the id-less applyAgentConfig(patch) would do).
-if (!m) A.report('agent-config-target.test');
+if (!m) { A.report('agent-config-target.test'); process.exit(); }
 const SRC = m[0];
 
 // build a two-agent station focused on `focusId`; returns the callable + the live objects + side-effect spies.

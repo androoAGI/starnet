@@ -20,7 +20,7 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
 const appjs = readFrontendFile('frontend/app/app.js');
 const m = appjs.match(/function setAgentApproval\([^)]*\) \{[\s\S]*?\n  \}/);
 A.ok(m, 'setAgentApproval found in app.js');
-if (!m) A.report('approval-posture-recorded.test');
+if (!m) { A.report('approval-posture-recorded.test'); process.exit(); }
 
 function station(pushOk) {
   const a = { id: 'agent', name: 'NOVA', approvalMode: 'full' };

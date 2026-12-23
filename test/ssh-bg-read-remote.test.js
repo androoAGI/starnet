@@ -26,7 +26,7 @@ const SH = isWin ? path.join(GIT_BIN, 'sh.exe') : 'sh';
 if (isWin && !fs.existsSync(SH)) {
   console.log('ssh-bg-read-remote.test: SKIPPED — no POSIX sh at ' + SH + ' (Git for Windows) to play the remote host');
   A.ok(true, 'skipped');
-  A.report('ssh-bg-read-remote.test');
+  A.report('ssh-bg-read-remote.test'); process.exit();
 }
 const posix = (p) => isWin ? '/' + p[0].toLowerCase() + p.slice(2).replace(/\\/g, '/') : p;
 
