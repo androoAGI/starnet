@@ -224,6 +224,15 @@ A.ok(hits.length === 1 && hits[0].id === s.id, 'search matches a message body');
 A.ok(/candles\.md/.test(hits[0].snippet), 'search returns a snippet around the match');
 A.ok(W.search('CANDLE MARKET').length === 1, 'search matches title, case-insensitive');
 A.eq(W.search('   ').length, 0, 'blank query -> no hits');
+{
+  // the chat with that name comes first; before 0.17.0 "hi" was listed under every chat that says "this" (12-23, a real station)
+  const long = W.create('notes'), named = W.create('zq hi'), holds = W.create('plan zq hi later');
+  W.get(long.id).history.push({ role: 'assistant', content: 'the **zq hi** note says `so`' });
+  const found = W.search('ZQ HI');
+  A.eq(found.map(h => h.id), [named.id, holds.id, long.id], 'the exact name, then a name that holds it, then the words of a chat');
+  A.eq(found[2].snippet, 'the zq hi note says so', 'a result line carries no bold or code marks');
+  for (const w of [long, named, holds]) W.del(w.id);
+}
 
 /* ---------- importTasks: station kanban col -> lane, empty history ---------- */
 W.reset();

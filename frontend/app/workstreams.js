@@ -1204,7 +1204,7 @@
         let start = Math.max(0, i - 28), end = Math.min(body.length, i + Math.min(q.length, 64) + 48);
         while (start > 0 && start < i && !/\s/.test(body[start - 1])) start++;
         while (end < body.length && end > i + q.length && !/\s/.test(body[end])) end--;
-        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');
+        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\*\*|`+/g, '').replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');   // a glance line, not a page: no bold or code marks
         if (hidden) {
           const home = find(w.parentStreamId);
           if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet, match: 'delegated', workerId: w.id }); }
@@ -1212,7 +1212,9 @@
         break;
       }
     }
-    return out;
+    // the chat with that NAME comes first (the exact name before one that only holds it), then the chats that say it; each group keeps the list's order
+    const rank = h => h.match !== 'title' ? 2 : h.title.toLowerCase() === q ? 0 : 1;
+    return out.sort((a, b) => rank(a) - rank(b));
   }
 
   // ---------- migrations / imports (pure; save.js + stationui.js delegate here) ----------
