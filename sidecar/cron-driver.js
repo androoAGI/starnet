@@ -603,6 +603,7 @@
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
             manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
+            firedFor: lease.firedFor,   // absent on a RUN NOW lease: markRun judges a press by its own instant
             manualAt: lease.manual === true ? lease.startedAt : undefined,   // …and WHEN it was pressed: whether a one-shot's time had come is judged at the press, not when the press's run ended
             changed: (lease.changing && lease.changing.length) ? Array.from(new Set(lease.changing.map(function (c) { return c.name; }))).slice(0, MAX_REFUSED_TOOLS) : undefined,   // what a retry would do again (replaySafe): markRun holds the retry
             monitorHash: ok ? state.monitorHash : undefined,
@@ -807,7 +808,8 @@
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
       // GHSA-2hpj #9: a retry (retryCount > 0) reuses its occurrence's idempotency scope, which markRun kept from the first fire
       const identity = routineRunIdentity(job, scheduledFor, (Number(job.retryCount) > 0 && job.occurrenceScope) ? job.occurrenceScope : null);
-      leases.set(job.id, { runId: runId, startedAt: nowMs, heartbeatAt: nowMs, ac: ac, isOnce: isOnce, scope: identity.idempotencyScope });
+      // firedFor: the one-shot's own date at the launch (null: a repeating job), so markRun can tell a date given while the run was going
+      leases.set(job.id, { runId: runId, startedAt: nowMs, heartbeatAt: nowMs, ac: ac, isOnce: isOnce, firedFor: isOnce ? cron.onceAt(job.schedule) : null, scope: identity.idempotencyScope });
       try { emit('cron.fire', { jobId: job.id, runId: runId, scheduledFor: scheduledFor }); } catch (_) {}
       // ride the routine's instruction onto the CONVEYOR as a box bound for this agent — only NOW (past the
       // capability gate, lease taken), so a crate appears on the floor iff a run is genuinely firing.

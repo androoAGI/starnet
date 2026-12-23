@@ -915,6 +915,11 @@
       const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
       const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > pressedAt));
       const manual = result.manual === true && !onceOwed;
+      /* GIVEN A NEW TIME WHILE IT RAN (0.17 hold). RESCHEDULE answers "rescheduled" during the job's own run too, and that run's end then
+         finished the one-shot and wiped the new time: it never ran. result.firedFor is the date this fire was launched for (cron-driver's
+         lease; null for a job that was repeating then). Another date now is a run still owed: this one is settled and the date stands. A
+         failure takes no retry, which would use the new date up. The press below already goes by its own instant. */
+      const moved = isOnce && result.manual !== true && result.firedFor !== undefined && cron.onceAt(job.schedule) !== result.firedFor;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
          first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
@@ -956,7 +961,7 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
+      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !moved && !(manual && counted) && (job.retryCount || 0) < maxRetries;
       if (retryDue && changed.length) {
         const said = String(next.lastError || 'The run failed').trim();
         next.lastError = said + (/[.!?\u2026]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already started ' + changed.join(', ') + ', and a retry would do that again.';
@@ -1008,11 +1013,11 @@
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
       if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
-      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual ? 0 : 1) });
+      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual || moved ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
-      if (manual && isOnce) {
-        // enabled, nextRunAt and state are the one-shot's own: the press changed none of them (header). A one-shot's lastRunAt is the
+      if (isOnce && (manual || moved)) {
+        // enabled, nextRunAt and state are the one-shot's own: the press (or the run it was moved during) changed none of them (header). A one-shot's lastRunAt is the
         // scheduler's "its own fire happened" mark (planTick, nextFireAt, resumeJob all refuse a once-job that has one), so a press on
         // a one-shot still owed its fire is recorded as lastPressAt instead; the views show it as the last run (index.js, routine.list).
         if (!job.lastRunAt) { next.lastRunAt = null; next.lastPressAt = iso(now); }
