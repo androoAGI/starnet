@@ -120,6 +120,44 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
+  /* THE LIGHT (Andrew 12-22: "i dont like the circle go with the square"; 12-23: "these are session indicators so ofcourse they
+     need to differ depending on whatever the status is"). One square lamp in every chat list, and no two standings share one:
+     gold = it waits on you · near white = new · green = at work (hollow: still connecting) · red = failed · unlit = read, or not known. */
+  & #left.cf-on {
+    --cf-gold: var(--gold); --cf-lit-gold: 0 0 6px rgba(var(--gold-rgb),.45); --cf-fresh: color-mix(in srgb,var(--vx-core) 45%,#fff);
+    --cf-quiet: color-mix(in srgb,var(--vx-core) 64%,transparent);
+    /* A custom theme turns gold with its hue, so on some it is a deep violet: only a gold that is too dark to read is lifted. */
+    @supports (color: oklch(from red l c h)) { --cf-gold: oklch(from var(--gold) max(l,.74) c h); }
+    & :is(#workstreams,#projects,.cf-page) > .ws-row > .ws-dot:not(.proj-git,.proj-plain) {
+      width: 9px; height: 9px; flex: none; border: 0; border-radius: 1px; opacity: 1; animation: none;
+      background: rgba(var(--ph-rgb),.08) !important; box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.45) !important;
+      &::before, &::after { content: none !important; }
+      &.unseen { --lamp: var(--cf-fresh); }
+      &.needsyou { --lamp: var(--cf-gold); }
+      &:is(.working,.connecting) { --lamp: var(--good,#91dfb6); }
+      &.failed { --lamp: var(--bad,#ff5c4d); }
+      &:is(.unseen,.needsyou,.working,.failed) {
+        background: linear-gradient(180deg,color-mix(in srgb,var(--lamp) 84%,#fff),var(--lamp) 50%,color-mix(in srgb,var(--lamp) 86%,#000)) !important;
+        box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 7px color-mix(in srgb,var(--lamp) 55%,transparent) !important;
+      }
+      &.connecting { background: none !important; box-shadow: inset 0 0 0 1px var(--lamp) !important; }
+      &.working { animation: cf-lamp-live 1.6s steps(8,jump-none) infinite; }
+      /* Only an ask on a timer beats. A build that waits for its review is lit and still. */
+      &.needsyou:not(.filed) { animation: cf-lamp-ask .8s steps(6,jump-none) infinite; }
+      @media (prefers-reduced-motion: reduce) { &:is(.working,.needsyou) { animation: none; } }
+    }
+    /* On the open chat's lit band an unlit lamp needs a white rim. */
+    & :is(#workstreams,#projects,.cf-page) > .ws-row.sel > .ws-dot:not(.unseen,.needsyou,.working,.connecting,.failed) {
+      background: rgba(0,0,0,.25) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.7) !important;
+    }
+    /* The flat lists end a row as the cards do: a quiet time, or the colour of the lamp. */
+    & :is(#workstreams,#projects) > .ws-row:not(.sel) > .ws-dot:not(.proj-git,.proj-plain) {
+      & ~ .ws-meta { color: var(--cf-quiet) !important; text-shadow: none !important; }
+      &.needsyou ~ .ws-meta { color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important; }
+      &:is(.working,.connecting) ~ .ws-meta { color: var(--good,#91dfb6) !important; text-shadow: none !important; }
+      &.failed ~ .ws-meta { color: var(--bad,#ff9a88) !important; text-shadow: none !important; }
+    }
+  }
   /* THE CREW DECK. Every agent is ONE card: the head carries the agent, and the chats that belong to it hang inside the
      same rim as a drop-down (Andrew 12-14 and 12-22: loose rows under a portrait read as "hideous", twice). One card, one
      edge, one end. Nothing about a chat is drawn outside its agent's card, and the deck shows between the cards.
@@ -128,10 +166,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     --cf-name-x: 76px; --cf-lamp-x: 28px; --cf-edge: 13px; --cf-gap: 9px; --cf-in: 9px; --cf-round: 11px; --cf-key: 34px;
     --cf-rim: rgba(178,188,200,.42); --cf-rim-top: rgba(222,229,236,.5); --cf-rim-foot: rgba(222,229,236,.72);
     --cf-metal: linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
-    --cf-ground: #090c11; --cf-type: color-mix(in srgb,var(--vx-core) 80%,#fff); --cf-quiet: color-mix(in srgb,var(--vx-core) 64%,transparent);
-    --cf-lit-type: 0 0 6px rgba(var(--ph-rgb),.45); --cf-lit-gold: 0 0 6px rgba(var(--gold-rgb),.45); --cf-gold: var(--gold);
-    /* A custom theme turns gold with its hue, so on some it is a deep violet: only a gold that is too dark to read is lifted. */
-    @supports (color: oklch(from red l c h)) { --cf-gold: oklch(from var(--gold) max(l,.74) c h); }
+    --cf-ground: #090c11; --cf-type: color-mix(in srgb,var(--vx-core) 80%,#fff);
+    --cf-lit-type: 0 0 6px rgba(var(--ph-rgb),.45);
     margin: 4px var(--vx-gut) 12px; padding: 0 0 var(--cf-gap); border-radius: 12px;
     background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
     /* Use the same phosphor scrollbar as the original glass roster.
@@ -201,23 +237,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       border: 0; border-radius: 0 !important; column-gap: 0; align-content: center; font: 17.5px/1.2 'VT323',monospace;
       background: none !important; box-shadow: none !important;
       & + .ws-row { margin-top: 2px !important; }
-      /* THE LIGHT (Andrew 12-22: "i dont like the circle go with the square"). One square lamp, the same in both lists: unlit
-         for what you have read, lit for anything else, in the colour of the word or the time at the other end of its row. */
-      & > .ws-dot {
-        --lamp: var(--cf-gold);
-        justify-self: end; margin-right: 9px; width: 9px; height: 9px; flex: none; border: 0; border-radius: 1px; opacity: 1; animation: none;
-        background: linear-gradient(180deg,color-mix(in srgb,var(--lamp) 84%,#fff),var(--lamp) 50%,color-mix(in srgb,var(--lamp) 86%,#000)) !important;
-        box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 7px color-mix(in srgb,var(--lamp) 55%,transparent) !important;
-        &::before, &::after { content: none !important; }
-        &.seen { background: rgba(var(--ph-rgb),.08) !important; box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.45) !important; }
-        &.working { --lamp: var(--good,#91dfb6); animation: cf-lamp-live 1.6s steps(8,jump-none) infinite; }
-        /* Not confirmed at work yet: the same green, still empty. */
-        &.connecting { --lamp: var(--good,#91dfb6); background: none !important; box-shadow: inset 0 0 0 1px var(--lamp) !important; }
-        &.failed { --lamp: var(--bad,#ff5c4d); }
-        /* Only an ask on a timer beats. A build that waits for its review is lit and still. */
-        &.needsyou:not(.filed) { animation: cf-lamp-ask .8s steps(6,jump-none) infinite; }
-        @media (prefers-reduced-motion: reduce) { &:is(.working,.needsyou) { animation: none; } }
-      }
+      & > .ws-dot { justify-self: end; margin-right: 9px; }
       & .ws-title {
         color: var(--cf-type); font: 17.5px/1.2 'VT323',monospace !important; letter-spacing: normal; text-shadow: var(--cf-lit-type) !important;
         white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis;
@@ -248,18 +268,18 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
           linear-gradient(90deg,rgba(var(--ph-rgb),.62),rgba(var(--ph-rgb),.34)) !important;
         &:not(:has(> .ws-dot:is(.approval,.reply))) { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.45) !important; }
         & :is(.ws-title,.ws-meta) { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
-        & > .ws-dot.seen { background: rgba(0,0,0,.25) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.7) !important; }
         & .ws-kebab { --kb: #fff; }
       }
     }
-    /* The right edge: gold for what is new or waits on the Commander, the running clock for live work, else a quiet age. */
+    /* The right edge: gold for what waits on the Commander, the running clock for live work, else quiet. */
     & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
-      &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot:is(.needsyou,.unseen) ~ .cf-state {
+      &:is([data-id],[data-cf=pinned]) > .cf-state, & > .ws-dot.needsyou ~ .cf-state {
         color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important;
       }
       &:is(.ws-row,[data-id]) > .ws-dot:is(.working,.connecting) ~ .cf-state { color: var(--good,#91dfb6) !important; text-shadow: none !important; }
       &:is(.ws-row,[data-id]) > .ws-dot.failed ~ .cf-state { color: var(--bad,#ff9a88) !important; text-shadow: none !important; }
       &:is([data-id],[data-cf=pinned]):has(> .cf-state:not(:empty)) > .ws-dot:is(.seen,.unseen) {
+        --lamp: var(--cf-gold);
         background: linear-gradient(180deg,color-mix(in srgb,var(--lamp) 84%,#fff),var(--lamp) 50%,color-mix(in srgb,var(--lamp) 86%,#000)) !important;
         box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 7px color-mix(in srgb,var(--lamp) 55%,transparent) !important;
       }
@@ -280,7 +300,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
       & .ws-dot:is(.working,.connecting) ~ .ws-meta { color: var(--good,#91dfb6) !important; }
       & .ws-dot.failed ~ .ws-meta { color: var(--bad,#ff9a88) !important; }
-      & .ws-dot.unseen ~ .ws-meta { color: var(--cf-gold) !important; text-shadow: var(--cf-lit-gold) !important; }
       &.sel .ws-dot:is(.seen,.unseen,.failed,.working,.connecting) ~ .ws-meta { color: #fff !important; text-shadow: 0 0 6px rgba(var(--ph-rgb),.9) !important; }
       /* A chat that waits on the Commander says what it wants where its age would be. */
       & .ws-dot:is(.seen,.unseen,.failed) ~ .cf-state:not(:empty) ~ .ws-meta { display: none !important; }
