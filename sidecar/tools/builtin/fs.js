@@ -119,9 +119,22 @@ const { note: failNote } = require('../../failopen');
       try { return await fsp.readFile(abs); }
       catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
     }
-    async function readUtf8OrMissing(abs) {
-      try { return await fsp.readFile(abs, 'utf8'); }
-      catch (e) { if (e && e.code === 'ENOENT') return null; throw e; }
+    /* A FILE'S TEXT, AND THE BYTES OF A TEXT IN THAT FILE'S OWN ENCODING. One that starts with a UTF-16 mark (Windows tools make them) is UTF-16
+       and stays it: read as UTF-8 and written back it came out damaged. Every other file is UTF-8, as ever. `whole` puts the mark back when
+       a change took it along; `bad` says why a part of this text can be neither replaced nor added to. */
+    function textOf(raw) {
+      const mark = raw && raw.length > 1 ? raw.readUInt16BE(0) : 0, big = mark === 0xFEFF, utf8 = t => Buffer.from(String(t), 'utf8');
+      const plain = bad => ({ utf16: false, bad, text: raw ? raw.toString('utf8') : '', bytes: utf8, whole: utf8 });
+      if (!big && mark !== 0xFFFE) return plain('');
+      if (!big && raw.length > 3 && raw.readUInt16BE(2) === 0) return plain('UTF-32 text');
+      if (raw.length % 2) return plain('UTF-16 text that ends in half a character');
+      const bytes = t => { const b = Buffer.from(String(t), 'utf16le'); return big ? b.swap16() : b; };
+      return { utf16: true, bad: '', text: (big ? Buffer.from(raw).swap16() : raw).toString('utf16le'), bytes, whole: t => bytes(String(t).startsWith('\ufeff') ? t : '\ufeff' + t) };
+    }
+    function textToChange(raw, name) {
+      const own = textOf(raw);
+      if (own.bad) throw new Error('nothing was changed: ' + name + ' is ' + own.bad + ', so replacing a part of it would damage it. Write the whole text with fs.write instead.');
+      return own;
     }
     function receiptLine(receipt) {
       return '[mutation receipt: ' + receipt.state + '; attempted ' + receipt.attemptedBytes + ' bytes; written '
@@ -721,7 +734,7 @@ const { note: failNote } = require('../../failopen');
           }
         }
 
-        const txt = raw.toString('utf8');
+        const txt = textOf(raw).text;   // what fs.edit and fs.patch find in it
         /* ONE PAGE FITS ONE RESULT (2026-10-12, live A/B proof of the Publisher report). A page was capped only by
            READ_RETURN (200k), but the registry then cut any result over the run's window-scaled budget (ctx.outputMax,
            as low as 8k) out of the MIDDLE — while the trailer below still said "next: offset <end of the whole page>".
@@ -822,14 +835,11 @@ const { note: failNote } = require('../../failopen');
       }
     };
 
-    /* THE TEXT AN APPEND ADDS, as the file there writes its own: one that starts with a UTF-16 mark (Windows tools make them) gets UTF-16, every
-       other one UTF-8. UTF-8 behind UTF-16 text shows as foreign characters from there on. */
+    // the text an append adds, as the file there writes its own: UTF-8 behind UTF-16 text shows as foreign characters from there on
     function textFor(before, text, name) {
-      const big = !!before && before.length > 1 && before[0] === 0xFE && before[1] === 0xFF;
-      if (!big && !(before && before.length > 1 && before[0] === 0xFF && before[1] === 0xFE)) return { bytes: Buffer.from(text, 'utf8'), utf16: false };
-      if (before.length % 2) throw new Error('nothing was added: ' + name + ' is UTF-16 text that ends in half a character, so anything added after it could not be read. Put your text in a new file.');
-      const bytes = Buffer.from(text, 'utf16le');
-      return { bytes: big ? bytes.swap16() : bytes, utf16: true };
+      const own = textOf(before);
+      if (own.bad) throw new Error('nothing was added: ' + name + ' is ' + own.bad + ', so anything added after it could not be read. Put your text in a new file.');
+      return { bytes: own.bytes(text), utf16: own.utf16 };
     }
     const appendTool = {
       name: 'fs.append', capability: 'cabinet', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: 10000,
@@ -914,7 +924,7 @@ const { note: failNote } = require('../../failopen');
         // observed, but the file has changed since: "find" would land on bytes the agent never saw (read-version check)
         const moved = changedSinceSeen(aid, abs, initialBytes);
         if (moved) throw changedSinceReadError('edit', args.path, moved);
-        const txt = initialBytes.toString('utf8');
+        const own = textToChange(initialBytes, args.path), txt = own.text;
         const find = String(args.find);
         if (!find) throw new Error('"find" must be a non-empty string');
         /* UNIQUENESS. Replacing EVERY occurrence silently was the audit's top finding: a "find" like `return x;`
@@ -924,18 +934,17 @@ const { note: failNote } = require('../../failopen');
         const expectedCount = args.expected_count == null ? null : Math.floor(Number(args.expected_count));
         // the whole match/count/size verdict for one version of the file — run on the first read, and again on the
         // bytes found under the lock when another writer changed the file in between (same errors either way)
-        function planEdit(text) {
+        function planEdit(text, whole) {
           if (text.indexOf(find) < 0) throw new Error('"find" text not found in ' + args.path + ' — read the file and match it exactly');
           const count = text.split(find).length - 1;
           if (expectedCount != null && (!(expectedCount >= 1) || !isFinite(expectedCount))) throw new Error('"expected_count" must be a positive integer');
           if (expectedCount != null && count !== expectedCount) throw new Error('"find" matches ' + count + ' place' + (count === 1 ? '' : 's') + ' in ' + args.path + ' but expected_count is ' + expectedCount + ' — nothing was changed. Re-read the file and adjust "find" or expected_count.');
           if (count > 1 && !replaceAll && expectedCount == null) throw new Error('"find" matches ' + count + ' places in ' + args.path + ' — nothing was changed. Include more surrounding text so "find" is unique to the ONE place you mean, or pass { "replace_all": true } to change all ' + count + ', or { "expected_count": ' + count + ' } to confirm that count.');
-          const next = text.split(find).join(String(args.replace));
-          const bytes = Buffer.byteLength(next, 'utf8');
+          const next = whole(text.split(find).join(String(args.replace))), bytes = next.length;
           if (bytes > WRITE_BYTES) throw new Error('file too large after edit (' + bytes + ' > ' + WRITE_BYTES + ' bytes)');
           return { next, count };
         }
-        let plan = planEdit(txt);
+        let plan = planEdit(txt, own.whole);
         // the baseline stays OUTSIDE the lock: it can take ~10 s, and queued edits would time out behind it
         const diagnosticTicket = await beginEditDiagnostics(aid, [{ abs, base, rel: String(args.path), text: txt }], ctx);
         let drifted = false;
@@ -946,11 +955,12 @@ const { note: failNote } = require('../../failopen');
           if (!sameBytes(current, initialBytes)) {
             // another writer landed during the baseline: the edit lands on THEIR text (a vanished or now-ambiguous
             // "find" refuses with the ordinary errors), never on the stale read that would erase their change
-            plan = planEdit(current.toString('utf8'));
+            const theirs = textToChange(current, args.path);
+            plan = planEdit(theirs.text, theirs.whole);
             initial = current; drifted = true;
             if (diagnosticTicket) diagnosticTicket.drifted = DRIFT_REASON;
           }
-          const expected = Buffer.from(plan.next, 'utf8');
+          const expected = plan.next;
           const r = await verifiedMutation({ operation: 'edit', path: args.path, abs, expected, initial, aid, net, ctx, signal, original: current, mutate: () => fsp.writeFile(abs, expected) });
           // our own edit is the new baseline: read -> edit -> write used to refuse with a FABRICATED "someone else
           // edited it" story. NOT after a drift: the agent never saw the other writer's bytes now in the file, so
@@ -988,14 +998,20 @@ const { note: failNote } = require('../../failopen');
           // a file this agent read that has changed since: hunks would match bytes it never saw (read-version check)
           const moved = changedSinceSeen(aid, key, bytes);
           if (moved) throw changedSinceReadError('fs.patch', String(rel), moved);
-          content = bytes == null ? null : bytes.toString('utf8');
+          const own = textOf(bytes);
+          content = bytes == null ? null : own.text;
           exists = content != null;
-          const plan = { rel: String(rel), abs: key, base: resolved.base, exists, content, initialContent: content, touched: false, net: { missed: resolved.missed, holds: resolved.holds }, original: bytes };
+          const plan = { rel: String(rel), abs: key, base: resolved.base, exists, content, initialContent: content, from: { raw: bytes, text: content, whole: own.whole }, touched: false, net: { missed: resolved.missed, holds: resolved.holds }, original: bytes };
           plans.set(key, plan);
           return plan;
         }
-        function assertSize(rel, content) {
-          const bytes = Buffer.byteLength(String(content), 'utf8');
+        // the bytes a file is left with: a text that only moved is the file it was, byte for byte; every other one goes in the encoding of the file it came from
+        function bytesOf(plan) {
+          if (plan.content == null) return null;
+          return plan.from.raw && plan.content === plan.from.text ? plan.from.raw : plan.from.whole(plan.content);
+        }
+        function assertSize(rel, content, whole) {
+          const bytes = (whole ? whole(content) : Buffer.from(String(content), 'utf8')).length;
           if (bytes > WRITE_BYTES) throw new Error('file too large after patch for ' + rel + ' (' + bytes + ' > ' + WRITE_BYTES + ' bytes)');
         }
         function requireExists(plan, op) {
@@ -1012,6 +1028,7 @@ const { note: failNote } = require('../../failopen');
             const next = addText(op);
             assertSize(op.path, next);
             plan.content = next;
+            plan.from = { raw: null, text: null, whole: textOf(null).whole };   // a whole new text is UTF-8, whatever was there
             plan.exists = true;
             plan.touched = true;
           } else if (op.type === 'delete') {
@@ -1029,6 +1046,7 @@ const { note: failNote } = require('../../failopen');
             dst.exists = true;
             dst.touched = true;
             if (src.abs !== dst.abs) {
+              dst.from = src.from;
               src.content = null;
               src.exists = false;
               src.touched = true;
@@ -1036,6 +1054,8 @@ const { note: failNote } = require('../../failopen');
           } else if (op.type === 'update') {
             const plan = await planFor(op.path);
             requireExists(plan, 'UPDATE');
+            const from = plan.from;
+            if (from.raw && op.hunks.length) textToChange(from.raw, op.path);
             let current = plan.content;
             for (let h = 0; h < op.hunks.length; h++) {
               const hunk = op.hunks[h];
@@ -1058,7 +1078,7 @@ const { note: failNote } = require('../../failopen');
               }
               current = res.content;
             }
-            assertSize(op.path, current);
+            assertSize(op.path, current, from.whole);
             if (op.newPath) {
               const dst = await planFor(op.newPath);
               if (plan.abs !== dst.abs) requireMissing(dst, 'MOVE');
@@ -1066,6 +1086,7 @@ const { note: failNote } = require('../../failopen');
               dst.exists = true;
               dst.touched = true;
               if (plan.abs !== dst.abs) {
+                dst.from = from;
                 plan.content = null;
                 plan.exists = false;
                 plan.touched = true;
@@ -1094,7 +1115,7 @@ const { note: failNote } = require('../../failopen');
              still holds the pre-drift bytes) until fs.read re-arms it, so the advice names those files to read first. */
           const drifted = [];
           for (const plan of touched) {
-            if (await readUtf8OrMissing(plan.abs) !== plan.initialContent) drifted.push(plan);
+            if (!sameBytes(await readBytesOrMissing(plan.abs), plan.original)) drifted.push(plan);
           }
           if (drifted.length) {
             const stamped = drifted.filter(plan => readStamps.has(stampKey(aid, plan.abs)));
@@ -1104,7 +1125,7 @@ const { note: failNote } = require('../../failopen');
           }
           const patchReceipt = {
             operation: 'patch', path: touched.map(p => p.rel).join(', '), state: 'attempted', phases: ['attempted'],
-            attemptedBytes: touched.reduce((n, p) => n + (p.content == null ? 0 : Buffer.byteLength(p.content, 'utf8')), 0), writtenBytes: 0, verifiedBytes: 0, sha256: null, files: []
+            attemptedBytes: touched.reduce((n, p) => n + (p.content == null ? 0 : bytesOf(p).length), 0), writtenBytes: 0, verifiedBytes: 0, sha256: null, files: []
           };
           // every copy is made before the first file changes: a copy that cannot be saved leaves the whole patch undone
           patchReceipt.kept = [];
@@ -1126,8 +1147,8 @@ const { note: failNote } = require('../../failopen');
               .concat(touched.filter(plan => plan.content != null && plan.initialContent != null))
               .concat(touched.filter(plan => plan.content == null));
             for (const plan of ordered) {
-              const expected = plan.content == null ? null : Buffer.from(plan.content, 'utf8');
-              const initial = plan.initialContent == null ? null : Buffer.from(plan.initialContent, 'utf8');
+              const expected = bytesOf(plan);
+              const initial = plan.original;
               const exclusive = expected != null && initial == null;
               if (expected) await fsp.mkdir(P.dirname(plan.abs), { recursive: true });
               attempted.add(plan.abs);
@@ -1156,8 +1177,8 @@ const { note: failNote } = require('../../failopen');
             patchReceipt.files = [];
             let expectedCount = 0, initialCount = 0;
             for (const plan of touched) {
-              const expected = plan.content == null ? null : Buffer.from(plan.content, 'utf8');
-              const initial = plan.initialContent == null ? null : Buffer.from(plan.initialContent, 'utf8');
+              const expected = bytesOf(plan);
+              const initial = plan.original;
               let actual = null, unreadable = false;
               try { actual = await readBytesOrMissing(plan.abs); } catch (_) { unreadable = true; }
               const untouched = !attempted.has(plan.abs) || plan.abs === failedExclusiveAbs;
