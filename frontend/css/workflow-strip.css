@@ -130,7 +130,7 @@
 .ws-strip .ws-save-notice[role="alert"] { order: -1; }
 .ws-strip .ws-list button > span:last-child { font-size: 17px; }
 .ws-list > button:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
-.ws-list button { display: grid; text-align: left; grid-template-columns: 34px minmax(0,1fr) minmax(88px, 24%) minmax(80px,auto); padding-block: 7px; }
+.ws-list button { display: grid; text-align: left; grid-template-columns: 34px minmax(0,1fr) minmax(88px, 24%) 17ch; padding-block: 7px; }
 .ws-list button > span { white-space: normal; overflow-wrap: anywhere; }
 .ws-list button > span:last-child { text-align: right; }
 .ws-list b, .ws-list small { display: block; }
@@ -372,7 +372,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .ws-strip .ws-links { border-top: 1px solid var(--wf-edge); padding-top: 5px; }
 .ws-strip .ws-links button { font-size: 17px; }
 .ws-strip .ws-links span { color: var(--text); }
-.ws-strip .ws-choices { display: grid; gap: 6px; overflow-y: auto; min-height: 0; padding: 2px; align-content: start; }
+.ws-strip .ws-choices { display: grid; gap: 6px; overflow-y: auto; min-height: 0; padding: 2px; align-content: start; grid-auto-rows: max-content; }
 .ws-strip .ws-choices button {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px;
   white-space: normal; text-align: left; padding: 8px 12px; overflow-wrap: anywhere;
