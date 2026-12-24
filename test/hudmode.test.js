@@ -696,7 +696,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
     // Commander chose, never the narrow one the panel forced (seen 11-28: 307px came back at 232)
     const lr = read('frontend/app/leftrail.js');
     // (its round trip runs in crew-wide.test.js, on the real seam)
-    A.ok(lr.includes("window.addEventListener('resize', fit, true);") && lr.includes("const saved = () => parseInt(store.get(WKEY), 10) || 0;"), 'the crew rail is fitted again on resize, from the saved width');
+    A.ok(lr.includes("window.addEventListener('resize', refit, true);") && lr.includes("const saved = () => parseInt(store.get(WKEY), 10) || 0;"), 'the crew rail is fitted again on resize, from the saved width');
   }
   const side = readSidecarSource();
   A.ok(has(side, "source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }", 'if (r.internal) row.internal = true;') && has(js, 'r.internal || workerRuns.has'),

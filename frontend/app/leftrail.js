@@ -369,7 +369,7 @@
   // WMIN is the rail's DESIGNED width, not an arbitrary floor: every fixed label in it was laid out against 232.
   const PAD = 11, GAP = 9, WMIN = 232, NORMAL = 400, FREE = 430, STAGE_MIN = 220, CHAT_DEFAULT = 360, CHAT_MIN = 300;
   const MID = 470, MEDIUM = 560, WIDE = 680, CARDS = 690, CARDS_MAX = 840, CARDS_STAGE = 240, SHUT = 130;
-  const railBox = document.getElementById('left'), chatBox = document.getElementById('chat-panel');
+  const railBox = document.getElementById('left');
   const zoom = () => (typeof U !== 'undefined' && U.uiZoom ? U.uiZoom() : 1);
   const store = { get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) {} } };
@@ -383,11 +383,9 @@
     const frame = px(s.paddingLeft) + px(s.paddingRight) + 2 * px(s.columnGap);
     return Math.round(window.innerWidth - (frame > 0 ? frame : PAD * 2 + GAP * 2));
   }
-  // The width the Commander gave COMMS. In a window too small to hold it COMMS is narrower for now; the choice still counts.
-  function chatWidth() {
-    return parseInt(store.get('starnet.chatw'), 10) || parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10) ||
-      Math.round(chatBox && chatBox.getBoundingClientRect ? chatBox.getBoundingClientRect().width : 0) || CHAT_DEFAULT;
-  }
+  // The width the Commander gave COMMS, else the design's own. In a window too small to hold it, or beside the cards, COMMS is
+  // narrower for now; its own width still counts (chatresize.js knows it).
+  const chatWidth = () => (typeof CommsWidth === 'function' && CommsWidth()) || parseInt(store.get('starnet.chatw'), 10) || CHAT_DEFAULT;
   // Everything left of COMMS. A COMMS so wide that no card fits beside it gives way, down to its own minimum (chatresize.js
   // hands the width back when the panel narrows): the drag always reaches the cards.
   function full() {
@@ -430,7 +428,11 @@
     if (kind && room - MEDIUM >= SHUT) return MEDIUM;
     return saved() ? Math.max(WMIN, Math.min(freeMax(), saved())) : 0;
   }
-  const fit = () => { if (!dragging) { cancelAnimationFrame(anim); setW(widthOf(stop)); } };
+  let fitted = '';
+  const fit = () => { if (!dragging) { cancelAnimationFrame(anim); fitted = frameNow(); setW(widthOf(stop)); } };
+  // Choosing a room, EXPAND and a new TEXT SIZE announce a resize too, though the window is the same: the panel stays as it is.
+  const frameNow = () => desk() + ' ' + shared();
+  const refit = () => { if (fitted !== frameNow() || width() > full()) fit(); };
 
   /* What the drag shows: a plate on the seam names what the panel will say at this width, and a line stands at every stop
      still ahead, the one it would land on lit. Both hang on the seam, so they move with it and cost no measuring. */
@@ -485,6 +487,14 @@
     const all = stops();
     if (layout(width()) === 'wide') { if (done) done(); return; }
     go(all.find(s => s.kind === 'wide') || all[all.length - 1], done);
+  }
+  // COMMS was given another width by its own seam. The panel stays, unless its cards would leave a sliver of station (they
+  // cover it, as they do when the panel itself is dragged there) or COMMS needs the room back.
+  function beside() {
+    const w = width(), left = shared() - chatWidth() - w;
+    if (left < -2 || (layout(w) === 'wide' && left < SHUT && (left > 2 || stop !== 'full'))) { go(nearest(w)); return; }
+    if (stop === 'full' && left >= SHUT) rest('wide');   // the station was let back in: a later window keeps it in view
+    say(w);
   }
   const click = (k) => { try { if (typeof SFX === 'object' && SFX[k]) SFX[k](); } catch (_) {} };
 
@@ -548,7 +558,7 @@
   // A smaller or larger window: the width to come back to is the Commander's own choice, never the last fitted one (seen
   // 2026-11-28: a round trip through HUD MODE, which folds the window to a 400px panel, brought a 307px rail back at 232).
   // Heard before chatresize.js (capture), so the panel is out of the way when COMMS takes its own width again.
-  window.addEventListener('resize', fit, true);
+  window.addEventListener('resize', refit, true);
   // A hidden station screen has no boxes: the restore below cannot measure it, so the first time it is shown it is fitted again.
   if (typeof ResizeObserver === 'function') {
     let shown = false;
@@ -559,7 +569,7 @@
     }).observe(railBox);
   }
   if (stop || saved()) fit();
-  window.CrewWidth = { open, back, layout };
+  window.CrewWidth = { open, back, layout, beside, able: desk };
 
   // SESSIONS / PROJECTS that don't fit (Andrew 10-25 circled the + key sitting on PROJECTS): pipglass.css spaces the tabs
   // by the strip's width, but a width rule only guesses at the words. This reads the real thing — any tab cut at its own

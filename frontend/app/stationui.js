@@ -5402,7 +5402,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
       (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
       (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
-      '<button data-act="arch" title="Find it again in SESSION OVERVIEW, under Shipped & archived">Archive</button></span></details>';
+      '<button data-act="arch" title="Find it again in the crew panel: the archived line under its agent, or Shipped & archived in SESSION OVERVIEW">Archive</button></span></details>';
     const started = typeof Workstreams !== 'undefined' && Workstreams.hasUserTurn ? Workstreams.hasUserTurn(s) : (s.history || []).some(m => m.role === 'user');
     const acts = s.lane === 'todo'
       ? '<button class="assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button><button data-act="open">OPEN</button>' + tail

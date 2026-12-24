@@ -245,9 +245,26 @@ const ContextStrip = (() => {
   }
   /* What a chat says on the crew panel once there is room for it: the run's own status, else the reply it ended on, else what
      was asked. The same truth as detail(), with the picture it made and whether its check passed. */
+  // Its history is read only for a folder no file names or a chat with nothing else to say, and again only when it moved on:
+  // forty cards ask every second.
+  const told=new WeakMap();
+  function past(w,needs,rid,files) {
+    const key=JSON.stringify([w.lastActiveAt,w.history?.length,!!Workstreams.needsHydration(w),rid,files.length,facts.get(JSON.stringify([rid,w.agentId || 'agent']))?.goal]);
+    let p=told.get(w);
+    if (p?.key!==key) {
+      const m=model(w,needs);
+      p={key,goal:m.goal,roots:new Map(m.files.map(f=>[f.aid+' '+f.path,f.root]))};
+      told.set(w,p);
+    }
+    return p;
+  }
   function card(w,needs) {
-    let m=snapshot(w,needs);
-    if (m.files.length || !(m.status || m.reply)) m=model(w,needs);
+    const m=snapshot(w,needs);
+    if (m.files.some(f=>!f.root && visual(f.path)) || !(m.status || m.reply || m.files.length)) {
+      const p=past(w,needs,m.rid,m.files);
+      m.goal=p.goal;
+      for (const f of m.files) f.root ||= p.roots.get(f.aid+' '+f.path) || '';
+    }
     const file=m.files.find(f=>visual(f.path)) || null;
     const said=m.status || (m.reply && (App.railReply ? App.railReply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
     const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;

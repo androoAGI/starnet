@@ -105,7 +105,7 @@ const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'ut
   const ul = { rows: [], dataset: {}, contains: li => ul.rows.includes(li), addEventListener: (t, f) => { on['ul:' + t] = f; }, removeEventListener() {}, classList: { add() {}, remove() {} }, querySelectorAll: () => ul.rows, parentElement: null,
     scrollHeight: 0, clientHeight: 0, get lastElementChild() { return ul.rows[ul.rows.length - 1]; },
     insertBefore(li, ref) { ul.rows.splice(ul.rows.indexOf(li), 1); ul.rows.splice(ref ? ul.rows.indexOf(ref) : ul.rows.length, 0, li); } };
-  const make = (id, hidden) => { const li = { dataset: { agentId: id }, hidden, classList: { add() {}, remove() {} }, focus() {}, setPointerCapture() {}, closest: s => s === '.crew-row' ? li : null, contains: () => true,
+  const make = (id, hidden) => { const li = { dataset: { agentId: id }, hidden, classList: { add() {}, remove() {}, contains: () => false }, focus() {}, setPointerCapture() {}, closest: s => s === '.crew-row' ? li : null, contains: () => true,
     getBoundingClientRect() { const seen = ul.rows.filter(r => !r.hidden), top = hidden ? 0 : seen.indexOf(li) * 20; return { top, bottom: top + (hidden ? 0 : 20), height: hidden ? 0 : 20 }; },
     get nextElementSibling() { return ul.rows[ul.rows.indexOf(li) + 1] || null; } }; return li; };
   ul.rows = [make('nova'), make('rhea'), make('vesper', true), make('quill'), make('atlas'), make('finn', true)];

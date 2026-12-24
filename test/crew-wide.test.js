@@ -38,7 +38,7 @@ function desk({ win = 1920, chat = 665, crew = 232, saved = {} } = {}) {
     left: { getBoundingClientRect: () => ({ width: width() }), getClientRects: () => [{}] }, 'chat-panel': { getBoundingClientRect: () => ({ width: env.chat }) } };
   const window = { get innerWidth() { return env.win; }, addEventListener: (t, fn, capture) => { winOn[t] = { fn, capture }; },
     matchMedia: q => ({ matches: /min-width: 1001px/.test(q) && env.win >= 1001 }) };
-  vm.runInNewContext('(() => {' + SEAM + '})()', { window, document: { hidden: true, body, getElementById: id => els[id], createElement: node },
+  vm.runInNewContext('(() => {' + SEAM + '})()', { window, CommsWidth: () => env.chat, document: { hidden: true, body, getElementById: id => els[id], createElement: node },
     getComputedStyle: () => ({ paddingLeft: PAD + 'px', paddingRight: PAD + 'px', columnGap: GAP + 'px', getPropertyValue: k => game.style.getPropertyValue(k) }),
     localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, performance: { now: () => 0 } });
@@ -125,6 +125,76 @@ A.eq([399, 469, 470, 679, 680, 1500].map(desk().api.layout), ['', '', 'mid', 'mi
   A.eq([plain.panel(400), plain.set()], [486, false], 'and is left unsized again');
 }
 
+/* ---- 2b. both edges in one window, each with its real script: what one gives the other takes, to the pixel ---- */
+{
+  const CHAT = read('app/chatresize.js');
+  const cab = ({ win = 1280, high = 832, saved = {} } = {}) => {
+    const env = { win, high }, store = new Map(Object.entries(saved)), vars = new Map(), on = { crew: {}, comms: {} }, heard = [], observers = [], classes = new Set();
+    // the frame, the crew list and COMMS as app.css and comms-layout.css size them
+    const lap = () => env.win <= 1440 || env.high <= 880, pad = () => (lap() ? 6 : 11), gap = () => (lap() ? 5 : 9);
+    const slim = () => env.win <= 1440 || env.high <= 740;
+    const crew = () => parseInt(vars.get('--crew-w'), 10) || Math.round(slim() ? Math.max(200, Math.min(232, env.win * .176)) : 232);
+    const chat = () => parseInt(vars.get('--chat-w'), 10) || Math.round(slim() ? Math.max(360, Math.min(520, env.win * .38)) : 360);
+    const stageLeft = () => pad() + crew() + gap(), stage = () => env.win - stageLeft() - gap() - chat() - pad();
+    const node = extra => Object.assign({ hidden: false, textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute() {}, append() {}, focus() {}, setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {} }, extra);
+    const game = node({ style: { setProperty: (k, v) => vars.set(k, String(v)), removeProperty: k => vars.delete(k) }, classList: { contains: c => classes.has(c), toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)) } });
+    const els = { 'screen-game': game, left: node({ getBoundingClientRect: () => ({ width: crew() }), getClientRects: () => [{}] }), 'chat-panel': node({ getBoundingClientRect: () => ({ width: chat() }) }),
+      'stage-wrap': node({ getClientRects: () => [{}], getBoundingClientRect: () => ({ left: stageLeft(), width: Math.max(0, stage()) }), get clientWidth() { return Math.max(0, stage()); } }),
+      'crew-resizer': node({ addEventListener: (t, fn) => { on.crew[t] = fn; } }), 'comms-resizer': node({ addEventListener: (t, fn) => { on.comms[t] = fn; } }) };
+    const box = { document: { hidden: true, body: node(), getElementById: id => els[id] || null, createElement: () => node({ style: {} }) },
+      getComputedStyle: el => (el === game ? { paddingLeft: pad() + 'px', paddingRight: pad() + 'px', columnGap: gap() + 'px', getPropertyValue: k => vars.get(k) || '' } : { getPropertyValue: () => '' }),
+      localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+      ResizeObserver: class { constructor(cb) { this.cb = cb; } observe(el) { observers.push({ cb: this.cb, el, seen: null }); } },
+      requestAnimationFrame: fn => { fn(0); return 0; }, cancelAnimationFrame() {}, performance: { now: () => 0 }, addEventListener: (t, fn, capture) => heard.push({ t, fn, capture: !!capture }),
+      matchMedia: q => ({ matches: /min-width: 1001px/.test(q) ? env.win >= 1001 : /reduced/.test(q) ? true : slim() }) };
+    Object.defineProperty(box, 'innerWidth', { get: () => env.win }); Object.defineProperty(box, 'innerHeight', { get: () => env.high });
+    box.window = box;
+    vm.createContext(box);
+    const boxes = () => { for (let i = 0; i < 6; i++) for (const o of observers) { const now = o.el.getBoundingClientRect().width + ''; if (now !== o.seen) { o.seen = now; o.cb([]); } } };
+    const said = () => { for (const c of [true, false]) heard.filter(h => h.t === 'resize' && h.capture === c).forEach(h => h.fn({ type: 'resize' })); boxes(); };
+    vm.runInContext(CHAT, box); vm.runInContext('(() => {' + SEAM + '})()', box); boxes();
+    const p = x => ({ button: 0, clientX: x, pointerId: 1, preventDefault() {} });
+    const all = () => env.win - 2 * pad() - 2 * gap();
+    return { env, now: () => [crew(), stage(), chat()], fits: () => stage() >= 0 && crew() + stage() + chat() === all(), all,
+      open() { box.CrewWidth.open(); boxes(); return this.now(); }, back() { box.CrewWidth.back(); boxes(); return this.now(); },
+      key(k) { on.crew.keydown({ key: k, preventDefault() {} }); boxes(); return this.now(); },
+      comms(w) { const x = env.win - pad() - chat(); on.comms.pointerdown(p(x)); on.comms.pointermove(p(env.win - pad() - w)); boxes(); on.comms.pointerup(p(env.win - pad() - w)); boxes(); return this.now(); },
+      tap() { const x = env.win - pad() - chat(); on.comms.pointerdown(p(x)); on.comms.pointerup(p(x)); boxes(); return this.now(); },
+      reset() { this.tap(); this.tap(); on.comms.dblclick({}); boxes(); return this.now(); },
+      room() { said(); return this.now(); }, window(w, h = env.high) { env.win = w; env.high = h; said(); return this.now(); }, saved: () => Object.fromEntries(store) };
+  };
+  const c = cab();
+  A.eq(c.now(), [225, 547, 486], 'the app opens 1280 wide: the laptop frame, and nothing sized by anyone');
+  A.eq(c.open(), [772, 0, 486], 'Session Overview there covers the station and leaves COMMS its own width (it lost 9 px)');
+  A.eq([1, 2, 3].map(() => c.room()), [[772, 0, 486], [772, 0, 486], [772, 0, 486]], 'and choosing rooms never moves either edge (COMMS lost 9 more each time)');
+  A.eq(c.back(), [225, 547, 486], 'back is back');
+  c.open();
+  A.eq([c.window(1920, 1032), c.back()], [[1520, 0, 360], [232, 1288, 360]], 'a larger window gives both edges the widths they have there');
+  A.eq([c.window(1280, 832), c.now()].map(v => v[2]), [486, 486], 'and a smaller one again');
+  for (const [win, high] of [[1280, 832], [1366, 720], [1440, 860], [1536, 816], [1920, 860], [1920, 1032], [2560, 1400]]) for (const chat of [0, 420, 665, 977]) {
+    const d = cab({ win, high, saved: chat ? { 'starnet.chatw': String(chat) } : {} }), first = d.now(), seen = [];
+    for (let i = 0; i < 4; i++) { const v = d.key('ArrowRight'); seen.push(v.join('/')); A.ok(d.fits() && v[2] >= 300, win + 'x' + high + ' COMMS ' + chat + ': the three share the window exactly at every stop (' + v + ')'); d.room(); A.eq(d.now(), v, 'and a chosen room moves nothing'); }
+    A.eq(d.now()[1], 0, win + 'x' + high + ' COMMS ' + chat + ': the last stop covers the whole station (' + seen.join(', ') + ')');
+    d.back(); A.eq(d.now()[2], first[2], 'COMMS has its own width back');
+  }
+  // COMMS dragged beside the cards
+  const s = cab({ win: 1440, high: 900 }); s.open();
+  A.eq(s.now(), [690, 208, 520], 'cards beside the station');
+  A.eq(s.comms(620), [798, 0, 620], 'a wider COMMS that leaves a sliver of station: the cards cover it');
+  A.eq([s.room(), s.window(1440, 900)], [[798, 0, 620], [798, 0, 620]], 'and stay cards at the next click (they fell back to the last replies)');
+  const t = cab({ win: 1920, high: 1032, saved: { 'starnet.chatw': '665' } }); t.open();
+  A.eq([t.comms(900), t.room()], [[840, 140, 900], [840, 140, 900]], 'a COMMS that leaves the station in view moves nothing else');
+  t.key('ArrowRight');
+  A.eq([t.now(), t.comms(500), t.room()], [[980, 0, 900], [980, 400, 500], [980, 400, 500]], 'and one that lets the station back in leaves it in view');
+  A.eq(t.saved()['starnet.crewrail.stop'], 'wide', 'also in a later window');
+  const r = cab({ win: 1280, saved: { 'starnet.chatw': '300' } }); for (let i = 0; i < 4; i++) r.key('ArrowRight');
+  A.eq(r.now(), [958, 0, 300], 'full beside the narrowest COMMS');
+  A.eq(r.reset(), [772, 0, 486], 'a double click on its edge gives COMMS its width back, inside the window');
+  const q = cab({ win: 1280, saved: { 'starnet.chatw': '977' } }); q.open();
+  A.eq([q.now(), q.tap(), q.saved()['starnet.chatw']], [[690, 0, 568], [690, 0, 568], '977'], 'a press on the edge that never moved chooses nothing');
+  A.eq([q.window(1300)[2], q.back()[2]], [588, 977], 'a COMMS of the Commander’s own width has it back after another window too');
+}
+
 /* ---- 3. the cards ---- */
 const RAIL = readFrontendFile('app/crewrail.js');
 {
@@ -181,7 +251,7 @@ const RAIL = readFrontendFile('app/crewrail.js');
   // A search among the cards finds what the names find, says what the names say and opens what the names open.
   const opened = [], said = {}, worker = { id: 'k1', agentId: 'kai' }, chats = { a: { id: 'a' }, b: { id: 'b' }, k1: worker };
   let packed = false, asked = 0;
-  const env = { size: 'wide', shelf: false, setText: (n, v) => { n.text = v; }, name: id => id.toUpperCase(), rows: () => [], choose() {}, said, none: said, seg: {}, flat: () => true,
+  const env = { size: 'wide', shelf: false, setText: (n, v) => { n.text = v; }, name: id => id.toUpperCase(), rows: () => [], choose() {}, said, none: said, seg: { hidden: true }, flat: () => true,
     RoomScope: { belongsToRoom: () => true, noMatch: () => 'No agents or chats found in LAB.' }, App: { openWorkstream: id => opened.push(id), railHasAgent: () => false },
     Workstreams: { all: () => [{ ...chats.a, historyRef: packed }], get: id => chats[id], searchIncomplete: () => packed,
       search: () => { asked++; return [{ id: 'a', match: 'delegated', workerId: 'k1', snippet: 'the harbor times' }, { id: 'b', match: 'title', snippet: 'title match' }]; } } };
@@ -190,7 +260,7 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq([hits.get('a').said, hits.get('b').said, asked], ["KAI's work: the harbor times", '', 1], 'a helper\'s work finds its chat and says whose it was, and the same words are looked up once');
   for (const id of ['a', 'b']) at.activatePreview({ dataset: { session: id }, closest: () => ({ dataset: { owner: 'nova' } }) });
   A.eq(opened, ['k1', 'b'], 'pressed, that card opens on the helper\'s work');
-  const line = shown => { at.paintShelf(true, { stored: [], active: [] }, shown, hits); return said.hidden ? '' : said.text; };
+  const line = shown => { at.paintShelf(shown, 0, 0); return said.hidden ? '' : said.text; };
   A.eq([line([1]), line([])], ['', 'No agents or chats found in LAB.'], 'an empty search names the room it looked in');
   packed = true;
   A.eq([line([1]), line([])], ['Some chat history hasn’t loaded yet.', 'Some chat history hasn’t loaded yet.'], 'history that is not read yet is said beside results too');
@@ -198,9 +268,9 @@ const RAIL = readFrontendFile('app/crewrail.js');
 }
 {
   // The head of a row puts that agent's latest chat on screen, or the question it waits with. It never makes one.
-  const go = (on, list, asks) => {
+  const go = (on, list, asks, mine = list) => {
     const did = [];
-    vm.runInNewContext(functionSourceIn(RAIL, 'latest') + '\nlatest', { Workstreams: { list: () => list, active: () => on }, RoomScope: { belongsToRoom: () => true },
+    vm.runInNewContext(functionSourceIn(RAIL, 'latest') + '\nlatest', { shelf: false, drawers: new Map([['nova', { mine }]]), Workstreams: { list: () => list, active: () => on }, RoomScope: { belongsToRoom: () => true },
       choose: id => did.push('choose ' + id), sync() {}, rowFor: () => ({ classList: { contains: c => c === 'asking' && !!asks } }), App: { waitingSessionOf: () => asks, railHasAgent: (w, id) => w.agentId === id, openWorkstream: id => did.push('open ' + id) } })('nova');
     return did;
   };
@@ -208,6 +278,7 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq(go(list[3], list), ['choose nova', 'open new'], 'another agent\'s chat gives way to the latest of this one');
   A.eq(go(list[0], list), ['choose nova'], 'a chat of this agent already on screen stays');
   A.eq(go(list[3], [list[3]]), ['choose nova'], 'an agent with no chat gets none made');
+  A.eq(go(list[3], list, null, [list[0]]), ['choose nova', 'open old'], 'the chat it opens is one of the cards in sight: a newer one that is shipped stands on the shelf');
   A.eq([go(list[1], list, 'old'), go(list[0], list, 'old')], [['choose nova', 'open old'], ['choose nova']], 'an agent that waits for you opens on its question, as in the names');
 }
 
@@ -228,6 +299,44 @@ const RAIL = readFrontendFile('app/crewrail.js');
   };
   A.eq([go('wide', 'reveal({ id: "w", agentId: "zed" })'), go('wide', 'start("zed")')], [[false, ['input:', 'card zed']], [false, ['input:', 'card zed', 'new']]], 'among the cards it comes out from behind the search and the shelf');
   A.eq(go('mid', 'start("zed")')[1], ['card zed', 'new'], 'the narrower lists keep their own way of leaving a search');
+}
+
+{
+  // The two counts, the menu of an agent a chat was found under, and the order keys all go by the agents that are really listed.
+  const list = [{ id: 'a', by: ['nova'], room: true }, { id: 'b', by: ['nova', 'kai'], room: true }, { id: 'c', by: ['kai'] }, { id: 'd', by: ['agent'] }, { id: 'e', by: ['zed'], room: true }];
+  const head = (agentId, hidden, cls = []) => ({ dataset: { agentId }, hidden, classList: { contains: c => cls.includes(c) } });
+  const from = RAIL.indexOf('  const sideOf='), to = RAIL.indexOf('  function measure()');
+  const count = (heads, hits) => vm.runInNewContext(RAIL.slice(from, to) + '\ncardsOn', { rows: () => heads, RoomScope: { strictlyInRoom: w => !!w.room, showsAgent: id => id !== 'zed' }, App: { railHasAgent: (w, id) => w.by.includes(id) } })(list, hits);
+  A.eq(count([head('agent', false), head('nova', false), head('kai', false), head('zed', true)]), 3, 'a group chat counts once, the Overseer brings the whole station, another room brings nothing');
+  A.eq(count([head('agent', true), head('nova', false), head('kai', true), head('zed', true)], new Map([['d', {}]])), 3, 'in a search: every chat of an agent found by name, and the matching ones of the others');
+  const listed = vm.runInNewContext(RAIL.slice(RAIL.indexOf('  const unlisted='), RAIL.indexOf(';\n', RAIL.indexOf('  const unlisted='))) + '\nunlisted', {});
+  A.eq([head('x', false), head('x', true), head('x', true, ['cf-hit']), head('x', false, ['cf-out'])].map(listed), [false, true, false, true], 'an agent is listed by its name or by one of its chats');
+  A.ok(/unlisted\(row\)\) \{closeActions\(\);return;\}/.test(functionSourceIn(RAIL, 'placeActions')), 'so its options open there too');
+  const ORDER = read('app/crew-order.js'), at = ORDER.indexOf('  const has = (r, c)');
+  A.eq([head('x', true), head('x', true, ['cf-hit']), head('x', false, ['cf-out']), head('x', false)].map(vm.runInNewContext(ORDER.slice(at, ORDER.indexOf('  function scroller')) + '\nunlisted', {})), [true, false, true, false], 'and a new place in the crew counts only the agents in sight');
+  // Nothing is written where nothing changes: the crew list is measured again whenever a class of it is.
+  const dress = functionSourceIn(RAIL, 'dress') + functionSourceIn(RAIL, 'picture') + functionSourceIn(RAIL, 'render');
+  A.ok(!/classList\.remove\('cf-(?:hit|out|has|asks)/.test(dress), 'the one-second beat never rewrites the class of a row that stays as it is');
+}
+{
+  // Session Overview hands the keyboard to the agent it was asked for; Down leaves the search for the first agent; + and the floor come out from behind it.
+  const over = [], el = { scrollIntoView: () => over.push('in sight'), focus: () => over.push('focus') };
+  vm.runInNewContext('let mode = "", shelf = true;' + functionSourceIn(RAIL, 'overview') + '\noverview', { CrewWidth: { open: done => done() }, rowFor: () => el, back() {} })('nova');
+  A.eq(over, ['in sight', 'focus'], 'the overview key moves the keyboard along');
+  A.ok(/uncover\(\);/.test(functionSourceIn(RAIL, 'talk')) && /if\(b\.id==='ws-new'\) \{\s*if\(a\) openCard\(a\);\s*uncover\(\);/.test(functionSourceIn(RAIL, 'click')), 'a chat opened from the floor or made with + is among the cards in sight');
+  A.ok(/browse\('find',true\)/.test(functionSourceIn(RAIL, 'measure')), 'leaving the cards never throws the keyboard into the search');
+  const cardsOf = (rows, plus) => { const hit = [], n = (id, seen, sel) => ({ id, getClientRects: () => (seen ? [1] : []), matches: () => !!sel, focus: () => hit.push(id), scrollIntoView() {} });
+    vm.runInNewContext(functionSourceIn(RAIL, 'focusCards') + '\nfocusCards', { drawers: new Map([['nova', { root: { querySelectorAll: () => rows.map(r => n(...r)) }, plus: n('plus', plus) }]]) })('nova'); return hit.join(); };
+  A.eq([cardsOf([['a', false], ['b', true], ['c', true, true]], false), cardsOf([['a', false], ['b', true]], false), cardsOf([['a', false]], true), cardsOf([], false)], ['c', 'b', 'plus', ''], 'Right from an agent goes to a card that can be seen');
+}
+{
+  // A picture that does not come is asked for again later, and less and less often.
+  let now = 0; const asked = [], node = () => ({ remove() {}, isConnected: true });
+  const row = { append() {}, classList: { toggle() {} } };
+  const picture = vm.runInNewContext(functionSourceIn(RAIL, 'picture') + '\npicture', { pics: new Map(), sync() {}, Date: { now: () => now }, document: { createElement: node },
+    ContextStrip: { image: () => { asked.push(now); return { then(go) { go(null); return { catch() {} }; } }; } } });
+  for (now = 0; now <= 200000; now += 1000) picture(row, 'nova/a', { aid: 'nova', rid: 'r', path: 'a.png' });
+  A.eq(asked, [0, 31000, 92000], 'a missing picture is not asked for every second');
 }
 
 /* ---- the window it replaced is gone, and the page wires the new sheet ---- */

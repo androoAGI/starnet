@@ -26,6 +26,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-g
   position: relative; flex: none; width: 16px; height: 88px; opacity: 1; border: 0; border-radius: 8px; corner-shape: round;
   background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); transition: none;
 }
+/* Over a covered station both seams are one, and its clamps stand in the middle of it (vector.css, stage-shut). So does the grip. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game.stage-shut .crew-resizer .col-resizer-grip { left: calc(4px + var(--stage-now,2px) / 2); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-grip::after {
   content: ''; position: absolute; inset: 26px 5px;
   background: repeating-linear-gradient(180deg,#05080b 0 2px,rgba(255,255,255,.4) 2px 3px,transparent 3px 6px);
