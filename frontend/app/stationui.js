@@ -1827,7 +1827,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Home/End jump ends. Both arrow pairs are accepted regardless of orientation, so this handler is shared.
     (tabsTop ? topTabs : rail).addEventListener('keydown', ev => {
       const ids = sections.map(s => s.id).filter(id => !railItems[id].hidden);
-      const cur = ids.indexOf(activeId);
+      const cur = ids.findIndex(id => railItems[id].getAttribute('aria-selected') === 'true');   // the lit one: a search moves the light, not activeId
       let next = -1;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = (cur + 1) % ids.length;
       else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = (cur - 1 + ids.length) % ids.length;
@@ -8952,8 +8952,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (seq === request) paint(v.available || [], v.current || '', v.assigned);
         } catch (_) { if (seq === request) wrap.innerHTML = '<span class="dim">voice list unavailable</span>'; }
       };
-      target.onchange = () => { message.textContent = ''; refresh(); };
-      inherit.onclick = () => save('');
+      target.onchange = () => { message.textContent = ''; inherit.hidden = !target.value; refresh(); };   // the key belongs to an agent: gone before the voices are read
+      inherit.onclick = () => { if (target.value) save(''); };
       const wish = voiceForWanted();   // a dossier VOICE door that just opened this window (openVoiceFor)
       if (wish && Array.from(target.options).some(o => o.value === wish)) target.value = wish;
       refresh();
