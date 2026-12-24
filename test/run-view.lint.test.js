@@ -64,7 +64,7 @@ const ALLOWED = [
   { file: IDX, anchor: "runRow: runId => billedRow(runStore.latest(runId)),", reason: 'the step test reads spend (usd, spendUnknown) only' },
   { file: IDX, anchor: "runRow: (runId) => billedRow(runStore.latest(runId))", reason: 'the step test reads spend (usd, spendUnknown) only' },
   { file: IDX, anchor: "RunOutcome.billOf(ids.map(id => billedRow(runStore.latest(id))))", reason: 'what kind of bill a fire had (sign-in plan, unknown): one word, no title' },
-  { file: IDX, anchor: "LineJobs.withBill(job, id => billedRow(runStore.latest(id)))", reason: 'what kind of bill a job\'s runs had: one word on the job, no title' },
+  { file: IDX, anchor: "LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id)))", reason: 'what kind of bill a job\'s runs had: one word on the job, no title' },
   { file: IDX, anchor: "const rows = (runStore.list(null, { streamId: streamId, limit: 200 }) || [])   // THIS sample's rows", reason: 'the job\'s own stage rows, read at job end for its receipt, accounting and shipments (the census-matched .map literal stays verbatim)' },
   { file: IDX, anchor: "runsFor: (streamId) => (runStore.list(null, { streamId: streamId, limit: 200 }) || []).filter(r => r && String(r.streamId || '') === streamId)", count: 2, reason: 'state-only projection of the trigger and SEND TO runners; outcome-family.census slices it with only runStore in scope' },
   { file: IDX, anchor: "rows: runStore.list(null, { limit: 1000 }) || [], lines, since,", reason: 'line statistics, no title' },
