@@ -28,7 +28,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 ### Find a conversation
 
 - Search Crew for an agent, chat title or words in a conversation. Select a result with the mouse or keyboard. Search also finds the task you handed to a crew member, and opens it in the conversation that requested it.
-- If some saved history is still loading, search says so. Results update as those chats arrive. The agent whose row you opened and the room you selected limit which conversations appear. A line above the results names that agent. Press it to search everyone.
+- If some saved history is still loading, search says so. Results update as those chats arrive. Search covers every agent and their archived chats, and each result says whose chat it is. If you selected a room, only that room is searched, and the heading names it.
 - The chat with the name you searched for comes first, then the chats that mention it.
 - In older chats a message could show twice after the station and the page had both saved it. It shows once now, and the instructions StarNet hands to the next step of a workflow read “Step 2 of the workflow” instead of a wall of text.
 - Comms groups consecutive reports from your time away by date. Long previews end at a sentence or word. Expand an action to see what happened.
