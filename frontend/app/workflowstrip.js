@@ -9,12 +9,12 @@ const WorkflowStrip = (() => {
     const drafts = new Map(), checking = new Map(), inboxes = new Map();
     const R=ui.routes;
     let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
-    let shelf={open:false,sure:'',gone:null,note:''}, shelfTimer=null;   // the archived workflows at the end of the list
+    let shelf={open:false,sure:null,op:null,gone:null,note:''}, shelfTimer=null;   // the archived workflows at the end of the list
     let shown=null;   // the page as it was drawn last
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
       const token=++request;
-      page='activity'; activity=null; paint();
+      shelfSay(''); page='activity'; activity=null; paint();
       const snapshot=await WorkActivity.read(get);
       if (current() && page==='activity' && token===request) { activity=snapshot; paint(); }
     }
@@ -218,6 +218,7 @@ const WorkflowStrip = (() => {
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
+      shelfSay('');
       if (d?.dirty) d.left?drop(d):drafts.set(d.slot,d);
       soon();
       seq++;
@@ -674,43 +675,48 @@ const WorkflowStrip = (() => {
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+
         (old.length?'<button type="button" class="ws-shelf" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
-          (shelf.open?old.map(l=>'<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
+          (shelf.open?old.map(l=>{ const sure=shelf.sure?.id===l.key && shelf.sure.row===JSON.stringify(l.route.row), busy=shelf.op?.id===l.key; return '<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
             '<span class="ws-old-keys"><button type="button" class="bb sm" data-bring="'+esc(l.key)+'">Bring back</button>'+
-            '<button type="button" class="bb sm danger'+(shelf.sure===l.key?' armed':'')+'" data-doom="'+esc(l.key)+'">'+
-              (shelf.sure===l.key?'Delete “'+esc(title(l))+'”?':'Delete')+'</button></span></div>').join(''):''):'')+'</div>'+foot;
+            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+'>'+
+              (busy?'Checking…':sure?'Delete “'+esc(title(l))+'”?':'Delete')+'</button></span></div>'; }).join(''):''):'')+'</div>'+foot;
     }
     /* An archived workflow stays in the station until it is brought back or deleted. Deleting takes it away as Build takes a whole
        line away: its results stay, and Undo puts it back. */
     const archived=f=>f.lines.filter(l=>l.route && routeMode(l)==='archived' && !drafts.has(l.key));
+    const oldRow=id=>R.rows(floor().st,env().Pipeline).find(w=>w.id===id && w.mode==='archived');
     function bringBack(id) {
-      const st=floor().st, row=R.rows(st,env().Pipeline).find(w=>w.id===id && w.mode==='archived');
-      const res=row && R.change(st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
-      if(!res?.ok) { shelfSay(res?.msg || 'This workflow changed. Look at the list again.'); return home(); }
+      const row=oldRow(id), res=row && R.change(floor().st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
+      if(!res?.ok) { home(); shelfSay(res?.msg || CHANGED); return paint(); }
       ui.sync(); return loadLine(lineOf(floor(),row.id));
     }
-    function shelfSay(note,sure='') {
+    const CHANGED='This workflow changed. Look at it again first.';
+    // A new sentence, or leaving the list, ends a question that waits for its second press and a delete that is still being checked.
+    function shelfSay(note,sure=null) {
       if(shelfTimer) clearTimeout(shelfTimer);
       shelfTimer=null;
-      Object.assign(shelf,{note,sure});
-      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=''; if(current() && !d) paint(); } },5000);
+      Object.assign(shelf,{note,sure,op:null});
+      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=null; if(current() && !d) paint(); } },5000);
     }
+    // The yes is for the workflow exactly as it was shown. What changed since, a job, or a check that could not be read: nothing is deleted.
     async function deleteOld(id) {
-      const l=archived(floor()).find(l=>l.key===id);
-      if(!l) { shelfSay(''); return paint(); }
-      if(shelf.sure!==id) { undoKey='';shelf.gone=null;shelfSay('',id); paint(); return ui.focus('[data-doom="'+id+'"]'); }
+      const shown=JSON.stringify(oldRow(id)), sure=shelf.sure;
+      if(!shown) { shelfSay(''); return paint(); }
+      if(sure?.id!==id) { undoKey='';shelf.gone=null;shelfSay('',{id,row:shown}); paint(); return ui.focus('[data-doom="'+id+'"]'); }
+      const refuse=note=>{ shelfSay(note); paint(); };
+      if(sure.row!==shown) return refuse(CHANGED);
       shelfSay('');
-      const due=await schedules(id);
-      if(!current() || d) return;
-      const busy=pending(id) || S.jobs?.some(j=>j.line===id && ['running','held'].includes(j.status));
-      if(due!==false || busy) {
-        shelfSay(due===null?'Couldn’t check schedules. Try again.':due?'Remove this workflow’s schedule before deleting it.':
-          'A job of this workflow is not finished. Finish or stop it first.');
-        return paint();
-      }
-      const st=floor().st, all=st.doc().meta.workflows || [], row=all.find(w=>w.id===id && w.mode==='archived');
-      if(!row) return paint();
-      st.setWorkflows(all.filter(w=>w!==row));
-      shelf.gone=row; ui.sync(); paint(); ui.focus('[data-strip="undo-delete"]');
+      const op=shelf.op={id}; paint();
+      const due=await schedules(id), read=due===false && await get('/api/line-jobs?line='+encodeURIComponent(id)+'&limit=100').catch(()=>null);
+      if(shelf.op!==op || !current() || d) return;
+      if(due!==false) return refuse(due?'Remove this workflow’s schedule before deleting it.':'Couldn’t check schedules. Try again.');
+      if(read?.status!==200 || !Array.isArray(read.j?.jobs)) return refuse('Couldn’t check this workflow’s jobs, so nothing was deleted. Try again.');
+      if(pending(id) || read.j.jobs.some(j=>j.line===id && ['running','held','paused'].includes(j.status)))
+        return refuse('A job of this workflow is not finished. Finish or stop it first.');
+      const row=oldRow(id);
+      if(JSON.stringify(row)!==shown) return refuse(CHANGED);
+      const st=floor().st;
+      st.setWorkflows(st.doc().meta.workflows.filter(w=>w.id!==id));
+      shelfSay(''); shelf.gone=row; ui.sync(); paint(); ui.focus('[data-strip="undo-delete"]');
     }
     function undelete() {
       const st=floor().st, row=shelf.gone, all=st.doc().meta.workflows || [];
@@ -1623,7 +1629,7 @@ const WorkflowStrip = (() => {
           if (ok) ui.sync();
           return paint();
         }
-        if (a==='scope') { allRooms=!allRooms; receipt=null; return paint(); }
+        if (a==='scope') { allRooms=!allRooms; receipt=null; shelfSay(''); return paint(); }
         if (b.hasAttribute('data-recheck') && checking.has(b.dataset.recheck)) return checkReceipt(checking.get(b.dataset.recheck));
         if (a==='resolve' && receipt) return openSaved(receipt.key);
         if (b.hasAttribute('data-held')) return ui.details(b.dataset.held);

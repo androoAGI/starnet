@@ -61,6 +61,43 @@ const tests = {
       assert.ok(w.row(), 'still there'); assert.match(w.text(), says);
       assert.ok(w.keys().includes('Bring back'));
     }
+  },
+  // W23: the yes was for a name on a key, so a workflow changed, or started, since then went with it
+  async 'the second press deletes only the workflow that was shown, as it was shown, after fresh checks'() {
+    const change = (w, mode, more = {}) => {
+      const R = w.ctx.WorkRoutes, was = R.rows(w.st, w.env.Pipeline).find(r => r.id === w.key);
+      assert.ok(R.change(w.st, w.env, { ...was, ...more, routeVersion: JSON.stringify(was) }, mode, w.key).ok);
+    };
+    const replaced = w => { change(w, 'saved'); change(w, 'saved', { name: 'Quarterly plan', tasks: w.row().tasks.map(t => ({ ...t, text: 'Draft the budget.' })) }); change(w, 'archived'); };
+    const running = w => w.jobs.set('job', { id: 'job', line: w.key, name: 'x', status: 'running', startedAt: 1, runs: [], stages: [] });
+    const CHANGED = /This workflow changed\. Look at it again first\./, doom = w => '[data-doom="' + w.key + '"]';
+    for (const [what, { before, during, jobs }, says] of [
+      ['changed between the presses', { before: replaced }, CHANGED],
+      ['changed during the check', { during: replaced }, CHANGED],
+      ['brought back during the check', { during: w => change(w, 'saved') }, CHANGED],
+      ['a job started during the check', { during: running }, /A job of this workflow is not finished/],
+      ['the jobs could not be read', { jobs: { __status: 503 } }, /Couldn’t check this workflow’s jobs, so nothing was deleted\. Try again\./],
+      ['the window was closed during the check', { during: w => w.close() }, null],
+      ['closed and opened again during the check', { during: async w => { w.close(); w.win.openHome(); await w.settle(); } }, null],
+      ['another page was opened during the check', { during: w => w.press('[data-route="' + w.other + '"]') }, null]]) {
+      const w = await start(); await w.press('[data-strip="archived"]'); await w.press('Delete');
+      let go; const wait = new Promise(done => { go = done; });
+      w.reply = url => url.includes('/api/cron') ? wait : url.includes('/api/line-jobs?line=') && jobs || null;
+      before?.(w); await w.press(doom(w));
+      if (!before) assert.equal(w.$(doom(w)).textContent, 'Checking…', what);
+      await during?.(w); go({ ok: true, jobs: [] }); await w.settle();
+      assert.ok(w.row(), what + ': it is still there'); assert.ok(w.row(w.other));
+      if (says) assert.match(w.text(), says, what); assert.doesNotMatch(w.text(), /Deleted/, what);
+      w.reply = null; w.close(); w.win.openHome(); await w.settle();
+      assert.ok(!w.$(doom(w)) || w.$(doom(w)).textContent === 'Delete', what + ': no question is left open');
+    }
+    // closing, leaving for another page and folding the archive away each end the question
+    for (const leave of [w => w.close(), w => w.press('[data-route="' + w.other + '"]'), async w => { await w.press('[data-strip="archived"]'); await w.press('[data-strip="archived"]'); }]) {
+      const w = await start(); await w.press('[data-strip="archived"]'); await w.press('Delete'); await leave(w);
+      w.win.openHome(); await w.settle(); assert.equal(w.$(doom(w)).textContent, 'Delete');
+      await w.press(doom(w)); assert.ok(w.row(), 'the next press asks again');
+      await w.press(doom(w)); assert.equal(w.row(), undefined, 'and then it goes'); await w.press('Undo'); assert.equal(w.row().mode, 'archived');
+    }
   }
 };
 (async () => {
