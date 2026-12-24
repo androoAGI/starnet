@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "0fb0defc9e611a2ae73290286bfddb5d7d8f5ab7",
+    "sourceCommit": "58c73ff16d84421d7b59a5e9a057aa6225cc6918",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -3715,8 +3715,8 @@
       },
       {
         "path": "frontend/app/workflowedit.js",
-        "bytes": 16989,
-        "sha256": "c43686e8249de9bc344d49cf97ccef647ef8386aa414b4f669aca89679cc025c"
+        "bytes": 17221,
+        "sha256": "bcf40d2778b1249f6e3f077fcf6be9cf2cfa7803f522bb135a59734baa657cb8"
       },
       {
         "path": "frontend/app/workflowimprove.js",
