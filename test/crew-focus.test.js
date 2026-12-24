@@ -436,6 +436,12 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;const p=at==='afterend'?this.parent:this,i=at==='afterend'?p.children.indexOf(this)+1:p.children.length;for(const c of n.children) c.parent=p;p.children.splice(i,0,...n.children);}
   }
   const doc={activeElement:null,createElement:()=>new El()};
+  // a recruit joins below what a full crew shows: its card opens and comes into view, whatever room was chosen
+  {const did=[], run=on=>{did.length=0;new Function('left','reveal','rowFor','requestAnimationFrame',fnBody(railSource,'function arrived(')+';arrived({id:"w9"},"zed");')
+      ({classList:{contains:()=>on}},(w,a)=>did.push('open '+w.id+' '+a),id=>({scrollIntoView:o=>did.push('see '+id+' '+o.block)}),f=>f());return did.join();};
+    ok(run(true)==='open w9 zed,see zed center','a recruit is shown in the crew list, card open');
+    ok(run(false)==='','and without the crew list nothing is touched');
+    ok(/if \(ws && typeof CrewRail !== 'undefined'\) CrewRail\.arrived\(ws, id\);/.test(fnBody(readFrontendFile('app/app.js'),'function summonAgent(')),'recruiting asks for it, a helper made in the background does not');}
   // a row held after its news was read wears the chat's name of now, not the one it had when it was pressed
   {const names=load('crewactivity','CrewActivity',{Workstreams:{get:id=>id==='w'&&{id}},App:{sessionDisplayName:()=>'Prices in Boston'}});
     const was={key:'chat:w',wsId:'w',title:'new session',state:'new',slot:0};

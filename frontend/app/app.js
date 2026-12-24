@@ -1328,7 +1328,7 @@ const App = (() => {
       if (ws && typeof Chat !== 'undefined' && Chat.load) Chat.load(ws);
     }
     recomposeOrchestrators();   // the lead's YOUR CREW clause must include the new worker before the roster push
-    refreshUsage(); renderRail(); persist();
+    refreshUsage(); renderRail(); if (ws && typeof CrewRail !== 'undefined') CrewRail.arrived(ws, id); persist();
     pushRoster();   // the new worker is now delegatable by the lead
     const _notify = (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);
     if (activate) {

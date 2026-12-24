@@ -88,6 +88,20 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & .cf-access [data-cf=rooms]:is(.cf-scoped,[aria-expanded=true]) {
       background: var(--vx-cap-on); color: var(--vx-ink-hot); box-shadow: var(--vx-cap-on-shadow);
     }
+    /* One room is chosen: the list below holds only its agents, so the key says which room, at every width.
+       The search keeps its own line and the name takes what the other dials leave. */
+    @container vx-rail (max-width: 331px) {
+      & .cf-access:has(.cf-scoped:not([hidden])) {
+        flex-wrap: wrap;
+        & #ws-rail-search { flex: 0 0 100%; }
+      }
+      & .cf-access [data-cf=rooms].cf-scoped {
+        display: flex; flex: 1 1 0; width: auto; gap: 6px; padding-inline: 10px; border-radius: 16px;
+        font-size: 16px; letter-spacing: .4px; text-transform: uppercase;
+        & .rail-ico { flex: none; margin: 0; }
+        & span { display: block; flex: 1 1 0; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
+    }
     @container vx-rail (min-width: 332px) {
       & .cf-access [data-cf=rooms] {
         display: flex; width: auto; max-width: 37%; gap: 6px; padding-inline: 7px;
