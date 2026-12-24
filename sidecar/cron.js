@@ -131,6 +131,24 @@
     };
   }
 
+  /* THE SAME FIELDS FOR A SCAN, MINUTE BY MINUTE (12-24). Asking Intl for every minute of a day made one look at SCHEDULES compute for
+     ~0.2 s and stopped the whole station meanwhile. Between the first and the last minute of an hour the local clock runs evenly unless
+     it was changed in that hour, and then the two ends do not lie 59 minutes apart: that hour (and one over midnight) is asked minute by
+     minute as before. Answers exactly what localFieldsOf answers. */
+  function minuteReader(tz) {
+    let from = NaN, first = null;
+    return ms => {
+      const hour = Math.floor(ms / HOUR) * HOUR;
+      if (hour !== from) {
+        const a = localFieldsOf(hour, tz), z = localFieldsOf(hour + 59 * MIN, tz);
+        from = hour; first = z.day === a.day && z.minOfDay - a.minOfDay === 59 ? a : null;
+      }
+      if (!first) return localFieldsOf(ms, tz);
+      const minOfDay = first.minOfDay + Math.floor((ms - hour) / MIN);
+      return { year: first.year, month: first.month, day: first.day, hour: Math.floor(minOfDay / 60), minute: minOfDay % 60, minOfDay };
+    };
+  }
+
   // day-of-week (0=Sun..6=Sat) of an instant in a tz. Pure in (ms, tz).
   const _dowCache = Object.create(null);
   function localDow(ms, tz) {
@@ -279,9 +297,9 @@
   }
 
   // does the cron spec match the LOCAL wall-clock of `ms` in `tz`? (tz='UTC' reproduces the old UTC match.)
-  function cronMatchesSpec(spec, ms, tz) {
+  function cronMatchesSpec(spec, ms, tz, fields) {
     const f = spec.fields;
-    const lf = localFieldsOf(ms, tz);
+    const lf = fields || localFieldsOf(ms, tz);
     if (!has(f.minute, lf.minute)) return false;
     if (!has(f.hour, lf.hour)) return false;
     return cronDateOk(spec, ms, tz, lf);
@@ -362,8 +380,10 @@
         }
       }
     }
+    const fieldsAt = minuteReader(zone);
+    let okDay = '', dateOk = false;   // the date rule hangs on the local day alone: asked once per day
     for (; t <= stop; t += MIN) {
-      const lf = localFieldsOf(t, zone);
+      const lf = fieldsAt(t);
       if (zone !== 'UTC') {
         // A spring-forward gap can straddle LOCAL MIDNIGHT (Havana/Santiago: transition at 00:00, so the
         // clock reads 23:59 -> 01:00 next day). On the raw minute-of-day axis that is 1439 -> 60 and the
@@ -393,7 +413,7 @@
         }
       }
       const inRepeat = repeatBand >= 0 && lf.minOfDay <= repeatBand;
-      if (!inRepeat && cronMatchesSpec(spec, t, zone)) return t;
+      if (!inRepeat && cronMatchesSpec(spec, t, zone, lf)) return t;
       /* DAY-SKIP (perf, bug-sweep 2026-08-28): when this local DATE can never match (wrong month/dom/dow),
          leap toward local midnight instead of grinding ~1440 formatToParts calls through it — a sparse
          schedule ("0 0 29 2 *", monthly grace scans) cost seconds of synchronous event-loop stall. The
@@ -404,7 +424,9 @@
          minutes, and no skipped minute could have matched (that is the skip's precondition), so no gap-fire
          or repeat-suppression decision is ever lost. Never jump while a fall-back repeat band is armed.
          The worst DST shift is +-1h, so landing stays strictly inside the same local day (1440-61+60 < 1440). */
-      if (repeatBand < 0 && !cronDateOk(spec, t, zone, lf)) {
+      const day = lf.year + '-' + lf.month + '-' + lf.day;
+      if (day !== okDay) { okDay = day; dateOk = cronDateOk(spec, t, zone, lf); }
+      if (repeatBand < 0 && !dateOk) {
         const skip = 1440 - lf.minOfDay - 61;
         if (skip > 1) {
           t += (skip - 1) * MIN;                 // the for-step adds the final minute of the jump
@@ -911,7 +933,7 @@
       englishSchedule: englishSchedule,
       nextCronFireAt: nextCronFireAt,
       isValidTz: isValidTz,
-      localFieldsOf: localFieldsOf,
+      localFieldsOf: localFieldsOf, minuteReader: minuteReader,
       tzFor: tzFor
     }
   };
