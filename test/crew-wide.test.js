@@ -501,6 +501,12 @@ const RAIL = readFrontendFile('app/crewrail.js');
 const HTML = read('index.html');
 A.ok(!fs.existsSync(path.join(__dirname, '../frontend/app/crewbench.js')) && !/crewbench/.test(HTML), 'the Session Overview window is gone');
 A.ok(HTML.indexOf('css/crew-metal.css') > 0 && HTML.indexOf('css/crew-wide.css') > HTML.indexOf('css/crew-metal.css'), 'the wide layout is styled after the panel\'s own look');
+{ // each extra part of a card takes one line from the reply: the text never runs into the key, the check or the runs under it
+  const css = read('css/crew-wide.css'), part = /--said-lines: calc\(5((?: - var\(--took-\w+,0\))+)\)/.exec(css)[1].match(/--took-\w+/g);
+  A.eq(part, ['--took-who', '--took-runs', '--took-check', '--took-key'], 'four parts can stand beside the words of a card');
+  A.eq(part.map(v => new RegExp('&:has\\(> \\.([\\w-]+)\\) \\{ ' + v + ': 1; \\}').exec(css)?.[1]), ['ws-agent-group', 'ws-runs', 'cf-note', 'cf-go'], 'each is counted by what is really on the card');
+  A.eq(css.match(/-webkit-line-clamp: var\(--said-lines\)/g).length, 2, 'for a chat and for a job alike');
+}
 const CSS = read('css/crew-wide.css').replace(/\/\*[\s\S]*?\*\//g, '');
 A.ok(![...CSS.matchAll(/font(?:-size)?:\s*(\d+(?:\.\d+)?)px/g)].some(m => Number(m[1]) < 16), 'nothing on a card reads under 16 px');
 A.ok(!/dashed|dotted|animation/.test(CSS), 'no dashed edge and nothing that moves by itself');

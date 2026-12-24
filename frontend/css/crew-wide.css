@@ -171,10 +171,17 @@ html body #screen-game #left#left.cf-on.cf-wide:not(.cf-browse) #cf-stack {
     & > .ws-kebab { grid-area: meta; align-self: center; }
     & > .ws-agent-group { grid-area: group; }
     & > .ws-runs { grid-area: runs; justify-self: start; margin-top: 5px; }
-    & > .cf-said { -webkit-line-clamp: 5; }
+    /* Five lines of the reply. Who is in the chat, its runs, its check and its key each take one of them, so the words
+       never run into what stands under them, however long the name is. */
+    --said-lines: calc(5 - var(--took-who,0) - var(--took-runs,0) - var(--took-check,0) - var(--took-key,0));
+    &:has(> .ws-agent-group) { --took-who: 1; }
+    &:has(> .ws-runs) { --took-runs: 1; }
+    &:has(> .cf-note) { --took-check: 1; }
+    &:has(> .cf-go) { --took-key: 1; }
+    & > .cf-said { -webkit-line-clamp: var(--said-lines); }
     /* A job or a decision with no chat of its own says what it is about in the same place. */
     &[data-cf=activity] > .cf-detail:not([hidden]) {
-      grid-area: said; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; margin: 0;
+      grid-area: said; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: var(--said-lines); overflow: hidden; margin: 0;
       font: 17px/1.12 'VT323',monospace; color: var(--deck-muted,var(--text));
     }
     & > .cf-note { display: block; grid-area: go; margin-top: 7px; font: 16px/1.1 'VT323',monospace; text-align: left; color: var(--deck-muted,var(--text)); }
@@ -187,7 +194,6 @@ html body #screen-game #left#left.cf-on.cf-wide:not(.cf-browse) #cf-stack {
     &:is(:hover,:focus-visible) { background: #16171a !important; box-shadow: inset 0 0 0 1px var(--ph) !important; }
     &:is(.cf-asks,.attn) {
       background: linear-gradient(180deg,rgba(var(--gold-rgb),.17),rgba(var(--gold-rgb),.04) 60%), var(--cw-ground) !important; box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb),.6) !important;
-      & > .cf-said { -webkit-line-clamp: 4; }
     }
     &.sel {
       background: linear-gradient(180deg,rgba(var(--ph-rgb),.46),rgba(var(--ph-rgb),.14) 70%), var(--cw-ground) !important; box-shadow: inset 0 0 0 2px var(--ph) !important;
