@@ -5,6 +5,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const workWindow = require('./helpers/work-window');
 
 const TASKS = [{ aid: 'orion', text: 'Summarize the notes.' }, { aid: 'luna', text: 'Polish the summary.' }];
+globalThis.Friendly = require('../frontend/app/friendlyerror.js');   // the page's words for a provider's error
 async function start({ kind = 'save', tasks = TASKS, ...opts } = {}) {
   const w = workWindow(opts);
   w.pickedRoom = null;
@@ -58,6 +59,43 @@ const tests = {
       assert.equal(clock.getAttribute('aria-live'), 'off', 'and a screen reader is not told every second');
       w.win.close?.();
     }
+  },
+  // W13: after Stop the page showed step 1 again, with the raw word "cancelled" over a face and no sentence
+  async 'a run that did not deliver says how it ended, where, how long and at what cost, once, with Run again'() {
+    for (const [end, says, tile] of [
+      [{ status: 'stopped', error: 'LUNA was stopped', stop: { code: 'stopped', why: 'LUNA was stopped' }, ends: ['done', 'cancelled'] }, 'Last run stopped at step 2 of 2 · 1m 12s · $0.0090', 'Stopped'],
+      [{ status: 'problem', error: 'LUNA failed: something odd', stop: { code: 'stage_failed', why: 'LUNA failed: something odd' }, ends: ['done', 'error'] }, 'Last run failed at step 2 of 2 · 1m 12s · $0.0090', 'Failed'],
+      [{ status: 'problem', error: 'LUNA ran out of turns', stop: { code: 'stage_incomplete', why: 'x' }, ends: ['done', 'max_iters'] }, 'Last run ended at step 2 of 2: step limit · 1m 12s · $0.0090', 'Step limit'],
+      [{ status: 'failed', error: 'the floor has a fault', ends: [] }, 'Last run didn’t start · 1m 12s', ''],
+      [{ status: 'problem', error: 'LUNA failed: openrouter http 400 — Provider returned error', ends: ['done', 'error'] }, 'Last run failed at step 2 of 2 · 1m 12s · $0.0090', 'Failed']]) {
+      const w = await start(), steps = w.line(w.key).steps, { ends, ...rest } = end;
+      let done; w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(go => { done = go; }) : null;
+      await w.open(); await w.press('[data-strip="run"]'); await w.type('#ws-run-input', 'Notes about the harbor.'); await w.press('[data-strip="start-run"]');
+      w.jobs.set('job-1', { id: 'job-1', line: w.key, name: 'Weekly digest', text: 'Notes about the harbor.', entry: 'sample', streamId: 's1', startedAt: 1000000, endedAt: 1072000, output: '', usd: ends.length ? .009 : 0, notes: [], ...rest,
+        runs: ends.map((reason, i) => ({ runId: 'r' + i, dockId: steps[i].id, agentId: steps[i].agentId, reason })).reverse() });
+      done({ ok: false, jobId: 'job-1' }); await w.settle();
+      assert.ok(w.foot().startsWith(says), rest.status + ': ' + w.foot());
+      assert.equal(w.text().split(says).length, 2, 'said once');
+      assert.equal(w.keys().filter(k => k === 'Run again').length, 1);
+      const small = w.$('.ws-tile[data-pos="1"] small')?.textContent || '';
+      assert.equal(small, tile); assert.doesNotMatch(w.text(), /cancelled|max_iters/);
+      if (ends.length) assert.equal(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed'), 'true', 'the step it ended at is open');
+      assert.equal(!!w.alert(), rest.status !== 'stopped', 'a stop is no fault: ' + w.alert());
+      if (/http 400/.test(rest.error)) assert.equal(w.alert(), 'LUNA could not finish. The AI provider answered with an error: openrouter http 400 — Provider returned error.');
+      await w.press('.ws-tile[data-pos="0"]');
+      assert.ok(w.foot().startsWith(says) && w.keys().includes('Run again'), 'still there on another step');
+    }
+  },
+  // W21: time and cost of a finished run were three presses away
+  async 'a delivered result has its time and cost under it, and nothing about a run that never ended'() {
+    const w = await start(), steps = w.line(w.key).steps;
+    w.jobs.set('job-1', { id: 'job-1', line: w.key, name: 'Weekly digest', text: 'Notes.', entry: 'sample', streamId: 's1', status: 'delivered', outcome: 'delivered', startedAt: 1000000, endedAt: 1085000, output: 'The brief.', usd: .009, notes: [],
+      runs: ['done', 'done'].map((reason, i) => ({ runId: 'r' + i, dockId: steps[i].id, agentId: steps[i].agentId, reason, outcome: 'succeeded' })).reverse() });
+    await w.open();
+    assert.match(w.text(), /The brief\./); assert.equal(w.$('.ws-spent')?.textContent, '1m 25s · $0.0090');
+    await w.press('[data-strip="final"]'); assert.equal(w.$('.ws-spent')?.textContent, '1m 25s · $0.0090');
+    await w.press('.ws-tile[data-pos="0"]'); assert.equal(w.$('.ws-spent'), null, 'one step is not the whole run');
+    assert.doesNotMatch(w.foot(), /Last run/);
   }
 };
 (async () => {

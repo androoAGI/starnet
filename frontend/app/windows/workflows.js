@@ -880,7 +880,7 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      sync: syncSoon, planGate, stop, send, canResend, locate: l => RoomScope.showLine(l, true),
+      sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
       // These requests acknowledge a command or report status. A normal
       // sample or coaching POST can span the entire model run.
@@ -1436,6 +1436,9 @@ const WorkflowsWindow = (() => {
     if (!rows.length) return '<p class="wfw-note">No recorded jobs on this line yet.</p>';
     return jobTable(rows);
   }
+  // What a job took and what it cost, in the words of its own page. A refusal counted on one record spans the refusals, not a run.
+  const jobTook = j => j.endedAt && j.startedAt && !(j.repeats > 1) ? secs(j.endedAt - j.startedAt) : '';
+  const jobCost = j => j.usd || RunOutcome.billOf(j.runs || []) ? RunOutcome.costWords(j.runs || '', j.usd, usd) : '';
   function jobTable(rows) {
     // the one word a job has in every list (runoutcome.js jobLook), as this table's chip
     const MARK = { delivered: '✓ ', problem: '⚠ ', 'waiting for you': '⏸ ' }, TONE = { ok: ' ok', run: ' run', warn: ' warn' };

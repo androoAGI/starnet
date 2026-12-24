@@ -430,7 +430,13 @@ const WorkflowStrip = (() => {
       }
       if (job.status !== 'running' && d.follow) {
         d.follow = false;
-        if (job.status!=='delivered') { d.bad=true;d.note=M.plainWhy(job.error)||'No delivery. Check Job details.';d.mode='step'; }
+        if (job.status!=='delivered') {
+          // The person's own Stop is no fault: the line at the foot says where it stopped.
+          const halted=job.status==='stopped' && !RunOutcome.saveInterrupted?.(job) && job.stop?.code!=='station_fault';
+          d.bad=!halted; d.note=halted?'':M.plainWhy(job.error)||'No delivery. Check Job details.'; d.mode='step';
+          const at=d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
+          if (at>=0) { d.i=at; d.attempt=null; }
+        }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
       }
       schedule();
@@ -550,8 +556,22 @@ const WorkflowStrip = (() => {
       const ms = (r.endedAt || rec?.end) - (r.at || rec?.start);
       const elapsed = Number.isFinite(ms) && ms>=0 ? ' · '+Math.max(1,Math.round(ms/1000))+'s' : '';
       if (r.state === 'running') return '● Working';
-      if (r.state && r.state!=='done') return r.state;
-      return (r.reason || r.outcome) && RunOutcome.ofRow(r).ok ? '✓ Done'+elapsed : r.reason || r.outcome || 'Recorded';
+      const word = endWord(r);
+      return word==='done' ? '✓ Done'+elapsed : word ? word.charAt(0).toUpperCase()+word.slice(1) : 'Recorded';
+    }
+    // How a step ended, in one word: done, failed, stopped, step limit… Never the station's own code for it.
+    const endWord = r => r.outcome || r.reason ? RunOutcome.look(RunOutcome.ofRow(r)).word :
+      r.state && r.state!=='done' ? RunOutcome.look(RunOutcome.ofWord(r.state)).word : '';
+    // What a run that did not deliver came to, in one line. A test of single steps and a job that waits for a person have their own words.
+    function endLine(j) {
+      if (!j || j.line!==d.key || j.status==='delivered' || j.entry==='steptest' || !ended(j)) return '';
+      const last=j.runs?.[0] || j.stages?.at(-1), look=RunOutcome.jobLook(j).word, end=last?endWord(last):'';
+      const i=d.tasks.findIndex(t=>t.id===(j.stop?.dockId || last?.dockId)), n=d.tasks.length;
+      const at=n<2 || i<0?'':' at step '+(i+1)+' of '+n;
+      const who=S.jobs?.find(o=>o.line===d.key && o.entry!=='steptest')?.id===j.id?'Last run ':'This run ';
+      const verb=look==='stopped'?'stopped'+at:look==='interrupted'?'was interrupted'+at:look==='blocked'?'was held back'+at:!last?'didn’t start':
+        ['failed','done',''].includes(end)?'failed'+at:'ended'+at+': '+end;
+      return [who+verb,ui.spent?.(j)].filter(Boolean).join(' · ');
     }
     async function readAttempt(r, sample) {
       const draft=d, job=sample?.job || d.job, stream=job?.streamId;
@@ -867,7 +887,7 @@ const WorkflowStrip = (() => {
         data?.unread?'Couldn’t read this step.':
         !input && data?.empty?'This step ended without a final reply.':
         !input && data?.files?.length?'Files recorded without a text reply.':
-        !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
+        !input && [r.state,r.reason,r.outcome].includes('cancelled')?'This step was stopped. No reply to show.':
         'No recorded '+(input?'input':'reply')+' for this attempt.'};
     }
     // Names the reply on screen. A refresh keeps the reader's place in the same one, and another one starts at its top.
@@ -905,9 +925,9 @@ const WorkflowStrip = (() => {
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
           (!v.text && r && (v.data?.unread || v.data && !v.data.loading && RunOutcome.ofRow(r).ok) && !running()&&!testing()?btn('retry','Read again'):'')+
-          (!v.sample && !d.showTest && runsAgain(line())?btn('run-again','Run again'):'')+
           (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" id="ws-output"'+replyId(v)+' tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
+        (v.finalResult && d.job?.status==='delivered' && ui.spent?.(d.job)?'<div class="ws-spent">'+esc(ui.spent(d.job))+'</div>':'')+
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
@@ -1197,16 +1217,18 @@ const WorkflowStrip = (() => {
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
       // A warning stands above the steps. It takes the words of the last line, never its keys.
-      const keys=(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
+      const over=!live && !testing() && !timing && !d.dirty && !d.showTest && !tested?endLine(d.job):'';
+      const again=over && d.mode!=='inbox' && runsAgain(l)?btn('run-again','Run again'):'';
+      const keys=again+(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
         (ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'');
-      const said=!d.bad?note:ack?.state==='failed'?ack.message:'';
+      const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
-        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
+        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
     function changed() {
       const other=drafts.get(d.slot);
