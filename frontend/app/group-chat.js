@@ -32,7 +32,6 @@ const GroupChat = (() => {
   let pickerFor = null, pickerRepaint = null;
   // the @ menu over the composer: its rows, the highlighted one, and the "@que" being typed
   let mentionItems = [], mentionSel = 0, mentionCtx = null, mentionBusy = false;
-  let basePlaceholder = null;
   const inspectOpen = new Set();   // approval promptIds whose INSPECT panel the Commander opened (survives a re-render)
   const sharedAttachments = new Map();
   const $ = id => document.getElementById(id);
@@ -814,10 +813,7 @@ const GroupChat = (() => {
     root.hidden = !enabled;
     // the message box says who hears it: in a group, everyone (the lead answers an un-@ed message)
     const input = $('chat-input');
-    if (input) {
-      if (enabled) { if (basePlaceholder == null) basePlaceholder = input.placeholder || ''; input.placeholder = 'Message the group · @ picks one agent'; if (active?.id === ws?.id) setGroupPlaceholder(); }
-      else if (basePlaceholder != null) { input.placeholder = basePlaceholder; basePlaceholder = null; }
-    }
+    if (input && enabled) { input.placeholder = 'Message the group · @ picks one agent'; if (active?.id === ws?.id) setGroupPlaceholder(); }   // any other chat's hint: chat.js boxHint
     if (active?.id === ws?.id) return;
     closeAudience();
     $('gc-members')._gcSig = null;

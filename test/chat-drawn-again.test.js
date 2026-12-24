@@ -38,6 +38,21 @@ const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").tri
       'quiet; pointer on it; keyboard on it; a small panel; touch');
     A.eq([...new Set([seen(wide), seen(wide, 'hover')].flat().map(k => k[1]))], ['block'], 'nothing moves when it shows');
     await p.settle(); void old;
+    // The station's own rows are not the job's last words: a note about the run, a line you sent into it, an empty row
+    const note = (run, more) => ({ role: 'system', content: '1 steering note arrived too late', ts: at += 1000, sourceRunId: run, agentId: 'agent', streamId: w.id, rowId: 'r' + (++n), ...more });
+    for (const [name, last] of [['a note of the station', { sys: true }], ['a line you sent in', { kind: 'steer' }], ['an empty row', { role: 'assistant', content: ' ' }]]) {
+      w.history.length = 0; w.history.push(row('user', 'one', 'sort the desk'), row('assistant', 'one', 'The note is saved.'), note('one', last));
+      p.Chat.load(w); A.eq(p.document.querySelectorAll('#chat-log .cmsg-repeat').length, 1, name + ' after the answer: the finished job keeps its key');
+      await p.settle();
+    }
+    // A result with an earlier time lands above: the job at the bottom is still the newest
+    const q = await rig.open(); vm.runInContext(REPEAT + '\nMutationObserver.prototype.takeRecords = () => [];', q.ctx); const d = q.chat('Desk', 'agent');
+    d.history.length = 0; d.history.push({ role: 'user', content: 'a', ts: 5000, sourceRunId: 'one' }, { role: 'assistant', content: 'answer one', ts: 9000, sourceRunId: 'one' }); q.App.openWorkstream(d.id);
+    q.Chat.deliverTurns(d, [{ role: 'assistant', content: 'a result from earlier', ts: 3000, sourceRunId: 'sched' }]);
+    A.eq([...q.document.querySelectorAll('#chat-log .cmsg-repeat')].map(b => [b.parentNode.querySelector('.body').textContent, b.classList.contains('older')]), [['a result from earlier', true], ['answer one', false]], 'the last job in the log has the key that stands there');
+    const live = q.document.querySelector('#chat-log > .cmsg.agent'); q.get('RepeatWork').chatButton(live, d, { sourceRunId: 'live', agentId: 'agent' }, 'done above');   // a job that ends above a result that came in below it
+    A.eq([...q.document.querySelectorAll('#chat-log .cmsg-repeat')].map(b => [b.dataset.sourceRunId, b.classList.contains('older')]), [['sched', true], ['live', true], ['one', false]], 'also when a job above it ends later');
+    await q.settle();
   }
   { // C10
     const station = rig.makeStation(), p = await rig.open({ station }), other = p.chat('Other', 'mira'), w = p.chat('Desk', 'agent');
@@ -66,6 +81,15 @@ const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").tri
     p.Chat.beginInterview(() => {}, { placeholder: 'answer here' }); p.Chat.beginInterview(() => {}, {}); p.Chat.endInterview();
     A.eq([own, p.input.placeholder], ['Message · / commands', 'Message · / commands'], 'one text, one owner');
     A.ok(!/placeholder/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/glass-comms.js'), 'utf8')), 'no second file writes it');
+  }
+  { // the hint follows the chat on screen: a setup question asked while a group is open left "Ask NOVA or @name" in every other chat
+    const p = await rig.open(), solo = p.chat('Solo', 'mira'), own = 'Message · / commands', hint = () => p.input.placeholder; await p.go(p.chat('Team', 'agent'));
+    await p.GroupChat.startWith(['mira', 'finn']); await p.settle(); const team = p.now().id, asks = hint();
+    A.ok(p.now().conversationMode === 'group' && /@name/.test(asks), 'a group names who hears it: ' + asks);
+    p.Chat.beginInterview(() => {}, { placeholder: 'about you' }); A.eq(hint(), asks, 'also while a setup question is open: what is typed in a group goes to the group');
+    await p.go(solo); A.eq(hint(), 'about you', 'elsewhere the question gets the words, and the box says so');
+    p.Chat.endInterview(); const after = [hint()]; await p.go(team); after.push(hint()); await p.go(solo); after.push(hint());
+    A.eq(after, [own, asks, own], 'the question is over: each chat says its own');
   }
   A.report('chat-drawn-again.test');
 })().catch(e => { console.error('FAIL: ' + (e && e.stack || e)); process.exit(1); });

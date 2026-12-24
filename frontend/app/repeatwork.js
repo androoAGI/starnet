@@ -275,8 +275,10 @@
     };
     // ONE KEY PER JOB, at the end of its last words: when more of the same run is drawn (its answer handed back in pieces), the key moves down.
     // The keys of older jobs are quiet beside a mouse (comms-layout.css).
-    for (const old of el.parentNode && el.parentNode.querySelectorAll ? el.parentNode.querySelectorAll('.cmsg-repeat') : []) if (old.dataset.sourceRunId === source.runId) old.remove(); else old.classList.add('older');
+    const keys = () => [...(el.parentNode && el.parentNode.querySelectorAll ? el.parentNode.querySelectorAll('.cmsg-repeat') : [])];
+    for (const old of keys()) if (old.dataset.sourceRunId === source.runId) old.remove();
     el.appendChild(b);
+    keys().forEach((k, i, all) => k.classList.toggle('older', i < all.length - 1));   // the newest job is the last one in the log
   }
 
   function placement(plan, room, esc) {

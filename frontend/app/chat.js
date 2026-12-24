@@ -1413,7 +1413,7 @@ const Chat = (() => {
     if (beatCards) beatCards.reset();
     beatCards = (typeof BeatCard !== 'undefined' && BeatCard.create) ? BeatCard.create({ vanish: vanish }) : null;
     beatSlot = beatCards ? beatCards.slot : null;
-    log = el('chat-log'); input = el('chat-input'); statusEl = el('chat-status');
+    log = el('chat-log'); input = el('chat-input'); statusEl = el('chat-status'); boxHint();
     watchSysRuns(log);
     // STEADY VIEW (app/steadyview.js): one resolver per COMMS log. A new session starts clean, so what still waited lands first.
     if (steady) steady.flush();
@@ -1983,7 +1983,7 @@ const Chat = (() => {
     else if (modelEl) { modelEl.classList.remove('comms-agent-warn'); renderIdBar(); }
   }
   function renderIdBar() {
-    if (typeof GroupChat !== 'undefined') GroupChat.bind(activeWs);
+    if (typeof GroupChat !== 'undefined') GroupChat.bind(activeWs); boxHint();
     const sel = el('comms-agent-select'); const modelEl = el('comms-agent-model'); const bar = el('comms-idbar');
     if (!sel) return;
     // an active roster-out-of-sync notice wins the model slot: don't overwrite the honest state with a stale
@@ -8836,8 +8836,8 @@ const Chat = (() => {
     renderingHistory = true;   // suppress the per-row entrance animation across this bulk replay (restored below)
     const delivs = onlyTurns ? [] : replayableDeliverables(activeWs);
     const delivAgent = (activeWs && activeWs.agentId) || 'agent';
-    let di = 0; const ends = new Map(h.filter(m => m && m.sourceRunId && m.kind !== 'deliverable' && m.role !== 'user').map(m => [m.sourceRunId, m]));   // the last thing each run wrote
-    const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // unfinished runs: never an example
+    let di = 0; const ends = new Map(h.filter(m => m && m.sourceRunId && !m.sys && (m.role === 'tool' || m.role === 'assistant' && /\S/.test(m.content || ''))).map(m => [m.sourceRunId, m]));   // each run's last row
+    const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // unfinished runs
     if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // first: a file row teaches the ledger's copy its workspace, root and id
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
@@ -8887,7 +8887,7 @@ const Chat = (() => {
         if (pi % 2 === 1) { steerRow(parts[pi], stamp); continue; }
         if (!parts[pi].trim()) continue;
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns are plain GROUPED messages
-        const run = r.d.__run = m.sourceRunId; if (run && r.d.previousElementSibling?.__run === run) r.d.classList.add('ts-repeat');   // one answer in steps reads as one text
+        const run = r.d.__run = m.sourceRunId; if (run && r.d.previousElementSibling?.__run === run) r.d.classList.add('ts-repeat');   // one answer reads as one text
         if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
         else if (pi === parts.length - 1 && ends.get(m.sourceRunId) === m && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
@@ -8928,6 +8928,7 @@ const Chat = (() => {
         n.classList.remove('ts-repeat'); log.insertBefore(n, before);
       }
     } } finally { insertingDelivery = false; }
+    log.querySelectorAll('.cmsg-repeat').forEach((b, i, all) => b.classList.toggle('older', i < all.length - 1));   // the newest job is the last one in the log, whenever it was delivered
     syncTimeBreaks();
     pruneLog();
     flushSysRuns();
@@ -11477,7 +11478,7 @@ const Chat = (() => {
     slashModelIds = [];   // claim the slot so a slow catalog can't fire a fetch per keystroke
     Harness.listModels().then(list => {
       slashModelIds = (Array.isArray(list) ? list : []).map(m => (m && m.id) || '').filter(Boolean);
-      if (input && input.value && input.value[0] === '/') openSlash(input.value.slice(1));
+      if (!slashAway && input && input.value && input.value[0] === '/') openSlash(input.value.slice(1));
     }).catch(() => { slashModelIds = []; });
   }
   // Live value sets. Each returns [{value, hint}] and NEVER throws — a missing module just means no
@@ -12558,18 +12559,17 @@ const Chat = (() => {
   /* ---------- THE AWAKENING (onboarding) interview ----------
      While an interview handler is set, the COMMS input feeds the onboarding script (Onboarding) instead
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
-  let boxHint = null;   // the message box's own hint while a question borrows its place: index.html owns the words
+  // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
+  let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null;
     opts = opts || {};
     clearChoices();
-    if (input) { if (boxHint == null) boxHint = input.placeholder; input.placeholder = opts.placeholder || 'answer to wake your agent…'; }
+    askHint = opts.placeholder || 'answer to wake your agent…'; boxHint();
     status(opts.status || 'waking…');
   }
   function endInterview() {
-    interview = null;
-    clearChoices();
-    if (input && boxHint != null) input.placeholder = boxHint; boxHint = null;
+    interview = null; clearChoices(); boxHint();
     status('online');
     // a memory deck that arrived MID-interview queued behind the focused flow — drain it now that the
     // question is answered (short hold so the interview's closing line lands first, not under the deck).
