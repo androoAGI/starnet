@@ -48,8 +48,8 @@
   // the delete's toast when other routines still read from the deleted one (POST /api/cron/remove `dependents`)
   function deletedWithReaders(dependents) {
     const names = (Array.isArray(dependents) ? dependents : []).map(d => (d && (d.name || d.id)) || '').filter(Boolean);
-    if (!names.length) return 'routine deleted';
-    return 'routine deleted — ' + names.join(', ') + (names.length === 1 ? ' still reads' : ' still read') + ' from it: open EDIT TASK on ' + (names.length === 1 ? 'it' : 'each') + ' to take it out';
+    if (!names.length) return 'schedule deleted';
+    return 'schedule deleted — ' + names.join(', ') + (names.length === 1 ? ' still reads' : ' still read') + ' from it: open EDIT TASK on ' + (names.length === 1 ? 'it' : 'each') + ' to take it out';
   }
   /* an authoritative ISO instant -> the viewer's own wall clock ("Thu, Aug 13, 5:30 PM EDT"). Pure
      display: the instant comes from the server's schedule math, this only decides which clock face it is
@@ -138,36 +138,36 @@
           '<div data-auto-panel="0"><p class="sn-menu-note">Give each run the files and background it needs.</p>' +
             '<label class="sn-menu-field">Project folder<input id="rt-workdir" class="key-input" placeholder="Approved absolute path (optional)"></label>' +
             '<label class="sn-menu-field">Saved skills<input id="rt-skills" class="key-input" placeholder="Skill names, separated by commas"></label>' +
-            '<label class="sn-menu-field">Results from other routines<input id="rt-context" class="key-input" placeholder="Routine IDs, separated by commas"></label></div>' +
+            '<label class="sn-menu-field">Results from other schedules<input id="rt-context" class="key-input" placeholder="Schedule IDs, separated by commas"></label></div>' +
           '<div data-auto-panel="1" hidden><p class="sn-menu-note">Optional script and tool restrictions for this job.</p>' +
             '<label class="sn-menu-field">Pre-check script<input id="rt-script" class="key-input" placeholder="Path relative to the project"></label>' +
-            '<label class="rt-term"><input type="checkbox" id="rt-no-agent"> Run the script only, without a model</label>' +
-            '<label class="sn-menu-field">Allowed toolsets<input id="rt-toolsets" class="key-input" placeholder="Toolset ids, e.g. web, cabinet; blank uses station defaults"></label></div>' +
+            '<label class="set-row rt-term"><input type="checkbox" id="rt-no-agent"><span>Run the script only, without a model</span></label>' +
+            '<label class="sn-menu-field">Allowed tool groups<input id="rt-toolsets" class="key-input" placeholder="For example web, cabinet. Empty means the usual ones"></label></div>' +
           '<div data-auto-panel="2" hidden><p class="sn-menu-note">Choose where the result goes.</p>' +
             '<label class="sn-menu-field">Result destination<select id="rt-deliver" class="key-input"><option value="local">Keep in StarNet</option><option value="origin">Return to this conversation</option></select></label>' +
-            '<label class="rt-term"><input type="checkbox" id="rt-continue"> Allow follow-up in that conversation</label></div>' +
-        '<div data-auto-panel="3" hidden><p class="sn-menu-note">This routine inherits the agent’s existing access. Extra unattended permissions are off unless you grant them below. Placing a WORKBENCH on the floor does not grant them.</p>' +
+            '<label class="set-row rt-term"><input type="checkbox" id="rt-continue"><span>Allow follow-up in that conversation</span></label></div>' +
+        '<div data-auto-panel="3" hidden><p class="sn-menu-note">This schedule inherits the agent’s existing access. Extra unattended permissions are off unless you grant them below. Placing a WORKBENCH on the floor does not grant them.</p>' +
         // UNATTENDED TERMINAL GRANT — default OFF, and it must stay a deliberate tick: this is the one control
         // that lets a scheduled run execute commands with nobody watching. The label states the risk plainly
         // rather than selling the feature (truthful telemetry applies to consent copy too).
-        '<label class="rt-term" for="rt-term" style="display:flex;gap:.5em;align-items:flex-start;cursor:pointer">' +
-          '<input type="checkbox" id="rt-term" style="margin-top:.25em">' +
-          '<span>Let this routine use the <b>terminal</b> ' +
-          '<span class="dim">— runs shell commands and tests unattended, with nobody watching. Only for routines you trust.</span></span>' +
+        '<label class="set-row rt-term" for="rt-term">' +
+          '<input type="checkbox" id="rt-term">' +
+          '<span>Let this schedule use the <b>terminal</b> ' +
+          '<span class="dim">— runs shell commands and tests unattended, with nobody watching. Only for schedules you trust.</span></span>' +
         '</label>' +
         // UNATTENDED CONNECTOR GRANT — separate tick from the terminal: an MCP call reaches an outside service
         // but gets no host-process capability, so the two have genuinely different blast radii and must not be
         // bundled behind one consent. Also default OFF.
-        '<label class="rt-term" for="rt-conn" style="display:flex;gap:.5em;align-items:flex-start;cursor:pointer">' +
-          '<input type="checkbox" id="rt-conn" style="margin-top:.25em">' +
-          '<span>Let this routine use your <b>connected tools</b> ' +
-          '<span class="dim">— the MCP connectors you set up in ⇄ ABILITIES, called unattended on your behalf. Connectors you switched off stay off.</span></span>' +
+        '<label class="set-row rt-term" for="rt-conn">' +
+          '<input type="checkbox" id="rt-conn">' +
+          '<span>Let this schedule use your <b>connected tools</b> ' +
+          '<span class="dim">— the services you set up in CONNECT › ABILITIES, used unattended on your behalf. What you switched off there stays off.</span></span>' +
         '</label>' +
         // UNATTENDED IMAGES GRANT — its own tick: making a picture opens no shell and no outside account, but each
         // one can cost money, so it is never bundled with the two above. Also default OFF.
-        '<label class="rt-term" for="rt-img" style="display:flex;gap:.5em;align-items:flex-start;cursor:pointer">' +
-          '<input type="checkbox" id="rt-img" style="margin-top:.25em">' +
-          '<span>Let this routine make <b>images</b> ' +
+        '<label class="set-row rt-term" for="rt-img">' +
+          '<input type="checkbox" id="rt-img">' +
+          '<span>Let this schedule make <b>images</b> ' +
           '<span class="dim">— generates pictures unattended, with nobody approving each one. Each picture can cost money and counts toward your spend caps.</span></span>' +
         '</label>' +
         '</div>' +
@@ -184,8 +184,8 @@
     // rail with the loops lane — 'active' alone would collide. wire() runs after mountConsole has appended
     // every pane to `body`, so all the querySelector wiring below resolves exactly as it always did.
     const sections = [
-      { id: 'routines', label: 'ACTIVE ROUTINES', glyph: '◷', build: frag(secActive) },
-      { id: 'routines-create', label: 'CREATE ROUTINE', glyph: '✦', build: frag(secCreate) }
+      { id: 'routines', label: 'ACTIVE SCHEDULES', glyph: '◷', build: frag(secActive) },
+      { id: 'routines-create', label: 'CREATE SCHEDULE', glyph: '✦', build: frag(secCreate) }
     ];
     function wire() {
     const listEl = body.querySelector('#rt-list'), gateEl = body.querySelector('#rt-gate');
@@ -215,7 +215,7 @@
     function showRunOut(rowEl, id) {
       lastRunId = id;
       const nmEl = rowEl && rowEl.querySelector('.mc-top b');
-      const nm = (nmEl && nmEl.textContent) || 'routine';
+      const nm = (nmEl && nmEl.textContent) || 'schedule';
       outEl.hidden = false;
       outEl.innerHTML = '<div class="rt-out-h">▶ RAN <b>' + esc(nm) + '</b><button class="rt-out-x bb xs" type="button" title="dismiss">✕</button></div><div class="rt-out-b">running…</div>';
       if (rowEl) rowEl.insertAdjacentElement('afterend', outEl);
@@ -349,12 +349,12 @@
       const relOf = t => fmtRel(typeof t === 'number' ? new Date(t).toISOString() : t);
       if (hh.healthy) {
         const age = hh.lastSuccessAt != null ? relOf(hh.lastSuccessAt) : 'just now';
-        return ' <span class="dim">· tick healthy — last success ' + esc(age) + '</span>';
+        return ' <span class="dim">· last looked for due work ' + esc(age === 'now' ? 'just now' : age) + '</span>';
       }
       // Armed but not proven healthy: surface WHY, never a fake-green. A real tick error wins; otherwise we honestly
       // say we're still waiting for the first successful tick (no success timestamp yet).
-      if (hh.lastTickError) return ' <span style="color:var(--bad)">· tick error — ' + esc(hh.lastTickError) + '</span>';
-      return ' <span class="dim">· waiting for first tick…</span>';
+      if (hh.lastTickError) return ' <span style="color:var(--bad)">· the last look for due work failed: ' + esc(hh.lastTickError) + '. If this stays, restart StarNet.</span>';
+      return ' <span class="dim">· about to look for due work for the first time…</span>';
     }
     // Per-job DELIVERY OUTCOME (scheduler-audit): a routine can succeed while its channel notification fails — that
     // failure is durable (cron-store markDelivery) and must be visible, never swallowed. Show ONLY a failure (the
@@ -372,7 +372,7 @@
         // itself plus every earlier result it superseded
         const undelivered = pending.reduce((n, f) => n + 1 + Math.max(0, Number(f.superseded) || 0), 0);
         line = '<div class="mc-detail">' + pending.length + ' result' + (pending.length === 1 ? '' : 's') + ' awaiting delivery' +
-          (held ? ' · held until the routine is resumed'
+          (held ? ' · held until the schedule is resumed'
             : (retry ? ' · next retry ' + esc(wallClock(new Date(retry).toISOString())) : '') +
               (maxPendingDeliveries > 0 && undelivered >= maxPendingDeliveries ? ' · new runs deferred until the destination recovers' : '')) + '</div>';
       }
@@ -386,7 +386,7 @@
     // streak shows how close it is to the ceiling. Nothing is rendered for a clean job (honest no-signal).
     // what went wrong, in the words the chat uses for the same failure; one it cannot name keeps the station's own words
     function failureWords(raw) {
-      if (raw === 'schedule-unfireable') return 'schedule can never fire — reschedule this routine';
+      if (raw === 'schedule-unfireable') return 'its time never comes — press RESCHEDULE and pick another time';
       const f = typeof Friendly !== 'undefined' ? Friendly.friendlyError(raw) : null;
       return f && f.kind && f.kind !== 'unknown' && f.userMessage ? f.userMessage : raw;
     }
@@ -454,22 +454,22 @@
           'Runs without ' + paused.missing.map(g => ({ workbench: 'the terminal', connectors: 'your connected tools', studio: 'images' })[g] || g).join(' and ') + ': ' + paused.why
           + (paused.kind === 'held' ? '' : '. Press REVIEW ACCESS to allow it again')) : '') +
         grantBadge(!!j.scriptChanged, '⚠ script changed', 'Review this version before the script runs again') +
-        grantBadge(inForce('workbench'), '⌘ terminal', 'this routine may run shell commands unattended') +
-        grantBadge(inForce('connectors'), '⧉ connected tools', 'this routine may call your MCP connectors unattended') +
-        grantBadge(inForce('studio'), '▣ images', 'this routine may make images unattended');
+        grantBadge(inForce('workbench'), '⌘ terminal', 'this schedule may run shell commands unattended') +
+        grantBadge(inForce('connectors'), '⧉ connected tools', 'this schedule may use your connected tools unattended') +
+        grantBadge(inForce('studio'), '▣ images', 'this schedule may make images unattended');
       // a routine made from a chat (the agent's routine.create) carries no grant, and the create form is the only other
       // place one is set — so images can be allowed on the row itself. A script-only routine never calls a model.
       // On one whose access is paused it gives back images alone; REVIEW ACCESS gives back all of it.
       const canAllowImages = !inForce('studio') && !j.noAgent && !j.scriptChanged;
       const skillCount = Array.isArray(j.skills) ? j.skills.length : 0;
       const runtimeBadge =
-        grantBadge(!!j.noAgent, '⚙ script only', 'this routine completes without calling a model') +
+        grantBadge(!!j.noAgent, '⚙ script only', 'this schedule completes without calling a model') +
         grantBadge(!!j.script && !j.noAgent, '⚙ pre-check', 'a script decides whether the agent should wake') +
         // `skills` may be absent on a hand-seeded / older job — an undefined read here threw and the catch painted
         // "sidecar offline" over a perfectly live panel (stranded-user sweep, 2026-08-22). Guard every array read.
         grantBadge(skillCount > 0, '✦ ' + skillCount + ' skill' + (skillCount === 1 ? '' : 's'), 'saved skills preload on every run') +
-        grantBadge(!!(j.contextFrom && j.contextFrom.length), '⇢ pipeline', 'uses successful output from upstream routines') +
-        grantBadge(j.enabledToolsets != null, '⊣ restricted tools', 'this routine has an explicit per-job toolset intersection') +
+        grantBadge(!!(j.contextFrom && j.contextFrom.length), '⇢ pipeline', 'starts from the results of other schedules') +
+        grantBadge(j.enabledToolsets != null, '⊣ restricted tools', 'this schedule may use only some groups of tools') +
         grantBadge(String(j.deliver || 'local') !== 'local', '↗ delivery', 'results are delivered to approved destinations');
       // the cadence in words, with the exact expression kept as the tip — a beginner reads "every Tuesday
       // at 9:00 AM", and the audit string that actually fires the job is one hover away, never hidden.
@@ -502,20 +502,20 @@
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +
-          '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per routine"' : '') + '>▶ RUN NOW</button>' +
+          '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per schedule"' : '') + '>▶ RUN NOW</button>' +
           // A settled one-shot can be rescheduled, never switched on again.
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
           '<button class="bb xs" data-act="history"' + (j.lastRunAt || j.runsAgain || j.cutOffAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           '<span class="rt-access" style="display:contents">' +
           (paused ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
             j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
-          (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this routine using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
+          (grantsOf.length ? '<button class="bb xs" data-act="revoke" title="stop this schedule using the terminal / your connected tools / making images">⌫ REVOKE ACCESS</button>' : '') +
           '</span>' +
           '<details class="rt-manage"><summary>MANAGE</summary><div class="mc-acts">' +
           '<button class="bb xs" data-act="edit">✎ EDIT TASK</button>' +
           '<button class="bb xs" data-act="resched">◷ RESCHEDULE</button>' +
           '<span class="rt-image-access" style="display:contents">' +
-          (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this routine make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
+          (canAllowImages ? '<button class="bb xs" data-act="allow-images" title="let this schedule make images with nobody approving each one — each picture can cost money and counts toward your spend caps">▣ ALLOW IMAGES</button>' : '') +
           '</span>' +
           '<button class="bb xs danger" data-act="remove">✕ DELETE</button>' +
           '</div></details>' +
@@ -622,11 +622,11 @@
       const degraded = j && j.degraded;
       const degradedBlock = degraded
         ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
-            '<div class="brief-k" style="color:var(--bad)">✕ ROUTINE STORE IS DAMAGED</div>' +
-            '<div class="brief-v">The saved routines file could not be read and no backup was usable. It was moved aside, <b>not erased</b>, and ' +
-            'routines are frozen so nothing is overwritten.' +
-            (degraded.quarantinePath ? '<div class="dim" style="margin-top:4px;font-size:11px;word-break:break-all">quarantined copy: ' + esc(degraded.quarantinePath) + '</div>' : '') +
-            '<div class="dim" style="margin-top:4px;font-size:11px">Restore that file as cron.jobs.json and restart, or accept the loss to start over.</div>' +
+            '<div class="brief-k" style="color:var(--bad)">✕ THE SCHEDULES FILE IS DAMAGED</div>' +
+            '<div class="brief-v">The saved schedules file could not be read and no backup was usable. It was moved aside, <b>not erased</b>, and ' +
+            'schedules are frozen so nothing is overwritten.' +
+            (degraded.quarantinePath ? '<div class="dim" style="margin-top:4px;word-break:break-all">The damaged copy: ' + esc(degraded.quarantinePath) + '</div>' : '') +
+            '<div class="dim" style="margin-top:4px">Restore that file as cron.jobs.json and restart, or accept the loss to start over.</div>' +
             '<div style="margin-top:8px"><button class="bb xs danger" id="rt-degraded-clear">✕ ACCEPT LOSS AND CONTINUE</button></div>' +
           '</div></div>'
         : '';
@@ -646,7 +646,7 @@
       gateEl.innerHTML = degradedBlock + (j && j.halted
         ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
             '<div class="brief-k" style="color:var(--bad)">✕ SCHEDULING IS STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your routines are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
+            '<div class="brief-v">Your schedules are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
             '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
           '</div></div>'
         : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'
@@ -661,9 +661,9 @@
         degradedBtn.disabled = true; degradedBtn.textContent = '… accepting';
         try {
           const r = await Harness.api.post('/api/cron/degraded/clear', { confirm: true });
-          if (r.ok) { notify('routine store reset — the damaged copy stays on disk', 'warn'); sfx('click'); }
-          else { notify('could not reset the routine store: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
-        } catch (_) { notify('could not reach the station — the routine store was not reset', 'warn'); sfx('bad'); }
+          if (r.ok) { notify('started with an empty schedules file — the damaged copy stays on disk', 'warn'); sfx('click'); }
+          else { notify('could not start a new schedules file: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
+        } catch (_) { notify('could not reach the station — the schedules file was not changed', 'warn'); sfx('bad'); }
         refresh();
       });
       const armBtn = gateEl.querySelector('#rt-arm');
@@ -672,7 +672,7 @@
         armBtn.disabled = true; armBtn.textContent = want ? '… turning on' : '… turning off';
         try {
           const r = await Harness.api.post('/api/cron/arm', { enabled: want });
-          if (r.ok) { notify(want ? 'scheduling is on — routines will run on schedule' : 'scheduling is off', want ? 'good' : 'warn'); sfx('click'); }
+          if (r.ok) { notify(want ? 'scheduling is on — your schedules run at their times' : 'scheduling is off', want ? 'good' : 'warn'); sfx('click'); }
           else { notify('could not change scheduling: ' + Harness.api.why(r), 'warn'); sfx('bad'); }
         } catch (_) { notify('could not reach the station — scheduling was not changed', 'warn'); sfx('bad'); }
         refresh();   // re-render the badge from the authoritative GET /api/cron enabled
@@ -740,7 +740,7 @@
       propBtn.disabled = true; sfx('click');
       try {
         const r = await AutoJobStore.propose();
-        if (r && r.scheduled) { notify(r.scheduled + ' routine' + (r.scheduled === 1 ? '' : 's') + ' scheduled', 'good'); refresh(); }
+        if (r && r.scheduled) { notify(r.scheduled + ' schedule' + (r.scheduled === 1 ? '' : 's') + ' scheduled', 'good'); refresh(); }
       } catch (_) {} finally { propBtn.disabled = false; }
     });
 
@@ -837,7 +837,7 @@
     }
     function openEdit(rowEl, id, btn) {
       const job = listedJobs.find(j => j.id === id);
-      if (!job) { notify('could not load this routine — refresh and try again', 'warn'); return; }
+      if (!job) { notify('could not load this schedule — refresh and try again', 'warn'); return; }
       const host = document.createElement('div');
       host.className = 'rt-edit mc-form';
       // RUN AS — reassign a routine to another crew member without asking the lead in COMMS (user feedback
@@ -861,12 +861,12 @@
         '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
         (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
-        '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
+        '<label class="sn-menu-field">Results from other schedules<input class="key-input" data-edit-context placeholder="Schedule IDs, separated by commas" autocomplete="off"></label>' +
         (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
         '<div class="mc-detail" data-edit-error role="alert" hidden></div>' +
         '<div class="mc-acts"><button class="bb xs" data-edit="save">✓ SAVE CHANGES</button>' +
         // shown only after the desk did not keep a granted routine's permissions through this change (review2 #2)
-        '<button class="bb xs danger" data-edit="save-without" style="display:none" title="save this change, and the routine stops doing what it was allowed to do with nobody watching">SAVE WITHOUT ITS PERMISSIONS</button>' +
+        '<button class="bb xs danger" data-edit="save-without" style="display:none" title="save this change, and the schedule stops doing what it was allowed to do with nobody watching">SAVE WITHOUT ITS PERMISSIONS</button>' +
         '<button class="bb xs" data-edit="cancel">CANCEL</button></div>';
       rowEl.insertAdjacentElement('afterend', host);
       btn.classList.add('on');
@@ -892,7 +892,7 @@
       // form then says what stands there: another window's or an agent's edit is never replaced unseen (12-23).
       const shown = { name: job.name || '', prompt: job.prompt || '', agentId: job.agentId || '', contextFrom: job.contextFrom || [] };
       const nowSays = { name: v => 'The name is now “' + v + '”.', prompt: v => (flow ? 'Its runs now ask for: “' : 'The instructions now say: “') + v + '”', agentId: v => 'It now runs as ' + agentLabel(v || 'agent') + '.',
-        contextFrom: v => (v || []).length ? 'It now reads from ' + contextNames(v, listedJobs) + '.' : 'It no longer reads from other routines.' };
+        contextFrom: v => (v || []).length ? 'It now reads from ' + contextNames(v, listedJobs) + '.' : 'It no longer reads from other schedules.' };
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
@@ -900,8 +900,8 @@
         if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
         const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(shown.prompt) ? shown.prompt : promptEl.value.trim();
         const ctx = contextEdit(shown.contextFrom, contextEl.value);
-        const error = !name ? 'give this routine a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this routine') : '')
-          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
+        const error = !name ? 'give this schedule a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this schedule') : '')
+          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a schedule ID' : ctx.list.length > CONTEXT_MAX ? 'a schedule can read from at most ' + CONTEXT_MAX + ' others' : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
         // Only send changed fields. An agent may have edited the other field since this form opened;
@@ -932,14 +932,14 @@
           const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, was, keepGrants: true } : { id, patch, was });
           if (!response.ok && response.j && response.j.code === 'routine_changed') {
             const now = response.j.job || {};
-            errorEl.textContent = 'Not saved: this routine was changed somewhere else while this form was open. ' + (response.j.fields || []).map(k => nowSays[k] ? nowSays[k](now[k]) : '').filter(Boolean).join(' ') +
+            errorEl.textContent = 'Not saved: this schedule was changed somewhere else while this form was open. ' + (response.j.fields || []).map(k => nowSays[k] ? nowSays[k](now[k]) : '').filter(Boolean).join(' ') +
               ' Save again to replace that with what you have here, or cancel to keep it.';
             errorEl.hidden = false; sfx('bad');
             for (const k of response.j.fields || []) shown[k] = now[k] || (k === 'contextFrom' ? [] : '');
             return;
           }
           if (holds && !response.ok && (response.code === 'desk_confirm_required' || response.code === 'desk_only' || response.code === 'desk_locked')) {
-            errorEl.textContent = 'Not saved: ' + Harness.api.why(response) + ', so this routine cannot keep its unattended permissions through this change. ' +
+            errorEl.textContent = 'Not saved: ' + Harness.api.why(response) + ', so this schedule cannot keep its unattended permissions through this change. ' +
               'You can save it without them: it keeps running on its schedule, but no longer does what it was allowed to do with nobody watching.';
             errorEl.hidden = false; withoutBtn.style.display = ''; sfx('bad');
             return;
@@ -950,7 +950,7 @@
           const savedAs = (got, want) => Array.isArray(want) ? JSON.stringify((Array.isArray(got) ? got : []).map(String)) === JSON.stringify(want) : got === want;
           if (!result.job || Object.keys(patch).some(k => !savedAs(result.job[k], patch[k]))) throw new Error('could not verify the saved changes');
           const dropped = Array.isArray(result.grantsDropped) ? result.grantsDropped : [];
-          notify(dropped.length ? 'routine updated — it no longer works unattended, because what it runs changed' : 'routine updated', 'good'); sfx('click'); closeEdit(); refresh();
+          notify(dropped.length ? 'schedule updated — it no longer works unattended, because what it runs changed' : 'schedule updated', 'good'); sfx('click'); closeEdit(); refresh();
         } catch (e) {
           errorEl.textContent = (e && e.message) || 'could not reach the station — changes were not saved';
           errorEl.hidden = false; sfx('bad');
@@ -966,7 +966,7 @@
       const host = document.createElement('div');
       host.className = 'rt-resched';
       host.innerHTML =
-        '<div class="rt-when-k">MOVE THIS ROUTINE TO…</div>' +
+        '<div class="rt-when-k">MOVE THIS SCHEDULE TO…</div>' +
         (typeof SchedPicker !== 'undefined' ? SchedPicker.html({}) : '<input class="key-input" data-sp-input autocomplete="off">') +
         '<div class="rt-resched-pv dim"></div>' +
         '<div class="mc-acts"><button class="bb xs" data-resched="save">✓ SAVE SCHEDULE</button>' +
@@ -1032,7 +1032,7 @@
         const h = await Harness.api.get('/api/cron/history?id=' + encodeURIComponent(id) + '&limit=10');
         if (!box.isConnected) return;
         const runs = (h && h.ok && Array.isArray(h.runs)) ? h.runs : null;
-        box.innerHTML = runs == null ? '<div class="mc-detail" style="color:var(--bad)">could not read this routine’s history</div>'
+        box.innerHTML = runs == null ? '<div class="mc-detail" style="color:var(--bad)">could not read this schedule’s history</div>'
           : runs.length ? runs.map(historyLine).join('')
           : '<div class="mc-detail dim">no recorded runs yet</div>';
       } catch (_) { if (box.isConnected) box.innerHTML = '<div class="mc-detail" style="color:var(--bad)">could not reach the station</div>'; }
@@ -1073,8 +1073,8 @@
         sfx('bad');
         // routine-deps: a delete names the routines that still read from it (their fires fail on it until it is edited out)
         try { const r = await Harness.api.post('/api/cron/remove', { id }); const readers = r.ok && r.j && Array.isArray(r.j.dependents) ? r.j.dependents : [];
-          notify(r.ok ? deletedWithReaders(readers) : 'could not delete this routine: ' + Harness.api.why(r), r.ok && !readers.length ? 'good' : 'warn'); }
-        catch (_) { notify('could not reach the station — the routine was not deleted', 'warn'); }
+          notify(r.ok ? deletedWithReaders(readers) : 'could not delete this schedule: ' + Harness.api.why(r), r.ok && !readers.length ? 'good' : 'warn'); }
+        catch (_) { notify('could not reach the station — the schedule was not deleted', 'warn'); }
         if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true);   // its failed runs have nothing left to run again
         refresh(); return;
       }
@@ -1084,7 +1084,7 @@
         sfx('click');
         // A REVOKE CLAIM MUST BE PROVEN, not assumed: a rejected request left the standing unattended grant in
         // force while the station said "access revoked" — the one lie a permission surface can never tell.
-        try { const r = await Harness.api.post('/api/cron/update', { id, patch: { unattendedGrants: [] } }); notify(r.ok ? 'access revoked' : 'could NOT revoke access: ' + Harness.api.why(r) + ' — the routine still has it', r.ok ? 'good' : 'warn'); }
+        try { const r = await Harness.api.post('/api/cron/update', { id, patch: { unattendedGrants: [] } }); notify(r.ok ? 'access revoked' : 'could NOT revoke access: ' + Harness.api.why(r) + ' — the schedule still has it', r.ok ? 'good' : 'warn'); }
         catch (_) { notify('could not reach the station — access was NOT revoked', 'warn'); }
         refresh(); return;
       }
@@ -1095,7 +1095,7 @@
           const r = await Harness.api.post('/api/cron/update', { id, patch: {}, keepGrants: true });
           const ok = !!(r.ok && r.j?.grantsConfirmed);
           notify(ok ? 'unattended access confirmed' : r.ok ? 'no access changes to confirm' : 'access not confirmed — ' + Harness.api.why(r), ok ? 'good' : 'warn');
-        } catch (_) { notify('could not verify access — check the refreshed routine', 'warn'); }
+        } catch (_) { notify('could not verify access — check the refreshed schedule', 'warn'); }
         refresh(); return;
       }
       if (act === 'allow-images') {
@@ -1109,7 +1109,7 @@
           const r = await Harness.api.post('/api/cron/update', { id, patch: {}, addGrants: ['studio'] });
           const job = r.ok ? r.j.job : null;
           const saved = !!(job && Array.isArray(job.unattendedGrants) && job.unattendedGrants.indexOf('studio') >= 0);
-          notify(saved ? 'this routine may now make images' : 'could NOT allow images' + (r.ok ? '' : ': ' + Harness.api.why(r)) + ' — the routine still cannot make them', saved ? 'good' : 'warn');
+          notify(saved ? 'this schedule may now make images' : 'could NOT allow images' + (r.ok ? '' : ': ' + Harness.api.why(r)) + ' — the schedule still cannot make them', saved ? 'good' : 'warn');
         } catch (_) { notify('could not reach the station — images were NOT allowed', 'warn'); }
         refresh(); return;
       }
@@ -1120,8 +1120,8 @@
         sfx('click'); const on = rowEl.dataset.on === '1';
         try {
           const r = await Harness.api.post('/api/cron/update', { id, patch: { enabled: !on } });
-          if (!r.ok) notify(on ? 'could NOT pause: ' + Harness.api.why(r) + ' — the routine is still armed' : 'could NOT enable this routine: ' + Harness.api.why(r), 'warn');
-        } catch (_) { notify('could not reach the station — the routine was NOT ' + (on ? 'paused' : 'enabled'), 'warn'); }
+          if (!r.ok) notify(on ? 'could NOT pause: ' + Harness.api.why(r) + ' — the schedule is still on' : 'could NOT enable this schedule: ' + Harness.api.why(r), 'warn');
+        } catch (_) { notify('could not reach the station — the schedule was NOT ' + (on ? 'paused' : 'enabled'), 'warn'); }
         refresh(); return;
       }
       if (act === 'run') {
@@ -1141,7 +1141,7 @@
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
           if (sync && (sync.stale || sync.inflight || sync.retryPending)) {
-            ob.innerHTML = '<span style="color:var(--bad)">✕ the station did not answer, so the routine did NOT run</span>';
+            ob.innerHTML = '<span style="color:var(--bad)">✕ the station did not answer, so the schedule did NOT run</span>';
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
         } catch (_) {}
@@ -1181,7 +1181,7 @@
                 if (f && RO.isOutcome(f.outcome)) oc = { outcome: f.outcome, failureCode: f.failureCode || '', ok: f.outcome === 'succeeded' };
                 const nf = rj && rj.lastRefused && String(rj.lastRefused.runId) === String(ownRunId) ? rj.lastRefused : null;
                 const said = nf && typeof RO.notAllowedSaid === 'function' ? RO.notAllowedSaid(nf.count, nf.tools) : '';
-                if (oc.ok && said) notOk = 'routine finished, but ' + said;
+                if (oc.ok && said) notOk = 'schedule finished, but ' + said;
               } catch (_) { /* the entry run's own outcome stands */ }
             }
             // a STOP is its own outcome: neither the red ✕ of a failure nor the green "routine ran"
@@ -1195,7 +1195,7 @@
             // review r8: the toast names the press's OUTCOME — a refusal the provider raised as an error (oc 'refused') is no "routine run
             // failed", and a question is said as one
             const failedPress = oc.outcome === 'failed' || (err && !oc.outcome);
-            notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'routine ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
+            notify(failedPress ? 'schedule run failed' : stoppedPress ? 'schedule stopped before it finished' : oc.outcome === 'asked' ? 'schedule asked a question — ' + why : (why ? 'schedule did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'schedule ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
           }
         } catch (e) { ob.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'run failed') + '</span>'; sfx('bad'); }
         btn.disabled = false; btn.textContent = old;
@@ -1243,7 +1243,7 @@
         const deliveryMode = body.querySelector('#rt-deliver').value;
         const activeSession = (typeof Workstreams !== 'undefined' && Workstreams.active) ? Workstreams.active() : null;
         const attachToSession = !!body.querySelector('#rt-continue').checked;
-        if ((deliveryMode === 'origin' || attachToSession) && !activeSession) throw new Error('Open the conversation this routine should return to, then save again.');
+        if ((deliveryMode === 'origin' || attachToSession) && !activeSession) throw new Error('Open the conversation this schedule should return to, then save again.');
         const res = await Harness.api.post('/api/cron', {
           name, prompt, schedule, agentId: agentId || undefined, tz, arm: true,   // ONE ARM RULE (org P16): turns a never-set switch on; an explicit OFF and an E-STOP hold
           dockId: line ? line.dockId : undefined, runsLine: line ? true : undefined,
@@ -1264,10 +1264,10 @@
         // THE MINT GATE'S REFUSALS ARE 200s (declined / near-duplicate name): treating "no error key" as
         // success toasted "scheduled", cleared the form, and the list redrew WITHOUT the routine — the
         // user's work silently gone. Say what actually happened and keep their text in the form.
-        if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a routine with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
+        if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a schedule with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
         // any other refusal is the station's answer in its words (a plain-text refusal used to read as "the station did not answer")
         else if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); }
-        else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar routine already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
+        else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar schedule already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
         else {
           msgEl.textContent = '';
           // HONEST create-confirm: don't claim "scheduled" if the scheduler that fires it is off. armStateLine
@@ -1276,9 +1276,9 @@
           if (r && r.scheduler) schedulerArmed = !!r.scheduler.armed;   // the create reply carries the live arm state
           const arm = (typeof AutoJobs !== 'undefined' && AutoJobs.armStateLine) ? AutoJobs.armStateLine(schedulerArmed) : null;
           const who = line ? 'the ' + String(line.name || 'workflow').toUpperCase() + ' workflow' : agentLabel(agentId || 'agent');
-          if (r && r.scheduler && r.scheduler.halted) notify('routine "' + (name || 'unnamed') + '" saved — the scheduler is on E-STOP, so nothing fires until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn');
+          if (r && r.scheduler && r.scheduler.halted) notify('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn');
           // ONE ARM RULE (org P16): said as it happened — this save turned scheduling on, or it kept the Commander's OFF and offers the switch
-          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; notify('routine "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
+          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
           else if (r && r.scheduler && r.scheduler.offByChoice) {
             msgEl.innerHTML = '✓ saved · scheduling is off (you turned it off), so it will not run yet. <button class="bb xs" id="rt-msg-arm" type="button">▶ TURN SCHEDULING ON</button>';
             const mArm = msgEl.querySelector('#rt-msg-arm');
@@ -1291,8 +1291,8 @@
               refresh();
             });
           }
-          else if (arm) notify('routine "' + (name || 'unnamed') + '" ' + arm.text, 'warn');
-          else notify('routine "' + (name || 'unnamed') + '" scheduled for ' + who, 'good');
+          else if (arm) notify('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn');
+          else notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good');
           sfx('click');
           ['#rt-name', '#rt-prompt'].forEach(s => { body.querySelector(s).value = ''; });
           delete body.querySelector('#rt-prompt').dataset.workflowTakeoverId;

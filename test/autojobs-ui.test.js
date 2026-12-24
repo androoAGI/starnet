@@ -119,7 +119,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(!/deferred/.test(few) && /next retry 09:00/.test(few), 'below the ceiling: a retry time, no deferral claim');
   const held = ctx.deliveryLine({ enabled: false, state: 'paused',
     finalization: { runId: 'p1', state: 'pending', superseded: 120, nextAttemptAt: past } });
-  A.ok(/held until the routine is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
+  A.ok(/held until the schedule is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
   A.ok(!/next retry/.test(held) && !/deferred/.test(held), 'a paused routine promises no retry and no deferred runs');
   const autoPaused = ctx.deliveryLine({ enabled: false, state: 'error', disabledReason: 'consecutive-failures',
     finalization: { runId: 'e1', state: 'pending', nextAttemptAt: past } });
@@ -139,7 +139,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.eq(jobsPage, 'Schedules', 'fixture: AUTOMATE labels the routines page Schedules');
   A.ok(!/Active Routines/.test(src), 'no line sends the Commander to an "Active Routines" no page is called');
   A.ok(src.includes('Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in ' + jobsPage + '.') && src.includes('Saving keeps it off: press ▶ TURN SCHEDULING ON in ' + jobsPage + ' when'), 'the E-STOP and OFF lines name the key and the page it is on');
-  A.ok(src.includes('nothing fires until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › ' + jobsPage.toUpperCase() + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
+  A.ok(src.includes('nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › ' + jobsPage.toUpperCase() + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
   // one switch name: ▶ TURN SCHEDULING ON / ⏸ TURN SCHEDULING OFF
   A.ok(!/ENABLE SCHEDULING<|RESUME SCHEDULING<|DISABLE SCHEDULING</.test(src), 'no ENABLE / RESUME / DISABLE SCHEDULING keys remain');
   A.eq((src.match(/>▶ TURN SCHEDULING ON</g) || []).length >= 3, true, 'E-STOP, OFF and the save note all offer ▶ TURN SCHEDULING ON');
