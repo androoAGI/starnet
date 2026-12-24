@@ -259,33 +259,39 @@ const ContextStrip = (() => {
     return p;
   }
   // A message in words, as COMMS shows it: a question kept at the end of a run is its question and its answers, never the line of
-  // marks it is saved as, a direction folded into the reply is the Commander's, and a picture is its name.
+  // marks it is saved as, and a direction folded into the reply is the Commander's. A picture is what it is called; with no name,
+  // and nothing said beside it, it is its file.
   function words(m) {
     const own=m.role==='user' ? m.content : (typeof Fork!=='undefined' && Fork.readable ? Fork.readable(m.content) : m.content).replace(/(^|\n)\[steering\] [^\n]*/g,'$1');
-    return own.replace(/!\[([^\]]*)\]\(([^)\s]*)[^)]*\)/g,(_,alt,src)=>alt || (/^data:/.test(src) ? 'Picture' : leaf(src))).replace(/\[([^\]]+)\]\([^)]*\)/g,'$1');
+    let file='';
+    const text=own.replace(/!\[([^\]]*)\]\(([^)]*)\)/g,(_,alt,src)=>{file ||= /^data:/.test(src) ? 'Picture' : leaf(src.trim().split(/[\s?#]/)[0]) || 'Picture';return alt;});
+    return text.trim() ? text.replace(/\[([^\]]+)\]\([^)]*\)/g,'$1') : file;
   }
   // A reply's own shape, told in one running text: the items of a list, the rows of a table and a heading stay apart (·),
   // the bars, the rules and the fence around code are left out, and so is the source of a picture drawn in the reply
-  // (comms-visual.js). A name with an underscore in it keeps it. A card shows its first 320 characters, so a book is not read.
+  // (comms-visual.js). A name with an underscore in it keeps it. A card shows 320 characters: what comes long after them is not read.
   function inline(content) {
     const parts=[];
-    let open=false, fence='';
-    for (const raw of content.slice(0,4000).split('\n')) {
-      const line=raw.trim();
-      // A fence is alone on its line, but for the name of its language: ```npm test``` in a sentence is words.
-      if (fence ? line[0]===fence[0] && /^(?:\x60{3,}|~{3,})$/.test(line) : /^(?:\x60{3,}[^\x60]*|~{3,}\s*[\w+#.-]*)$/.test(line)) {
+    let open=false, fence='', told=0;
+    for (const raw of content.split('\n')) {
+      if (told>600) break;
+      const line=raw.slice(0,1000).trim();
+      // A fence opens alone on its line, but for the name of its language: ```npm test``` in a sentence is words. The next line that
+      // starts with one closes it, as in COMMS.
+      if (fence ? line[0]===fence[0] && /^(?:\x60{3}|~{3})/.test(line) : /^(?:\x60{3,}[^\x60]*|~{3,}\s*[\w+#.-]*)$/.test(line)) {
         fence=fence ? '' : /^\W+visual\s*$/i.test(line) ? line[0]+'x' : line[0]; open=false; continue;
       }
       if (fence) {   // code is code: nothing in it is a mark
         if (!line || fence[1]) continue;
         if (open) parts[parts.length-1]+=' '+line.replace(/\s+/g,' '); else parts.push(line.replace(/\s+/g,' '));
-        open=true; continue;
+        open=true; told+=line.length; continue;
       }
       if (!line || /^[|:\s-]+$/.test(line) && line.includes('---') || /^([*_])(?:\s*\1){2,}$/.test(line)) { open=false; continue; }
       const row=/^\|.*\|$/.test(line), item=/^(?:[-*+]|\d+[.)])\s/.test(line);
       const text=(row ? line.split('|').map(c=>c.trim()).filter(Boolean).join(', ') : line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*)/,''))
         .replace(/\*\*|__|\x60/g,'').replace(/(^|[\s(])[*_]+(?=\S)/g,'$1').replace(/(\S)[*_]+(?=[\s).,!?:;]|$)/g,'$1').replace(/\s+/g,' ').trim();
       if (!text) continue;
+      told+=text.length;
       if (open && !row && !item && text===line.replace(/\s+/g,' ')) parts[parts.length-1]+=' '+text; else parts.push(text);
       open=!row && !/^#{1,6}\s/.test(line);
     }
@@ -302,7 +308,8 @@ const ContextStrip = (() => {
     replies.set(latest,{content:latest.content,out});
     return out;
   }
-  // worded: the card says Failed itself (crew-wide.css), so its text is free for what the agent said about it.
+  // worded: the card says Failed itself (crew-wide.css), so its text is free for what the agent said about it. Only something that
+  // is asked of the Commander comes before that: "schedule X failed" would say it a second time.
   function card(w,needs,worded=true) {
     const m=snapshot(w,needs);
     if (m.files.some(f=>!f.root && visual(f.path)) || !(m.status || m.reply || m.files.length)) {
@@ -311,7 +318,8 @@ const ContextStrip = (() => {
       for (const f of m.files) f.root ||= p.roots.get(f.aid+' '+f.path) || '';
     }
     const file=m.files.find(f=>visual(f.path)) || null;
-    const said=(worded && m.failed && m.reply && !m.waiting ? '' : m.status) || (m.reply && (App.railExcerpt ? reply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
+    const asks=m.waiting && !/^(?:routine|failed)$/.test(m.attn?.kind || '');
+    const said=(worded && m.failed && m.reply && !asks ? '' : m.status) || (m.reply && (App.railExcerpt ? reply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
     const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;
     return {file,said,check};
   }

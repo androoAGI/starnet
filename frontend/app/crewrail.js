@@ -654,12 +654,12 @@ const CrewRail = (() => {
     const told='.ws-dot:is(.failed,.unseen)';
     // The older runs of a schedule stand behind its newest one. Opened with its key they are what was asked for: the last of
     // them, and the foot has the rest of a schedule that ran all month.
-    const asked=new Set();
+    const asked=new Set(), rest=new Set();
     let open=0;
-    for(const row of items) {if(row.dataset.runs!=='older') open=row.querySelector('.ws-runs[aria-expanded="true"]')?(wide?cols*2:6):0; else if(open-->0) asked.add(row);}
+    for(const row of items) {if(row.dataset.runs!=='older') open=row.querySelector('.ws-runs[aria-expanded="true"]')?(wide?cols*2:6)+1:0; else if(open>1) {open--;asked.add(row);} else if(open) rest.add(row);}
     const older=flat()?[]:items.filter((row,i)=>i>=keep && !asked.has(row) && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
-      !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou),.ws-pin,.ws-runs') && (wide || !row.querySelector(told)));
+      !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou),.ws-pin,.ws-runs') && (wide || rest.has(row) || !row.querySelector(told)));
     if(wide && older.length) {
       // A card is a tall thing: what is new or failed keeps an agent to two rows, and the foot counts the rest of it.
       // Cards stand in whole rows, so one that has to stay in sight past the first brings the next chats along, not a hole.
@@ -678,7 +678,7 @@ const CrewRail = (() => {
     }
     d.more.hidden=!older.length;
     if(older.length) {
-      const of=(dot,word)=>{const n=wide?older.filter(row=>row.querySelector('.ws-dot.'+dot)).length:0;return n?' · '+n+' '+word:'';};
+      const of=(dot,word)=>{const n=older.filter(row=>row.querySelector('.ws-dot.'+dot)).length;return n?' · '+n+' '+word:'';};
       setText(d.more,d.full?'Show fewer':'Show '+older.length+' more'+of('unseen','new')+of('failed','failed'));
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
@@ -766,8 +766,8 @@ const CrewRail = (() => {
     if(!row || row.closest('#cf-stack')!==stack) return;
     if(row.hasAttribute('title')) {row.dataset.tip=row.getAttribute('title');row.removeAttribute('title');}
     // At the replies' width a job or a decision under a folded agent is one line: what it is about is in its tip alone.
-    const t=size && !mode && (size==='wide' || row.dataset.cf!=='activity') && row.querySelector(':scope > .ws-title');
-    row.toggleAttribute('data-no-tip',!!t && t.scrollHeight<=t.clientHeight+1 && t.scrollWidth<=t.clientWidth+1);
+    const t=size && !mode && row.querySelector(':scope > .ws-title'), more=size==='mid' && row.dataset.cf==='activity' && row.dataset.tip!==t?.textContent;
+    row.toggleAttribute('data-no-tip',!!t && !more && t.scrollHeight<=t.clientHeight+1 && t.scrollWidth<=t.clientWidth+1);
   }
   function preview(d,mine,needs) {
     // Use the same typography and row geometry for other open agents.
