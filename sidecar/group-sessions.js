@@ -995,6 +995,7 @@ function makeGroupSessions(d) {
       await ready;
       // updatedAt + what is waiting on the Commander, so a group you are NOT looking at can still light its rail row
       const row = g => ({ id: g.id, title: g.title, members: g.members.slice(), leadId: g.leadId, updatedAt: g.updatedAt, paused: !!g.paused,
+        newsAt: Math.max(0, g.messages.at(-1)?.at || 0, ...g.turns.map(t => t.endedAt || 0)),   // the last thing there is to read (updatedAt: any change)
         ...(g.projectRoot ? { projectRoot: g.projectRoot } : {}),
         approvals: g.turns.filter(t => t.state === 'waiting for approval').length,
         questions: (g.questions || []).filter(q => q.state === 'pending').length,

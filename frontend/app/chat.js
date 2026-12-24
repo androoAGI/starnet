@@ -2350,21 +2350,8 @@ const Chat = (() => {
      rail's repaint (renames, a first message's auto-title, group membership) call paintTitle. Two owners borrow it and
      hand it back: a PROJECT HOME (project-home.js) while it is shown, and the HUD's ACTIVITY view (hudmode.js titleWas)
      — on exit each calls paintTitle again. A title names WHICH conversation, never run state (comms-header-no-run-state).
-     An untitled group reads like its rail row ('ULTRON, CYPHER +3'); every other name is Workstreams.titleOf. */
-  function sessionTitleText(ws) {
-    if (!ws) return '';
-    // 'Group chat' is the server's placeholder for an untitled group (group-sessions.js create), not a name anyone gave it
-    if ((!ws.title || ws.title === 'Group chat') && ws.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.membersOf) {
-      const members = GroupChat.membersOf(ws.id) || [];
-      if (members.length >= 2) {
-        const ids = [ws.agentId].concat(members.filter(id => id !== ws.agentId)).filter(id => members.includes(id));
-        const nm = id => (typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id;
-        const more = ids.length - 2;
-        return ids.slice(0, 2).map(nm).join(', ') + (more > 0 ? ' +' + more : '');
-      }
-    }
-    return shownName(ws);
-  }
+     The name is the rail's (shownName): an untitled group is its members there too ('ULTRON, CYPHER +3': Workstreams.titleOf). */
+  function sessionTitleText(ws) { return ws ? shownName(ws) : ''; }
   // the name the RAIL prints for a session (App.sessionDisplayName: D12's "New session · NOVA" / "… 2" included), else
   // streamLabel — so the COMMS title and the busy row never name a session the rail no longer shows by that name
   function shownName(w) {

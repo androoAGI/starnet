@@ -106,7 +106,7 @@ A.ok(/id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or c
 const CHAT = read('frontend/app/chat.js');
 const from = CHAT.indexOf('  function sessionTitleText(ws) {'), to = CHAT.indexOf('  function load(ws) {', from);
 A.ok(from > 0 && to > from, 'P26: chat.js has the one COMMS title writer');
-const vm = require('vm');
+const vm = require('vm'), { functionSourceIn } = require('./helpers/source.js');
 function titleFor(ws, opts) {
   opts = opts || {};
   const kids = [];
@@ -121,13 +121,17 @@ function titleFor(ws, opts) {
     el: id => id === 'comms-title' ? title : null,
     // the HUD's view classes live on <html> (hudmode.js, 11-28): a body that says ACTIVITY must not count
     document: { documentElement: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, body: { classList: { contains: () => false } }, createElement: () => ({ className: '', textContent: '' }) },
-    activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New chat') },
-    streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New chat'),
-    GroupChat: { membersOf: () => opts.members || null },
+    activeWs: ws, streamLabel: w => ctx.Workstreams.titleOf(w),
     App: { agentName: id => ({ agent: 'ULTRON', cy: 'CYPHER', a3: 'NOVA', a4: 'IRIS', a5: 'ECHO' })[id] || null, sessionDisplayName: opts.displayName },
     ProjectHome: { owns: () => !!opts.project }
   };
   vm.createContext(ctx);
+  // the crew list's own name for a chat (workstreams.js titleOf), a group nobody named by its members (group-chat.js namesOf)
+  ctx.members = opts.members || [];
+  vm.runInContext(`const generalId = 'general', find = () => null, BUILD_MARK = /^$/, membersById = { get: () => members }, name = id => App.agentName(id) || id;
+    ${functionSourceIn(read('frontend/app/group-chat.js'), 'namesOf')}
+    ${functionSourceIn(read('frontend/app/workstreams.js'), 'titleOf')}
+    this.GroupChat = { namesOf }; this.Workstreams = { active: () => activeWs, titleOf };`, ctx);
   vm.runInContext(CHAT.slice(from, to) + '\nthis.paintTitle = paintTitle;', ctx);
   ctx.paintTitle();
   return { text: title.textContent, tip: title.attrs['data-tip'] };

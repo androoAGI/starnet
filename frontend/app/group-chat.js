@@ -235,12 +235,24 @@ const GroupChat = (() => {
         const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', agentId: m.author === 'user' ? undefined : m.author, content: m.content, ts: m.at, ...(m.projectRoot ? { projectRoot: m.projectRoot } : {}), ...(m.artifactIds?.length ? { artifactIds: m.artifactIds.slice() } : {}) }));
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
-        ws.lastActiveAt = g.updatedAt;
-        if (Workstreams.activeId && Workstreams.activeId() === g.id) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
+        const open = Workstreams.activeId && Workstreams.activeId() === g.id;
+        ws.lastActiveAt = open ? g.updatedAt : Math.max(ws.lastActiveAt || 0, newsAt(g));
+        if (open) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
         if (typeof Composer !== 'undefined') Composer.arrived(ws, g);
       }
     }
     return ws;
+  }
+  // what an unnamed group is called, in the crew list and over the chat: its lead first ('' while its members are not known)
+  function namesOf(ws) {
+    const members = membersById.get(ws.id) || [], ids = [ws.agentId, ...members.filter(id => id !== ws.agentId)].filter(id => members.includes(id));
+    return ids.length < 2 ? '' : ids.slice(0, 2).map(name).join(', ') + (ids.length > 2 ? ' +' + (ids.length - 2) : '');
+  }
+  /* When a group last had something to read: a message, or a turn that ended. Every change moves updatedAt (a new name, a member, a
+     mode), and a group you had read was marked unread for it. The list says it (group-sessions.js); a whole group shows it. */
+  function newsAt(g) {
+    if (g.newsAt != null || !g.messages) return g.newsAt ?? g.updatedAt ?? 0;
+    return Math.max(0, g.messages.at(-1)?.at || 0, ...(g.turns || []).map(t => t.endedAt || 0));
   }
   // the live crew: the station registry first (it is what CREW shows), the backend's roster as the fallback
   function crew() {
@@ -774,7 +786,7 @@ const GroupChat = (() => {
             if (!known) { if (Workstreams.isDeleted && Workstreams.isDeleted(g.id)) continue; if (adopt(g)) changed = true; }   // a session you deleted stays deleted
             else if (!was || was.join('\n') !== (g.members || []).join('\n') || known.title !== g.title) { adopt(g); changed = true; }
             const ws = Workstreams.get(g.id);
-            if (ws && g.id !== active?.id && g.updatedAt && g.updatedAt > (ws.lastActiveAt || 0)) { ws.lastActiveAt = g.updatedAt; changed = true; }
+            if (ws && g.id !== active?.id && newsAt(g) > (ws.lastActiveAt || 0)) { ws.lastActiveAt = newsAt(g); changed = true; }
           }
           if (changed) save();
         }
@@ -2175,5 +2187,5 @@ const GroupChat = (() => {
     states.delete(id); aims.delete(id); unconfirmed.delete(id); mentionDrafts.delete(id);
   }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, namesOf, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

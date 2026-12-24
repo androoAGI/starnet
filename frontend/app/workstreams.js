@@ -434,6 +434,8 @@
     const t = w.title && String(w.id).indexOf('workshop-') === 0 ? w.title.replace(BUILD_MARK, '') : w.title;
     // a schedule's run that 0.16 and older saved without the schedule's name was titled "Routine"; a name somebody gave stays
     if (t === 'Routine' && w.titleAuto !== false && String(w.id).indexOf('cron-') === 0) return 'Schedule';
+    // a group nobody named ('Group chat' is the station's placeholder, group-sessions.js create) goes by its members: ATLAS, RHEA +1
+    if (w.conversationMode === 'group' && (!t || t === 'Group chat') && typeof GroupChat !== 'undefined' && GroupChat.namesOf) return GroupChat.namesOf(w) || t || 'Group chat';
     return t || (w.id === generalId ? 'General' : 'New chat');
   }
 
