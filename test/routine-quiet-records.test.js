@@ -110,6 +110,12 @@ const A = require('./_assert.js');
   await I.backfill();
   A.eq(W.get('cron-away-q'), null, 'a second boot does not bring the quiet run back');
 
+  // ---- a run's chat saved under the old stand-in reads "Schedule"; one a person called "Routine" keeps its name ----
+  W.adopt({ id: 'cron-oldname', title: 'Routine', agentId: 'agent', lane: 'active' });
+  W.adopt({ id: 'cron-named', title: 'x', agentId: 'agent', lane: 'active' }); W.rename('cron-named', 'Routine');
+  const mine = W.create('Routine', { agentId: 'agent' });
+  A.eq([W.titleOf('cron-oldname'), W.titleOf('cron-named'), W.titleOf(mine)], ['Schedule', 'Routine', 'Routine'], 'the old stand-in name of a run reads Schedule, a name somebody gave stays');
+
   // ---- 3. deleted sessions stay deleted past 500 ----
   W.init({});
   const N = 5000;
