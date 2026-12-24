@@ -92,6 +92,23 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     const missing = await run();
     assert.ok(!calls.some(c => c.url.startsWith('/router/')), 'missing OpenRouter credential cannot borrow Codex authentication');
     assert.equal(missing.findLast(e => e.name === 'agent.run.end')?.payload.reason, 'error', 'unavailable fallback leaves an honest error');
+    /* A list that cannot be written is not called saved (0.17.0 hold): it used to answer saved:true, run on the new list
+       until the next start, and then be gone. The import and the section reset write the same file. */
+    const kept = JSON.parse((await fixture.json('GET', '/api/fallback/chain')).text).chain;
+    assert.deepEqual(kept, ['z-ai/glm-5.3-flash']);
+    const file = path.join(fixture.workspace, 'fallback.json');
+    fs.rmSync(file, { force: true }); fs.rmSync(file + '.bak', { force: true }); fs.mkdirSync(path.join(file, 'held'), { recursive: true });   // the store cannot replace a folder
+    try {
+      for (const [what, url, body, status] of [['save', '/api/fallback/chain', { models: ['vendor/other'] }, 507], ['reset', '/api/fallback/chain', { models: null }, 507],
+        ['section reset', '/api/config/reset', { section: 'fallback' }, 500], ['import', '/api/config/import', { envelope: { starnetExport: 1, sections: { fallback: { models: ['vendor/other'] } } }, only: ['fallback'] }, 500]]) {
+        const r = await fixture.json('POST', url, body);
+        assert.equal(r.status, status, what + ': ' + r.text); assert.match(JSON.parse(r.text).error, /^Not (saved|imported|reset): .*Check free disk space/, what);
+        assert.deepEqual(JSON.parse((await fixture.json('GET', '/api/fallback/chain')).text).chain, kept, what + ': the list in force stays');
+      }
+    } finally { fs.rmSync(file, { recursive: true, force: true }); }
+    const again = await fixture.json('POST', '/api/fallback/chain', { models: ['vendor/other'] });
+    assert.equal(again.status, 200, again.text); await restart();
+    assert.deepEqual(JSON.parse((await fixture.json('GET', '/api/fallback/chain')).text).chain, ['vendor/other'], 'once it can be written it is saved, and survives a restart');
     console.log('saved-provider-fallback.e2e: PASS (real adapters, credential isolation, restart, overrides and empty/default chains)');
   } finally { await fixture.dispose(); await new Promise(r => upstream.close(r)); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -119,7 +119,7 @@ const fc = require('../sidecar/fallbackchain.js');
   const idx = readSidecarSource({ except: ['sidecar/loop.js'] });   // the run host, not the loop that consumes initialFallback
   A.ok(/\/api\/fallback\/chain/.test(idx) && /handleFallbackChain/.test(idx) && /handleFallbackStatus/.test(idx), 'GET+POST /api/fallback/chain routes + handlers present');
   A.ok(/require\('\.\/fallbackchain\.js'\)/.test(idx), 'host uses the pure fallbackchain helper (single source of logic)');
-  A.ok(/const fallbackStore = makeDomainStore/.test(idx) && /fallbackStore\.load\(\)\.value/.test(idx) && /fallbackStore\.save\(fallbackSaved\)/.test(idx), 'chain persists via the normalized domain store (durable + .bak + read-back proof)');
+  A.ok(/const fallbackStore = makeDomainStore/.test(idx) && /fallbackStore\.load\(\)\.value/.test(idx) && /fallbackStore\.save\(next\); fallbackSaved = next; return true;/.test(idx), 'chain persists via the normalized domain store (durable + .bak + read-back proof), and is in force only once it is on disk');
   // the RUN HOST actually consumes the persisted chain: request list > saved-or-env (live, per-run read — no restart)
   A.ok(/Array\.isArray\(o\.fallbackModels\) \? o\.fallbackModels : effectiveFallbackChain\(\)/.test(idx), 'runOnce resolves: explicit per-run list, else the persisted-or-env chain');
   A.ok(/fallbackChain\.promoteToolCapable\(model, fallbackModels/.test(idx), 'task admission consumes the configured chain before refusing a tool-less primary');
