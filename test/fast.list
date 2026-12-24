@@ -2159,3 +2159,8 @@ test/apps-typed-words.test.js
 test/apps-doors.test.js
 test/key-hover-words.test.js
 test/run-name.test.js
+test/goal-folder-check.test.js
+test/work-stop-started.test.js
+test/work-activity-live.test.js
+test/voice-default-key.test.js
+test/layout-backup.test.js

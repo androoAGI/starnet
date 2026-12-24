@@ -868,6 +868,20 @@ async function verifyLinkRecovery() {
     'a shorter chat window scrolls the frame so the last controls stay reachable');
 }
 
+// ---- Ctrl+P: the station has nothing to print, and the browser engine's print page covered it until CANCEL (12-24) ----
+{
+  const { page, event } = require('./helpers/page-dom.js');
+  const { window, document } = page('<textarea id="chat"></textarea><button id="b">x</button>');
+  Object.assign(window, { document, navigator: {}, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {} });
+  new Function('globalThis', 'module', read('frontend/app/hudmode.js'))(window, undefined);   // the page's own start: wire() puts its keys on this window
+  A.ok(window.HudMode, 'the module runs on the small page');
+  let seen = 0; document.addEventListener('keydown', () => { seen++; });
+  const held = (sel, keys) => { const e = event('keydown', Object.assign({ key: 'p', code: 'KeyP', keyCode: 80, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, keys)); (sel ? document.querySelector(sel) : document.body).dispatchEvent(e); return e.defaultPrevented; };
+  for (const at of ['#chat', '#b', null]) A.eq([held(at, { ctrlKey: true }), held(at, { metaKey: true }), held(at, { ctrlKey: true, shiftKey: true, key: 'P' }), held(at, { ctrlKey: true, key: 'з' })], [true, true, true, true], 'no print page from ' + (at || 'the page'));
+  A.eq([held('#chat', {}), held('#chat', { shiftKey: true, key: 'P' }), held('#chat', { altKey: true, ctrlKey: true })], [false, false, false], 'the letter itself is typed as ever');
+  A.eq(seen, 15, 'and every other listener still hears the keys');
+}
+
 // A pending promise alone cannot hold Node open. Fail if a wedged poll
 // leaves this test waiting instead of making the deadline assertion.
 const watchdog = setTimeout(() => { throw new Error('HUD poll never released'); }, 5000);

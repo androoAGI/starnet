@@ -1747,8 +1747,8 @@ const Harness = (() => {
     // the last look: the agent can move to Antigravity after a goal step was let through (chat.js kickGoal) and before it is sent
     if (provider === 'antigravity' && goalContinuation === true) return { error: "Goals don't work with Antigravity because StarNet can't check its steps.", text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
-    // sidecar's env (keychain). Neither needs a key sent from here.
-    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key) throw new Error('no API key set');
+    // sidecar's env (keychain). Neither needs a key sent from here, nor does a station that says it holds one itself.
+    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key && !hasStoredCredential(provider)) throw new Error('no API key set');
     if (!model) throw new Error('no model selected');
 
     /* TRANSPORT PROVENANCE (night N2, 2026-10-15 — found by the GH#116 lane). A transport loss is known by WHERE an

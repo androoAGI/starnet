@@ -2902,8 +2902,11 @@ const Build = (() => {
         let doc;
         if(selected.file){const r=BuildShare.readBuild(selected.file,WorldModel,station.doc()._nid+100);if(!r.ok)throw Error(r.message);doc=r.doc;}
         else doc=StationTemplates.build(selected.id,WorldModel,PropSprites,station.doc()._nid+100);
+        const before=localStorage.getItem(backupKey);
         localStorage.setItem(backupKey,JSON.stringify(station.serialize()));
-        const result=station.replaceLayout(doc);if(!result.ok)throw Error(result.msg||result.error);
+        const result=station.replaceLayout(doc);
+        // refused: nothing was replaced, so RESTORE PREVIOUS still leads to the layout before the last change
+        if(!result.ok){if(before)localStorage.setItem(backupKey,before);else localStorage.removeItem(backupKey);throw Error(result.msg||result.error);}
         fitCamera();closeP();sfx('click');
         if (currentPresetExample()) openPresetExample();   // a WORK preset: choosing who works it is the next click
       }catch(e){armed=false;status.textContent='Layout unchanged: '+e.message;apply.textContent='USE '+selected.name;}
@@ -4971,8 +4974,17 @@ const Build = (() => {
     return !!(res && res.ok);
   }
 
+  /* What sealing this airlock would end, asked of a copy of the floor: equipment one room shares with the next is shared only while
+     they are joined, and joining them again never shares it by itself (roomequipment.js). */
+  function sealEnds(propId) {
+    if (!station.doc().meta.roomEquipment) return '';
+    const items = st => (st.doc().meta.roomEquipment?.items || []).map(a => JSON.stringify(a)), copy = WorldModel.deserialize(station.serialize());
+    if (!copy.setDoorState(propId, 'closed').ok) return '';
+    const kept = items(copy), lost = items(station).filter(a => !kept.includes(a)).map(a => JSON.parse(a)).map(a => agentLabel(a[5]) + ' (' + (a[0] === 'dish' ? 'Web' : 'Images') + ')');
+    return lost.length ? 'Sealing ends the equipment shared from the next room: ' + [...new Set(lost)].join(', ') + '. Opening it again does not bring that back. Share it again in Room settings.' : '';
+  }
   /* ---------- THE AIRLOCK CARD: whether anyone walks in and out of this room. It closes doorways on the floor (closed / jammed do
-     the same); it never changes what an agent may do. The station's first room (trunkRoomId) always stays open. */
+     the same). The station's first room (trunkRoomId) always stays open. */
   function openDoorPicker(propId, ev) {
     if (!root) return;
     const p = station.propById(propId); if (!p || p.t !== 'airlock') return;
@@ -4982,7 +4994,7 @@ const Build = (() => {
     const g = document.createElement('div');
     g.className = 'refit-guide refit-door-picker refit-workflow-editor';
     g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">'
-      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. Their work, tools and permissions stay the same.')
+      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. ' + (sealEnds(propId) || 'Their work, tools and permissions stay the same.'))
       + '<div class="workflow-body">' + (first ? '<p class="workflow-help">This is the station’s first room. It always stays open.</p>' : '') + '<div class="workflow-start-options">'
       + [['open', 'OPEN', 'The crew walks in and out.'], ['closed', 'SEALED', 'Nobody walks in or out.'], ['jammed', 'JAMMED', 'Sealed too, with a stuck, sparking door.']]
         .map(([id, name, says]) => '<button type="button" class="bb workflow-choice door-state' + (id === cur ? ' active' : '') + '" aria-pressed="' + (id === cur) + '" data-st="' + id + '"><b>' + name + '</b><span>' + says + '</span></button>').join('')

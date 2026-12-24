@@ -36,7 +36,11 @@ const end = source.indexOf('    // ---------- START A LOOP:', start);
   const fourth = handler(event); resolve(answer(200, { ok: false, error: 'already reviewed' })); await fourth;
   assert.equal(notices.at(-1), 'could not record this review: already reviewed');
   assert.ok(buttons.every(b => !b.disabled));
-  const retry = handler(event); resolve(answer(200, { ok: true })); await retry;
+  // a reason that is too long was never sent: the keys stay free, and the shortened one goes out (it was refused without a word)
+  draft.value = 'a'.repeat(801); draft.focus = () => {}; await handler(event);
+  assert.equal(calls, 4); assert.match(notices.at(-1), /Shorten your feedback to 800 characters/);
+  assert.ok(buttons.every(b => !b.disabled)); draft.value = 'a'.repeat(800);
+  const retry = handler(event); assert.equal(calls, 5, 'the shortened reason is sent'); resolve(answer(200, { ok: true })); await retry;
   assert.equal(calls, 5); assert.ok(notices.at(-1).startsWith('rejected #1'));
   console.log('loop review controls: duplicate suppression, refused/malformed acknowledgements and retry PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

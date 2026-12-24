@@ -26,5 +26,17 @@ const source = harness.slice(start, harness.indexOf('\n  }\n', start) + 4);
     if (input.placed) assert.deepEqual(captured.placed, input.placed);
     if (input.workbench) assert.equal(captured.workbench, true);
   }
+  // In a browser: this page holds no key, the station has one (its environment). SETTINGS says KEY SAVED, so the message goes out (12-24).
+  for (const has of [true, false]) {
+    captured = undefined;
+    const page = vm.runInNewContext('(' + source + ')', {
+      getModel: () => 'test/alpha', getProv: () => 'openrouter', getKey: () => '', getReasoningEffort: () => '',
+      providerNeedsKey: () => true, hasStoredCredential: p => has && p === 'openrouter', getBaseUrl: () => '', DESKTOP: false, DEVMODE: false,
+      endpointHandOver: null, endpointHandOverSettled: async () => {}, readScoped: () => '', LS: {},
+      fetch: async (url, opts) => { captured = JSON.parse(opts.body); throw new Error('stop after capture'); }
+    });
+    await assert.rejects(page({ agentId: 'agent', messages: [] }), has ? /cannot reach/ : /no API key set/, has ? 'the station holds the key: the run is sent' : 'nobody holds a key: said before anything is sent');
+    assert.equal(!!captured, has); if (has) assert.ok(!captured.key, 'no key is made up');
+  }
   console.log('harness-placement: OK (explicit empty, populated, omitted and legacy workbench requests)');
 })().catch(e => { console.error(e); process.exitCode = 1; });

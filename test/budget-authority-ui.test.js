@@ -56,6 +56,15 @@ const tick=()=>new Promise(r=>setImmediate(r));
   h2.node('#bg-perDay').value='30';h2.node('#bg-save').click();await tick();
   assert.deepEqual(h2.posts[1],['/api/budget/caps',{perDay:30}],'a real new value is saved');
  }
+ // ---- what the number field cannot read ("5-10", "1e", "1e400") comes as '' with validity.badInput: it is no number, never "no limit" (12-24) ----
+ {
+  const envDefaults={perRun:0,perAgent:0,perDay:25,global:0},caps={...envDefaults,perRun:2};
+  const {node,posts}=harness({caps,saved:{perRun:2},envDefaults,spentToday:0,lifetime:0,runs:0,accounting:{complete:true,durable:true}});await tick();
+  const f=node('#bg-perRun');f.value='';f.validity={badInput:true};node('#bg-perDay').value='30';node('#bg-save').click();await tick();
+  assert.equal(posts.length,0,'nothing is saved, the good field neither');assert.match(node('#budget-msg').textContent,/^PER RUN: that is not a number\. Nothing was saved\./);
+  f.validity={badInput:false};node('#bg-perDay').value='25';node('#bg-save').click();await tick();
+  assert.deepEqual(posts,[['/api/budget/caps',{perRun:null}]],'a really empty field is still no limit (here: back to the default, which is none)');
+ }
  // ---- one agent at its own limit has a line too, without a RESUME: the field on this page raises it ----
  {
   const envDefaults={perRun:0,perAgent:1,perDay:25,global:0},st={caps:envDefaults,saved:{perAgent:1},envDefaults,spentToday:1.2,lifetime:2.1,runs:3,accounting:{complete:true,durable:true},agentsAtCap:[{agentId:'nova',usd:1.2,cap:1},{agentId:'gone',usd:9,cap:1}]};

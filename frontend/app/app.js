@@ -2511,14 +2511,14 @@ const App = (() => {
   }
 
   function selectProviderUI(p) {
-    pickedProvider = normalizeProviderId(p);
+    const was = pickedProvider; pickedProvider = normalizeProviderId(p);
     // ChatGPT/Codex has no chip of its own on this screen anymore — it lives INSIDE the OPENAI card
     // (two paths, one card). A returning codex agent therefore lands on OPENAI, whose card shows the
     // live ChatGPT sign-in status; WAKE re-derives codex from that sign-in (see onWakeAttempt).
     if (pickedProvider === 'codex') pickedProvider = 'openai';
     genesisModels = []; genesisOffline = false; el('model-count').textContent = '';   // the card just left keeps its list to itself while this one's loads
     // switching provider is the user ACTING on a wake-validation message — clear the stale line
-    { const m = el('connect-msg'); if (m) m.textContent = ''; }
+    { const m = el('connect-msg'); if (m) m.textContent = ''; } if (waking && pickedProvider !== was) { doorSeq++; waking = false; wakeBtnBusy(false); clearWakeDraft(); }   // ONE DOOR: a WAKE still being checked was for the card just left; its answer says nothing here
     document.querySelectorAll('.provider-row .prov').forEach(b => { const on = b.dataset.prov === pickedProvider; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
     // a saved/selected tail provider must never be invisibly selected behind the fold
     { const sb = document.querySelector('.provider-row .prov.sel'); if (sb && sb.classList.contains('tail')) setProviderRowExpanded(true); }
@@ -3806,7 +3806,7 @@ const App = (() => {
     let rawName = el('in-name').value.trim();
     if (typeof Dialogue !== 'undefined' && Dialogue.isUnnamed && Dialogue.isUnnamed(rawName)) rawName = Dialogue.codename();
     const name = (rawName || 'AGENT').toUpperCase().slice(0, 18);
-    const msg = el('connect-msg'); msg.className = 'msg';
+    const msg = el('connect-msg'); msg.className = 'msg'; msg.textContent = ''; wakeBtnBusy(true);   // the last refusal is over; onWake frees the key on every bounce
     // PL-08: provider prerequisites outrank the asynchronously refreshed model catalog. A rapid
     // CUSTOM → WAKE can still have the prior Codex slug in #in-model for one turn; that stale value
     // must never be coached onto an unrelated /v1 endpoint.

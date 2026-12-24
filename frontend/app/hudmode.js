@@ -1444,6 +1444,10 @@
         toggle();
       }
     });
+    // Nothing here can be printed: Ctrl+P (Cmd+P) put the browser engine's own print page with an empty sheet over the station.
+    root.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.keyCode === 80 || String(e.key).toLowerCase() === 'p')) e.preventDefault();
+    }, true);
     // The tray's HUD Mode / Open StarNet items (hud_mode.rs) ask the page to switch.
     try {
       const ev = root.__TAURI__ && root.__TAURI__.event;

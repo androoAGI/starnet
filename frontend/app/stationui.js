@@ -1827,7 +1827,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Home/End jump ends. Both arrow pairs are accepted regardless of orientation, so this handler is shared.
     (tabsTop ? topTabs : rail).addEventListener('keydown', ev => {
       const ids = sections.map(s => s.id).filter(id => !railItems[id].hidden);
-      const cur = ids.indexOf(activeId);
+      const cur = ids.findIndex(id => railItems[id].getAttribute('aria-selected') === 'true');   // the lit one: a search moves the light, not activeId
       let next = -1;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = (cur + 1) % ids.length;
       else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = (cur - 1 + ids.length) % ids.length;
@@ -2734,7 +2734,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       saveBtn.addEventListener('click', () => {
         const o = $('#mc-reflect-on'), c = $('#mc-cooldown');
         const mins = Number(String(c.value).trim());
-        if (!isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
+        if ((c.validity && c.validity.badInput) || !isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
         const at = $('#mc-aux-tokens'), ceiling = at ? Number(String(at.value).trim()) : NaN;
         if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token ceiling: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
         setMsg('saving…');
@@ -7941,9 +7941,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const payload = {};
       for (const k of BG_KEYS) {
         const el = inputOf(k); if (!el) continue;
-        const raw = String(el.value).trim();
+        const raw = String(el.value).trim(), odd = !!(el.validity && el.validity.badInput);   // "5-10", "1e": the field gives '' for what it cannot read, and '' is "no cap"
         const n = raw === '' ? 0 : Number(raw);   // blank -> "no cap" (0), matching the placeholder semantics
-        if (!isFinite(n) || n < 0) { setMsg(k + ': enter a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus(); return; }
+        if (odd || !isFinite(n) || n < 0) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + (odd ? ': that is not a number. Nothing was saved. Enter' : ': enter') + ' a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus({ preventScroll: true }); if (msgEl && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); return; }   // the sentence stands under SAVE: it is brought into view
         const was = painted[k];
         // Only a value the Commander CHANGED is a choice. Saving an untouched field turned the shipped soft day rail
         // into a strict saved cap (fail-closed whenever spend history is uncertain — DECISIONS.md "Strict vs soft").
@@ -8287,7 +8287,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const f of definitions) {
           const el = form.querySelector('#adv-' + f.key); if (!el || el.disabled) continue;
           const raw = String(el.value).trim();
-          if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
+          if (el.validity && el.validity.badInput) { setMsg(f.label + ': that is not a number. Enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }   if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
           if (raw === '') { payload[f.key] = null; continue; }   // blank -> clear override
           const n = Number(raw);
           if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }
@@ -8952,8 +8952,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (seq === request) paint(v.available || [], v.current || '', v.assigned);
         } catch (_) { if (seq === request) wrap.innerHTML = '<span class="dim">voice list unavailable</span>'; }
       };
-      target.onchange = () => { message.textContent = ''; refresh(); };
-      inherit.onclick = () => save('');
+      target.onchange = () => { message.textContent = ''; inherit.hidden = !target.value; refresh(); };   // the key belongs to an agent: gone before the voices are read
+      inherit.onclick = () => { if (target.value) save(''); };
       const wish = voiceForWanted();   // a dossier VOICE door that just opened this window (openVoiceFor)
       if (wish && Array.from(target.options).some(o => o.value === wish)) target.value = wish;
       refresh();
@@ -9768,7 +9768,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           '<div class="mc-hint">0 disables automatic cleanup. The STOP IDLE CELL button on a Safe Cell crew row uses the same active-work refusal.</div>';
         const policySave = policyHost.querySelector('[data-exec-policy-save]');
         if (policySave) policySave.addEventListener('click', () => {
-          const input = policyHost.querySelector('#exec-idle-min');
+          const input = policyHost.querySelector('#exec-idle-min'); if (input && input.validity && input.validity.badInput) { notify('Stop after: that is not a number', 'bad'); input.focus(); return; }
           policySave.disabled = true;
           Harness.api.post('/api/execution/policy', { idleCleanupMinutes: Number(input && input.value) }).then(r => {
             const j = r.j, ok = r.ok && j && j.ok === true;

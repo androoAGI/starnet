@@ -13,10 +13,26 @@ const WorkflowStrip = (() => {
     let shown=null;   // the page as it was drawn last
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
-      const token=++request;
+      const token=++request, here=()=>current() && page==='activity' && token===request;
       shelfSay(''); page='activity'; activity=null; paint();
       const snapshot=await WorkActivity.read(get);
-      if (current() && page==='activity' && token===request) { activity=snapshot; paint(); }
+      if (!here()) return;
+      activity=snapshot; paint();
+      // Automation can be stopped or resumed beside this page (the key in the top bar, a chat): it asks again every few seconds and
+      // draws only what changed, with the keyboard where it was.
+      const says=x=>WorkActivity.html({...x,at:''},esc,name,btn);
+      const again=()=>typeof setTimeout==='function' && setTimeout(async()=>{
+        if (!here()) return;
+        const next=typeof PollGate!=='undefined' && PollGate.away?.()?activity:await WorkActivity.read(get);
+        if (!here()) return;
+        if (says(next)!==says(activity)) {
+          const n=shown?.contains(document.activeElement) && document.activeElement.dataset, k=n && ['record','strip'].find(x=>n[x]);
+          activity=next; paint();
+          if (k) ui.focus('[data-'+k+'="'+n[k]+'"]');
+        }
+        again();
+      },4000);
+      again();
     }
     // Unsaved work survives a restart, and a second window never puts older words over newer ones (StripModel.shelf). Filed a moment
     // after a change, when another window filed something, and as this one closes.
@@ -127,6 +143,8 @@ const WorkflowStrip = (() => {
       const job=key && ui.runningJob?.(key);
       return job?.line===key?job:null;
     };
+    // the job on the page, when a schedule, a trigger or another workflow started it: it has a Stop of its own
+    const started=()=>!pending(d.key) && !manual(d.key) && S.jobs?.find(j=>j.line===d.key && j.status==='running' && (j.id===d.job?.id || j.id===d.activeId))?.id;
     const running = () => !!(d?.key && (pending(d.key) || d.activeId || d.job?.status === 'running' ||
       S.jobs?.some(j=>j.line === d.key && j.status === 'running')));
     const btn = (act,label,cls='',disabled=false) => '<button type="button" class="'+cls+'" data-strip="'+act+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
@@ -789,7 +807,7 @@ const WorkflowStrip = (() => {
       const op=shelf.op={id}; paint();
       const due=await schedules(id), read=due===false && await get('/api/line-jobs?line='+encodeURIComponent(id)+'&limit=100').catch(()=>null);
       if(shelf.op!==op || !current() || d) return;
-      if(due!==false) return refuse(due?'Remove this workflow’s schedule before deleting it.':'Couldn’t check schedules. Try again.');
+      if(due!==false) return refuse(dueSays(due,'deleting it'));
       if(read?.status!==200 || !Array.isArray(read.j?.jobs)) return refuse('Couldn’t check this workflow’s jobs, so nothing was deleted. Try again.');
       if(pending(id) || read.j.jobs.some(j=>j.line===id && ['running','held','paused'].includes(j.status)))
         return refuse('A job of this workflow is not finished. Finish or stop it first.');
@@ -1316,7 +1334,7 @@ const WorkflowStrip = (() => {
       const header='<div class="ws-toolbar">'+btn('home',ui.fromBuild?.()?'‹ Workflows':'‹ Work','',!!S.when?.saving)+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
-          stoppable?btn('stop','Stop'):'<span>In progress</span>'):
+          stoppable || started()?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? (l.ready.ready && (routine || moreStarts(l))?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
@@ -1590,19 +1608,21 @@ const WorkflowStrip = (() => {
         backTo(d);schedule();
       } else if (input?.sent) input.requestId=requestId;
     }
-    // Whether a schedule still starts this workflow (null: the list could not be read).
+    // Whether a schedule still starts this workflow (null: no answer; 'lost': the station lost its list, so an empty one proves nothing).
     async function schedules(key) {
       const jobs=await get('/api/cron').catch(()=>null);
       // a one-time schedule that had its turn is over however it ended: the scheduler never fires it again by itself (cron.js planTick)
       const over=j=>j.state==='completed' || j.enabled===false && j.schedule?.kind==='once' && !!j.lastRunAt && ['stopped','error'].includes(j.state);
-      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
+      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.degraded?'lost':jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
     }
+    const dueSays=(due,doing)=>due==='lost'?'Your saved schedules can’t be read, so one may still start this workflow. Open Schedules to recover them.':
+      due?'Remove this workflow’s schedule before '+doing+'.':'Couldn’t check schedules. Try again.';
     async function archive(view) {
       const l=line(), due=await schedules(l.key);
       if(d!==view || !current() || running() || d.dirty) return;
       if (due!==false) {
         d.options=false;
-        return warn(due?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
+        return warn(dueSays(due,'archiving'));
       }
       const res=R.change(floor().st,env(),d,'archived',l.key);
       if (!res.ok) { d.options=false; return warn(res.msg); }
@@ -1845,7 +1865,7 @@ const WorkflowStrip = (() => {
           const key=d.key,out=pending(key),live=manual(key);
           if (out) return ui.stop(key,out.jobId);
           if (live?.id && (live.id===d.job?.id || live.id===d.activeId)) return ui.stop(key,live.id);
-          return ui.refresh();
+          return started()?ui.stopStarted(started()):ui.refresh();
         }
         if (a==='details' && (content().sample?.job || d.job)) return ui.details((content().sample?.job || d.job).id);
         if (a==='step' || a==='instructions') {
@@ -1920,7 +1940,7 @@ const WorkflowStrip = (() => {
         else if (d.again && !running()) backTo(d);
         ui.poll(); paint();
       },
-      close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
+      close(){request++;park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
       // The page a person is on. A refresh leaves it the same.
       at:()=>[d?d.slot:allRooms||scope(),d?.i,d?.mode,d?.expanded].join(),
       showing:(id,run)=>d?.job?.id===id && !!(!run || content().r?.runId===run ||
