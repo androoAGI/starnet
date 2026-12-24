@@ -163,6 +163,11 @@ function makeBrowserViews(deps) {
     try { await st.session.close(); } catch (e) { failNote('view.station-close', e); }
     return { ok: true, open: false };
   }
+  /* A session that never got a page is not "open": Chrome did not come up, so SETTINGS > BROWSER and STEP-IN must not say a
+     browser runs, and the profile lease is not held for one. Not while somebody else is still starting it. */
+  async function closeIfNeverOpened(st) {
+    if (st && station === st && !st.driver && !st.opening && !st.warming && !surfaceOf(st.session) && !(typeof st.session.hasDriver === 'function' && st.session.hasDriver())) await closeStation();
+  }
   function ensureStation() {
     if (!station) { const mode = effectiveMode(); station = { session: makeSession(mode), mode, driver: null, idleTimer: null, lastPollAt: 0 }; }
     return station;
@@ -251,6 +256,7 @@ function makeBrowserViews(deps) {
       Promise.resolve().then(() => station && station.session.handTo({ downloadDir: home })).catch(e => failNote('view.downloads-home', e));
     }
     touchStation();
+    closeIfNeverOpened(station).catch(swallow('view.never-opened-close'));
     return true;
   }
   function registerRun(info) {   // a PRIVATE per-run browser: the Commander may still watch it
@@ -289,12 +295,14 @@ function makeBrowserViews(deps) {
     const st = ensureStation();
     touchStation();
     let finalUrl;
+    st.opening = (st.opening || 0) + 1;
     try {
       if (typeof st.session.waitForProfile === 'function') await st.session.waitForProfile();
       finalUrl = await st.session.navigate(addr.url, addr.local ? { local: true } : {});
+      st.opening--;
     } catch (e) {
-      // a session that never got a page is not "open": close it so the profile lease is not held by a blank browser
-      if (station === st && !st.driver && !surfaceOf(st.session)) await closeStation();
+      st.opening--;
+      await closeIfNeverOpened(st);
       // a held station profile (BROWSER_PROFILE_HELD) carries the repair in its message; never the raw CDP hand-off text
       return Object.assign({ ok: false, error: String((e && e.message) || e), url: addr.url }, e && e.code === 'BROWSER_PROFILE_HELD' ? { code: e.code } : {});
     }
@@ -345,7 +353,7 @@ function makeBrowserViews(deps) {
     const st = ensureStation();
     touchStation();
     if (surfaceOf(st.session)) return { ok: true, open: true };
-    if (!st.warming) st.warming = Promise.resolve().then(() => st.session.tabs()).catch(e => failNote('view.warm', e)).then(() => { st.warming = null; });
+    if (!st.warming) st.warming = Promise.resolve().then(() => st.session.tabs()).then(() => { st.warming = null; }, e => { st.warming = null; failNote('view.warm', e); return closeIfNeverOpened(st); });
     return { ok: true, warming: true };
   }
   /* The Commander changed the setting. The browser that is open keeps running in its old mode until it next starts;
