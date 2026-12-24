@@ -1707,6 +1707,7 @@ test/access-confirm.page.test.js
 test/laptop-names-fit.test.js
 test/page-cascade-helper.test.js
 test/setup-undo.test.js
+test/floor-copies.test.js
 test/status-lines.page.test.js
 test/desk-proof.test.js
 test/access-yes.e2e.test.js

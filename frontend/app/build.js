@@ -2916,7 +2916,7 @@ const Build = (() => {
         const originalBackup=localStorage.getItem(backupKey),saved=JSON.parse(originalBackup);
         const current=JSON.stringify(station.serialize());
         localStorage.setItem(backupKey,current);
-        const result=station.replaceLayout(saved);
+        const result=station.replaceLayout(saved,false,opts?.agents?.().map(a=>a.id));   // an agent deleted since does not come back with it
         if(!result.ok){localStorage.setItem(backupKey,originalBackup);throw Error(result.msg||result.error);}
         fitCamera();closeP();
       }catch(e){status.textContent='Could not restore the previous layout: '+e.message;}

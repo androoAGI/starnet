@@ -332,7 +332,7 @@
     }
     const byStart = {};   // "tileKey|fromProp" -> a dropped link that started there (its id and ports carry over)
     for (const l of dropped) if (l && Array.isArray(l.path) && l.path[0] && l.from) byStart[key(l.path[0].x, l.path[0].y) + '|' + l.from.prop] = l;
-    let maxId = 0;
+    let maxId = (geo && +geo.idFrom) || 0;   // where the window's own new ids start
     for (const l of prev) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) maxId = Math.max(maxId, +m[1]); }
     const added = [], out = kept.slice();
     for (const s in map) {
