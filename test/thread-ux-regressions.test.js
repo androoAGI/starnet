@@ -110,6 +110,7 @@ function deliveryDom(pinned=false, count=4, scale=1, nativeAnchor=false) {
     setAttribute(){}
     contains(n){return this.children.includes(n);}
     querySelector(s){return s==='.tb-when'?this.children.find(n=>n.className==='tb-when'):null;}
+    querySelectorAll(){return [];}   // these rows carry no workflow key
     getBoundingClientRect(){const top=this===log?0:(log.children.indexOf(this)*20-log.scrollTop)*scale;return {top,bottom:top+20*scale,height:100*scale};}
   }
   log=new Node();log.scrollTop=40;log.offsetHeight=100;

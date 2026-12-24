@@ -134,7 +134,7 @@ A.ok(/refreshIdBar:\s*renderIdBar/.test(chat), 'chat.js exposes refreshIdBar so 
 // a roster warning is wider than its slot on a laptop: its tip says it whole, never "NOVA always runs on …" (12-23)
 {
   const slot = { textContent: 'pinned', title: 'NOVA always runs on X', classList: { add() {}, remove() {} } }, WARN = 'agent unavailable — roster out of sync';
-  const page = new Function('el', 'GroupChat', "let rosterStatusMsg = '', activeWs = null;" + functionSourceIn(chat, 'setRosterStatus') + functionSourceIn(chat, 'renderIdBar') + 'return { setRosterStatus, renderIdBar };')(id => id === 'comms-idbar' ? null : slot, undefined);
+  const page = new Function('el', 'GroupChat', "let rosterStatusMsg = '', activeWs = null; const boxHint = () => {};" + functionSourceIn(chat, 'setRosterStatus') + functionSourceIn(chat, 'renderIdBar') + 'return { setRosterStatus, renderIdBar };')(id => id === 'comms-idbar' ? null : slot, undefined);
   page.setRosterStatus(WARN); A.eq([slot.textContent, slot.title], [WARN, WARN], 'the warning is its own tip');
   slot.title = 'pinned'; page.renderIdBar(); A.eq(slot.title, WARN, 'after a redraw too');
 }

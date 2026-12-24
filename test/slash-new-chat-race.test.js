@@ -45,5 +45,12 @@ const rig = require('./helpers/chat-rig.js');
     A.ok(said(p.now()).includes(words), cmd + ', then a message: the message stays (' + JSON.stringify(said(p.now())) + ')');
     A.eq(p.station.runs.map(r => r.said), [words], cmd + ', then a message: the model was asked it once');
   }
+  for (const [key, shut] of [['Escape', true], ['', false]]) { // the models of "/model " land late: a list you put away stays away, one that is open fills
+    const p = await rig.open(); let give; p.Harness.listModels = () => new Promise(r => { give = r; });
+    await p.go(p.chat('Desk', 'agent')); p.type('/model '); await p.settle(); const pop = p.document.getElementById('chat-slash');
+    A.eq(pop.hidden, false, 'the list opens while the models are read');
+    if (key) p.press(key); give([{ id: 'a/one' }, { id: 'b/two' }]); await p.settle();
+    A.eq([pop.hidden, /a\/one/.test(pop.textContent)], [shut, !shut], shut ? 'closed with Esc: it does not come back' : 'left open: the models are in it');
+  }
   A.report('slash-new-chat-race.test');
 })().catch(e => { console.error('FAIL: ' + (e && e.stack || e)); process.exit(1); });
