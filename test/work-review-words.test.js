@@ -111,7 +111,8 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     // it could not be kept: the review itself says so
     limit = size(); await a.type('#ws-request-0', 'Include sales for Boston, Denver and every other place in the list.'); await wait(500);
     assert.equal(a.unkept, true); await a.press('Keep this request');
-    assert.match(a.text(), /Could not keep your changes on this computer\. Save them before you close StarNet\.[\s\S]*Apply to future runs\?/, 'said where it was typed');
+    assert.match(a.text(), /Apply to future runs\?Could not keep your changes on this computer\. Save them before you close StarNet\./, 'said where it was typed');
+    assert.equal(a.text().split('Could not keep your changes').length, 2, 'and once');
   }
 
   /* ---- a request with a key in it, a schedule that is gone, another window's save ---- */

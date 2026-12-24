@@ -1056,7 +1056,7 @@ const WorkflowStrip = (() => {
       const coaching=improve?.html(d);
       if(coaching)return coaching;
       const review=edits?.html?.(d);
-      if(review) return notKept()+review;
+      if(review) return review;
       const picker=apps?.picker(d);
       if (picker) return picker;
       const change=(!live && !testing() && !d.locked && !timing);
