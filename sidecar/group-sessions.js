@@ -958,7 +958,7 @@ function makeGroupSessions(d) {
         prior.set(t.id, t);
       }
       if (g.turns.some(t => ACTIVE.has(t.state) || t.state === 'queued')) g.paused = true;
-      for (const t of g.turns) if (ACTIVE.has(t.state) && !(g.questions || []).some(q => q.turnId === t.id && q.state === 'pending')) { t.state = 'interrupted'; t.reason = 'Sidecar restarted; review effects before retrying'; retireApproval(t); }
+      for (const t of g.turns) if (ACTIVE.has(t.state) && !(g.questions || []).some(q => q.turnId === t.id && q.state === 'pending')) { t.state = 'interrupted'; t.reason = 'StarNet restarted while this was running. Check what it already did before you retry'; retireApproval(t); }
       for (const t of g.turns) if (t.parent && t.state === 'queued' && g.turns.some(p => p.id === t.parent && !['completed', 'answered'].includes(p.state))) {
         t.state = 'stopped'; t.reason = 'Parent was interrupted; review before retrying';
       }

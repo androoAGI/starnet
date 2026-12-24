@@ -189,15 +189,51 @@ const Harness = (() => {
   const DESKTOP = !!TAURI;
   const invoke = (cmd, args) => TAURI.invoke(cmd, args);
   /* Saves of one provider's key or endpoint (or one chat app's token) reach the shell one after another, in the order they were made:
-     it writes each on a thread of its own (0.17), so a wrong key corrected a moment later could otherwise land last. A save that failed,
-     or has not answered for 3 seconds, holds up nothing. `orElse` = the command to try when the first is refused: it keeps this save's place. */
+     it writes each on a thread of its own (0.17), so a wrong key corrected a moment later could otherwise land last. NOTHING passes a
+     save that has not answered (release hold 12-23: after 3 seconds the next one used to go, and the slow one then landed on it). The
+     window says after 3 seconds that a key is waiting, and after 30 the waiting one is refused in plain words, unsent; the first
+     keeps its place for whatever comes next. `orElse` = the command to try when the first is refused: it keeps this save's place. */
   const lastStore = new Map();
   function store(cmd, args, orElse) {
     const slot = String(args.provider || args.channel || 'openrouter'), before = lastStore.get(slot);
     const save = () => orElse ? Promise.resolve(invoke(cmd, args)).catch(() => invoke(orElse, { key: args.key })) : invoke(cmd, args);
-    const run = before ? Promise.race([before, new Promise(r => setTimeout(r, 3000))]).then(save) : Promise.resolve(save());
-    const done = run.then(() => {}, () => {}).then(() => { if (lastStore.get(slot) === done) lastStore.delete(slot); });
+    const secret = args.key !== undefined || args.keys !== undefined || args.token !== undefined;   // an endpoint hand-over waits without a word
+    const run = before ? new Promise((go, refuse) => {
+      let waiting = true;
+      setTimeout(() => {
+        if (!waiting) return;
+        if (secret && typeof stationNotify === 'function') stationNotify('Still saving the change before this one. This one is next.', 'warn', { key: 'key-save-waits' });
+        setTimeout(() => {
+          if (!waiting) return;
+          waiting = false;
+          refuse(Object.assign(new Error('Not saved: the change before this one is still being saved. If your computer is asking to unlock its saved passwords, answer that first, then try again.'), { stillSaving: true }));
+        }, 27000);
+      }, 3000);
+      before.then(() => { if (waiting) { waiting = false; go(); } });
+    }).then(save) : Promise.resolve(save());
+    const ended = run.then(() => {}, () => {});
+    const done = (before ? Promise.all([before, ended]) : ended).then(() => { if (lastStore.get(slot) === done) lastStore.delete(slot); });
     lastStore.set(slot, done);
+    return run;
+  }
+  /* THE LAST CHANGE COUNTS, from the click to the word "saved". The queue above orders what is SENT; this orders what the person did.
+     Every change of one thing (a provider's key, its spare keys) is numbered when it is made. A key whose check with the provider
+     answers late asks `newest()` before it stores: while a later change is still open it waits for it, and once a later one was kept it
+     stops. And no change is told "saved" while a later one can still replace it. When the later one fails, the older one stands.
+     Two saves of the SAME value never contradict each other. The value lives here only while its changes are open. */
+  const openChanges = new Map();   // 'key openai' -> { made, kept, value, open: Map(number -> its end) }
+  function lastChange(what, value, replacedLine, work) {
+    let c = openChanges.get(what);
+    if (!c) openChanges.set(what, c = { made: 0, kept: 0, value: '', open: new Map() });
+    const n = ++c.made;
+    const newest = async () => {
+      for (let seen = 0; seen !== c.made;) { seen = c.made; await Promise.all([...c.open].filter(([m]) => m > n).map(([, end]) => end)); }
+      if (c.kept > n && c.value !== value) throw Object.assign(new Error(replacedLine(c.value)), { replaced: true });
+    };
+    let first;
+    try { first = Promise.resolve(work(newest)); } catch (e) { first = Promise.reject(e); }
+    const run = first.then(async out => { if (n > c.kept) { c.kept = n; c.value = value; } await newest(); return out; });
+    c.open.set(n, run.then(() => {}, () => {}).then(() => { c.open.delete(n); if (!c.open.size && openChanges.get(what) === c) openChanges.delete(what); }));
     return run;
   }
   // DEV fast-path (sidecar started with SKYNET_DEV=1, e.g. `npm run dev:seed`): the host injects
@@ -707,17 +743,49 @@ const Harness = (() => {
   function providerSlot(base, provider) {
     return base + '.' + normalizeProviderId(provider || getProv());
   }
+  /* A FULL STORAGE MUST NOT STOP THE STATION (0.17.0 release hold, R12-10). Opening a saved station writes its model, provider and effort
+     here. With this computer's storage for StarNet full, the first of them threw and StarNet did not start at all. What the storage will
+     not take is held by this page and goes in with the next change that fits. A key or an address is never held like that: whoever
+     saves one is told that it was not kept. */
+  const heldSlots = new Map(), PAIR = [LS.prov, LS.model];   // slot → {value, was}: `was` is what was stored there when it was held
+  const group = k => PAIR.includes(k) ? PAIR : [k], stored = k => localStorage.getItem(k);
+  // A provider and its model go in together or not at all, and a choice another window stored since is the newer one.
+  function readSlot(k) {
+    const ks = group(k);
+    if (ks.some(s => heldSlots.has(s) && stored(s) !== heldSlots.get(s).was)) ks.forEach(s => heldSlots.delete(s));
+    return heldSlots.has(k) ? heldSlots.get(k).value : stored(k);
+  }
+  function putAll(values) {   // all of them, or none
+    const before = [];
+    try { for (const [s, v] of values) if (v != null && stored(s) !== v) { before.push([s, stored(s)]); localStorage.setItem(s, v); } return true; }
+    catch (_) { for (const [s, v] of before) { try { if (v == null) localStorage.removeItem(s); else localStorage.setItem(s, v); } catch (__) {} } return false; }
+  }
+  let half = null;   // while a switch writes its two halves, one right after the other: the first one's slot, value, what stood there and the other half beside it
+  function holdSlot(k, v) {
+    const now = group(k).map(s => [s, s === k ? String(v) : readSlot(s)]), old = stored(k), other = PAIR.includes(k) && PAIR.find(s => s !== k);
+    if (!putAll(now)) {
+      if (half && other === half.slot && stored(other) === half.now && old === half.beside) {   // nobody chose the two that stand there now
+        try { if (half.was == null) localStorage.removeItem(other); else localStorage.setItem(other, half.was); } catch (_) { /* it stays as it is: this page holds the pair */ }
+      }
+      for (const [s, value] of now) heldSlots.set(s, { value, was: stored(s) });
+      return;
+    }
+    if (other && half?.slot === other) half = null; else if (other && old !== String(v)) { const h = half = { slot: k, now: String(v), was: old, beside: stored(other) }; Promise.resolve().then(() => { if (half === h) half = null; }); }
+    for (const [s] of now) heldSlots.delete(s);
+    for (const s of [...heldSlots.keys()]) { readSlot(s); const ks = group(s).filter(x => heldSlots.has(x)); if (ks.length && putAll(ks.map(x => [x, heldSlots.get(x).value]))) ks.forEach(x => heldSlots.delete(x)); }
+  }
   function readScoped(base, provider) {
     const p = normalizeProviderId(provider || getProv());
-    const scoped = localStorage.getItem(providerSlot(base, p));
+    const scoped = readSlot(providerSlot(base, p));
     if (scoped != null) return scoped;
-    return p === 'openrouter' ? (localStorage.getItem(base) || '') : '';
+    return p === 'openrouter' ? (readSlot(base) || '') : '';
   }
   function writeScoped(base, provider, value) {
     const p = normalizeProviderId(provider || getProv());
     const v = value == null ? '' : String(value);
-    localStorage.setItem(providerSlot(base, p), v);
-    if (p === 'openrouter') localStorage.setItem(base, v);
+    const put = base === LS.effort ? holdSlot : (k, x) => localStorage.setItem(k, x);
+    put(providerSlot(base, p), v);
+    if (p === 'openrouter') put(base, v);
   }
   function setDesktopConfigured(provider, value) {
     // A keychain/OAuth callback means state changed; its boolean is not a provider readiness verdict.
@@ -773,6 +841,29 @@ const Harness = (() => {
     readinessCache.invalidate(p);
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: resolves (never rejects) with whether routines have it
   };
+  const keyReplaced = by => by ? 'This key was not kept: the one you entered after it was saved instead.' : 'This key was not kept: the key was removed after it.';
+  const poolReplaced = by => by !== '[]' ? 'These spare keys were not kept: the ones you entered after them were saved instead.' : 'These spare keys were not kept: the spare keys were removed after them.';
+  const poolOf = keys => JSON.stringify((Array.isArray(keys) ? keys : []).map(k => String(k || '').trim()).filter(Boolean));
+  // what the rest of the page calls (exported as setKey / validateAndSetKey / setKeyPool / validateAndSetKeyPool)
+  function changeKey(k, provider, work) {
+    const p = normalizeProviderId(provider || getProv()), value = String(k == null ? '' : k).trim(), mine = claim(p, 'key', () => readScoped(LS.key, p) || '', value, keyReplaced);
+    // a REMOVE that a newer key replaced ends quietly: there is nothing left to say about it
+    return lastChange('key ' + p, value, keyReplaced, newest => work(async () => { await newest(); mine(); }, mine)).catch(e => { if (e && e.replaced && !value) return { replaced: true }; throw e; });
+  }
+  const changePool = (keys, provider, work) => {
+    const p = normalizeProviderId(provider || getProv()), mine = claim(p, 'pool', () => readScoped(LS.keyPool, p) || '[]', poolOf(keys), poolReplaced);
+    return lastChange('pool ' + p, poolOf(keys), poolReplaced, newest => work(async () => { await newest(); mine(); }, mine));
+  };
+  // TWO TABS OF ONE BROWSER keep one key between them (they share the storage). The number is taken when the change is made; `mine()`, right
+  // before it is stored, stops it when a change made after it, in any tab, was stored already. The desktop has one window: nothing to ask.
+  function claim(p, slot, stored, value, replacedLine) {
+    const made = DESKTOP ? 0 : nextOrder(p);
+    return () => {
+      if (DESKTOP) return;
+      if (orderOf(p)[slot] > made && stored() !== value) throw Object.assign(new Error(replacedLine(stored())), { replaced: true });
+      noteOrder(p, { [slot]: Math.max(made, orderOf(p)[slot]) });
+    };
+  }
   function keyPoolSize(provider) {
     const p = normalizeProviderId(provider || getProv());
     if (DESKTOP) return Math.max(0, Number(_alternateCountByProvider[p]) || 0);
@@ -830,16 +921,42 @@ const Harness = (() => {
       else localStorage.setItem(providerSlot(ENGINE_SYNC_SLOT, p), JSON.stringify({ rev: s.rev || '', pending: !!s.pending }));
     } catch (_) { /* storage full/blocked: the next explicit save still hands the station its copy */ }
   }
-  async function syncEngineKey(provider, boot) {
+  /* EVERY CHANGE LEAVES AT ONCE, WITH ITS NUMBER (second review 12-23). Waiting in line behind a slow answer lost the change when the page
+     was closed meanwhile: the page showed no key while schedules went on with the old one. So one browser counts its changes of a
+     provider in the storage all its tabs share, each hand-over carries its number, and the station keeps the newest whatever the order
+     they arrive in (engine-credential.js put). The same count decides between two tabs (claim, above). ORDER_SLOT { by, n, key, pool, rev }: this storage's own name, the last number given out, and the
+     numbers of the key and spare keys kept here and of the change whose station revision this page holds. */
+  const ORDER_SLOT = 'starnet.byok.order', orderHeld = {};   // orderHeld: a count the storage would not take (it is full), kept by this page
+  function orderOf(p) {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(providerSlot(ORDER_SLOT, p)) || 'null'); } catch (_) { o = null; }
+    if (orderHeld[p] && !(o && o.n > orderHeld[p].n)) o = orderHeld[p];
+    if (!o || typeof o !== 'object' || !/^[a-z0-9]{8,32}$/.test(String(o.by || ''))) o = { by: (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '00000000').slice(0, 16) };
+    const num = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+    return { by: o.by, n: num(o.n), key: num(o.key), pool: num(o.pool), rev: num(o.rev) };
+  }
+  function noteOrder(p, change) {
+    const o = Object.assign(orderOf(p), change);
+    try { localStorage.setItem(providerSlot(ORDER_SLOT, p), JSON.stringify(o)); delete orderHeld[p]; } catch (_) { orderHeld[p] = o; }
+    return o;
+  }
+  const nextOrder = p => noteOrder(p, { n: orderOf(p).n + 1 }).n;
+  function syncEngineKey(provider, boot) {
     const p = normalizeProviderId(provider || getProv());
-    if (DESKTOP || DEVMODE || ENGINE_SYNC_SKIP[p]) return { ok: true, skipped: true };
+    if (DESKTOP || DEVMODE || ENGINE_SYNC_SKIP[p]) return Promise.resolve({ ok: true, skipped: true });
+    return handEngineKey(p, boot);
+  }
+  async function handEngineKey(p, boot) {
     const config = engineConfigOf(p);
     const removing = !(config.key || config.keyPool.length || config.baseUrl);
-    const state = engineSyncState(p);
-    const body = boot ? Object.assign({}, config, { boot: true, ifRev: state.rev }) : config;
+    const state = engineSyncState(p), order = noteOrder(p, boot ? {} : { n: orderOf(p).n + 1 }), n = order.n;
+    const newest = () => orderOf(p).n <= n;   // no later change was made since, in any tab of this browser
+    if (!boot) setEngineSyncState(p, { rev: state.rev, pending: true });   // until the station says so: a page closed before then retries at its next load
+    const body = JSON.stringify(Object.assign({}, config, { order: { by: order.by, n } }, boot ? { boot: true, ifRev: state.rev } : {}));
     let out, retry = false;
     try {
-      const r = await fetch('/api/providers/engine-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // keepalive: a page that closes right after the change still sends it (browsers allow it for small bodies)
+      const r = await fetch('/api/providers/engine-key', Object.assign({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, boot || body.length > 16000 ? {} : { keepalive: true }));
       const text = await r.text().catch(() => '');
       let j = {}; try { j = JSON.parse(text) || {}; } catch (_) { j = {}; }
       if (r.ok && j.ok) {
@@ -847,7 +964,14 @@ const Harness = (() => {
         // stale = another page changed this provider on the station since this one last did: keep the revision this
         // page proved (never the newer one — that would let this page's older config win its next boot)
         if (j.stale) out.stale = true;
-        setEngineSyncState(p, { rev: j.stale ? state.rev : String(j.rev || ''), pending: false });
+        // a crash can take a browser's last writes, its count with them: this change is newer than the one the station names, so it goes on from there
+        if (j.superseded && !boot && Number.isSafeInteger(j.n) && j.n > orderOf(p).n) { noteOrder(p, { n: j.n }); return handEngineKey(p); }
+        if (j.superseded) out.superseded = true;   // a newer change of this browser got there first: its answer settles the state
+        else if (j.stale || orderOf(p).rev <= n) {
+          if (!j.stale) noteOrder(p, { rev: n });
+          const now = engineSyncState(p);
+          setEngineSyncState(p, { rev: j.stale ? now.rev : String(j.rev || ''), pending: !newest() && now.pending });
+        }
       } else {
         retry = r.status >= 500;
         out = { ok: false, error: j.error ? String(j.error) : removing
@@ -861,7 +985,8 @@ const Harness = (() => {
         : 'the station could not be reached to keep a copy for routines — chat in this browser still works' };
     }
     if (!out.ok) {
-      if (retry) { setEngineSyncState(p, { rev: state.rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      if (retry) { setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      else if (newest()) setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: state.pending });   // refused for good: a retry cannot fix it
       console.warn('[harness] ' + p + ': ' + out.error);
     }
     return out;
@@ -1021,7 +1146,7 @@ const Harness = (() => {
     let j = {}; try { j = JSON.parse(text) || {}; } catch (_) { j = {}; }
     return { r, j, text, code: typeof stationCodeOf === 'function' ? stationCodeOf(r) : '' };   // the gate's name for a refusal
   }
-  async function validateAndSetKeyPool(keys, provider) {
+  async function validateAndSetKeyPool(keys, provider, newest) {
     const p = normalizeProviderId(provider || getProv());
     const cleaned = Array.from(new Set((Array.isArray(keys) ? keys : []).map(cleanKey).filter(Boolean))).slice(0, 8);
     for (const candidate of cleaned) {
@@ -1031,6 +1156,7 @@ const Harness = (() => {
       const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: p === getProv() ? getModel() : '' });
       if (!r.ok || !j.credentialVerified) throw new Error((r.ok && !j.error ? 'a spare key was rejected' : keyCheckFailure(r.status, j, text, code)) + ' — your previous spare keys are unchanged');
     }
+    if (newest) await newest();
     return setKeyPool(cleaned, p);
   }
   // Channel bot tokens (Telegram/Discord). Desktop: store in the OS keychain via Tauri (never over HTTP, never
@@ -1042,29 +1168,36 @@ const Harness = (() => {
     if (!DESKTOP || !c) return Promise.resolve(false);
     return Promise.resolve(store('harness_store_channel_token', { channel: c, token: token || '' }))
       .then(() => true)
-      .catch(e => { console.warn('[harness] channel-token store failed:', (e && e.message) || e); return false; });
+      .catch(e => {
+        console.warn('[harness] channel-token store failed:', (e && e.message) || e);
+        // never sent on to be kept in a file instead: the token still being saved before it would land on it later
+        if (token && e && e.stillSaving) throw e;
+        return false;
+      });
   }
   // Explicit writes invalidate pending catalog reconciliation, including A -> B -> A.
   let selectionRevision = 0;
   const getSelectionRevision = () => selectionRevision;
-  const getModel = () => localStorage.getItem(LS.model) || '';
+  const getModel = () => readSlot(LS.model) || '';
   const setModel = m => {
     selectionRevision++;
-    const prev = localStorage.getItem(LS.model) || '';
-    localStorage.setItem(LS.model, m || '');
+    const prev = readSlot(LS.model) || '';
+    holdSlot(LS.model, m || '');
     // A deliberate model switch invalidates every context-occupancy reading (a different window,
     // and the next prompt re-measures): blank the gauge honestly rather than show a stale fill.
     // The learned overheads survive — they are keyed BY MODEL, so switching back re-uses the
     // calibration that model already earned instead of going blind again.
     if ((m || '') !== prev) { contextByKey = {}; runConv = {}; contextRev++; }
   };
-  const getProv = () => normalizeProviderId(localStorage.getItem(LS.prov) || 'openrouter');
-  const setProv = p => { selectionRevision++; localStorage.setItem(LS.prov, normalizeProviderId(p || 'openrouter')); };
+  const getProv = () => normalizeProviderId(readSlot(LS.prov) || 'openrouter');
+  const setProv = p => { selectionRevision++; holdSlot(LS.prov, normalizeProviderId(p || 'openrouter')); };
   const getBaseUrl = provider => readScoped(LS.baseUrl, provider);
   // GitHub #111: a rejected desktop endpoint store used to be swallowed, so SETTINGS said "saved" while the station never
   // got the endpoint. setBaseUrl still never rejects; it resolves the failure in the { engine } shape warnIfStationLacksKey reads.
-  function desktopEndpointFailed(p, e) {
+  function desktopEndpointFailed(p, e, cleared) {
     console.warn('[harness] ' + p + ': desktop endpoint store failed: ' + ((e && e.message) || e));
+    // a removed endpoint has no row left to retry on: init() hands the cleared slot over again
+    if (cleared) return { engine: { ok: false, error: 'the endpoint is removed in this window, but the station did not take the change and may go on using it — StarNet tells it again the next time it starts' } };
     return { engine: { ok: false, error: 'the endpoint change is saved in this window, but the desktop could not apply it to the station — retry ✎ ENDPOINT URL before running' } };
   }
   const setBaseUrl = (u, provider) => {
@@ -1073,7 +1206,7 @@ const Harness = (() => {
     writeScoped(LS.baseUrl, p, u || '');
     readinessCache.invalidate(p);
     if (DESKTOP) return store('harness_store_provider_key', { provider: p, baseUrl: u || '' })
-      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e));
+      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e, !u));
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: an endpoint saved here reaches unattended runs too (resolves { engine } like setKey)
   };
   function defaultReasoningEffortForProvider(provider) {
@@ -1260,7 +1393,9 @@ const Harness = (() => {
   /* public model catalog (no key required) — populates the connect dropdown.
      GH #208: a CUSTOM endpoint may require its key for /models too (Hermes Agent's API server does). opts.key = a key the
      setup screen holds but has not saved yet: it rides a POST body to the station for this one list (never a URL, never
-     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before. */
+     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before.
+     Every provider whose list needs a key is asked the same way (2026-12-23): the setup screen suggests from the
+     provider's own list, so it has to read that list with the key just typed. OpenRouter's list is public: no key goes. */
   async function listModels(provider, opts) {
     try {
       let list;
@@ -1270,7 +1405,7 @@ const Harness = (() => {
           const reply = await api.get('/api/auth/antigravity/models', { timeoutMs: 45000 });
           return reply && reply.source === 'agy' && Array.isArray(reply.models) ? reply.models : [];
         }
-        const typed = p === 'custom' && opts && opts.key ? cleanKey(opts.key) : '';
+        const typed = p !== 'openrouter' && opts && opts.key ? cleanKey(opts.key) : '';
         const q = (p === 'custom' && getBaseUrl(p)) ? ('?baseUrl=' + encodeURIComponent(getBaseUrl(p))) : '';
         list = typed
           ? await fetchModelCatalog('/api/models/' + encodeURIComponent(p), 'models',
@@ -1331,10 +1466,10 @@ const Harness = (() => {
   // never mutates provider state, so a rejection/timeout leaves the previous working key untouched.
   // `model`: the model the caller is about to run. Onboarding checks the key BEFORE it stores its pick, so the stored
   // pick was the wrong one there (#126: a CUSTOM key was tested on the endpoint's first-listed model and refused).
-  async function validateAndSetKey(key, provider, model, baseUrlOverride) {
+  async function validateAndSetKey(key, provider, model, baseUrlOverride, newest) {
     const p = normalizeProviderId(provider || getProv());
     const candidate = cleanKey(key);
-    if (!candidate) return setKey('', p);
+    if (!candidate) { if (newest) await newest(); return setKey('', p); }
     const hadKey = hasStoredCredential(p);   // a first-time WAKE has no previous key to keep — never claim one
     // a key no header can carry is named here, before the station or the provider is asked (wake-key-guard)
     const badChar = keyCharProblem(candidate);
@@ -1345,8 +1480,16 @@ const Harness = (() => {
     if (!r.ok || !j.credentialVerified) {
       throw new Error(keyCheckLine(keyCheckFailure(r.status, j, text, code)) + (hadKey ? ' — your previous key is unchanged' : ' — nothing was saved'));
     }
-    if (baseUrlOverride && typeof setBaseUrl === 'function') await Promise.resolve(setBaseUrl(checkBase, p));
-    const stored = await Promise.resolve(setKey(candidate, p));
+    if (newest) await newest();   // a key entered after this one, while this one was being checked, is the one to keep
+    const before = baseUrlOverride ? getBaseUrl(p) || '' : '';
+    // the address is kept in the same step as its key and handed over with it: a reload between two saves left the old key with the new address
+    if (baseUrlOverride) { selectionRevision++; writeScoped(LS.baseUrl, p, checkBase); readinessCache.invalidate(p); }
+    let stored;
+    try { stored = await Promise.resolve(setKey(candidate, p)); }
+    catch (e) {   // the key was not kept: the previous one goes on with its own address, never with the new one (a save still being written keeps both)
+      if (baseUrlOverride && !(e && e.stillSaving) && getBaseUrl(p) === checkBase) await Promise.resolve(setBaseUrl(before, p));
+      throw e;
+    }
     return Object.assign({}, j, { stored: true }, (stored && stored.engine) ? { engine: stored.engine } : {});
   }
 
@@ -1506,7 +1649,7 @@ const Harness = (() => {
       const withdraw = () => {
         if (withdrawn || !s.id || s.dead) return;   // no id yet: its POST was never sent, so nothing waits on the station
         withdrawn = true;
-        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stream: s.id, key }) })
+        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ stream: s.id, key }, signal && signal.byYou ? { stop: true } : {})) })   // stop: the person's own Stop, not a page that went away
           .catch(e => console.warn('[run-stream] could not withdraw a stopped run:', (e && e.message) || e));
       };
       const onAbort = () => { sink.fail(abortReason(signal)); if (s.sinks.get(key) === sink) s.sinks.delete(key); withdraw(); idleCheck(); };
@@ -1744,6 +1887,7 @@ const Harness = (() => {
     // the station took the run onto the page's stream (its answer is a small JSON receipt); a station that answered with
     // the run's own NDJSON stream keeps it on this response
     let source = res.body;
+    if (!shared && signal && res.headers && typeof res.headers.get === 'function') signal.runId = res.headers.get('X-StarNet-Run') || '';   // its id before its first line: a Stop in between names it (chat.js stop)
     if (shared) {
       const type = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '');
       if (/json/i.test(type)) { try { await res.json(); } catch (_) {} source = shared.stream; }
@@ -1939,7 +2083,10 @@ const Harness = (() => {
         halted: n('halted') + n('cronAborted') + n('beatAborted'),
         nightshiftHaltPersisted: j.nightshiftHaltPersisted,
         cronHaltPersisted: j.cronHaltPersisted,
-        loopsHaltPersisted: j.loopsHaltPersisted
+        loopsHaltPersisted: j.loopsHaltPersisted,
+        // chat messages that waited (an update, a full lane): how many it took back, and whether a restart could still bring them back
+        keptStopped: n('keptStopped'),
+        keptStopPersisted: j.keptStopPersisted
       };
     } catch (_) { return { halted: 0 }; }
   }
@@ -2463,8 +2610,13 @@ const Harness = (() => {
     // a desk challenge the station handed something other than this page's own fetch (a lead's station.power change,
     // stationcommands.js station.desk_confirm): the same confirmation a click on that setting gets
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
-    getSelectionRevision, getKey, setKey, setKeyPool, validateAndSetKeyPool, keyPoolSize, storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
-    listModels, probeProvider, validateAndSetKey, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
+    getSelectionRevision, getKey, keyPoolSize,
+    setKey: (k, provider) => changeKey(k, provider, (_, mine) => { mine(); return setKey(k, provider); }),
+    validateAndSetKey: (k, provider, model, baseUrl) => changeKey(cleanKey(k), provider, newest => validateAndSetKey(k, provider, model, baseUrl, newest)),
+    setKeyPool: (keys, provider) => changePool(keys, provider, (_, mine) => { mine(); return setKeyPool(keys, provider); }),
+    validateAndSetKeyPool: (keys, provider) => changePool(keys, provider, newest => validateAndSetKeyPool(keys, provider, newest)),
+    storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
+    listModels, probeProvider, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
     runStreamState: () => runStream.state(),   // the page's ONE run stream: { open, id, runs, unsupported, heldBack }
     streamPost,   // a run a button starts (Run now / Retry / an app refresh / a workshop build), on the page's ONE run stream
     runRecoveries, prepareAutomaticRecovery, resolveRunRecovery, prepareReviewedRecovery,

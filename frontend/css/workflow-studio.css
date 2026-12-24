@@ -50,7 +50,7 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
   & .ws-flow, & .ws-run-review label { color:var(--ph-bright); }
   & .ws-run-review { overflow:visible; }
   & .ws-run-review .ws-required {align-items:center; gap:6px; cursor:pointer; justify-content:start;}
-  & .ws-required input { width:17px; height:17px; padding:0; margin:0; accent-color:var(--ws-accent); cursor:pointer; }
+  & .ws-required input { margin:0; }  /* the station switch (motion.css): the plain browser tick was the one white box in Work */
   & #ws-purpose, & #ws-run-input, & .ws-value, & .ic-text, & .ic-value, & .ic-input {
     font:var(--sn-type-prose,18px)/1.3 'VT323',monospace; text-transform:none; letter-spacing:normal; white-space:pre-wrap;
     overflow-wrap:anywhere; user-select:text; max-width:100%; min-width:0;

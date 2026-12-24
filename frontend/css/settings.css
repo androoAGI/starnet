@@ -348,7 +348,7 @@
   & #perm-advanced { margin-top: 8px; }
   & .perm-offers { border: 1px solid var(--set-line); border-radius: 9px; background: var(--set-face); }
   & .perm-offers > .set-row { margin: 0 12px 8px; }
-  & :is(#perm-advanced,.perm-offers) > summary:hover { color: var(--ph); }
+  & :is(#perm-advanced,.perm-offers) > summary:hover { color: var(--ph-bright); }
   @container settings-pane (max-width: 490px) {
     & .settings-pane > .settings-group:has(> #perm-postures) { padding: 13px !important; }
     & :is(#auto-init,#auto-pace) { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -489,7 +489,7 @@
   }
   & .cf-access-more { margin-top: 14px; }
   & .ag-tool-count { color: var(--ph-dim); font-size: 16px; }
-  & .cf-access-more > summary:hover { color: var(--ph); }
+  & .cf-access-more > summary:hover { color: var(--ph-bright); }
   & :is(.ag-effective, .perk, .perk-name, .perk-stat, .perk-desc, .cf-desc, .cf-file, .ov-vchip) {
     min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal;
   }

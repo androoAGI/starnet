@@ -90,7 +90,9 @@ const server = http.createServer((req, res) => {
     const proof = await fixture.json('POST', '/api/turn-identity/retractions', { streamId: 's', rowIds: cached.map(row => row.rowId) });
     A.eq(proof.status, 200, 'cold endpoint proves the stale cache after restart');
     A.eq(proof.body.retracted, cached.map(row => row.rowId), 'every cached original row has affirmative undo proof');
-    A.eq((await fixture.json('POST', '/api/turn-identity/retractions', { streamId: 'other', rowIds: [cached[0].rowId] })).status, 503, 'cross-stream cache authority is refused');
+    // another chat's row, and one no chat holds, are named and nothing more is said of them: one such row used to refuse the whole check for good (12-23)
+    const foreign = await fixture.json('POST', '/api/turn-identity/retractions', { streamId: 'other', rowIds: [cached[0].rowId, 987654321] });
+    A.eq([foreign.status, foreign.body.retracted, foreign.body.unproved], [200, [], [cached[0].rowId, 987654321]], 'cross-stream cache authority is refused: the undone row is not called undone there');
     A.eq((await fixture.json('POST', '/api/turn-identity/retract', { streamId: 'other', rowIds: [cached[0].rowId] })).status, 409, 'cross-stream mutation is refused');
     const F = 'http_failure_turn_001';
     const initial = await run('failure', F, 'FAILURE_OWNER_ASK'), originalFailureRows = disk('failure');

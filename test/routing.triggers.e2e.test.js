@@ -245,7 +245,7 @@ function twoStageFloor() {
     mailServer = imap;
     env.STARNET_TEST_FAKE_IMAP_PORT = String(imap.port);
     env.STARNET_TRIGGER_MAIL_POLL_MS = '1000';
-    env.NODE_OPTIONS = '--require="' + path.join(__dirname, 'fixtures/gmail-imap-preload.cjs').replace(/\\/g, '/') + '"';
+    env.NODE_OPTIONS = require('../scripts/lib/home-network.cjs').carry({ NODE_OPTIONS: '--require="' + path.join(__dirname, 'fixtures/gmail-imap-preload.cjs').replace(/\\/g, '/') + '"' }).NODE_OPTIONS;
     function send(uid, from, subject) {
       imap.state.messages.push({ uid, msgid: String(7000 + uid), thrid: '789', inbox: true, flags: [], labels: [],
         raw: 'From: Vendor <' + from + '>\r\nSubject: ' + subject + '\r\n\r\nBuyer brief ' + uid });

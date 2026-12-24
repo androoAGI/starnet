@@ -19,7 +19,9 @@ const FloorRoutes = (() => {
   function frameRoom(room,select=false) {
     moving=true;
     try {
-      if (select && RoomScope.activeRoomId()!==(RoomScope.displayId?.(room) || room)) RoomScope.setRoom(room,{pan:false});
+      // Showing all rooms already shows this one. Narrowing Crew here hid most of the agents, and nothing widened it again.
+      const active=RoomScope.activeRoomId();
+      if (select && active && active!==(RoomScope.displayId?.(room) || room)) RoomScope.setRoom(room,{pan:false});
       World.frameReviewRoom?.(room);
     }
     finally { moving=false; }
@@ -36,7 +38,8 @@ const FloorRoutes = (() => {
       height=sheet.offsetHeight;
       if(resizeTimer) clearTimeout(resizeTimer);
       resizeTimer=setTimeout(()=>{
-        if(review && sheet===panel() && RoomScope.activeRoomId()===(RoomScope.displayId?.(room) || room)) frameRoom(room);
+        const active=RoomScope.activeRoomId();
+        if(review && sheet===panel() && (!active || active===(RoomScope.displayId?.(room) || room))) frameRoom(room);
       },110);
     });
     watcher.observe(sheet);

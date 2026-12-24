@@ -41,8 +41,8 @@ const Chat = (() => {
   let stationModes = { window: 'legacy' };   // no v2 station response means the old window contract
   // a turnId's randomness (TurnMerge mints with it): crypto.getRandomValues, which also works outside a secure context
   function turnRng() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
-  const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a
-                                   // graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const interrupted = new Set();   // wsIds the Commander deliberately STOPPED this turn — send()'s catch reads this as a graceful stop (keep the partial reply, log no error) rather than a disconnect. Consumed in finally.
+  const stoppedOutside = new Set();   // wsIds whose run was stopped, and not from this chat (E-STOP, the phone, another window): what waits there goes back to the person, never out (flushQueued)
   const stoppedRuns = new Set();   // run ids you pressed Stop on: a message such a run refuses afterwards goes back in the box, never to the queue
   const interruptedStreams = new Set();   // wsIds whose in-flight run lost its stream; durable recovery decides
   const stopSource = new Map();   // wsId -> 'esc' | 'you': HOW the Commander stopped it (the card names it); consumed with `interrupted`
@@ -178,9 +178,10 @@ const Chat = (() => {
     if (stick && log) log.scrollTop = log.scrollHeight; else if (log) showNewPill(true);   // content landed while unstuck → "new messages"
   }
   function flushHistoryScroll() { if (!historyScrollOwed) return; historyScrollOwed = false; autoscroll(); }
-  // A resize can push a live turn below the fold without a scroll event. Preserve readers and pinned approval cards.
+  // A resize can push the newest line below the fold without a scroll event, working or idle (12-22: maximizing the window left an
+  // idle chat 4,000 px back). Preserve readers, pinned approval cards, a history still settling and an empty chat's greeting.
   function followLiveResize() {
-    if (stick && log && log.clientHeight && !userScrollHeld && Date.now() - userScrollAt >= 1200 && isBusy() && !runPendingOf(activeWs)) log.scrollTop = log.scrollHeight;
+    if (stick && log && log.clientHeight && !userScrollHeld && Date.now() - userScrollAt >= 1200 && !historyPinPending && !runPendingOf(activeWs) && !(log.querySelector && log.querySelector('.cmsg-empty'))) log.scrollTop = log.scrollHeight;
   }
   // Keep a follower on the newest line while a row eases in, for at most 400 ms.
   function refollow() {
@@ -845,7 +846,7 @@ const Chat = (() => {
         const reg = typeof SK !== 'undefined' && SK && SK.providers && SK.providers.registry;
         const route = (reg && reg.getProviderProfile && Harness.getProv) ? reg.getProviderProfile(Harness.getProv()) : null;
         const billed = !!route && !route.unmetered && route.adapter !== 'claude-cli';
-        toolLine('this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ' + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
+        toolLine((again.stoppedAgain ? 'this task was cut off, and the run that its schedule started in its place was stopped before it did anything. ' : 'this task was interrupted again while StarNet was recovering it, so it stopped retrying on its own. ') + (billed ? 'Each retry is billed by your model provider.' : 'Each retry sends the whole conversation to your model again.') + ' Continue it once more?', true);
         const offer = () => recoveryOffers.set(again.runId, choices([
           { label: 'Continue', value: 'continue' },
           { label: 'Leave it', value: 'leave', quiet: true }
@@ -1651,10 +1652,10 @@ const Chat = (() => {
     }
     if (t && !heard) recordSent(t);
     if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
-      const id = activeWs ? activeWs.id : null, asked = setupQuestion();
+      const id = activeWs ? activeWs.id : null, asked = setupQuestion(), answered = id ? Composer.asking(id, t, true) : () => {};   // kept until its last words are in: StarNet can close meanwhile
       input.value = ''; closeSlash(); autoGrowInput();
       heard.when(words => {
-        if (!words) return;
+        answered(); if (!words) return;
         if (setupQuestion().some((q, i) => q !== asked[i])) return Composer.put(id, words, []);
         recordSent(words, id); send(words);
       });
@@ -1969,7 +1970,7 @@ const Chat = (() => {
     const station = (typeof Harness !== 'undefined' && Harness.getModel) ? String(Harness.getModel() || '') : '';
     const stationShort = (station && typeof ModelDock !== 'undefined' && ModelDock.labels && ModelDock.labels.short)
       ? ModelDock.labels.short(station) : '';
-    return (stationShort && mine === stationShort) ? 'pinned' : ('pin: ' + mine);
+    return (stationShort && mine === stationShort) ? 'pinned' : ('runs on ' + mine);
   }
   // P1.2 (UPDATE_STATE_SAFETY_AUDIT) — an honest one-line notice shown in the COMMS header's model slot when the
   // focused agent id is NOT in the live registry (roster out of sync). focusAgent sets it instead of silently
@@ -1979,7 +1980,7 @@ const Chat = (() => {
   function setRosterStatus(msg) {
     rosterStatusMsg = String(msg == null ? '' : msg);
     const modelEl = el('comms-agent-model');
-    if (modelEl && rosterStatusMsg) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }
+    if (modelEl && rosterStatusMsg) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); }   // the tip too: the slot cuts the line on a laptop, and its tip named the agent before
     else if (modelEl) { modelEl.classList.remove('comms-agent-warn'); renderIdBar(); }
   }
   function renderIdBar() {
@@ -1988,7 +1989,7 @@ const Chat = (() => {
     if (!sel) return;
     // an active roster-out-of-sync notice wins the model slot: don't overwrite the honest state with a stale
     // model readout while the focused id can't be resolved (focusAgent clears it once a real agent is focused).
-    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
+    if (rosterStatusMsg) { if (modelEl) { modelEl.textContent = modelEl.title = rosterStatusMsg; modelEl.classList.add('comms-agent-warn'); } if (bar) bar.hidden = false; return; }
     if (modelEl) modelEl.classList.remove('comms-agent-warn');
     const list = (typeof App !== 'undefined' && App.agents) ? (App.agents() || []) : [];
     const duplicateAgentName = a => {
@@ -2014,7 +2015,7 @@ const Chat = (() => {
     // the one fact the dock chip genuinely can't carry ("this agent is pinned, it won't follow the default").
     // The full name stays whenever the two actually differ, which is the case worth reading. And an UNPINNED
     // agent no longer prints the self-contradicting "pin: follows station default".
-    if (modelEl) modelEl.textContent = cur ? pinReadout(cur) : '';
+    if (modelEl) { modelEl.textContent = cur ? pinReadout(cur) : ''; modelEl.title = !cur ? '' : cur.model ? (cur.name || 'This agent') + ' always runs on ' + agentModelText(cur) + ', even when the station model changes' : 'Runs on the station model'; }
     if (bar) bar.hidden = !list.length;   // no roster yet (pre-wake) → hide the row rather than show an empty selector
   }
   // DOSSIER RENAME INVALIDATION: setAgentName mutates App's live roster without switching workstreams, so the
@@ -2302,7 +2303,7 @@ const Chat = (() => {
             proof.retracted.some(id => !provedIds.has(id))) throw new Error('Cached transcript identity could not be proved');
         const retracted = new Set(proof.retracted);
         turns = turns.filter(row => !retracted.has(row.rowId));
-        identity = Object.assign({ streamId: ws.id }, identity, { retracted: proof.retracted });
+        identity = TurnMerge.withProof(ws.id, identity, proof);
         if (typeof Workstreams !== 'undefined' && Workstreams.unseal) Workstreams.unseal(ws.id, proof.retracted);   // a turn the station says is undone is no longer kept as proven
       } catch (_) {
         read.serverFailed = true; read.retryable = false;
@@ -3947,7 +3948,7 @@ const Chat = (() => {
       img.src = u;
     }).catch(() => {
       if (lightbox === mine) closeLightbox();
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not load that image — the sidecar may be unreachable', 'warn');
+      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('could not load that image — the station did not answer', 'warn');
     });
   }
   // wire an image thumb in the transcript: click enlarges via the jailed /api/file route (fresh blob each
@@ -5792,7 +5793,7 @@ const Chat = (() => {
         acts.appendChild(done);
         note.appendChild(acts);
         autoscroll();
-      }).catch(() => fail('the station didn’t answer — is the sidecar running?'));
+      }).catch(() => fail('the station didn’t answer — try again in a moment'));
     };
     autoscroll();
     sayCovered();
@@ -6197,7 +6198,7 @@ const Chat = (() => {
       if (r === 'no-capability') return 'no model or key is available for unattended runs — set one in KEYS, then press ' + implLabel + ' again';
       if (r === 'source-gone') return 'this deliverable’s files are no longer on disk';
       if (r === 'queue-refused') return 'this work was discarded before, so the station won’t rebuild it';
-      if (r === 'already-implemented') return 'this plan has already been built — its build is in your rail';
+      if (r === 'already-implemented') return 'this plan has already been built — its build is in CREW';
       if (r === 'already-an-implementation') return 'this build IS an implementation already — there is nothing further to build from it';
       if (r === 'no-manifest' || r === 'run-failed') return 'the build ran but produced nothing reviewable';
       if (r === 'stopped') return 'the build was stopped before it finished';   // a stop is no failed build (review r7)
@@ -6230,7 +6231,7 @@ const Chat = (() => {
         await settle(starting, false, '');
         const br = await buildP;
         if (br && br.reason === 'built') {
-          const okLine = 'Built — “' + String((br.manifest && br.manifest.title) || 'the build') + '” is waiting in your rail.';
+          const okLine = 'Built — “' + String((br.manifest && br.manifest.title) || 'the build') + '” is waiting in CREW.';
           decideNote(okLine, true); localLine(okLine);
         } else {
           const bad = 'The build didn’t finish: ' + implFailCopy(br && br.reason)
@@ -7508,19 +7509,19 @@ const Chat = (() => {
       if (verdict === 'keep') {
         Promise.resolve(ThreadStore.keep(prop, batchRunId, agentId, edits || null)).then(res => {
           if (!card.isCurrent()) return;
-          if (!res || res.ok !== true) { settle('✕ couldn’t reach the ledger', true); return; }
-          if (res.reason === 'added') { settle(edits ? '✓ kept (edited) — on the ledger' : '✓ kept — on the ledger', false); recAccept('thread', '', false); }
-          else if (res.reason === 'duplicate') settle('✓ already on the ledger', false);
+          if (!res || res.ok !== true) { settle('✕ the station did not answer', true); return; }
+          if (res.reason === 'added') { settle(edits ? '✓ kept (edited)' : '✓ kept', false); recAccept('thread', '', false); }
+          else if (res.reason === 'duplicate') settle('✓ already kept', false);
           else if (res.reason === 'declined') settle('✕ you discarded this idea before', true);   // the permanent denylist refused it — honest
-          else settle('✕ the ledger refused it', true);   // 'unknown'/stale — nothing was committed
-        }).catch(() => { if (card.isCurrent()) settle('✕ couldn’t reach the ledger', true); });
+          else settle('✕ it could not be saved', true);   // 'unknown'/stale — nothing was committed
+        }).catch(() => { if (card.isCurrent()) settle('✕ the station did not answer', true); });
         return;
       }
       Promise.resolve(ThreadStore.discard(prop, batchRunId, agentId)).then(res => {
         if (!card.isCurrent()) return;
-        settle((res && res.ok === true) ? '✕ discarded — never again' : '✕ couldn’t reach the ledger', true);
+        settle((res && res.ok === true) ? '✕ discarded — never again' : '✕ the station did not answer', true);
         if (res && res.ok === true) recDecline('thread', '', false);
-      }).catch(() => { if (card.isCurrent()) settle('✕ couldn’t reach the ledger', true); });
+      }).catch(() => { if (card.isCurrent()) settle('✕ the station did not answer', true); });
     }
     function renderChoices() {
       btns.innerHTML = '';
@@ -8831,12 +8832,12 @@ const Chat = (() => {
     renderingHistory = true;   // suppress the per-row entrance animation across this bulk replay (restored below)
     const delivs = onlyTurns ? [] : replayableDeliverables(activeWs);
     const delivAgent = (activeWs && activeWs.agentId) || 'agent';
-    let di = 0;
+    let di = 0; const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // runs that did not finish: no part of one is offered as an example
     if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // a station file row teaches the ledger's copy of its file the workspace, root and id, before any chip is drawn
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
     try {
-    for (const m of h) {
+    for (const m of h) { if (!m || typeof m !== 'object' || (m.content != null && typeof m.content !== 'string')) continue;   // a damaged saved row hides itself, never the rest of the chat
       if (m && m.truncated) {   // E3: the local history-cap marker — render it as a dim centered SYSTEM line (not a dropped record)
         if ((m.content || '').trim()) trimMarkerLine(m.content);
         continue;
@@ -8850,6 +8851,8 @@ const Chat = (() => {
       if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
+        const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // the station sent it under this role: never the Commander's words
+        if (sent) { if (sent.step) { const r = row('system'); r.d.classList.add('goal-step'); r.body.textContent = 'Step ' + sent.step + ' of the workflow'; lastReal = null; } continue; }
         const step = m.from ? null : goalStepOf(shownUser);   // a goal-loop continuation replays as the station's line, not the Commander's
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
         lastReal = m; continue;
@@ -8881,12 +8884,12 @@ const Chat = (() => {
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
         if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
-        else if (pi === parts.length - 1 && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
+        else if (pi === parts.length - 1 && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
-      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3)
+      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
-      lastReal = m;
+      lastReal = m.ended ? { role: 'assistant', stopped: true } : m;
     }
     flushDeliverablesBefore(null);   // files newer than the last stored turn (or from turns without a stamp)
     if (!onlyTurns && activeWs && activeWs.goalLoop) replayGoalNotice(activeWs);
@@ -9121,23 +9124,22 @@ const Chat = (() => {
     // and every other surface holding one of its asks (the bell, CREW, the floor) is told it is over
     // (the run can end by itself before the station answers, and the next one can already be working: that one is not touched)
     const ac = aborters.get(id);
-    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { ac.abort(); } catch (_) {} } };   // aborts the fetch → reader throws → send()'s catch
-    const rid = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null;
+    const localAbort = () => { const own = aborters.get(id) === ac; if (own) retireOpenConsents(id, (typeof Channels !== 'undefined' && Channels.runIdOf(id)) || ''); settleStoppedAsks(ownAsks); if (rid) restoreSentNow(id, rid); if (own && ac) { try { if (ac.signal) ac.signal.byYou = true; ac.abort(); } catch (_) {} } };   // byYou: with no run id yet the station learns of this Stop only as the page letting go of the run (harness.js withdraw). Aborts the fetch → reader throws → send()'s catch
+    const begun = (typeof Channels !== 'undefined') ? Channels.runIdOf(id) : null, rid = begun || (ac && ac.signal && ac.signal.runId) || null;
     // STOP MEANS STOP (2026-09-04): the local fetch is torn down only AFTER the sidecar confirmed the kill. A
     // swallowed /api/cancel failure used to render a clean "RUN STOPPED" while the run kept burning server-side;
     // now a refused/unreachable cancel keeps this stream live and un-stopped and SAYS so (stopFailed). No run id
     // yet (the run.start beat has not landed) = nothing to kill server-side, so the local abort stands alone.
     if (rid) stoppedRuns.add(rid);
+    if (!begun) stopReportHolding(id);
     if (rid && typeof Harness !== 'undefined' && Harness.cancel) {
       Promise.resolve(Harness.cancel(rid)).then(v => { if (v && v.ok) localAbort(); else stopFailed(id, v); }, e => stopFailed(id, { ok: false, error: (e && e.message) || String(e), transport: true }));
-    } else { if (!rid) stopReportHolding(id); localAbort(); }
+    } else localAbort();
   }
-  /* A SEND STILL WAITING FOR ITS TURN IS NEVER LEFT ON "CONNECTING" (stall report 2026-10-13). A message with no run id yet
-     waits in the station behind whatever holds this conversation, and the one holder this page never started is the
-     overseer's automatic report on delegated work (it takes the same per-conversation turn). STOP never reached that
-     report, so every new message sat on "connecting" until it finished. STOP on such a send now also stops it, by the run
-     id the station lists for it (read fresh, never from a stale poll), and says so only when the station answers that a
-     live report was there to stop (stopped:true): a report that finished in between, or a row left from a restart, says nothing. */
+  /* A SEND STILL WAITING FOR ITS TURN IS NEVER LEFT ON "CONNECTING" (stall report 2026-10-13). A message with no run id yet waits in the station behind whatever holds this conversation, and the one
+     holder this page never started is the overseer's automatic report on delegated work (it takes the same per-conversation turn). STOP never reached that report, so every new message sat on
+     "connecting" until it finished. STOP on such a send now also stops it, by the run id the station lists for it (read fresh, never from a stale poll), and says so only when the station answers that
+     a live report was there to stop (stopped:true): a report that finished in between, or a row left from a restart, says nothing. */
   function stopReportHolding(id) {
     if (typeof Harness === 'undefined' || !Harness.cancel || !Harness.api || !Harness.api.get) return;
     Promise.resolve(Harness.api.get('/api/overseer')).then(j => {
@@ -9448,20 +9450,14 @@ const Chat = (() => {
     }
   }
 
-  /* SEND NOW — a queued follow-up STEERS the live run instead of waiting for it to end (Andrew 2026-10-14). The
-     pill leaves the queue while the POST is in flight (so flushQueued can't also send it as a new turn); it goes
-     back to the FRONT of the queue on any refusal — run not confirmed yet (no runId), the loop already closed its
-     buffer (409), buffer full (429), network — and the line says why. A 200 only means the sidecar holds it: the
-     transcript's own '[steering] …' row is the proof it landed, so the strip shows it SENT ("read at its next step") and
-     nothing more — no SYSTEM line (Andrew 10-26: the success line cluttered the chat above a note it then repeated).
-     STOP OUTRANKS IT (0.13.5 merge): the line stays in sentNow until its run ends; a STOP the station confirms gives back
-     every one the transcript never showed landing (restoreSentNow), and an answer arriving after that changes nothing —
-     no "sent" line, and never a re-queue that would auto-send it behind the stop.
-     ONE LINE ON THE WIRE (0.13.5 review): the loop echoes a note as '\n[steering] <note>\n', and every reader of that echo
-     (the live row, renderHistory, both history merges, markSentNowLanded) reads ONE line — a second line rendered as the
-     agent's own prose and doubled the reply on reload. The run gets the note on one line (steerWire); a STOP gives back
-     what was typed. A pill past the sidecar's 2,000-char note clamp is never posted: the buffer would cut it and still
-     say ok. Every line it prints goes to ITS session's log only — an answer can land after you switched away. */
+  /* SEND NOW — a queued follow-up STEERS the live run instead of waiting for it to end (Andrew 2026-10-14). The pill leaves the queue while the POST is in flight (so flushQueued can't also send it as
+     a new turn); it goes back to the FRONT of the queue on any refusal — run not confirmed yet (no runId), the loop already closed its buffer (409), buffer full (429), network — and the line says
+     why. A 200 only means the sidecar holds it: the transcript's own '[steering] …' row is the proof it landed, so the strip shows it SENT ("read at its next step") and nothing more — no SYSTEM line
+     (Andrew 10-26: the success line cluttered the chat above a note it then repeated). STOP OUTRANKS IT (0.13.5 merge): the line stays in sentNow until its run ends; a STOP the station confirms gives
+     back every one the transcript never showed landing (restoreSentNow), and an answer arriving after that changes nothing — no "sent" line, and never a re-queue that would auto-send it behind the
+     stop. ONE LINE ON THE WIRE (0.13.5 review): the loop echoes a note as '\n[steering] <note>\n', and every reader of that echo (the live row, renderHistory, both history merges, markSentNowLanded)
+     reads ONE line — a second line rendered as the agent's own prose and doubled the reply on reload. The run gets the note on one line (steerWire); a STOP gives back what was typed. A pill past the
+     sidecar's 2,000-char note clamp is never posted: the buffer would cut it and still say ok. Every line it prints goes to ITS session's log only — an answer can land after you switched away. */
   function sendQueuedNow(id, i, text) {
     let note = null;   // this line's sentNow entry, once it is handed to the run
     const say = t => { if (activeWs && activeWs.id === id) localLine(t); };
@@ -9525,14 +9521,11 @@ const Chat = (() => {
     dropSentNow(id, [note.id]);
     return true;
   }
-  /* A SEND-NOW LINE OUTLIVES THE PAGE (live walk on the 0.13.5 candidate, 2026-10-14). sentNow is page memory: a line the
-     station accepted while the lead was inside a ~35 s hand-off was gone after a page reload (which also cancels the run) —
-     not in the message box, not in the history. So every line handed to a run is ALSO kept in this browser (localStorage,
-     per conversation) from the moment it is posted until the page settles it: read, given back into the message box, or
-     a queued pill again. Whatever is still there after the page lost its memory — a reload, a closed window, a crash,
-     DISCONNECT and re-entry, a stream that died — is decided by the STATION on that conversation's next load
-     (reconcileSentNow → GET /api/run/steer, which knows which noteIds the run read), never guessed. Storage that throws
-     (a private window, blocked or cleared site data) leaves SEND NOW exactly as it was: memory only. */
+  /* A SEND-NOW LINE OUTLIVES THE PAGE (live walk on the 0.13.5 candidate, 2026-10-14). sentNow is page memory: a line the station accepted while the lead was inside a ~35 s hand-off was gone after a
+     page reload (which also cancels the run) — not in the message box, not in the history. So every line handed to a run is ALSO kept in this browser (localStorage, per conversation) from the moment
+     it is posted until the page settles it: read, given back into the message box, or a queued pill again. Whatever is still there after the page lost its memory — a reload, a closed window, a crash,
+     DISCONNECT and re-entry, a stream that died — is decided by the STATION on that conversation's next load (reconcileSentNow → GET /api/run/steer, which knows which noteIds the run read), never
+     guessed. Storage that throws (a private window, blocked or cleared site data) leaves SEND NOW exactly as it was: memory only. */
   function sentNowDisk(edit) {
     let all = {};
     try { const raw = typeof localStorage !== 'undefined' && localStorage ? localStorage.getItem('starnet.sentNow.v1') : null; all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
@@ -9551,10 +9544,9 @@ const Chat = (() => {
     });
     sentNowOverdue(id);
   }
-  /* A BOUNDED DISK, NOTHING DROPPED UNSEEN (SEND NOW review, 2026-10-15). A conversation keeps at most 16 undecided lines on
-     disk. Past that, the oldest ones this page is not holding itself (a live run's own lines are never pushed out) go back
-     in the message box — and so does a line the station still cannot decide a day after it was sent (`stale`, from
-     askSentNow) — with a line that says only what is known: no answer came. A line is never deleted unseen. */
+  /* A BOUNDED DISK, NOTHING DROPPED UNSEEN (SEND NOW review, 2026-10-15). A conversation keeps at most 16 undecided lines on disk. Past that, the oldest ones this page is not holding itself (a live
+     run's own lines are never pushed out) go back in the message box — and so does a line the station still cannot decide a day after it was sent (`stale`, from askSentNow) — with a line that says
+     only what is known: no answer came. A line is never deleted unseen. */
   function sentNowOverdue(id, stale) {
     const held = new Set();
     for (const n of sentNow.get(id) || []) held.add(n.id);
@@ -9624,28 +9616,8 @@ const Chat = (() => {
     const hit = (sentNow.get(wsId) || []).find(n => n && n.runId === runId && n.wire === text && !used.has(n.id));
     return hit ? hit.id : '';
   }
-  /* A NOTE SITS WHERE THE AGENT READ IT. A filed note lands at its run's end, ahead of the turns the station's transcript
-     adds when the conversation is read back, so the merge leaves it after the agent's reply to it. Each note moves to just
-     after the last row of its own run stamped no later than the note (the run's middle turns carry the station's time of
-     writing, the note the time it was read). A run with no stamped row before it leaves it where it is. The station's own steer
-     row for a note (kind 'steer', turn identity commit 10) is never moved: it sits where the run wrote it, at its own row id
-     among the station's rows, and the merge has already replaced this page's echo of the same note with it (by the note's id,
-     else by the run's words); only an echo with no station row yet is placed here. Pure. */
-  function placeSteerNotes(rows) {
-    const list = Array.isArray(rows) ? rows.slice() : [];
-    const tsOf = r => Number(r && r.ts) || 0;
-    for (const note of list.filter(r => r && r.steerEcho && r.sourceRunId && tsOf(r) > 0)) {
-      const from = list.indexOf(note);
-      list.splice(from, 1);
-      let at = -1;
-      for (let j = 0; j < list.length; j++) {
-        const r = list[j];
-        if (r && String(r.sourceRunId || '') === String(note.sourceRunId) && tsOf(r) > 0 && tsOf(r) <= tsOf(note)) at = j;
-      }
-      list.splice(at >= 0 ? at + 1 : from, 0, note);
-    }
-    return list;
-  }
+  // A note sits where the agent read it: the rule the phone's read of the same chat follows too (TurnMerge.placeNotes)
+  function placeSteerNotes(rows) { return TurnMerge.placeNotes(rows); }
   // that echo on this stream's own run is the proof the agent has it — a STOP no longer gives it back
   function markSentNowLanded(id, runId, delta) {
     const list = sentNow.get(id); if (!list || !list.length) return;
@@ -9708,9 +9680,9 @@ const Chat = (() => {
     if (activeWs && activeWs.id === id) renderQueued();   // a SENT pill of the ended run never outlives it
     if (unknown.length && typeof Workstreams !== 'undefined' && Workstreams.get) reconcileSentNow(Workstreams.get(id));
     if (!unread.length) return;
-    queued.set(id, unread.map(n => n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
+    queued.set(id, unread.map(n => (n.plain && !stoppedOutside.has(id)) ? n.plain : n.entry === undefined ? n.text : n.entry).concat(queued.get(id) || []));
     renderQueued();
-    if (activeWs && activeWs.id === id && unread.some(n => !n.next)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
+    if (activeWs && activeWs.id === id && unread.some(n => !n.next) && !stoppedOutside.has(id)) localLine(unread.length === 1 ? 'The run ended before the agent read your send-now message — it goes as your next message.'
       : 'The run ended before the agent read ' + unread.length + ' of your send-now messages — they go as your next messages.');
   }
   /* THE STATION DECIDES WHAT THE PAGE COULD NOT (live walk 2026-10-14). On a conversation's load (once its history merged)
@@ -9830,7 +9802,14 @@ const Chat = (() => {
   }
   // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the
   // DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
-  function flushQueued(id) {
+  // a run this page did not start (a phone task, a schedule, delegated work) held chat `id` and is over. Of what was typed behind it the station knows what that run read (reconcileSentNow). The rest goes on when the run ended by itself (goOn), and back to the person when it did not.
+  function runOver(id, goOn) {
+    if (!goOn && (queued.get(id) || []).length) stoppedOutside.add(id);
+    if (sentNow.has(id)) { releaseSentNow(id); reconcileSentNow(Workstreams.get(id)); }
+    flushQueued(id);
+  }
+  function flushQueued(id) {   // after a stop from outside the chat the waiting messages go in the message box, once it is on screen
+    if (stoppedOutside.has(id)) { if (activeWs && activeWs.id === id) { stoppedOutside.delete(id); restoreQueued(id); } return; }
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
     if (!id || !activeWs || activeWs.id !== id) return;
     if (crewJoining.has(id)) return;   // the chat is becoming a group: a turn sent now would run under the change (the teardown drains when they have joined)
@@ -10329,7 +10308,7 @@ const Chat = (() => {
     Object.freeze({ name: 'branch', aliases: ['fork'], desc: 'fork this conversation into a new workstream', argsHint: '[title]', action: 'branch' }),
     Object.freeze({ name: 'status', desc: 'show current stream and run state', action: 'status' }),
     // no local action by design — the sidecar owns the spend ledger (dispatch:'server')
-    Object.freeze({ name: 'usage', desc: 'show real spend from the station ledger', action: 'usage' }),
+    Object.freeze({ name: 'usage', desc: 'show what you have really spent', action: 'usage' }),
     Object.freeze({ name: 'queue', aliases: ['q'], desc: 'show or add queued follow-up text', argsHint: '[message]', action: 'queue' }),
     Object.freeze({ name: 'steer', desc: 'steer the running turn (nothing to steer when idle)', argsHint: '<guidance>', action: 'steer' }),
     Object.freeze({ name: 'undo', desc: 'remove the last local exchange', action: 'undo' }),
@@ -10546,7 +10525,7 @@ const Chat = (() => {
       // (one armed retry per stream; gives up silently when the loop is paused/cleared meanwhile) and SAY what it waits for
       const said = goalWaitSaid.get(s) || new Set();
       if (!said.has(wait)) { said.add(wait); goalWaitSaid.set(s, said); localLine('⏸ session goal waiting for ' + wait + ' — the next step starts once that is settled.'); }
-      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); setTimeout(() => { goalRetry.delete(ws.id); kickGoal(ws); }, 7000); }
+      if (!goalRetry.has(ws.id)) { goalRetry.add(ws.id); const since = {}; pausedSince(since); setTimeout(async () => { goalRetry.delete(ws.id); if (goalOf(ws) === s && GoalLoop.isActive(s) && await pausedSince(since)) return judgeGoalTurn(ws, null, true, 'automation was paused'); return kickGoal(ws); }, 7000); }
       return;
     }
     const prompt = GoalLoop.continuationPrompt(s);
@@ -10623,7 +10602,7 @@ const Chat = (() => {
   function newWorkstreamCommand(args) {
     if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Workstreams are not available yet.');
     const title = String(args || '').trim() || null;
-    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent' });
+    const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', projectRoot: activeWs && activeWs.projectRoot });   // a chat of a project opens the next one in it: its runs keep the project's folder
     load(ws); refreshWorkflowViews();
     localLine('Started a fresh workstream' + (title ? ': ' + title : '.') );
   }
@@ -10632,11 +10611,11 @@ const Chat = (() => {
     if (afterHydration(activeWs, () => branchWorkstreamCommand(args))) return;   // a branch copies the whole thread, not the rows held before it was read back
     const src = activeWs;
     const title = String(args || '').trim() || (Workstreams.titleOf(src) + ' branch');
-    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat' });   // a branch inherits the SOURCE stream's kind
+    const ws = Workstreams.create(title, { agentId: src.agentId || 'agent', kind: src.kind === 'task' ? 'task' : 'chat', projectRoot: src.projectRoot });   // a branch inherits the SOURCE stream's kind, and its project
     // a copied row keeps naming the stream it was written in: a row with a rowId but no streamId would read as one of the BRANCH's own
     // rows, so the open would ask the station to vouch for it there, the station could not (503 TRANSCRIPT_UNVOUCHED), and every send
     // would be held (test/branch-stream-stamp.test.js). A row that names its stream already is copied untouched.
-    ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }) : Object.assign({}, m));
+    const named = m => (src.conversationMode === 'group' && m && m.role === 'assistant' && m.agentId && typeof m.content === 'string') ? { content: '**' + ((typeof App !== 'undefined' && App.agentName && App.agentName(m.agentId)) || m.agentId) + ':** ' + m.content } : null;   ws.history = (src.history || []).map(m => (m && typeof m === 'object' && !m.streamId) ? Object.assign({}, m, { streamId: src.id }, named(m)) : Object.assign({}, m, named(m)));   // named: a group's replies say who said each one, else they read as one voice
     ws.lane = 'todo';
     load(ws); refreshWorkflowViews();
     localLine('Branched from ' + streamLabel(src) + '.');
@@ -10715,31 +10694,30 @@ const Chat = (() => {
     try { clearTimeout(rec.timer); } catch (_) {}
     rec.timer = setTimeout(() => loopTick(rec), rec.ms);
   }
-  function loopTick(rec) {
-    if (!loops.has(rec.wsId)) return;                                  // stopped while we were waiting
-    // The stream this loop belongs to is GONE (deleted with the workstream, or with its agent) — there is
-    // nothing left to watch, and re-arming would leave a timer running for the life of the tab that /loop off
-    // can never reach (it keys off the ACTIVE stream). End it, and leave a note for /loop status.
+  // was automation paused (an E-STOP) since the last look? A loop between two ticks has no run of its own that the stop could end
+  async function pausedSince(rec) { const j = await Harness.api.get('/api/halt').catch(() => null), was = rec.halted; if (j) rec.halted = !!j.automationHalt && j.automationHalt !== 'none'; return was === false && rec.halted; }
+  async function loopTick(rec) {
+    const paused = loops.get(rec.wsId) === rec && await pausedSince(rec);
+    if (loops.get(rec.wsId) !== rec) return;                           // stopped while we were waiting
+    if (paused) return void loopStop(rec.wsId, activeWs && activeWs.id === rec.wsId ? 'automation was paused' : null, 'automation was paused');
+    // The stream this loop belongs to is GONE (deleted with the workstream, or with its agent): there is nothing left to watch, and re-arming would leave
+    // a timer running for the life of the tab that /loop off can never reach (it keys off the ACTIVE stream). End it, and leave a note for /loop status.
     const alive = (typeof Workstreams !== 'undefined' && Workstreams.get) ? !!Workstreams.get(rec.wsId) : true;
     if (!alive) return void loopStop(rec.wsId, null, 'its workstream was deleted');
     const focused = !!activeWs && activeWs.id === rec.wsId;
-    // BUDGET: checked only while focused, because loopStop's line goes to the ONE live transcript element —
-    // announcing "your loop hit its budget" into whatever stream you happen to be reading blames an unrelated
-    // conversation. Unfocused, it waits and announces when you come back.
+    // BUDGET: checked only while focused, because loopStop's line goes to the ONE live transcript element: announcing "your loop hit its budget"
+    // into whatever stream you happen to be reading blames an unrelated conversation. Unfocused, it waits and announces when you come back.
     if (rec.fired >= LOOP_MAX_ITERS) {
       if (focused) return void loopStop(rec.wsId, 'it hit its ' + LOOP_MAX_ITERS + '-run budget');
       return void loopArm(rec);
     }
-    // Fire ONLY into the stream this loop belongs to: send() targets the ACTIVE workstream, so a tick while the
-    // user reads another stream would inject the prompt into the wrong conversation.
-    // goalBlocked() is the SAME discipline the goal loop obeys: an interview, a live beat, an unanswered task
-    // question, an open dialogue or a pending tool approval all own the input. Without it, send() routes the
-    // tick's text into interview(text)/TaskIntent.routeReply — the loop would answer the station's own question
-    // with "check the build" and count it as a run.
+    // Fire ONLY into the stream this loop belongs to: send() targets the ACTIVE workstream, so a tick while the user reads another stream would inject
+    // the prompt into the wrong conversation. goalBlocked() is the SAME discipline the goal loop obeys: an interview, a live beat, an unanswered task
+    // question, an open dialogue or a pending tool approval all own the input. Without it, send() routes the tick's text into
+    // interview(text)/TaskIntent.routeReply: the loop would answer the station's own question with "check the build" and count it as a run.
     if (!focused || isBusy() || goalBlocked(activeWs)) {
       rec.skipped++;
-      // Only an UNFOCUSED tick counts toward the death streak. Being busy or mid-approval is a legitimate,
-      // self-clearing wait — killing a watcher because one long run overlapped it would be a surprise.
+      // Only an UNFOCUSED tick counts toward the death streak. Being busy or mid-approval is a legitimate, self-clearing wait: killing a watcher because one long run overlapped it would be a surprise.
       if (!focused) {
         rec.skipStreak++;
         if (rec.skipStreak >= LOOP_MAX_SKIPS) return void loopStop(rec.wsId, null, 'it went ' + LOOP_MAX_SKIPS + ' turns without its workstream being open');
@@ -10785,7 +10763,7 @@ const Chat = (() => {
     if (ms < LOOP_MIN_MS) return localLine('Minimum loop interval is 1 minute — every run costs a real model turn.');
     if (cur) loopStop(wsId, null);                                     // replace, don't stack two loops on one stream
     const rec = { wsId: wsId, ms: ms, label: loopLabel(ms), prompt: prompt, fired: 0, skipped: 0, skipStreak: 0, timer: null, startedAt: Date.now() };
-    loops.set(wsId, rec);
+    loops.set(wsId, rec); pausedSince(rec);
     loopArm(rec);
     localLine('Looping every ' + rec.label + ' (up to ' + LOOP_MAX_ITERS + ' runs): "' + prompt.slice(0, 60) + '". '
       + 'First run in ' + rec.label + '. Each run costs a real model turn — /loop off to stop, /stop also ends it.');
@@ -10800,25 +10778,31 @@ const Chat = (() => {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
       const rid = (typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
       if (rid && typeof fetch !== 'undefined') {
+        // the station keeps it under an id, like every message handed to a run: read, or sent next (plain), or back in the box as typed (entry) when the run was stopped
+        const id = ws.id, sent = { id: 'sn' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), text, wire: steerWire(text), runId: rid, accepted: false, landed: false, entry: '/steer ' + text, plain: text };
+        sentNow.set(id, (sentNow.get(id) || []).concat([sent])); keepSentNow(id, sent); renderQueued();
+        const over = () => !Channels.isBusy(id) || Channels.runIdOf(id) !== rid;
         const refused = () => {
+          if (!forgetSentNow(id, sent) || sent.landed) return renderQueued();   // a stop gave it back already, or the run read it
           if (!stoppedRuns.has(rid)) return steerQueueFallback(note, ws);
           Composer.back(ws.id, '/steer ' + text);   // you stopped that run meanwhile: nothing goes behind the stop
           if (isActiveWs(ws)) localLine('Your steering note was not sent — it is back in the message box.');
         };
-        fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: text }) })
-          .then(r => r.ok ? r.json().catch(() => null) : null)
+        fetch('/api/run/steer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId: rid, text: sent.wire, noteId: sent.id }) })
+          .then(r => r.json().catch(() => r.ok ? Promise.reject(new Error('unreadable reply')) : null))
           .then(j => {
-            if (j && j.ok) { if (isActiveWs(ws)) localLine('Steering the live run — it will fold your note in on its next step.'); }
-            else refused();   // run already ended / buffer full → queue it
+            if (!(j && j.ok)) return refused();   // run already ended / buffer full → queue it
+            if (!(sentNow.get(id) || []).includes(sent)) return;   // a stop gave it back already
+            sent.accepted = true; sent.next = j.next === true;   // its label in the strip says it was received, until the run reads it
+            if (over()) { settleSentNow(id, rid, ''); flushQueued(id); }
+            renderQueued();
           })
-          .catch(refused);
+          .catch(() => { sent.uncertain = true; if (over()) { releaseSentNow(id, rid, ''); reconcileSentNow(ws); } renderQueued(); });   // no answer: it may have it, so the station is asked once that run is over, and it is never sent twice
         return;
       }
       return steerQueueFallback(note);
     }
-    // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer — refuse honestly.
-    // The old fallthrough send(note) silently minted a FULL model run out of a steering note (real-provider
-    // spend for a no-op; the sidecar's own /api/run/steer honestly 404s in this state and was never asked).
+    // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer: refuse honestly. The old fallthrough send(note) silently minted a FULL model run out of a steering note.
     localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
   }
   function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
@@ -10858,7 +10842,7 @@ const Chat = (() => {
       if (!response.ok || !result || result.ok !== true || !Array.isArray(result.targets)) throw new Error(result && result.error || Harness.api.why(response) || 'The undo could not be confirmed.');
       if (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws) return;
       const targets = new Set(result.targets);
-      ws.history = (ws.history || []).filter(row => !own(row) || !(targets.has(row.rowId) || (body.turnId && row.turnId === body.turnId)));
+      ws.history = TurnMerge.withoutTurn(ws.history, row => own(row) && (targets.has(row.rowId) || (body.turnId && row.turnId === body.turnId)));   // the notes that turn's run read go with it
       if (typeof Workstreams !== 'undefined' && Workstreams.unseal) Workstreams.unseal(ws.id, result.targets);   // an undone turn's text is not kept as proven either
       if (typeof App !== 'undefined' && App.persist) App.persist();
       if (activeWs === ws) { load(ws); refreshWorkflowViews(); localLine('Undid the turn.'); }
@@ -10944,7 +10928,7 @@ const Chat = (() => {
         // a subscription or unpriced model has no proven $: its fold label, never a bare "$0.00" (sweep/providers 2026-10-20)
         const models = Array.isArray(j.byModel) ? j.byModel.slice(0, 3).map(m => (m.model || '?') + ' (' + (m.spendLabel && !(m.usd > 0) ? m.spendLabel : U.usd(m.usd || 0) + (m.spendLabel ? ', ' + m.spendLabel : '')) + ')') : [];
         const succ = (j.successPct == null) ? '' : ', ' + j.successPct + '% completed';
-        return localLine('Insights (lifetime run history for ' + agentId + '): ' + (j.totalRuns || 0) + ' run' + (j.totalRuns === 1 ? '' : 's')
+        return localLine('Insights (lifetime run history for ' + agentId + ', the station\'s own small jobs included): ' + (j.totalRuns || 0) + ' run' + (j.totalRuns === 1 ? '' : 's')
           + ', ' + (j.usageMissingRuns ? 'at least ' : '') + U.usd(j.totalUsd || 0) + (j.unpricedRuns ? ' (+ ' + j.unpricedRuns + ' run' + (j.unpricedRuns === 1 ? '' : 's') + ' with no published price)' : '')
           + (j.usageMissingRuns ? ' (' + j.usageMissingRuns + ' run' + (j.usageMissingRuns === 1 ? '' : 's') + ' stopped mid-answer before usage arrived)' : '')
           + (j.spendUnknownRuns ? ' (+ ' + j.spendUnknownRuns + ' run' + (j.spendUnknownRuns === 1 ? '' : 's') + ' with spend unknown)' : '') + ', ' + (j.totalTokens || 0) + ' tokens'
@@ -10954,7 +10938,7 @@ const Chat = (() => {
     } catch (_) {}
     // sidecar offline / no fold — honest session-only fallback, never fabricated.
     const t = (typeof Harness !== 'undefined' && Harness.totals) ? Harness.totals() : { tokens: 0, cost: 0, calls: 0 };
-    localLine('Insights: the durable run history is unavailable (sidecar offline). This SESSION only: ' + (t.tokens || 0) + ' tokens, '
+    localLine('Insights: the station is not answering, so this counts only the current session: ' + (t.tokens || 0) + ' tokens, '
       + U.usd(t.cost || 0) + ', ' + (t.calls || 0) + ' calls.');
   }
   function activeAgent() {
@@ -11040,7 +11024,7 @@ const Chat = (() => {
      The old handler answered "Reasoning effort is not a separate StarNet toggle yet", which was simply false:
      Harness stores it per PROVIDER, persists it, the model dock sets it alongside model+provider, and every run
      payload carries it (harness.js chat()). The command just never reached any of that. */
-  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   // normalizeReasoningEffort maps ANY unknown token to 'medium'. These are the inputs that legitimately mean
   // medium, so a typo can be told apart from a real request instead of silently applying a level nobody asked for.
   const MEDIUM_ALIASES = ['med', 'mid', 'medium'];
@@ -11072,7 +11056,7 @@ const Chat = (() => {
       if (typeof ModelDock === 'undefined' || !ModelDock._internals || !ModelDock._internals.supportsReasoning) return '';
       const model = (Harness.getModel && Harness.getModel()) || '';
       if (!model) return '';
-      const ok = ModelDock._internals.supportsReasoning({ id: model, provider: (Harness.getProv && Harness.getProv()) || '' });
+      const own = ModelDock._internals.knownEfforts(), ok = !own || own.some(e => e !== 'none');   // no list yet: nothing is known either way
       return ok ? '' : ' Note: ' + model + " doesn't appear to expose a reasoning dial, so this may have no effect until you pick a model that does.";
     } catch (_) { return ''; }
   }
@@ -11080,13 +11064,15 @@ const Chat = (() => {
     if (typeof Harness === 'undefined' || !Harness.getReasoningEffort) return localLine('Reasoning controls are not available in this surface.');
     const raw = String(args || '').trim().toLowerCase();
     const prov = (Harness.getProv && Harness.getProv()) || '';
-    const cur = Harness.getReasoningEffort(prov);
+    const cur = Harness.getReasoningEffort(prov), own = typeof ModelDock !== 'undefined' && ModelDock._internals ? ModelDock._internals.knownEfforts() : null;
+    const levels = own && own.length > 1 ? own : REASONING_LEVELS;   // the levels this model takes, once the list has said
     if (!raw || raw === 'status') {
       return localLine('Reasoning effort: ' + cur + (prov ? ' (for ' + prov + ')' : '') + '. Set it with /reasoning '
-        + REASONING_LEVELS.join('|') + (effortReachesModel() ? ' — lower answers faster and cheaper, higher thinks longer first.' : '.') + reasoningModelNote());
+        + levels.join('|') + (effortReachesModel() ? ' — lower answers faster and cheaper, higher thinks longer first.' : '.') + reasoningModelNote());
     }
     const want = reasoningLevelOf(raw);
-    if (!want) return localLine('"' + raw + '" is not a reasoning level. Pick one of: ' + REASONING_LEVELS.join(', ') + '.');
+    if (!want) return localLine('"' + raw + '" is not a reasoning level. Pick one of: ' + levels.join(', ') + '.');
+    if (levels.indexOf(want) < 0) return localLine('This model has no ' + want + ' level. Pick one of: ' + levels.join(', ') + '.');
     if (want === cur) return localLine('Reasoning effort is already ' + cur + '.' + reasoningModelNote());
     if (typeof App === 'undefined' || !App.applyConfig) return localLine('Reasoning effort could not be changed on this surface.');
     App.applyConfig({ reasoningEffort: want });
@@ -11155,7 +11141,7 @@ const Chat = (() => {
       const r = await fetch('/api/skills?placed=' + encodeURIComponent(key), { cache: 'no-store' });
       // ⛔ AN ERRORED ENDPOINT IS NOT AN EMPTY ONE. A non-2xx used to collapse to `[]` and print the confirmed
       // "No skill recipes are installed." — a station that could not be asked, reported as a station with none.
-      if (!r.ok) return localLine('Could not load skills from the sidecar (HTTP ' + r.status + ') — this is not a claim that you have none.');
+      if (!r.ok) return localLine('Could not load skills from the station (HTTP ' + r.status + ') — this is not a claim that you have none.');
       const j = await r.json();
       const skills = (j && Array.isArray(j.skills)) ? j.skills : [];
       if (!skills.length) return localLine('No skill recipes are installed.');
@@ -11165,7 +11151,7 @@ const Chat = (() => {
       localLine('Skills: ' + active.length + ' active' + (active.length ? ' (' + active.slice(0, 8).join(', ') + ')' : '')
         + (locked.length ? '; ' + locked.length + ' enabled but locked (' + locked.slice(0, 5).join(', ') + ')' : '')
         + (off ? '; ' + off + ' off' : '') + '. Use /<skill-slug> to draft with an available skill.');
-    } catch (_) { localLine('Could not load skills from the sidecar.'); }
+    } catch (_) { localLine('Could not load skills: the station did not answer.'); }
   }
   async function memoryCommand(args) {
     if (typeof Harness === 'undefined' || !Harness.memoryRecords) return localLine('Memory records are not available yet.');
@@ -11179,7 +11165,7 @@ const Chat = (() => {
       localLine('Memory: ' + recs.length + ' record' + (recs.length === 1 ? '' : 's')
         + (q ? ', ' + shown.length + ' matching "' + q + '"' : '')
         + (top.length ? ' - ' + top.join(' | ') : '.'));
-    } catch (_) { localLine('Could not load memory records from the sidecar.'); }
+    } catch (_) { localLine('Could not load memories: the station did not answer.'); }
   }
   async function bundlesCommand() {
     const recipes = (typeof Recipes !== 'undefined' && Recipes.list) ? Recipes.list() : [];
@@ -11195,7 +11181,7 @@ const Chat = (() => {
     localLine('Bundles: ' + recipes.length + ' recipe blueprint' + (recipes.length === 1 ? '' : 's')
       + (recipes.length ? ' (' + recipes.slice(0, 6).map(r => r.id).join(', ') + ')' : '')
       + (skillCount == null
-        ? '; skill recipes could not be read from the sidecar'
+        ? '; skill recipes could not be read'
         : '; ' + skillCount + ' skill recipe' + (skillCount === 1 ? '' : 's')
           + (activeSkills.length ? ', active: ' + activeSkills.slice(0, 6).join(', ') : '')) + '.');
   }
@@ -11264,12 +11250,12 @@ const Chat = (() => {
       if (!r.ok) return reply('Could not read the routines scheduler (HTTP ' + r.status + ') — its real state is unknown.');
       const j = await r.json();
       const jobs = (j && Array.isArray(j.jobs)) ? j.jobs : [];
-      const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : ''));
+      const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
       const scheduler = j && (j.scheduler || j);
       const schedulerLine = scheduler && scheduler.halted ? 'stopped (E-STOP)' : scheduler && scheduler.degraded ? 'paused for storage recovery' : (scheduler && scheduler.enabled ? 'on' : 'off');
       reply('Routines: scheduler ' + schedulerLine + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's')
         + (bits.length ? ' - ' + bits.join(' | ') : '.') + (j && j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
-    } catch (_) { reply('Could not load routines from the sidecar.'); }
+    } catch (_) { reply('Could not load routines: the station did not answer.'); }
   }
   async function reloadMcpCommand(args) {
     const target = String(args || '').trim();
@@ -11308,7 +11294,7 @@ const Chat = (() => {
         return localLine('Version: ' + (bits.length ? bits.join(', ') : 'unknown') + '.');
       }
     } catch (_) {}
-    localLine('Version: could not reach the sidecar (/api/version). It is likely offline.');
+    localLine('Version: the station did not answer.');
   }
   function debugCommand() {
     const ws = activeWs || {};
@@ -11949,7 +11935,7 @@ const Chat = (() => {
     let voiceQuestion = '';   // VOICE-AWARE CHOICES: the parsed FORK/TASK_QUESTION question — spoken naturally at reply end (options stay on-screen chips, never read aloud)
     let busyRefusal = null;   // race-time server mutex refusal: restore the directive instead of minting failed turns
     let goalJudgeReply = null;   // GOAL LOOP: set to the clean assistant reply when a turn should be judged; fired in finally
-    let goalStall = null;        // GOAL LOOP: WHY this step is not judgeable (stopped/failed/cut short/asked) — the loop pauses and says it
+    let goalStall = null, outside = false;   // outside: this run was cancelled and nobody pressed Stop in this chat. GOAL LOOP: WHY this step is not judgeable (stopped/failed/cut short/asked) — the loop pauses and says it
     let presenceStoppedBy = null;   // 'esc' | 'you' when the Commander's own Stop ended this run cleanly (the card names it)
     // VOICE-AWARE CHOICES: never let TTS read the FORK:/TASK_QUESTION: choice markers (they render as
     // one-tap chips; spoken aloud they come out as "TASK QUESTION … pipe pipe …" + every option verbatim).
@@ -12022,7 +12008,7 @@ const Chat = (() => {
       }
       // TURN IDENTITY: the ids this send names (a recovery continuation names none: it answers its source's turn)
       const turnIds = plan.post;
-      let thisTurnId = turnIds.turnId || '';
+      let thisTurnId = turnIds.turnId || ''; liveRunTurns.set(ws.id, { turnId: thisTurnId });   // a Stop before the run has an id: its line belongs to this message too, and stood above it after a reload
       const { text: reply, error, errorCode, errorProvider, endReason, finishReason, outcome: runOutcome, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer } = await Harness.chat({
         system: sys, messages: plan.messages, agentId: ws.agentId || 'agent', isTask, recurring, signal: ac.signal, streamId: ws.id,
         // a SPOKEN reply may run on SETTINGS › Models › VOICE CHAT MODEL — never a live call's delegated work, which the
@@ -12041,7 +12027,7 @@ const Chat = (() => {
         projectRoot: runRoot || undefined,   // project-anchored session: the sidecar injects the folder context ONLY if the root is still a standing blessed grant (truthful)
         placed: (typeof World !== 'undefined' && World.heroCaps) ? World.heroCaps(ws.agentId || 'agent') : [],   // THE MOAT: this run's TOOL reach = the agent's REAL placed props (dish→web · cabinet→files · workbench→terminal · …); compute is the freebie
         stationPlaced: (typeof World !== 'undefined' && World.stationCaps) ? World.stationCaps() : [],   // Class Loadouts (shared-gear): station-wide gear for SKILL availability — a desk-only specialist still gets its class skills when the STATION has the gear (tools stay room-scoped via `placed`)
-        onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
+        onRunId: (id, start) => { thisTurnId = TurnMerge.bindStart(ws.history, start, id, turnIds).turnId; liveRunTurns.set(ws.id, { turnId: thisTurnId, sourceRunId: id }); retirePriorRatings(ws.id); thisRunId = id; if (retryDirectiveTurn && !retryDirectiveTurn.sourceRunId) retryDirectiveTurn.sourceRunId = id; if (starterId) StarterStore.started(starterId, id); runStartedAt = Date.now(); try { RUN_META.set(id, { streamId: ws.id, focusVersion: runFocusVersion, isTask: !!isTask, title: (ws && ws.title) || '', directive: String(text || ''), correctionOf: correctionOf, intentOfferText: intentOfferText, fromRecipe: fromRecipe, recipeId: recipeId, agentId: ws.agentId || 'agent', rec: recClaimRun(id, ws.agentId || 'agent') }); if (RUN_META.size > 60) RUN_META.delete(RUN_META.keys().next().value); } catch (_) {} Channels.setRunId(ws.id, id, Date.now()); if (walkedToDesk && Channels.setStatus) Channels.setStatus(ws.id, 'working…'); if (isActiveWs(ws)) { retireRetry(); syncStatus(); renderPresence(); } if (typeof Workstreams !== 'undefined') { Workstreams.appendRun(ws.id, id); if (typeof App !== 'undefined' && App.refreshRail) App.refreshRail(); } },
         onToken: d => { acc += d; Channels.appendToken(ws.id, d); if (d && d.indexOf('[steering] ') >= 0) { for (const t of steerEchoesOf(d)) runSteers.push({ text: t, ts: Date.now(), noteId: thisRunId ? sentNowIdFor(ws.id, thisRunId, t, runSteers) : '' }); if (thisRunId) markSentNowLanded(ws.id, thisRunId, d); autoSteerWait.delete(ws.id); steerQueued(ws.id); } if (isActiveWs(ws)) { if (activeLiveRow) activeLiveRow.append(d); if (!isTask) World.say(acc); } if (willSpeak) pushSpeech(false); App.refreshUsage(); },
         onNotice: words => { runNotice = words; },
         onTerminalReset: () => { clearTimeout(speechTimer); speechTimer = null; speechPendingSince = 0; acc = ''; spokenIdx = 0; Channels.setAcc(ws.id, ''); },
@@ -12193,7 +12179,7 @@ const Chat = (() => {
         finalReply = (typeof Fork !== 'undefined' && Fork.stripMarkers) ? Fork.stripMarkers(spokenTask) : spokenTask;
         // a real, non-empty reply landed → this stream is eligible for a summary title. Never a cancelled run's partial reply:
         // its own run.end can beat Stop's local abort here, and an E-STOP / HALT ALL cancel never marks the stream stopped
-        titleOk = !!finalReply.trim() && endReason !== 'cancelled';
+        titleOk = !!finalReply.trim() && endReason !== 'cancelled'; outside = endReason === 'cancelled' && !interrupted.has(ws.id);
         if (replyText.trim()) ws.history.push(TurnMerge.ofTurn({ role: 'assistant', content: replyText, ts: Date.now(), sourceRunId: thisRunId || undefined, projectRoot: runRoot }, { turnId: thisTurnId, sourceRunId: thisRunId }));   // never persist an empty turn
         // Lane 5 (truthful telemetry): a reply the PROVIDER cut off — finishReason 'length' (hit max_tokens
         // mid-thought) or 'content_filter' (output filtered) — is an AMPUTATED turn even though endReason==='done'.
@@ -12386,13 +12372,13 @@ const Chat = (() => {
       liveRunTurns.delete(ws.id);
       const stoppedHere = interrupted.has(ws.id);   // read before it is consumed: a join this reply asked for is dropped on a stop
       interrupted.delete(ws.id);   // consume the stop flag (whether or not it fired)
-      stopSource.delete(ws.id);
+      stopSource.delete(ws.id); if (outside) stoppedOutside.add(ws.id);
       if (runNotice) stationNotice(ws, runNotice, thisRunId);
       Channels.end(ws.id);
       if (thisRunId) { if (streamLost || interruptedStreams.has(ws.id)) releaseSentNow(ws.id, thisRunId, acc); else settleSentNow(ws.id, thisRunId, acc); }   // SEND NOW lines this run took are settled with it; one it never read goes next (a STOP already gave back the unread ones). A stream that DIED cannot know what its run read: it lets go of them and the station decides
       reconcileSentNow(ws);   // any line on disk this page no longer holds (released just now, or by a teardown) is asked about now
-      // P1: drain this directive from the QUEUE gauge on ANY teardown (shipped, in-band error, or abort) —
-      // the backlog is "runs in flight", independent of whether the work shipped.
+      if (outside && thisRunId) stoppedRuns.add(thisRunId);   // a line still on its way to that run comes back too
+      // P1: drain this directive from the QUEUE gauge on ANY teardown (shipped, in-band error, or abort): the backlog is "runs in flight", whether or not the work shipped.
       if (wiPlaced) { const depth = wiBump(wiAid, -1); wiEmit('queue.status', { queueId: wiAid, depth: depth, maxCapacity: 64, nextAdvanceAt: 0 }); }
       if (isActiveWs(ws)) {
         activeLiveRow = null;
@@ -12464,16 +12450,16 @@ const Chat = (() => {
       if ((!liveVoiceCall() || liveVoiceOwns(ws)) && typeof Voice !== 'undefined' && Voice.onTurnEnd) Voice.onTurnEnd();
       // CREW THIS REPLY ASKED FOR (station.control group.add): they join now — the reply is saved in the history and the
       // channel has ended — and BEFORE a queued follow-up is sent, so that message goes to the new group, not a new reply
-      const joining = typeof GroupChat !== 'undefined' && GroupChat.drainAfterRun ? GroupChat.drainAfterRun(ws.id, thisRunId, { stopped: stoppedHere }) : null;
+      const joining = typeof GroupChat !== 'undefined' && GroupChat.drainAfterRun ? GroupChat.drainAfterRun(ws.id, thisRunId, { stopped: stoppedHere || outside }) : null;
       // TYPE-AHEAD: the stream just freed — send its next queued follow-up (after this call fully unwinds).
       if (joining) crewJoining.add(ws.id);
       setTimeout(() => { Promise.resolve(joining).catch(() => null).then(() => { crewJoining.delete(ws.id); flushQueued(ws.id); }); }, 0);
       // Queued follow-ups take precedence. Only judge a step against the goal that sent it.
-      const hasQueued = (queued.get(ws.id) || []).length > 0;
+      const hasQueued = (queued.get(ws.id) || []).length > 0; if (outside) loopStop(ws.id, isActiveWs(ws) ? 'the work in this chat was stopped from elsewhere' : null, 'the work in its chat was stopped from elsewhere');
       const currentGoal = typeof GoalLoop !== 'undefined' && goalOf(ws);
       if (currentGoal && GoalLoop.isActive(currentGoal)) {
         const ownStep = goalContinuation && currentGoal === stepGoal && currentGoal.revision === stepRevision;
-        if (ownStep) judgeGoalTurn(ws, goalJudgeReply, !hasQueued, goalStall);
+        if (ownStep || outside) judgeGoalTurn(ws, goalJudgeReply, outside || !hasQueued, goalStall);   // stopped from outside: it pauses, whoever started that run
         else if (!hasQueued) setTimeout(() => { kickGoal(ws); }, 0);
       }
     }
@@ -12597,8 +12583,8 @@ const Chat = (() => {
   // a row of tappable suggestion pills in COMMS; picking one (or typing) is an answer. onPick gets the item.
   function clearChoices() {
     for (const r of Array.from(activeChoiceRows)) { if (r && r.stays) r.classList.add('kept'); else if (r && r.parentNode) r.remove(); }
-    activeChoiceRows.clear();
-  }
+    activeChoiceRows.clear(); }
+  function retireRetry() { for (const r of Array.from(activeChoiceRows)) { for (const b of Array.from(r.children)) if (b.retry) b.remove(); if (!r.children.length) r.dismiss(); } }   // Try again re-runs the LAST message: an older failure's goes when the next run begins, or it does finished work twice
   function choices(items, onPick, opts) {
     if (!log) return;
     // in a live voice call, chips never render (see liveVoiceCall) — no pick means the producer's optional
@@ -12625,7 +12611,7 @@ const Chat = (() => {
       confirmBtn.textContent = picked.size ? ('✔ confirm ' + picked.size + ' pick' + (picked.size > 1 ? 's' : '')) : '✔ confirm picks';
     };
     (items || []).forEach(it => {
-      const b = document.createElement('button'); b.className = 'choice' + (it.quiet ? ' quiet' : '') + (it.suggested ? ' suggested' : ''); b.textContent = it.label;   // .quiet = subdued secondary chip; .suggested = the task brief's host-validated recommended default (gold)
+      const b = document.createElement('button'); b.retry = it.value === 'retry'; b.className = 'choice' + (it.quiet ? ' quiet' : '') + (it.suggested ? ' suggested' : ''); b.textContent = it.label;   // .quiet = subdued secondary chip; .suggested = the task brief's host-validated recommended default (gold)
       const pick = () => {
         if (done) return;
         if (multi && !it.skip && !it.confirm) {   // a toggle, not an answer — the confirm chip fires
@@ -12722,7 +12708,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
+  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();

@@ -131,7 +131,13 @@ const MODEL='workflows/model';
     const prior=await getJobs(), count=fake.seen.length;
     const review=(await edit(req)).j;
     assert.ok(review.summary.some(j=>j.custom && !j.enabled));
-    const held=(await edit({...req,op:'hold',stamp:review.stamp})).j;
+    // step 1 changed under a schedule with its own request: nothing is saved until the person says what its runs ask for (0.17 hold 4a)
+    const unasked=await edit({...req,op:'hold',stamp:review.stamp});
+    assert.equal(unasked.status,409); assert.match(unasked.j.error,/its own request/);
+    assert.equal(review.summary.find(j=>j.custom).request,'Custom Friday message','the review carries the hidden words');
+    assert.deepEqual(await getJobs(),prior,'and the schedules are as they were');
+    const requests={[custom.saved.id]:{use:'own'}};
+    const held=(await edit({...req,op:'hold',stamp:review.stamp,requests})).j;
     assert.ok(held.ticket,JSON.stringify(held));
     assert.ok((await getJobs()).every(j=>!j.enabled));
     assert.notEqual((await trigger()).status,200,'Run Now waits while the editor owns the schedule');
@@ -171,6 +177,12 @@ const MODEL='workflows/model';
     assert.equal((await trigger()).status,200);
     assert.ok(fake.seen.slice(scheduledStart).some(b=>JSON.stringify(b.messages).includes(tasks[0].text)));
     assert.ok(fake.seen.slice(scheduledStart).some(b=>JSON.stringify(b.messages).includes(tasks[1].text)));
+    // the kept request goes out as it was written, along with step 1 as it is now
+    const ownStart=fake.seen.length;
+    const ownRun=await api('/api/cron/run','POST',{id:custom.saved.id});
+    assert.equal(ownRun.status,200,String(ownRun.text||'').slice(0,200));
+    const ownFirst=JSON.stringify(fake.seen[ownStart]?.messages||[]);
+    assert.ok(ownFirst.includes('Custom Friday message')&&ownFirst.includes(tasks[0].text)&&!ownFirst.includes(plan.tasks[0].text||plan.tasks[0]),ownFirst.slice(-600));
     // Undoing only a downstream instruction may keep the same first agent
     // and dock. The binding must still reject a mixed version without spend.
     const changed=R.change(st,env,opened(revised.row,[tasks[0],plan.tasks[1]]),'saved',id);
@@ -179,13 +191,22 @@ const MODEL='workflows/model';
     const used=fake.seen.length;
     assert.notEqual((await trigger()).status,200);
     assert.equal(fake.seen.length,used);
+    // It says "review the steps in Work": the station lists both schedules as waiting, and the review of the steps as they are lets them run (0.17 hold)
+    assert.deepEqual((await getJobs()).map(j=>j.stepsChanged),[true,true]);
+    const asIs={op:'review',id,tasks:[tasks[0],plan.tasks[1]]}, again=(await edit(asIs)).j;
+    const waiting=(await edit({...asIs,op:'hold',stamp:again.stamp,requests})).j;
+    assert.ok(waiting.ticket,JSON.stringify(waiting));
+    assert.equal((await edit({op:'finish',ticket:waiting.ticket})).status,200);
+    assert.deepEqual((await getJobs()).map(j=>j.stepsChanged),[undefined,undefined]);
+    assert.equal((await trigger()).status,200,'approved as they are: it runs');
+    assert.ok(fake.seen.slice(used).some(b=>JSON.stringify(b.messages).includes(plan.tasks[1].text)));
     // Remove the first step. The schedule starts at the one that is first
     // now, and its run belongs to that step.
     const full=R.change(st,env,opened(changed.row,tasks),'saved',id);
     assert.ok(full.ok,full.msg);
     await publishFloor(server,st.serialize(),{label:'both steps again'});
     const less={op:'review',id,tasks:[tasks[1]]}, second=id+'_d1';
-    const hold=(await edit({...less,op:'hold',stamp:(await edit(less)).j.stamp})).j;
+    const hold=(await edit({...less,op:'hold',stamp:(await edit(less)).j.stamp,requests})).j;
     assert.ok(hold.ticket,JSON.stringify(hold));
     const single=R.change(st,env,{...opened(full.row),tasks:[full.row.tasks[1]]},'saved',id);
     assert.ok(single.ok,single.msg);

@@ -56,6 +56,7 @@
   // TYPED OUTCOMES: the one outcome resolver (frontend/app/runoutcome.js) — every new row records the code every surface reads
   const RunOutcome = (typeof require === 'function') ? require('../frontend/app/runoutcome.js') : ((typeof globalThis !== 'undefined' && globalThis.RunOutcome) || null);
   // TURN IDENTITY: the turnId grammar and the quote capacity (frontend/app/turnkinds.js, the module the page loads too)
+  const { runName } = (typeof require === 'function') ? require('./run-name.js') : { runName: function (t) { return t; } };
   const TurnKinds = (typeof require === 'function') ? require('../frontend/app/turnkinds.js') : ((typeof globalThis !== 'undefined' && globalThis.TurnKinds) || null);
 
   // Sets, not object literals: `({a:1})['constructor']` is truthy, so an object-literal allowlist
@@ -361,6 +362,7 @@
       const final = deliveries.get(r.runId);
       if (out.dispatchDelivery && out.dispatchDelivery.state === 'pending' && final) out.dispatchDelivery = Object.assign({}, final);
       else if (out.dispatchDelivery) out.dispatchDelivery = Object.assign({}, out.dispatchDelivery);
+      if (out.title && out.title.charAt(0) === '[') out.title = runName(out.title);   // a row an older build saved under its internal prompt
       return out;
     }
 
@@ -476,6 +478,9 @@
         // still open at that moment — the disconnect denied them, so none of them was granted. Set only by the host that
         // saw its stream close (index.js handleRun); present only on such a run, so every other row stays byte-identical.
         ...(pageClosedOf(e.pageClosed) ? { pageClosed: pageClosedOf(e.pageClosed) } : {}),
+        // STARTED FROM A PHONE OR A TERMINAL (additive, 12-23): no desk page keeps how such a run ended, so its chat gets the station's own
+        // line (transcriptstore.js stationLine). Present only on such a run, so every other row stays byte-identical.
+        ...(e.startedFrom === 'phone' || e.startedFrom === 'terminal' ? { startedFrom: e.startedFrom } : {}),
         // CANCELLED WHILE (additive, #99, 2026-10-18): a cancelled run that was still WAITING on its model (no reply yet, a
         // silent open stream, a retry backoff) names that wait — a bare `cancelled` read the same for a hung local model
         // and a busy healthy run. Present only on such a cancelled run, so every other row stays byte-identical.
@@ -540,6 +545,10 @@
         entry.spendSettled = settledAs;
         if (!SETTLED_AS.has(e.spendSettled)) entry.usd = num(prior.latest.usd);
       } else if (e.spendUnknown === true) entry.spendUnknown = true;
+      // DONE AGAIN (additive, 0.17 hold): the run in which its one-time schedule did this cut-off run's work once more (schedule-rerun.js).
+      const redoneBy = str(e.redoneBy || (prior && prior.latest && prior.latest.redoneBy)).slice(0, 100);
+      if (e.reason === 'interrupted' && redoneBy) entry.redoneBy = redoneBy;
+      for (const k of ['pressed', 'stoppedAgain']) if (e.reason === 'interrupted' && (e[k] === true || (prior && prior.latest && prior.latest[k] === true))) entry[k] = true;
       // ROUTINE HISTORY (additive, 2026-10-01): the scheduled routine this run fired for, so a routine's past runs are
       // one filter away (GET /api/cron/history). Present only on scheduled runs; every other row stays byte-identical.
       const cronJobId = str(e.cronJobId).slice(0, 100);

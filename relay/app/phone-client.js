@@ -244,7 +244,7 @@
         const ws = new WS(wsUrlOf(o.relay) + '/v1/phone?rid=' + encodeURIComponent(rid) + '&tok=' + encodeURIComponent(o.relayToken || ''));
         st.ws = ws;
         await new Promise((resolve, reject) => {
-          let welcomed = false, deriving = false;
+          let welcomed = false, deriving = false, refusal = '';
           const early = [];   // frames that arrive while the keys are still being derived (events never wait for us)
           const timer = setTimeout(() => reject(new Error('the station did not answer')), 20000);
           ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: VERSION, deviceId: o.deviceId, eph: eph.publicRaw, nonce }));
@@ -262,14 +262,14 @@
                 st.sid = w.sessionId; st.seq = 0; st.lastRes = 0; st.lastEv = 0; welcomed = true; deriving = false;
                 clearTimeout(timer); resolve();
                 for (const f of early.splice(0)) onFrame(f);
-              } else { clearTimeout(timer); reject(new Error((m && m.error) || 'hello refused')); }
+              } else { clearTimeout(timer); refusal = (m && m.error) || 'hello refused'; reject(new Error(refusal)); try { ws.close(); } catch (_) {} }   // closing lets the app say why and try again
               return;
             }
             onFrame(m);
           };
           ws.onclose = (ev) => {
             clearTimeout(timer);
-            const why = closeReason(ev);
+            const why = refusal || closeReason(ev);
             st.ws = null; st.sid = null; st.keys = null; st.opening = null;
             failAll(new Error(why));
             status('closed', { code: ev && ev.code, reason: why });

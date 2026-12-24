@@ -3436,7 +3436,7 @@ const Build = (() => {
       hasCompute: (aid, dockId) => !!aid && bayObjectsMemoed(aid, dockId).indexOf('computer') >= 0,   // per BAY when the caller names one
       requisitionPcFor: id => { const r = requisitionPcFor(id); if (r.ok) bumpGeo(); return r; },
       stepPositionOf,
-      api: finApi, planGate: c => finPlanGate(c),
+      api: finApi, planGate: c => finGate(c),
       runSample: (c, o) => finRunSample(c, o), sampleState: () => finSampleRes, sampleHTML: v => finSampleHTML(v),
       stopSample: () => finStopSample(),   // ■ STOP on RUN ONE REAL JOB: this job only (E-STOP stops the station)
       feedState: () => (opts && opts.world && opts.world.feedState) ? opts.world.feedState() : { known: false, fed: false },
@@ -3445,7 +3445,7 @@ const Build = (() => {
         return (typeof CronHuman !== 'undefined' && CronHuman.describeDisplay) ? CronHuman.describeDisplay(d, { tz }) : String(d == null ? '' : d); },
       provider: () => (typeof Harness !== 'undefined' && Harness.getProv) ? Harness.getProv() : undefined,
       openTerm: name => { close(); if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm(name); },
-      highlight: id => { wfHighlightId = id || null; if (id) wfShownPart = id; },
+      highlight: (id, pick) => { wfHighlightId = id || null; if (id) wfShownPart = id; if (pick !== false) pickFromPanel(id); },   // pick false = lit, not picked
       joinLine: id => armJoin(id),   // JOIN A LINE: BELT armed with this BAY as the destination (onDown's connectTo)
       focusProp: (id, onlyIfHidden) => focusPropOnFloor(id, onlyIfHidden),
       frameLine: key => frameLineOnFloor(key),
@@ -4000,7 +4000,7 @@ const Build = (() => {
     g.querySelector('#c-unbind').onclick = () => { station.bindConnector(propId, ''); sfx('click'); flashTip(ev, 'portal unbound', true); closeP(); };
     g.querySelector('#c-cancel').onclick = closeP;
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can\'t list connectors here.</div>'; return; }
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your connections here.</div>'; return; }
     fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const list = (j && j.connectors) || [];
       if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
@@ -4012,7 +4012,7 @@ const Build = (() => {
           + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
       }).join('');
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a connector.</div>'; });
+    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your connections show here once it is back.</div>'; });
   }
 
   /* PLUGIN TERMINAL binder — the connector portal's card, for plugins: which approved plugin this terminal IS. The list
@@ -4037,7 +4037,7 @@ const Build = (() => {
     g.querySelector('#pl-unbind').onclick = () => { station.bindPlugin(propId, ''); sfx('click'); flashTip(ev, 'terminal unbound', true); closeP(); };
     g.querySelector('#pl-cancel').onclick = closeP;
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">no sidecar — can’t list plugins here.</div>'; return; }
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your plugins here.</div>'; return; }
     fetch('/api/plugins').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
       const all = (j && j.plugins) || [];
       const list = all.filter(x => x.active);
@@ -4054,7 +4054,7 @@ const Build = (() => {
       }).join('');
       if (offNote) rowsEl.insertAdjacentHTML('afterbegin', offNote);
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">sidecar offline — start it to bind a plugin.</div>'; });
+    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your plugins show here once it is back.</div>'; });
   }
 
   // The free walkthrough runs only on the Build conveyor. A delivered crate
@@ -4126,6 +4126,8 @@ const Build = (() => {
     const own = !!(p.product && owner && ((dock && p.fromDockId) ? p.fromDockId === dock : p.fromAgentId === owner));
     if (owner && !p.outbound && !own) {
       const hops = (p.hops | 0) + 1;
+      // the panel beside it says this step cannot run without a desk: the preview stops there too, it never rides on to a green end
+      if (bayObjectsMemoed(owner, dock).indexOf('computer') < 0) { note(x, y, agentLabelFor(owner) + ' NEEDS A DESK — WORK STOPS HERE', '#ffbe3c'); return; }
       note(x, y, p.product ? (p.joined ? 'COMBINED RESULT → ' : 'HANDED TO ') + agentLabelFor(owner) : agentLabelFor(owner) + ' WORKS IT', '#e8c860');
       if (hops >= PREVIEW_MAX_HOPS) { afterHandoff(() => note(x, y + 1, '…PREVIEW STOPS HERE', '#9adcb0')); return; }
       const chain = valPlan?.dockChains?.[dock];
@@ -4312,8 +4314,8 @@ const Build = (() => {
        fireFirstRide rides THAT dock's own front door via rideMouthFor. */
     const prev = ridePrevReach || {}, now = {}, entry = !ridePrevReach;
     // a line counts once it is COMPLETE: its dock reached by an intake lane AND every step of it crewed (2026-09-30: it
-    // announced LINE COMPLETE over the panel while the WRITER had none) — so binding a line's last agent completes it too
-    const crewed = a => (valComps || []).some(c => c.intakes.length && c.bays.some(b => b.agentId === a) && c.bays.every(b => b.agentId));
+    // announced LINE COMPLETE over the panel while the WRITER had none), each with a desk to work at — so binding a line's last agent, or giving that agent a desk, completes it too
+    const crewed = a => (valComps || []).some(c => c.intakes.length && c.bays.some(b => b.agentId === a) && c.bays.every(b => b.agentId && bayObjectsMemoed(b.agentId, b.propId).indexOf('computer') >= 0));
     if (valPlan && valPlan.reach) for (const a in valPlan.reach) if (valPlan.reach[a] && crewed(a)) now[a] = true;
     ridePrevReach = now;
     /* A RIDE ONLY ANSWERS THE EDIT THAT POWERED ITS LINE (2026-10-14, the busy-station walk: one lone INBOX placed, and the
@@ -4747,11 +4749,16 @@ const Build = (() => {
       const errs = (s.errors || []);
       if (errs.length) return { refuse: 'line not posted — fix the floor first: ' + errs.map(e => VAL_LABEL[e.code] || e.code).filter((v, i, a) => a.indexOf(v) === i).join(' · ') };
       if (s.refusedHash && s.refusedHash === s.lastHash) return { refuse: 'the station refused this line — fix the nags on the floor first' };
-      if (s.stale || s.inflight || s.retryPending) return { refuse: 'line not posted — sidecar unreachable, the old line was NOT run' };
+      if (s.stale || s.inflight || s.retryPending) return { refuse: 'the station did not answer, so nothing ran' };
       return null;
     }, () => ({ refuse: 'line not posted — the old line was NOT run' }));
   }
   /* RUN-GATE-PURE-END */
+  // a step whose agent has no desk never starts, and the steps before it are paid for by then: said before anything is sent, as WORK does
+  function finGate(c) {
+    const b = ((c && c.bays) || []).find(x => x.agentId && bayObjectsMemoed(x.agentId, x.propId).indexOf('computer') < 0);
+    return b ? Promise.resolve({ refuse: agentLabelFor(b.agentId) + ' needs a desk in this room before this line can run. Nothing was sent.' }) : finPlanGate(c);
+  }
   function finRunSample(c, options = {}) {
     if (finSampleRes?.pending) return;
     sfx('click');
@@ -4778,14 +4785,14 @@ const Build = (() => {
       finSig = ''; if (running) renderFinCard(); options.onUpdate?.(); sfx(view.ok ? 'chime' : 'bad');
     };
     const bad = reason => ({ ok: false, stages: [], usd: null, reply: '', reason });
-    finPlanGate(c).then(gate => {
+    finGate(c).then(gate => {
       if (gate && gate.refuse) { settle(bad(gate.refuse)); return; }
       finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
       try {
         fetch(finApi('/api/routing/sample'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line: key, requestId, ...(options.text ? {text:options.text} : {}) }) })
           .then(r => r.json().catch(() => null).then(j => settle(sampleResultView(j, r.status, agentLabel),j)))
-          .catch(() => settle(bad('sample failed — sidecar unreachable')));
-      } catch (e) { settle(bad('sample failed — sidecar unreachable')); }
+          .catch(() => settle(bad('test failed — the station did not answer')));
+      } catch (e) { settle(bad('test failed — the station did not answer')); }
     });
   }
   /* ■ STOP (2026-09-29): RUN ONE REAL JOB could not be stopped short of the station-wide E-STOP. The sidecar kills THIS job's
@@ -4799,7 +4806,7 @@ const Build = (() => {
     const undo = j => { if (finSampleRes?.requestId===requestId && finSampleRes?.pending) { finSampleRes.stopping = false; finSig = ''; if (running) renderFinCard(); } return j; };
     return fetch(finApi('/api/routing/sample/stop'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({requestId}) })
       .then(r => r.json().catch(() => null).then(j => (j && j.ok) ? j : undo(j || { ok: false, error: 'the stop was not accepted (HTTP ' + r.status + ')' })))
-      .catch(() => undo({ ok: false, error: 'sidecar unreachable — the job may still be running (E-STOP stops everything)' }));
+      .catch(() => undo({ ok: false, error: 'the station did not answer — the job may still be running (E-STOP stops everything)' }));
   }
   // per-frame: hide while anything coach-like is up (same gate family as the first ride), else pin
   // the card beside the line's bounding box in screen space (the flashTip/clientX coordinate basis).
@@ -4980,7 +4987,7 @@ const Build = (() => {
       const now = StationBuilder.strandedHalls(station).filter(id => !before.has(id));
       if (!now.length) return r;
       const h = station.roomById(now[0]);
-      return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
+      return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name && !/^CORRIDOR-\d+$/i.test(h.name) && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
     });
   }
   // the ONE room-removal path the card and the DELETE tool both take (flash, undo nudge, honest refusal)
@@ -5531,6 +5538,12 @@ const Build = (() => {
      this ONE dispatch point — select-mode clicks, click-on-machine-wins from armed tools, freshly
      placed configurables, and the openAssign deep link. The follow-up per-dock step editor replaces
      the routing INSIDE this function; callers never fan out on prop type themselves. */
+  // the part picked in the Workflow panel IS the floor's selection: Delete, R and a drag act on the one box that is lit
+  // (they acted on the floor's older pick, so Delete removed another machine). A group already holding it stays a group.
+  function pickFromPanel(id) {
+    if (!id || !running || tool !== 'select' || selectedPropId === id || groupIds.indexOf(id) >= 0 || !station.propById(id)) return;
+    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection();
+  }
   function onInspect(p,ev) {
     if(!p)return;
     // THE HAND part 2: a double-TAP on a conveyor piece takes its whole line (a mouse's double-click is onDblClick)
@@ -6720,8 +6733,9 @@ const Build = (() => {
     }
     sfx('click');
     lastCopy = dupe;
-    flashTip(ev, 'COPIED ' + dupe.label + ' — click to stamp · right-click to drop', true);
-    setHint('holding ' + dupe.label + ' — click to stamp copies · right-click / Esc to drop');
+    const what = dupe.type === 'room' ? 'THE EMPTY ROOM ' + dupe.label : dupe.label;   // a room copies its shape and deck, never its furniture
+    flashTip(ev, 'COPIED ' + what + ' — click to stamp · right-click to drop', true);
+    setHint('holding ' + what + ' — click to stamp copies · right-click / Esc to drop');
   }
   function dupeRectsAt(tx, ty) { return dupe.rects.map(r => ({ x1: r.x1 + tx, y1: r.y1 + ty, x2: r.x2 + tx, y2: r.y2 + ty })); }
   function stampDupe(w, ev) {
@@ -7075,6 +7089,23 @@ const Build = (() => {
     if (word === 'UNDID') sfxVanish(); else sfxLand();
     floaters.length = 0;   // one voice at a time: the history float replaces whatever the floor was last saying (a REMOVED it just took back)
     floatAt({ x, y }, word + ' · ' + (r.label || 'EDIT'), 'note');
+    if (r.flows) sayWaiting();
+  }
+  /* UNDO CAN STOP A SCHEDULE (0.17 hold): a workflow made in WORK has no machines here, but undo and redo bring back other steps of it, or take
+     the whole workflow away, and its schedule then waits. SCHEDULES and WORK say so; this says it where it happened, as the station answers it. */
+  let waitAsk = 0, waitSaid = [];
+  async function sayWaiting() {
+    const ask = ++waitAsk; try {
+      if (opts.world?.syncPlan) await opts.world.syncPlan();   // the station has these steps before it is asked about them
+      const r = await fetch(finApi('/api/cron')), jobs = r.ok ? (await r.json()).jobs : null;
+      if (ask !== waitAsk || !Array.isArray(jobs)) return;
+      const on = jobs.filter(j => j && j.enabled !== false), named = k => on.filter(j => j[k]).map(j => String(j.name || '').replace(/\.$/, '')), names = named('stepsChanged'), gone = named('workflowGone'), key = { key: 'flow-waits' };
+      const said = [!names.length ? '' : names.length === 1 ? names[0] + ': The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' : names.join(', ') + ': The steps changed after these schedules were set. They do not run until you review them: open each workflow in WORK and press Review steps.',
+        !gone.length ? '' : gone.length === 1 ? gone[0] + ': The workflow of this schedule is not on the station any more, so it cannot run. Press Redo to bring it back, or delete the schedule.' : gone.join(', ') + ': The workflows of these schedules are not on the station any more, so they cannot run. Press Redo to bring them back, or delete the schedules.'].concat(on.filter(j => j.waitsWhy && j.waitsAt !== 'USAGE' && !j.stepsChanged && !j.workflowGone).map(j => String(j.name || '').replace(/\.$/, '') + ': ' + j.waitsWhy.charAt(0).toUpperCase() + j.waitsWhy.slice(1) + '.')).filter(Boolean).join(' ');
+      if (said) StationUI.notify(said, 'warn', undefined, key);
+      else if (waitSaid.length && waitSaid.every(id => on.some(j => j.id === id))) StationUI.notify('The steps are as they were when the schedule was set, so it does not wait for a review.', 'good', undefined, key);
+      waitSaid = on.filter(j => j.waits && j.waitsAt !== 'USAGE').map(j => j.id);   // USAGE: no undo made it wait
+    } catch (_) { /* no answer: SCHEDULES and WORK say it once there is one */ }
   }
   /* every float SPEAKS through the one-voice arbiter (repair 2026-10-11 — refit one-voice law): registered as 'float' (above the hover
      nameplate, below a live gesture's own caption), anchored on the tiles it names — so SELECTED · LINE X never stacks on the hover
@@ -8974,7 +9005,7 @@ const Build = (() => {
     // a role-carrying dock's glance names the role it wants while unbound ("BAY · needs a RESEARCHER")
     const ri = (!bound && p.role && typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(p.role) : null;
     const txt = isIntake ? lineWordOf(p)
-      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(p.agentId).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
+      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
     // dock→dock affordance: a BOUND bay's glance also says where its OUTPUT goes — read from the compiled
     // plan's chain record (valPlan.chains — the same fact the sidecar routes by), so the tag can never
     // claim a handoff dispatch wouldn't perform. Same tag chrome, stacked one line above; still a glance,

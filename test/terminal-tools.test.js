@@ -75,6 +75,15 @@ const { makeTerminalTools } = require('../sidecar/tools/builtin/terminal.js');
   const wrote = await write.run({ session: 'repl', data: safeInput }, ctx);
   A.ok(wrote.content.includes('Sent ' + (safeInput.length + 1) + ' byte'), 'terminal input reports manager-confirmed bytes');
   A.eq(checkpoints, 2, 'terminal input checkpoints before it can mutate workspace state');
+  { // stopped, or out of time, while its restore point was being made: the agent was told it failed, so it must not happen late
+    const before = calls.filter(c => c[0] === 'write' || c[0] === 'start').length, stop = new AbortController();
+    const late = Object.assign({}, ctx, { signal: stop.signal, checkpointMutation: async () => { stop.abort(); } });
+    for (const [tool, args] of [['terminal.write', { session: 'repl', data: safeInput }], ['terminal.start', { name: 'late', command: 'python -i' }]]) {
+      let said = ''; try { await family.tools.find(t => t.name === tool).run(args, late); } catch (e) { said = e.message; }
+      A.ok(/stopped while its restore point/.test(said), tool + ' says so (' + said + ')');
+    }
+    A.eq(calls.filter(c => c[0] === 'write' || c[0] === 'start').length, before, 'and nothing reaches the terminal');
+  }
 
   const read = family.tools.find(t => t.name === 'terminal.read').run({ session: 'repl' }, ctx);
   A.ok(/ready/.test(read.content) && /offset 0→5/.test(read.content), 'scrollback result carries output and continuation cursor');

@@ -679,12 +679,12 @@
     for (const a of (entryAgentIds || [])) entry[a] = true;
     for (const d of (entryDockIds || [])) entryDock[d] = true;
     // a one-time schedule that ran, failed or was stopped is over, not paused (SCHEDULES reads it the same way: windows/routines.js)
-    const over = j => j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
+    const over = j => !!j.done || j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
     const atEntry = j => (j.dockId && entryDockIds) ? !!entryDock[j.dockId] : !!entry[j.agentId];
     return (Array.isArray(jobs) ? jobs : []).filter(j => j && docks[j.agentId]).map(j => ({
       id: j.id, name: j.name || '(unnamed)', agentId: j.agentId, dockId: j.dockId || null, enabled: j.enabled !== false, display: j.scheduleDisplay || '',
       prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j), paused: j.enabled === false && !over(j),
-      startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false }));
+      startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false && !j.waits, ...(j.waits && j.enabled !== false ? { waits: j.waits } : {}) }));
   }
 
   /* ---------- LINE TRIGGERS: the events that start THIS line ----------
@@ -752,6 +752,11 @@
       const armed = !!(x.cron.enabled && !x.cron.halted);
       for (const r of out.routines) {
         if (r.runsLine && r.atEntry && r.paused) out.pausedSchedules.push(said(r.display));   // this line's own schedule, switched off by itself
+        // on, but it waits for a person (its steps changed without a review): a start that is held, with its reason
+        if (r.waits && r.runsLine && r.atEntry) {
+          out.paused.push('its routine "' + r.name + '" (' + said(r.display) + ') ' + r.waits);
+          out.held.push(said(r.display) + ' (' + r.waits + ')');
+        }
         if (!r.startsLine) continue;
         if (armed) out.schedules.push(said(r.display));
         else {

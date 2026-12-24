@@ -190,8 +190,8 @@ function crew() {
   m.noteSent('cypher', 'hi', 'cli-cypher', T0);
   m.sendFailed('cypher', 'cli-cypher', 'no model selected', T0 + 5);
   A.ok(/not sent: no model selected/.test(m.logOf('cypher').slice(-1)[0].text), 'a refused message says why');
-  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'tool', content: 'x' }]);
-  A.eq(m.logOf('cypher').slice(0, 3).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a'], 'earlier terminal turns come first, under their divider');
+  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'assistant', sys: true, content: '⏹ stopped before it finished' }, { role: 'tool', content: 'x' }]);
+  A.eq(m.logOf('cypher').slice(0, 4).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a', 'sys:⏹ stopped before it finished'], 'earlier terminal turns come first, under their divider, and the station\'s own line is not the agent\'s');
   // a delegated worker's ask is the worker's
   m.apply('permission.prompt', { runId: 'r1', agentId: 'astra', workerAgentId: 'cypher', promptId: 'pw', tool: 'fs.write' }, T0);
   A.eq(m.front().agentId, 'cypher', "a worker's ask is filed under the worker");
@@ -787,6 +787,8 @@ async function awakenRun(o) {
   const fy = wt.findIndex((l, i) => i > 3 && /✓ RELEASE/.test(l));
   A.eq((mouse.hitAt(wp.hits, 60, fy) || {}).act, { t: 'flow', name: 'RELEASE' }, 'a click on a workflow readies a job for it');
   A.ok(wt.some(l => / ROUTINES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
+  const held = screen(m, { page: 'work', pageData: { cron: { enabled: true, halted: false, jobs: [{ name: 'sales digest', when: 'every hour', agent: '', enabled: true, waits: 'waits for a review in WORK', next: '' }] } } }, 110, 34, T0).map(tui.toPlain);
+  A.ok(held.some(l => /○ sales digest +every hour · waits for a review in WORK/.test(l)), 'WORK: one that waits for a person says so and has no lit lamp');
   A.ok(wt.some(l => / AWAY SHIFT · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away shift of the agent shown, in the station\'s words');
   A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the routines could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
 

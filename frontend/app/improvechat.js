@@ -155,7 +155,7 @@ window.ImproveChat = (() => {
         if (!user && view.panel && typeof Chat!=='undefined' && Chat.renderProse) Chat.renderProse(text,msg.text,{files:false});
       }
       use.hidden = !messages.some(m => m.role === 'user') || !messages.some(m => m.role === 'assistant');
-      cost.textContent = use.hidden ? 'Each message uses model quota.' : 'Model quota · 1 call per message or proposal.';
+      cost.textContent = use.hidden ? 'Each message uses your model.' : 'Each message or draft uses your model once.';
     }
     const feedback = view.error || (view.busy ? 'Waiting for a response…' : '');
     const showFeedback = feedback && feedback !== status.textContent;

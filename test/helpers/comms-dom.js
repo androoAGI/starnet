@@ -42,6 +42,7 @@ class El {
   get isConnected() { let x = this; while (x.parentNode) x = x.parentNode; return x.tagName === 'BODY'; }
   addEventListener(k, fn) { (this.listeners[k] = this.listeners[k] || []).push(fn); }
   removeEventListener(k, fn) { this.listeners[k] = (this.listeners[k] || []).filter(f => f !== fn); }
+  setCustomValidity(t) { this.validationMessage = String(t); } reportValidity() { return !this.validationMessage; }
   dispatch(k, ev) { for (const fn of (this.listeners[k] || []).slice()) fn(ev || { target: this, preventDefault() {}, stopPropagation() {} }); }
   click() { if (this.onclick) this.onclick({ target: this, preventDefault() {}, stopPropagation() {} }); this.dispatch('click'); }
   getBoundingClientRect() { const b = this.box || { top: 0, height: 0 }; return { top: b.top, bottom: b.top + b.height, height: b.height, left: 0, right: 360, width: 360 }; }

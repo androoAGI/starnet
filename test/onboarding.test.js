@@ -183,8 +183,6 @@ A.ok(/DossierStore\.upsert\(s\.dossierDim[\s\S]{0,120}ink\(s\.dossierDim, text\)
 A.ok(!/ink\('identity', 'Chose to be figured out/.test(src) && /never inked/.test(src),
   'seed-weight mechanical notes are never inked (nothing was learned)');
 
-A.report('onboarding.test');
-
 /* ---------- CHOOSE YOUR STATION (2026-09-28): the lead's last question, only over the untouched starter ---------- */
 {
   const sq = src.slice(src.indexOf('async function startQuestions'), src.indexOf('function finish()'));
@@ -199,3 +197,5 @@ A.report('onboarding.test');
   const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
   A.ok(/stations: [\s\S]{0,900}fresh: \(\) =>[\s\S]{0,400}station\.replaceLayout\(StationTemplates\.build\(id/.test(app), 'the app seam builds the preset through replaceLayout, guarded by fresh()');
 }
+
+A.report('onboarding.test');

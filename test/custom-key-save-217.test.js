@@ -75,8 +75,9 @@ async function main() {
       const calls = [];
       const setBaseUrl = async (u, p) => { calls.push(['setBaseUrl', p, u]); store.baseUrl[p] = u; return { engine: { ok: true } }; };
       const setKey = async (k, p) => { calls.push(['setKey', p, k]); store.keys[p] = k; return { engine: { ok: true } }; };
-      const H = new Function('normalizeProviderId', 'getProv', 'getModel', 'getBaseUrl', 'setBaseUrl', 'setKey', 'fetch', 'hasStoredCredential',
-        "const cleanKey = k => String(k == null ? '' : k).replace(/[\\s\\u200b-\\u200d\\u2060\\ufeff]+/g, '');\n"
+      const H = new Function('normalizeProviderId', 'getProv', 'getModel', 'getBaseUrl', 'setBaseUrl', 'setKey', 'fetch', 'hasStoredCredential', 'writeScoped',
+        "let selectionRevision = 0; const LS = { baseUrl: 'baseUrl' }, readinessCache = { invalidate() {} };\n"
+        + "const cleanKey = k => String(k == null ? '' : k).replace(/[\\s\\u200b-\\u200d\\u2060\\ufeff]+/g, '');\n"
         + kcSrc + '\n' + A.fnBody(harnessSrc, 'function keyCharProblem(') + '\n' + A.fnBody(harnessSrc, 'function keyCheckLine(')
         + '\n' + A.fnBody(harnessSrc, 'async function postKeyCheck(') + '\n' + A.fnBody(harnessSrc, 'async function validateAndSetKey(')
         + '\nreturn { validateAndSetKey };')(
@@ -88,7 +89,8 @@ async function main() {
           const out = validateAnswer(body);
           return { ok: true, status: 200, text: async () => JSON.stringify(out) };
         },
-        p => !!store.keys[p]
+        p => !!store.keys[p],
+        (slot, p, u) => { calls.push(['address', p, u]); store[slot][p] = u; }
       );
       const harnessApi = {
         setBaseUrl, setKey, validateAndSetKey: H.validateAndSetKey,
@@ -114,13 +116,13 @@ async function main() {
 
     A.eq([rej.redraws, back], [[], 1], 'the form stays open on the key, so the address is not typed again');
 
-    // Accepted key -> validates first with candidate baseUrl, then commits baseUrl before key
+    // Accepted key -> validates first with candidate baseUrl, then keeps address and key in one step
     const okRun = runHarness(() => ({ ok: true, credentialVerified: true, reachable: true }));
     okRun.saveCustom({ value: 'https://api.surplusintelligence.ai/v1', focus() {} }, { value: 'sk-valid-123' });
     await new Promise(r => setTimeout(r, 20));
     A.eq(okRun.store.baseUrl.custom, 'https://api.surplusintelligence.ai/v1', 'accepted key commits baseUrl');
     A.eq(okRun.store.keys.custom, 'sk-valid-123', 'accepted key commits key');
-    A.eq(okRun.calls.map(c => c[0]), ['validate', 'setBaseUrl', 'setKey'], 'order is validate -> setBaseUrl -> setKey');
+    A.eq(okRun.calls.map(c => c[0]), ['validate', 'address', 'setKey'], 'order is validate -> address -> setKey, with no hand-over of the address alone between them');
     A.eq(okRun.calls[0][2], 'https://api.surplusintelligence.ai/v1', 'validate received candidate baseUrl before persistence');
 
     // Keyless local endpoint -> saves baseUrl directly without validate

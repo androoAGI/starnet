@@ -59,14 +59,14 @@ const NOTE = ' Note: Claude Code runs your messages on its own default effort, s
 A.eq(station('claude-cli', 'high').fast(), 'Reasoning effort: high → minimal. /reasoning high to put it back.' + NOTE, 'claude-cli /fast: no "quicker, cheaper replies"');
 A.eq(station('claude-cli', 'minimal').fast(), 'Reasoning effort is already minimal.' + NOTE, 'claude-cli /fast at minimal: no "as fast as it gets"');
 A.eq(station('claude-cli', 'high').reasoning('low'), 'Reasoning effort: high → low (for claude-cli).' + NOTE, 'claude-cli /reasoning <level>: no "Takes effect on your next message"');
-A.eq(station('claude-cli', 'high').reasoning(''), 'Reasoning effort: high (for claude-cli). Set it with /reasoning none|minimal|low|medium|high|xhigh.' + NOTE,
+A.eq(station('claude-cli', 'high').reasoning(''), 'Reasoning effort: high (for claude-cli). Set it with /reasoning none|minimal|low|medium|high|xhigh|max.' + NOTE,
   'claude-cli /reasoning status: no "faster and cheaper"');
 A.eq(station('claude-cli', 'high').reasoning('high'), 'Reasoning effort is already high.' + NOTE, 'claude-cli /reasoning <same level>: the note');
 // any other provider: the lines it always had
 A.eq(station('openrouter', 'high').fast(), 'Reasoning effort: high → minimal — quicker, cheaper replies. /reasoning high to put it back.', 'openrouter /fast unchanged');
 A.eq(station('openrouter', 'none').fast(), 'Already as fast as it gets — reasoning effort is none. /reasoning medium to let it think longer.', 'openrouter /fast at none unchanged');
 A.eq(station('openrouter', 'high').reasoning('low'), 'Reasoning effort: high → low (for openrouter). Takes effect on your next message.', 'openrouter /reasoning <level> unchanged');
-A.eq(station('openrouter', 'medium').reasoning(''), 'Reasoning effort: medium (for openrouter). Set it with /reasoning none|minimal|low|medium|high|xhigh — lower answers faster and cheaper, higher thinks longer first.',
+A.eq(station('openrouter', 'medium').reasoning(''), 'Reasoning effort: medium (for openrouter). Set it with /reasoning none|minimal|low|medium|high|xhigh|max — lower answers faster and cheaper, higher thinks longer first.',
   'openrouter /reasoning status unchanged');
 A.eq(station('', 'high').fast(), 'Reasoning effort: high → minimal — quicker, cheaper replies. /reasoning high to put it back.', 'no provider picked: the line it always had');
 
@@ -92,14 +92,14 @@ async function terminal(provider, effort, run) {
   A.eq(await terminal('claude-cli', 'high', t => t.fastCommand()), 'Reasoning effort: high → minimal for ADA. /reasoning high puts it back.' + NOTE,
     'terminal claude-cli /fast: no "Takes effect on your next message"');
   A.eq(await terminal('claude-cli', 'high', t => t.reasoningCommand('low')), 'Reasoning effort: high → low for ADA.' + NOTE, 'terminal claude-cli /reasoning <level>: the note');
-  A.eq(await terminal('claude-cli', 'high', t => t.reasoningCommand('')), 'Reasoning effort: high. Set it with /reasoning none|minimal|low|medium|high|xhigh.' + NOTE,
+  A.eq(await terminal('claude-cli', 'high', t => t.reasoningCommand('')), 'Reasoning effort: high. Set it with /reasoning none|minimal|low|medium|high|xhigh|max.' + NOTE,
     'terminal claude-cli /reasoning status: no "faster and cheaper"');
   A.eq(await terminal('claude-cli', 'minimal', t => t.fastCommand()), 'Reasoning effort is already minimal.' + NOTE, 'terminal claude-cli /fast at minimal: no "as fast as it gets"');
   A.eq(await terminal('claude-cli', 'low', t => t.reasoningCommand('low')), 'Reasoning effort is already low.' + NOTE, 'terminal claude-cli /reasoning <same level>: the note');
   // any other provider: the lines it always had
   A.eq(await terminal('openrouter', 'high', t => t.fastCommand()), 'Reasoning effort: high → minimal for ADA. Takes effect on your next message. /reasoning high puts it back.', 'terminal openrouter /fast unchanged');
   A.eq(await terminal('openrouter', 'high', t => t.reasoningCommand('low')), 'Reasoning effort: high → low for ADA. Takes effect on your next message.', 'terminal openrouter /reasoning <level> unchanged');
-  A.eq(await terminal('openrouter', 'medium', t => t.reasoningCommand('')), 'Reasoning effort: medium. Set it with /reasoning none|minimal|low|medium|high|xhigh — lower answers faster and cheaper, higher thinks longer first.',
+  A.eq(await terminal('openrouter', 'medium', t => t.reasoningCommand('')), 'Reasoning effort: medium. Set it with /reasoning none|minimal|low|medium|high|xhigh|max — lower answers faster and cheaper, higher thinks longer first.',
     'terminal openrouter /reasoning status unchanged');
   A.eq(await terminal('openrouter', 'none', t => t.fastCommand()), 'Already as fast as it gets — reasoning effort is none. /reasoning medium lets it think longer.', 'terminal openrouter /fast at none unchanged');
   A.eq(await terminal('openrouter', 'low', t => t.reasoningCommand('low')), 'Reasoning effort is already low.', 'terminal openrouter /reasoning <same level> unchanged');

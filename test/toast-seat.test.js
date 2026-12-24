@@ -91,4 +91,12 @@ A.ok(/addEventListener\('resize'[\s\S]{0,900}reseatToasts\(\)/.test(ui),
     'the nav coach shows once per page, however often #screen-game changes class');
 }
 
+// ---- 4 · a very long notice (a provider's whole error page) folds at ten lines, in every look -------------------------------
+{
+  const dir = path.join(__dirname, '..', 'frontend', 'css'), css = fs.readdirSync(dir).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.toast-txt\b/.test(m[1])), base = rules.find(m => m[1].trim() === '.toast-txt');
+  A.ok(base && ['display: -webkit-box', '-webkit-box-orient: vertical', '-webkit-line-clamp: 10', 'overflow: hidden'].every(d => base[2].includes(d)), 'ten lines, then an ellipsis');
+  A.eq(rules.filter(m => m !== base && /display\s*:|line-clamp|overflow\s*:/.test(m[2])).map(m => m[1].trim()), [], 'and no look takes the fold away again');
+}
+
 A.report('toast-seat.test');

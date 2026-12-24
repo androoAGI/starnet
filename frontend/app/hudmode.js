@@ -20,7 +20,7 @@
        surface) stops the asking at once; an ask the harness let run out (expired:true) leaves "No answer in time —
        denied" on that work's card, where it used to read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
-       GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
+       GET /api/runs (the run history), with the station's own errands (housekeeping) left out; scheduled work counts.
      · a failing poll says so; before the first answer lands the feed claims nothing.
    Everything is event/interval driven; the HUD adds no animation loop of its own.
 
@@ -565,7 +565,8 @@
     let shown = 0;
     const rows = finished.slice().sort((a, b) => ((b && (b.endedAt || b.ts)) || 0) - ((a && (a.endedAt || a.ts)) || 0));
     for (const row of rows) {
-      if (!row || !row.runId || row.internal || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
+      // `internal` on a history row also marks scheduled and overnight work: a routine's live card vanished at its end (0.17 list)
+      if (!row || !row.runId || row.housekeeping || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
       const endAt = row.endedAt || row.ts || 0;
       if (!endAt) continue;
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at
@@ -870,7 +871,8 @@
     // its LAST finish: the newest end, never the first in the deck's order (which puts the oldest waiting question first:
     // "Asked you a question · 8h ago" over a run that completed an hour ago, seen 11-28)
     const last = arr(items).filter(it => it.agentId === a.id).sort((x, y) => (y.sortAt || 0) - (x.sortAt || 0))[0];
-    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', startedAt: 0,
+    const asks = arr(items).some(it => it.agentId === a.id && it.state === 'ask');   // an open question is never "ALL QUIET"
+    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', asks, startedAt: 0,
       step: last ? last.status + (last.time ? ' · ' + last.time : '') : 'Nothing running' }], more: 0 };
   }
 
@@ -1023,7 +1025,7 @@
       v.dot.className = 'dot' + (!down && !checking && tile.state === 'ask' ? ' alert' : '');
       setText(v.name, tile.name);
       if (tile.color) v.name.style.color = tile.color; else v.name.style.removeProperty('color');
-      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : 'ALL QUIET');
+      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : tile.asks ? 'NEEDS YOU' : 'ALL QUIET');
       setText(v.step, down ? 'Status unknown' : checking ? 'Checking activity' : tile.step);
       const status = !down && !checking && tile.working ? 'running ' + v.clock.textContent : v.clock.textContent;
       v.node.setAttribute('aria-label', tile.name + ' · ' + status + ' · ' + v.step.textContent + '. Watch');

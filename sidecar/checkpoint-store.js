@@ -24,6 +24,7 @@
      restore(agentId, snapshotId)              -> Promise<bool>   // only restores an id IN this agent's index
      restoreDetailed(agentId, snapshotId)      -> Promise<{ ok, reason?, detail?, preRestoreId?, links?, paths?, left? }>   // + the pre-restore undo id
      list(agentId)                             -> { version, snapshots }
+     holds(agentId, snapshotId, abs, bytes)    -> Promise<bool>   // are exactly these bytes in it, at this path? any doubt is no
      health(agentId)                           -> null | { ok, at, since, failures, lastFailure, roots }   // did each root's LAST snapshot attempt save one?
    A stale Git lock a killed checkpoint command left is cleared at the start of the next operation (clearStaleGitLocks).
 
@@ -128,7 +129,8 @@
   /* WHAT NO SNAPSHOT TAKES (turn identity commit 12, A17 iii): the agent's uploaded files (.attachments/) are the Commander's words from a chat,
      and a delete of that chat removes them from the workspace. `git add -A` would copy them into every shadow commit (kept for 50 snapshots,
      for an idle agent for ever), so the workspace repo's info/exclude names the directory: no new snapshot carries an attachment's bytes. */
-  const EXCLUDE_LINES = ['.attachments/'];
+  // Nor the copies a file tool saved because no snapshot held the bytes it destroyed (save-first.js KEPT_DIR): a rewind must never take one away.
+  const EXCLUDE_LINES = ['.attachments/', 'kept-originals/'];
   const SCAN_MAX_ENTRIES_DEFAULT = 250000;            // link walk: files + folders listed before a capture is skipped
   const SCAN_MAX_DEPTH_DEFAULT = 100;                 // link walk: folder nesting
   const SCAN_DEADLINE_MS_DEFAULT = 10 * 1000;         // link walk: wall time (the injected clock)
@@ -1121,6 +1123,26 @@
       }
       return result;
     }
+    /* holds — does this restore point hold exactly these bytes at this path? "A restore point was saved" does not say so: a file a .gitignore lists,
+       an upload or a kept copy (EXCLUDE_LINES), a file in an embedded repository and one changed since the capture are all outside it. The
+       answer is the blob Git recorded, so none of those rules is modelled here. Every doubt answers no, and the caller then keeps a copy
+       (save-first.js). It only reads, one commit that never changes, so it does not queue behind another run's snapshot. */
+    async function holds(agentId, snapshotId, abs, bytes) {
+      const aid = String(agentId || '');
+      if (!AID_RE.test(aid) || !Buffer.isBuffer(bytes)) return false;
+      try {
+        const row = cp.findById(loadIndex(aid), snapshotId), scope = row && readScopeSaved(aid, row.scopeId);
+        if (!scope) return false;
+        const real = fs.realpathSync.native || fs.realpathSync;   // the names as the disk spells them, as Git recorded them
+        const rel = pathMod.relative(real(workTreeFor(aid, scope)), real(abs));
+        if (!rel || pathMod.isAbsolute(rel) || rel.split(pathMod.sep)[0] === '..') return false;
+        const r = await git(aid, scope, ['--literal-pathspecs', 'ls-tree', '-z', row.gitCommit || snapshotId, '--', rel.split(pathMod.sep).join('/')]);
+        const blob = r && r.code === 0 && /^100\d{3} blob ([0-9a-f]+)\t/.exec(String(r.stdout || ''));
+        if (!blob) return false;
+        const hash = require('node:crypto').createHash(blob[1].length === 64 ? 'sha256' : 'sha1');
+        return hash.update('blob ' + bytes.length + '\0').update(bytes).digest('hex') === blob[1];
+      } catch (e) { failNote('checkpoint.holds', e); return false; }
+    }
     const asItIsHead = new Map();                       // git-dir -> the head last read as saying so, so a run of unchanged snapshots asks once
     async function headSaysAsItIs(gitDir, runIn, head) {
       if (asItIsHead.get(gitDir) === head) return true;
@@ -1925,7 +1947,7 @@
       return { held: true, reinit: true };
     }
 
-    return { snapshot: serialized(snapshot), restore: serialized(restore), restoreDetailed: serialized(restoreDetailed), list: list, listResilient: serialized(listResilient), rebuild: serialized(rebuildIndexFromGit), enforceSizeCeiling: serialized(enforceSizeCeiling), forgetAttachments: serialized(forgetAttachments), health: health, isValidId: cp.isValidId };
+    return { snapshot: serialized(snapshot), holds: holds, restore: serialized(restore), restoreDetailed: serialized(restoreDetailed), list: list, listResilient: serialized(listResilient), rebuild: serialized(rebuildIndexFromGit), enforceSizeCeiling: serialized(enforceSizeCeiling), forgetAttachments: serialized(forgetAttachments), health: health, isValidId: cp.isValidId };
   }
 
   return { makeCheckpointStore: makeCheckpointStore };

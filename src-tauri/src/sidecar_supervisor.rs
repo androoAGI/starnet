@@ -505,6 +505,9 @@ pub(crate) fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Co
             cmd.env_remove("STARNET_BREAKAWAY_EXE");
         }
     }
+    // A key being saved right now: read after it (and its rollback) ended, so the station starts on what the keychain
+    // keeps. Bounded: a keychain waiting on a prompt must not hold the station's start.
+    let _keys_at_rest = save_order::SAVES.hold(Duration::from_secs(6));
     if let Some(key) = read_key() {
         set_sidecar_branded_env(&mut cmd, "SKYNET_OPENROUTER_KEY", key);
     }
@@ -550,6 +553,27 @@ pub(crate) fn sidecar_command(state: &AppState, entry: &Path, node: &Path) -> Co
     cmd
 }
 
+/// Reading the saved keys can wait on the person (slow_note.rs): startup.log says so while it waits.
+fn with_keychain_watch<T>(state: &AppState, work: impl FnOnce() -> T) -> T {
+    let log = state.startup_log.clone();
+    slow_note::watched(
+        Duration::from_secs(10),
+        move || {
+            log_startup(
+                &log,
+                "keychain: the saved keys have not answered after 10 s; the engine starts once they do. If this computer asks to unlock them or to allow StarNet, answer it (the question can be behind the window)",
+            )
+        },
+        |took| {
+            log_startup(
+                &state.startup_log,
+                format!("keychain: the saved keys answered after {} s", took.as_secs()),
+            )
+        },
+        work,
+    )
+}
+
 /// Spawn the sidecar ONCE, injecting the keychain key (if any) as SKYNET_OPENROUTER_KEY
 /// and the per-launch IPC token. Returns true once it's listening.
 pub(crate) fn spawn_sidecar(state: &AppState) -> bool {
@@ -569,7 +593,7 @@ pub(crate) fn spawn_sidecar(state: &AppState) -> bool {
 
     let mut last_error = None;
     for attempt in 0..=20 {
-        let mut cmd = sidecar_command(state, &entry, &node);
+        let mut cmd = with_keychain_watch(state, || sidecar_command(state, &entry, &node));
         let redactor = sidecar_output::Redactor::for_command(&cmd);
         match sidecar_startup::spawn(&mut cmd, &state.sidecar) {
             Ok(spawned) => {
@@ -995,6 +1019,14 @@ pub(crate) fn spawn_sidecar_with_retry(app: &AppHandle, state: &AppState) -> boo
 pub(crate) fn start_engine_beside_window(app: AppHandle, launched_for_terminal: bool) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
+        // One-time: lift any plaintext channel bot tokens and the cloud device token into the keychain and strip them from
+        // their files, BEFORE the first spawn so the injected env reflects the migrated tokens. Here, not in setup: the
+        // cloud token's check asks the keychain on EVERY launch, and a keychain that waits on a prompt held the main thread
+        // there, with no window and nothing in startup.log (b9a241fc).
+        with_keychain_watch(&state, || {
+            migrate_channel_tokens_from_plaintext(&state.workspaces);
+            migrate_credits_token_from_plaintext(&state.workspaces);
+        });
         if !spawn_sidecar_with_retry(&app, &state) {
             if state.shutting_down.load(Ordering::SeqCst) {
                 return;
@@ -1070,15 +1102,15 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
             // first-run spawn failure left the app permanently dead with no background recovery.
             let mut needs_respawn = false;
             let mut from_none = false;
-            // Some(pid, code) when a child is found exited; the pid lets us count each exit ONCE even
+            // Some(pid, code, signal) when a child is found exited; the pid lets us count each exit ONCE even
             // though the dead child stays in the slot while we back off / after a halt.
-            let mut exited: Option<(u32, Option<i32>)> = None;
+            let mut exited: Option<(u32, Option<i32>, Option<i32>)> = None;
             if let Ok(mut guard) = st.sidecar.lock() {
                 match guard.as_mut() {
                     Some(child) => {
                         if let Ok(Some(status)) = child.try_wait() {
                             needs_respawn = true; // (a) crashed
-                            exited = Some((child.id(), status.code()));
+                            exited = Some((child.id(), status.code(), sidecar_startup::signal_of(&status)));
                         } else {
                             consecutive_failures = 0; // alive and running
                             first_crash_at = None;
@@ -1117,7 +1149,8 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                     }
                 }
                 // (a) classify the exit exactly once per child.
-                if let Some((pid, code)) = exited {
+                if let Some((pid, code, signal)) = exited {
+                    let how = sidecar_startup::exit_words(code, signal);
                     // A user restart (starnet_restart_sidecar) clears the shared halt/count; mirror that
                     // into the thread-local crash window so the next crash starts a fresh count.
                     let (halted, shared_count) = st
@@ -1183,7 +1216,7 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                             log_startup(
                                 &st.startup_log,
                                 format!(
-                                    "watchdog: sidecar exited unexpectedly (code {code:?}) — crash {count}/{GUARDIAN_MAX_CONSECUTIVE_CRASHES} in window; respawning in {}s",
+                                    "watchdog: sidecar exited unexpectedly ({how}) — crash {count}/{GUARDIAN_MAX_CONSECUTIVE_CRASHES} in window; respawning in {}s",
                                     backoff.as_secs()
                                 ),
                             );
@@ -1194,7 +1227,7 @@ pub(crate) fn spawn_guardian(app: AppHandle) {
                                 g.last_exit_at_ms = Some(now_ms());
                                 g.next_respawn_in_ms = Some(backoff.as_millis() as u64);
                                 g.reason = Some(format!(
-                                    "station service exited unexpectedly (code {code:?}) — restart {count} of {GUARDIAN_MAX_CONSECUTIVE_CRASHES} in {}s",
+                                    "station service exited unexpectedly ({how}) — restart {count} of {GUARDIAN_MAX_CONSECUTIVE_CRASHES} in {}s",
                                     backoff.as_secs()
                                 ));
                             }
@@ -1365,12 +1398,40 @@ pub(crate) fn stay_resident_or_quit(app: &AppHandle, st: &AppState, why: &str) {
     app.exit(0);
 }
 
+/// This close would end the runs of `working` agents: bring the window back and let the page ask (quitguard.js: STAY /
+/// CLOSE ANYWAY, which destroys the window and quits through ExitRequested). The same for words nobody could keep
+/// (close_ask.rs). False = go on and quit: nobody is working and nothing would be lost,
+/// there is no window to ask in, or the last ask was never answered.
+pub(crate) fn ask_before_quit(app: &AppHandle, st: &AppState, working: u64) -> bool {
+    use tauri::Emitter;
+    let unsaved = st.close_ask.unsaved();
+    if app.get_webview_window("main").is_none() || !st.close_ask.begin(working) {
+        if working > 0 || unsaved {
+            log_startup(
+                &st.startup_log,
+                format!("close-request: {working} agent(s) working, unsaved words: {unsaved}, but the window could not ask; quitting"),
+            );
+        }
+        return false;
+    }
+    log_startup(
+        &st.startup_log,
+        format!("close-request: {working} agent(s) working, unsaved words: {unsaved}; asking before StarNet closes"),
+    );
+    // decided: CLOSE ANYWAY's own exit must not be held back as this close's would have been
+    st.close_exit_pending.store(false, Ordering::SeqCst);
+    show_main_window(app);
+    let _ = app.emit_to("main", close_ask::CLOSE_ASK_EVENT, serde_json::json!({ "working": working, "unsaved": unsaved }));
+    true
+}
+
 /// What a window close decides once the window is hidden (Lane 4D), as one function so the end of the terminal
 /// sessions a StarNet ran for (terminal_sessions_over) decides exactly the same way: the close-to-tray preference
 /// or REAL armed work keeps the supervised station resident in the tray; nothing armed (or no sidecar listening)
 /// is a full quit; a live but unreadable sidecar fails OPEN (killing it could destroy armed work). No hidden
-/// daemon, no claim the harness can't prove.
-pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
+/// daemon, no claim the harness can't prove. `person`: someone pressed the X, so a quit that would end running
+/// agents asks first; the end of a terminal session never opens a window by itself.
+pub(crate) fn decide_close(app: &AppHandle, st: &AppState, person: bool) {
     let close_to_tray = lifecycle_preferences_snapshot(st).close_to_tray;
     log_startup(
         &st.startup_log,
@@ -1391,6 +1452,11 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
         stay_resident_or_quit(app, st, "opened again while an erase finished");
         return;
     }
+    // The end of a terminal session opens no window to ask in: with words nobody could keep, StarNet stays beside the clock.
+    if !person && st.close_ask.unsaved() {
+        stay_resident_or_quit(app, st, "unsaved words this computer could not keep");
+        return;
+    }
     let mut probe = probe_lifecycle_armed(st.port, &st.api_token, Duration::from_millis(1500));
     if matches!(probe, LifecycleProbe::Ambiguous) {
         // One retry before deciding — a single slow poll must not park the app in the
@@ -1405,6 +1471,8 @@ pub(crate) fn decide_close(app: &AppHandle, st: &AppState) {
             // Alive but unwell — fail OPEN (killing could destroy armed work).
             stay_resident_or_quit(app, st, "armed state ambiguous");
         }
+        LifecycleProbe::Armed(l) if person && ask_before_quit(app, st, l.working) => {}
+        LifecycleProbe::NotRunning if person && ask_before_quit(app, st, 0) => {}
         _ => {
             // Armed{armed:false} or NotRunning: window-close is a full quit.
             drain_and_kill_sidecar(st);
@@ -1494,7 +1562,7 @@ pub(crate) fn terminal_sessions_over(app: &AppHandle, st: &AppState) {
         &st.startup_log,
         "terminal-done: every starnet session it ran for has ended; deciding as a window close",
     );
-    decide_close(app, st);
+    decide_close(app, st, false);
 }
 
 /// A second launch with the terminal's flags: another `starnet` session attaching to the running station. A StarNet

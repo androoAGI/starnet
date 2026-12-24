@@ -213,7 +213,7 @@ const Widgets = (() => {
     runs24: {
       stats: true,
       lbl: 'RUNS · 24H',
-      tip: 'Runs across the whole station in the last 24h — folded from the real run history (/api/insights), ticking live on each run end.',
+      tip: 'Runs across the whole station in the last 24h, the station\'s own small jobs (titles, summaries) included. Ticks live on each run end.',
       paint() {
         if (!insights) return { val: null, sub: '' };
         const f = foldRuns(insights);
@@ -233,7 +233,7 @@ const Widgets = (() => {
     cron: {
       stats: true,
       lbl: 'ROUTINES',
-      tip: 'Scheduled routines on the sidecar (/api/cron) — count + whether the scheduler is armed. The value pulses when a routine fires.',
+      tip: 'How many jobs are scheduled, and whether the schedule is on. It pulses when one runs.',
       paint() {
         if (!cron) return { val: null, sub: '' };
         const n = Array.isArray(cron.jobs) ? cron.jobs.length : 0;

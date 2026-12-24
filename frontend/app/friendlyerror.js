@@ -99,6 +99,8 @@
     auth:          { retryable: false, action: 'settings', msg: 'No model is connected yet — add a provider key (or sign in with ChatGPT) to let it run.' },
     claude_cli_checking: { retryable: true, action: null, msg: 'StarNet is checking your local Claude Code sign-in. Try again once the check finishes.' },
     claude_cli_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your local Claude Code sign-in. Try again in a moment.' },
+    agy_checking: { retryable: true, action: null, msg: 'StarNet is checking your Antigravity sign-in. Try again once the check finishes.' },
+    agy_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your Antigravity sign-in. Try again in a moment.' },
     claude_cli_missing: { retryable: false, action: 'settings', msg: 'Claude Code is not installed. Open its card in AI & MODELS to set it up.' },
     claude_cli_signed_out: { retryable: false, action: 'settings', msg: 'Claude Code is not signed in. Open its card in AI & MODELS to sign in.' },
     // a provider is connected but no MODEL is picked: the fix is the model dock, not a key or a sign-in
@@ -777,6 +779,9 @@
     }
     if (kind === 'template_refusal') m = /\bthe chat template of [\s\S]+$/i.exec(s);
     else if (kind === 'unreachable') {
+      // a name that was not found is almost always this computer's own connection: say that, in words
+      m = /the name (\S+) (?:did not resolve|could not be looked up)/i.exec(s);
+      if (m) return 'This computer could not find ' + m[1] + '. Check the internet connection, or the address in SETTINGS › AI & MODELS, then try again.';
       m = /(?:nothing is listening at |the connection to \S+ was refused|the name \S+ (?:did not resolve|could not be looked up)|the name of the provider's server)[\s\S]*$/i.exec(s);
       return m ? 'StarNet is running, but ' + m[0].replace(/[.\s]*$/, '') + '.' : '';
     } else if (kind === 'tls_certificate') m = /\btls certificate verification failed[\s\S]*$/i.exec(s);
@@ -793,6 +798,10 @@
     if (/local sign-in status unavailable for Claude Code/.test(text)) return 'claude_cli_status_unavailable';
     if (/Claude Code is not installed/.test(text)) return 'claude_cli_missing';
     if (/Claude Code is not signed in/.test(text)) return 'claude_cli_signed_out';
+    // the same for Antigravity (index.js providerReadiness): a check that has not answered is never "isn't signed in"
+    if (/(?:^|— )checking Antigravity(?:$| for | to )/.test(text)) return 'agy_checking';
+    if (/(?:^|— )Could not check Antigravity sign-in\./.test(text)) return 'agy_status_unavailable';
+    if (/— Antigravity \(agy\) is not installed/.test(text)) return 'outside_agent_missing';
     return null;
   }
   function kindFromRaw(raw, status) {
@@ -899,6 +908,28 @@
   const OUTSIDE_DID_RE = /^(Antigravity\b[\s\S]*?)\s+((?:It had (?:already done: |only looked things up\.|not started on this\b)|StarNet has no record of it running anything\.)[\s\S]*)$/;
   // the same failures with no code beside them (a group turn's reason, a stored reason read again)
   const OUTSIDE_FAILED_RE = /^Antigravity (?:stopped: |returned no reply\b|did not confirm how this task ended\b)/;
+  /* A schedule or a message whose workflow cannot start says StarNet's own sentence (sidecar/routing/saved-hold.js, workflow-edit.js):
+     it is not a provider's failure and needs no other words. A record written before those sentences existed holds the router's text. */
+  const WORKFLOW_SAID = [
+    [/Saved routing authority is held: workflow-changed/, 'This workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right.'],
+    [/this workflow has changed: it was archived, or one of its agents or computers is gone\. Open it in WORK to put it right/i],
+    [/The workflow or schedule changed\. Reopen it in Work and review the steps\./],
+    [/This schedule names another agent than the first step of its workflow has now\. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right\./],
+    [/The workflow of this schedule is not on the station any more\. Press Redo in Build Mode to bring it back, or delete the schedule\./],
+    [/The saved station could not be read, so the steps of this workflow could not be checked\./],
+    [/[^.]+ (?:has|have) no desk or computer on the station, so this workflow cannot run\. Open it in WORK: a button there adds one\./],
+    [/The belts on the station send work round in a circle, so no workflow can run\. Open Build Mode and cut the circle it marks\./],
+    [/The agent of step \d+ is not on the station any more, so this workflow cannot run\. Open it in WORK and choose another agent for that step\./],
+    // a scheduled run that ended before its last step
+    [/[^.]+, so the rest was not started\. (?:Open the workflow in WORK|Press Redo in Build Mode|Open Build Mode)[^.]*/]
+  ];
+  function workflowSaid(raw) {
+    for (const [re, words] of WORKFLOW_SAID) {
+      const m = re.exec(raw);
+      if (m) return words || m[0].charAt(0).toUpperCase() + m[0].slice(1).replace(/\.?$/, '.');
+    }
+    return '';
+  }
   function friendlyError(err, status, opts) {
     const engineAlive = (opts && typeof opts.engineAlive === 'boolean') ? opts.engineAlive : null;
     const raw = rawText(err);
@@ -912,6 +943,8 @@
       const why = friendlyError(outside[1], status, Object.assign({}, opts, { code }));
       return Object.assign({}, why, { userMessage: why.userMessage + ' ' + outside[2], raw });
     }
+    const workflow = stationRefusal ? '' : workflowSaid(raw);
+    if (workflow) return { userMessage: workflow, kind: 'workflow_changed', retryable: false, action: null, raw };
     if (coded === 'outside_agent' || coded === 'outside_agent_missing' || (!coded && !stationRefusal && OUTSIDE_FAILED_RE.test(raw))) {
       const kind = coded || 'outside_agent', k = KINDS[kind];
       return { userMessage: raw || k.msg, kind, retryable: k.retryable, action: k.action, provider: 'antigravity', raw };

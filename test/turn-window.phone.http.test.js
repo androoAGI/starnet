@@ -16,6 +16,8 @@ const words = m => UserText.flatten(m && m.content, UserText.OPENAI);
     const saved = await fx.json('POST', '/api/save', { schema: 'starnet.save', version: 6, _saveRevision: previous._saveRevision,
       updatedAt: Math.max(Date.now(), previous.updatedAt + 1), agent: { id: 'agent', createdAt: 1, name: 'TURN' },
       workstreams: [{ id: 's', agentId: 'agent', title: 'Window phone', history: [
+        // an answer only the desk's save has, and a failure's line, which is the page's own words
+        { role: 'user', content: 'PHONE_DESK_ONLY_QUESTION', ts: 900 }, { role: 'assistant', content: 'PHONE_DESK_ONLY_ANSWER', ts: 901 },
         { role: 'assistant', content: 'PHONE_DESK_WARNING_ONLY', error: true, ts: 1002 }
       ] }] });
     A.eq(saved.ok, true, 'the fixture writes on the current save revision');
@@ -29,14 +31,15 @@ const words = m => UserText.flatten(m && m.content, UserText.OPENAI);
       return { sent, requests: own, contains: text => own.some(request => request.messages.some(m => words(m).includes(text))) };
     };
     const shadow = await run('PHONE_SHADOW_INPUT');
-    A.ok(shadow.contains('PHONE_CANONICAL_ANSWER') && shadow.contains('PHONE_DESK_WARNING_ONLY'), 'shadow uses the existing merged phone history, including its local annotation');
+    A.ok(shadow.contains('PHONE_CANONICAL_ANSWER') && shadow.contains('PHONE_DESK_ONLY_ANSWER'), 'shadow uses the existing merged phone history, including an answer only the desk has');
+    A.eq(shadow.contains('PHONE_DESK_WARNING_ONLY'), false, 'a failure line is never handed to the model as the agent\'s words, as the desk never does (12-23)');
     let status = await fx.json('GET', '/api/turn-identity');
     let entry = status.ring.find(r => r.surface === 'window' && r.runId === shadow.sent.runId);
     A.eq([entry?.caller, entry?.mode], ['phone', 'shadow'], 'phone comparison belongs to window.shadow.phone');
     A.eq(status.ring.some(r => r.surface === 'window' && r.runId === shadow.sent.runId && r.caller === 'desk'), false, 'runOnce does not misclassify a phone run as an eligible desk window');
     await fx.json('POST', '/api/turn-identity/mode', { surface: 'window', mode: 'id' });
     const id = await run('PHONE_ID_INPUT');
-    A.ok(id.contains('PHONE_CANONICAL_ANSWER') && !id.contains('PHONE_DESK_WARNING_ONLY'), 'ID uses model-replay prose and excludes the desk warning at the provider boundary');
+    A.ok(id.contains('PHONE_CANONICAL_ANSWER') && !id.contains('PHONE_DESK_WARNING_ONLY') && !id.contains('PHONE_DESK_ONLY_ANSWER'), 'ID uses model-replay prose and excludes the desk\'s own rows at the provider boundary');
     status = await fx.json('GET', '/api/turn-identity');
     entry = status.ring.find(r => r.surface === 'window' && r.runId === id.sent.runId);
     A.eq([entry?.caller, entry?.mode], ['phone', 'id'], 'ID comparison retains phone caller attribution');

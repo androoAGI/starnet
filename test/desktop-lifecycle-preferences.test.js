@@ -45,7 +45,10 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   A.ok(/WindowEvent::CloseRequested[\s\S]{0,250}startup_reveal\.cancel\(\)[\s\S]{0,300}win\.hide\(\)/.test(main), 'closing cancels any delayed startup reveal before hiding');
   A.ok(/close_to_tray\s*=\s*lifecycle_preferences_snapshot\(st\)\.close_to_tray[\s\S]{0,500}?if close_to_tray[\s\S]{0,500}?stay_resident_or_quit[\s\S]{0,120}?return;/.test(main), 'stored close-to-tray choice keeps the supervised process alive before armed-work probing — via the revealable-residency invariant');
   A.ok(/fn stay_resident_or_quit[\s\S]{0,800}?close_exit_pending\.store\(false[\s\S]{0,800}?get_webview_window\("main"\)[\s\S]{0,2000}?drain_and_kill_sidecar[\s\S]{0,200}?app\.exit\(0\)/.test(main), 'every stay-resident decision clears the exit veto and full-quits if the main window is gone (no unrevealable background process)');
-  A.ok(/"lifecycle_quit"[\s\S]{0,400}?drain_and_kill_sidecar/.test(main), 'explicit tray Quit still drains and stops the sidecar');
+  // The whole Quit arm. Its one way out before the stop is the question about words nobody could keep (close_ask.rs).
+  const quitAt = main.indexOf('"lifecycle_quit" =>'), quitArm = main.slice(quitAt, main.indexOf('app2.exit(0);', quitAt)).replace(/\/\/.*$/gm, '');
+  A.ok(quitAt > 0 && /drain_and_kill_sidecar\(state\.inner\(\)\);\s*\}\s*$/.test(quitArm), 'explicit tray Quit still drains and stops the sidecar');
+  A.ok((quitArm.match(/\breturn\b/g) || []).length === 1 && /if state\.close_ask\.unsaved\(\) && ask_before_quit\(&app2, state\.inner\(\), 0\) \{\s*return;\s*\}\s*drain_and_kill_sidecar/.test(quitArm), 'tray Quit is held back only to ask about words that could not be kept');
   // A QUIT IS NOT AN E-STOP (2026-12-10): the quit path sends no POST /api/halt (it saved a halt that outlived the restart);
   // the tray's Pause Automation is still the E-STOP.
   const drain = (/fn drain_and_kill_sidecar\(state: &AppState\) \{([\s\S]*?)\n\}/.exec(main) || [])[1] || '';

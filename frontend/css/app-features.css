@@ -515,7 +515,7 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
   & .sk-exchange-row input::placeholder { color: var(--market-sub); opacity: .94; }
   & #sk-link-help { margin: 0; }
   & .sk-more-ways { padding: 0 12px; border: 1px solid var(--market-edge); border-radius: 9px; }
-  & .sk-more-ways > summary { padding: 9px 0; }
+  & .sk-more-ways > summary { padding: 9px 0; border: 0; }
   & .sk-more-ways .consent-btn { flex: 1 1 auto; }
   & .sk-more-ways input { flex-basis: calc(50% - 6px); }
   & .sk-more-ways label.consent-btn { width: fit-content; }
@@ -652,6 +652,10 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
    letters and lost its red fill, so SURE? could not be read. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .q-dismiss).armed {
   color: var(--ink) !important; background: var(--bad) border-box !important; text-shadow: none !important;
+}
+/* The market's recruit and re-spec keys wait for their second press in caution amber (marketplace.css): the same metal caps took that fill. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-cta-main, .mkt-cta-alt).armed:not(:disabled):not(.danger) {
+  color: var(--ink) !important; background: var(--gold) border-box !important; text-shadow: none !important;
 }
 .key-row.rm-armed { border-color: var(--bad); box-shadow: var(--raise), inset 0 0 0 1px var(--bad); }
 .key-row.rm-armed .key-main { opacity: 0.72; }
@@ -1152,7 +1156,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
 #chat-status.status-stopping { color: var(--bad); text-shadow: 0 0 7px rgba(255,74,61,.35); }
 /* F2: bridge provably dead (World.linkState E1 — same predicate as the topbar LINK DOWN / canvas marker):
    the idle label can't honestly read 'online', so it reads 'station unreachable' in the fault palette. */
-#chat-status.status-down { color: #ff6a4c; text-shadow: 0 0 7px rgba(255,106,76,.35); }
+#chat-status.status-down { letter-spacing: 1px; color: #ff6a4c; text-shadow: 0 0 7px rgba(255,106,76,.35); }
 
 /* COMMS PROCESSING TIMER — a small engraved readout in the amber header that counts a turn's REAL
    wall-clock (thinking → working → done). Monospace with a fixed min-width so the ticking seconds

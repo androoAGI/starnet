@@ -177,6 +177,20 @@ A.ok(/function closePanel\(\) \{[\s\S]{0,600}clearTimeout\(inkTimer\)/.test(dlgS
   write('because'); enter({ repeat: true }); A.eq(left(), 'still open', 'an empty box ignores a held key too');
   enter(); A.eq(left(), 'sent', 'and sends a typed answer on the first press');
 
+  // (12-23) an answer longer than the question takes was cut at 2,000 characters without a word: it stays in the box, which says so
+  const long = 'x'.repeat(2001), WHY = 'Shorten this to 2,000 characters or fewer.';
+  const watch = () => { const said = []; box().setCustomValidity = t => said.push(t); box().reportValidity = () => said.push('shown'); return said; };
+  for (const shape of [{ customFirst: true }, { customLabel: 'edit it', options: [] }]) {
+    ask(Object.assign({ lines: 'why?', allowCustom: true, limit: 2000 }, shape));
+    if (!box()) winKey('Enter');
+    const said = watch();
+    write(long); s.find('fnv-custom-send')[0].click();
+    A.eq([left(), box()?.value.length, said.slice(-2)], ['still open', 2001, [WHY, 'shown']], 'too long: nothing is cut, nothing is sent, and it says why');
+    A.eq([s.D.answer(long), left()], [WHY, 'still open'], 'the same from the message box, which gets the reason back');
+    write('x'.repeat(2000)); s.find('fnv-custom-send')[0].click();
+    A.eq(left(), 'sent', 'one that fits goes');
+  }
+
   // the ✎ box that opens in place of a list
   const PATH = { lines: 'the steps?', allowCustom: true, customLabel: 'edit it', customValue: 'One step', options: [{ label: 'yes', value: 'yes' }, { label: 'no', value: 'no' }] };
   ask(PATH); winKey('Enter', { repeat: true }); A.ok(!box(), 'a held Enter does not open it');

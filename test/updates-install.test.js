@@ -25,7 +25,7 @@ function makeCase(opts) {
     if (cmd === 'open_external_url') { opened.push(args && args.url); return {}; }
     if (cmd === 'starnet_update_status') return { desktop: true, currentVersion: '1.0.0', pending: null };
     if (cmd === 'starnet_update_check') return { available: true, checkedAt: 10, update: { version: '2.0.0', body: '' } };
-    if (cmd === 'starnet_update_install') { installCalls++; if (o.onInstall) o.onInstall(); if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
+    if (cmd === 'starnet_update_install') { installCalls++; o.lose = args.loseUnsaved; if (o.onInstall) o.onInstall(); if (o.installError) throw o.installError; if (o.installFails) throw new Error('native failed'); return {}; }
     return {};
   };
   const fetch = async (url, init) => {
@@ -76,6 +76,7 @@ function makeCase(opts) {
     CloudSave: { flushForUpdate: async () => { calls.push('save'); return { ok: o.saveOk !== false }; }, journalKey: () => o.journalKey || 'starnet.save' },
     App: { pushRoster: async () => { calls.push('roster'); return o.rosterOk !== false; } },
     Channels: { busyCount: () => (o.busy | 0) },
+    QuitGuard: { unsaved: () => !!o.lost },
     Harness: { api: { get: async (url) => {
       calls.push('GET ' + url);
       if (!o.drain || url !== '/api/update/status') throw new Error('unexpected get ' + url);
@@ -433,6 +434,63 @@ async function receiptOf(files, over) {
     A.eq(typeof c.updates.openReleasesPage, 'function', 'Updates exports openReleasesPage');
     c.updates.openReleasesPage();
     A.eq(c.opened.length, 1, 'which opens the releases page');
+  }
+  {
+    // WORDS THIS COMPUTER COULD NOT KEEP (0.17.0 release hold, R12-21): asked about before the restart loses them, whenever they turn up
+    const press = async (c, id) => { const on = {}, el = { innerHTML: '', querySelector: s => ({ addEventListener: (t, f) => { on[s] = f; } }) }; c.updates.render(el); A.ok(el.innerHTML.includes('id="' + id + '"'), id + ' is on the card'); return on['#' + id](); };
+    const card = c => { const el = { innerHTML: '', querySelector: () => null }; c.updates.render(el); return /UNSAVED WORK COULD NOT BE KEPT/.test(el.innerHTML); };
+    const says = (c, re) => { const el = { innerHTML: '', querySelector: () => null }; c.updates.render(el); return re.test(el.innerHTML); };
+    const LOST = 'unsaved work could not be kept on this computer';
+    let o = { lost: true }, c = makeCase(o);
+    await ready(c); await c.updates.install();
+    A.eq([c.installCalls(), card(c)], [0, true], 'there from the start: asked first');
+    o.lost = false; await c.updates.check(true, 'test');
+    A.eq(card(c), false, 'kept since: CHECK NOW shows the card no more');
+    // they turn up while the recovery point is saved
+    o = { get receipt() { o.lost = true; return { id: 'receipt-late' }; } }; c = makeCase(o);
+    await ready(c);
+    let s = await c.updates.install();
+    A.eq([c.installCalls(), card(c), s.phase, c.isPreparedFrozen()], [0, true, 'available', false], 'while the recovery point was saved: asked, nothing installed, the station writable again');
+    // INSTALL ANYWAY is one yes: an install that failed does not carry it over to later words
+    o = { lost: true, installFails: true }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+    A.eq([c.installCalls(), o.lose], [1, true], 'INSTALL ANYWAY installs, and the shell is told that a person agreed');
+    await c.updates.install();
+    A.eq([c.installCalls(), card(c)], [1, true], 'the next install asks again');
+    // that yes ends with its install, also when the install never began (R12-30)
+    for (const why of ['prepareFails', 'saveFails']) {
+      o = { lost: true, prepareFails: why === 'prepareFails', saveOk: why !== 'saveFails' }; c = makeCase(o);
+      await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+      A.eq(c.installCalls(), 0, why + ': nothing was installed');
+      o.prepareFails = false; o.saveOk = true; await c.updates.install();
+      A.eq([c.installCalls(), card(c)], [0, true], why + ': the next press asks again');
+    }
+    // the words came in after the card about the agents: the next card names both, and more agents than it named ask again (R13-3)
+    o = { lost: false, busy: 1 }; c = makeCase(o);
+    await ready(c); await c.updates.install(); o.lost = true; await press(c, 'up-install-force');
+    A.eq([c.installCalls(), card(c), says(c, /1 AGENT IS STILL WORKING/i)], [0, true, true], 'one card names the words and the agent');
+    o.busy = 3; await press(c, 'up-install-force');
+    A.eq([c.installCalls(), says(c, /3 AGENTS ARE STILL WORKING/i)], [0, true], 'three work by now: nothing is stopped that the card did not name');
+    await press(c, 'up-install-force');
+    A.eq(c.installCalls(), 1, 'that card was the question');
+    // the station knows of a run this window does not: one card names both, one yes covers both
+    o = { lost: true, prepareBody: { ok: false, code: 'UPDATE_RUNS_ACTIVE', error: 'agent runs are still active' }, prepareBodyOnce: true }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-install-force');
+    A.eq([c.installCalls(), card(c)], [0, true], 'the card with the working agent names the words too');
+    await press(c, 'up-install-force');
+    A.eq([c.installCalls(), o.lose], [1, true], 'and then it installs');
+    // INSTALL ANYWAY while the update waits for agents: asked before a run is stopped, never after (R12-32)
+    const drain = { runs: [{ runId: 'r1', agentId: 'nova', source: 'chat', startedAt: 1 }], prepares: [], view: () => ({ ok: true, draining: true, drain: { id: 7, canFinalize: false }, liveRuns: drain.runs, liveRunCount: drain.runs.length }), status: () => drain.view() };
+    o = { drain, timers: [], busy: 1 }; c = makeCase(o);
+    await ready(c); await c.updates.install(); await press(c, 'up-guard-wait');
+    o.lost = true; await press(c, 'up-drain-force');
+    A.eq([!!drain.forced, card(c)], [false, true], 'no run was stopped, and the waiting card names the words');
+    await press(c, 'up-drain-force');
+    A.eq([drain.forced, card(c)], [true, false], 'the second press is the yes');
+    // the shell looks a last time after its download
+    o = { installError: LOST }; c = makeCase(o);
+    await ready(c); s = await c.updates.install();
+    A.eq([c.installCalls(), o.lose, card(c), s.error, c.isPreparedFrozen()], [1, false, true, '', false], 'typed during the download: the same question, not a failed install');
   }
   A.report('updates-install.test');
 })().catch(e => { console.error(e); process.exit(1); });

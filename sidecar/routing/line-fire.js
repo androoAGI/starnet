@@ -131,6 +131,8 @@ function foldLineIntoFire(state, line, handed) {
   else if (line.stopped && line.stopped !== 'stopped') state.buf = String(state.buf || '') + lineStopNote(line);
   if (typeof line.usd === 'number' && isFinite(line.usd)) state.usd = (Number(state.usd) || 0) + line.usd;
   state.line = lineFacts(line);
+  // a schedule of a workflow made in WORK whose approved steps did not all run (line-runner.js) did not finish: it is no ok fire
+  if (line.unfinished && !state.errMsg) state.errMsg = String(line.stopped);
   return state;
 }
 

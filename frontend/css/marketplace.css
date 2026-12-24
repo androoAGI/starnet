@@ -43,8 +43,8 @@
 .mkt-tab.on { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; box-shadow: 0 0 12px var(--ph-glow2); }
 .mkt-tab:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-lanes { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.mkt-lanes-lbl { color: var(--ph-dim); font-size: 11.5px; letter-spacing: 2px; margin: 0 2px 0 4px; }
-.mkt-lane { font-family: inherit; font-size: 12px; letter-spacing: 1.2px; cursor: pointer; text-transform: uppercase;
+.mkt-lanes-lbl { color: var(--ph-dim); font-size: 14px; letter-spacing: 2px; margin: 0 2px 0 4px; }
+.mkt-lane { font-family: inherit; font-size: 14px; letter-spacing: 1px; cursor: pointer; text-transform: uppercase;
   color: var(--ph); background: var(--panel2); border: 1px solid var(--ph-dim); border-radius: 2px; padding: 4px 12px; box-shadow: var(--raise); }
 .mkt-lane:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-lane.on { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; box-shadow: 0 0 10px var(--ph-glow2); }

@@ -43,7 +43,7 @@ async function service(calls, keys, answer) {
 const ok = body => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body, text: async () => JSON.stringify(body) });
 const said = (text, finishReason) => ({ candidates: [Object.assign({ content: { role: 'model', parts: [{ text }] } }, finishReason === undefined ? {} : { finishReason })] });
 const GEMINI = { gemini: 'gemini-key' };
-const MODELS = ['gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'];   // the leg's models, in the order it asks them
+const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];   // the leg's models, in the order it asks them
 const asked = calls => calls.map(c => { const u = new URL(c.url); return u.host + ' ' + decodeURIComponent(u.pathname.split('/models/')[1] || u.pathname); });
 const both = MODELS.map(m => 'gemini.invalid ' + m + ':generateContent');
 const clip = Buffer.from('mp3-bytes');

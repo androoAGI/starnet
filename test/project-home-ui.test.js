@@ -146,6 +146,19 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
   assert.equal(group.querySelectorAll('.ph-inline').length, 0);
   ctx.controller.close();
   assert.equal(viewing(), false, 'closing the project uncovers the conversation');
+  // 12-22: StarNet closed in a project's conversation opened again without its CHAT, CREW and ACTIVITY keys
+  {
+    const keys = () => ctx.controller.owns() && !views.hidden;
+    request = async url => { if (!url.includes('root=')) return { ok: true, json: async () => data('echo') }; return { ok: true, json: async () => data(decodeURIComponent(url.split('root=')[1])) }; };
+    active = 'some-other-chat'; assert.equal(await ctx.controller.resume('echo'), false); assert.equal(ctx.controller.owns(), false, 'another conversation is on screen: the remembered folder means nothing');
+    assert.equal(await ctx.controller.resume(''), false, 'no remembered folder: nothing happens');
+    active = 'echo-home'; assert.equal(await ctx.controller.resume('echo'), true); assert.equal(keys(), true, 'the project\'s own conversation gets its keys back');
+    ctx.controller.close();
+    let down = 1; const up = request; request = async url => { if (down-- > 0) throw new Error('not listening yet'); return up(url); };
+    const again = ctx.controller.resume('echo'); await settle(); [...timers.values()].filter(t => t.ms === 1500).pop().fn();
+    assert.equal(await again, true, 'a station that is still starting is asked again');
+    ctx.controller.close();
+  }
   {
     const css = fs.readFileSync(path.join(__dirname, '../frontend/css/project-home.css'), 'utf8');
     assert.match(css, /#chat-panel\.ph-view #group-chat \{ display:none !important; \}/, 'the open view hides the group section');

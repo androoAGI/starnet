@@ -26,6 +26,7 @@ const WorkflowPanel = (() => {
     lineKey: null, lone: null, sel: null, view: 'edit', insertAt: null,
     seam: null, trying: {}, tryErr: {}, session: null, sessionErr: null, pollTimer: 0, pollFor: null,
     hop: null, handoff: null, handoffFor: null, busy: false,
+    unread: null,   // the four facts the INBOX card reads, until each has answered once (startsReading)
     cron: null, chans: null, trgOpen: false, trgDock: null, drafts: {}, testJob: {}, testMode: null,   // testMode: the TEST view's last-picked mode
     projects: null, projectMsg: null,   // GET /api/projects answer (trusted folders for the INBOX working-folder pick)
     lt: null, ltSig: null, ltForm: null, ltMsg: null, ltReveal: null, ltTimer: 0, ltReadError: '',   // live line triggers + the once-only webhook key
@@ -74,13 +75,39 @@ const WorkflowPanel = (() => {
     stationKey=H.stationKey();
     tests = readTests(stationKey);
     S.testJob = savedJobs(tests);
+    testsHeld = JSON.stringify(tests);
   }
+  /* Two windows keep their tests in one place. A window writes only what changed in it since it last read or wrote there (testsHeld),
+     and takes over what the other one wrote, so neither puts old words back. */
+  let testsHeld = '{}';
+  function carry(to, now, was) {
+    for (const k of new Set([...Object.keys(now), ...Object.keys(was)])) {
+      if (k === '__jobs' || JSON.stringify(now[k]) === JSON.stringify(was[k])) continue;
+      if (k in now) to[k] = now[k]; else delete to[k];
+    }
+  }
+  function storedElsewhere(e) {
+    if (!tests || e.key !== TKEY(stationKey)) return;
+    const now = readTests(stationKey), was = JSON.parse(testsHeld), box = $('#wf-send-in');
+    carry(tests, now, was); carry(S.testJob, savedJobs(now), savedJobs(was));
+    testsHeld = JSON.stringify(now);
+    if (box) box.value = S.testJob[S.lineKey] || '';
+    if (el) paintAll();
+  }
+  if (typeof addEventListener === 'function') addEventListener('storage', storedElsewhere);
   function saveTests() {
     const cut = typeof Workstreams !== 'undefined' && Workstreams.cutKeys ? Workstreams.cutKeys : String;
     tests.__jobs = {};
     for (const line in S.testJob) if (S.testJob[line]) tests.__jobs[line] = cut(S.testJob[line]);
     // a step's test keeps the text it was given, so a key pasted there is left out of the save as well
-    try { localStorage.setItem(TKEY(stationKey), JSON.stringify(tests, (k, v) => k === 'input' && typeof v === 'string' ? cut(v) : v)); } catch (e) {}
+    try {
+      const mine = JSON.stringify(tests, (k, v) => k === 'input' && typeof v === 'string' ? cut(v) : v), there = localStorage.getItem(TKEY(stationKey));
+      const now = JSON.parse(mine), was = there ? JSON.parse(testsHeld) : {}, all = readTests(stationKey);
+      all.__jobs = savedJobs(all);
+      carry(all, now, was); carry(all.__jobs, now.__jobs, savedJobs(was));
+      localStorage.setItem(TKEY(stationKey), JSON.stringify(all));
+      testsHeld = mine;
+    } catch (e) {}
   }
   const testOf = pid => (tests && pid && tests[pid] && typeof tests[pid] === 'object' && pid !== '__jobs') ? tests[pid] : null;
   function testsMap() { const o = {}; for (const k in (tests || {})) if (k !== '__jobs') o[k] = tests[k]; return o; }
@@ -123,19 +150,31 @@ const WorkflowPanel = (() => {
     if (!W || !f) return { schedules: [], channels: [], routines: [], chanRows: [], events: [], offSchedules: [] };
     return W.lineStarts(f, { lt: S.lt, lineKey: S.lineKey, cron: S.cron, chans: S.chans, agents: H.agents(), human: H.human });
   }
+  /* THE FIRST READ (0.17 hold): every answer drew its rows above the keys of the next start, so a press landed on another key than the one
+     aimed at. Until all four have answered once the INBOX card keeps the place of its automatic starts, and they come together. A failed
+     read counts as an answer, and one that never comes holds them back for a few seconds only. */
+  const READ_MS = 4000;
+  const startsReading = () => !!S.unread && S.unread.size > 0;
   function refreshServerFacts() {
     const panel = el;
+    if (!S.unread) {
+      S.unread = new Set(['cron', 'chans', 'projects', 'lt']);
+      setTimeout(() => { if (startsReading()) { S.unread.clear(); paint(); } }, READ_MS);
+    }
+    const came = k => S.unread.delete(k);
     api('/api/cron').catch(() => null).then(r => {
+      came('cron');
       if (panel !== el) return;
       if (r?.status === 200 && Array.isArray(r.j?.jobs)) S.cron = r.j;
       paint(false);
     });
-    api('/api/channels/status').then(r => { if (r.j && typeof r.j === 'object' && r.status === 200) S.chans = r.j; paint(); }).catch(() => {});
+    api('/api/channels/status').then(r => { came('chans'); if (r.j && typeof r.j === 'object' && r.status === 200) S.chans = r.j; paint(); }).catch(() => { if (came('chans')) paint(); });
     api('/api/projects').then(r => {
+      came('projects');
       S.projects = (r.status === 200 && r.j && Array.isArray(r.j.projects)) ? { rows: r.j.projects.filter(x => x && x.blessed === true) } : { err: 'Could not load trusted projects.' };
       paint();
-    }).catch(() => { S.projects = { err: 'Could not load trusted projects.' }; paint(); });
-    ltRefresh();
+    }).catch(() => { came('projects'); S.projects = { err: 'Could not load trusted projects.' }; paint(); });
+    ltRefresh().then(() => { if (came('lt')) paint(); });
     H.pollFeed().then(() => paint(), () => {});   // the floor-wide FEED truth, re-asked now (never a 60 s-stale NO FEED)
   }
   function probeSeam() {
@@ -271,7 +310,7 @@ const WorkflowPanel = (() => {
       const c0 = comp();
       const next = c0 && ((c0.intakes || [])[0] || ((c0.bays || [])[0] || {}).propId);
       if (!next) { close(); return; }
-      S.sel = next; H.highlight(next); paint(true); return;
+      S.sel = next; H.highlight(next, false); paint(true); return;   // lit, never picked: a held Delete key would take the INBOX next
     }
     const c = S.sel ? H.lineOfProp(S.sel) : null;
     if (c && c.key !== S.lineKey) { S.lineKey = c.key; S.lone = null; }
@@ -324,10 +363,10 @@ const WorkflowPanel = (() => {
   }
   // The physical Inbox and Build use one scheduler contract. The caller owns its
   // UI state so opening a schedule never mounts, freezes or edits the floor.
-  async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz }) {
+  async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
-      const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, runsLine: true, arm: true });
+      const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A routine with this name was deleted. Change its name before trying again.' };
       if (r?.duplicate) return { error: 'This schedule already exists. Open Schedules to change it.' };
@@ -925,6 +964,14 @@ const WorkflowPanel = (() => {
     // a field has focus: refresh only the facts that follow the floor, never the field being typed in
     for (const n of $$('[data-live]')) { const fn = LIVE[n.dataset.live]; if (fn) { const h = fn(f, n); if (h != null) n.innerHTML = h; } }   // (null: leave it — the cursor is inside)
     wireLive();
+    // the first read came while a job was being typed: its starts appear, and the typing goes on
+    const job = $('#wf-send-in');
+    if ($('.wf-starts-wait') && !startsReading()) {
+      const at = job && document.activeElement === job ? [job.selectionStart, job.selectionEnd] : null;
+      paintBody(f);
+      const now = at && $('#wf-send-in');
+      if (now) { now.focus({ preventScroll: true }); now.setSelectionRange(at[0], at[1]); }
+    }
   }
   const LIVE = {};
   LIVE.send = (f, n) => (n.contains(document.activeElement) ? null : sendDynHTML(f));   // the SEND box follows the job; never rebuilt under the cursor
@@ -980,14 +1027,24 @@ const WorkflowPanel = (() => {
   LIVE.gets = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).gets) + '</b>' : ''; };
   LIVE.to = (f) => { const p = prop(S.sel); return p ? '→ <b>' + esc(contractRows(f, p).to) + '</b>' : ''; };
   LIVE.compute = () => computeHTML(prop(S.sel));
+  LIVE.asks = () => asksHTML(prop(S.sel));
   const computeHTML = p => deskHTML(p) + outsideHTML(p);
-  // a start from outside gives a step only what its room holds: said on the step once this workflow has such a start (0.17 review D8)
+  // which starts leave this step without the web, said on the step once this workflow has one (0.17 review D8; equipmenthelp.js webGaps)
   function outsideHTML(p) {
     const a = p && agentOf(p.agentId);
-    if (!a || a.approvalMode === 'full' || typeof EquipmentHelp === 'undefined') return '';   // Full Access has the web in every start
-    if (!ltMine().length && !triggers(flow()).chanRows.some(c => c.feeds === true)) return '';
-    const said = EquipmentHelp.outsideWeb(H.station(), p, nameOf(p.agentId));
+    if (!a || typeof EquipmentHelp === 'undefined') return '';
+    const fed = Object.values(H.plan?.()?.sendTo || {}).some(s => s.toLine === S.lineKey), f = flow();   // SEND TO: another workflow starts this one
+    const said = EquipmentHelp.stepWeb({ station: H.station(), step: p, agent: a, agentName: nameOf(p.agentId), flow: f, starts: triggers(f), rules: ltMine().length, fed, prop });
     return said ? '<p class="wf-help wf-outside">' + esc(said) + '</p>' : '';
+  }
+  /* WHAT ITS SCHEDULES ASK FOR (0.17 hold): the job somebody typed for the schedule goes out with this step's instructions at every run, so it is
+     in the schedule's row and beside the instructions. Changing one never changes the other. */
+  const quoted = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return !t ? '' : '“' + esc(t.length > 160 ? t.slice(0, 159).trim() + '…' : t) + '”'; };
+  function asksHTML(p) {
+    const f = flow(), at = r => r.dockId ? r.dockId === p.id : r.agentId === p.agentId && entryDocks(f).includes(p.id);
+    const mine = p && S.cron ? triggers(f).routines.filter(r => r.runsLine && (r.enabled || r.paused) && quoted(r.prompt) && at(r)) : [], more = mine.length - 3;
+    return mine.slice(0, 3).map(r => '<p class="wf-help">Along with these instructions, the schedule “' + esc(r.name) + '” asks for: ' + quoted(r.prompt) + '</p>').join('')
+      + (more > 0 ? '<p class="wf-help">…and ' + more + ' more schedule' + (more === 1 ? ' starts' : 's start') + ' this step.</p>' : '');
   }
   function deskHTML(p) {
     if (!p || !p.agentId) return '';
@@ -1068,6 +1125,7 @@ const WorkflowPanel = (() => {
       + '<div class="row"><label class="lab" for="wf-hands">OUTPUT</label><span class="val"><input id="wf-hands" data-keep="hands:' + esc(p.id) + '" type="text" maxlength="160" placeholder="optional — e.g. a 200-word draft" value="' + esc(p.hands || '') + '" /></span></div>'
       + '<div class="row"><span class="lab">TO</span><span class="val ro" data-live="to">→ <b>' + esc(cr.to) + '</b></span></div></div>'
       + '<p class="wf-help wf-adds">' + addsOnTopHTML(p) + '</p>'
+      + '<div class="wf-asks" data-live="asks">' + asksHTML(p) + '</div>'
       + '<details class="wf-more"><summary>How handoffs work</summary><p class="wf-help dim">The output instruction is added as <i>' + esc((typeof Pipeline !== 'undefined' && Pipeline.HANDS_LEAD) || "When you're done, hand off: ") + '…</i></p>'
       + (f && f.order.length > 1 ? '<p class="wf-help dim">A direct COMMS message to this agent runs only this step. The whole line runs from its INBOX: send it a job there, or let a schedule or channel start it.</p>' : '')
       + '</details></section>' + shapeHTML(p) + tr.html;
@@ -1258,7 +1316,8 @@ const WorkflowPanel = (() => {
           + '<div class="trg-row-meta"><span' + (said !== r.display ? ' data-tip="' + esc(r.display) + '"' : '') + '>' + esc(said) + '</span> · fires at ' + thumb(r.agentId, 16, 20, 'wf-ithumb') + esc(nameOf(r.agentId))
           + (r.startsLine ? (armed ? ' · <b class="wf-okc">runs the whole line</b>' : ' · <span class="trg-warn">saved — scheduler OFF</span>')
             : r.runsLine ? ' · <span class="trg-warn">runs from a mid-line step</span>' : ' · <span class="dim">runs only that agent</span>')
-          + (r.enabled ? '' : ' · paused') + '</div></div>';
+          + (r.enabled ? '' : ' · paused') + '</div>'
+          + (r.runsLine && quoted(r.prompt) && !r.name.includes(r.prompt.trim()) ? '<div class="trg-row-meta">Asks for: ' + quoted(r.prompt) + '</div>' : '') + '</div>';
       }).join('');
     // the switch next to the schedule it blocks: the same POST /api/cron/arm the AUTOMATION panel uses, then re-read the truth
     const wireArm = () => { const b = $('#trg-arm'); if (!b || b._wired) return; b._wired = true; b.onclick = () => {
@@ -1267,7 +1326,7 @@ const WorkflowPanel = (() => {
         if (status === 200 && r && r.ok) { H.sfx('chime'); S.trgMsg = { t: '✓ scheduling is on — saved schedules will fire at their times', bad: false }; }
         else { H.sfx('bad'); S.trgMsg = { t: 'could not turn scheduling on' + (r && r.error ? ' — ' + r.error : ''), bad: true }; }
         refreshServerFacts();
-      }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'sidecar unreachable — scheduling was not changed', bad: true }; paint(true); });
+      }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'the station did not answer — scheduling was not changed', bad: true }; paint(true); });
     }; };
     setTimeout(wireArm, 0);
     const feedTxt = triggerFeedText(p, tr);
@@ -1290,6 +1349,11 @@ const WorkflowPanel = (() => {
       + '<textarea id="wf-send-in" class="refit-input refit-brief" rows="3" maxlength="2000" aria-label="The job to send down this line" placeholder="What should the line work on? e.g. Find this week’s most useful research on sleep and memory.">'
       + esc(S.testJob[S.lineKey] || '') + '</textarea>'
       + '<div data-live="send">' + sendDynHTML(f) + '</div></section>';
+    const wireInbox = () => { const job = $('#wf-send-in'); job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; saveTests(); }); wireSend(); };   // the job to send (it is also this line's test job)
+    if (startsReading()) {
+      body.innerHTML = sendHTML + '<section class="wf-sec wf-starts-wait" id="wf-starts"><h3>Or start it automatically</h3><p class="wf-help" role="status">Reading what starts this workflow…</p></section>';
+      return wireInbox();
+    }
     body.innerHTML = sendHTML + '<section class="wf-sec" id="wf-starts"><h3>Or start it automatically</h3>'
       + '<p class="wf-help">Any of these runs the <b>whole line</b> by itself. A direct COMMS message only runs the agent you message.</p>'
       + startHead('A schedule', !S.cron ? 'reading…' : routines.length ? '' : 'none yet', 'rt',
@@ -1329,10 +1393,7 @@ const WorkflowPanel = (() => {
       + limField('lb-msg', 'maxUsdPerMessage', '$ per message, whole line', LD.maxUsdPerMessage.toFixed(2), '0.05')
       + limField('lb-day', 'maxUsdPerDay', '$ per day, this line', 'off', '0.50')
       + '<div class="wf-help lb-note" id="lb-note">' + esc(lbDefaultNote) + '</div></details>';
-    // the job to send (it is also this line's test job)
-    const job = $('#wf-send-in');
-    job.addEventListener('input', () => { S.testJob[S.lineKey] = job.value; saveTests(); });
-    wireSend();
+    wireInbox();
     $$('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go) select(b.dataset.go); });
     // LINE BUDGET: one save for the three fields; the saved (clamped) answer is re-painted INTO the fields
     const lbNums = $$('.lb-num'), lbNote = $('#lb-note');
@@ -1500,7 +1561,7 @@ const WorkflowPanel = (() => {
       + (mail && mail.error && mail.error !== t.lastError && mail.error !== blocked ? '<div class="trg-row-meta trg-warn">' + esc(mail.error) + '</div>' : '')
       + '<div class="trg-row-meta">fired ' + (t.fires || 0) + '× · ' + last + (t.queued ? ' · ' + t.queued + ' waiting' : '') + ' · at most ' + t.maxPerHour + '/hour</div>'
       + (cfg.task ? '<div class="trg-row-meta">Task · ' + esc(cfg.task.length > 90 ? cfg.task.slice(0, 88) + '…' : cfg.task) + '</div>' : '')
-      + (t.lastError && t.lastError !== blocked ? '<div class="trg-row-meta"><span class="trg-warn">Last error · ' + esc(t.lastError) + '</span></div>' : '');
+      + (t.lastError && t.lastError !== blocked ? '<div class="trg-row-meta"><span class="trg-warn">' + (/^(?:this folder has more than|some files here are) /.test(t.lastError) ? 'Note' : 'Last error') + ' · ' + esc(t.lastError) + '</span></div>' : '');
     if (t.kind === 'webhook') {
       html += '<div class="trg-row-meta lt-url">POST <code class="lt-code">' + esc(t.url || '') + '</code> <button type="button" class="bb sm" data-lt-copy="' + esc(t.url || '') + '">COPY URL</button></div>';
       const rv = S.ltReveal && S.ltReveal.id === t.id ? S.ltReveal : null;
@@ -2181,7 +2242,7 @@ const WorkflowPanel = (() => {
         if (r.j && r.j.session) { S.session = r.j.session; S.sessionErr = null; if (S.session.state === 'paused') { S.handoff = null; S.handoffFor = null; H.sfx('chime'); } }
         else S.sessionErr = (r.j && r.j.error) || 'lost the session (HTTP ' + r.status + ')';
         paint(!typing()); poll();
-      }).catch(() => { S.sessionErr = 'sidecar unreachable — the test may still be running'; paint(!typing()); S.pollTimer = setTimeout(poll, 2000); });
+      }).catch(() => { S.sessionErr = 'the station did not answer — the test may still be running'; paint(!typing()); S.pollTimer = setTimeout(poll, 2000); });
     }, 700);
   }
   /* (sweep 2026-09-25) THE FLOOR FIRST: the sidecar resolves a paused crate's next dock (and a re-run's brief) from the
@@ -2209,7 +2270,7 @@ const WorkflowPanel = (() => {
     return api('/api/routing/steptest/' + encodeURIComponent(s.id) + '/' + verb, 'POST', body || {}).then(r => {
       if (r.j && r.j.session) { S.session = r.j.session; S.sessionErr = null; }
       else S.sessionErr = (r.j && r.j.error) || verb + ' refused (HTTP ' + r.status + ')';
-    }).catch(() => { S.sessionErr = 'sidecar unreachable'; }).then(() => { S.busy = false; paint(true); poll(); });
+    }).catch(() => { S.sessionErr = 'the station did not answer'; }).then(() => { S.busy = false; paint(true); poll(); });
   }
   function startSession(text, pause) {
     const c = comp(); if (!c) return;
@@ -2362,7 +2423,8 @@ const WorkflowPanel = (() => {
     const stepOk = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done');
     // a stopped step is no problem: never the warn tone (review r8)
     const stepStopped = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).outcome === 'stopped' : r.reason === 'cancelled');
-    const stepEnd = r => (r.reason !== 'done' ? runEnd(r.reason) : (typeof RunOutcome !== 'undefined' ? 'ended: ' + RunOutcome.line(RunOutcome.ofRow(r)) : 'did not finish'));
+    const noDesk = r => r.failureCode === 'capability_denied';   // the station's own gate: no desk, so the step never started and a resend changes nothing
+    const stepEnd = r => (noDesk(r) ? 'has no desk in this room' : r.reason !== 'done' ? runEnd(r.reason) : (typeof RunOutcome !== 'undefined' ? 'ended: ' + RunOutcome.line(RunOutcome.ofRow(r)) : 'did not finish'));
     const v = mine && mine.view; if (!v) return '';
     const runs = (mine.runs || []).slice().reverse();   // line order (the server lists the newest first)
     // STOPPED by the Commander, or REFUSED before any step ran: the server's own verdict card, as before
@@ -2383,7 +2445,7 @@ const WorkflowPanel = (() => {
        complete cleanly"). It is said as FINISHED WITH A PROBLEM: which step, what happened, in words; what came out, and every step. */
     const bad = v.ok ? null : runs.find(r => r.reason && !stepOk(r));
     const badLine = v.ok ? '' : bad
-      ? (() => { const pr = bad.dockId ? prop(bad.dockId) : null, nm = pr && (pr.label || pr.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + String(nameOf(bad.agentId)).toUpperCase() + ') ' + stepEnd(bad) + ', so this job did not finish cleanly and was not put in the OUTBOX. Sending it again often works.'; })()
+      ? (() => { const pr = bad.dockId ? prop(bad.dockId) : null, nm = pr && (pr.label || pr.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + String(nameOf(bad.agentId)).toUpperCase() + ') ' + stepEnd(bad) + ', so this job did not finish cleanly and was not put in the OUTBOX. ' + (noDesk(bad) ? 'Add the desk, then send it again.' : 'Sending it again often works.'); })()
       : String(v.reason || 'the job did not finish cleanly');
     /* WHERE IT WENT ON TO (conveyor-ui-01): the job's own record (sample answer `sentTo`) says SENT ON / NOT SENT ON, in the words
        WORKFLOWS uses; a record the hand-off runner has not written yet (it links the two jobs on its own) says only what is proven

@@ -17,7 +17,7 @@ A.ok(frontendSource.indexOf('window.open(') < 0,
   'the Deliverables panel no longer relies on the desktop-blocked window.open path');
 
 A.ok(typeof D.handleOpenClick === 'function', 'the production delegated OPEN handler is testable');
-if (typeof D.handleOpenClick !== 'function') A.report('deliverables-open.test');
+if (typeof D.handleOpenClick !== 'function') { A.report('deliverables-open.test'); process.exit(); }
 
 function clickFor(row, preview) {
   const card = {

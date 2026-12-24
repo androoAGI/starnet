@@ -34,7 +34,7 @@ A.ok(/H\.planGate\(c\)\.then/.test(panel), 'every test run posts THIS floor firs
 
 // the trigger — no provider: the routine inherits its agent's model AND provider together (freezing the dock's current
 // wire paired one provider with another's model, #24 class)
-A.ok(/api\('\/api\/cron', 'POST', \{ name, prompt, schedule, agentId, dockId, tz, runsLine: true, arm: true \}\)/.test(panel), 'a schedule made here runs the line (runsLine), asks the one arm rule (arm:true, org P16), FIRES AT the chosen bay (dockId), carries no unattended grants and no frozen provider');
+A.ok(/api\('\/api\/cron', 'POST', \{ name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true \}\)/.test(panel), 'a schedule made here runs the line (runsLine), asks the one arm rule (arm:true, org P16), FIRES AT the chosen bay (dockId), carries no unattended grants and no frozen provider');
 // SAVE SCHEDULE once threw a ReferenceError: the create handler called paintTrigger's local trgAgent(). The agent is
 // resolved inside wireScheduleForm from its OWN docks (the general scope law lives in test/sibling-scope.test.js)
 const wsf = (code.match(/function wireScheduleForm\(p, docks, dockHint\) \{[\s\S]*?\n  \}/) || [''])[0];
@@ -136,6 +136,9 @@ A.ok(/'skips ' \+ order\.slice\(0, i\)\.map\(x => dockLabel\(f, x\)\)/.test(pane
   const edit = open('email', saved);
   input('value', '<img onerror="bad">');
   A.ok(api.ltFormHtml('email').includes('&lt;img') && !api.ltFormHtml('email').includes('<img'), 'condition text cannot become markup');
+  // a folder rule that works and has something to say about old files (trigger-folder.js) is not a rule with an error
+  for (const w of ['this folder has more than 500 files, so new ones can be missed.', 'some files here are older than this rule\'s record and start no job.']) { A.ok(require('../sidecar/routing/trigger-folder.js').OVER_RE.test(w), 'the watcher\'s own words'); A.ok(/>Note · /.test(api.ltRowHtml({ id: 'f1', kind: 'folder', enabled: true, config: { path: 'C:/x' }, lastError: w })), 'what the rule says about old files is a note'); }
+  A.ok(/>Last error · /.test(api.ltRowHtml({ id: 'f1', kind: 'folder', enabled: true, config: { path: 'C:/x' }, lastError: 'cannot read the folder' })), 'an error is still one');
   A.ok(api.ltRowHtml(saved).includes('&lt;bad connection&gt;') && api.ltRowHtml(saved).includes('&lt;b&gt;Jobs'), 'mail errors and names are escaped');
   A.eq(expected.conditions[0].value, 'new order', 'unsaved edits do not mutate server rows');
   api.S.lt.email.accounts = [{ id: 'different', label: 'new@example.test' }];

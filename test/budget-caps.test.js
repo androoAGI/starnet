@@ -191,4 +191,19 @@ const ENV = { perRun: 3, perAgent: 5, perDay: 40, global: 100 };   // a fully-go
   A.ok(/scope === 'run' \? ' — raise it' : ' — raise or remove it'/.test(chat), 'a per-run budget stop says "raise it", never a "remove" that would do nothing on credits');
 }
 
+// ---------- 7. ONE AGENT AT ITS OWN LIMIT (0.17 list): the station's answer names it, by the rule that refuses its next run ----------
+{
+  const { makeLedger } = require('../sidecar/ledger.js'), { makeBudget } = require('../sidecar/budget.js');
+  const rows = [], clock = { now: () => 1e12 }, io = { readAll: () => rows, append: r => { rows.push(r); }, unsettled: () => [], beginRun() {}, finishRun() {} };
+  const ledger = makeLedger({ io, clock }), caps = { perRun: 0, perAgent: 1, perDay: 0, global: 0 };
+  for (const [agentId, usd] of [['nova', 0.8], ['nova', 0.4], ['rhea', 0.9]]) ledger.record({ runId: agentId + usd, agentId, usd, inTokens: 1, outTokens: 1 });
+  const budget = makeBudget({ caps: { agent: caps.perAgent }, ledger, clock });
+  const answer = () => { let out; const scope = { ledger, budget, effectiveCaps: caps, BUDGET_CAPS: caps, budgetOverrides: {}, effectiveLimitsStatus: () => null, credits: { configured: () => false }, MANAGED_PER_RUN_DEFAULT: 0, budgetUnsettledRuns: () => [] };
+    new Function(...Object.keys(scope), 'res', sidecarTopLevelFunction('handleBudgetStatus') + '\nhandleBudgetStatus({}, res);')(...Object.values(scope), { writeHead() {}, end: b => { out = JSON.parse(b); } }); return out.agentsAtCap; };
+  A.eq(answer().map(a => [a.agentId, a.usd.toFixed(2), a.cap]), [['nova', '1.20', 1]], 'the agent past its limit is named with what it spent, the one below it is not');
+  A.eq([!!budget.check('x', 'nova', 0, clock.now(), null), !!budget.check('y', 'rhea', 0, clock.now(), null)], [true, false], 'exactly the agent whose next run is refused');
+  budget.setCaps({ agent: 2 }); A.eq(answer(), [], 'a raised limit takes the line away');
+  budget.setCaps({}); A.eq(answer(), [], 'and without a limit there is none');
+}
+
 A.report('budget-caps');

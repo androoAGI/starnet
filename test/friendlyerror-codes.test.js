@@ -91,6 +91,12 @@ for (const [where, F] of [['node', NodeF], ['browser', BrowserF]]) {
   A.eq([F.friendlyError(unstarted, null, { code: 'agy_failed' }).kind, F.friendlyError(unstarted, null, { code: 'agy_failed' }).userMessage], ['outside_agent', unstarted], where + ': nothing ran, and it says so');
   const absent = F.friendlyError('Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then sign in on the ANTIGRAVITY card.', null, { engineAlive: true, code: 'agy_not_installed' });
   A.eq([absent.kind, absent.retryable, absent.action, /not installed on this computer/.test(absent.userMessage)], ['outside_agent_missing', false, 'settings', true], where + ': not installed: its card, and no retry that fails the same way');
+  // the station's refusal before a run names what it knows: a check that did not answer is not a missing sign-in (0.17.0 review)
+  for (const [reason, kind, says] of [['checking Antigravity', 'agy_checking', /is checking your Antigravity sign-in/], ['Could not check Antigravity sign-in. Try again.', 'agy_status_unavailable', /could not check your Antigravity sign-in/],
+    ['Antigravity (agy) is not installed', 'outside_agent_missing', /not installed on this computer/], ['Antigravity is not signed in', 'auth', /isn't signed in yet/]]) {
+    const v = F.friendlyError('missing key/model — ' + reason, null, { engineAlive: true, provider: 'antigravity' });
+    A.eq([v.kind, says.test(v.userMessage), kind === 'auth' || !/signed in yet/.test(v.userMessage)], [kind, true, true], where + ': ' + reason + ' → ' + v.userMessage);
+  }
   const other = F.friendlyError('Antigravity does not offer the model "gemini-3-pro" on this sign-in. It offers: a, b', null, { engineAlive: true, code: 'agy_model_unavailable' });
   A.eq([other.kind, /does not offer the model/.test(other.userMessage)], ['model_unsuitable', true], where + ': a model it does not have: ' + other.userMessage);
   // 7. a code may ride the error object itself

@@ -148,7 +148,10 @@ test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
 test/solo-routine.http.test.js
 test/workflow-routes.http.test.js
+test/schedule-binding.http.test.js
+test/schedule-upgrade.http.test.js
 test/workflow-web-by-start.http.test.js
+test/workflow-web-withheld.http.test.js
 test/improve.http.test.js
 test/run-wire.parity.e2e.test.js
 test/cron.degraded.e2e.test.js
@@ -169,6 +172,7 @@ test/workshop.e2e.test.js
 test/workshop-next-shift-truth.http.test.js
 test/workspace-view.e2e.test.js
 test/nightshift-act.e2e.test.js
+test/reach-levels.e2e.test.js
 test/nightshift-grant.e2e.test.js
 test/nightshift-contextpack.e2e.test.js
 test/session-delete-forgets.e2e.test.js
@@ -195,6 +199,7 @@ test/webhook-replay.e2e.test.js
 test/channels.relay-owner.e2e.test.js
 test/channels.telegram.group-allow.e2e.test.js
 test/channels.telegram.chat-truth.e2e.test.js
+test/channels.estop-claimed.e2e.test.js
 test/cron.arm.test.js
 test/lifecycle-armed.http.test.js
 test/checkpoint-store.test.js
@@ -347,6 +352,8 @@ test/user-study-loop.http.test.js
 test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
+test/phone-list.e2e.test.js
+test/run-ending-words.e2e.test.js
 test/remote.relay.e2e.test.js
 test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js
@@ -447,6 +454,8 @@ test/budget-desk.http.test.js
 test/routine-drive.http.test.js
 test/routine-access.http.test.js
 test/routine-refused.http.test.js
+test/once-cut-short.http.test.js
+test/once-cut-chat.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js
 test/channel-owner-seal.http.test.js

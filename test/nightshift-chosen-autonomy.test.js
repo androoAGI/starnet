@@ -127,7 +127,7 @@ function driverFor(host) {
   return { driver, ledger, beats: () => beats, state: () => state };
 }
 
-const OUTLOOK_BUILD = (n) => 'While you’re away I’ll do up to ' + NR.plural(n, 'small job') + ' a day; each arrives as a new session in your rail.';
+const OUTLOOK_BUILD = (n) => 'While you’re away I’ll do up to ' + NR.plural(n, 'small job') + ' a day; each arrives as a new session in CREW.';
 
 /* ===== 1. a SEED never grounds acting: quick setup — the canned "Code & build" chip, then "Quietly do small jobs" ===== */
 // (review of 41b2d015) the canned chip writes purpose.md only, so goals holds ONE 'seed' belief. The station's own shared

@@ -92,7 +92,7 @@
     if (!oldText) return { ok: false, content, count: 0, strategy: null, error: 'old text cannot be empty' };
     const strategies = [
       ['exact', () => allIndexes(content, oldText)],
-      ['line_trimmed', () => findLineBlock(content, oldText, l => l.trim())]
+      ['line_trimmed', () => findLineBlock(content, oldText, opts.trim || (l => l.trim()))]
     ];
     for (const pair of strategies) {
       const strategy = pair[0];

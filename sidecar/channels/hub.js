@@ -244,6 +244,24 @@
     return { cmd: head, arg: arg };
   }
 
+  // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
+  // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
+  function carriesThirdPartyText(msg) {
+    return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
+  }
+  /* A message that starts no run whichever hub reads it: a built-in command, an overheard line, an admission or pairing message. The
+     hub's own rule (deferrable) knows more: the Commander's commands, the run its chat has working. The delivery ledger asks this one
+     about a channel that has no hub right now (haltKept). */
+  function startsNoRun(msg) {
+    if (!msg || msg.tap) return false;
+    return !!(msg.directReply || msg.admissionOnly || msg.observeOnly) || (!carriesThirdPartyText(msg) && !!parseCommand(msg.text));
+  }
+
+  // Somebody's own bare "stop". Kept past its moment it is read as any other message and starts a run, but there is nothing in it to send again (haltKept)
+  function bareStop(msg) {
+    return !!msg && !msg.tap && !carriesThirdPartyText(msg) && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
+  }
+
   /* parseUserCommand(text, names) — recognise one of the Commander's OWN commands (`names` = what the sidecar's
      usercommands.json defines). Returns { name, line }, where `line` is the canonical "/name args" the slash
      registry can read, or null when the text is not one of them.
@@ -907,7 +925,7 @@
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
       maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeAndBack,
-      deferrable: deferrable, editIsCurrent, corrects, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
+      deferrable: deferrable, editIsCurrent, corrects, dropJoins, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
        kept (deferred) until its lane drains: it starts no new paid run meanwhile. A message that starts no run is never held
@@ -918,12 +936,11 @@
        message. Everything else may start a run, and waits its turn. Read at intake, before the receipt is written. */
     function deferrable(msg) {
       if (!msg || msg.tap) return true;
-      if (msg.directReply || msg.admissionOnly || msg.observeOnly) return false;
+      if (startsNoRun(msg)) return false;
       if (msg.edited && !editIsCurrent(msg) && !corrects(msg)) return false;
       const text = String(msg.text || '');
       const third = carriesThirdPartyText(msg);
       if (!third && text.trim().charAt(0) === '/') {
-        if (parseCommand(text)) return false;
         let names = [];
         try { names = userCommandNames() || []; } catch (e) { failNote('channels.hub.userCommandNames', e); names = []; }
         if (parseUserCommand(text, names)) return false;
@@ -1490,12 +1507,6 @@
       return processInbound(msg, intake);
     }
 
-    // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
-    // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
-    function carriesThirdPartyText(msg) {
-      return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
-    }
-
     function textBatchable(msg) {
       // a choice TAP is one decision on its own (onCallback), never glued to a bubble typed around it — live or replayed
       if (!msg || msg.tap || msg.edited || (Array.isArray(msg.media) && msg.media.length)) return false;
@@ -1557,12 +1568,19 @@
       rec.resolve();
     }
 
+    // E-STOP took back a message that was still being joined: that batch ends here, every bubble's wait with it. What the person sends next starts
+    // one of its own and never carries the stopped words along
+    function dropJoins() {
+      for (const joins of [textBatches, albums]) for (const [key, rec] of joins) if (delivery.ledger.claimHalted(rec.inboxIds)) { joins.delete(key); rec.resolve(); }
+    }
+
     // a message the ledger's write failure holds back (processInbound): thrown out with its receipt still pending
     function ledgerHeld() { return Object.assign(new Error('the delivery ledger cannot be written right now: this message waits, and runs once it can'), { code: 'LEDGER_HELD' }); }
 
     async function processInbound(msg, intake) {
       // the durable receipts this message stands for, and how far an earlier run of it got (attemptOf, hub-delivery.js)
       const inboxIds = inboxIdsOf(intake);
+      if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP took it back while it waited to be processed, and its chat was told (delivery-ledger.js haltKept)
       const priorAttempt = (intake && intake.priorAttempt) || null;
       const turnFor = (intake && intake.turnFor) || null;   // { agentId, who }: it waited for that outside agent, and its turn has come
       // how far this message's run got, on its receipts (the ledger write each mark is): the run's id, the steps it began.
@@ -1901,6 +1919,7 @@
         let steered = false;
         try { const r = await steerRun(liveRun.runId, note); steered = !!(r && r.ok); letPrevFinish = !steered && !!r && r.status === 409; }
         catch (e) { failNote('channels.hub.steer', e); steered = false; }
+        if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP pressed meanwhile: the run it was offered to is over, and its chat was told this one will not run
         const afterSteer = inflight.get(chatId);
         if (steered) {
           settleNow();   // joined the working run: this message ends here, before its ack is on the wire
@@ -2070,6 +2089,7 @@
       const prev = inflight.get(chatId);
       if (prev && !(letPrevFinish && prev === liveRun)) { markEnd(prev, 'superseded'); try { prev.abort.abort(); } catch (_) {} }
       inflight.set(chatId, myRec);
+      delivery.ledger.claimBegan(inboxIds);   // a stop reaches this record now
 
       try { emit('channel.inbound', { channel, chatId, agentId, userId: msg.userId || '', kind: msg.chatType === 'group' ? 'group' : 'dm' }); } catch (_) {}
 
@@ -2455,7 +2475,8 @@
         } catch (e) {
           // the update began to wait while this message was being prepared (a photo coming in), and refused its run: nothing has happened yet
           const kept = !lineJob && !priorAttempt && !attemptTools && /^UPDATE_/.test(String((e && e.code) || '')) ? delivery.keepForUpdate(msg, inboxIds, true) : null;
-          if (kept) { withdrawn = true; await kept; return; }
+          // it waits like any other kept message now, so it leaves the live runs before its line goes: an E-STOP meanwhile takes it back and says so
+          if (kept) { withdrawn = true; if (inflight.get(chatId) === myRec) { inflight.delete(chatId); nextTurn.over(chatId); } await kept; return; }
           state.errMsg = state.errMsg || ('run failed: ' + ((e && e.message) || e));
         }
 
@@ -2823,5 +2844,5 @@
     };
   }
 
-  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
+  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, startsNoRun, bareStop, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
 });

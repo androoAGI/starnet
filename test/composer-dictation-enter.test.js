@@ -55,6 +55,27 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     p.close();
   }
 
+  // no Enter, and no words come of the take: what was shown stays in the box, unsent, as a draft of yours (12-23: an empty result cleared it)
+  const empty = {
+    'you end the take, and it comes back empty': (m, p, mic) => { mic.click(); return m.finish(''); },
+    'a network error, then the end': m => { m.onerror({ error: 'network' }); return m.finish(''); },
+    'nothing was made out': m => { m.onerror({ error: 'no-speech' }); return m.finish(''); }
+  };
+  for (const [how, end] of Object.entries(empty)) {
+    const { p, nova, mic } = await talking();
+    await end(p.mic(), p, mic); await p.settle();
+    A.eq([said(p), p.box(), p.pills()], [[], SHOWN, []], how + ', no Enter: the words stay in the box');
+    const again = await p.reopen(); await again.go(nova.id);
+    A.eq(again.box(), SHOWN, how + ', no Enter: also after a restart'); again.close();
+  }
+  { // the next take is a message of its own, and leaves that draft alone
+    const { p, mic } = await talking();
+    mic.click(); await p.mic().finish(''); await p.settle(); mic.click(); await p.settle();
+    p.mic().hear('and the'); A.eq(p.box(), SHOWN, 'the next take does not write over it');
+    mic.click(); await p.mic().finish('and the letters'); await p.settle();
+    A.eq([said(p).map(x => x[1]), p.box()], [['and the letters'], SHOWN], 'nor take it along');
+  }
+
   { // a file in the box goes with the words, and the message counts as typed by you
     const { p } = await talking(p => p.attach('plan.txt'));
     const typed = []; p.ctx.PitchStore = { handoffPending: () => true, noteCommsTask: t => { typed.push(t); return true; } };
@@ -182,6 +203,16 @@ const SHOWN = 'book the venue', WHOLE = 'book the venue for the twelfth';
     };
     { const { p, got } = await setup(); await p.mic().finish(WHOLE); A.eq([got, p.box(), said(p)], [[WHOLE], '', []], 'setup: the whole answer reaches the question, not the agent'); }
     { const { p, got } = await setup(); await p.mic().finish(''); A.eq([got, p.box(), said(p)], [[SHOWN], '', []], 'setup: no more words come: the shown ones are the answer'); }
+    { // StarNet dies while the last words are waited for: the ones that were shown are back in the box after the restart, and it says why
+      const { p } = await setup(); await p.sleep(100);
+      const q = await open({ disk: new Map(p.disk), station: p.station });
+      A.eq([q.box(), q.log().split('Your message was not sent').length - 1, said(q)], [SHOWN, 1, []], 'setup: closed while it waits: the answer is not lost');
+    }
+    { // and once the answer was given nothing of it is a draft
+      const { p, got } = await setup(); await p.mic().finish(WHOLE); await p.sleep(100);
+      const q = await open({ disk: new Map(p.disk), station: p.station });
+      A.eq([got, q.box()], [[WHOLE], ''], 'setup: an answer that was given does not come back');
+    }
     const next = {
       'the setup was left': p => p.Chat.endInterview(),
       'another setup asks': (p, got) => p.Chat.beginInterview(t => got.push('other: ' + t), {}),

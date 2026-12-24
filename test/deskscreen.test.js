@@ -163,4 +163,15 @@ A.eq(D._deskTitle(''), "AGENT'S DESK", '…never blank');
   A.ok(!/TESTS PASS|\+\d+\s*\/\s*-\d+/i.test(hdr), 'never invents line-diff or test-pass telemetry');
 }
 
+// the form an agent files with a finished build reads as words, and a build's own folder is not part of a file's name
+{
+  const man = { v: 1, runId: '9f15642c-472a-40a0-8c64-10eaf539f5cc', title: 'Idea filter', ready: 'Run it once.', summary: 'It sorts ideas.', files: [{ path: 'a.py', bytes: 3 }], howToUse: 'python a.py', notVerified: ['the labels'] };
+  const p = 'workshop/9f15642c-472a-40a0-8c64-10eaf539f5cc/deliverable.json';
+  const sc = D._screenOf({ name: 'fs_write', args: { path: p, content: JSON.stringify(man) }, done: true });
+  A.eq([sc.target, sc.kind, sc.body], ['Finished work', 'text', 'Idea filter\n\nRun it once.\n\nIt sorts ideas.\n\nFiles: a.py\n\nHow to use it: python a.py\n\nNot checked yet:\n- the labels'], 'the finished-build form is said in words');
+  A.ok(/runId/.test(sc.detail), 'the form itself stays under Step details');
+  A.eq(D._screenOf({ name: 'fs_read', args: { path: p }, result: JSON.stringify(man), done: true }).target, 'Finished work', 'and so does the form read back');
+  A.eq(D._screenOf({ name: 'fs_write', args: { path: p, content: '{"v":' }, done: false }).kind, 'code', 'a form still being written shows as the file it is');
+}
+
 A.report();

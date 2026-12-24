@@ -89,7 +89,8 @@ for (const text of [115, 100]) for (const [id, who] of AGENTS) {
 {
   const line = nameLine(station({ id: 'agent' }));
   A.ok(line.lay(4).whole && line.lay(4).crown, 'NOVA keeps the crown beside the name');
-  A.ok(!line.lay(10).crown && line.cuts, 'a crown that would cut the name is not drawn, not even its top edge');
+  A.ok(line.lay(10).whole && line.lay(10).crown, 'the wider laptop rail (0.17.0) holds a ten-letter name AND its crown');
+  A.ok(line.lay(12).whole && !line.lay(12).crown && line.cuts, 'a crown that would cut the name is not drawn, not even its top edge');
   const desk = nameLine(station({ w: 1920, h: 1080, text: 100, id: 'agent' })).lay(10);
   A.ok(desk.whole && desk.crown, 'at the desk size a ten-letter Overseer has both, name and crown');
 }

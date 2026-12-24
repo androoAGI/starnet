@@ -165,6 +165,10 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   A.ok(/This line sends its finished work on to LINE B \(SEND TO\) — WORK › LAST JOBS shows that line’s job, or why it was not sent\./.test(onlyPtr) && !/Sent on to/.test(onlyPtr), 'with no record yet it says only that the line sends on — never "sent" — ' + onlyPtr);
   A.ok(!/sent on/i.test(res({ sentTo: null, onward: [] })), 'a line that sends nowhere says nothing about it');
   A.ok(!/sent on/i.test(strip(panelOn(st, { comp: compA, world }).jobResultHTML({ key, view: { ok: false, stages: [], usd: 0.01 }, runs, output: '', stamp: 1, sentTo: { line: 'x', name: 'B' } }, null))), 'a job that did not finish cleanly is never said to be sent on');
+  // a step the station never started for want of a desk: the reason and the remedy, never "Sending it again often works"
+  const failed = code => res({ view: { ok: false, stages: [], usd: 0.01 }, runs: [{ runId: 'r2', dockId: a.bays[1], agentId: 'ag', reason: 'error', failureCode: code, usd: 0 }, { runId: 'r1', dockId: a.bays[0], agentId: 'ag', reason: 'done', usd: 0.01 }] });
+  A.ok(/has no desk in this room, so this job did not finish cleanly and was not put in the OUTBOX\. Add the desk, then send it again\./.test(failed('capability_denied')) && !/often works/.test(failed('capability_denied')), 'a missing desk is named, with what to do — ' + failed('capability_denied'));
+  A.ok(/, so this job did not finish cleanly and was not put in the OUTBOX\. Sending it again often works\./.test(failed('provider_failure')) && !/desk/.test(failed('provider_failure')), 'any other failed step keeps its words — ' + failed('provider_failure'));
   // build.js keeps what the sample answered
   const run = build.slice(build.indexOf('  function finRunSample(c, options = {}) {'), build.indexOf('  function finStopSample() {'));
   A.ok(run.length > 200 && run.length < 6000, 'sliced finRunSample (' + run.length + ' chars)');

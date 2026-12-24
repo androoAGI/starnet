@@ -310,6 +310,15 @@ eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quie
 eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
 group.full=true;rail.fold(group);
 ok(rows.every(r=>!r.classList.folded),'older chats open in place');
+{ // a chat that wears a word (Review) while its agent is folded keeps its place when the agent is opened
+  rows.forEach((r,i)=>{r.dataset=i%2?{session:'c'+i}:{id:'c'+i};});
+  group.full=false;group.tags=new Map([['c3','Review']]);rail.fold(group);
+  eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[],'a waiting chat is never folded away');
+  group.tags=new Map([['c9','Review']]);rail.fold(group);
+  eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'a quiet one still is');
+}
+ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot:is\(\.working,\.connecting\) ~ \.cf-state \{ display: none !important; \}/.test(require('fs').readFileSync(require('path').join(__dirname,'../frontend/css/crew-metal.css'),'utf8')),
+  'a working chat shows its clock alone: its word and its clock share one place');
 {
   const s={id:'s',title:'Shop',agentId:'luna',runIds:['run'],lastRunOk:true,lastRunReason:'succeeded',lastActiveAt:23,unread:true};
   const file={...s,id:'print',title:'Print',deliverables:[{kind:'file',runId:'run',title:'print.svg'}]};
@@ -357,6 +366,10 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   eq(rows({needs:waits,sessions:[]}).get('luna').map(r=>[r.need,r.tag,!!r.said,r.urgent]),
     [['b','Review',true,false],['a','Approval',false,true],['w','Unfinished',false,false]],'a build says Review once and keeps a steady lamp; a live ask keeps its own line and its beat');
   ctx.NeedsYou.kindLabel=q=>q.kind;
+  // the open chat works, then asks: one row, still the selected one, and after the answer it is the chat's row again (0.17 list, the crew rows)
+  const chatRow={key:'chat:s',wsId:'s',title:'S',state:'working'}, askRow=list.find(r=>r.need && r.wsId==='s'), openChat={...chatRow,slot:0};
+  eq(activity.page([askRow],openChat).rows.map(r=>[r.key,!!r.selected]),[[askRow.key,true]],'the open chat is not listed twice while it asks');
+  eq(activity.page([chatRow],openChat).rows.map(r=>[r.key,!!r.selected]),[['chat:s',true]],'answered: the chat works on in the same slot');
   const active={...list[1],slot:1};
   const after=activity.page([list[0],list[2]],active);
   eq(after.rows[1].wsId,'current','held until leaving after a completion');

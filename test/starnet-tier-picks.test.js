@@ -23,20 +23,11 @@
    D. the source: who clears the field's own-default mark, the route the page asks, the website mirror.
    RED on the base (v0.15.5, a41235372): there is no tierPicksFrom, and a linked station's empty field is filled with
    openai/gpt-5.5 whatever the cloud's list says. */
-const fs = require('node:fs');
-const path = require('node:path');
 const A = require('./_assert.js');
 const { decomment } = require('./helpers/decomment.js');
 const { functionSourceIn, readSidecarSource } = require('./helpers/source.js');
-const registry = require('../frontend/app/provider-registry.js');
+const { app, setupPage, ModelPicks } = require('./helpers/setup-page.js');
 
-const ROOT = path.join(__dirname, '..');
-const app = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'), 'utf8');
-const block = (re, what) => { const m = app.match(re); A.ok(!!m, 'app.js declares ' + what); return m ? m[0] : ''; };
-const picksSrc = block(/const MODEL_PICKS = Object\.freeze\(\{[\s\S]*?\n  \}\);/, 'MODEL_PICKS');
-const fallbackSrc = block(/const FALLBACK_MODELS = Object\.freeze\(\{[\s\S]*?\n  \}\);/, 'FALLBACK_MODELS');
-const wasSrc = (app.match(/const OPENROUTER_DEEPEST_WAS = [^;\n]*;/) || [''])[0];
-const nowSrc = (app.match(/const OPENROUTER_DEEPEST_NOW = Object\.freeze\(\{[^}\n]*\}\);/) || [''])[0];
 const maxSrc = (app.match(/const TIER_PICKS_AGENT_MAX = [^;\n]*;/) || [''])[0];
 const tierSrc = functionSourceIn(app, 'tierPicksFrom'), loaderSrc = functionSourceIn(app, 'loadGenesisTiers'), ruleSrc = functionSourceIn(app, 'modelPicksFor');
 A.ok(!!maxSrc && tierSrc.length > 200 && loaderSrc.length > 100 && ruleSrc.length > 100, 'app.js declares tierPicksFrom, loadGenesisTiers and the rule that reads them');
@@ -62,65 +53,17 @@ const WANT = [
   { label: 'Claude Sonnet 5.5', id: SONNET, tag: '', note: 'S-tier agent: The default desk model.' },
   { label: 'Claude Opus 5.5', id: OPUS, tag: '', note: 'S-tier agent' },
   { label: 'DeepSeek V4.1 Flash', id: FLASH, tag: 'cheap', note: 'S-tier cheap: The cheap model to start with.' }];
-const BUILT_IN = [SONNET, OPUS, FLASH];
+const NEWEST = [SONNET, OPUS, FLASH];   // the newest of each StarNet line in CATALOG: the row when the tier list cannot be read
 const tiersWith = (agentS, cheapS) => ({ ok: true, updated: 'later', boards: [
   { key: 'agent', title: 'Agent work', tiers: [{ tier: 'S', models: agentS.map(id => ({ id, note: '' })) }] },
   { key: 'cheap', title: 'Cheap & fast', tiers: [{ tier: 'S', models: (cheapS || []).map(id => ({ id, note: '' })) }] }] });
 
-/* The page's own code, on a fake document. catalogs: provider -> the list Harness.listModels answers ([] = offline), read
-   at call time so a test can link the station between two loads. tiers: what GET /api/model-tiers answers (a function
-   may throw or return a Response-like). */
-function page(catalogs, o) {
-  o = o || {};
-  const els = {
-    'in-model': { value: o.field || '', placeholder: 'loading models…' },
-    'model-count': { textContent: '' }, 'model-hint': { textContent: '' },
-    'model-picks': { children: [], set innerHTML(_) { this.children = []; }, appendChild(c) { this.children.push(c); } }
-  };
-  const node = () => ({ dataset: {}, children: [], _cls: new Set(), type: '', className: '', title: '', textContent: '',
-    appendChild(c) { this.children.push(c); }, classList: null });
-  const asked = [];
-  const env = {
-    el: id => els[id] || null,
-    Harness: {
-      listModels: async p => (catalogs[p] || []).slice(),
-      // Harness.api.get's contract: the parsed body of a 2xx JSON answer, else it throws
-      api: { get: async url => {
-        asked.push(url);
-        const t = typeof env.tiers === 'function' ? env.tiers() : env.tiers;
-        if (t && typeof t.json === 'function') { if (!t.ok) throw new Error('http ' + t.status); return t.json(); }
-        return t;
-      } }
-    },
-    normalizeProviderId: p => registry.normalizeProviderId(p || 'openrouter', ''),
-    isOAuthProviderId: p => { const prof = registry.getProviderProfile(p); return !!(prof && prof.authType === 'oauth_device_code'); },
-    refusedPageLine: () => '', renderModelPop: () => {}, SFX: { click() {} }, window: {},
-    document: {
-      createElement: () => { const n = node(); n.classList = { toggle: (c, on) => { if (on) n._cls.add(c); else n._cls.delete(c); }, contains: c => n._cls.has(c) }; return n; },
-      createTextNode: t => ({ text: String(t) })
-    },
-    tiers: o.tiers === undefined ? TIERS : o.tiers,
-    picked: o.provider || 'starnet'
-  };
-  const src = [
-    'const { el, Harness, normalizeProviderId, isOAuthProviderId, refusedPageLine, renderModelPop, SFX, window, document } = env;',
-    'let pickedProvider = env.picked; let genesisModels = []; let genesisOffline = false; let genesisAutoFill = "";',
-    'const updateHint = () => syncModelPicks();',   // the page's updateHint ends by syncing the chip highlight
-    fallbackSrc, picksSrc, wasSrc, nowSrc, maxSrc, tierSrc, loaderSrc, ruleSrc,
-    functionSourceIn(app, 'defaultModelFor'), functionSourceIn(app, 'loadModels'), functionSourceIn(app, 'buildModelPicks'), functionSourceIn(app, 'syncModelPicks'),
-    'return { loadModels, buildModelPicks, state: () => ({ genesisModels, genesisOffline, genesisAutoFill }), mark(v) { genesisAutoFill = v; },'
-      + ' MODEL_PICKS, FALLBACK_MODELS, rule: modelPicksFor, tierPicks: tierPicksFrom };'
-  ].join('\n');
-  const api = new Function('env', src)(env);   // eslint-disable-line no-new-func
-  const chips = () => els['model-picks'].children.map(b => ({
-    id: b.dataset.id, label: b.children.map(c => c.text != null ? c.text : c.textContent).join(''), sel: b._cls.has('sel'), title: b.title }));
-  return { api, els, chips, asked, env, click: i => els['model-picks'].children[i].onclick() };
-}
+// the page's own code on a fake document (test/helpers/setup-page.js), on the STARNET card with this tier list unless said otherwise
+const page = (catalogs, o) => setupPage(catalogs, Object.assign({ provider: 'starnet', tiers: TIERS }, o));
 
 let base = null;
 try { base = page({}); } catch (e) { A.ok(false, 'the page code compiles on the fake document: ' + e.message); }
 const rule = base && base.api.rule, tierPicks = base && base.api.tierPicks;
-const PICKS = base ? base.api.MODEL_PICKS : {}, F = base ? base.api.FALLBACK_MODELS : {};
 
 /* ---- A. THE RULE -------------------------------------------------------------------------------------------------------- */
 if (rule && tierPicks) {
@@ -129,17 +72,19 @@ if (rule && tierPicks) {
   A.ok(rule('starnet', CATALOG, TIERS).every(m => m.id !== 'moonshotai/kimi-k5'), 'A: a pick the catalog does not list is never offered (the cloud places a model before it launches)');
   A.ok(rule('starnet', CATALOG, TIERS).every(m => m.id !== 'google/gemini-3-pro-image' && m.id !== 'openai/gpt-5.5' && m.id !== 'moonshotai/kimi-k3'),
     'A: only the S tier of the agent and cheap boards is read: never an image model, a lower tier, or the C-tier GPT-5.5 the row used to open with');
-  for (const [what, tiers, catalog] of [
-    ['no tier list', undefined, CATALOG], ['null', null, CATALOG], ['a tier list the cloud could not give (ok:false)', Object.assign({}, TIERS, { ok: false }), CATALOG],
-    ['a tier list with no boards', { ok: true, boards: [] }, CATALOG], ['a junk answer', { ok: true, boards: 'x' }, CATALOG], ['a string', 'tiers', CATALOG],
-    ['boards with no S tier', { ok: true, boards: [{ key: 'agent', tiers: [{ tier: 'A', models: [{ id: SONNET }] }] }] }, CATALOG],
-    ['an S tier whose picks the catalog does not list', tiersWith(['vendor/not-out-yet'], [FLASH]), CATALOG],
-    ['only a cheap board', { ok: true, boards: [TIERS.boards[1]] }, CATALOG],
-    ['no catalog', TIERS, undefined], ['an empty catalog (a station not linked yet)', TIERS, []], ['not a list', TIERS, { id: SONNET }],
-    ['the offline seed (fallback rows)', TIERS, CATALOG.map(m => Object.assign({}, m, { fallback: true }))],
-    ['only longer ids (a batch or dated variant)', TIERS, [row(SONNET + ':batch'), row(SONNET + '-20260928'), row('x/' + SONNET)]],
-    ['rows with no id', TIERS, [{ name: SONNET }, null, undefined]]]) {
-    A.ok(rule('starnet', catalog, tiers) === PICKS.starnet, 'A: StarNet credit + ' + what + ': the row written into the build itself');
+  for (const [what, tiers] of [
+    ['no tier list', undefined], ['null', null], ['a tier list the cloud could not give (ok:false)', Object.assign({}, TIERS, { ok: false })],
+    ['a tier list with no boards', { ok: true, boards: [] }], ['a junk answer', { ok: true, boards: 'x' }], ['a string', 'tiers'],
+    ['boards with no S tier', { ok: true, boards: [{ key: 'agent', tiers: [{ tier: 'A', models: [{ id: SONNET }] }] }] }],
+    ['an S tier whose picks the catalog does not list', tiersWith(['vendor/not-out-yet'], [FLASH])],
+    ['only a cheap board', { ok: true, boards: [TIERS.boards[1]] }]]) {
+    A.eq(rule('starnet', CATALOG, tiers).map(m => [m.id, m.note]), NEWEST.map(id => [id, undefined]), 'A: StarNet credit + ' + what + ': the newest of each line in the live catalog, claiming no placement');
+  }
+  for (const [what, catalog] of [['no catalog', undefined], ['an empty catalog (a station not linked yet)', []], ['not a list', { id: SONNET }],
+    ['the offline names (fallback rows)', CATALOG.map(m => Object.assign({}, m, { fallback: true }))],
+    ['only longer ids (a batch or dated variant)', [row(SONNET + ':batch'), row(SONNET + '-20260928'), row('x/' + SONNET)]],
+    ['rows with no id', [{ name: SONNET }, null, undefined]]]) {
+    A.eq(rule('starnet', catalog, TIERS), [], 'A: StarNet credit + ' + what + ': nothing live, so nothing is suggested');
   }
   // the cloud's order and the caps
   const many = tiersWith(['v/a', 'v/b', 'v/c', 'v/d', 'v/e'], ['v/b', 'v/x', 'v/y']);
@@ -156,24 +101,20 @@ if (rule && tierPicks) {
     ['Some Model 9', 'Some Model 9', 'some-model-9', 'some-model-9', 'some-model-9'], 'A: a pick is named as the catalog names it (vendor prefix dropped); a row with no name of its own is its id\'s tail');
   A.eq(rule('starnet', [row('v/a', 'Vendor: A')], tiersWith(['v/a']))[0].note, 'S-tier agent', 'A: a pick with no note from the cloud says only where the cloud placed it');
   // nobody else reads the tier list
-  for (const p of Object.keys(PICKS).filter(k => k !== 'starnet')) {
+  for (const p of ['openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras']) {
     A.eq(rule(p, CATALOG, TIERS), rule(p, CATALOG), 'A: ' + p + ': the tier list changes nothing');
   }
   A.eq([rule('custom', CATALOG, TIERS), rule('ollama', CATALOG, TIERS), rule('claude-cli', CATALOG, TIERS), rule('codex', CATALOG, TIERS)], [[], [], [], []],
-    'A: a provider with no curated picks still has none');
+    'A: a provider whose list holds no line we know has no chips');
   A.ok(!/roster|agent\.model|Harness\.setModel|localStorage|fetch\(/.test(tierSrc + ruleSrc), 'A: the rule reads no saved model, asks for nothing and writes nothing');
 }
 
-/* ---- B. THE ROW WRITTEN INTO THE BUILD ------------------------------------------------------------------------------- */
+/* ---- B. THE OFFLINE NAMES ------------------------------------------------------------------------------------------------ */
 {
-  const ids = (PICKS.starnet || []).map(m => m.id);
-  A.eq(ids, BUILT_IN, 'B: the built-in STARNET row is Sonnet 5.5, Opus 5.5 and DeepSeek V4.1 Flash');
-  A.eq(F.starnet, BUILT_IN, 'B: ...and the offline seed list is the same three');
-  A.eq((PICKS.starnet || []).map(m => [m.label, m.tag]), [['Claude Sonnet 5.5', ''], ['Claude Opus 5.5', ''], ['DeepSeek V4.1 Flash', 'cheap']],
-    'B: named and tagged the way the tier list would draw them, so the row does not relabel when the list arrives');
-  A.ok(ids.concat(F.starnet || []).every(id => /^[a-z0-9-]+\/[^/]+$/.test(id)), 'B: every id is a managed vendor/model id');
-  A.ok(ids.concat(F.starnet || []).every(id => RETIRED.indexOf(id) < 0), 'B: none of GPT-5.5, Sonnet 4.6, Opus 4.8 or Gemini 2.5 Pro');
-  A.eq(WANT.map(w => [w.label, w.id, w.tag]), (PICKS.starnet || []).map(m => [m.label, m.id, m.tag]), 'B: it is the very row the 2026-09-29 tier list draws, so nothing moves when that list arrives');
+  const F = ModelPicks.OFFLINE;
+  A.eq(F.starnet, NEWEST, 'B: the offline names of StarNet credit are the tier list\'s own S tier (Sonnet 5.5, Opus 5.5, DeepSeek V4.1 Flash)');
+  A.ok(F.starnet.every(id => /^[a-z0-9-]+\/[^/]+$/.test(id)), 'B: every id is a managed vendor/model id');
+  A.ok(F.starnet.every(id => RETIRED.indexOf(id) < 0), 'B: none of GPT-5.5, Sonnet 4.6, Opus 4.8 or Gemini 2.5 Pro');
 }
 
 /* ---- C. THE PAGE -------------------------------------------------------------------------------------------------------- */
@@ -204,22 +145,22 @@ if (rule && tierPicks) {
     ['answers HTTP 500', () => ({ ok: false, status: 500, json: async () => TIERS })], ['is unreachable (the request throws)', () => { throw new Error('offline'); }],
     ['answers a body that is not JSON', () => ({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } })]]) {
     const pg = await load({ starnet: CATALOG }, { tiers });
-    A.eq([pg.els['in-model'].value, pg.chips().map(c => c.id)], [SONNET, BUILT_IN], 'C: the tier list ' + what + ': the built-in row, and its first pick in the field');
-    A.eq(pg.chips().map(c => c.title), BUILT_IN, 'C: ...whose chips claim no placement');
+    A.eq([pg.els['in-model'].value, pg.chips().map(c => c.id)], [SONNET, NEWEST], 'C: the tier list ' + what + ': the newest of each line in the live catalog, the first in the field');
+    A.eq(pg.chips().map(c => c.title), NEWEST, 'C: ...whose chips claim no placement');
   }
   {
     // THE LINK FLOW: the STARNET card is clicked before the station is linked, so the first load has no catalog
     const next = 'anthropic/claude-sonnet-6';
     const catalogs = { starnet: [] };
-    const pg = page(catalogs, { tiers: tiersWith([next, SONNET], [FLASH]) });
+    const pg = page(catalogs, { tiers: tiersWith([next, SONNET], [FLASH]), linked: false });
     pg.api.buildModelPicks();
-    A.eq(pg.chips().map(c => c.id), BUILT_IN, 'C: before anything loads the row is the built-in one');
+    A.eq(pg.chips(), [], 'C: before anything loads there is no row');
     await pg.api.loadModels('starnet');
-    A.eq([pg.els['in-model'].value, pg.api.state().genesisOffline, pg.chips().map(c => c.id)], [SONNET, true, BUILT_IN], 'C: not linked yet: the built-in default in the field, the built-in row, the catalog marked offline');
-    A.ok(pg.api.state().genesisModels.every(m => m.fallback === true) && pg.api.state().genesisModels.map(m => m.id).join() === BUILT_IN.join(), 'C: ...and the offline seed is the same three');
+    A.eq([pg.els['in-model'].value, pg.api.state().genesisModels, pg.chips()], ['', [], []], 'C: not linked yet: no model is named, in the field, the list or the row');
+    pg.api.link();
     catalogs.starnet = CATALOG.concat([row(next, 'Anthropic: Claude Sonnet 6')]);   // the link completes: app.js reloads the catalog
     await pg.api.loadModels('starnet');
-    A.eq([pg.els['in-model'].value, pg.api.state().genesisOffline], [next, false], 'C: the link completes: the default nobody touched becomes the tier list\'s first pick');
+    A.eq([pg.els['in-model'].value, pg.api.state().genesisOffline], [next, false], 'C: the link completes: the empty field is filled with the tier list\'s first pick');
     A.eq(pg.chips().filter(c => c.sel).map(c => c.id), [next], 'C: ...and its chip is the selected one');
     await pg.api.loadModels('starnet');
     A.eq(pg.els['in-model'].value, next, 'C: ...and a further load leaves it');
@@ -236,21 +177,21 @@ if (rule && tierPicks) {
       ['clicked the chip of the very model that was filled in', pg => pg.click(0)],
       ['typed another model', pg => { pg.els['in-model'].value = 'vendor/their-own'; }],
       ['cleared the mark (typed, picked from the list, or resumed a saved agent)', pg => pg.api.mark('')]]) {
-      const catalogs = { starnet: [] };
+      const catalogs = { starnet: CATALOG };
       const pg = page(catalogs, { tiers: moved });
       await pg.api.loadModels('starnet');
       act(pg);
       const chosen = pg.els['in-model'].value;
       catalogs.starnet = live;
       await pg.api.loadModels('starnet');
-      A.eq(pg.els['in-model'].value, chosen, 'C: a Commander who ' + what + ' before the link keeps ' + chosen);
+      A.eq(pg.els['in-model'].value, chosen, 'C: a Commander who ' + what + ' keeps ' + chosen + ' when the cloud\'s list moves');
     }
-    const typed = page({ starnet: [] }, { tiers: moved });
+    const typed = page({ starnet: CATALOG }, { tiers: moved });
     await typed.api.loadModels('starnet');
     typed.els['in-model'].value = '';   // the Commander cleared the field: empty is fillable again
     typed.env.tiers = moved; typed.api.mark('');
     await typed.api.loadModels('starnet');
-    A.eq(typed.els['in-model'].value, SONNET, 'C: a field the Commander emptied is filled again (offline: the built-in default)');
+    A.eq(typed.els['in-model'].value, SONNET, 'C: a field the Commander emptied is filled again');
   }
   for (const p of ['openrouter', 'openai', 'anthropic', 'gemini', 'xai', 'ollama', 'custom']) {
     const catalogs = {}; catalogs[p] = CATALOG;
@@ -276,7 +217,7 @@ if (rule && tierPicks) {
     'D: loadModels asks for the tier list only for StarNet credit, before it awaits the catalog');
   A.eq((code.match(/loadGenesisTiers\(/g) || []).length, 2, 'D: the tier list is asked for in one place');
   A.eq((code.match(/tierPicksFrom\(/g) || []).length, 2, 'D: ...and read in one place, the rule');
-  A.eq((code.match(/genesisAutoFill = ''/g) || []).length, 6, 'D: the field\'s own-default mark is declared once and cleared by five writers');
+  A.eq((code.match(/genesisAutoFill = ''/g) || []).length, 8, 'D: the field\'s own-default mark is declared once and cleared by seven writers (the sixth: no list, no suggestion; the seventh: another route\'s list is asked for)');
   for (const [fn, what] of [['buildModelPicks', 'a chip click'], ['pickModelFromPop', 'a pick from the list'], ['wireModelField', 'typing']]) {
     A.ok(/genesisAutoFill = ''/.test(functionSourceIn(app, fn)), 'D: ' + what + ' clears the mark');
   }

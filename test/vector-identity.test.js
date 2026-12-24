@@ -458,10 +458,10 @@ A.ok(new RegExp(D + ' \\.bb \\.bb-i \\{[^}]*background: var\\(--vx-well\\); box-
 const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.cc-filter, \\.q-filter\\)';
 const pkeyN = ruleN(KEYS);
 A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
-A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-core\\) !important;').test(cssN),
+A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-key-ink, var\\(--vx-core\\)\\) !important;').test(cssN),
   'a key’s legend is lit in the station’s hue, and a danger or deny key keeps its own warning ink');
-A.ok(new RegExp(W + KEYS + ':is\\(:hover, :focus-visible\\):not\\(:disabled\\) \\{\\s*background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
-  'a hovered or focused key is the hot cap, and a disabled key does not answer the pointer');
+A.ok(new RegExp(W + KEYS + ':where\\(:hover, :focus-visible\\):where\\(:not\\(:disabled\\)\\) \\{\\s*--vx-key-ink: color-mix\\(in srgb, var\\(--vx-core\\) 45%, #fff\\); background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
+  'a hovered or focused key is the hot cap with whiter words, and a disabled key does not answer the pointer');
 const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
 const litN = ruleN(LIT);
 A.ok(/background: var\(--vx-cap-on\) border-box !important; box-shadow: var\(--vx-cap-on-shadow\) !important;/.test(litN) && /color: #020604 !important; text-shadow: none !important;/.test(litN),
@@ -854,11 +854,12 @@ A.ok(autoJs.includes("[['routines', 'routines-create'], ['loops', 'loops-start']
 A.ok(autoJs.includes('id="auto-init-change"') && autoJs.includes("H.openTerm('settings', 'autonomy')") && autoJs.includes('StationUI.initiativeLabel(sum.initiative)'), 'the strip keeps the CHANGE door and reads the rung from the confirmed posture');
 A.eq(ruleX('.quests-content .q-view-tabs::before'), 'background: color-mix(in srgb, var(--ph) 3%, #030507);', 'the band that covers scrolled quest rows is the screen’s own tone, so it never shows as a lighter block');
 // the inset: the glass shows round a screen in a roomy window and gives the room back in a narrow one (1366 wide at a large TEXT SIZE)
-const XINSET = 'clamp(0px, (100% - 640px) * .04, 11px)';
-A.eq(ruleX('.term-console-body'), 'padding: 4px ' + XINSET + ' ' + XINSET + '; gap: 11px ' + XINSET + ';', 'a two-screen window sets its screens in from the glass by a margin that is nothing at 640px and full at 915px');
+// (12-22: down to the 8px the metal edge covers. At 0 the scroll bar of every window on a laptop was hidden under that edge.)
+const XINSET = 'clamp(8px, (100% - 640px) * .04, 11px)', XGAP = XINSET.replace('8px', '0px');
+A.eq(ruleX('.term-console-body'), 'padding: 4px ' + XINSET + ' ' + XINSET + '; gap: 11px ' + XGAP + ';', 'a two-screen window sets its screens in from the glass by a margin that is 8px at 840px and full at 915px, so a scroll bar is never under the metal');
 A.eq(ruleX('.term-body:not(.term-console-body):not(.mkt-window-body)'), 'margin: 4px ' + XINSET + ' ' + XINSET + ';', 'a one-screen window takes the same inset');
 A.eq(ruleX('.mkt-stage'), 'margin: 0 ' + XINSET + ' ' + XINSET + ';', 'and so does a market window');
-A.eq((cssX.match(/clamp\(0px, [^;]*?, 11px\)/g) || []).filter(x => x !== XINSET).join(' | '), '', 'every inset is the one expression: no window keeps a fixed margin a narrow window cannot afford');
+A.eq((cssX.match(/clamp\(\d+px, [^;]*?, 11px\)/g) || []).filter(x => x !== XINSET && x !== XGAP).join(' | '), '', 'every inset is the one expression: no window keeps a fixed margin a narrow window cannot afford');
 // headings
 const XLIT = 'color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45);';
 A.ok(ruleX('.con-sec-head .sec-l').endsWith(XLIT) && ruleX('.ms-h') === XLIT, 'a page’s title and a group’s title are lit type on the screen');

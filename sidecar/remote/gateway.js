@@ -243,7 +243,7 @@ function makeGateway(deps) {
     if (!fn) return bad('unknown request');
     const args = msg.args && typeof msg.args === 'object' && !Array.isArray(msg.args) ? msg.args : {};
     try { return await fn(args, ctx || {}); }
-    catch (e) { return bad('the station hit an error doing that (' + String((e && e.message) || e).slice(0, 200) + ')'); }
+    catch (e) { return bad(e && e.plain ? e.message : 'the station hit an error doing that (' + String((e && e.message) || e).slice(0, 200) + ')'); }
   }
 
   return { call, verbs: Object.keys(VERBS) };

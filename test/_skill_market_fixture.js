@@ -15,6 +15,8 @@ const crypto = require('node:crypto');
 const signing = require('../sidecar/skills/market-signing.js');
 const SITE = path.join(__dirname, '..', 'website');
 const originalFetch = globalThis.fetch;
+// the station looks the market's name up before it asks: in a test run that answer comes from here too, never from a real name server
+if (require('../scripts/lib/home-network.cjs').carried()) require('./helpers/public-names.js')('starnetos.com');
 
 function testKeyPem() {
   const der = Buffer.from(String(process.env.STARNET_TEST_MARKET_KEY || ''), 'base64');

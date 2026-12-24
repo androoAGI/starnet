@@ -29,7 +29,8 @@ function routeOf(host, rig, owner) {
   const a = index.indexOf('function resumeBody(r) {'), b = index.indexOf("const SAMPLE_CHAT = 'sample';", a);
   if (a < 0 || b <= a) throw new Error('the line-job route block is missing from sidecar/index.js');
   const scope = { LineJobs: J, LineResume, lineResume: owner, lineRunner: rig.runner, lineJobsRefreshForRead: () => {}, lineJobsStorageStatus: () => ({}),
-    respondJson: (res, code, body) => { res.out = { code, body }; }, readBody: async () => '', failNote: () => {} };
+    respondJson: (res, code, body) => { res.out = { code, body }; }, readBody: async () => '', failNote: () => {},
+    require: id => require('../sidecar/' + id.replace('./', '')), runStore: { latest: () => null }, cronStore: null, cronJobs: null, cronDriver: null, schedulerState: null };   // these jobs belong to no schedule (schedule-rerun.js)
   const make = vm.compileFunction('let lineJobs = null, lineJobsStorageIssue = null;\n' + index.slice(a, b) + '\nreturn { handleLineJobId, set: v => { lineJobs = v; } };', Object.keys(scope));
   const route = make(...Object.values(scope));
   return async (method, id, suffix) => { route.set(host.jobs()); const res = {}; await route.handleLineJobId({ method, url: '/api/line-jobs/' + id + (suffix || '') }, res, [null, id, suffix]); return res.out; };

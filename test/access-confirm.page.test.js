@@ -113,7 +113,7 @@ const said = w => (w.notes.length ? w.notes[w.notes.length - 1].text : '');
   const CASES = [
     ['desktop: No in the dialog', { mode: 'desktop' }, w => { w.desk = 'no'; }, CANCELLED],
     ['desktop: Yes, five seconds too late', { mode: 'desktop' }, w => { w.desk = () => { w.later(125000); return 'yes'; }; }, LATE],
-    ['desktop: Yes, while an agent finished a task', { mode: 'desktop' }, w => { w.desk = () => { w.held('agent').track = '3 tasks done'; return 'yes'; }; }, LATE],
+    ['desktop: Yes, while the agent was changed', { mode: 'desktop' }, w => { w.desk = () => { w.held('agent').soul = 'Another agent now.'; return 'yes'; }; }, LATE],
     ['browser: CANCEL', { mode: 'browser' }, w => { w.types = () => null; }, CANCELLED],
     ['browser: one digit wrong', { mode: 'browser' }, w => { w.types = code => String((Number(code[0]) + 1) % 10) + code.slice(1); }, 'That confirmation code was wrong. Confirm it again with the new code.'],
     ['browser: not a code at all', { mode: 'browser' }, w => { w.types = () => 'yes'; }, 'Confirm this change first: '],
@@ -128,6 +128,11 @@ const said = w => (w.notes.length ? w.notes[w.notes.length - 1].text : '');
     const card = await open(o, 'agent'); set(card.w);
     card.at.pick(2); card.at.confirm(); await card.w.settle();
     A.ok(said(card.w).startsWith('NOVA · ' + why), 'dossier, ' + name + ': ' + JSON.stringify(said(card.w)));
+  }
+  { // an agent that finished a task while the question was open is the same agent: the yes counts (12-23)
+    const pane = await open({ mode: 'desktop' }); pane.w.desk = () => { pane.w.held('agent').track = '3 tasks done'; return 'yes'; };
+    pane.at.pick(2); pane.at.confirm(); await pane.w.settle();
+    A.eq([pane.at.error, pane.w.held('agent').approvalMode], ['', 'full'], 'desktop: Yes, while an agent finished a task: the yes counts');
   }
   A.report('access-confirm.page.test');
 })().catch(e => { console.error(e); process.exitCode = 1; });

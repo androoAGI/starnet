@@ -167,7 +167,7 @@ function makeRepo() {
       method: 'POST', headers,
       body: JSON.stringify({
         name: 'add features', objective: 'add one feature per pass', workdir: repo,
-        queueCap: 3, exitOn: 'never', model: 'test/model', provider: 'openrouter'
+        queueCap: 2, exitOn: 'never', model: 'test/model', provider: 'openrouter'   // two waiting for a verdict stop it, so it is idle when the first one is rejected
       })
     });
     A.eq(created.status, 200, 'the loop is created');
@@ -211,6 +211,8 @@ function makeRepo() {
     A.ok(fs.existsSync(path.join(repo, 'src', 'feature1.js')), 'feature1.js exists before the rejection');
     A.ok(fs.existsSync(path.join(repo, 'src', 'feature2.js')), 'feature2.js exists before the rejection');
 
+    // A verdict while a pass still runs is refused ("This loop is busy…"). The second pass has settled; give its lease a moment to go.
+    await sleep(500);
     const rejecting = fetch(B + '/api/loops/verdict', {
       method: 'POST', headers,
       body: JSON.stringify({ id, n: cands[0].n, verdict: 'rejected', note: 'wrong approach' })

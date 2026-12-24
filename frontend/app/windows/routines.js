@@ -89,7 +89,8 @@
       const a = agentFor(id);
       if (!a) return id || 'agent';
       const nm = a.name || a.id;
-      return nm === a.id ? nm : (nm + ' [' + a.id + ']');
+      // the id only tells two agents of one name apart
+      return nm === a.id || !roster.some(b => b && b !== a && b.name === nm) ? nm : (nm + ' [' + a.id + ']');
     }
     function agentButton(a) {
       const id = (a && a.id) || 'agent';
@@ -234,7 +235,10 @@
     function runsLine(j) {
       const who = esc(agentLabel(j.agentId || 'agent'));
       if (j.runsLine !== true) return 'runs as ' + who;
+      if (j.waits && !j.stepsChanged) return 'starts a workflow';   // its own line below says what keeps it from running
       // A missing personal workflow cannot be identified by an agent's other bay.
+      const other = stepAgent(j);
+      if (other) return '<b>Check schedule</b> · Step 1 is ' + esc(agentLabel(other)) + ' now, and this schedule still names ' + who + '. Open MANAGE › EDIT TASK and save to put it right';
       if (j.dockId?.startsWith('wf_')) return '<b>Check schedule</b> · Verify the first step in Work.';
       const info = (typeof Build !== 'undefined' && Build.lineOfAgentInfo) ? Build.lineOfAgentInfo(j.agentId, j.dockId) : null;   // (multi-bay) the bay it FIRES AT
       if (!info) return 'runs as ' + who;
@@ -243,6 +247,28 @@
         return '<b>Check schedule</b> · Original workstation changed. Now starts at step ' + (info.index + 1) + ' with ' + who;
       return 'runs the <b>' + esc((info.name || 'unnamed').toUpperCase()) + '</b> line from ' + who + ' (' + info.docks + ' dock' + (info.docks === 1 ? '' : 's') + ')';
     }
+    const savedFlow = j => j.runsLine === true && /^wf_/.test(String(j.dockId || ''));   // a schedule of a workflow made in WORK
+    const startOf = j => j.runsLine === true ? scheduleLines.find(l => l.dockId === j.dockId) : null, flowOf = j => savedFlow(j) ? startOf(j) : null;
+    // who the workflow's first step has now, when that is not who its schedule names ('' = they agree, or the floor does not say)
+    const stepAgent = j => { const l = flowOf(j); return l && l.agentId && l.agentId !== (j.agentId || 'agent') ? l.agentId : ''; };
+    /* WHAT ITS RUNS ASK FOR. A schedule made in WORK asks for its first step's words. One can carry a request of its own, sent along with
+       that step: `own` says so when the floor says what step 1 is. Never a guess: '' for a step this page cannot read. */
+    const plainText = t => String(t || '').replace(/\r\n?/g, '\n').trim();
+    const stepText = j => plainText(flowOf(j)?.task);
+    const ownRequest = j => { const step = plainText(startOf(j)?.task), asks = plainText(j.prompt); return step && asks && asks !== step ? asks : ''; };
+    const clip = (t, n) => { t = t.replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
+    // The words step 1 had when the schedule was made are nobody's own request: they follow step 1 once its steps are reviewed ('step'). Of an
+    // older schedule's nobody knows who wrote them ('earlier'), so they are quoted and no more. (GET /api/cron stepWords)
+    const askedLine = j => {
+      const asks = j.stepWords !== 'step' ? ownRequest(j) : '';   // a conveyor drawn in Build says it too
+      return !asks ? '' : '<div class="mc-url dim" data-own-request>' + (j.stepWords ? 'Also asks for' : 'Also sends its own request') + ': “' + esc(clip(asks, 160)) + '” · change it in MANAGE › EDIT TASK</div>';
+    };
+    const requestNote = (j, asks) => {
+      const step = stepText(j), kept = j.stepWords && plainText(asks) === plainText(j.prompt) && plainText(asks) !== step ? j.stepWords : '';
+      return !step ? '' : kept === 'step' ? 'Step 1 said this before it changed. Review the steps in WORK, and runs ask for step 1 as it is now.'
+        : kept ? 'Sent along with step 1, which says: “' + clip(step, 240) + '”' : plainText(asks) === step ? 'Same as step 1. It follows step 1 when that changes in WORK.'
+        : 'This schedule’s own request. It is sent along with step 1, which says: “' + clip(step, 240) + '”';
+    };
     /* THE LAST RUN'S SPEND — the routine's own record (`lastUsd`), which for a runsLine routine is the WHOLE
        line's spend (entry run + every hop; cron-driver / Run Now both add the chain's usd before markRun).
        Shown only once a run has settled. A sign-in plan's run and one whose spend nobody settled say so (`lastBill`), never $0. */
@@ -262,13 +288,13 @@
       if (!(n > 0)) return '';
       const k = n >= 1e6 ? (Math.round(n / 1e5) / 10) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
       const of = Number(t.starts) > 0 ? Number(t.starts) : 1;
-      return ' · <span class="mc-spend" title="weighted tokens one scheduled fire used (fresh input + cache writes + output + a tenth of cache reads), averaged over its last ' + of + ' fire' + (of === 1 ? '' : 's') + '">~' + k + ' weighted tokens a fire</span>';
+      return ' · <span class="mc-spend" title="what one run counts toward the limit for unattended work, averaged over its last ' + of + ' run' + (of === 1 ? '' : 's') + '. Cached text counts at a tenth' + (t.cached ? ', so the model read more than this' : '') + '. The limit covers sign-in plans">~' + k + ' tokens a run, cached text at a tenth</span>';
     }
     // TYPED OUTCOMES: a run that did not succeed reads as the outcome the station recorded for it (RunOutcome.line: "the reply
     // was cut short", "failed (rate_limit)"), never its bare end reason — a provider-cut reply ends 'done' and read "✕ done"
     function failedAs(outcome, failureCode, reason) {
       const RO = typeof RunOutcome !== 'undefined' ? RunOutcome : null;
-      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : (reason || 'error');
+      return RO && RO.isOutcome(outcome) && outcome !== 'succeeded' ? RO.line({ outcome: outcome, failureCode: failureCode || '' }) : reason === 'context-error' ? 'could not start' : (reason || 'error');   // the line below the row says why
     }
     /* review r8: how a fire that did not succeed is DRAWN — its glyph and colour by its outcome (RunOutcome.look's tone), its words by
        failedAs: a stop the neutral ■, a question the ask's ▲, a cut reply or a limit the warn ⚠, only a failure the red ✕ (a question read
@@ -300,9 +326,9 @@
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
-          (fl.why ? ' — ' + esc(fl.why) : '') + '</span>';
+          (fl.why && !(j.waits && ['workflow-review', 'spend'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
-      if (!j.lastRunAt) return '<span class="dim">never run</span>';
+      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
       const ok = j.lastStatus === 'ok';
       // a fire someone STOPPED (review r7: lastStatus 'stopped'; an older record's 'error' beside lastOutcome 'stopped', or a pre-lane one's beside
       // its 'cancelled') is no failure — never the red ✕ a crash gets — and no success: said as the stop, in the neutral colour
@@ -358,6 +384,12 @@
     // and disables the job at the ceiling with disabledReason:'consecutive-failures'. Both fields come straight
     // off GET /api/cron (real store state) — a paused-by-failures row says so, and a still-enabled row with a
     // streak shows how close it is to the ceiling. Nothing is rendered for a clean job (honest no-signal).
+    // what went wrong, in the words the chat uses for the same failure; one it cannot name keeps the station's own words
+    function failureWords(raw) {
+      if (raw === 'schedule-unfireable') return 'schedule can never fire — reschedule this routine';
+      const f = typeof Friendly !== 'undefined' ? Friendly.friendlyError(raw) : null;
+      return f && f.kind && f.kind !== 'unknown' && f.userMessage ? f.userMessage : raw;
+    }
     let maxConsecutive = 0;   // GET /api/cron .maxConsecutiveFailures (0 = the ceiling is off)
     let maxPendingDeliveries = 0;   // GET /api/cron .maxPendingDeliveries (0 = an older sidecar that does not say)
     function failureStreakLine(j) {
@@ -391,13 +423,13 @@
         : completedOnce ? '<span style="color:var(--good,var(--gold))">✓ completed</span>'
         : stoppedOnce ? '<span class="dim">■ stopped</span>'
         : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
-        : on ? '<span style="color:var(--gold)">● scheduled</span>'
+        : on ? '<span style="color:var(--gold)">' + (j.waits ? '○ waiting' : '● scheduled') + '</span>'   // waits: no run starts until a person acts, and its own line says what for
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
-        : '<span class="dim">○ paused</span>';
+        : j.done === 'finished its repeats' ? '<span class="dim">✓ finished its repeats</span>' : '<span class="dim">○ paused</span>';
       // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
       // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const next = nextFireAt ? esc(fmtRel(nextFireAt)) : '—';
+      const next = nextFireAt && !j.waits ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a person would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
       // an absent meta (every pre-R3 job) — no badge then.
@@ -450,19 +482,30 @@
       const repeated = (j.name || '') + ' · ';
       const detail = summary?.startsWith(repeated) ? summary.slice(repeated.length) : summary;
       const schedTz = j.schedule && j.schedule.kind === 'cron' ? String(j.schedule.tz || '') : '';
-      const tzLabel = schedTz ? ' [' + schedTz + ']' : '';
+      const tzLabel = schedTz && schedTz !== deviceTz() ? ' [' + schedTz + ']' : '';
+      // what a workflow's schedule waits for before it runs again. A one-time one whose time came meanwhile is still owed its run.
+      const owed = on && j.schedule && j.schedule.kind === 'once' && new Date(j.schedule.runAt) <= Date.now();
+      const waits = j.stepsChanged ? 'The steps of its workflow changed after this schedule was set. It does not run until you review them: open the workflow in WORK and press Review steps.' +
+        (owed ? ' Its time has passed, so it runs once after your review.' : '') :
+        j.workflowGone ? 'Its workflow is not on the station any more, so this schedule cannot run. Press Redo in Build Mode to bring it back, or delete the schedule.' +
+        (owed ? ' Its time has passed, so it runs once when the workflow is back.' : '') :
+        j.waits && j.waitsWhy ? esc(j.waitsWhy.charAt(0).toUpperCase() + j.waitsWhy.slice(1)) + '.' + (owed ? ' Its time has passed, so it runs once when that is done.' : '') : '';
+      // a one-time run the station stopped under: the schedule starts it again by itself, so nobody has to
+      const cutOff = j.runsAgain ? 'Its last run did not finish.' + (waits ? '' : ' It runs again from the start ' + esc(j.runsAgain) + '.') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
-        (j.lastError ? '<div class="mc-detail">' + esc(j.lastError === 'schedule-unfireable' ? 'schedule can never fire — reschedule this routine' : j.lastError) + '</div>' : '') +
+        (j.runsLine === true ? askedLine(j) : '') +
+        (cutOff || waits ? '<div class="mc-detail">' + [cutOff, waits].filter(Boolean).join(' ') + '</div>' : '') +
+        (j.lastError && !(waits && /review the steps|not on the station any more|no desk or computer on the station|names another agent/.test(j.lastError) && !/the rest was not started/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
         failureStreakLine(j) +
         deliveryLine(j) +
         '<div class="mc-acts">' +
           '<button class="bb xs" data-act="run"' + (running ? ' disabled title="already running — one run per routine"' : '') + '>▶ RUN NOW</button>' +
           // A settled one-shot can be rescheduled, never switched on again.
           ((completedOnce || stoppedOnce || failedOnce) ? '' : '<button class="bb xs" data-act="toggle">' + (on ? '⏸ DISABLE' : '▶ ENABLE') + '</button>') +
-          '<button class="bb xs" data-act="history"' + (j.lastRunAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
+          '<button class="bb xs" data-act="history"' + (j.lastRunAt || j.runsAgain || j.cutOffAt ? '' : ' disabled title="no runs yet"') + '>☰ HISTORY</button>' +
           '<span class="rt-access" style="display:contents">' +
           (paused ? '<button class="bb xs" data-act="review-access" data-tip="Review the current model, task and saved permissions before confirming">REVIEW ACCESS</button>' :
             j.scriptChanged ? '<button class="bb xs" data-act="allow-script" title="the script file changed since you allowed it; StarNet shows you the new version and asks you to confirm">✓ ALLOW THIS VERSION</button>' : '') +
@@ -662,6 +705,9 @@
         const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         paintGate(j);
+        // a press on one row never throws away what is being typed under another: the open form goes back under its own row
+        const form = listEl.querySelector('.rt-edit, .rt-resched'); let formRow = form;
+        while (formRow && !formRow.matches('.mc-row')) formRow = formRow.previousElementSibling;
         drawn.clear();
         if (jobs.length) { listEl.innerHTML = jobs.map((j, i) => (drawn.set(j.id, row(j)), drawn.get(j.id)).replace('<div class="mc-row"', '<div class="mc-row" style="--ci:' + i + '"')).join(''); }
         else {
@@ -669,6 +715,8 @@
             (typeof RailIcons !== 'undefined' ? RailIcons.svg('clock') : '◷') + '</span>' +
             '<b>NO SCHEDULED JOBS YET</b><span>Try a daily briefing or a weekly recap.</span></div>';
         }
+        const under = formRow && Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === formRow.dataset.id);
+        if (under) { under.after(form); under.querySelector('button[data-act="' + (form.matches('.rt-edit') ? 'edit' : 'resched') + '"]')?.classList.add('on'); }
         positionOut();   // re-slot a live RUN NOW result under its row after the list re-renders (P0 #11)
         if (atKey) Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === atRow.dataset.id)?.querySelector(atKey)?.focus({ preventScroll: true });
       } catch (_) {
@@ -679,7 +727,7 @@
         listedJobs = []; painted = '';
         const createState = body.querySelector('#rt-create-state');
         if (createState) createState.textContent = 'Scheduling status could not be checked. Reconnect to the station before relying on an automatic run.';
-        listEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to manage routines.</div>';
+        listEl.innerHTML = '<div class="mc-detail">The station is not answering. Your schedules show here once it is back.</div>';
       } finally { if (id === refreshId) fullRead = asked = false; }
     }
 
@@ -724,7 +772,7 @@
             // cron schedule reads honestly across DST (e.g. "next: 9:00 AM EDT (in 3h)"). Falls back to the
             // relative-only line when the server didn't supply a localNext (interval/once).
             const ln = Array.isArray(r.localNext) ? r.localNext : [];
-            const tzNote = (r.kind === 'cron' && r.tz && r.tz !== 'UTC') ? ' <span class="dim">[' + esc(r.tz) + ']</span>' : '';
+            const tzNote = (r.kind === 'cron' && r.tz && r.tz !== 'UTC' && r.tz !== deviceTz()) ? ' <span class="dim">[' + esc(r.tz) + ']</span>' : '';
             const nxt = r.next.slice(0, 1).map((t, i) => {
               // r.next carries the AUTHORITATIVE instants; r.localNext is the server rendering them in the
               // SCHEDULE's zone, which for an interval or a one-shot is UTC. Rendering the same instant in
@@ -798,13 +846,20 @@
       const curAgent = job.agentId || 'agent';
       const runAsOpts = roster.map(a => ({ id: a.id, name: a.name || a.id }));
       if (!runAsOpts.some(a => a.id === curAgent)) runAsOpts.unshift({ id: curAgent, name: curAgent + ' (not on station)' });
-      const runAsField = job.noAgent ? '' :
+      // A WORKFLOW'S SCHEDULE starts it at step 1. Who works and on what are the steps' own, so this form does not ask for them again:
+      // another agent here made a schedule that could never start, and other words were nowhere to be seen in WORK (12-22).
+      const flow = savedFlow(job), flowAgent = stepAgent(job);
+      const flowNote = !flow ? '' : '<div class="mc-detail" data-edit-flow>This schedule starts the workflow' + (flowOf(job)?.name ? ' <b>' + esc(flowOf(job).name) + '</b>' : '') +
+        '. Its steps, instructions and agents are changed in WORK. The time is changed with RESCHEDULE.' +
+        (flowAgent ? '<br>Step 1 is ' + esc(agentLabel(flowAgent)) + ' now, and this schedule still names ' + esc(agentLabel(curAgent)) + ', so it cannot start. SAVE CHANGES puts ' + esc(agentLabel(flowAgent)) + ' back.' : '') + '</div>';
+      const runAsField = job.noAgent || flow ? '' :
         '<label class="sn-menu-field">Run as<select class="key-input" data-edit-agent>' +
           runAsOpts.map(a => '<option value="' + esc(a.id) + '"' + (a.id === curAgent ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') +
         '</select></label>';
-      host.innerHTML =
+      host.innerHTML = flowNote +
         '<label class="sn-menu-field">Name<input class="key-input" data-edit-name maxlength="80" autocomplete="off"></label>' + runAsField +
-        '<label class="sn-menu-field">What should it do?<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
+        (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
         '<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas" autocomplete="off"></label>' +
         (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
@@ -823,25 +878,40 @@
       const contextEl = host.querySelector('[data-edit-context]');
       nameEl.value = job.name || '';
       promptEl.value = job.prompt || '';
+      const requestEl = host.querySelector('[data-edit-request]');
+      const sayRequest = () => {
+        if (!requestEl) return;
+        requestEl.textContent = requestNote(job, promptEl.value);
+        host.querySelector('[data-edit-same]').style.display = plainText(promptEl.value) === stepText(job) ? 'none' : '';
+      };
+      promptEl.addEventListener('input', sayRequest);
+      sayRequest();
       contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
+      // What this form showed for each field. The station refuses a change to a field that says something else by now, and the
+      // form then says what stands there: another window's or an agent's edit is never replaced unseen (12-23).
+      const shown = { name: job.name || '', prompt: job.prompt || '', agentId: job.agentId || '', contextFrom: job.contextFrom || [] };
+      const nowSays = { name: v => 'The name is now “' + v + '”.', prompt: v => (flow ? 'Its runs now ask for: “' : 'The instructions now say: “') + v + '”', agentId: v => 'It now runs as ' + agentLabel(v || 'agent') + '.',
+        contextFrom: v => (v || []).length ? 'It now reads from ' + contextNames(v, listedJobs) + '.' : 'It no longer reads from other routines.' };
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
-        const name = nameEl.value.trim(), prompt = promptEl.value.trim();
-        const ctx = contextEdit(job.contextFrom, contextEl.value);
-        const error = !name ? 'give this routine a name' : (!prompt && !job.script ? 'enter instructions for this routine' : '')
+        if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
+        const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(shown.prompt) ? shown.prompt : promptEl.value.trim();
+        const ctx = contextEdit(shown.contextFrom, contextEl.value);
+        const error = !name ? 'give this routine a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this routine') : '')
           || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
         // Only send changed fields. An agent may have edited the other field since this form opened;
         // posting both old values would silently undo that newer edit.
         const patch = {};
-        if (name !== (job.name || '')) patch.name = name;
-        if (prompt !== (job.prompt || '')) patch.prompt = prompt;
+        if (name !== shown.name) patch.name = name;
+        if (prompt !== shown.prompt) patch.prompt = prompt;
         const agentEl = host.querySelector('[data-edit-agent]');
-        if (agentEl && agentEl.value && agentEl.value !== curAgent) patch.agentId = agentEl.value;
+        if (agentEl && agentEl.value && agentEl.value !== (shown.agentId || 'agent')) patch.agentId = agentEl.value;
+        if (flowAgent) patch.agentId = flowAgent;
         if (ctx.changed) patch.contextFrom = ctx.list;   // sent only when changed, like the fields above
         if (!Object.keys(patch).length) { closeEdit(); return; }
         const withoutGrants = action.dataset.edit === 'save-without';
@@ -858,7 +928,16 @@
           // own SAVE WITHOUT ITS PERMISSIONS button, shown with the reason, never a native dialog.
           // routine-deps: a NEW upstream is new text for them too; letting one go (or reordering) keeps them with no question
           const holds = !withoutGrants && Array.isArray(job.unattendedGrants) && job.unattendedGrants.length > 0 && ('prompt' in patch || 'agentId' in patch || ('contextFrom' in patch && ctx.adds.length > 0));
-          const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, keepGrants: true } : { id, patch });
+          const was = Object.fromEntries(Object.keys(patch).map(k => [k, shown[k]]));
+          const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, was, keepGrants: true } : { id, patch, was });
+          if (!response.ok && response.j && response.j.code === 'routine_changed') {
+            const now = response.j.job || {};
+            errorEl.textContent = 'Not saved: this routine was changed somewhere else while this form was open. ' + (response.j.fields || []).map(k => nowSays[k] ? nowSays[k](now[k]) : '').filter(Boolean).join(' ') +
+              ' Save again to replace that with what you have here, or cancel to keep it.';
+            errorEl.hidden = false; sfx('bad');
+            for (const k of response.j.fields || []) shown[k] = now[k] || (k === 'contextFrom' ? [] : '');
+            return;
+          }
           if (holds && !response.ok && (response.code === 'desk_confirm_required' || response.code === 'desk_only' || response.code === 'desk_locked')) {
             errorEl.textContent = 'Not saved: ' + Harness.api.why(response) + ', so this routine cannot keep its unattended permissions through this change. ' +
               'You can save it without them: it keeps running on its schedule, but no longer does what it was allowed to do with nobody watching.';
@@ -913,7 +992,8 @@
         try {
           const res = await Harness.api.post('/api/cron/update', { id, patch: { schedule: value } });
           const r = res.j;
-          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value), 'good'); sfx('click'); closeResched(); }
+          const off = !!(r && r.job && r.job.enabled === false);   // a finished or paused job stays off until ENABLE, whatever its new time
+          if (res.ok) { notify('rescheduled — ' + human((r.job && r.job.scheduleDisplay) || value) + (off ? '. It is paused: press ENABLE so it runs' : ''), off ? 'warn' : 'good'); sfx('click'); closeResched(); }
           else { notify('could not reschedule: ' + Harness.api.why(res) + ' — it still runs on its old schedule', 'warn'); sfx('bad'); b.disabled = false; b.textContent = '✓ SAVE SCHEDULE'; return; }
         } catch (_) {
           notify('could not reach the station — the schedule was NOT changed', 'warn'); sfx('bad');
@@ -995,6 +1075,7 @@
         try { const r = await Harness.api.post('/api/cron/remove', { id }); const readers = r.ok && r.j && Array.isArray(r.j.dependents) ? r.j.dependents : [];
           notify(r.ok ? deletedWithReaders(readers) : 'could not delete this routine: ' + Harness.api.why(r), r.ok && !readers.length ? 'good' : 'warn'); }
         catch (_) { notify('could not reach the station — the routine was not deleted', 'warn'); }
+        if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true);   // its failed runs have nothing left to run again
         refresh(); return;
       }
       if (act === 'revoke') {
@@ -1060,7 +1141,7 @@
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
           if (sync && (sync.stale || sync.inflight || sync.retryPending)) {
-            ob.innerHTML = '<span style="color:var(--bad)">✕ line not posted — sidecar unreachable, the routine was NOT run</span>';
+            ob.innerHTML = '<span style="color:var(--bad)">✕ the station did not answer, so the routine did NOT run</span>';
             sfx('bad'); btn.disabled = false; btn.textContent = old; return;
           }
         } catch (_) {}
@@ -1117,7 +1198,8 @@
             notify(failedPress ? 'routine run failed' : stoppedPress ? 'routine stopped before it finished' : oc.outcome === 'asked' ? 'routine asked a question — ' + why : (why ? 'routine did not finish — ' + (RO && err ? RO.line(oc) : why) : (notOk || 'routine ran')), stoppedPress ? '' : (why || notOk) ? 'warn' : 'good');
           }
         } catch (e) { ob.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'run failed') + '</span>'; sfx('bad'); }
-        btn.disabled = false; btn.textContent = old; refresh();
+        btn.disabled = false; btn.textContent = old;
+        refresh(false, true);   // a run takes minutes: what was opened or typed here meanwhile stays, the rows still follow
       }
     });
 
@@ -1139,7 +1221,8 @@
         agentId = line.agentId;
       }
       // Inherit the selected agent's provider; the station's chat selection is not an override.
-      if ((!prompt && !(body.querySelector('#rt-script').value || '').trim()) || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = 'a prompt or script and a schedule are required'; return; }
+      const nothingToDo = !prompt && !(body.querySelector('#rt-script').value || '').trim();   // a pre-check script alone is a job too
+      if (nothingToDo || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = nothingToDo ? 'Fill in Task first: what should it do?' : 'Say when it runs first.'; return; }
       addBtn.disabled = true;
       // a save's own lines read in the success ink (.msg.ok); refusals below paint their own --bad span
       msgEl.className = 'msg ok'; msgEl.textContent = 'saving…';
@@ -1182,7 +1265,7 @@
         // success toasted "scheduled", cleared the form, and the list redrew WITHOUT the routine — the
         // user's work silently gone. Say what actually happened and keep their text in the form.
         if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a routine with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
-        // any other refusal is the station's answer in its words (a plain-text refusal used to read as "failed to reach the sidecar")
+        // any other refusal is the station's answer in its words (a plain-text refusal used to read as "the station did not answer")
         else if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); }
         else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar routine already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
         else {
@@ -1220,7 +1303,7 @@
           // redraw from the server rather than blanking one half of the pair.
           if (picker) picker.refresh(); else { body.querySelector('#rt-sched').value = ''; pvEl.textContent = ''; }
         }
-      } catch (e) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'failed to reach the sidecar') + '</span>'; sfx('bad'); }
+      } catch (e) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc((e && e.message) || 'the station did not answer') + '</span>'; sfx('bad'); }
       addBtn.disabled = false;
       refresh();
     });

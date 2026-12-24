@@ -317,7 +317,13 @@
       return out;
     }
 
-    return { check, resume, noteLive, clearLive, setCaps, status, caps() { return Object.assign({}, baseCaps); } };
+    // who used up the PER AGENT limit, by the rule check() refuses their next run with: what USAGE names (0.17 list: it showed only the shared pools)
+    function agentsAtCap(ids, now) {
+      return (ids || []).map(id => ({ agentId: String(id), s: evaluate(baseCaps, totals(num(now) || clock.now(), id), overrides).scopes.agent }))
+        .filter(x => x.s && x.s.frac >= 1).map(x => ({ agentId: x.agentId, usd: x.s.usd, cap: x.s.cap }));
+    }
+
+    return { check, resume, agentsAtCap, noteLive, clearLive, setCaps, status, caps() { return Object.assign({}, baseCaps); } };
   }
 
   return { evaluate, makeBudget, unknownExit, LIMIT_NAMES, WARN_FRAC };

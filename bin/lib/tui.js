@@ -639,8 +639,8 @@ function drawWorkPage(g, flows, focusRow, ui, top, bot, x0, x1, now, hit) {
   else if (c.error) L.push({ segs: [[c.error, 'am']] });
   else if (!c.jobs.length) L.push({ segs: [['none yet · /routine creates one', 'dim']] });
   else for (const j of c.jobs) {
-    L.push({ segs: [[(j.inFlight ? spin(now, ui.still) : j.enabled ? '●' : '○') + ' ', j.inFlight ? 'ph b' : j.enabled ? 'ok' : 'dim'], [padR(trunc(j.name, 27), 28), j.enabled ? 'hi' : 'dim'], [j.when, 'fg'],
-      [(j.agent ? ' · ' + j.agent : '') + (j.inFlight ? ' · running now' : j.enabled ? (j.next ? ' · next ' + j.next : '') : ' · paused'), 'dim']] });
+    L.push({ segs: [[(j.inFlight ? spin(now, ui.still) : j.enabled && !j.waits ? '●' : '○') + ' ', j.inFlight ? 'ph b' : j.enabled ? (j.waits ? 'am' : 'ok') : 'dim'], [padR(trunc(j.name, 27), 28), j.enabled ? 'hi' : 'dim'], [j.when, 'fg'],
+      [(j.agent ? ' · ' + j.agent : '') + (j.inFlight ? ' · running now' : j.enabled ? (j.waits ? ' · ' + j.waits : j.next ? ' · next ' + j.next : '') : ' · paused'), 'dim']] });
   }
   L.push(null);
   const a = D.away;

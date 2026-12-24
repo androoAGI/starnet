@@ -54,6 +54,14 @@ function station() {
     const src = p.W.get('talk').history.filter(r => r && Number.isSafeInteger(r.rowId));
     A.eq(src.map(r => r.streamId === undefined ? null : r.streamId), held.map(r => r.streamId === undefined ? null : r.streamId), t + 'the source session\'s own rows are not touched');
 
+    // a GROUP's branch is a chat with its lead that holds everyone's replies: each says who said it (0.17 list). A plain branch's are untouched (above)
+    const g = p.W.create('Group', { agentId: 'agent' }); g.conversationMode = 'group';
+    g.history = [{ role: 'user', content: 'who counts?' }, { role: 'assistant', agentId: 'vesper', content: 'I count.' }, { role: 'assistant', agentId: 'agent', content: 'I lead.' }];
+    p.ctx.activeWs = g; p.ctx.App = Object.assign({}, p.ctx.App, { agentName: id => (id === 'vesper' ? 'VESPER' : 'NOVA') });
+    let of = null; p.W.create = function () { of = create.apply(this, arguments); return of; };
+    try { p.ctx.branchWorkstreamCommand(''); } finally { p.W.create = create; }
+    A.eq(of && of.history.map(r => r.content), ['who counts?', '**VESPER:** I count.', '**NOVA:** I lead.'], t + 'a branch of a group names the agent of every reply');
+
     // the open of the branch: no cached-row proof about rows the branch never wrote, no history-unavailable, a send admitted
     const asksBefore = tp.calls.filter(c => c.path === '/api/turn-identity/retractions').length;
     const loaded = await p.load(made.id);

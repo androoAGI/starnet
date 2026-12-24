@@ -162,7 +162,7 @@ fs.renameSync = function(src,dst){
 };`;
   const env = { SKYNET_WORKSPACES: ws, SKYNET_DEV: '1', SKYNET_OPENROUTER_BASE: mock.base,
     SKYNET_OPENROUTER_KEY: 'sk-or-v1-workshop-fake', SKYNET_DEFAULT_MODEL: 'test/model', STARNET_IMPL_FAULT: mode,
-    NODE_OPTIONS: '--import=data:text/javascript,' + encodeURIComponent(hook) };
+    NODE_OPTIONS: require('../scripts/lib/home-network.cjs').carry({ NODE_OPTIONS: '--import=data:text/javascript,' + encodeURIComponent(hook) }).NODE_OPTIONS };
   const live = await boot(await allocatePort(), env, 20);
   const B = 'http://' + HOST + ':' + live.port;
   try {

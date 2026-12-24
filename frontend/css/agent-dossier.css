@@ -152,7 +152,7 @@
 /* ACCESS = the three answers; the exact reach ladder + asking pair fold under MORE OPTIONS (2026-10-04) */
 .agent-dossier .cf-access-more { margin-top: 12px; }
 .agent-dossier .cf-access-more > summary { cursor: pointer; color: var(--ph-dim); font-size: 14px; }
-.agent-dossier .cf-access-more > summary:hover { color: var(--ph); }
+.agent-dossier .cf-access-more > summary:hover { color: var(--ph-bright); }
 .agent-dossier .cf-access-more > .cf-card { margin-top: 10px; }
 /* SHARE TO MARKET (2026-10-18): the form opens inside the skill card (ABILITIES › skill library), like Edit. Shelf and license are pressed keys
    (never a native select or radio); the agreement is the SETTINGS toggle. */

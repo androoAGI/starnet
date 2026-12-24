@@ -406,7 +406,7 @@ const VoiceLive = (() => {
       if (data.error && (data.asr === 'error' || data.tts === 'error')) setError(`Local speech model failed: ${data.error}`);
       return data;
     } catch (_) {
-      if ($('lv-model')) $('lv-model').textContent = 'LOCAL MODELS: SIDECAR OFFLINE';
+      if ($('lv-model')) $('lv-model').textContent = 'LOCAL MODELS: STATION NOT ANSWERING';
       return null;
     }
   }

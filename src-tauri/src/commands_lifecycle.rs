@@ -202,7 +202,9 @@ pub(crate) fn prepare_update_staging() -> Result<Option<PathBuf>, String> {
 pub(crate) async fn starnet_update_install(
     app: AppHandle,
     pending_update: State<'_, PendingUpdate>,
+    state: State<'_, AppState>,
     on_event: Channel<UpdateInstallEvent>,
+    lose_unsaved: Option<bool>,
 ) -> Result<(), String> {
     // macOS: keep the plugin's staging on StarNet.app's own volume, or refuse up front (update_staging.rs). Runs before
     // the pending update is taken, so a refusal leaves it in place for the next try.
@@ -232,6 +234,9 @@ pub(crate) async fn starnet_update_install(
             || {
                 let _ = on_event.send(UpdateInstallEvent::Finished);
             },
+            // The download takes minutes: words the computer could not keep since then would go with the restart. The page asks
+            // (updates.js) and says here when a person agreed to lose them.
+            || lose_unsaved == Some(true) || !state.close_ask.unsaved(),
         )
         .await;
 
@@ -261,10 +266,11 @@ pub(crate) async fn starnet_update_install(
 pub(crate) struct VerifiedUpdate<'a>(&'a Update);
 
 impl VerifiedUpdate<'_> {
-    async fn download_and_install<C: FnMut(usize, Option<u64>), D: FnOnce()>(
+    async fn download_and_install<C: FnMut(usize, Option<u64>), D: FnOnce(), M: FnOnce() -> bool>(
         &self,
         on_chunk: C,
         on_download_finish: D,
+        may_install: M,
     ) -> Result<(), String> {
         let bytes = self
             .0
@@ -279,6 +285,10 @@ impl VerifiedUpdate<'_> {
         .map_err(|e| {
             format!("the code signature check could not finish ({e}). Nothing was installed.")
         })??;
+        if !may_install() {
+            // updates.js reads these words and asks
+            return Err("unsaved work could not be kept on this computer".to_string());
+        }
         self.0.install(&bytes).map_err(|e| e.to_string())
     }
 }
@@ -722,7 +732,10 @@ pub(crate) async fn starnet_erase_everything(
         st.sidecar_log.release_handle();
         let report = erase_all::remove_all(&targets);
 
-        // Every credential this shell can have created, under the ai.skynet.harness keychain service.
+        // Every credential this shell can have created, under the ai.skynet.harness keychain service. A save still being
+        // written ends first, and one still waiting is refused: neither may put a key back after this.
+        let keys_at_rest = save_order::SAVES.hold(save_order::SAVE_WAIT);
+        keys_at_rest.drop_waiting();
         let channels: Vec<&str> = SIDECAR_CHANNEL_TOKEN_ENVS
             .iter()
             .map(|(id, _)| *id)
@@ -739,6 +752,10 @@ pub(crate) async fn starnet_erase_everything(
             }
         }
         clear_provider_cache();
+        if !keys_at_rest.quiet {
+            keychain_failed.push("a key was still being saved and may have been stored after this: remove it in AI & MODELS".to_string());
+        }
+        drop(keys_at_rest);
 
         let autostart_disabled = {
             use tauri_plugin_autostart::ManagerExt;
@@ -829,6 +846,18 @@ pub(crate) async fn starnet_start_report(report: serde_json::Value, state: State
         log_startup(&state.inner().startup_log, line);
     }
     Ok(())
+}
+
+/// The page has the "agents are still working" card on screen (quitguard.js handleShellAsks, close_ask.rs).
+#[tauri::command]
+pub(crate) fn starnet_close_asked(state: State<'_, AppState>) {
+    state.close_ask.shown();
+}
+
+/// The page holds words this computer could not keep, or they are safe now (quitguard.js hold).
+#[tauri::command]
+pub(crate) fn starnet_unsaved_work(state: State<'_, AppState>, unsaved: bool) {
+    state.close_ask.set_unsaved(unsaved);
 }
 
 #[tauri::command]

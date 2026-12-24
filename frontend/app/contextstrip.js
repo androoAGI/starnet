@@ -191,7 +191,7 @@ const ContextStrip = (() => {
     for(const f of files) f.live=busy;
     const latest=Workstreams.latestVisibleMessage(w);
     const reply=!busy && latest?.role==='assistant' && (!latest.sourceRunId || latest.sourceRunId===rid) ? App.railReceipt(w) : '';
-    const failed=!busy && w.lastRunOk===false;
+    const failed=!busy && w.lastRunOk===false && !/\b(seen|unseen)\b/.test(state.dot || '');
     const status=waiting || live || (failed ? state.status || 'Last run failed' : '');
     return {rid,attn,waiting,live,busy,files,reply,status,failed,latest};
   }

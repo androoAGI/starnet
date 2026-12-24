@@ -117,6 +117,13 @@ test('Crew distinguishes live steps, deliveries and approval holds by job and ru
   assert.ok(!f.items().some(x=>x.held));
   assert.deepEqual(f.repaints,['needs','bell'],'a decided job leaves NEEDS YOU and the bell at once');
 });
+test('A scheduled run is called what its chat is called, not the first step\'s words',async()=>{
+  const f=fixture();await f.boot();
+  f.sessions.push({id:'cron-r2',title:'Shop news',automation:{kind:'routine',id:'j1',name:'Shop news'}});
+  const words={...order,name:'',text:'Collect three facts from what you get.',status:'failed',endedAt:120,runs:[last]};
+  f.jobs=[{...words,id:'job-schedule',streamId:'cron-r2'},{...words,id:'job-byhand'}];await f.refresh();
+  assert.deepEqual(f.items().map(x=>x.title).sort(),['Collect three facts from what you get.','Shop news']);
+});
 test('Crew separates reviews from real failures and verified results',async()=>{
   const f=fixture();await f.boot();
   const cases=[{from:{unapproved:'No decision'}},{output:'[SILENT]'},{status:'interrupted',outcome:'interrupted'},

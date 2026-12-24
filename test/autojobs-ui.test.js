@@ -30,7 +30,7 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   const vm = require('node:vm');
   const fn = A.fnBody(src, 'function row(j) {');
   const ctx = { schedulerArmed: true, esc: String, fmtRel: String, human: String,
-    runsLine: () => '', lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
+    runsLine: () => '', failureWords: String, lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
   vm.createContext(ctx); vm.runInContext(fn + '\nthis.row = row;', ctx);
   const atTime = '2027-01-01T09:00:00Z', job = { id: 'j', enabled: true, nextRunAt: atTime };
   A.ok(ctx.row(job).includes('next ' + atTime), 'legacy host keeps its eligible countdown');
@@ -38,6 +38,32 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   A.eq([{ source: 'routine', model: 'openai/gpt-5.5' }, { source: 'agent', model: 'openai/gpt-5.5' }, null].map(wire => (/ · runs on ([^<]*)/.exec(ctx.row({ ...job, wire })) || [])[1]),
     ['gpt-5.5', undefined, undefined], 'the card names a schedule\'s own model, and nothing when it follows its agent');
   A.ok(!ctx.row({ ...job, nextFireAt: null }).includes('next ' + atTime), 'server null fire wins over stored time and legacy armed state');
+  // its workflow's steps changed without a review: the run will refuse, so the card says so before it does, once (0.17 hold)
+  const waits = ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', lastError: 'The workflow or schedule changed. Reopen it in Work and review the steps.' });
+  A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
+  A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
+  A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
+  const badge = over => /(○ waiting|● scheduled|● running)/.exec(ctx.row({ ...job, ...over }))[1];
+  A.eq([badge({ stepsChanged: true, waits: 'waits for a review in WORK' }), badge({ workflowGone: true, waits: 'its workflow is gone' }), badge({}), badge({ waits: 'x', inFlight: true })],
+    ['○ waiting', '○ waiting', '● scheduled', '● running'], 'a lit "scheduled" stands only beside a schedule that will run by itself');
+  // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
+  const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
+  A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));
+  const starts = new Function('esc', 'agentLabel', 'stepAgent', A.fnBody(src, 'function runsLine(j) {') + '\nreturn runsLine;')(String, String, () => null), wf = { agentId: 'nova', runsLine: true, dockId: 'wf_' + 'a'.repeat(24) + '_d0' };
+  A.eq([starts({ ...wf, workflowGone: true, waits: 'its workflow is gone' }), /Verify the first step in Work/.test(starts(wf))], ['starts a workflow', true], 'and nothing sends the person to check a first step that is not there');
+  // a desk that is away, or step 1 with another agent: the station's own sentence, once, and no next run (0.17 reread, 2 and 3)
+  const DESK = 'KAI has no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', desk = over => ctx.row({ ...job, waits: 'KAI needs a desk or computer', waitsWhy: DESK, waitsAt: 'WORK', nextFireAt: null, ...over });
+  const away = desk({ lastError: 'KAI has no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.' });
+  A.ok(away.includes('<div class="mc-detail">' + DESK + '.</div>') && away.match(/no desk or computer/g).length === 1 && away.includes('next —') && /○ waiting/.test(away), 'the card of one whose agent has no desk: ' + away.slice(0, 500));
+  A.eq(starts({ ...wf, waits: 'KAI needs a desk or computer' }), 'starts a workflow', 'and nothing sends the person to check its first step');
+  A.ok(/Its time has passed, so it runs once when that is done\./.test(desk({ schedule: { kind: 'once', runAt: 1 } })) && !/Its time has passed/.test(away), 'a one-time one that is overdue still owes its run');
+  A.ok(desk({ lastError: 'offline' }).includes('offline'), 'another failure is still shown');
+  A.ok(desk({ lastError: 'KAI has no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one' }).includes('so the rest was not started'), 'and so is a run that ended before its last step');
+  // a one-time one whose time came while it waited still owes its run, so the card says when it comes (0.17 hold, A1)
+  const oneTime = (runAt, over) => ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', schedule: { kind: 'once', runAt }, ...over }), past = Date.parse('2020-01-01T09:00:00Z');   // runAt is a number (cron.js parseSchedule)
+  A.ok(/Its time has passed, so it runs once after your review\./.test(oneTime(past)), 'overdue: it runs after the review');
+  A.ok(/Its time has passed, so it runs once when the workflow is back\./.test(oneTime(past, { stepsChanged: undefined, workflowGone: true })), 'overdue without its workflow: it runs when that is back');
+  A.ok(![oneTime(Date.parse('2999-01-01T09:00:00Z')), oneTime(past, { enabled: false }), oneTime(past, { schedule: { kind: 'cron' } })].some(html => /Its time has passed/.test(html)), 'not before its time, not while paused, and not a repeating one');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');

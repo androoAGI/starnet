@@ -627,7 +627,7 @@
             sfx('click');
             try { c.clear(body); } catch (_) {}
           }
-        } catch (e) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + noAnswerText(e, 'failed to reach the sidecar'), ''); sfx('bad'); }
+        } catch (e) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + noAnswerText(e, 'the station did not answer'), ''); sfx('bad'); }
         refreshAll();
       });
       // DISCONNECT — armed (2s) so a stray click can't drop a live channel; never fires on a never-connected card
@@ -690,7 +690,7 @@
               if (!kcCleared) where.push('the OS keychain');
               setMsg(msgEl, '⚠ forget incomplete — could not prove the token left ' + where.join(' or ') + '; try again', ''); sfx('bad');
             }
-          } catch (_) { setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          } catch (_) { setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         });
       });
@@ -714,7 +714,7 @@
           pairingInstruction[c.id] = c.id === 'signal' ? signalPair(j.code) : 'DM your ' + c.title + ' bot from your own account: pair ' + j.code + ' (code expires in 10 minutes).';
           setMsg(msgEl, pairingInstruction[c.id], 'info');
           sfx('click'); refreshAll();
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
       });
     }
 
@@ -732,7 +732,7 @@
           pairingInstruction.telegram = 'In Telegram, DM this bot: /pair ' + j.code + ' (code expires in 10 minutes).';
           setMsg(msgEl, pairingInstruction.telegram, 'info');
           sfx('click'); refreshAll();
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
       });
       revokeBtn.addEventListener('click', () => armed('tg-owner-revoke', revokeBtn, 'REVOKE OWNER', 'CONFIRM REVOKE', async () => {
         try {
@@ -740,7 +740,7 @@
           const j = r.j || {};
           if (!r.ok || j.error) { setMsg(msgEl, 'could not revoke owner: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); }
           else { setMsg(msgEl, 'owner revoked locally - issue a new pairing code before Telegram can run the agent again', 'info'); sfx('click'); }
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
         refreshAll();
       }));
     })();
@@ -809,7 +809,7 @@
               setMsg(msgEl, '✓ @' + (j.username || 'bot') + (j.rebound ? ' re-bound' : ' added') + ' — connecting as the paired owner' + (localFallback ? ' (token saved locally, not the OS keychain)' : ''), 'ok');
             }
           }
-        } catch (e) { sfx('bad'); setMsg(msgEl, '✕ ' + noAnswerText(e, 'failed to reach the sidecar'), ''); }
+        } catch (e) { sfx('bad'); setMsg(msgEl, '✕ ' + noAnswerText(e, 'the station did not answer'), ''); }
         refreshAll();
       });
       // row actions by delegation (rows re-render on every status paint)
@@ -822,7 +822,7 @@
           try { const r = await Harness.api.post(path, payload || {}); const j = r.j || {};
             if (!r.ok || j.error) { sfx('bad'); setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
             else { sfx('click'); if (okText) setMsg(msgEl, okText, 'info'); } }
-          catch (_) { sfx('bad'); setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          catch (_) { sfx('bad'); setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         };
         if (act === 'resume') doPost('/api/channels/telegram/bots/' + botId + '/connect', {}, null);
@@ -832,7 +832,7 @@
             const j = r.j || {};
             if (!r.ok || j.error || !j.code) { sfx('bad'); setMsg(msgEl, 'could not issue pairing code: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
             else { sfx('click'); setMsg(msgEl, 'DM that bot: /pair ' + j.code + ' (expires in 10 minutes).', 'info'); }
-          } catch (_) { sfx('bad'); setMsg(msgEl, 'could not reach the sidecar', ''); }
+          } catch (_) { sfx('bad'); setMsg(msgEl, 'the station did not answer', ''); }
           refreshAll();
         })();
         else if (act === 'revokeOwner') armed('tg-bot-owner-' + botId, b, 'UNPAIR', 'CONFIRM UNPAIR', () =>
@@ -851,7 +851,7 @@
               if (kcCleared) { sfx('click'); setMsg(msgEl, 'bot forgotten — its stored token was purged', 'info'); }
               else { sfx('bad'); setMsg(msgEl, '⚠ bot record removed, but the OS keychain token could not be deleted; try FORGET again after re-adding it', ''); }
             }
-          } catch (_) { sfx('bad'); setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          } catch (_) { sfx('bad'); setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         });
       });
@@ -866,7 +866,7 @@
         // a refusal is an answer: say the station's reason, never "the sidecar didn't answer"
         if (!r.ok) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — ' + Harness.api.why(r), ''); return; }
         sfx('click'); refreshAll();   // refresh so the zero-channel hint appears/clears from PROVEN status
-      } catch (_) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — the sidecar didn\'t answer', ''); }
+      } catch (_) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — the station didn\'t answer', ''); }
     });
 
     refreshAll();

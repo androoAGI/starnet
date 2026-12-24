@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
 import { stopChrome } from './helpers/chrome-stop.mjs';
 
 const require = createRequire(import.meta.url);
@@ -117,7 +117,7 @@ let failed = false;
 try {
   const executable = findChrome(), port = await freePort();
   profile = mkdtempSync(join(tmpdir(), 'starnet-sharpen-parity-'));
-  chrome = spawn(executable, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(executable, ['--headless=new', ...HOME_ONLY, '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
   cdp = await connectCDP(port);

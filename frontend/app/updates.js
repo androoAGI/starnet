@@ -42,6 +42,7 @@ const Updates = (() => {
     preparationReceipt: null,
     lastCheckedAt: prefs.lastCheckAt || 0,
     confirmRuns: 0,
+    confirmLost: false,
     // THE GRACEFUL DRAIN (sidecar/update-preparation.js): WAIT FOR AGENTS asks the sidecar to let the live runs finish
     // and refuse new ones, then await this window’s final save. Everything here is what GET /api/update/status
     // last SAID (the live runs it names, its count, whether the station has gone quiet); null while no drain is waiting.
@@ -207,7 +208,7 @@ const Updates = (() => {
     sessionCheckAt = Date.now();
     state.phase = 'checking';
     state.error = '';
-    state.confirmRuns = 0;
+    state.confirmRuns = 0; state.confirmLost = false;
     emit();
     try {
       const r = await invoke('starnet_update_check');
@@ -385,6 +386,20 @@ const Updates = (() => {
     } catch (_) { return 0; }
   }
 
+  /* WORDS THIS COMPUTER COULD NOT KEEP (quitguard.js hold) are on the page only: the restart would lose them. Asked about when the
+     install begins and again right before the installer runs: a recovery point or a wait for agents can take minutes. The shell
+     looks a last time after the download (commands_lifecycle.rs). `lose`: INSTALL ANYWAY was pressed on a card that names those words;
+     it is part of that one request and of nothing after it. */
+  const LOST = 'unsaved work could not be kept on this computer';
+  const lostNow = () => typeof QuitGuard !== 'undefined' && !!QuitGuard.unsaved && QuitGuard.unsaved();
+  let lostTimer = 0, asked = {};   // asked: what the card on screen goes on with. A yes to stop agents is only ever given on a card that names them
+  // the card goes as soon as the words are kept, not only when somebody presses a key
+  function askLost() {
+    state.confirmLost = true;
+    clearTimeout(lostTimer);
+    const look = () => { if (!state.confirmLost) return; if (lostNow()) { lostTimer = setTimeout(look, 2000); return; } state.confirmLost = false; emit(); };
+    lostTimer = setTimeout(look, 2000);
+  }
   async function install(opts) {
     opts = opts || {};
     if (!TAURI || !CORE || busy || !state.update) {
@@ -401,14 +416,19 @@ const Updates = (() => {
     // choice. `force` is set only by the INSTALL ANYWAY button on the guard card.
     const running = liveRunCount();
     // WAIT FOR AGENTS (opts.wait) is the answer to this guard: the sidecar drains instead of refusing
-    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force || !!opts.wait) : null;
-    if (blockReason) {
-      state.confirmRuns = running;
-      notify('Update paused - ' + blockReason, 'warn');
+    const force = !!opts.force && !(opts.runs && running > opts.runs);   // more agents work now than the card named: it asks again
+    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, force || !!opts.wait) : null;
+    const lost = lostNow() && (!opts.lose || !!blockReason);
+    if (blockReason || lost) {
+      asked = opts.wait ? { wait: true } : {};
+      state.confirmRuns = blockReason ? running : opts.force ? running || state.confirmRuns : 0;
+      state.confirmLost = false;
+      if (lost) askLost();
+      notify('Update paused - ' + (blockReason || LOST), 'warn');
       emit();
       return snapshot();
     }
-    state.confirmRuns = 0;
+    state.confirmRuns = 0; state.confirmLost = false;
     busy = true;
     state.phase = 'preparing';
     state.downloaded = 0;
@@ -443,6 +463,7 @@ const Updates = (() => {
         // the sidecar is letting the live runs finish: nothing is installed until it has captured the recovery point
         state.phase = 'draining';
         takeDrain(prepared);
+        state.drain.lose = !!opts.lose;
         notify('Update waiting - agents finish their runs first; new runs are paused', '');
         emit();
         pollDrain(prepared.drain.id);
@@ -454,7 +475,8 @@ const Updates = (() => {
       // refuses a plain install. That is the GB-4 choice (WAIT / INSTALL ANYWAY), never a dead-end error card. At least
       // one agent is working (the sidecar proved a live run), so the count is the confirmed busy agents or 1.
       if (e && e.code === 'UPDATE_RUNS_ACTIVE' && !opts.force) {
-        state.confirmRuns = Math.max(1, liveRunCount());
+        state.confirmRuns = Math.max(1, liveRunCount()); asked = {};
+        if (lostNow()) askLost();   // the restart would lose them too: the same card names both
         busy = false;
         notify('Update paused - ' + CORE.installBlockReason(state.confirmRuns, false), 'warn');
         emit();
@@ -468,16 +490,17 @@ const Updates = (() => {
     }
     const without = leftOutNotice(state.preparationReceipt);
     if (without && centerHidden()) notify('Recovery point saved' + without, 'warn');
-    return runInstaller(onEvent);
+    return runInstaller(onEvent, !!opts.lose);
   }
 
   // the native install, once the sidecar holds a verified recovery point (busy is already set)
-  async function runInstaller(onEvent) {
+  async function runInstaller(onEvent, mayLose) {
     state.phase = 'downloading';
     emit();
     installing = true;   // from here a close-requested is the update restart — quit guard must allow it
     try {
-      await invoke('starnet_update_install', { onEvent });
+      if (!mayLose && lostNow()) throw LOST;
+      await invoke('starnet_update_install', { onEvent, loseUnsaved: mayLose });
       state.phase = 'restarting';
       notify('StarNet update installed - restarting', 'good');
     } catch (e) {
@@ -487,8 +510,10 @@ const Updates = (() => {
       catch (cancelError) { thawError = cleanError(cancelError); }
       if (!thawError) state.preparationReceipt = null;
       state.phase = 'available';
-      state.error = installFailureText(e) + (thawError ? '; writes may still be paused - ' + thawError : '');
-      notify('Update install failed - ' + state.error, 'warn');
+      const lost = String(e && e.message || e).includes(LOST), paused = thawError ? 'Writes may still be paused - ' + thawError : '';
+      if (lost) { asked = {}; askLost(); state.error = paused; }
+      else state.error = installFailureText(e) + (paused ? '; w' + paused.slice(1) : '');
+      notify(lost ? 'Update paused - ' + LOST : 'Update install failed - ' + state.error, 'warn');
     } finally {
       busy = false;
       emit();
@@ -531,7 +556,8 @@ const Updates = (() => {
       id: d.id, startedAt: +d.startedAt || 0, forced: d.forced === true, quiet: !!d.quietSince,
       liveRuns: rows.map(r => ({ runId: String(r.runId || ''), agentId: String(r.agentId || ''), source: String(r.source || ''), startedAt: +r.startedAt || 0 })),
       liveRunCount: Math.max(rows.length, +body.liveRunCount || 0),
-      stopping: state.drain ? !!state.drain.stopping : false
+      stopping: state.drain ? !!state.drain.stopping : false,
+      lose: !!(state.drain && state.drain.lose), askLost: !!(state.drain && state.drain.askLost)
     };
   }
   function endDrain(phase, error) {
@@ -582,10 +608,11 @@ const Updates = (() => {
             if (!current()) return;
             if (!result.draining) {
               state.preparationReceipt = result;
+              const lose = state.drain.lose;
               state.drain = null;
               const without = leftOutNotice(result);
               notify('Agents finished - recovery point saved' + without + ', installing the update', without ? 'warn' : 'good');
-              await runInstaller(new TAURI.Channel(event => handleInstallEvent(event)));
+              await runInstaller(new TAURI.Channel(event => handleInstallEvent(event)), lose);
               return;
             }
           } catch (e) {
@@ -632,10 +659,13 @@ const Updates = (() => {
     return snapshot();
   }
   // INSTALL ANYWAY while waiting: the sidecar aborts the live runs, waits for them to settle, then captures
-  async function forceDrain() {
+  async function forceDrain(lose) {
     if (state.phase !== 'draining' || !state.drain) return snapshot();
     if (state.drain.cancelling || state.drain.stopping) return snapshot();
     const id = state.drain.id;
+    if (lose) state.drain.lose = true;
+    // asked before a run is stopped, not after
+    if (!state.drain.lose && lostNow()) { state.drain.askLost = true; notify('Update waiting - ' + LOST, 'warn'); emit(); return snapshot(); }
     state.drain.stopping = true;
     emit();
     try {
@@ -764,14 +794,15 @@ const Updates = (() => {
         (notes ? '<pre class="up-notes">' + esc(notes) + '</pre>' : '<div class="up-meta">No release notes were provided.</div>');
       if (state.phase === 'draining' && state.drain) {
         out += drainHtml(state.drain) + '</div>';
-      } else if (guardN > 0) {
+      } else if (guardN > 0 || state.confirmLost) {
         // GB-4 guard card: install was clicked while agents are live. The count is
         // Channels-confirmed, and the choice is the Commander's, not a side effect.
-        out += '<div class="up-guard">' +
+        out += (state.confirmLost ? LOST_LINE : '') +
+          (guardN > 0 ? '<div class="up-guard">' +
           esc(guardN === 1 ? '1 AGENT IS STILL WORKING' : guardN + ' AGENTS ARE STILL WORKING') +
-          ' - INSTALLING RESTARTS STARNET AND KILLS ' + (guardN === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' +
+          ' - INSTALLING RESTARTS STARNET AND KILLS ' + (guardN === 1 ? 'ITS RUN' : 'THEIR RUNS') + '.</div>' : '') +
           '<div class="up-actions">' +
-          '<button class="bb sm" id="up-guard-wait">WAIT FOR AGENTS</button>' +
+          (guardN > 0 ? '<button class="bb sm" id="up-guard-wait">WAIT FOR AGENTS</button>' : '<button class="bb sm" id="up-guard-back">GO BACK</button>') +
           '<button class="bb sm danger" id="up-install-force" ' + (busy ? 'disabled' : '') + '>INSTALL ANYWAY</button>' +
           '</div></div>';
       } else {
@@ -816,6 +847,8 @@ const Updates = (() => {
     return out;
   }
 
+  const LOST_LINE = '<div class="up-guard">UNSAVED WORK COULD NOT BE KEPT ON THIS COMPUTER - INSTALLING RESTARTS STARNET AND LOSES IT.</div>';
+  const drainAsksLost = d => d.askLost && !d.lose && lostNow();
   // the draining card: only what the sidecar's status said — the runs it waits on, whether it went quiet, what was forced
   function drainHtml(d) {
     const n = d.liveRunCount | 0;
@@ -838,6 +871,7 @@ const Updates = (() => {
     const unnamed = Math.max(0, n - d.liveRuns.length);
     return '<div class="up-guard up-drain">' + esc(head) + '</div>' +
       (rows || unnamed ? '<ul class="up-drain-runs">' + rows + (unnamed ? '<li><b>' + esc(unnamed === 1 ? '1 MORE' : unnamed + ' MORE') + '</b><span>background work</span></li>' : '') + '</ul>' : '') +
+      (drainAsksLost(d) ? LOST_LINE : '') +
       '<div class="up-actions">' +
       '<button class="bb sm" id="up-drain-cancel">CANCEL UPDATE</button>' +
       (n && !d.stopping && !d.forced && !d.cancelling ? '<button class="bb sm danger" id="up-drain-force">INSTALL ANYWAY</button>' : '') +
@@ -865,14 +899,17 @@ const Updates = (() => {
     const installBtn = body.querySelector('#up-install');
     if (installBtn) installBtn.addEventListener('click', () => install());
     const forceBtn = body.querySelector('#up-install-force');
-    if (forceBtn) forceBtn.addEventListener('click', () => install({ force: true }));
+    if (forceBtn) forceBtn.addEventListener('click', () => install({ ...asked, ...(state.confirmRuns > 0 ? { force: true, runs: state.confirmRuns } : {}), lose: state.confirmLost }));
+    const backBtn = body.querySelector('#up-guard-back');
+    if (backBtn) backBtn.addEventListener('click', () => { state.confirmLost = false; emit(); });
     const waitBtn = body.querySelector('#up-guard-wait');
     // WAIT FOR AGENTS: the update waits for the live runs (the sidecar drains), then installs by itself
     if (waitBtn) waitBtn.addEventListener('click', () => { state.confirmRuns = 0; return install({ wait: true }); });
     const drainCancel = body.querySelector('#up-drain-cancel');
     if (drainCancel) drainCancel.addEventListener('click', () => cancelDrain());
     const drainForce = body.querySelector('#up-drain-force');
-    if (drainForce) drainForce.addEventListener('click', () => forceDrain());
+    const named = !!state.drain && drainAsksLost(state.drain);   // the card as it stands names those words
+    if (drainForce) drainForce.addEventListener('click', () => forceDrain(named));
     const remindBtn = body.querySelector('#up-remind');
     if (remindBtn) remindBtn.addEventListener('click', remindLater);
     const ignoreBtn = body.querySelector('#up-ignore');

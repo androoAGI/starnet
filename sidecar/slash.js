@@ -56,7 +56,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'usage',
     category: 'Info',
-    desc: 'show real spend from the station ledger',
+    desc: 'show what you have really spent',
     action: 'usage',
     dispatch: 'server'
   }),

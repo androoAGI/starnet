@@ -38,6 +38,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #chat-panel > .fnv-dialogue:not(.fnv-meet
 .fnv-answer-hint { color:var(--ph); line-height:1.5; padding:8px 0; }
 .fnv-answer-hint:empty { display:none; }
 .fnv-text-first .fnv-opt.skip { padding:7px 0; border-color:transparent; background:transparent; font-size:15px; }
+@media (max-height:800px) { .fnv-dialogue:not(.fnv-meeting) { padding:14px 18px; gap:8px; } .fnv-dialogue:not(.fnv-meeting) .fnv-speaker { padding-bottom:6px; } .fnv-dialogue:not(.fnv-meeting) .fnv-line { font-size:18px; line-height:1.35; } .fnv-dialogue:not(.fnv-meeting) .fnv-custom-in { min-height:62px; height:62px; } .fnv-dialogue:not(.fnv-meeting) .fnv-opts { gap:6px; } .fnv-dialogue:not(.fnv-meeting) .fnv-opt { padding:8px 12px; } }
 @media (max-height:650px) { .fnv-dialogue { padding:14px; gap:9px; } .fnv-line { min-height:48px; font-size:18px; } .fnv-opt { padding:9px; } }
 @media (max-width:700px) { .ov-journey { gap:8px 14px; font-size:13px; } .fnv-dialogue { padding:14px; } }
 

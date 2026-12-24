@@ -54,6 +54,12 @@ const first = { runId: 'first-two', streamId: ws.id, agentId: ws.agentId, starte
   A.eq(t.offered.length, 1, 'one choice is offered');
   A.eq(t.offered[0].items.map(i => i.value), ['continue', 'leave'], 'Continue / Leave it');
 
+  // 1b. its schedule started it again and that run was stopped by hand: the question says that, not that it was cut off a second time
+  t = make([Object.assign({}, again, { stoppedAgain: true, recoveryOf: '' })]);
+  A.eq([await t.fn(ws, true), t.offered.length, t.prepared.length + t.sent.length], ['asked', 1, 0], 'a run whose second try was stopped is asked about too');
+  A.ok(/^this task was cut off, and the run that its schedule started in its place was stopped before it did anything\. .*Continue it once more\?$/.test(t.lines[0]), 'in its own words: ' + t.lines[0]);
+  t = make([again]); await t.fn(ws, true);
+
   // 2. the same page asked again (another reconnect) → no second line or choice
   out = await t.fn(ws, true);
   A.eq([out, t.lines.length, t.offered.length], ['asked', 1, 1], 'a second reconnect does not repeat the question');

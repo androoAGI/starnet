@@ -91,7 +91,7 @@ const AutonomyStore = (() => {
     try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(resumedText(posture, j), 'good'); } catch (e) { console.warn('[autonomy] resume notice failed:', (e && e.message) || e); }
   }
   function announceRail() {
-    try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('UNATTENDED WORK RESUMED: its 24-hour token rail counts again from now', 'good'); } catch (e) { console.warn('[autonomy] rail notice failed:', (e && e.message) || e); }
+    try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('UNATTENDED WORK IS BACK ON: its 24-hour limit counts again from now', 'good'); } catch (e) { console.warn('[autonomy] rail notice failed:', (e && e.message) || e); }
   }
   function init() { get(); return refresh(); }
   function refresh() { return enqueue(() => request()); }

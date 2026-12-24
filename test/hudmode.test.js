@@ -351,15 +351,16 @@ const T0 = 1_800_000_000_000;
   ];
   const finished = [
     { runId: 'old1', agentId: 'researcher', reason: 'done', title: 'Find three papers', streamId: 'ws2', endedAt: T0 - 120_000, toolTrace: [{ callId: 'a', name: 'web_search' }, { callId: 'b', name: 'web_search' }, { callId: 'c', name: 'mcp__github__get_issue' }] },
-    { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, endedAt: T0 - 10_000 },
+    { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, housekeeping: true, endedAt: T0 - 10_000 },   // the two flags as GET /api/runs sends them
+    { runId: 'sched1', agentId: 'researcher', reason: 'done', title: 'Price watch', streamId: 'cron-pw', surface: 'autonomous', trigger: 'schedule', internal: true, housekeeping: false, endedAt: T0 - 180_000 },
     { runId: 'wrun0', agentId: 'coder', reason: 'cancelled', title: 'dup of the worker', endedAt: T0 - 60_000 },
     { runId: 'live1', agentId: 'agent', reason: 'done', title: 'stale row of a live run', endedAt: T0 - 1 },
     { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', streamId: 'ws3', startedAt: T0 - 40_000, endedAt: T0 - 30_000 },
     { runId: 'test1', agentId: 'agent', reason: 'done', stepTest: true, endedAt: T0 - 5 }
   ];
   const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0, briefs: [{ status: 'clarifying', streamId: 'ws3', questions: [{ askedAt: T0 - 35_000 }] }] });
-  A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1'],
-    'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out; every run once');
+  A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1', 'done:sched1'],
+    'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out, a finished schedule kept; every run once');
   const [cron, ask, live, worker, stopped, old] = items;
   A.eq([cron.state, cron.status, cron.task, cron.name, cron.time], ['ask', 'Needs your OK', 'Scheduled routine', 'ORION', '1m 30s'], 'a routine waiting on a permission prompt');
   A.eq([live.state, live.status, live.task, live.streamId, live.canSteer, live.canStop], ['live', 'Using WEB.SEARCH', 'Summarise today\'s inbox', 'ws1', true, true],
@@ -396,7 +397,7 @@ const T0 = 1_800_000_000_000;
   }
   // the same station with no record holding that question open (answered since, or a read that failed): it is history
   const unread = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
-  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done']],
+  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done'], ['done:sched1', 'done']],
     'with no record holding its question open, a run that ended asking sorts with finished work under its plain lamp');
   A.eq(H.feedSummary(unread, f, true), { text: '1 NEEDS YOU · 2 WORKING', tone: 'ask' }, '…and is never counted as needing you');
   A.eq(H.feedSummary([], H.createFeed(), null), { text: '…', tone: 'dim' }, 'before the first answer: nothing claimed');
@@ -544,6 +545,8 @@ const T0 = 1_800_000_000_000;
   A.eq(H.widgetTiles([older, ended, lately], 'agent', agents).tiles[0].step, 'Asked you a question · 20m ago', 'the idle agent\'s LAST finish is its newest end…');
   A.eq(H.widgetTiles([older, lately], 'agent', agents).tiles[0].step, 'Completed · 1h ago', '…never the oldest question the deck puts first');
   A.eq(H.widgetTiles([], 'nobody', []).tiles, [], 'no roster, no tile');
+  A.eq([H.widgetTiles([older, lately], 'agent', agents).tiles[0].asks, H.widgetTiles([], 'agent', agents).tiles[0].asks], [older.state === 'ask', false], 'an idle agent\'s strip knows whether a question is still open');
+  A.ok(/tile\.asks \? 'NEEDS YOU' : 'ALL QUIET'/.test(require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/hudmode.js'), 'utf8')), 'and never says ALL QUIET over one');
   A.eq([H.fmtClock(42_000), H.fmtClock(725_000), H.fmtClock(3_723_000), H.fmtClock(-1)], ['0:42', '12:05', '1:02:03', ''], 'run clock');
 }
 

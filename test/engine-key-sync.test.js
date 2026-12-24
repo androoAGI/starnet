@@ -52,8 +52,9 @@ function sandbox(opts) {
       get length() { return store.size; }
     },
     fetch: async (url, init) => {
-      const body = JSON.parse(init.body);
-      posts.push({ url, body });
+      const body = JSON.parse(init.body), order = body.order;
+      delete body.order;   // its place among this browser's changes: asserted on its own below
+      posts.push({ url, body, order, keepalive: init.keepalive === true });
       const r = respond(body, posts.length);
       if (r === 'throw') throw new TypeError('Failed to fetch');
       return { ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => JSON.stringify(r.body) };
@@ -73,6 +74,7 @@ function sandbox(opts) {
     A.eq(s.posts.length, 1, 'one hand-over to the station');
     A.eq(s.posts[0].url, '/api/providers/engine-key', 'through the token-gated engine-key route (the page fetch wrapper adds the launch token)');
     A.eq(s.posts[0].body, { provider: 'openrouter', key: 'sk-or-v1-page', keyPool: ['alt-1'], baseUrl: '' }, 'the FULL config: key + backups + endpoint (an explicit save carries no boot mark)');
+    A.ok(/^[a-z0-9]{16}$/.test(s.posts[0].order.by) && s.posts[0].order.n === 1 && s.posts[0].keepalive, 'numbered among this browser\'s changes, and sent even when the page closes: ' + JSON.stringify(s.posts[0].order));
     A.eq(r && r.engine && r.engine.ok, true, 'setKey resolves with the station\'s answer');
     A.eq(r.engine.keySource, 'station', 'presence only: where unattended runs get the key');
     A.eq(s.sync('openrouter'), { rev: 'rev1', pending: false }, 'the page remembers the station revision it proved');
@@ -177,13 +179,14 @@ function sandbox(opts) {
   /* ---- wiring the sandbox can't see ---- */
   const initBody = harness.slice(harness.indexOf('async function init()'), harness.indexOf('function normalizeProviderId'));
   A.ok(/if \(!DESKTOP\) \{ syncEngineKeysOnBoot\(\)\.then\(refreshProviderReadiness\); return; \}/.test(initBody), 'init() hands the saved configs over once per page boot, without awaiting it');
-  A.ok(/const stored = await Promise\.resolve\(setKey\(candidate, p\)\);[\s\S]{0,200}engine: stored\.engine/.test(harness), 'validateAndSetKey passes the station\'s answer to SETTINGS');
+  A.ok(/stored = await Promise\.resolve\(setKey\(candidate, p\)\);[\s\S]{0,520}engine: stored\.engine/.test(harness), 'validateAndSetKey passes the station\'s answer to SETTINGS');
   A.ok(/writeScoped\(LS\.baseUrl, p, u \|\| ''\);[\s\S]{0,700}return syncEngineKey\(p\)\.then\(async engine => \{ readinessCache\.invalidate\(p\); await refreshProviderReadiness\(\); return \{ engine \}; \}\);/.test(harness), 'an endpoint saved in the browser reaches the station, invalidates pre-write reads, refreshes readiness, and resolves its answer');
   const station = read('frontend', 'app', 'stationui.js');
   A.ok(/function warnIfStationLacksKey\(res\) \{[\s\S]{0,200}e\.ok === false && e\.error\) notify\('⚠ ' \+ e\.error, 'warn', undefined, \{ key: 'engine-key' \}\)/.test(station), 'SETTINGS shows the station\'s refusal as a warning (one toast slot)');
   A.eq((station.match(/warnIfStationLacksKey\(res\);/g) || []).length, 6, 'beside each key save (add, edit, inline), the backup pool, the endpoint editor and the CUSTOM endpoint add (GitHub #113)');
-  A.ok(/Promise\.resolve\(h\.setKey\('', row\.provider\)\)\.then\(warnIfStationLacksKey\)/.test(station), 'after REMOVE');
-  A.ok(/Promise\.resolve\(h\.setBaseUrl\('', 'custom'\)\)\.then\(warnIfStationLacksKey\)/.test(station), 'and after the keyless CUSTOM endpoint REMOVE');
+  A.ok(/const gone = said => r => \{ [^\n]*return warnIfStationLacksKey\(r\); \};/.test(station), 'REMOVE says so once the station has answered, and hands that answer to the warning');
+  A.ok(/Promise\.resolve\(h\.setKey\('', row\.provider\)\)\.then\(gone\(/.test(station), 'after REMOVE');
+  A.ok(/Promise\.resolve\(h\.setBaseUrl\('', 'custom'\)\)\.then\(gone\(/.test(station), 'and after the keyless CUSTOM endpoint REMOVE');
   A.ok(/const count = \(res && typeof res === 'object'\) \? Number\(res\.count\) \|\| 0 : res;/.test(station), 'the backup-pool toast reads the count out of { count, engine }');
   A.ok(/'stored in this browser and on this station, so routines can use it'/.test(station) && /keyStoreClause\(res\)/.test(station) && !/keyStoreClause\(\)/.test(station),
     'a key the station proved it holds is never described as "stored locally in this browser" only');

@@ -628,7 +628,7 @@ const statusText = html => { const m = /<span[^>]*>([^<]*)<\/span>/.exec(String(
 function viaWindow(job, row) {
   const fns = new Function('esc', 'fmtRel', 'RunOutcome', WINDOW_FNS + '\nreturn { lastResult, historyLine };')(v => String(v == null ? '' : v), () => 'just now', RunOutcome || undefined);
   let body = '';
-  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => [Object.assign({}, row, { cronJobId: job.id })] }, r => r);
+  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', 'withRerun', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => [Object.assign({}, row, { cronJobId: job.id })] }, r => r, { row: r => r });
   history({ url: '/api/cron/history?id=' + job.id }, { writeHead() {}, end(b) { body = b; } });
   const runs = (JSON.parse(body || '{}').runs) || [];
   return { card: statusText(fns.lastResult(job)), history: runs.length ? statusText(fns.historyLine(runs[0])) : '(no history row)' };
@@ -637,7 +637,7 @@ function viaWindow(job, row) {
 function viaHistory(job, rows) {
   const fns = new Function('esc', 'fmtRel', 'RunOutcome', WINDOW_FNS + '\nreturn { lastResult, historyLine };')(v => String(v == null ? '' : v), () => 'just now', RunOutcome || undefined);
   let body = '';
-  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => rows.map(r => Object.assign({}, r, { cronJobId: job.id })) }, r => r);
+  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', 'withRerun', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => rows.map(r => Object.assign({}, r, { cronJobId: job.id })) }, r => r, { row: r => r });
   history({ url: '/api/cron/history?id=' + job.id }, { writeHead() {}, end(b) { body = b; } });
   const out = {};
   for (const r of (JSON.parse(body || '{}').runs) || []) out[r.runId] = statusText(fns.historyLine(r));

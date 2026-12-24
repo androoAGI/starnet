@@ -39,8 +39,8 @@ async function startModel() {
 }
 // the page's own card, and what a person reads on it
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'routines.js'), 'utf8');
-const row = new Function('esc', 'human', 'fmtRel', 'schedulerArmed', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine',
-  A.fnBody(PAGE, 'function row(j)') + '\nreturn row;')(String, String, String, true, ...Array(5).fill(() => ''));
+const row = new Function('esc', 'human', 'fmtRel', 'schedulerArmed', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine', 'failureWords',
+  A.fnBody(PAGE, 'function row(j)') + '\nreturn row;')(String, String, String, true, ...Array(6).fill(() => ''));
 const says = job => {
   const html = row(job), paused = /⚠ (access paused[^<]*)</.exec(html);
   return { paused: paused ? paused[1] : '', shows: ['⌘ terminal', '⧉ connected tools', '▣ images'].filter(x => html.indexOf('>' + x + '<') >= 0).map(x => x.slice(2)),
@@ -121,17 +121,30 @@ const says = job => {
     // 6. Full Access: the run needs no saved access, so nothing is paused when the model changes
     const full = { name: 'Captain', system: 'You are the Captain.', approvalMode: 'full', executionProfile: 'this-computer' };
     A.eq(await roster(full), [200, undefined], 'the agent gets Full Access');
+    // a schedule of its own that runs a script first (it never ran again after a model change, and nothing said so: 0.17 review, upgrade case 8)
+    const check = path.join(ws, 'agent', 'check.js'); fs.mkdirSync(path.dirname(check), { recursive: true });
+    fs.writeFileSync(check, "require('fs').appendFileSync('CHECKED.txt', 'x');\nconsole.log('checked');\n");
+    const scripted = await st.viaDesk('POST', '/api/cron', { name: 'check', prompt: 'Say what the check printed.', script: 'check.js', schedule: 'every 6h', agentId: 'agent', unattendedGrants: ['workbench'] });
+    A.eq(scripted.status, 200, 'and a schedule with a script: ' + JSON.stringify(scripted.body).slice(0, 160));
+    const checks = () => { const f = findFile(ws, 'CHECKED.txt'); return f ? fs.readFileSync(f, 'utf8').length : 0; };
+    const checkRuns = async () => { const n = checks(); await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: scripted.body.job.id }); return checks() - n; };
+    A.eq(await checkRuns(), 1, 'its script runs');
     A.eq(await roster(Object.assign({}, full, { model: 'other/model' })), [200, undefined], 'and then another model');
     const moved = await job(id);
     A.eq(moved.wire.model, 'other/model', 'the schedule follows its agent');
     A.eq(says(moved), { paused: '', shows: ['terminal', 'connected tools', 'images'], keys: [] }, 'no badge');
     A.eq(await got(id), { terminal: true, images: 1, without: [] }, 'and the run keeps its tools, and says nothing is missing');
+    A.eq([await checkRuns(), says(await job(scripted.body.job.id)).paused], [1, ''], 'and the script of the other schedule still runs, as its card says');
+    const kept = fs.readFileSync(check, 'utf8'); fs.appendFileSync(check, '// changed\n');
+    A.eq(await checkRuns(), 0, 'a script that changed since the yes still does not');
+    fs.writeFileSync(check, kept);
 
     // 7. back to asking first, on a model nobody confirmed: now the run does go without, and the card says so
     A.eq(await roster({ name: 'Captain', system: 'You are the Captain.', model: 'other/model' }), [200, undefined], 'the agent asks first again');
     A.eq(says(await job(id)), { paused: 'access paused · review model', shows: [], keys: ['review-access', 'allow-images'] }, 'the card says paused, for the model');
     const run7 = await got(id);
     A.eq([run7.terminal, run7.images, run7.without.length], [false, 0, 1], 'and so does the run');
+    A.eq([await checkRuns(), says(await job(scripted.body.job.id)).paused], [0, 'access paused · review model'], 'its script does not run either, and that card says why');
 
     // 8. images it had, paused with the rest, are allowed again on their own
     const again = String((await st.call(st.API, 'POST', '/api/cron/update', press)).body.deskConfirm?.summary);

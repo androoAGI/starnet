@@ -145,6 +145,7 @@ ok(/body\.querySelectorAll\('\[data-act="to-prov-card"\]\[data-provider\]'\)\.fo
   ok(expanded(), 'manually opening a quiet group survives repaint');
   ok(!/CONNECTED|READY|VERIFIED/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), 'the head claims no connection state of its own');
   ok(/'<div class="prov-fold-body">' \+ have\.concat\(rest\)\.map\(pi => html\[pi\]\)\.join\(''\) \+ '<\/div><\/details>'/.test(fn), 'the cards inside are the same cards');
+  ok(/isClaude \? configured && !!first\.loggedIn && readiness\.credential\.status !== 'unavailable'/.test(station), 'a Claude Code check that failed is said on its card: the remembered SIGNED IN row does not speak for it');
   ok(/setUp\[p\.id\] = !!\(credentialSaved \|\| configured \|\| codexDead \|\| cardFlow \|\| claudeBox\);/.test(station)
     && /unsure\[p\.id\] = readiness\.credential\.status === 'unknown' \|\| readiness\.credential\.status === 'unavailable';/.test(station)
     && /if \(p\.credits\) \{ setUp\[p\.id\] = creditsProv\.state === 'linked' \|\| creditsProv\.state === 'saved';/.test(station),
@@ -198,7 +199,19 @@ ok(/& \.set-current \{[^}]*font-size: 17px;[^}]*overflow-wrap: anywhere;/.test(f
 // LOOKING IS NOT SWITCHING (live walkthrough 2026-10-13): one click on the unconfigured CUSTOM card made it the station's
 // brain and every later run failed. A card says whether it is set up; a click on one that is not opens its setup instead.
 ok(/data-configured="' \+ \(configured \? '1' : '0'\) \+ '"/.test(station), 'each provider card says whether it is set up');
-ok(/if \(card\.dataset\.configured === '0' && \(p !== activeProv\(\) \|\| p === 'antigravity'\)\) \{[\s\S]{0,400}return;\s*\}\s*if \(p === 'antigravity'\) \{\s*AgyCard\.select\([\s\S]{0,225}return;\s*\}\s*h\.setProv\(p\);/.test(station), 'a disconnected card returns before either the Antigravity model pick or a standard provider switch');
+ok(/if \(card\.dataset\.configured === '0' && \(p !== activeProv\(\) \|\| p === 'antigravity'\)\) \{[\s\S]{0,480}return;\s*\}\s*if \(p === 'antigravity'\) \{\s*AgyCard\.select\([\s\S]{0,225}return;\s*\}\s*h\.setProv\(p\);/.test(station), 'a disconnected card returns before either the Antigravity model pick or a standard provider switch');
+
+// The credits card is drawn by its own function, and that one never said it was not set up: a look at STARNET MANAGED on a
+// station with no linked account made it the station's brain, and the next start asked to reconnect (button test 2026-12-22).
+{
+  const i = station.indexOf('  function creditsProviderCard(p, pi, active) {'), j = station.indexOf('\n  }\n', i);
+  ok(i > 0 && j > i, 'sliced the credits card');
+  const draw = state => new Function('creditsProv', 'stationBrain', 'fmtUsd', 'esc', 'providerLogoHtml', 'providerNeed', station.slice(i, j + 4) + '\nreturn creditsProviderCard({ id: "starnet", name: "STARNET MANAGED", endpoint: "e" }, 0, "openrouter");')(
+    { state, balanceUsd: 5, tier: '' }, () => ({ model: 'm' }), n => '$' + n, String, () => '', () => 'need');
+  ok(/data-provider="starnet" data-configured="0"/.test(draw('linkable')), 'an unlinked credits card says it is not set up, so pressing it switches nothing');
+  ok(/data-configured="1"/.test(draw('linked')) && /data-configured="1"/.test(draw('saved')), 'a linked or saved credits account can be chosen');
+  ok(/p === 'starnet' \? 'link this station on its card first'/.test(station), 'the notice names the step the credits card offers');
+}
 
 // ONE LIVE LANDING (org P03 review): focusProvider sliced out of the shipped file and run over a fake Settings window and a
 // fake clock. A newer door ends the older landing (whose stay() loop used to re-land the pane on ITS card after the newer

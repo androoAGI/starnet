@@ -288,7 +288,7 @@
     if (S.linkState === 'open') { lamp.classList.add('ok'); label.textContent = 'LINKED'; }
     else if (S.linkState === 'offline') { lamp.classList.add('down'); label.textContent = 'OFFLINE' + (S.lastOkAt ? ' · ' + ago(Date.now() - S.lastOkAt).toUpperCase() : ''); }
     else if (S.linkState === 'removed') { lamp.classList.add('down'); label.textContent = 'NOT PAIRED'; }
-    else { lamp.classList.add('busy'); label.textContent = 'CONNECTING'; }
+    else { lamp.classList.add('busy'); label.textContent = S.waiting ? 'WAITING' : 'CONNECTING'; }
   }
 
   /* ---------- connection ---------- */
@@ -301,9 +301,11 @@
     c.onEvent(onEvent);
     c.onStatus((s, detail) => {
       if (c !== S.client) return;
-      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; resetClock(); }
+      if (s === 'open') { S.linkState = 'open'; S.waiting = false; S.retryMs = 1000; resetClock(); }
       else if (s === 'closed') {
         const code = detail && detail.code;
+        S.waiting = /waiting for approval/.test((detail && detail.reason) || '');   // a new phone: the computer has not approved it yet
+        if (S.waiting) S.retryMs = 3000;
         S.linkState = code === 4401 ? 'removed' : (code === 4404 ? 'offline' : (S.lastOkAt ? 'offline' : 'connecting'));
         S.latency = null;
         if (S.linkState !== 'removed') scheduleReconnect();
@@ -658,6 +660,8 @@
       if (S.viewNone && S.deskOpen) { hero.eb.textContent = 'ALMOST THERE'; hero.es.textContent = 'StarNet is open on your computer but has not drawn your station yet. Bring its window to the front for a moment.'; }
       else if (S.viewNone) { hero.eb.textContent = 'NO PICTURE YET'; hero.es.textContent = 'Open StarNet on your computer and your station appears here.'; }
       else if (S.linkState === 'open') { hero.eb.textContent = 'LOADING YOUR STATION'; hero.es.textContent = ''; }
+      else if (S.waiting) { hero.eb.textContent = 'APPROVE THIS PHONE'; hero.es.textContent = 'On your computer, open SETTINGS › REMOTE in StarNet and approve it' + (S.rec.station.fingerprint ? '. Its code is ' + S.rec.station.fingerprint : '') + '.'; }
+      else if (S.linkState === 'connecting' && !S.lastOkAt) { hero.eb.textContent = 'CONNECTING'; hero.es.textContent = ''; }
       else { hero.eb.textContent = 'STATION OFFLINE'; hero.es.textContent = 'The picture appears when your station is reachable.'; }
       return;
     }
@@ -927,7 +931,7 @@
     $('back').hidden = !pushed; $('gear').hidden = pushed; $('tabs').hidden = pushed || S.linkState === 'removed';
     const openRow = S.thread && S.threads.find(x => x.streamId === S.thread.streamId);
     const bw = $('bar-well'); bw.hidden = !S.thread; if (S.thread) bw.replaceChildren(well(S.thread.agentId, 'sm'));
-    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user');
+    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user' && !t.station && !t.from);
     $('bar-title').textContent = S.thread ? ((openRow && (plain(openRow.title) || plain(openRow.preview))) || (firstSaid && plain(firstSaid.content).slice(0, 80)) || agentName(S.thread.agentId)) : S.file ? (S.file.name || 'FILE') : S.page === 'settings' ? 'SETTINGS'
       : S.tab === 'sessions' ? 'SESSIONS' :  ((S.status && S.status.station) || 'STATION');
     const sub = $('bar-sub'); sub.hidden = !S.thread;
@@ -1282,9 +1286,10 @@
     if (!turns && !S.thread.retry) log.appendChild(el('div', 'empty', 'Loading…'));
     if (turns) {
       const hasPics = (t) => Array.isArray(t.attachments) && t.attachments.length > 0;
-      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path));
+      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path) || (t.line === 'ended' && !!t.content));
+      if (!shown.length && !S.thread.retry && !streamLive(S.thread.streamId)) log.appendChild(el('div', 'empty', 'No messages here yet.'));   // a chat holding only the desk's own notes opened as a blank screen
       let lastProse = -1;
-      shown.forEach((t, i) => { if (!t.deliverable) lastProse = i; });
+      shown.forEach((t, i) => { if (!t.deliverable && t.line !== 'ended') lastProse = i; });
       shown.forEach((t, i) => {
         const who = t.agentId || S.thread.agentId;
         if (t.deliverable) {   // a file a run wrote: the picture itself, or a chip that opens the file
@@ -1292,8 +1297,9 @@
           m.appendChild(deliverableNode(t.deliverable, who));
           log.appendChild(m); return;
         }
+        if (t.line === 'ended') { log.appendChild(el('div', 'note-line', t.content)); return; }   // how a run ended: the station's line, never the agent's words
         const m = el('div', 'msg ' + (t.role === 'user' ? 'user' : 'agent'));
-        m.appendChild(el('span', 'who', t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
+        m.appendChild(el('span', 'who', t.station ? (t.line && t.line !== 'step' ? 'STATION' : 'WORKFLOW') : t.from ? agentName(t.from).toUpperCase() + ' · BRIEF' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
         if (hasPics(t)) {   // the pictures sent with this turn (from the phone or the desk), kept in the agent's workspace
           const box = el('div', 'files');
           for (const a of t.attachments) box.appendChild(fileNode(S.thread.agentId, a.path, a.name, a.kind === 'image'));
@@ -1498,11 +1504,11 @@
       for (const j of S.routines) {
         const row = el('div', 'row');
         // `held`: the station's scheduling is OFF or E-STOPped — no routine fires, so no live dot and no cadence for it
-        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held) ? ' ok' : '')));
+        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held && !j.waits) ? ' ok' : '')));
         const t = el('span', 't');
         t.appendChild(el('b', null, j.name || j.prompt || j.id));
         // `done`: a one-time schedule that is over ('completed', 'stopped', 'failed'): it cannot be resumed (an older station does not send it)
-        const when = j.done ? j.done : j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.schedule || 'scheduled') : 'paused';
+        const when = j.done ? j.done : j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.waits || j.schedule || 'scheduled') : 'paused';
         t.appendChild(el('span', null, when + (j.agentId ? ' · ' + agentName(j.agentId) : '')));
         row.appendChild(t);
         const b = el('button', 'btn', j.enabled ? 'Pause' : 'Resume'); b.type = 'button';

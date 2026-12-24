@@ -7,7 +7,7 @@ const ImproveCommit=(()=>{
   const fail=error=>({error});
   const stamp=d=>JSON.stringify([d.key,d.version,d.routeVersion,d.name,d.room,d.appId,d.appCreatedAt,
     d.tasks,d.i,d.dirty,!!d.requireInput,d.pendingId,d.job?.id,d.job?.line,d.job?.status,d.attempt]);
-  function create({ui,active,btn,warn,changed}) {
+  function create({ui,active,btn,warn,changed,typed,notice}) {
     const M=typeof StripModel!=='undefined'?StripModel:require('./stripmodel');
     const Edit=typeof WorkflowEdit!=='undefined'?WorkflowEdit:require('./workflowedit');
     const {esc,name}=ui;
@@ -117,11 +117,12 @@ const ImproveCommit=(()=>{
         }},
         active:()=>pending===op,btn,esc,name,warn:msg=>stop(op,msg),
         backed:()=>{if(pending===op) pending=null;},
+        typed,notice,   // with words typed for a request, Undo opens the review too: nothing goes along unseen
         finished:(_,receipt)=>done(op,receipt),
         autoConfirm:receipt=>{
           op.held=true;
           op.summary=JSON.stringify(receipt.summary.map(({id,enabled,at,custom})=>[id,enabled,at,custom]));
-          return op.undo && current(op) && last?.summary===op.summary && !receipt.summary.some(j=>j.approvals);
+          return op.undo && current(op) && last?.summary===op.summary && !receipt.summary.some(j=>j.approvals || j.owed);
         }
       });
       await op.edit.check(op.draft,l.route.row,()=>write(op));
@@ -157,6 +158,7 @@ const ImproveCommit=(()=>{
       if(jobs.length && !op.summary && !(op.undo && last?.summary===summary)) {
         op.summary=summary;
         op.review=true;
+        op.requests=jobs.map(j=>String(j.prompt||'').trim()).filter((p,i,all)=>p && all.indexOf(p)===i);
         ui.paint(); ui.focus('[data-strip="edit-back"]');
         return;
       }
@@ -199,7 +201,8 @@ const ImproveCommit=(()=>{
       const title=op.wrote?'Saving this step…':'Checking schedules…';
       const body=op.review?'<div class="ws-toolbar">'+btn('edit-back','‹ Back')+
         '<strong>Apply to future runs?</strong></div><div class="ws-floor-summary">Only this step changes. '+
-        'Scheduled requests stay as written. Check them in Schedules.</div>'+
+        'Scheduled requests stay as written'+esc(op.requests.map((p,i)=>(i?', ':': ')+'“'+(p.length>160?p.slice(0,159)+'…':p)+'”').join(''))+
+        '. Check them in Schedules.</div>'+
         '<ol class="ws-scheduled-steps" tabindex="0"><li><b>Step '+(op.target.index+1)+' · '+
         esc(name(op.target.aid))+'</b> '+esc(op.text)+'</li></ol><div class="ws-actions">'+
         btn('edit-apply','Apply changes','ws-primary')+'</div>':'<div class="ws-floor-summary" role="status">'+title+'</div>';
@@ -217,8 +220,9 @@ const ImproveCommit=(()=>{
       }
       return true;
     }
+    const wire=strip=>pending?.edit?.wire(strip), holds=(id,shown)=>pending?.target.view===shown && !!pending.edit?.holds(id);
     function reset() {pending=null;last=null;}
-    return {capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset};
+    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset,holds};
   }
   return {create};
 })();

@@ -88,7 +88,7 @@ function sendRig(opts) {
   const ctx = {
     console, Promise, JSON, setTimeout, Channels, Date, Math,
     localStorage: memStorage(opts && opts.brokenStorage),
-    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(), stoppedRuns: new Set(),
+    activeWs: { id: 'ws1' }, queued: new Map(), sentNow: new Map(), heldBack: new Map(), stoppedRuns: new Set(), stoppedOutside: new Set(),
     localLine: t => lines.push(t), renderQueued: () => {}, flushQueued: id => flushed.push(id),
     input: { value: '' }, autoGrowInput: () => {},
     fetch: (url, o) => { posts.push(JSON.parse(o.body)); return new Promise(res => { answer = res; }); }
@@ -287,7 +287,7 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     // the queue drains a queued-with-photos message as ONE turn carrying its photos — never the words now and the photos later
     const fq = A.fnBody(src, 'function flushQueued');
     const sent = [];
-    const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  activeWs: { id: 'ws1' }, crewJoining: new Set(), isBusy: () => false, renderQueued: () => {}, send: (...a) => sent.push(a),
+    const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  activeWs: { id: 'ws1' }, crewJoining: new Set(), stoppedOutside: new Set(), isBusy: () => false, renderQueued: () => {}, send: (...a) => sent.push(a),
       queued: new Map([['ws1', [{ text: 'look at these', atts: [{ id: 'a1', kind: 'image' }] }, 'then this']]]) });
     vm.runInContext(fq + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n;this.__fq = flushQueued;', ctx);
     ctx.__fq('ws1');
@@ -300,7 +300,7 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     const fq = A.fnBody(src, 'function flushQueued');
     const load = (activeId, result) => {
       const calls = { restored: [], rendered: 0 };
-      const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  activeWs: { id: activeId }, crewJoining: new Set(), isBusy: () => false, send: () => result, queued: new Map([['ws1', [{ text: 'look', atts: [{ id: 'a1' }] }, 'then this']]]),
+      const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  activeWs: { id: activeId }, crewJoining: new Set(), stoppedOutside: new Set(), isBusy: () => false, send: () => result, queued: new Map([['ws1', [{ text: 'look', atts: [{ id: 'a1' }] }, 'then this']]]),
         renderQueued: () => { calls.rendered++; }, restoreQueued: id => calls.restored.push(id) });
       vm.runInContext(fq + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n;this.__fq = flushQueued;', ctx);
       return { ctx, calls };
@@ -338,7 +338,7 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     const rig = (opts = {}) => {
       const h = { queued: new Map(), sent: [], handoffs: [], lines: [], pruned: [], revoked: [], kicks: [], busy: opts.busy !== false, input: { value: '' } };
       h.ws1 = { id: 'ws1' }; h.ws2 = { id: 'ws2' };
-      const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  input: h.input, activeWs: h.ws1, focusVersion: 0, queued: h.queued, crewJoining: new Set(), GoalLoop: {}, kickGoal: ws => h.kicks.push(ws.id), console, pendingAtts: [],
+      const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  input: h.input, activeWs: h.ws1, focusVersion: 0, queued: h.queued, crewJoining: new Set(), stoppedOutside: new Set(), GoalLoop: {}, kickGoal: ws => h.kicks.push(ws.id), console, pendingAtts: [],
         URL: { revokeObjectURL: url => h.revoked.push(url) }, isBusy: () => h.busy,
         recordSent() {}, closeSlash() {}, autoGrowInput() {}, renderQueued() {}, renderAttachStrip() {}, stepOfferAside() {}, composerContextIssue: () => null, pendingAskFor: () => false,
         pruneUpload: ref => h.pruned.push(ref), localLine: line => h.lines.push(line),

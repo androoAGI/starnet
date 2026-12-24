@@ -176,6 +176,19 @@ const ENV = { STARNET_REMOTE_RELAY: 'off', SKYNET_REMOTE_RELAY: 'off',
       A.eq((await runtime('rook')).approvalMode, 'ask', 'and still after a restart');
       const again = await fixture.json('POST', '/api/agent/approval', { agentId: 'rook', mode: 'ask' });
       A.eq(again.body && again.body.save, 'agrees', 'a second /yolo off finds the save already agrees (no write)');
+      // /model with no page (12-23): on a model without levels the agent runs at 'none'; the level it chose rides beside that and
+      // comes back with the next model, on the roster and in the save the app opens with. A level named here is the new choice.
+      const savedRow = async () => { const s = (await fixture.json('GET', '/api/save?agent=agent')).body.save || {}; const r = (s.agents || []).find(a => a && a.id === 'rook') || {}; return [r.model, r.reasoningEffort, r.effortChoice]; };
+      const rosterRow = () => { const r = onDisk('rook') || {}; return [r.model, r.reasoningEffort, r.effortChoice]; };
+      await push([row('agent', 'HERO', 'station-gear'), row('rook', 'ROOK', 'station-gear', { reasoningEffort: 'none', effortChoice: 'high' })]);
+      const m1 = await fixture.json('POST', '/api/agent/model', { agentId: 'rook', model: 'test/thinker', provider: 'openrouter' });
+      A.eq([m1.status, m1.body && m1.body.via, m1.body && m1.body.save], [200, 'roster', 'patched'], '/model with no page: ' + JSON.stringify(m1.body));
+      A.eq([rosterRow(), (await savedRow()).slice(0, 2)], [['test/thinker', 'high', 'high'], ['test/thinker', 'high']], 'the agent\'s own HIGH comes along, on the roster and in the save');
+      const m2 = await fixture.json('POST', '/api/agent/model', { agentId: 'rook', model: 'test/thinker', provider: 'openrouter', effort: 'low' });
+      A.eq([m2.status, rosterRow(), await savedRow()], [200, ['test/thinker', 'low', 'low'], ['test/thinker', 'low', 'low']], 'a level named in the terminal is the agent\'s choice from then on');
+      await push([row('agent', 'HERO', 'station-gear'), row('rook', 'ROOK', 'station-gear', { reasoningEffort: 'none' })]);
+      await fixture.json('POST', '/api/agent/model', { agentId: 'rook', model: 'test/other', provider: 'openrouter' });
+      A.eq(rosterRow().slice(0, 2), ['test/other', 'none'], 'OFF with nothing kept beside it stays OFF');
       // /yolo on stays roster-only: the app's own (safer) saved setting applies again when it opens. With no app open,
       // giving Full Access is the desk's call (GHSA-2hpj #1): the key alone is refused, and the code the station printed
       // (what `starnet`'s /yolo reads over IPC, or the person types as /yolo on <code>) lets it through

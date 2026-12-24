@@ -120,7 +120,7 @@
       '<div id="mc-notices"></div>' +
       '<div id="mc-list" class="mc-list"><span class="loading pulse">loading…</span></div>' +
       '<details class="mc-adv"><summary>About connected services</summary>' +
-        '<p class="set-about">Remote http(s) MCP servers. Secrets are stored locally by the sidecar and never displayed. ' +
+        '<p class="set-about">Remote http(s) MCP servers. Secrets stay on this computer and are never shown. ' +
         'Looking to chat with your agent <i>from</i> Slack or Telegram instead? That’s the <b>CHANNELS</b> window.</p></details>' +
       // CONNECTED shows what you have first (UX night 10-26): this form stood open under the list, so a newcomer's first
       // sight of the section was "a short handle for this server … mcp__<id>__<tool>". It is one click away instead.
@@ -226,7 +226,7 @@
         '<input id="ky-name" class="key-input" placeholder="platform name — e.g. Resend" autocomplete="off" spellcheck="false" maxlength="64">' +
         '<input id="ky-key" type="password" class="key-input" placeholder="API key — or a 1Password reference (op://vault/item/field)" autocomplete="off" spellcheck="false">' +
         '<input id="ky-docs" class="key-input" placeholder="API docs URL (optional — helps agents use the service)" autocomplete="off" spellcheck="false">' +
-        '<div class="mc-hint">Stored locally by the sidecar and shown as ····last4 only. Agents get it as an environment variable ' +
+        '<div class="mc-hint">Kept on this computer and shown as ····last4 only. Agents get it as an environment variable ' +
           '(e.g. <code>RESEND_API_KEY</code>) in their shell, so they can call the platform’s API directly.</div>' +
         // 1PASSWORD: the same field takes a secret reference. Only the reference is saved; the sidecar reads the key with
         // the 1Password CLI when an agent needs it and keeps it in memory (sidecar/onepassword.js).
@@ -1192,7 +1192,7 @@
     }
     // EVERY JSON EXCHANGE HERE IS Harness.api.post (truthful acks, 2026-11-03): a refusal is the station's answer, worded by
     // Harness.api.why, and "connected" / "saved" appear only on r.ok. The bare postJSON helper threw the Response away at
-    // three sites, so a plain-text refusal parsed to {} and read as "not connected" or "failed to reach the sidecar".
+    // three sites, so a plain-text refusal parsed to {} and read as "not connected" or "the station did not answer".
     // A save or reload waits on the server's connector handshake (up to 120 s), so its deadline outlasts that.
     const CONNECT_WAIT = { timeoutMs: 180000 };
 
@@ -1341,7 +1341,7 @@
           notify('Connector "' + id + '" ' + (editing ? 'saved' : 'connected'), 'good');
           resetForm();
         } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('state: ' + (j.state || 'error'))); sfx('bad'); }
-      } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'failed to reach the sidecar'); sfx('bad'); }
+      } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       refresh();
     });
     refresh();
@@ -1438,7 +1438,7 @@
             '</details></div>'
         : (e.authType === 'apikey' || e.deviceFlow) && !e.platformApi
         ? '<div class="cc-key" style="display:none"><div class="mc-hint">1. Open your ' + esc(e.name) + ' account and create an API key or token. ' + (e.homepage ? '<a href="' + esc(e.homepage) + '" target="_blank" rel="noopener">Open ' + esc(e.name) + ' ↗</a>' : '') + '<br>2. Paste it below, then choose CONNECT.</div><input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="' + esc(e.name) + ' API key or token" placeholder="' + esc(e.name) + ' API key / token" autocomplete="off" spellcheck="false">' +
-            '<div class="mc-hint">Stored locally by the sidecar, sent as ' + keyDelivery + ', never displayed again.</div></div>'
+            '<div class="mc-hint">Kept on this computer, sent as ' + keyDelivery + ', never displayed again.</div></div>'
         : '';
       const clientField = e.installed && e.googleApi && e.signInAvailable === false
         ? '<div class="mc-hint">' + esc(e.signInMessage || 'Google sign-in is not available in this build. StarNet needs to finish enabling it. No account setup is required from you.') + '</div>' : '';
@@ -1562,7 +1562,7 @@
           if (card) { if (card.hidden) ccSetFilter('all'); ccFlash(card); }
           else { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ "' + jid + '" is not in the catalog'; }
         }
-      } catch (_) { ccListEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to browse the catalog.</div>'; }
+      } catch (_) { ccListEl.innerHTML = '<div class="mc-detail">The station is not answering. The list shows here once it is back.</div>'; }
     }
     /* Tier filter. Hides cards, then hides any category group left with nothing visible — a category
        heading over an empty grid reads as a broken render. The per-group count re-states what is SHOWN
@@ -1671,7 +1671,7 @@
           ccMsgEl.classList.add('ok'); ccMsgEl.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
           notify('Connector "' + e.name + '" connected', 'good');
         } else { ccMsgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('could not connect (' + (j.state || 'error') + ')')); sfx('bad'); }
-      } catch (err) { ccMsgEl.textContent = '✕ ' + ((err && err.message) || 'failed to reach the sidecar'); sfx('bad'); }
+      } catch (err) { ccMsgEl.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
     }
@@ -1995,7 +1995,7 @@
         const [cRes, gRes] = await Promise.all([readJSON('/api/connectors'), readJSON('/api/connectors/catalog')]);
         // The CONNECTORS read is what decides "you have none" — if it failed, say so instead of asserting zero.
         // The catalog is only display sugar (names); a failed catalog degrades labels, never the count.
-        if (!cRes.ok) { kyPlatShown(true); kyPlatEl.innerHTML = readFailLine(cRes, 'sidecar offline — start it to see connected platforms.'); return; }
+        if (!cRes.ok) { kyPlatShown(true); kyPlatEl.innerHTML = readFailLine(cRes, 'The station is not answering. Your connections show here once it is back.'); return; }
         const cj = cRes.json, gj = gRes.json;
         const byId = {};
         for (const e of ((gj && gj.connectors) || [])) byId[e.id] = e;
@@ -2013,7 +2013,7 @@
             '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'SERVICES' : 'CONNECTED › SERVICES') + '</div>' +
           '</div>';
         }).join('');
-      } catch (_) { kyPlatShown(true); kyPlatEl.innerHTML = '<div class="mc-detail">sidecar offline — start it to see connected platforms.</div>'; }
+      } catch (_) { kyPlatShown(true); kyPlatEl.innerHTML = '<div class="mc-detail">The station is not answering. Your connections show here once it is back.</div>'; }
     }
     // BOTTOM: the custom store. Checkbox = kill-switch (key stays saved, agents stop seeing it); ✕ deletes.
     // "read 4 min ago" from the sidecar's own read time (refReadAt) — never a client-side guess
@@ -2056,7 +2056,7 @@
       // same law as readJSON's banner above: an errored read must never render as a CONFIRMED
       // empty key list, and a refusal (403 plain-text) is not an offline station.
       const res = await readJSON('/api/servicekeys');
-      if (!res.ok) { kyListEl.innerHTML = readFailLine(res, 'sidecar offline — start it to manage keys.'); return; }
+      if (!res.ok) { kyListEl.innerHTML = readFailLine(res, 'The station is not answering. Your keys show here once it is back.'); return; }
       const list = (res.json && res.json.keys) || [];
       const n = body.querySelector('#ky-mine-n'); if (n) n.textContent = String(list.length);
       kyListEl.innerHTML = list.length ? list.map(kyRow).join('')
@@ -2091,7 +2091,7 @@
         if (j.saved !== false && !opUnread) notify('Key "' + name + '" saved', 'good');
         kyNameEl.value = ''; kyKeyEl.value = ''; kyDocsEl.value = ''; kyKeyEl.type = 'password';
         body.querySelector('#ky-guide').hidden = true;
-      } catch (e) { kyMsgEl.textContent = '✕ ' + ((e && e.message) || 'failed to reach the sidecar'); sfx('bad'); }
+      } catch (e) { kyMsgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh(); kyRefresh();
     });
     kyListEl.addEventListener('click', async ev => {
@@ -2168,7 +2168,7 @@
           connectBtn.textContent = '▶ CONNECT SPOTIFY';
         }
         return j;
-      } catch (_) { statusEl.textContent = 'sidecar offline — start the full app to connect Spotify.'; return null; }
+      } catch (_) { statusEl.textContent = 'The station is not answering. Open the StarNet app to connect Spotify.'; return null; }
     }
     connectBtn.addEventListener('click', async () => {
       const clientId = (clientInput.value || '').trim();
@@ -2205,7 +2205,7 @@
             if (s && s.connected) { msgEl.textContent = '✓ Spotify connected'; notify('Spotify connected', 'good'); sfx('click'); }
           }
         }, 2000);
-      } catch (e) { msgEl.textContent = '✕ ' + ((e && e.message) || 'failed to reach the sidecar'); sfx('bad'); }
+      } catch (e) { msgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
     });
     disconnectBtn.addEventListener('click', async () => {
       disconnectBtn.disabled = true;

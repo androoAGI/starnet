@@ -65,8 +65,9 @@ function page(f, deferProof, proofReply) {
   const listing = makeRemoteHost({ now: () => 10, roster: () => [], transcript: listingStore,
     deskSessions: () => [{ id: 's', title: 'old', history: f.local }, { id: 'other', title: 'other', history: [clean] }], redact: value => value });
   const summaries = await listing.threads({ limit: 10 });
-  A.eq([batchCalls, batchSize], [1, 3], 'two desktop streams share one cache proof assembly with only their unique owned IDs');
-  A.eq(summaries.find(row => row.streamId === 's').preview, 'FOREIGN_COPY', 'thread-list preview cannot revive an undone cached question');
+  // the copied row is asked about under the chat it names (12-23): its number is taken in the first ask, so it goes alone in a second
+  A.eq([batchCalls, batchSize], [2, 1], 'two desktop streams share one cache proof assembly, a row of a third chat with the same number is asked about on its own');
+  A.eq(summaries.find(row => row.streamId === 's').preview, '', 'thread-list preview cannot revive an undone cached question, nor quote a copied row its own chat cannot prove');
   A.eq(summaries.find(row => row.streamId === 'other').preview, 'OTHER_PREVIEW', 'request order and another stream preview are preserved');
   A.eq(f.store.cacheRetractionsBatch([{ streamId: 's', rowId: clean.rowId }, { streamId: 'other', rowId: clean.rowId }]).state,
     'invalid', 'one row ID cannot carry authority for two streams in a batch');

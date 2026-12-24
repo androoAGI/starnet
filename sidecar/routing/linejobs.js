@@ -464,7 +464,14 @@ function note(state, id, n) {
    step test's own boot finishes one whose session is gone).
    closedNote(runId) -> text (optional): a stage an OUTSIDE AGENT was working on has perhaps done part of its job with its own tools, so the
    job says what the station recorded of it instead of a bare "send it again" ('' = any other stage; sidecar/agy/steps.js). */
-const BOOT_WHY = 'the station stopped while this job was out — send it again';
+const SEND_AGAIN = ' — send it again';   // sidecar/schedule-rerun.js takes it back while the job's own schedule runs it again
+const BOOT_WHY = 'the station stopped while this job was out' + SEND_AGAIN;
+/* A job the station restarted under before any stage of it was on record (a stage is written down BEFORE its run starts): what a webhook
+   answers when its Idempotency-Key comes again, or '' for every other job. */
+function cutBeforeStart(j) {
+  return j && j.status === 'interrupted' && j.stop && j.stop.code === 'restart' && !(j.stages || []).length && !(j.runs || []).length && !owns(j, 'entryAdmission') && !owns(j, 'continuation')
+    ? 'StarNet restarted before any step of this job was on record, and the job will not run any more. Look at it in Workflows, then send the work with a new key if it is still needed.' : '';
+}
 function boot(state, at, ownedIds, closedNote) {
   // Do not replace original bytes while boot-normalizing another row beside an
   // oversized/uncapturable payload. Every public mutation helper refuses it too.
@@ -503,7 +510,7 @@ function boot(state, at, ownedIds, closedNote) {
     const open = saved && saved.ok && saved.value.phase === 'intent' ? saved.value.attempts.filter(a => a.state === 'intent').pop() : null;
     const why = open ? 'the station stopped while ' + open.node.agentId + ' was working on this job, so it is not known whether that stage was paid for and nothing runs it again — STOP closes the job; what already ran is counted'
       : continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing'
-      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : ' — send it again')) : BOOT_WHY;
+      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : SEND_AGAIN)) : BOOT_WHY;
     const where = open ? { agentId: open.node.agentId, dockId: open.node.dockId } : at0 ? { agentId: at0.agentId, dockId: at0.dockId } : null;
     const stop = Object.assign({ code: 'restart', why }, where && where.agentId ? { agentId: where.agentId } : null, where && where.dockId ? { dockId: where.dockId } : null);
     /* (line-hold lane, S4) a resumed job's stage was written down as an INTENT before it was bought. If the station died before its result
@@ -526,7 +533,7 @@ function boot(state, at, ownedIds, closedNote) {
 // the window's list: newest first, the heavy output cut to a glance (the full record is one GET away)
 function summary(j) {
   const s = { id: j.id, line: j.line, name: j.name, text: j.text.slice(0, 240), status: j.status, startedAt: j.startedAt, endedAt: j.endedAt,
-    usd: j.usd, steps: j.runs.length, preview: j.output.replace(/\s+/g, ' ').trim().slice(0, 240), error: j.error, retryOf: j.retryOf,
+    usd: j.usd, steps: j.runs.length, preview: glance(j.output, 240), error: j.error, retryOf: j.retryOf,
     streamId: j.streamId, notes: j.notes.length, from: j.from || null, sentTo: j.sentTo || null };
   if (s.text.length < j.text.length || j.inputStatus === 'preview') s.inputStatus = 'preview';
   if (j.repeats > 1) s.repeats = j.repeats;
@@ -760,6 +767,13 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
-module.exports = { appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+// a job's answer on one row: whole words, and three dots when there is more
+function glance(text, max) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
+  return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
+}
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

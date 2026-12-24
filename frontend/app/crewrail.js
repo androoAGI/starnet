@@ -454,6 +454,7 @@ const CrewRail = (() => {
   function fold(d) {
     const items=Array.from(d.page.querySelectorAll('.ws-row'));
     const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,:focus-within') &&
+      !d.tags?.has(row.dataset.id || row.dataset.session) &&
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
     const folded=new Set(d.full?[]:older);
     for(const row of items) row.classList.toggle('cf-older',folded.has(row));
@@ -672,9 +673,10 @@ const CrewRail = (() => {
   }
   let summary='';
   function updateSummary(activity) {
+    // WAITING is what NEEDS YOU and the bell count, failed work included, for the rooms in view: 1 WAITING beside their 5 read as a mistake.
     let live=0, waiting=0;
     for(const items of activity.values()) for(const item of items) {
-      if(item.state==='needs') waiting++;
+      if(item.state==='needs' || (item.state==='failed' && item.need)) waiting++;
       if(item.state==='working') live++;
     }
     const text=live || waiting ? '<span class="pos">'+live+' LIVE</span>'+

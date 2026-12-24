@@ -13,6 +13,13 @@ pub mod sidecar_reap;
 pub mod fresh_start;
 #[path = "../../../src-tauri/src/erase_all.rs"]
 pub mod erase_all;
+// not ownership of a process but of a credential's line: the newest key always wins (release hold 0.17.0)
+#[path = "../../../src-tauri/src/save_order.rs"]
+pub mod save_order;
+#[path = "../../../src-tauri/src/close_ask.rs"]
+pub mod close_ask;
+#[path = "../../../src-tauri/src/slow_note.rs"]
+pub mod slow_note;
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()

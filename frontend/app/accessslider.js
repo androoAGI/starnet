@@ -280,7 +280,10 @@ const CrewAccess = (() => {
       if (p === current) return paint();
       if (live.agents?.length && p.id !== 'open' && live.agents.every(a => a.approvalMode !== 'full') &&
           (p.id === 'careful' || live.agents.every(a => !['station-gear', 'this-computer'].includes(a.executionProfile)))) {
-        hint = 'Already asks first. Change reach in More options.';
+        // Part of the crew on LET IT WORK: Check With Me keeps every reach, so say who keeps what (0.17 list: it looked like a dead key).
+        const some = live.agents.filter(a => a.executionProfile === 'trusted-project').length;
+        hint = !current && p.id === 'careful' && some ? 'All ' + live.agents.length + ' already ask first. ' + some + (some === 1 ? ' keeps its' : ' keep their') + ' project folders. Change that in More options.'
+          : 'Already asks first. Change reach in More options.';
         return paint();
       }
       if (p.id !== 'open') return save(p);

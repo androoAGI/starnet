@@ -347,6 +347,11 @@
     const r = row || {}, t = String(r.title || ''), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line/.exec(t);
     return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t || String(r.runId || 'run').slice(0, 12);
   }
+  // the goal a goal-loop step works toward, or null: the station sends each step under the user's role, and nobody typed it
+  function goalOf(row) {
+    if (!row || row.role !== 'user' || row.from || !GoalLoop || typeof GoalLoop.continuationGoal !== 'function') return null;
+    return GoalLoop.continuationGoal(row.typed != null ? row.typed : row.content);
+  }
   function legacyKind(row, ctx) {
     const r = row || {}, c = ctx || {}, run = runOf(r, c), text = typeof r.content === 'string' ? r.content : '';
     if (r.dispatchState === 'internal' || (run && run.internal === true) || legacyPrompt(r)
@@ -367,7 +372,7 @@
     if (r.dispatchState === 'final') return (typeof c.isFinalDeliveryRow === 'function' ? c.isFinalDeliveryRow(r) : isFinalDeliveryRow(r, c.hash, run && run.dispatchDelivery))
       ? { kind: 'turn', cell: 'dispatch-final', speaker: 'assistant', legacy }
       : { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
-    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed')
+    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed' || r.dispatchState === 'away-ended')
       return { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
     if (r.foreign || r.steerEcho || r.truncated || r.error || r.stopped || (r.sys && !isKind(r.kind)))
       return { kind: 'local', cell: 'local', speaker: 'station', legacy };
@@ -416,6 +421,6 @@
     QUOTES_MAX, SATURATED, quoteStamp, quotesForgotten, quoteEntriesOf, stationTime, clientTurnTime,
     KINDS, isKind, SYSTEM_KINDS, tag, tagOf, ofRun, messageKind,
     mediaKindOf, DELIVERABLE_MEDIA, DELIVERABLE_PATH_MAX, DELIVERABLE_ROOT_MAX, deliverablePathProblem, deliverableRootProblem, deliverableFields, artifactIdOf, sameDeliverable,
-    VIEWS, MATRIX, legacyPrompt, legacyKind, runName, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
+    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
   };
 });

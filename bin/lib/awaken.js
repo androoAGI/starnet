@@ -330,7 +330,8 @@ function makeAwakening(deps) {
     if (creditLine) return creditLine;
     why = why.slice(0, 160);
     if (outcome && outcome !== 'failed' && outcome !== 'empty') return 'the wire test did not finish — ' + why + '. fix it here, then try again; the awakening won’t start on an unproven wire.';
-    return 'your model didn’t answer — ' + why + '. fix it here, then try again; the awakening won’t start on a dead wire.';
+    const said = why.replace(/\.+$/, ''), refused = /\b401\b/.test(said) ? 'the provider did not accept this key or sign-in (' + said + ')' : said;
+    return 'your model didn’t answer — ' + refused + '. fix it here, then try again; the awakening won’t start on a dead wire.';
   }
   // a sign-in shown in the terminal: the code and the link, polled until it lands (or the person goes back).
   // o.add: ANOTHER account of a subscription already signed in (subscription stacking) — the station's /add routes, the

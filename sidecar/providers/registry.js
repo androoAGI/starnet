@@ -99,9 +99,8 @@
       // Fallback roster for when the live /models catalog is unreachable (the xAI OAuth surface can 403 an
       // allowlisted-out account). Conservative, tools-only capability; the live catalog always wins when present.
       staticModels: [
-        { id: 'grok-4', name: 'Grok 4', context_length: 256000, supportsTools: true, supportsReasoning: true },
-        { id: 'grok-3', name: 'Grok 3', context_length: 131072, supportsTools: true, supportsReasoning: false },
-        { id: 'grok-code-fast-1', name: 'Grok Code Fast 1', context_length: 256000, supportsTools: true, supportsReasoning: false }
+        { id: 'grok-4.7', name: 'Grok 4.7', context_length: 256000, supportsTools: true, supportsReasoning: true },
+        { id: 'grok-4.6', name: 'Grok 4.6', context_length: 256000, supportsTools: true, supportsReasoning: true }
       ],
       order: 11
     },
@@ -140,6 +139,7 @@
         'X-Msh-Device-Model': 'starnet'
       },
       staticModels: [
+        { id: 'k3.2-flash', name: 'K3.2 Flash', context_length: 256000, supportsTools: true, supportsReasoning: false },
         { id: 'kimi-for-coding', name: 'Kimi for Coding', context_length: 256000, supportsTools: true, supportsReasoning: false },
         { id: 'kimi-for-coding-highspeed', name: 'Kimi for Coding (Highspeed)', context_length: 256000, supportsTools: true, supportsReasoning: false },
         { id: 'k3', name: 'K3', context_length: 256000, supportsTools: true, supportsReasoning: false }
@@ -219,6 +219,15 @@
          model's real list from OpenAI's own "Supported values are: …" refusal. Responses-only ids (*-pro, *-codex,
          o3-pro) are deliberately absent: they cannot run on this wire at all. */
       reasoningModels: [
+        /* GPT-6 AND TOOLS (2026-12-23). OpenAI's model pages and reasoning guide: on Chat Completions gpt-6-sol and
+           gpt-6-luna call functions only with reasoning_effort 'none'; gpt-6-astra and every 6.1, 6.2 and 6.3 model call
+           them only on the Responses API, which this profile does not speak (the ChatGPT sign-in does). A chat with no
+           tools still runs on those, so only `supportsTools` says no: they are never suggested and a task refuses with
+           the note. A version OpenAI has not documented yet stays unknown. */
+        { match: '^gpt-6-(?:sol|luna)(?:-\\d{4}-\\d{2}-\\d{2})?$', efforts: ['none'], supportsReasoning: false,
+          note: "OpenAI's Chat Completions API can't combine this model's reasoning with tools, so StarNet runs it with reasoning off." },
+        { match: '^gpt-6(?:-astra|\\.[123]-(?:sol|astra|terra|luna))(?:-\\d{4}-\\d{2}-\\d{2})?$', efforts: ['low', 'medium', 'high', 'xhigh'], supportsTools: false,
+          note: "With an API key, this model can't use tools in StarNet. Pick gpt-6-sol or gpt-6-luna, or use your ChatGPT plan instead." },
         { match: '^gpt-6(?:[.-]|$)', efforts: ['low', 'medium', 'high', 'xhigh'] },
         // Chat Completions cannot combine gpt-5.6 reasoning with function tools ("set reasoning_effort to 'none'"),
         // and every StarNet agent run sends tools — so on this wire the model only runs with reasoning off.

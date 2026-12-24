@@ -2,6 +2,18 @@
 'use strict';
 const GroupChat = (() => {
   let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
+  let aimed = '';
+  const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
+  // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
+  function aimOf(id) {
+    const a = active?.id === id ? { replyTo, selected } : aims.get(id);
+    return a && a.selected.length ? { replyTo: a.replyTo || null, selected: a.selected.slice() } : null;
+  }
+  function aimAt(id, to) {
+    const who = to && Array.isArray(to.selected) ? to.selected.map(String) : [], a = { replyTo: who.length && to.replyTo ? String(to.replyTo) : null, selected: who };
+    aims.set(id, a);
+    if (active?.id === id) { ({ replyTo, selected } = a); recipientLabel(); }
+  }
   let generation = 0, lastPaint = '', notice = '', draftKey = null;
   let openedFileUrl = null, openedFile = null;
   // the ADD AGENTS window: which session it edits, and its repaint (so a member who joins by @mention shows in it)
@@ -596,7 +608,7 @@ const GroupChat = (() => {
       .gc-row.in .gc-nm{color:var(--ph)}.gc-row .bb{flex:0 0 auto;min-width:74px;text-align:center}.gc-row.in .bb{color:var(--ph-dim)}.gc-row.in .bb:hover{color:var(--bad);border-color:var(--bad);background:transparent}
       .gc-row .bb[disabled]{opacity:.45;cursor:default}
       .gc-row .gc-lead{flex:0 0 auto;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;color:var(--gold)}
-      .gc-empty{padding:10px;font-size:13px;line-height:1.4;color:var(--ph-dim)}.gc-empty:empty{display:none}.gc-empty a{color:var(--ph);cursor:pointer}
+      .gc-empty{padding:10px;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--ph-dim)}.gc-empty:empty{display:none}.gc-empty a{color:var(--ph);cursor:pointer}
       .gc-hint{flex:0 0 auto;margin:0;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--ph-dim)}.gc-hint b{font-weight:normal;color:var(--ph)}
       .gc-picker>[role=alert]{flex:0 0 auto;margin:0;color:var(--bad);font-size:var(--sn-type-meta,14px)}.gc-picker>[role=alert]:empty{display:none}
       .gc-picker-footer{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 0 0;border-top:1px solid var(--ph-faint)}.gc-picker-footer .gc-delta{flex:1 1 auto;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim)}
@@ -692,10 +704,12 @@ const GroupChat = (() => {
     // (a read that failed made no URL, so there is nothing to release for it — it already showed as not found)
     for (const p of sharedBlobs.values()) p.then(u => URL.revokeObjectURL(u), () => {});
     sharedBlobs.clear();
-    active = ws; group = null; replyTo = null; selected = []; lastPaint = ''; generation++;
+    // whom the unsent words were for stays with them (12-23): back in the group, a line written to FINN went to everyone
+    if (active) aims.set(active.id, { replyTo, selected });
+    active = ws; group = null; ({ replyTo, selected } = aims.get(ws?.id) || { replyTo: null, selected: [] }); lastPaint = ''; generation++;
     clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
     $('gc-log')._resetView?.(enabled ? ws.id : null);
-    if (enabled) poll(generation);
+    if (enabled) { $('gc-log').append(h('p', { class: 'gc-empty', role: 'status' }, 'Loading this chat…')); poll(generation); }   // the first paint takes it away; a slow read was a blank panel
   }
   /* THE OPEN GROUP'S POLL ASKS "SINCE", AND SLOWS ONLY WHILE NOBODY IS LOOKING (idle CPU piece 3, 2026-10-20). It
      re-downloaded the whole group every 0.9 s forever, stringified it to decide whether to paint, and every change (each
@@ -1099,8 +1113,8 @@ const GroupChat = (() => {
         });
         const keyRow = h('div', { class: 'gc-ok-row' }); keyRow.append(...keys); row.append(keyRow);
         if (Number.isFinite(t.approval.expiresAt)) {
-          const at = new Date(t.approval.expiresAt);
-          row.append(h('time', { class: 'gc-expiry', datetime: at.toISOString() }, 'Answer by ' + at.toLocaleTimeString()));
+          const at = new Date(Math.ceil(t.approval.expiresAt / 60000) * 60000);   // the chat's own words and its minute, rounded up (chat.js consentDeadline)
+          row.append(h('time', { class: 'gc-expiry', datetime: at.toISOString() }, 'No answer by ' + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ': it won\'t run'));
         }
         // every character of the request is one click away under the keys — exactly where the desk card offers it
         // (Chat.consentInspect: a file change as a file, a command as a command; none for a login or a station sentence)
@@ -1166,6 +1180,9 @@ const GroupChat = (() => {
   function recipientLabel() {
     const e = $('gc-recipients'), route = addresses($('chat-input')?.value);
     showMode(route);
+    const aim = active?.id + '|' + selected.join() + '|' + (replyTo || '');
+    if (aim !== aimed && typeof Composer !== 'undefined') Composer.touched();   // whom the words are for is saved with them; a repaint that changed nothing must not put off the save of what is typed
+    aimed = aim;
     const label = route.recipients.map(name).join(', ');
     if (label === e._gcSig) return;
     e._gcSig = label;
@@ -1588,6 +1605,7 @@ const GroupChat = (() => {
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
+      aims.delete(id);
       if (active?.id === id) { group = result; closeMentions(); selected = []; replyTo = null; draftKey = null; notice = ''; $('gc-notice').textContent = ''; paint(); }
       return true;
     } catch (e) { showError(e); return false; } finally { busy = false; }
@@ -1786,5 +1804,5 @@ const GroupChat = (() => {
   const goneOk = e => { if (!/not found/i.test(e.message || '')) throw e; };
   async function remove(id) { await api({ op: 'control', id, action: 'delete' }).catch(goneOk); states.delete(id); }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

@@ -24,9 +24,11 @@ mod install_manifest;
 mod lifecycle_preferences;
 mod process_identity;
 mod process_job;
+mod save_order;
 mod sidecar_output;
 mod sidecar_reap;
 mod sidecar_startup;
+mod slow_note;
 mod terminal_session;
 mod update_staging;
 mod webview_recovery;
@@ -38,6 +40,7 @@ mod sidecar_client;
 mod sidecar_supervisor;
 mod window_ops;
 mod commands_keys;
+mod close_ask;
 mod commands_artifacts;
 mod commands_lifecycle;
 use workspace_migration::*;
@@ -73,7 +76,7 @@ use credentials::{
     keychain_pool_entry_for, known_provider, migrate_channel_tokens_from_plaintext,
     migrate_credits_token_from_plaintext, normalize_provider, read_channel_token,
     read_credits_token, read_key, read_key_for, read_key_pool_for, read_telegram_bot_tokens,
-    restore_credential, rollback_error, KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS,
+    KEYCHAIN_PROVIDERS, SIDECAR_CHANNEL_TOKEN_ENVS,
     SIDECAR_PROVIDER_KEY_ENVS,
 };
 use lifecycle_preferences::{
@@ -108,6 +111,8 @@ struct AppState {
     lifecycle_preferences_path: PathBuf,
     lifecycle_preferences: Mutex<LifecyclePreferences>,
     close_exit_pending: AtomicBool,
+    // Has the page answered the last "agents are still working" ask (close_ask.rs)?
+    close_ask: close_ask::CloseAsk,
     startup_reveal: window_visibility::StartupReveal,
     // Pauses the crash guardian while an explicit restart/reset owns the child lifecycle.
     recovery_in_progress: AtomicBool,
@@ -316,6 +321,8 @@ struct PendingUpdate(Mutex<Option<Update>>);
 struct LifecycleArmed {
     armed: bool,
     reasons: Vec<String>,
+    /// How many agents have a run in flight. Never a reason to stay: a close that would end them asks first (close_ask.rs).
+    working: u64,
 }
 
 /// Handles to the mutable tray menu items so the background poll thread can keep the tray honest (the status
@@ -923,6 +930,8 @@ fn main() {
             commands_lifecycle::starnet_autostart_status,
             commands_lifecycle::starnet_set_autostart,
             commands_lifecycle::starnet_lifecycle_status,
+            commands_lifecycle::starnet_close_asked,
+            commands_lifecycle::starnet_unsaved_work,
             commands_lifecycle::starnet_sidecar_status,
             commands_lifecycle::starnet_boot_report,
             commands_lifecycle::starnet_start_report,
@@ -986,12 +995,6 @@ fn main() {
                     format!("startup: started by starnet (--background, terminal pid {pid}) — the station runs with the app's keys; the window stays parked until someone opens StarNet"),
                 );
             }
-            // One-time: lift any plaintext channel bot tokens into the keychain and strip them from the file,
-            // BEFORE spawning the sidecar so the injected SKYNET_<ID>_TOKEN env reflects the migrated tokens.
-            migrate_channel_tokens_from_plaintext(&workspaces);
-            // Same one-time sweep for the cloud device token — this is what upgrades an already
-            // linked station from a plaintext token to a keychain one, with no user action.
-            migrate_credits_token_from_plaintext(&workspaces);
             let sidecar_log = Arc::new(sidecar_output::SidecarLog::beside(&startup_log));
             let state = AppState {
                 port,
@@ -1010,6 +1013,7 @@ fn main() {
                 lifecycle_preferences_path,
                 lifecycle_preferences: Mutex::new(lifecycle_preferences),
                 close_exit_pending: AtomicBool::new(false),
+                close_ask: close_ask::CloseAsk::default(),
                 startup_reveal: window_visibility::StartupReveal::new(start_minimized),
                 recovery_in_progress: AtomicBool::new(false),
                 erase_hold: erase_all::EraseHold::default(),

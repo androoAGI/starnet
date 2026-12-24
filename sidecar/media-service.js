@@ -249,7 +249,7 @@ function makeMediaService(options) {
   const speechStatus = SO.makeSpeechStatus({ now });
   const voiceCacheDir = path.join(o.workspaces, 'voice-cache');
   const keyedInFlight = new Map();   // voice-cache key -> the one keyed synthesis running for that clip
-  const sttModels = String(env('STT_MODELS') || 'google/gemini-3.1-flash-lite-preview,google/gemini-2.5-flash')
+  const sttModels = String(env('STT_MODELS') || 'google/gemini-3.1-flash-lite,google/gemini-3.5-flash-lite')
     .split(',').map(s => s.trim()).filter(Boolean);
   // the endpoint a keyed leg dials: the one saved with the key it sends, without a trailing slash ('' = none)
   const legBase = (provider, key) => String(endpointFor(provider, key) || '').trim().replace(/\/+$/, '');

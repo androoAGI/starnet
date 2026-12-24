@@ -361,6 +361,7 @@ const Marketplace = (() => {
       if (archs.some(a => a && a.id === spec.id)) archiveOpen = true;
     } catch (_) {}
     renderBar(); renderStage();
+    if (isNarrowBay()) { const m = root && root.querySelector('.mkt'); if (m) m.classList.add('show-dossier'); }   // its sheet, not the top of the list
   }
   // R5 "BOTTLE A RUN" consume: app.js seeds ctx.recipeMint (a Recipes.mintFromRun proposal — a DRAFT custom recipe
   // pre-filled from a 👍-rated run's directive, carrying sourceRunId) before opening the bay on the RECIPES tab.
@@ -1397,7 +1398,7 @@ const Marketplace = (() => {
       ? '<div class="mkt-fam-consent">STARNET learns what you work on to tailor these picks. The profile is stored locally; bounded summaries are sent to your configured model only when it drafts a recommendation. ' +
         'Pause or wipe it anytime, right here. <button class="bb sm mkt-fam-ack">GOT IT</button></div>' : '';
     const acts = '<div class="mkt-fam-acts">' +
-        '<span class="mkt-fam-priv">◇ local-first · pause stops browser and sidecar personalization</span>' +
+        '<span class="mkt-fam-priv">◇ stays on this computer · pause stops all learning</span>' +
         '<button class="bb sm mkt-fam-pause">' + (on ? '❚❚ PAUSE LEARNING' : '▸ RESUME LEARNING') + '</button>' +
         '<button class="bb sm danger mkt-fam-forget">⌫ FORGET</button></div>';
     return '<div class="mkt-fam open' + (on ? '' : ' paused') + '">' + head +
@@ -2547,11 +2548,11 @@ const Marketplace = (() => {
         ps.setEnabled(!on);
         if (mintApi() && MintStore.setEnabled) MintStore.setEnabled(!on);
         sfx(on ? 'bad' : 'click');
-        note(on ? 'learning paused — browser and sidecar confirmed' : 'learning resumed — browser and sidecar confirmed', on ? '' : 'good');
+        note(on ? 'learning paused' : 'learning resumed', on ? '' : 'good');
         renderStage();
       } catch (_) {
         famPause.disabled = false;
-        note('could not verify the sidecar setting; personalization was not changed', 'bad');
+        note('the station did not confirm it; learning was not changed', 'bad');
       }
     });
     const famForget = sc.querySelector('.mkt-fam-forget');

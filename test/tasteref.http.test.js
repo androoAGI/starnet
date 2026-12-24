@@ -21,6 +21,7 @@ const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPh
 const PAGE = (accent, font) => '<!doctype html><html><head><style>:root{--bg:#0b0f14;--accent:' + accent + '}body{background:var(--bg);color:#e6e6e6;font-family:"' + font + '",sans-serif}h1{color:' + accent + '}a{color:' + accent + '}</style></head><body><h1>Candles</h1></body></html>';
 let child, base, headers;
 const seen = [];   // every chat request body the provider received
+const rendered = [];   // every request to its Images API, where OpenRouter makes a transparent picture
 function sse(res, delta, finish) {
   res.writeHead(200, {'Content-Type': 'text/event-stream'});
   res.write('data: ' + JSON.stringify({choices: [{delta}]}) + '\n\n');
@@ -31,6 +32,11 @@ const mock = http.createServer((req, res) => {
   if (req.url.includes('/models')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({data: [{id: 'test/model', context_length: 128000, pricing: {prompt: '0', completion: '0'}, supported_parameters: ['tools']}]})); }
   let raw = ''; req.on('data', d => { raw += d; }); req.on('end', () => {
     let body = {}; try { body = JSON.parse(raw); } catch (_) {}
+    if (req.url === '/api/v1/images') {   // the same bytes: they have no see-through pixel, whatever was asked for
+      rendered.push(body);
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      return res.end(JSON.stringify({created: 1, data: [{b64_json: PNG_B64, media_type: 'image/png'}]}));
+    }
     if (Array.isArray(body.modalities) && body.modalities.includes('image')) {   // the STUDIO render: a real PNG, free
       res.writeHead(200, {'Content-Type': 'application/json'});
       return res.end(JSON.stringify({choices: [{message: {images: [{image_url: {url: 'data:image/png;base64,' + PNG_B64}}]}}]}));
@@ -110,6 +116,7 @@ async function run(text, agentId) {
     const kept = await api('/api/taste/keep-style', {runId: r3.runId});
     A.ok(kept.body.ok && kept.body.feedbackMemory && kept.body.feedbackMemory.stored && kept.body.feedbackMemory.created, 'keep-style stored a new approval: ' + JSON.stringify(kept.body));
     A.eq(((kept.body.feedbackMemory || {}).reference || {}).paths && kept.body.feedbackMemory.reference.paths[0], 'site/v2.html', 'with that run\'s own page');
+    A.eq(rendered.map(b => [b.prompt.includes('magenta arcade marquee'), b.background, b.output_format]), [[true, 'transparent', 'png']], 'only the transparent picture went to the Images API, and asked for a transparent PNG');
     const imageReceipt = seen.flatMap(b => b.messages || []).find(m => m.role === 'tool' && m.tool_call_id === 'i_TWO');
     A.ok(imageReceipt && /NOT TRANSPARENT|Transparency NOT verified/.test(String(imageReceipt.content)), 'the real image tool did not verify transparency for these saved bytes: ' + JSON.stringify(imageReceipt));
     const savedImage = kept.body.feedbackMemory.reference.images[0];

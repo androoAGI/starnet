@@ -332,13 +332,22 @@
     return jobs.concat([job]);
   }
 
+  /* THE NAME NOBODY TYPED. A schedule made in WORK is named with its first step's words and shown under its workflow's name
+     (workflow-edit.js shownNames) for as long as it has them. meta.autoName records that. A schedule made before the record was
+     kept is known by its words alone, so the record is made before those words change. */
+  const autoName = text => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 64).trim();
+  function keepAutoName(job, words) {
+    if (!job || job.runsLine !== true || (job.meta && job.meta.autoName) || !autoName(words) || String(job.name || '').trim() !== autoName(words)) return job;
+    return Object.assign({}, job, { meta: Object.assign({}, job.meta, { autoName: autoName(words) }) });
+  }
+
   /* updateJob — patch the EDITABLE fields (and repeat.times). `id` is immutable: a patch.id is ignored,
      never copied. Changing the schedule re-anchors nextRunAt at `now` (unless the job is paused). */
   function updateJob(jobs, id, patch, ctx) {
     ctx = ctx || {}; patch = patch || {};
     const now = ctx.now || 0;
     return mapJob(jobs, id, (job) => {
-      const next = Object.assign({}, job);
+      const next = Object.assign({}, Object.prototype.hasOwnProperty.call(patch, 'prompt') ? keepAutoName(job, job.prompt) : job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
       if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
       if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) { next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null; delete next.imagesDrive; }   // a yes for everything covers images too
@@ -376,7 +385,7 @@
         // a completed one-shot a dead promise ("next in 3d" about a fire that could never happen). A plain
         // re-enable WITHOUT a new schedule stays refused (resumeJob's settled-one-shot guard).
         if (next.schedule && next.schedule.kind === 'once' && next.lastRunAt) {
-          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null;
+          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null; delete next.cutOffAt;
           if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
@@ -451,6 +460,10 @@
     });
   }
 
+  // A claim that gives way without a settlement was a run the station stopped under. It is remembered (cutOffAt: when that run began) until a
+  // run settles: the schedule still owes that run, so no page may say that it never ran (cron.js claimEndsAt).
+  function cutOff(job) { return job.fireClaim != null ? Object.assign({}, job, { cutOffAt: iso(job.fireClaim) }) : job; }
+
   /* releaseHeldOnce — the unattended hold (cost fix W3.1) held a ONE-SHOT's fire: no run started, so the fire-claim the tick
      stamped (it says "in flight") is released and the one occurrence is rechecked at retryAt, the shape a blocked or an
      unchanged one-shot takes. A trigger then makes it due at once. A recurring job is returned as it is: the tick's advance
@@ -459,7 +472,7 @@
     const retryAt = info && info.retryAt;
     return mapJob(jobs, id, (job) => {
       if (!(job.schedule && job.schedule.kind === 'once') || job.lastRunAt) return job;
-      const next = Object.assign({}, job, { fireClaim: null, heartbeatAt: null });
+      const next = Object.assign({}, info && info.dead ? cutOff(job) : job, { fireClaim: null, heartbeatAt: null });   // dead: not this tick's own claim
       if (retryAt != null) next.nextRunAt = iso(retryAt);
       // (ops-1115 T1) the hold's receipt rides this same write (info.hold, at info.now), so a held one-shot pays one write
       if (info && info.hold) { const h = holdOf(info.hold, info.now); if (!sameHold(job.lastHold, h)) next.lastHold = h; }
@@ -477,7 +490,10 @@
   function sameHold(was, h) { return !!was && typeof was === 'object' && was.binding === h.binding && was.say === h.say; }
   function markHeld(jobs, id, hold, ctx) {
     const h = holdOf(hold, ctx && ctx.now);
-    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h })));
+    // A hold that takes a repeating routine's retry drops that occurrence (the tick advanced past it), so the retry's own state goes with
+    // it: the next fire is a new occurrence, never a second try of this one under its idempotency scope. A one-shot keeps its one.
+    const dropped = (job) => (Number(job.retryCount) > 0 && !(job.schedule && job.schedule.kind === 'once') ? { retryCount: 0, retryAnchorAt: null, occurrenceScope: null } : null);
+    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h }, dropped(job))));
   }
 
   function removeJob(jobs, id) { return (jobs || []).filter(j => !(j && j.id === id)); }
@@ -494,7 +510,7 @@
     // just-claimed (or no-capability, never-launched) one-shot has not yet done. Leaving heartbeatAt null means
     // planTick falls through to the pure maxRunMs fireClaim reclaim (unchanged backoff for a non-firing one-shot);
     // once the run emits its first progress event, renewOnceHeartbeat sets a fresh heartbeat that extends liveness.
-    return mapJob(jobs, id, (job) => { const next = Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
+    return mapJob(jobs, id, (job) => { const next = Object.assign({}, cutOff(job), { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
   }
 
   /* noteOutsideStart — the claimed one-shot's work is now with an outside agent (agy/steps.js), which acts with its own tools. The claim
@@ -906,6 +922,11 @@
       const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
       const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > pressedAt));
       const manual = result.manual === true && !onceOwed;
+      /* GIVEN A NEW TIME WHILE IT RAN (0.17 hold). RESCHEDULE answers "rescheduled" during the job's own run too, and that run's end then
+         finished the one-shot and wiped the new time: it never ran. result.firedFor is the date this fire was launched for (cron-driver's
+         lease; null for a job that was repeating then). Another date now is a run still owed: this one is settled and the date stands. A
+         failure takes no retry, which would use the new date up. The press below already goes by its own instant. */
+      const moved = isOnce && result.manual !== true && result.firedFor !== undefined && cron.onceAt(job.schedule) !== result.firedFor;
       const counted = isOnce || (job.repeat && job.repeat.times != null);
       /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
          first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
@@ -914,6 +935,7 @@
          its own checklist) still retries exactly as before. */
       const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
+      delete next.cutOffAt;
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
       next.lastReason = result.reason != null ? String(result.reason) : null;
@@ -947,7 +969,7 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !(manual && counted) && (job.retryCount || 0) < maxRetries;
+      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !moved && !(manual && counted) && (job.retryCount || 0) < maxRetries;
       if (retryDue && changed.length) {
         const said = String(next.lastError || 'The run failed').trim();
         next.lastError = said + (/[.!?\u2026]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already started ' + changed.join(', ') + ', and a retry would do that again.';
@@ -998,11 +1020,12 @@
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
       next.lastRunAt = iso(now);
-      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual ? 0 : 1) });
+      if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
+      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual || moved ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
-      if (manual && isOnce) {
-        // enabled, nextRunAt and state are the one-shot's own: the press changed none of them (header). A one-shot's lastRunAt is the
+      if (isOnce && (manual || moved)) {
+        // enabled, nextRunAt and state are the one-shot's own: the press (or the run it was moved during) changed none of them (header). A one-shot's lastRunAt is the
         // scheduler's "its own fire happened" mark (planTick, nextFireAt, resumeJob all refuse a once-job that has one), so a press on
         // a one-shot still owed its fire is recorded as lastPressAt instead; the views show it as the last run (index.js, routine.list).
         if (!job.lastRunAt) { next.lastRunAt = null; next.lastPressAt = iso(now); }
@@ -1107,6 +1130,17 @@
     return runChanged(current, patch) ? normGrants(current.unattendedGrants) : [];
   }
 
+  /* AN EDIT FROM A FORM THAT IS BEHIND (0.17.0 release hold, 12-23). The edit form sends what it showed for each field it
+     changes (`was`). When the routine says something else by now, somebody (another window, an agent) changed it after the
+     form was opened: the edit is refused with the routine as it is, so that person can look before they replace it. Fields
+     that already hold what the edit wants are fine. No `was`: nothing to compare, as before. */
+  function editBehind(current, patch, was) {
+    if (!current || !was || typeof was !== 'object') return null;
+    const val = (k, v) => Array.isArray(v) && !v.length ? '' : runValue(k, v), same = (k, a, b) => val(k, a) === val(k, b);   // no list and an empty one are the same
+    const fields = Object.keys(was).filter(k => EDITABLE.includes(k) && Object.prototype.hasOwnProperty.call(patch || {}, k) && !same(k, current[k], was[k]) && !same(k, current[k], patch[k]));
+    return fields.length ? { error: 'this routine was changed somewhere else after this form was opened', code: 'routine_changed', fields, job: current } : null;
+  }
+
   function toEnvelope(jobs, intakeReceiptFor) {
     return { version: ENVELOPE_VERSION, jobs: (jobs || []).map(job => {
       if (typeof intakeReceiptFor !== 'function') return job;
@@ -1121,8 +1155,10 @@
     makeJob: makeJob,
     createJob: createJob,
     updateJob: updateJob,
+    autoName: autoName,
+    keepAutoName: keepAutoName,
     grantsRevokedByAgentEdit: grantsRevokedByAgentEdit,
-    grantsRevokedByEdit: grantsRevokedByEdit,
+    grantsRevokedByEdit: grantsRevokedByEdit, editBehind,
     RUN_FIELDS: RUN_FIELDS,
     pauseJob: pauseJob,
     resumeJob: resumeJob,

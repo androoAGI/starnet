@@ -48,6 +48,7 @@ function desktopBrowser(seam, lease, prompts) {
     profileDir: 'C:\\temp\\ephemeral-browser-profile',
     persistentProfile: lease.profile,
     makeDriver: seam.makeDriver,
+    lookup: async () => [{ address: '108.174.10.10', family: 4 }],   // a public address, answered here: no test asks a real name server
     attendedLogin: {
       prompt: async request => {
         prompts.push(request);

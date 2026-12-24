@@ -57,7 +57,7 @@ const App = (() => {
     if (bridgeAuthorityTimer) clearTimeout(bridgeAuthorityTimer);
     if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; }
     bridgeObservedEmpty = null;
-    const beganAt = Date.now();
+    let awake = 0, last = Date.now();   // only time this page could listen counts: a page busy drawing a big station is not a dead link
     // Observe only the four status anchors (never the whole #screen-game subtree).
     if (typeof MutationObserver !== 'undefined') {
       bridgeAuthorityObserver = new MutationObserver(() => { if (bridgeAuthorityTimer && !bridgeAuthorityProven()) paintBridgeConnecting(); });
@@ -81,7 +81,7 @@ const App = (() => {
         if (empty && agent) empty.textContent = 'What would you like to work on?';
         return;
       }
-      if ((Date.now() - beganAt) >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } bridgeObservedEmpty = null; paintBridgeUnavailable(); return; }
+      awake += Math.min(300, Date.now() - last); last = Date.now(); if (awake >= 12000) { bridgeAuthorityTimer = null; if (bridgeAuthorityObserver) { bridgeAuthorityObserver.disconnect(); bridgeAuthorityObserver = null; } bridgeObservedEmpty = null; paintBridgeUnavailable(); return; }
       paintBridgeConnecting();
       bridgeAuthorityTimer = setTimeout(check, 100);
     };
@@ -433,9 +433,9 @@ const App = (() => {
       if (typeof patch.manual === 'string') d.manual = patch.manual;
       if (typeof patch.context === 'string') d.context = patch.context;
       if (typeof patch.model === 'string' && patch.model.trim()) {
-        a.model = patch.model.trim();
+        const was = typeof focusWire === 'function' ? focusWire(a) : a; a.model = patch.model.trim(); if (typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(a, was, a.model, was.provider);   // its level comes along
         if (focused) {
-          if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(a.model);
+          if (typeof Harness !== 'undefined' && Harness.setModel) { Harness.setModel(a.model); if (a.effortChoice && Harness.setReasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); }
           const gtM = el('gt-model'); if (gtM) gtM.textContent = a.model;
         }
       }
@@ -460,8 +460,8 @@ const App = (() => {
         const eff = (typeof Harness !== 'undefined' && Harness.normalizeReasoningEffort)
           ? Harness.normalizeReasoningEffort(patch.reasoningEffort) : patch.reasoningEffort.trim();
         if (focused && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(eff);
-        a.reasoningEffort = eff;
-        const storedAgent = agents.get(a.id); if (storedAgent) storedAgent.reasoningEffort = eff;
+        a.reasoningEffort = eff; a.effortChoice = eff;   // the choice stays when a later model cannot take it (ModelDock.moveEffort)
+        const storedAgent = agents.get(a.id); if (storedAgent) storedAgent.reasoningEffort = storedAgent.effortChoice = eff;
         noteEffortSource(a, 'pin', true); if (storedAgent && storedAgent !== a) noteEffortSource(storedAgent, 'pin', true);   // W3.3: a hand pick; W3.8: one that names this effort
       }
       // Away-workshop grant (W3): a plain per-agent consent flag. NOT a system-prompt field — it only
@@ -486,7 +486,7 @@ const App = (() => {
     // (Also covers deploySpecialty, which sets specialtyId then patches {purpose, manual} through here.)
     if (patch && typeof patch === 'object' && typeof patch.purpose === 'string' && a.role !== 'orchestrator') recomposeOrchestrators();
     pushRoster();     // a re-specced agent's new identity must reach the sidecar roster (for delegation)
-    persist();
+    persist(); if (focused && patch && patch.reasoningEffort && typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect();   // the level on the button is the level that is sent
   }
 
   // P1-6 per-agent MODEL/PROVIDER pin: set (or clear, with blank) this agent's own model/provider. Writes the same
@@ -498,24 +498,23 @@ const App = (() => {
     const m = String(model || '').trim();
     if (!a || (a.id === 'agent' && !m)) return false;   // the Overseer's model IS the station default: it has nothing to follow
     const p = String(provider || '').trim();
-    const hadPin = !!a.model;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
+    const hadPin = !!a.model, was = m && typeof focusWire === 'function' ? focusWire(a) : null;   // an unpin of an agent that never had a pin is a no-op: its class effort stays
     a.model = m || null;
     a.provider = p || null;
     // effort is OPTIONAL + additive: a pin writes it only when the 4th arg is passed (older 3-arg callers untouched); an
-    // unpin, of any arity, clears it only when there WAS a pin — CLEAR (stationui applyModel('', '', '') passes 4 args) on an
-    // agent that never had one keeps its class effort.
+    // unpin, of any arity, clears it only when there WAS a pin (CLEAR passes 4 args): an agent that never had one keeps its class effort.
     const hasEffort = (arguments.length >= 4);
     const e = String(effort || '').trim();
     const effortWas = a.reasoningEffort || null;
-    // W3.3: a pinned effort is a hand pick. W3.8: a pin saved with ANOTHER effort names it; one saved with the effort the agent
-    // already had keeps the pick mark it had (undefined: left alone)
-    if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; noteEffortSource(a, 'pin', (a.reasoningEffort || null) !== effortWas ? !!a.reasoningEffort : undefined); }
+    // W3.3: a pinned effort is a hand pick. W3.8: a pin saved with ANOTHER effort names it, one saved with the effort it had keeps its mark
+    if (was && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(a, was, m, p || was.provider, hasEffort ? e : undefined); else if (m ? hasEffort : hadPin) { a.reasoningEffort = (m && e) ? e : null; delete a.effortChoice; }
+    if (m ? hasEffort : hadPin) noteEffortSource(a, 'pin', (a.reasoningEffort || null) !== effortWas && !(a.effortChoice && a.effortChoice !== a.reasoningEffort) ? !!a.reasoningEffort : undefined);
     if (agent && a.id === agent.id) {   // focused agent — apply live so the next run reflects the pin at once
       if (m) {
         if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(m);
         noteWirePin(a);
         if (p && typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(p);
-        if (hasEffort && a.reasoningEffort && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(a.reasoningEffort);
+        if ((hasEffort || a.effortChoice || (a.reasoningEffort || null) !== effortWas) && typeof Harness !== 'undefined' && Harness.setReasoningEffort) { if (a.reasoningEffort) Harness.setReasoningEffort(a.reasoningEffort); else Harness.clearReasoningEffort(); }   // AUTO: the next message drops the old level too
       } else {
         applyWire(focusWire(a));   // a CLEARED pin follows the station default now, not the pin it just dropped (#24)
       }
@@ -556,8 +555,8 @@ const App = (() => {
   // (the roster ingest drops the workshop field), so without this POST the toggle would be a silent no-op:
   // the shift would never fire. We write a.workshop locally + pushRoster (so the away-driver's dossier still
   // sees the flag) + persist for reload, but the RETURNED promise resolves off the real route so the toggle
-  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false.
-  function setAgentWorkshop(agentId, enabled) {
+  // never asserts a grant the harness didn't record (truthful telemetry). Optimistic caller reverts on false, and finds the station's refusal in `said` ({ code, j }).
+  function setAgentWorkshop(agentId, enabled, said) {
     const a = agents.get(String(agentId || '')) || (agent && agent.id === agentId ? agent : null);
     if (!a) return Promise.resolve(false);
     const on = !!enabled;
@@ -565,7 +564,7 @@ const App = (() => {
     pushRoster();
     persist();
     return fetch('/api/workshop/grant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: a.id, on: on }) })
-      .then(r => r.json().catch(() => null))
+      .then(r => r.json().catch(() => null).then(j => { if (said) Object.assign(said, { code: (r.headers && r.headers.get('X-StarNet-Code')) || (j && j.code) || '', j }); return j; }))
       .then(j => {
         const ok = !!(j && j.ok);
         if (!ok) { a.workshop = !on; pushRoster(); persist(); }   // revert local truth: the station didn't record it
@@ -658,10 +657,10 @@ const App = (() => {
     a.name = nm;
     // agentDocs back-fills docs.identity = baseIdentity(name,role) at creation, and composeSystemPrompt prefers a
     // non-empty docs.identity over baseIdentity(a.name,...) — so recomposing alone would keep the OLD name in the
-    // PROMPT (the agent would still introduce itself as its old name in every run). If the identity is still the
-    // untouched machine default, regenerate it for the new name; a Commander-authored identity.md is left as-is.
+    // PROMPT (the agent would still introduce itself by it). An untouched default is regenerated; the Commander's own text stays.
     const d = agentDocs(a);
     if (d && d.identity && d.identity === baseIdentity(oldName, a.role)) d.identity = baseIdentity(nm, a.role);
+    else if (d && String(d.identity || '').startsWith('You are ' + oldName + ',')) d.identity = 'You are ' + nm + d.identity.slice(8 + oldName.length);   // edited: only the opening words that name it
     a.systemPrompt = composeSystemPrompt(a);              // now the recomposed prompt carries the new name
     if (agent && a.id === agent.id) {                     // focused: retarget the live COMMS identity + label at once
       const gtA = el('gt-agent'); if (gtA) gtA.textContent = a.name;
@@ -846,7 +845,7 @@ const App = (() => {
     const hero = agents.get('agent'), next = p ? normalizeProviderId(p) : '';
     if (!hero || !next) return false;
     const id = model === undefined ? hero.model : model, changed = hero.provider !== next || hero.model !== id;
-    hero.provider = next; hero.model = id;
+    if (changed && id && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) ModelDock.moveEffort(hero, { model: hero.model, provider: hero.provider }, id, next); hero.provider = next; hero.model = id;
     if (agent) { applyWire(focusWire(agent)); if (model === '' && !agent.model) Harness.setModel(''); }
     if (changed) { pushRoster(); persist(); }
     return changed;
@@ -977,13 +976,11 @@ const App = (() => {
     };
     return map[p] || 'https://openrouter.ai/keys';
   }
-  // A sensible default model slug per provider so a cold-start "no model" bounce can SUGGEST one instead of
-  // stranding the user on an empty required field. Reuses the curated FALLBACK_MODELS lineup (first = best pick).
+  // The model a WAKE tries when the field is empty and the connected provider's own list could not be read: a current name
+  // (model-picks.js OFFLINE), proven or refused by the key check and the wire test behind it. '' = no name of ours can be
+  // right there (Ollama, a custom endpoint, Antigravity).
   function defaultModelFor(provider) {
-    const p = normalizeProviderId(provider);
-    if (p === 'antigravity') return '';
-    const list = FALLBACK_MODELS[p] || FALLBACK_MODELS.openrouter;
-    return (list && list[0]) || 'anthropic/claude-sonnet-4.6';
+    return (ModelPicks.OFFLINE[normalizeProviderId(provider)] || [])[0] || '';
   }
   function applyQuickModel(sel) {
     if (!agent || !sel) return;
@@ -998,16 +995,16 @@ const App = (() => {
     if (model || catalogInvalid) {
       if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(provider);
       if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(model);
-      const effortWas = agent.reasoningEffort || null;
-      agent.model = model; agent.provider = provider; agent.reasoningEffort = effort;   // #4: keep model+provider+effort TOGETHER on the agent
+      const effortWas = agent.reasoningEffort || null, sameChoice = !!sel.choice && sel.choice === (agent.effortChoice || effortWas);
+      agent.model = model; agent.provider = provider; agent.reasoningEffort = effort; if (sel.choice !== undefined) agent.effortChoice = sel.choice || undefined;   // #4: keep model+provider+effort TOGETHER on the agent; the level it chose stays beside them (ModelDock.moveEffort)
       noteWirePin(agent);
       const stored = agents.get(agent.id);
-      if (stored) { stored.model = model; stored.provider = provider; stored.reasoningEffort = effort; }
+      if (stored) { stored.model = model; stored.provider = provider; stored.reasoningEffort = effort; stored.effortChoice = agent.effortChoice; }
       // W3.3: a dock press (a model or an effort) is the Commander's own pick; a catalog-driven change keeps the marker it had
       // W3.8: only the effort press names an effort. A model press or a catalog change carries the dial along: the pick mark
       // stays while the effort did (undefined: left alone), and goes when the press moved it to a level nobody picked
       const effortMoved = (effort || null) !== effortWas;
-      const pick = sel.reason === 'effort' ? true : (effortMoved ? false : undefined);
+      const pick = sel.reason === 'effort' ? true : (effortMoved && !sameChoice ? false : undefined);   // a level the model lacks is not another pick: the mark stays with the choice (effortPickOf)
       if (sel.reason === 'model' || sel.reason === 'effort') { noteEffortSource(agent, 'pin', pick); if (stored && stored !== agent) noteEffortSource(stored, 'pin', pick); }
       else if (effortMoved) { delete agent.effortPicked; if (stored) delete stored.effortPicked; }
       const gtM = el('gt-model'); if (gtM) gtM.textContent = model;
@@ -1041,7 +1038,7 @@ const App = (() => {
              skills: Array.isArray(a.skills) ? a.skills.slice() : [],   // Class Loadouts S1: per-agent skill package persists
              stats: a.stats || null, createdAt: a.createdAt,
              ...((a.effortSource === 'class' || a.effortSource === 'pin') ? { effortSource: a.effortSource } : {}),   // W3.3: only when set
-             ...(a.effortPicked === true ? { effortPicked: true } : {}) };   // W3.8: only when set
+             ...(a.effortChoice ? { effortChoice: a.effortChoice } : {}), ...(a.effortPicked === true ? { effortPicked: true } : {}) };   // W3.8: only when set
   }
   // restore summoned crew from a save (older saves have no `agents[]` → just the hero, exactly as before).
   // DATA only — world bodies are spawned in enterGame once World.init has run.
@@ -1056,13 +1053,13 @@ const App = (() => {
                   color: /^#[0-9a-f]{3,8}$/i.test(String(s.color || '')) ? String(s.color) : (typeof SUITS !== 'undefined' ? SUITS[agents.size % SUITS.length] : '#6fb3bf'),
                   skin: s.skin || DATA.DEFAULT_SKIN, model: s.model || null,
                   provider: s.model ? (s.provider || (agent && agent.provider) || null) : null,
-                  reasoningEffort: s.model ? (s.reasoningEffort || (agent && agent.reasoningEffort) || null) : null,
+                  reasoningEffort: s.model ? (s.reasoningEffort || (agent && agent.reasoningEffort) || null) : ((s.effortChoice || s.effortPicked === true) && s.reasoningEffort) || null,   // a station follower keeps the level it was given by hand
                   personaId: (typeof Personas !== 'undefined' ? Personas.resolve(s.personaId) : s.personaId), role: s.role || 'specialist', voiceTraits: s.voiceTraits || null, customVoice: s.customVoice || '',
                   approvalMode: s.approvalMode || 'ask', executionProfile: executionProfileOf(s), workshop: !!s.workshop, purpose: s.purpose || null, specialtyId: s.specialtyId || null,
                   skills: Array.isArray(s.skills) ? s.skills.slice() : [],   // Class Loadouts S1: restore the per-agent skill package
                   docs: s.docs, stats: (s.stats && typeof s.stats === 'object') ? s.stats : null, createdAt: s.createdAt || Date.now() };
       if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && (s.effortSource === 'class' || s.effortSource === 'pin')) a.effortSource = s.effortSource;   // W3.3
-      if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && s.effortPicked === true) a.effortPicked = true;   // W3.8
+      if (s.reasoningEffort && a.reasoningEffort === s.reasoningEffort && s.effortPicked === true) a.effortPicked = true;   if (s.effortChoice) a.effortChoice = String(s.effortChoice);   // W3.8
       agentDocs(a);
       a.systemPrompt = composeSystemPrompt(a);
       agents.set(a.id, a);
@@ -1221,7 +1218,7 @@ const App = (() => {
     else if (a.effortPicked) delete a.effortPicked;
   }
   // the mark a roster row carries to the sidecar, only while the switch is on and only when set (it rides effortSourceOf)
-  function effortPickOf(a) { return (a && a.effortPicked === true && a.reasoningEffort && cliEffortOn()) ? { effortPicked: true } : {}; }
+  function effortPickOf(a) { return (a && a.effortPicked === true && a.reasoningEffort && (!a.effortChoice || a.effortChoice === a.reasoningEffort) && cliEffortOn()) ? { effortPicked: true } : {}; }
   // the marker a roster row carries to the sidecar's crew effort rule, only while the switch is on: an agent's own marker, else
   // (an agent from before the switch) an effort equal to its class default is the class's and anything else is a pin
   // (Andrew 2026-11-08). The Overseer's effort is the Commander's own dial: never a class default.
@@ -1735,7 +1732,7 @@ const App = (() => {
       const list = liveAgents().map(a => ({ agentId: a.id, system: a.systemPrompt || '', name: a.name || a.id, model: a.model || '', provider: (a.model || a.id === 'agent') ? (a.provider || fallbackProv) : '', role: rosterRole(a), approvalMode: (a.approvalMode === 'full' ? 'full' : 'ask'), executionProfile: executionProfileOf(a),
         track: rosterTrack(a),    // S3: this agent's EARNED track record, so the lead's dispatch briefing can pick on evidence (see rosterTrack)
         workshop: !!a.workshop,   // W3: the away-build grant travels with the roster so the consent broker can honor it
-        skills: Array.isArray(a.skills) ? a.skills : [], reasoningEffort: a.reasoningEffort || null, ...effortSourceOf(a) }));   // #4: each agent's OWN provider; Class Loadouts S1: per-agent skill package + applied effort; W3.3: its marker (switch on only)
+        skills: Array.isArray(a.skills) ? a.skills : [], reasoningEffort: a.reasoningEffort || null, ...(a.effortChoice ? { effortChoice: a.effortChoice } : {}), ...effortSourceOf(a) }));   // #4: each agent's OWN provider; Class Loadouts S1: per-agent skill package + applied effort; W3.3: its marker (switch on only)
       // P1.1 (UPDATE_STATE_SAFETY_AUDIT): stamp a freshness `updatedAt` so the sidecar can refuse a STALE push (a
       // background tab / out-of-sync frontend whose roster is older than what the store already accepted). The
       // sidecar records the stamp of the last accepted write and 200s { ok:false, stale:true } on an older one;
@@ -1854,9 +1851,9 @@ const App = (() => {
      Opening one reads its rows back (Chat.load → hydrateHistory); this reads the rest in the background, the most recently active first,
      HYDRATE_PER_TICK sessions a tick, so the rail, search and every command meet whole conversations without anyone opening them. It never
      competes with work: while ANY run is live on this page it reads nothing and a run that begins mid-tick ends the tick after the session
-     in hand. A session the station could not return all of is not asked again at once (a doubling wait), so it cannot starve the sessions
+     in hand. A session the station could not return all of is not asked again at once (5 s, then a doubling wait: a station still settling after a restart kept a chat out of search for a minute), so it cannot starve the sessions
      behind it, and a station that does not answer pauses the whole pass. It stops itself when nothing is left packed. */
-  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 60000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
+  const HYDRATE_PER_TICK = 20, HYDRATE_BACKOFF_MS = 5000, HYDRATE_BACKOFF_MAX_MS = 15 * 60000, HYDRATE_PAUSE_MS = 30000;
   const hydrationRetry = new Map();   // session id -> { at, wait }: when a session the station could not return all of may be asked for again
   let hydrationLoop = null, hydrationWorked = true, hydrationPausedUntil = 0, hydrationTicking = false;
   async function hydrateTick() {
@@ -1972,12 +1969,12 @@ const App = (() => {
     if (merge.inSession) {
       const lost = Array.isArray(merge.lost) ? merge.lost : [];
       const head = merge.first
-        ? 'Another window saved station changes while this one was open. From now on this window’s changes are merged into the station file as it saves: what only the other window changed stays and messages both windows added to one session are all kept, but where you changed the same setting, name or crew detail in both windows, this window’s version is used. This window does not show the other window’s changes until you reload it.'
+        ? 'Another window also saved. Where you changed the same setting, name or crew detail in both, this window’s version is used. What only the other window changed stays, and messages added in both are all kept. Reload to see its changes.'
         : '';
       if (!lost.length) return head;
       const names = lost.slice(0, 3).map(x => '“' + String(x.name || x.id).slice(0, 40) + '”').join(', ') + (lost.length > 3 ? ' and ' + (lost.length - 3) + ' more' : '');
-      return (head ? head + ' ' : '') + lost.length + ' change' + s(lost.length) + ' from this window could not go into the station file, because another window deleted ' + names + '.'
-        + (merge.kept ? ' This window’s whole save is kept beside the station as ' + merge.kept + '.' : '');
+      return lost.length + ' change' + s(lost.length) + ' from this window could not go into the station file, because another window deleted ' + names + '.'
+        + (merge.kept ? ' This window’s whole save is kept beside the station as ' + merge.kept + '.' : '') + (head ? ' ' + head : '');   // what was lost first: a long card is cut at its end
     }
     if (merge.threeWay) {
       // a reopening window's unsent save merged three-way from its journal's own merge description (cloudsave writeSide)
@@ -2044,36 +2041,44 @@ const App = (() => {
   }
 
   /* ---------- connect screen ---------- */
-  const FALLBACK_MODELS = Object.freeze({
-    // grok/kimi mirror the sidecar registry's staticModels (the OAuth catalogs are account-discovered live;
-    // these are only the offline/not-signed-in fallback so the field is never stranded empty).
-    grok: ['grok-4', 'grok-3', 'grok-code-fast-1'],
-    kimi: ['kimi-for-coding', 'kimi-for-coding-highspeed', 'k3'],
-    openai: ['gpt-5.5', 'gpt-5.4', 'gpt-4.1'],
-    // current ids (2026-10): claude-opus-4-1 retired 2026-08-05 and Haiku 3.5 is retired — an offline pick of either 404s
-    anthropic: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5'],
-    gemini: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
-    xai: ['grok-4.3', 'grok-4-fast', 'grok-4'],
-    groq: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct'],
-    mistral: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
-    deepseek: ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4-pro'],
-    together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8', 'deepseek-ai/DeepSeek-V3'],
-    fireworks: ['accounts/fireworks/models/deepseek-v3p1', 'accounts/fireworks/models/kimi-k2p5', 'accounts/fireworks/models/llama-v3p3-70b-instruct'],
-    perplexity: ['sonar-pro', 'sonar', 'sonar-reasoning-pro'],
-    cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b'],
-    ollama: ['qwen3:8b', 'llama3.1', 'qwen2.5-coder', 'mistral'],
-    'claude-cli': ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001'],   // [0] = the default pick; the live catalog adds the rest
-    openrouter: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.8', 'openai/gpt-6.2-astra', 'openai/gpt-5'],   // 12-10 live ids, never a bare slug (#93); Opus 5.5 only via a live catalog (W3.11)
-    // #93: STARNET MANAGED's catalog is the routed vendor/model lineup — a bare 'gpt-5.5' (the openrouter row it used
-    // to borrow) is "not in the catalog" there and the dock cleared it. Its own list saves a catalog-shaped id.
-    // 2026-11-30: the current generation, each id read off the live catalog that day ([0] = MODEL_PICKS.starnet[0]).
-    starnet: ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5', 'deepseek/deepseek-v4.1-flash']
-  });
   // Only the selected provider supplies the visible catalog. Mark offline suggestions explicitly.
   let genesisModels = [];
   let genesisOffline = false;
   // A refreshed catalog can replace the untouched default, never a user choice.
   let genesisAutoFill = '';
+  // The newest list asked for owns the field, the count and the chips: the OPENAI card can have two in flight (the API's and
+  // the ChatGPT account's), and the slower one used to paint over the other.
+  let genesisLoad = 0;
+  // What the newest list was asked with: the card, and the key or address in its box ("codex" = the ChatGPT sign-in).
+  let genesisFrom = '';
+  const genesisRoute = () => onChatGPT() ? 'codex' : [pickedProvider, el('in-key') ? el('in-key').value.trim() : '', el('in-base-url') ? el('in-base-url').value.trim() : ''].join(' ');
+  // A list is asked for. A name setup filled in from another route's list (a key pasted since, a sign-in finished) goes now, not
+  // when the answer lands: a WAKE pressed meanwhile finds the field empty and reads this route's list (modelForWake).
+  function askList(route) {
+    const inp = el('in-model');
+    if (inp.value && inp.value === genesisAutoFill && genesisFrom !== route) { inp.value = genesisAutoFill = ''; updateHint(); }
+    genesisFrom = route;
+    return ++genesisLoad;
+  }
+  /* Can this provider be asked for its models yet? Before it can, StarNet names none: it would be this build's word, and it
+     ages (the OPENAI card offered GPT-5.5 for ten weeks after OpenAI retired it for ChatGPT sign-ins). */
+  function modelsReadable(provider, typedKey) {
+    const p = normalizeProviderId(provider);
+    if (p === 'starnet') return starnetLinked;
+    if (isOAuthProviderId(p)) return !!oauthConnected[p];
+    if (p === 'custom') return !!(el('in-base-url') && el('in-base-url').value.trim());   // its address is what connects it
+    return p === 'openrouter' || !providerNeedsKey(p) || !!typedKey || !!(Harness.hasStoredCredential && Harness.hasStoredCredential(p));
+  }
+  // The OPENAI card has two doors: a typed key lists the API's models, a ChatGPT sign-in that account's own. The same
+  // order WAKE uses to choose the route.
+  const onChatGPT = () => pickedProvider === 'openai' && codexConnected && !(el('in-key') && el('in-key').value.trim());
+  // what an empty catalog says, in the dialog and under the field
+  const noModelsLine = () => !genesisOffline ? 'loading your models…' : pickedProvider === 'ollama' ? 'no models found in Ollama'
+    : modelsReadable(pickedProvider, el('in-key') ? el('in-key').value.trim() : '') ? 'type a model name' : 'your models are listed once you connect';
+  function loadPickedModels() {
+    if (isOAuthProviderId(pickedProvider)) return loadOAuthModels(pickedProvider);
+    return onChatGPT() ? loadCodexModels() : loadModels(pickedProvider);
+  }
   /* Why this page's keyed /api calls are refused, in one short phrase ('' = they are not, as far as the page knows).
      A page the station KEPT its key from (Harness.tokenWithheld: it could not prove this browser runs as the owner's OS
      user, sidecar/peerowner.js) is checked FIRST: it is not a restarted station (review threads-backend-05 /
@@ -2100,63 +2105,56 @@ const App = (() => {
   let agyCatalog = 0;
   async function loadModels(provider) {
     const p = normalizeProviderId(provider || pickedProvider);
-    const ticket = p === 'antigravity' ? ++agyCatalog : 0;
+    if (p !== normalizeProviderId(pickedProvider)) return;   // a sign-in that finished after the Commander moved on asks for nothing
+    const ticket = p === 'antigravity' ? ++agyCatalog : 0, turn = askList(genesisRoute());
     const countEl = el('model-count'), inp = el('in-model');
     el('model-hint').textContent = 'loading model catalog…';
     // StarNet credit's picks are read from the cloud's tier list (modelPicksFor). It is asked for BESIDE the catalog and
     // read after it: the sidecar answers within its own 4s bound and never errors, so it cannot strand the catalog.
     const tiersAsked = p === 'starnet' ? loadGenesisTiers() : null;
-    const typedKey = p === 'custom' && el('in-key') ? el('in-key').value : ''; // GH #208: an endpoint can require its key for /models
+    const typedKey = providerUsesKeyBox(p) && el('in-key') ? el('in-key').value.trim() : '';   // GH #208: the list may need the key WAKE has not saved yet
     const list = await Harness.listModels(p, typedKey ? { key: typedKey } : undefined);
     const tiers = tiersAsked ? await tiersAsked : null;
-    if (p !== normalizeProviderId(pickedProvider)) return;
+    if (turn !== genesisLoad || p !== normalizeProviderId(pickedProvider)) return;
     // Only use the connected account’s live list for Antigravity.
     if (p === 'antigravity' && ticket !== agyCatalog) return;
     const picks = modelPicksFor(p, list, tiers);
     // an empty field, or one still holding the default an earlier load filled (genesisAutoFill): never a model the
     // Commander picked, typed or saved
     const fillable = !inp.value || inp.value === genesisAutoFill;
-    let defId = (picks[0] && picks[0].id) || defaultModelFor(p);
+    let defId = (picks[0] && picks[0].id) || ModelPicks.first(p, list);
     if (p === 'antigravity' && list.length) defId = list[0].id;
-    // A LOCAL catalog is exactly what is installed. The seed slug ('llama3.1') is only a name Ollama resolves if that
-    // exact tag was pulled; prefilling it over a machine that has only qwen3:8b woke the agent on a model that does not
-    // exist and failed its first run. Default to an installed model instead — one Ollama says can call tools.
-    if (p === 'ollama' && list.length && !list.some(m => m && m.id === defId)) {
+    // A LOCAL catalog is exactly what is installed: a name of ours prefilled over it woke the agent on a model that does
+    // not exist and failed its first run. Default to an installed model — one Ollama says can call tools.
+    if (p === 'ollama' && list.length) {
       const usable = list.find(m => m && m.supportsTools !== false) || list[0];
       if (usable && usable.id) defId = usable.id;
     }
     // A CUSTOM endpoint's live catalog is likewise exactly what it serves (GH #208: Hermes Agent lists only hermes-agent).
-    if (p === 'custom' && list.length && !list.some(m => m && m.fallback !== true && m.id === defId)) {
+    if (p === 'custom' && list.length) {
       const served = list.find(m => m && m.fallback !== true && m.supportsTools !== false) || list.find(m => m && m.fallback !== true);
       if (served && served.id) defId = served.id;
     }
     if (list.length) {
       genesisModels = list; genesisOffline = false;
       countEl.textContent = '(' + list.length + (p === 'antigravity' ? ' on your plan)' : ' in catalog)');
-      if (fillable) inp.value = genesisAutoFill = defId;   // DEFAULT-FILL so a first ⏼ WAKE never bounces on an empty model (matches the Codex path)
+      if (fillable) inp.value = genesisAutoFill = defId;   // DEFAULT-FILL from the provider's own list (matches the Codex path)
       // Retire the "loading models…" placeholder once the catalog resolves — a default-filled field must not keep
       // asserting "loading" as its accessible name.
-      inp.placeholder = p === 'antigravity' ? 'Search Antigravity models' : 'search models — e.g. ' + defId;
+      inp.placeholder = p === 'antigravity' ? 'Search Antigravity models' : defId ? 'search models — e.g. ' + defId : 'search models';
     } else if (p === 'antigravity') {
       genesisModels = []; genesisOffline = true;
       countEl.textContent = '(no models available)';
       inp.placeholder = 'Check your Antigravity connection';
     } else {
-      // catalog unreachable (no network to openrouter.ai, or fetch blocked): seed the curated slugs MARKED
-      // offline so the popover never reads as a verified live catalog. The screen stays usable — you can always
-      // just type the slug you use.
-      const FALLBACK = FALLBACK_MODELS[p] || FALLBACK_MODELS.openrouter;
-      genesisModels = FALLBACK.map(id => ({ id, name: id, fallback: true }));
-      genesisOffline = true;
-      // #39: a refused page (a stale token after a sidecar restart, or a key the station withheld) is NOT an offline
-      // catalog — say the one thing that fixes it.
-      const refused = refusedPageLine();
-      countEl.textContent = refused ? '(' + refused + ')' : '(catalog offline — type or pick a slug)';
-      if (fillable) inp.value = genesisAutoFill = defId || FALLBACK[0];   // default-fill even offline so WAKE works; the Commander can overtype
-      inp.placeholder = 'type a model slug — e.g. ' + (defId || FALLBACK[0]);
+      // No list, so no suggestion: the field stays empty and no chip is drawn. Not connected yet = there is nothing to
+      // read, and the row says so. Connected but unreadable (offline, or a refused key) = the offline names,
+      // MARKED, are there to browse; any name can still be typed, and WAKE reads the list once more before it falls back to
+      // one (modelForWake).
+      showNoModels(p, modelsReadable(p, typedKey), fillable);
     }
     // the chip row was drawn before this catalog arrived: draw it from the picks the field was just filled from (an
-    // offline catalog is an empty list here, so the row is the curated picks as written)
+    // offline catalog is an empty list here, so there is no row)
     buildModelPicks(list, tiers);
     if (el('model-pop') && !el('model-pop').hidden) renderModelPop();   // live-refresh an open popover after a provider switch
     // OLLAMA status = the catalog truth for this machine: a non-empty live list IS "ollama detected"; an empty one
@@ -2172,79 +2170,21 @@ const App = (() => {
     updateHint();
   }
 
-  // Optional suggestions. Only a successful lookup can establish availability or price.
-  const MODEL_PICKS = Object.freeze({
-    // #93: managed ids are vendor/model, like OpenRouter's; [0] is the default a fresh STARNET setup saves.
-    // This row is what shows when the cloud's tier list cannot be read (modelPicksFor): the list's own top picks as of
-    // 2026-11-30, named as the catalog names them. It was GPT-5.5 / Sonnet 4.6 / Opus 4.8 / Gemini 2.5 Pro.
-    starnet: [
-      { label: 'Claude Sonnet 5.5', id: 'anthropic/claude-sonnet-5.5', tag: '' },
-      { label: 'Claude Opus 5.5', id: 'anthropic/claude-opus-5.5', tag: '' },
-      { label: 'DeepSeek V4.1 Flash', id: 'deepseek/deepseek-v4.1-flash', tag: 'cheap' }
-    ],
-    openrouter: [
-      { label: 'Opus 4.8', id: 'anthropic/claude-opus-4.8', tag: 'deepest' },
-      { label: 'Sonnet 4.6', id: 'anthropic/claude-sonnet-4.6', tag: 'balanced' },
-      { label: 'GPT-5', id: 'openai/gpt-5', tag: '' },
-      { label: 'Gemini 4 Carbon', id: 'google/gemini-4-carbon', tag: '' }   // 12-10: Gemini 2.5 Pro left the catalog
-    ],
-    openai: [
-      { label: 'GPT-5.5', id: 'gpt-5.5', tag: 'deepest' },
-      { label: 'GPT-5.4', id: 'gpt-5.4', tag: '' }
-    ],
-    anthropic: [
-      { label: 'Sonnet 5.5', id: 'claude-sonnet-5-5', tag: 'balanced' },
-      { label: 'Opus 5.5', id: 'claude-opus-5-5', tag: 'deepest' }   // was Opus 4.1 — retired 2026-08-05, the chip 404'd
-    ],
-    gemini: [
-      { label: 'Gemini 2.5 Pro', id: 'gemini-2.5-pro', tag: 'deepest' },
-      { label: 'Gemini 2.5 Flash', id: 'gemini-2.5-flash', tag: 'fast' }
-    ],
-    xai: [
-      { label: 'Grok 4.3', id: 'grok-4.3', tag: '' },
-      { label: 'Grok 4 Fast', id: 'grok-4-fast', tag: 'fast' }
-    ],
-    groq: [
-      { label: 'GPT OSS 120B', id: 'openai/gpt-oss-120b', tag: 'fast' },
-      { label: 'Llama 3.3 70B', id: 'llama-3.3-70b-versatile', tag: '' }
-    ],
-    mistral: [
-      { label: 'Mistral Large', id: 'mistral-large-latest', tag: '' },
-      { label: 'Mistral Small', id: 'mistral-small-latest', tag: 'fast' }
-    ],
-    deepseek: [
-      { label: 'DeepSeek Chat', id: 'deepseek-chat', tag: '' },
-      { label: 'Reasoner', id: 'deepseek-reasoner', tag: 'reasoning' }
-    ],
-    together: [
-      { label: 'Llama 3.3 70B', id: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', tag: '' },
-      { label: 'Qwen Coder', id: 'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8', tag: 'code' }
-    ],
-    fireworks: [
-      { label: 'DeepSeek V3', id: 'accounts/fireworks/models/deepseek-v3p1', tag: '' },
-      { label: 'Kimi K2', id: 'accounts/fireworks/models/kimi-k2p5', tag: '' }
-    ],
-    perplexity: [
-      { label: 'Sonar Pro', id: 'sonar-pro', tag: 'search' },
-      { label: 'Sonar', id: 'sonar', tag: '' }
-    ],
-    cerebras: [
-      { label: 'Llama 4 Scout', id: 'llama-4-scout-17b-16e-instruct', tag: 'fast' },
-      { label: 'Llama 3.1 8B', id: 'llama3.1-8b', tag: '' }
-    ]
-  });
-  /* OPENROUTER'S DEEPEST PICK FOLLOWS THE CATALOG (cost audit W3.11, 2026-11-14). A provider's first pick is the model a new
-     Commander's empty field is filled with. OpenRouter's stayed Opus 4.8 ($5 / $25 per million tokens) after OpenRouter
-     listed Opus 5.5: the same "deepest" tier, the current generation, $4 / $20. The first pick becomes Opus 5.5 ONLY when
-     the LIVE catalog this page just loaded lists that exact id. A catalog that does not list it, an empty one, or the
-     offline seed list (rows marked fallback) keeps the pick as written above, so nothing is ever prefilled that the
-     provider did not name. Nothing else moves: no other provider's picks (StarNet credit, OpenAI, Anthropic, the Claude
-     CLI and Codex are untouched), no tier (deepest stays deepest; nobody is moved to a smaller model), and never a model
-     someone already chose (loadModels fills only an EMPTY field; a saved roster model is not read here at all).
-     ONE rule, read by the prefill (loadModels) and by the chip row (buildModelPicks), so the chip marked "deepest" is
-     always the model the field was filled with. `provider` is used as the caller has it, exactly as MODEL_PICKS was. */
-  const OPENROUTER_DEEPEST_WAS = 'anthropic/claude-opus-4.8';
-  const OPENROUTER_DEEPEST_NOW = Object.freeze({ label: 'Opus 5.5', id: 'anthropic/claude-opus-5.5', tag: 'deepest' });
+  // The setup screen with no list to suggest from (see loadModels). `readable` = the provider is connected and its list failed.
+  function showNoModels(p, readable, fillable) {
+    const inp = el('in-model'), refused = refusedPageLine();
+    genesisModels = readable ? (ModelPicks.OFFLINE[p] || []).map(id => ({ id, name: id, fallback: true })) : [];
+    genesisOffline = true;
+    // Ollama answers the same empty list for "none installed" and "not running"; a provider with a key does for "offline" and
+    // "refused", so the line names the one thing to check (WAKE's key check then says which it was)
+    const unread = p === 'ollama' ? '(no models found in Ollama)' : p === 'custom' ? '(this address lists no models — type one)' : providerNeedsKey(p) ? '(your models could not be read — check the key)' : '(your models could not be read — type or pick one)';
+    // #39: a refused page (a stale token after a sidecar restart, or a key the station withheld) is NOT an offline
+    // catalog — say the one thing that fixes it.
+    el('model-count').textContent = refused ? '(' + refused + ')' : readable ? unread : '(connect first to see your models)';
+    if (fillable) inp.value = genesisAutoFill = '';
+    inp.placeholder = readable ? 'type a model name' : 'connect first, then choose a model';
+  }
+
   /* STARNET CREDIT'S PICKS FOLLOW STARNET'S OWN TIER LIST (2026-11-30). Commanders on StarNet credits reported the app
      "recommending really old models". It did: this row was a list written into the build (GPT-5.5, Sonnet 4.6, Opus 4.8,
      Gemini 2.5 Pro), so it aged with every model release, and its first entry, the model a new Commander's empty field is
@@ -2257,7 +2197,8 @@ const App = (() => {
      that exact id (the cloud places a model before it launches), and it is named as that catalog names it. The
      placements are the cloud's
      opinion and none is invented here: no tier list (the cloud did not answer), no live catalog (a station that is not
-     linked yet, or the offline seed), or none of its S-tier agent picks listed, and the row is the one written above. */
+     linked yet, or the offline seed), or none of its S-tier agent picks listed, and the row is the shared rule's
+     (model-picks.js: the newest of each line in the live catalog; no live catalog, no row). */
   const TIER_PICKS_AGENT_MAX = 2;
   function tierPicksFrom(tiers, catalog) {
     const boards = (tiers && tiers.ok !== false && Array.isArray(tiers.boards)) ? tiers.boards : [];
@@ -2287,12 +2228,11 @@ const App = (() => {
       return (j && j.ok !== false && Array.isArray(j.boards) && j.boards.length) ? j : null;
     } catch (_) { return null; }
   }
+  // ONE rule, read by the prefill (loadModels, loadCodexModels) and by the chip row (buildModelPicks), so the first chip is
+  // always the model the field was filled with. It reads the live list only and never a model someone already chose.
   function modelPicksFor(provider, catalog, tiers) {
-    const picks = MODEL_PICKS[provider] || [];
-    if (provider === 'starnet') { const ranked = tierPicksFrom(tiers, catalog); return ranked.length ? ranked : picks; }
-    if (provider !== 'openrouter' || !picks.length || picks[0].id !== OPENROUTER_DEEPEST_WAS) return picks;
-    const listed = Array.isArray(catalog) && catalog.some(m => m && m.fallback !== true && m.id === OPENROUTER_DEEPEST_NOW.id);
-    return listed ? [OPENROUTER_DEEPEST_NOW].concat(picks.slice(1)) : picks;
+    const ranked = provider === 'starnet' ? tierPicksFrom(tiers, catalog) : [];
+    return ranked.length ? ranked : ModelPicks.newest(provider, catalog);
   }
   /* ---------- PHOSPHOR tint picker (the console-wide theme, surfaced at commission) ----------
      The station already ships four CRT phosphors (style.css body.theme-*) persisted by StationUI. We
@@ -2370,12 +2310,12 @@ const App = (() => {
   function buildModelPicks(catalog, tiers) {
     const wrap = el('model-picks'); if (!wrap) return;
     wrap.innerHTML = '';
-    if (isOAuthProviderId(pickedProvider)) return;   // discovered live per account; no static menu
+    if (isOAuthProviderId(pickedProvider)) return;   // Grok and Kimi: the account's own list, no chip row
     modelPicksFor(pickedProvider, catalog, tiers).forEach(m => {
       const b = document.createElement('button'); b.type = 'button';
       // a pick read from the cloud's tier list says where the cloud placed it and why (the dock's row tip, same words)
       b.className = 'mp-chip'; b.dataset.id = m.id; b.title = m.note ? m.id + ' · ' + m.note : m.id;
-      b.appendChild(document.createTextNode(m.label));
+      b.appendChild(document.createTextNode(m.label || m.id.split('/').pop()));
       if (m.tag) { const t = document.createElement('b'); t.textContent = ' · ' + m.tag; b.appendChild(t); }
       b.onclick = () => { genesisAutoFill = ''; el('in-model').value = m.id; SFX.click(); updateHint(); window.OverseerSetup?.modelPicked(); };
       wrap.appendChild(b);
@@ -2460,7 +2400,7 @@ const App = (() => {
     if (!list.length) {
       const none = document.createElement('div'); none.className = 'ov-mdl-none';
       none.setAttribute('role', 'status');
-      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as a custom slug') : 'catalog unavailable — type a model slug';
+      none.textContent = pickedProvider === 'antigravity' ? 'No matching model. Try another search.' : genesisModels.length ? ('no match — “' + modelPopQ + '” will be used as typed') : noModelsLine();
       pop.appendChild(none); modelPopIdx = -1; return;
     }
     let group = '';
@@ -2510,22 +2450,23 @@ const App = (() => {
   }
 
   function updateHint() {
-    const id = el('in-model').value.trim(), hint = el('model-hint');
-    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim() ? 'codex' : pickedProvider, genesisModels);
+    const id = el('in-model').value.trim(), hint = el('model-hint'), plan = pickedProvider === 'openai' && codexConnected && !el('in-key').value.trim();
+    window.OverseerSetup?.reflectModel(genesisModels.find(m => m.id === id) || { id, name: id }, plan ? 'codex' : pickedProvider, genesisModels, noModelsLine());
     if (pickedProvider === 'antigravity') { hint.textContent = !genesisModels.length ? '' : !id ? 'Choose a model from your Google plan.' : genesisModels.some(m => m.id === id) ? 'Uses your Antigravity plan' : 'Model unavailable. Choose a model on this plan.'; return; }
     syncModelPicks();   // keep the recommended-chip highlight in lockstep with whatever's in the field
     if (isOAuthProviderId(pickedProvider)) { hint.textContent = 'included in your ' + OAUTH_GENESIS[pickedProvider].sub.replace(/ subscription$/, '') + ' subscription'; return; }
-    if (!id) { hint.textContent = 'pick or type a model slug'; return; }
+    if (!id) { hint.textContent = genesisModels.length ? 'pick or type a model name' : noModelsLine(); return; }
     // the PICKED card's own catalog row (genesisModels = Harness.listModels(pickedProvider)): the Harness lookups prefer
     // the station's stored provider, which only WAKE sets, and two routes can list one id with different run windows
     // (StarNet credits work in a 200k tier, OpenRouter in the whole window) — final-polish 10-23
     const row = genesisModels.find(m => m && m.id === id) || null;
     const limit = (row && +row.context_length) || (Harness.contextLimitOf ? Harness.contextLimitOf(id, pickedProvider) : 0);
-    const price = Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;
-    if (limit || price) {
+    const price = !plan && Harness.priceOf ? Harness.priceOf(id, pickedProvider) : null;   // a ChatGPT plan is flat rate: the API's price for the same name is not theirs
+    const noTools = !!row && row.supportsTools === false;
+    if (limit || price || noTools) {
       // the catalog knows this model — surface BOTH context window and $/M in/out (previously ctx only)
       const fmt = (typeof CtxGauge !== 'undefined' && CtxGauge.fmtTokens) ? CtxGauge.fmtTokens : (n => String(n || 0));
-      const bits = [];
+      const bits = noTools ? ['can’t use tools here, so it can chat but not run tasks'] : [];
       // a route that bills a dearer rate past a prompt size runs in a window stopped at it (the picked row's runWindow, the
       // sidecar's runWindow): name THAT window and why, never the 1M a 200k-tier run folds inside (final-polish 10-23). The
       // tier belongs to the ROUTE: an id the picked catalog does not list names none (only another route's catalog has it)
@@ -2538,15 +2479,13 @@ const App = (() => {
     }
     // the catalog has NO data for this slug — split the honest reasons instead of one vague "custom model slug":
     if (genesisOffline) { hint.textContent = 'price and memory size unknown for this model — it will still run'; return; }
-    if (genesisModels.some(m => m.id === id)) { hint.textContent = 'custom model — not priced in the catalog'; return; }
+    if (genesisModels.some(m => m.id === id)) { hint.textContent = plan ? 'included in your ChatGPT subscription' : 'custom model — not priced in the catalog'; return; }
     hint.textContent = 'not in the catalog — double-check the slug, or it runs as a custom model';
   }
 
   /* ---------- provider toggle + ChatGPT (Codex OAuth) sign-in ---------- */
-  // Offline FALLBACK only — the real list is fetched per-account from /api/auth/codex/models (see
-  // loadCodexModels). The ChatGPT-account Codex lineup drifts: stale slugs (e.g. gpt-5.1-codex) get
-  // 400-rejected by the backend, so we never hardcode the menu when we can discover it.
-  const CODEX_MODELS = ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex-spark'];
+  // The ChatGPT account's real list is fetched per account from /api/auth/codex/models (loadCodexModels): its lineup drifts,
+  // and a slug it no longer serves is 400-rejected by the backend, so the menu is never written here.
 
   // The genesis screen's keyless device-code OAuth providers. Codex keeps its literal path below (source-locks
   // pin refreshCodexStatus/startCodexSignIn); grok/kimi ride ONE generic path parameterized by this copy table —
@@ -2578,6 +2517,7 @@ const App = (() => {
     // (two paths, one card). A returning codex agent therefore lands on OPENAI, whose card shows the
     // live ChatGPT sign-in status; WAKE re-derives codex from that sign-in (see onWakeAttempt).
     if (pickedProvider === 'codex') pickedProvider = 'openai';
+    genesisModels = []; genesisOffline = false; el('model-count').textContent = '';   // the card just left keeps its list to itself while this one's loads
     // switching provider is the user ACTING on a wake-validation message — clear the stale line
     { const m = el('connect-msg'); if (m) m.textContent = ''; }
     document.querySelectorAll('.provider-row .prov').forEach(b => { const on = b.dataset.prov === pickedProvider; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
@@ -2592,8 +2532,9 @@ const App = (() => {
     if (keyInput) {
       keyInput.value = Harness.getKey ? Harness.getKey(pickedProvider) : '';
       keyInput.placeholder = providerKeyPlaceholder(pickedProvider, configured && !keyInput.value);
-      // GH #208: a CUSTOM key typed AFTER its URL re-lists the endpoint with that key (the URL's own change listed it without)
-      keyInput.onchange = () => { if (pickedProvider === 'custom' && Harness.getBaseUrl && Harness.getBaseUrl('custom')) loadModels('custom'); };
+      // A key typed or cleared re-reads the list with it, so what is suggested comes from the provider's own models. GH #208:
+      // a CUSTOM key waits for its URL. OpenRouter's list is public and already loaded.
+      keyInput.onchange = () => { if (pickedProvider !== 'openrouter' && (pickedProvider !== 'custom' || (Harness.getBaseUrl && Harness.getBaseUrl('custom')))) loadPickedModels(); };
     }
     if (baseBlock) baseBlock.classList.toggle('hidden', !providerNeedsBaseUrl(pickedProvider));
     if (baseInput) {
@@ -2602,7 +2543,7 @@ const App = (() => {
         if (Harness.setBaseUrl) Harness.setBaseUrl(baseInput.value.trim(), pickedProvider);
         loadModels(pickedProvider);
       };
-      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onWake(); } };
+      baseInput.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (genesisFrom !== genesisRoute()) baseInput.onchange(); onWake(); } };   // the change itself: the list is read from the SAVED address
     }
     // The OPENAI card is a TWO-PATH card: ChatGPT sign-in (device-code, no key) or an API key. The shared
     // sign-in block shows there alongside the key box; grok/kimi keep it as their only path.
@@ -2637,41 +2578,54 @@ const App = (() => {
     if (isOAuth) {
       applyOAuthBlockCopy(pickedProvider);   // the shared #codex-block speaks the picked provider's language
       loadOAuthModels(pickedProvider);
-      refreshOAuthGenesisStatus(pickedProvider);
+      // signed in, known only now, and the list still unread: say that, not "connect first"
+      const pid = pickedProvider; refreshOAuthGenesisStatus(pid).then(() => { if (oauthConnected[pid] && genesisOffline) loadOAuthModels(pid); });
     } else if (isOpenAI) {
       applyOAuthBlockCopy('codex');          // the OPENAI card's sign-in half speaks ChatGPT
       // The catalog follows the path the user actually has: a live ChatGPT sign-in reads the codex lineup,
       // otherwise the OpenAI API catalog. refreshCodexStatus resolves async, so re-aim the catalog once known.
-      refreshCodexStatus().then(() => { if (pickedProvider === 'openai' && codexConnected) loadCodexModels(); });
-      loadModels('openai');
+      refreshCodexStatus().then(() => { if (onChatGPT()) loadCodexModels(); });
+      loadPickedModels();
     } else if (!isAgy) {
       loadModels(pickedProvider);
     }
-    buildModelPicks();        // recommended chips (OpenRouter only; clears itself on the codex path)
+    buildModelPicks();        // no list yet, no chips: the load that was just asked for draws them
     if (typeof OverseerSetup !== 'undefined') OverseerSetup.reflectProvider(pickedProvider);
   }
 
-  // Populate the model datalist with EXACTLY the slugs the connected account's Codex backend accepts, so the
-  // user can't pick a 400-rejected model. Falls back to the curated list when discovery fails / not connected.
+  // The model list with EXACTLY the slugs the connected account's Codex backend accepts, so the user can't pick a
+  // 400-rejected one. The rows it falls back to when that list cannot be read (marked `fallback`) prove nothing about the
+  // account: they are never suggested, never fill the field, and say they are offline.
   async function loadCodexModels() {
-    // Entries may be bare id strings (old shape) or rich {id, displayName, …} objects (new shape) — handle both.
-    let models = CODEX_MODELS.map(id => ({ id: id })), def = CODEX_MODELS[0];
+    // the OPENAI card's own: not once the Commander moved on, nor over a typed key's list (WAKE takes the key's route then)
+    if (pickedProvider !== 'openai' || (el('in-key') && el('in-key').value.trim())) return;
+    const turn = askList('codex');
+    let rows = [], top = '';
     try {
+      // Entries may be bare id strings (old shape) or rich {id, displayName, …} objects (new shape) — handle both.
       const r = await fetch('/api/auth/codex/models'); const j = await r.json();
-      if (Array.isArray(j.models) && j.models.length) {
-        models = j.models.map(m => (typeof m === 'string' ? { id: m } : m)).filter(m => m && m.id);
-        def = j.default || (models[0] && models[0].id);
-      }
+      rows = (Array.isArray(j.models) ? j.models : []).map(m => (typeof m === 'string' ? { id: m } : m)).filter(m => m && m.id && !m.fallback);
+      top = String(j.default || '');
     } catch (_) {}
-    const ids = models.map(m => m.id);
-    // feed the themed popover (not a datalist): carry displayName through as .name so modelLabel renders it.
-    genesisModels = models.map(m => ({ id: m.id, name: m.displayName || m.name || m.id }));
-    genesisOffline = false;
-    el('model-count').textContent = '(ChatGPT subscription)';
-    const mi = el('in-model'); if (!ids.includes(mi.value)) mi.value = def;
-    if (def) mi.placeholder = 'search models — e.g. ' + def;   // retire "loading models…" here too, so the field's accessible name matches the loaded catalog
-    if (el('model-pop') && !el('model-pop').hidden) renderModelPop();
+    if (turn !== genesisLoad || pickedProvider !== 'openai') return;   // a newer list (a typed key's), or another card, owns the screen
+    fillFromAccount('codex', rows, top, '(ChatGPT subscription)', true);   // only ever asked for a signed-in account
+    buildModelPicks(rows);
     updateHint();
+  }
+  // One account's own list on the setup screen (ChatGPT, Grok, Kimi): its newest model fills an empty field, and replaces a
+  // model the account does not offer. An unreadable list suggests nothing (showNoModels).
+  function fillFromAccount(pid, rows, top, label, signedIn) {
+    const inp = el('in-model'), untouched = !inp.value || inp.value === genesisAutoFill;
+    if (rows.length) {
+      // feed the themed popover (not a datalist): carry displayName through as .name so modelLabel renders it.
+      genesisModels = rows.map(m => ({ id: m.id, name: m.displayName || m.name || m.id }));
+      genesisOffline = false;
+      el('model-count').textContent = label;
+      const def = ModelPicks.first(pid, rows) || (rows.some(m => m.id === top) ? top : rows[0].id);
+      if (untouched || !rows.some(m => m.id === inp.value)) inp.value = genesisAutoFill = def;
+      inp.placeholder = 'search models — e.g. ' + def;   // retire "loading models…" here too, so the field's accessible name matches the loaded catalog
+    } else showNoModels(pid, signedIn, untouched);
+    if (el('model-pop') && !el('model-pop').hidden) renderModelPop();
   }
 
   // GET /api/auth/codex/status -> reflect connected/not into the sign-in block (never touches the tokens).
@@ -2679,7 +2633,7 @@ const App = (() => {
     const statusEl = el('codex-status'), signinBtn = el('btn-codex-signin'), logoutBtn = el('btn-codex-logout');
     // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
     const j = await AuthStatusRead.get('/api/auth/codex/status');
-    if (!j) { AuthStatusRead.retryLater('genesis:codex', refreshCodexStatus); return; }
+    if (!j) { AuthStatusRead.retryLater('genesis:codex', () => refreshCodexStatus().then(() => { if (onChatGPT() && genesisOffline) loadCodexModels(); })); return; }
     AuthStatusRead.ok('genesis:codex');
     codexConnected = !!j.connected;
     oauthConnected.codex = codexConnected;   // the generic wake gate reads the map; codex keeps its literal too
@@ -2762,7 +2716,8 @@ const App = (() => {
     SFX.click();
     el('codex-code').classList.add('hidden'); el('btn-codex-open').classList.add('hidden');
     await CodexSignIn.logout();   // also cancels any in-flight device-code poll
-    refreshCodexStatus();
+    await refreshCodexStatus();
+    if (!codexConnected && pickedProvider === 'openai') loadPickedModels();   // the account's list and its suggestion go with it
   }
 
   /* ---------- the OTHER keyless device-code providers on the genesis screen (grok/kimi) ----------
@@ -2777,7 +2732,7 @@ const App = (() => {
     if (hint) {
       hint.textContent = (pid === 'codex')
         ? 'Uses the ChatGPT Plus/Pro account you already have — no API key, no billing setup. Prefer a key? Paste an OpenAI API key above instead.'
-        : 'Uses the ' + c.sub + ' you already have — no API key, no billing setup. Prefer a key? Switch to OPENROUTER (or any provider) above.';
+        : 'Uses the ' + c.sub + ' you already have — no API key, no billing setup. Prefer a key? Go back to All providers and pick one that takes a key.';
     }
     paintKimiRegion(pid);
     // a stale code/status from the previously picked provider must never dress this one's block
@@ -2810,7 +2765,7 @@ const App = (() => {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return refreshCodexStatus();
     // a FAILED read is unknown, never "disconnected": keep the last-known state + paint, ask again with backoff (§1.6)
     const j = await AuthStatusRead.get('/api/auth/' + pid + '/status');
-    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid)); return; }
+    if (!j) { AuthStatusRead.retryLater('genesis:' + pid, () => refreshOAuthGenesisStatus(pid).then(() => { if (oauthConnected[pid] && pickedProvider === pid && genesisOffline) loadOAuthModels(pid); })); return; }
     AuthStatusRead.ok('genesis:' + pid);
     oauthConnected[pid] = !!j.connected;
     if (typeof Harness !== 'undefined' && Harness.setDesktopConfigured) Harness.setDesktopConfigured(pid, oauthConnected[pid]);
@@ -2846,23 +2801,16 @@ const App = (() => {
   // (same endpoint answers both, flagging errors); mirrors loadCodexModels for the shared model popover.
   async function loadOAuthModels(pid) {
     const c = OAUTH_GENESIS[pid]; if (!c || pid === 'codex') return loadCodexModels();
-    const fallback = FALLBACK_MODELS[pid] || [];
-    let models = fallback.map(id => ({ id: id })), def = fallback[0];
+    if (pickedProvider !== pid) return;
+    const turn = askList(genesisRoute());
+    let rows = [], top = '';
     try {
       const r = await fetch('/api/auth/' + pid + '/models'); const j = await r.json();
-      if (Array.isArray(j.models) && j.models.length) {
-        models = j.models.map(m => (typeof m === 'string' ? { id: m } : m)).filter(m => m && m.id);
-        def = j.default || (models[0] && models[0].id);
-      }
+      rows = (Array.isArray(j.models) ? j.models : []).map(m => (typeof m === 'string' ? { id: m } : m)).filter(m => m && m.id && !m.fallback);
+      top = String(j.default || '');
     } catch (_) {}
-    if (pickedProvider !== pid) return;   // pick moved on — don't clobber the current provider's catalog
-    genesisModels = models.map(m => ({ id: m.id, name: m.displayName || m.name || m.id }));
-    genesisOffline = false;
-    el('model-count').textContent = '(' + c.sub + ')';
-    const mi = el('in-model');
-    if (!models.some(m => m.id === mi.value)) mi.value = def || '';
-    if (def) mi.placeholder = 'search models — e.g. ' + def;
-    if (el('model-pop') && !el('model-pop').hidden) renderModelPop();
+    if (turn !== genesisLoad || pickedProvider !== pid) return;   // pick moved on — don't clobber the current provider's catalog
+    fillFromAccount(pid, rows, top, '(' + c.sub + ')', !!oauthConnected[pid]);
     updateHint();
   }
 
@@ -2886,7 +2834,7 @@ const App = (() => {
         openExternalUrl(cc.open_uri || cc.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },
-      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshOAuthGenesisStatus(pid); loadOAuthModels(pid); }
+      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshOAuthGenesisStatus(pid).then(() => loadOAuthModels(pid)); }
     });
   }
 
@@ -2895,7 +2843,8 @@ const App = (() => {
     SFX.click();
     el('codex-code').classList.add('hidden'); el('btn-codex-open').classList.add('hidden');
     if (typeof OAuthSignIn !== 'undefined') await OAuthSignIn.for(pid).logout();   // also cancels any in-flight poll
-    refreshOAuthGenesisStatus(pid);
+    await refreshOAuthGenesisStatus(pid);
+    if (!oauthConnected[pid] && pickedProvider === pid) loadPickedModels();
   }
 
   /* ---------- CLAUDE CLI on the genesis screen ----------
@@ -3422,16 +3371,17 @@ const App = (() => {
     // who fills the key or types a model slug and hits Enter wakes the agent instead of nothing happening.
     const enterWakes = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onWake(); } };
     el('in-name').onkeydown = enterWakes;
-    el('in-key').onkeydown = enterWakes;
+    // Enter reaches WAKE before the box says it changed: a key just typed asks for its list first (the click on WAKE leaves the box, which does)
+    el('in-key').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && genesisFrom !== genesisRoute() && el('in-key').onchange) el('in-key').onchange(); enterWakes(e); };
     wireModelField();   // #in-model is a search combobox over #model-pop; it owns its keydown (Enter picks a row, else WAKEs)
     // provider toggle + ChatGPT sign-in wiring; selectProviderUI() also loads the right model catalog.
-    // Clear the model on a real USER switch so the new provider's curated default (MODEL_PICKS[p][0]) fills
-    // instead of carrying a cross-provider slug (e.g. codex 'gpt-5.5' bleeding onto OpenRouter, which needs
-    // 'openai/gpt-5.5'). The programmatic call below (resume) keeps the saved model — it never routes here.
+    // Clear the model on a real USER switch so the new provider's own newest model fills it instead of a
+    // cross-provider slug (a bare ChatGPT id bleeding onto OpenRouter, which needs its vendor prefix). The programmatic call
+    // below (resume) keeps the saved model — it never routes here.
     document.querySelectorAll('.provider-row .prov').forEach(b => { b.onclick = () => {
       if (b.dataset.prov === 'starnet' && _starnetLinkStarting) return;
       SFX.click(); userPickedProvider = true;
-      if (b.dataset.prov !== pickedProvider) el('in-model').value = '';
+      if (b.dataset.prov !== pickedProvider) { el('in-model').value = ''; window.OverseerSetup?.reflectModel({ id: '', name: '' }, b.dataset.prov, null); }   // the model button too: a slow list left the last card's model on it
       selectProviderUI(b.dataset.prov);
       window.OverseerSetup?.beginConnection();
       // The explicit StarNet card click starts account connection; automatic selection never opens a window.
@@ -3751,12 +3701,12 @@ const App = (() => {
      that comes back while one was running returns to the connect screen with them, saying what happened. Kept: name,
      provider, model, endpoint, character and voice. Never a key (keys live in the keychain and the sidecar), and never FULL
      approval, which has its own two-press confirm: a restored setup asks again at the safe default. The host logs the stop in
-     startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). */
+     startup.log and marks its reload #webview-recovered (src-tauri main.rs on_web_content_terminated). A page that is leaving
+     (pageLeaving) keeps the draft: any reload cuts the wire test's own request, and that read as a failed test and cleared it. */
   const WAKE_DRAFT_KEY = 'starnet.wakeDraft.v1', WAKE_DRAFT_MS = 15 * 60 * 1000, WEBVIEW_RECOVERED_FRAGMENT = 'webview-recovered';
-  let pageRecoveredByHost = false;
+  let pageRecoveredByHost = false, pageLeaving = 0; if (typeof addEventListener === 'function') for (const type of ['beforeunload', 'pagehide']) addEventListener(type, () => { pageLeaving = Date.now(); });
   function takeRecoveryMarker() {
-    try {
-      if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
+    try { if (location.hash !== '#' + WEBVIEW_RECOVERED_FRAGMENT) return false;
       history.replaceState(null, '', location.pathname + location.search);
       return true;
     } catch (_) { return false; }
@@ -3768,7 +3718,7 @@ const App = (() => {
         skin: pickedSkin, persona: pickedPersona, traits: pickedTraits, customVoice: String(pickedCustomVoice || '').slice(0, 2000) }));
     } catch (_) {}
   }
-  function clearWakeDraft() { try { localStorage.removeItem(WAKE_DRAFT_KEY); } catch (_) {} }
+  function clearWakeDraft() { if (Date.now() - pageLeaving < 5000) return; try { localStorage.removeItem(WAKE_DRAFT_KEY); } catch (_) {} }
   // read once and gone: a draft older than WAKE_DRAFT_MS (or from the future) is a stale leftover, not a setup in progress
   function takeWakeDraft(now) {
     let d = null;
@@ -3788,8 +3738,8 @@ const App = (() => {
     }
     return out;
   }
-  function restoreWakeDraft(d, recovered) {
-    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  function restoreWakeDraft(d, recovered) {   // kept for three more stops (its 15 minutes run on): the page can be stopped again before the next WAKE
+    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), back = Math.floor(Number(d.back)) || 0; if (back < 3) try { localStorage.setItem(WAKE_DRAFT_KEY, JSON.stringify(Object.assign({}, d, { back: back + 1 }))); } catch (_) {}
     // the input event keeps the nameplate and the 18-character counter in step, as typing does
     if (str(d.name, 18) && el('in-name')) { el('in-name').value = str(d.name, 18); el('in-name').dispatchEvent(new Event('input')); }
     if (str(d.skin, 64)) pickedSkin = str(d.skin, 64);         // buildSkins falls back to the default for an unknown id
@@ -3820,6 +3770,29 @@ const App = (() => {
     }
   }
 
+  // The model for a WAKE pressed with an empty field: the newest one on the provider's own list; when a connected provider's
+  // list cannot be read, a current name, which the key check and the wire test then prove or refuse in their own words.
+  // '' = said on screen what is missing, or `door` (onWakeAttempt's) closed during a read: a newer attempt owns the screen, so
+  // nothing is written on it.
+  async function modelForWake(msg, door) {
+    const inp = el('in-model'), card = pickedProvider;
+    msg.className = 'msg info'; msg.textContent = 'reading your models…';
+    // a sign-in answering meanwhile starts a newer load, which owns the field: wait for that one instead
+    for (let i = 0; i < 3; i++) {
+      const turn = genesisLoad + 1; await loadPickedModels();
+      if (door && !door.open()) return '';
+      if (pickedProvider !== card) { msg.className = 'msg'; msg.textContent = ''; return ''; }   // another card was picked meanwhile: this WAKE was not for it
+      if (turn === genesisLoad) break;
+    }
+    msg.className = 'msg'; msg.textContent = '';
+    if (!inp.value.trim() && genesisOffline) { inp.value = genesisAutoFill = defaultModelFor(onChatGPT() ? 'codex' : pickedProvider); updateHint(); }
+    if (!inp.value.trim()) {
+      msg.textContent = pickedProvider === 'ollama' ? 'no models found in Ollama. start Ollama or pull a model, then WAKE.'
+        : pickedProvider === 'custom' ? 'type the model name your endpoint serves above, then WAKE.' : 'choose a model above, then WAKE.';
+    }
+    return inp.value.trim();
+  }
+
   // Returns TRUE once it commits to entering the station (WAKING latched), FALSE on any validation bounce. `door` (onWake's
   // ONE DOOR ticket): an attempt a re-entry overtook while it waited on the station stands down, returning TRUE so it never
   // releases a latch or writes a line on the screen that re-entry now owns.
@@ -3837,33 +3810,29 @@ const App = (() => {
     const msg = el('connect-msg'); msg.className = 'msg';
     // PL-08: provider prerequisites outrank the asynchronously refreshed model catalog. A rapid
     // CUSTOM → WAKE can still have the prior Codex slug in #in-model for one turn; that stale value
-    // must never make us coach the Commander to pick gpt-5.5 for an unrelated /v1 endpoint.
+    // must never be coached onto an unrelated /v1 endpoint.
     const baseUrl = el('in-base-url') ? el('in-base-url').value.trim() : '';
     if (providerNeedsBaseUrl(pickedProvider) && !baseUrl) {
       msg.textContent = 'enter your Custom /v1 base URL.';
       return false;
     }
-    const model = el('in-model').value.trim();
+    let model = el('in-model').value.trim();
     if (pickedProvider === 'antigravity' && !genesisModels.some(m => m.id === model)) {
       msg.textContent = OverseerSetup.agyModelRequired;
       el('agy-actions')?.querySelector('button')?.focus();
       return false;
     }
-    if (!model) {
-      // COLD-START: never strand a beginner on an empty required field. Pre-fill a sensible default for the
-      // chosen provider (Codex discovers its own lineup, so leave that path to its own picker) and say so.
-      if (pickedProvider !== 'codex') {
-        const def = defaultModelFor(pickedProvider);
-        const inp = el('in-model'); if (inp && def) { inp.value = def; updateHint(); }
-        msg.textContent = 'pick a model — suggested ' + (def || 'a default') + '. edit it above, then WAKE.';
-      } else {
-        msg.textContent = 'choose or type a model slug.';
-      }
-      return false;
-    }
-    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the credit read, the endpoint save or the
+    // #181, from the attempt's first wait (wake-key-guard): a page that dies during the model or credit read, the endpoint save or the
     // KEY check comes back to these choices too, not only one that dies during the wire test (never a key: saveWakeDraft)
     if (!resumingSaved) saveWakeDraft(model, baseUrl);
+    // COLD-START: an empty field is filled from the provider's own list, read here if it was not read yet. A provider that is
+    // not connected has none: the checks below name the missing key or link first, before any model is used.
+    const typedKey = el('in-key').value.trim();
+    if (!model && (isOAuthProviderId(pickedProvider) || onChatGPT() || modelsReadable(pickedProvider, typedKey))) {
+      model = await modelForWake(msg, door);
+      if (door && !door.open()) return true;
+      if (!model) return false;
+    }
     // Identify the selected sign-in or API key in any failure.
     let wireVia = '';
     if (pickedProvider === 'starnet') {
@@ -3883,6 +3852,11 @@ const App = (() => {
       }
       if (!creditState.linked) { msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
       if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
+      if (!model) {   // the account was linked after this screen last looked: its models can be read now
+        model = await modelForWake(msg, door);
+        if (door && !door.open()) return true;
+        if (!model) return false;
+      }
       Harness.setModel(model); Harness.setProv('starnet');
     } else if (pickedProvider === 'antigravity') {
       Harness.setModel(model); Harness.setProv('antigravity');
@@ -3918,10 +3892,10 @@ const App = (() => {
         // The merged OPENAI card has a second door — say both, in the order the card shows them.
         const url = providerSignupUrl(pickedProvider);
         const host = String(url).replace(/^https?:\/\//, '').replace(/\/$/, '');
-        msg.innerHTML = (pickedProvider === 'openai' ? 'sign in with ChatGPT below, or ' : '')
+        msg.innerHTML = (pickedProvider === 'openai' ? 'sign in with ChatGPT, or ' : '')
           + 'enter your ' + esc(providerLabel(pickedProvider)) + ' API key — get one at '
           + '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" class="connect-link">' + esc(host) + '</a>.';
-        return false;
+        { const door = el(pickedProvider === 'openai' ? 'btn-codex-signin' : 'in-key'); if (door && door.scrollIntoView) door.scrollIntoView({ block: 'nearest' }); } return false;
       }
       // OVERWRITE GUARD: the field was pre-filled from a stored key, and the Commander edited it to a DIFFERENT
       // value — saving would silently replace the stored key. Ask once (inline, no modal) before that happens.
@@ -4005,7 +3979,8 @@ const App = (() => {
       if (wire.outcome === 'stopped') { msg.textContent = 'the wire test was stopped before it finished — nothing is wrong with your model. WAKE again when you’re ready.'; return false; }
       if (wire.outcome === 'out_of_budget') { msg.textContent = 'the wire test hit a spending limit — your model is not the problem. raise the spending limit (or wait for it to reset), then WAKE again.'; return false; }
       if (wire.outcome && wire.outcome !== 'failed' && wire.outcome !== 'empty') { msg.textContent = 'the wire test did not finish — ' + wire.why + '. fix it here, then WAKE again; the awakening won’t start on an unproven wire.'; return false; }
-      msg.textContent = 'your model didn’t answer' + (wireVia ? ' (via ' + wireVia + ')' : '') + ' — ' + wire.why + '. fix it here, then WAKE again; the awakening won’t start on a dead wire.';
+      const said = String(wire.why).replace(/\.+$/, ''), refused = /\b401\b/.test(said) ? 'the provider did not accept this key or sign-in (' + said + ')' : said;   // twin: wireTestLine
+      msg.textContent = 'your model didn’t answer' + (wireVia ? ' (via ' + wireVia + ')' : '') + ' — ' + refused + '. fix it here, then WAKE again; the awakening won’t start on a dead wire.';
       return false;
     }
     msg.textContent = '';
@@ -4016,9 +3991,10 @@ const App = (() => {
       const s = resumingSaved; resumingSaved = null;
       // Resume with the provider that just passed preflight (OpenAI may resolve to Codex).
       s.prov = Harness.getProv();
-      s.agent.provider = s.prov; s.agent.model = model;   // …and the level this screen showed rides on the Overseer too (#4: model+provider+effort TOGETHER on the agent): left only in the per-provider slot, resumeInto put the save's older level back and the first agent switch cleared it to the provider default (12-05 user report: picked HIGH, ran low).
+      const was = { model: s.agent.model, provider: s.agent.provider }; s.agent.provider = s.prov; s.agent.model = model;   // …and the level this screen showed rides on the Overseer too (#4: model+provider+effort TOGETHER on the agent): left only in the per-provider slot, resumeInto put the save's older level back and the first agent switch cleared it to the provider default (12-05 user report: picked HIGH, ran low).
       const shown = Harness.getReasoningEffort ? Harness.getReasoningEffort(s.prov) : '', effortWas = s.agent.reasoningEffort || null;
-      if (shown) { s.agent.reasoningEffort = s.reasoningEffort = shown; if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false); }
+      if (s.agent.effortChoice && typeof ModelDock !== 'undefined' && ModelDock.moveEffort) { ModelDock.moveEffort(s.agent, was, model, s.prov); s.reasoningEffort = s.agent.reasoningEffort; }   // a level the Overseer chose comes along to the model picked here
+      else if (shown) { s.agent.reasoningEffort = s.reasoningEffort = shown; if (shown !== effortWas && typeof noteEffortSource === 'function') noteEffortSource(s.agent, 'pin', false); }
       resumeInto(s); return true;
     }
 
@@ -4574,7 +4550,7 @@ const App = (() => {
         else Workstreams.create(lead.name, { agentId: lead.id });
       } else if (agents.has(open.agentId)) focusAgent(open.agentId);
     }
-    Chat.init({ system: agent.systemPrompt, name: agent.name, ws: Workstreams.active(), onTurn: persist });
+    Chat.init({ system: agent.systemPrompt, name: agent.name, ws: Workstreams.active(), onTurn: persist }); if (typeof ProjectHome !== 'undefined' && projScope) ProjectHome.resume(projScope);
     beginBridgeAuthorityGate();   // Chat mounted the four boot claims; hold them together until the bridge proves itself
     // Return and night-shift reports mount after Chat and stay quiet during the interview.
     if (typeof ReturnStore !== 'undefined') ReturnStore.init({ enabled: !opts.awaitingPurpose });
@@ -4729,7 +4705,7 @@ const App = (() => {
       onReturn: () => { try { if (typeof WorkshopStore !== 'undefined' && WorkshopStore.presentOnReturn) WorkshopStore.presentOnReturn(); } catch (_) {} }
     });
     if (typeof Voice !== 'undefined') Voice.init({ name: agent.name, personaId: agent.personaId, resumeCue: !opts.awaitingPurpose });   // mic + this agent's per-persona voice; offer hands-free resume except during the awakening
-    if (typeof ModelDock !== 'undefined') ModelDock.init({ apply: applyQuickModel, identity: () => (agent && agent.id) || '', agentName: () => (agent && agent.name) || '' });
+    if (typeof ModelDock !== 'undefined') ModelDock.init({ apply: applyQuickModel, choice: () => (agent && (agent.effortChoice || (agent.reasoningEffort !== 'none' && agent.reasoningEffort))) || '', identity: () => (agent && agent.id) || '', agentName: () => (agent && agent.name) || '' });
     // ONE BOOT COMPOSE (issue #105): crew members rehydrate before the dossier and the understanding read exist, and only the
     // focused agent was recomposed after them. Each relaunch therefore pushed a worker's prompt with no dossier and the fork
     // block its confidence had not earned. Recomposing the whole crew once they are all up means same inputs, same prompts.
@@ -4955,8 +4931,8 @@ const App = (() => {
     // …a ledger the station has stopped answering for cannot vouch that they still run: say unknown, never "working"
     if (crew && Overseer.fresh && !Overseer.fresh()) return { dot: 'ws-dot', meta: 'crew · unknown', busy: false, attn: false, status: 'station unreachable — crew state unknown' };
     if (crew) return { dot: 'ws-dot working', meta: crew + ' working', busy: true, attn: false, status: crew + ' of the crew working on what you delegated' };
-    // A settled failure uses the crossed lamp; only a live approval/question earns the action row.
-    if (w.lastRunOk === false) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
+    // A settled failure uses the crossed lamp until its schedule ran well since; only a live approval/question earns the action row.
+    if (w.lastRunOk === false && !(typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(w))) return { dot: 'ws-dot failed', meta: railRelTime(w.lastActiveAt), busy: false, attn: false, status: 'last run failed — open to inspect' };
     // a DELIVERY session ('workshop-<runId>' — idle-built work) that hasn't been reviewed is a decision the
     // Commander owes: its lamp is unseen like any new reply, and its hover/label says what is waiting. The row
     // itself keeps the time — a "⚒ REVIEW" tag there read as clutter (Andrew 10-27).
@@ -6176,8 +6152,8 @@ const App = (() => {
     const advance = e => {
       // ignore pure modifier presses so ctrl/alt/cmd chords (devtools, screenshots) don't consume the splash
       if (e && e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      if (advanced) return; advanced = true;
-      window.removeEventListener('keydown', advance, true);
+      if (e && e.type === 'keydown' && !e.ctrlKey && !e.metaKey && /^(Enter| )$/.test(e.key)) e.preventDefault();   // Enter here also pressed the provider card focused next
+      if (advanced) return; advanced = true; window.removeEventListener('keydown', advance, true);
       screen.removeEventListener('pointerdown', advance);
       stopSplashStars();
       startCreation();
@@ -6591,7 +6567,7 @@ const App = (() => {
         if (!response.ok || !result.ok) throw new Error(result.error || 'recovery request refused');
         if (status) status.textContent = result.desktopWillRestart
           ? '＋ recovery accepted — station service restarting now…'
-          : '＋ recovery accepted — restart the manual sidecar; this screen will resume automatically';
+          : '＋ recovery accepted — restart StarNet; this screen continues by itself';
         const timer = setInterval(async () => {
           try {
             const probe = await fetch('/api/save?agent=agent', { cache: 'no-store' });
@@ -6679,7 +6655,7 @@ const App = (() => {
           if (!response.ok || !result.ok) throw new Error(result.error || 'start-fresh request refused');
           if (status) status.textContent = result.desktopWillRestart
             ? '＋ station service restarting — the old station is set aside as it comes back, then your new station opens…'
-            : '＋ restart the manual sidecar — the old station is set aside as it boots, and this screen will continue automatically';
+            : '＋ restart StarNet — the old station is set aside as it starts, and this screen continues by itself';
           // poll until the respawned sidecar answers, then reload: boot re-runs every gate and, with the
           // evidence gone, lands on the first-run ceremony. A newer lastFresh is that boot's own word on the request.
           const timer = setInterval(async () => {

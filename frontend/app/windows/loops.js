@@ -558,7 +558,7 @@
          cannot have a machine-checked ending without one. The command stays visible either way: it is run at
          your project root and you are entitled to see exactly what that is. */
       const checkRow = t.check
-        ? '<div id="lp-checkrow" class="lp-checkline dim">choose a project to detect its check command</div>' +
+        ? '<div id="lp-checkrow" class="lp-checkline dim">Pick a project folder. StarNet then finds the command that tests it.</div>' +
           '<input id="lp-check" class="lp-p" data-key="check" type="hidden">'
         : '';
 
@@ -612,7 +612,7 @@
           if (!val && checkEl && rowEl) {
             checkEl.value = '';
             rowEl.className = 'lp-checkline dim';
-            rowEl.textContent = 'choose a project to detect its check command';
+            rowEl.textContent = 'Pick a project folder. StarNet then finds the command that tests it.';
           } else if (checkEl && rowEl) {
             rowEl.className = 'lp-checkline dim'; rowEl.textContent = 'reading the project…';
             try {

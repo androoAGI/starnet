@@ -44,7 +44,7 @@ assert.ok(!game.classList.contains('comms-expanded'));
 assert.equal(one('ic-label').textContent, 'Coaching · Weekly digest (Step 2)');
 assert.match(one('improve-head').textContent, /SOL/);
 assert.deepEqual(find('ic-value').map(n => n.textContent), [view.instruction, view.received, view.produced, view.files.join('\n')]);
-assert.match(one('ic-cost').textContent, /quota/);
+assert.match(one('ic-cost').textContent, /uses your model/);
 const coach = one('ic-input');
 assert.equal(doc.activeElement, coach);
 assert.equal(coach.maxLength, 2000);

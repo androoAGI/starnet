@@ -83,6 +83,7 @@ const UserText = require('../frontend/app/usertext.js');
 const KeyTools = require('./tools/builtin/keys.js');
 const PromptScrub = require('./prompt-scrub.js');
 const TurnAttachment = require('./turn-attachment.js');
+const { runName } = require('./run-name.js');   // a run the station started itself is named by its job, never by its internal prompt
 const { rowStoresAttachmentText } = require('./taint.js');
 const { note: failNote } = require('./failopen.js');
 
@@ -275,7 +276,7 @@ function install(runTranscript, d, contentBytes, kind, report, reused) {
   runTranscript.setDirective(r);
 }
 function title(d, runDirective) { return d ? String(d.typedTitleSource || '') : runDirective; }
-function runTitle(source, keys) { return PromptScrub.scrubStored(KeyTools.nameSavedKeys(source, keys), { whole: true }); }
+function runTitle(source, keys) { return runName(PromptScrub.scrubStored(KeyTools.nameSavedKeys(source, keys), { whole: true })); }   // hidden first, named after: a clip must never cut a key in two
 function interruptedTitle(meta, keys) {
   const m = meta || {};
   return runTitle(String(m.directiveTitle || m.userTitle || ''), keys);

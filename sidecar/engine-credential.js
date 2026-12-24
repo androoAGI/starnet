@@ -29,7 +29,10 @@
                                    nothing for that provider, or still holds the revision this page itself last saw
                                    (ifRev) — so an older origin's localStorage (localhost vs 127.0.0.1 are separate
                                    stores) can never put back a key the Commander rotated or removed in another page.
-                                   An explicit save / REMOVE (no o.boot) is last-write-wins.
+                                   An explicit save / REMOVE (no o.boot) is last-write-wins, in the order they were MADE: o.order
+                                   { by, n } is one browser store's own count of its changes. An older one that arrives after a
+                                   newer one of the same store is `superseded`, never written; and a boot hand-over from the store
+                                   that made the change held here applies too: what its closing page could not send is made good.
        store.secretValues()     -> every saved key (the known-value redaction source)
      credentialError(o)  -> the ONE refusal sentence (o = { id, label, kind, env, baseUrlEnv, what, keylessUrl, gone, unreadable, tool })
      unpairedExits(o)    -> the two ways out of kind 'unpaired' (o = { baseUrlEnv }), for a surface that words its own refusal
@@ -55,6 +58,15 @@ const FILE_VERSION = 1;
 const MAX_KEY = 4096, MAX_POOL = 8, MAX_URL = 2048;
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 const REV_RE = /^[a-z0-9]{1,32}$/;
+const orderOf = o => o && typeof o === 'object' && REV_RE.test(String(o.by || '')) && Number.isSafeInteger(o.n) && o.n >= 0 ? { by: String(o.by), n: o.n } : null;
+// one record, its fields always in this order: the check of the files compares them as text
+function recordOf(content, rev, order) {
+  const o = order ? { rev, order } : { rev };
+  if (!content || content.removed) return Object.assign(o, { removed: true });
+  const out = {};
+  for (const k of ['key', 'keyPool', 'baseUrl']) if (content[k]) out[k] = content[k];
+  return Object.assign(out, o);
+}
 
 // no provider key contains whitespace: strip a wrap / zero-width char from the middle too (same as cleanProviderKey)
 function cleanKey(v) { return String(v == null ? '' : v).replace(/[\s​-‍⁠﻿]+/g, ''); }
@@ -123,8 +135,7 @@ function readProviders(raw) {
     const n = normalizeInput(s, { stored: true });
     if (!n.ok) continue;
     const rev = REV_RE.test(String(s.rev || '')) ? String(s.rev) : '0';
-    if (n.record) out[id] = Object.assign(n.record, { rev });
-    else if (s.removed === true) out[id] = { rev, removed: true };
+    if (n.record || s.removed === true) out[id] = recordOf(n.record, rev, orderOf(s.order));
   }
   return out;
 }
@@ -176,15 +187,18 @@ function makeEngineKeys(deps) {
     if (!n.ok) return { ok: false, invalid: true, error: n.error };
     const o = opts || {};
     const cur = map[id] || null;
+    const order = orderOf(o.order), last = order && cur && cur.order && cur.order.by === order.by ? cur.order.n : -1;   // -1: the change held here is not this store's
+    if (order && order.n < last) return { ok: true, changed: false, applied: false, superseded: true, n: last };
     // a boot hand-over never overwrites a change made since this page last saw the station's copy
-    if (o.boot && cur && cur.rev !== String(o.ifRev || '')) return { ok: true, changed: false, applied: false, stale: true };
+    if (o.boot && cur && last < 0 && cur.rev !== String(o.ifRev || '')) return { ok: true, changed: false, applied: false, stale: true };
     const want = n.record || { removed: true };
     if (contentOf(want) === contentOf(cur)) {
+      if (order && !o.boot) map[id] = recordOf(cur, cur.rev, order);
       return onDisk() ? { ok: true, changed: false, applied: true } : { ok: false, changed: false, applied: false, removing: !n.record, held: !!(cur && !cur.removed), error: 'persist' };
     }
     const next = Object.create(null);
     for (const k of Object.keys(map)) if (k !== id) next[k] = map[k];
-    next[id] = n.record ? Object.assign({}, n.record, { rev: newRev() }) : { rev: newRev(), removed: true };   // the field order readProviders loads
+    next[id] = recordOf(n.record, newRev(), order);
     if (!persistProven(toEnvelope(next))) {
       // a half-landed write (main replaced, .bak not) would make the next boot load what this answer says was NOT
       // adopted: put the files back to what the station runs on (best effort — the route reports the failure either way)

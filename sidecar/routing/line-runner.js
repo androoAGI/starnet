@@ -549,6 +549,16 @@ function makeLineRunner(deps) {
   }
 
   let walks = 0;
+  /* THE LATER STAGES COULD NOT EVEN BE LOOKED UP (router.js dockOf throws a held floor's refusal): the workflow was taken away while stage
+     one ran, or the floor cannot be read right now. The line ends where it is and says why; it never reads as one that had no later stage.
+     o: { routineId, job (the saved job's handle), text (stage one's) } -> a line result, or null for any other error. */
+  function cutLine(e, o) {
+    if (!e || e.held !== true || !e.why) return null;
+    const left = typeof d.restHeld === 'function' && d.restHeld(o.routineId, [], true), why = left || e.why;
+    const line = { text: o.text, usd: 0, hops: [], files: [], stopped: why, stop: { code: 'stage_incomplete', why }, ...(left ? { unfinished: true } : {}) };
+    if (o.job) o.job.lastLine = line;
+    return line;
+  }
   async function runLineJob(job) {
     walks++;
     try { return await walkLine(job); } finally { walks--; }
@@ -575,9 +585,16 @@ function makeLineRunner(deps) {
       product = await workProduct(seed, { agentId: seed.agentId, runId: seed.runId, draft: seed.originalText == null ? seed.text : seed.originalText });
       product.files = mergeFiles(seed.handoffReads, product.files);
     }
+    // a schedule's later steps are the ones it was approved for, or the line ends there (the host's restHeld: workflow-edit.js)
+    const routine = !j.resumed && typeof d.restHeld === 'function' && seed.origin ? seed.origin.routineId : null, ran = [String(seed.dockId || '')];
+    let unfinished = false;
+    const held = next => { const why = routine ? d.restHeld(routine, ran, next) : ''; if (why) unfinished = true; return why ? { code: 'stage_incomplete', why } : null; };
     const line = await chain.advance(Object.assign({}, seed, product ? { product } : null, j.job ? {
       jobId: j.job.id, deferTerminal: release => { j.job.terminalRelease = release; }
     } : null, { runAgent: async h => {
+      const stop = held(true);
+      if (stop) return { text: '', usd: 0, error: stop.why, stopCode: stop.code, stop };
+      ran.push(String(h.dockId || ''));
       if (j.job) {
         h.jobId = j.job.id;
         if (!j.resumed) h.beforeRun = runId => book.began(j.job, { runId, agentId: h.agentId, dockId: h.dockId });
@@ -586,6 +603,10 @@ function makeLineRunner(deps) {
       book.track(j.job, r.runId, Object.assign({ agentId: h.agentId, dockId: h.dockId }, r));
       return r;
     } }));
+    // (a workflow taken off the floor ends the walk as a floor that names no next bay: the reason is that it was taken away)
+    const cut = line.stopped && !(line.stop && ['no_outbox', 'wrong_line', 'refused'].includes(line.stop.code)) ? null : held(false);
+    if (cut) { line.stop = cut; line.stopped = cut.why; }
+    if (unfinished) line.unfinished = true;   // approved steps did not run: its schedule's record never says that it finished (line-fire.js)
     if (j.job) { j.job.lastLine = line; if (!j.resumed) parkLine(j.job, seed, line, startedOn); }
     return line;
   }
@@ -635,7 +656,7 @@ function makeLineRunner(deps) {
   }
   function stopNote(line) { return chain ? chain.stopNote(line) : ''; }
 
-  return Object.assign({ hopRunner, runLineJob, runResumed, walking: () => walks, workProduct, stopNote, chain, profiles: PROFILES }, book);
+  return Object.assign({ hopRunner, runLineJob, cutLine, runResumed, walking: () => walks, workProduct, stopNote, chain, profiles: PROFILES }, book);
 }
 
 /* ---- THE PROFILES: what each entry's hop carries beyond the shared body ---- */

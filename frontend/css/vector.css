@@ -120,7 +120,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3::before {
   box-shadow: 0 0 6px rgba(var(--ph-rgb), 1), 0 0 0 2px rgba(0, 0, 0, .9), 0 0 0 3px var(--vx-line-mid);
 }
 html body.vx:not(.hud-mode) #screen-game #left > h3 #crew-sum { color: color-mix(in srgb, var(--vx-core) 70%, transparent); letter-spacing: 2px; text-shadow: none; }
-html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 :is(#comms-title, #chat-status) { color: inherit; }
+html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 #comms-title { color: inherit; }
 
 /* ============================================================
    3 · THE STATION VIEW — a vector monitor set into the chassis
@@ -857,7 +857,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
 }
 
 /* windows: the same silhouette, a wider tab for the longer titles */
-html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; }
+html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; } html body.vx:not(.hud-mode) .term.gd-docked:not(.pw) { box-shadow: 0 -20px 40px -20px rgba(0, 0, 0, .8); } /* it stands on the bottom keys: falling down, each open window darkened them more */
 html body.vx:not(.hud-mode) .term:not(.pw)::before {
   content: ''; position: absolute; inset: 0; z-index: -1; opacity: 1; border-radius: 0;
   background: radial-gradient(ellipse 130% 40% at 50% 0%, rgba(var(--ph-rgb), .07), transparent 64%), var(--vx-grain-tube), var(--vx-black);
@@ -2722,10 +2722,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.b
   border-color: transparent !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):not(:is(.danger, .deny)) {
-  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  color: var(--vx-key-ink, var(--vx-core)) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box !important;
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):where(:hover, :focus-visible):where(:not(:disabled)) {
+  --vx-key-ink: color-mix(in srgb, var(--vx-core) 45%, #fff); background: var(--vx-cap-hot) border-box !important;   /* :where: weaker than the lit key below, which must stay lit under the pointer */
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) {
   border-color: transparent !important; background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow) !important;
@@ -3495,13 +3495,13 @@ html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .station-build-meta span {
    ============================================================ */
 /* ---- A · the screens: a window is the same device as CREW and COMMS, a glass body with dark screens set into it.
    The glass shows as an 11px frame round a screen; a narrow window (large TEXT SIZE on a small display) gives that
-   frame back to the screen, so nothing inside is squeezed ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
+   frame back to the screen down to the 8px the metal edge covers, so nothing is squeezed and a scroll bar never hides under it ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-rail, .con-pane, .mkt-stage, .term-body:not(.term-console-body):not(.mkt-window-body)) {
   border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-col { gap: 9px; }
 /* AUTOMATE is one screen per tab: its ON ITS OWN line is a slim screen of its own over the page, the rung in a readout */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .auto-own { padding: 6px 8px 6px 16px; border: 0; border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow); }
@@ -3722,7 +3722,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key,
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key, .ny-more):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box !important; color: var(--vx-core);
+  background: var(--vx-cap-hot) border-box !important; color: color-mix(in srgb, var(--vx-core) 45%, #fff);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.deny { color: var(--bad); text-shadow: 0 0 6px rgba(var(--bad-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.primary:not(:disabled) {
@@ -3786,7 +3786,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) #dl-qu
    quiet twin), never a flat outline ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term.sn-menu .con-rail-item:not(.con-toptab):is(:hover, :focus-visible):not(.active):not([aria-selected="true"]) {
   border-color: transparent; background: var(--vx-cap-hot) border-box; box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  color: color-mix(in srgb, var(--vx-core) 45%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 
 /* ---- the desktop app draws its own title bar on Windows (titlebar.js: the strip with MIN / MAX / CLOSE over every
@@ -3961,7 +3961,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-c
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
   background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip:is(:hover, :focus-visible):not(.on) { background: var(--vx-cap-hot) border-box; color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip:is(:hover, :focus-visible):not(.on) { background: var(--vx-cap-hot) border-box; color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip.on {
   background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink-hot); text-shadow: none;
 }
@@ -4424,7 +4424,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry {
   box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); font-size: 16px; letter-spacing: 2.2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry:is(:hover, :focus-visible) { background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry:is(:hover, :focus-visible) { background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 /* --- THE OTHER PIECES THAT ONLY APPEAR ON DEMAND (found by sweeping every floating rule in the app's sheets for a subject this
    sheet never named): the crate card, the "agents still working" guard, the two save banners, the tutorial's coach and checklist,
    the enlarged image and two small pop-ups. One shell for all of them, the pop-up lists' own: a black bay in the chrome lip --- */
@@ -4543,7 +4543,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .tut-coach :is(.tut-coach-ok, .tut-coach-
 }
 html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-ok { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 /* the checklist: its head on the chrome lip, as a pop-up's head; a finished list wears the done colour as a ring */
 html body.vx:not(.hud-mode):not(.vx-b) .tut-brief .tut-brief-head {
   gap: 9px; padding: 9px 10px 12px 14px; border-bottom: 0; border-radius: 15px 15px 0 0;
@@ -4599,7 +4599,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue :is(.fnv-custom-send, .fnv-
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-send { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); }
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-send:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-on-raw); box-shadow: var(--vx-cap-on-shadow); }
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); font-size: 16px; }
-html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 
 /* ============================================================
    37 · THE PIECES THE SWEEP MISSED — 2026-11-17. Four pieces a script hangs on the page got past section 36's sweep (it never
@@ -4742,7 +4742,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .wi
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 
 /* ============================================================
    39 · THE RETURN — Andrew 2026-11-22, on the RESUME screen: "starnet needs a UI update for this resume screen and anywhere
@@ -4840,7 +4840,7 @@ html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #scr
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core);
 }
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) :is(.btn, .btn-sm):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core);
+  background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: color-mix(in srgb, var(--vx-core) 45%, #fff);
 }
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) .btn-xl {
   min-height: 46px; padding: 0 22px; border: 0; border-radius: 9px !important; corner-shape: round; letter-spacing: 2.4px; text-shadow: none;
@@ -4883,7 +4883,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-ro
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   color: var(--vx-core); font-size: 15px; letter-spacing: 1.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {
   background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none;

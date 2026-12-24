@@ -5,8 +5,9 @@
    "be productive on your own all day" can coexist with "but ask before anything irreversible"):
 
      • INITIATIVE — does it start work on its own, and how far:  wait → propose → leash → free
-     • REACH      — how far any single unattended action may go before it must pause for you (= the consent ceiling):
-                    observe → sandbox → reach
+     • REACH      — what an unattended job leaves behind:  observe (a draft) → sandbox (files) → reach (files)
+                    It is not a permission. What a job can send or run is decided by the agent's own access, and the
+                    model runs wherever it is connected (test/reach-levels.e2e.test.js asks a real station).
 
    The awakening's cadence beat sets the OPENING posture from four concrete, picture-able choices (never an abstract
    "how autonomous do you want me to be?" — see the awakening-question-design rule); a station dial retunes it later.
@@ -40,9 +41,10 @@
   //   leash   — may do up to leashPerDay small, grounded things unattended per day.
   //   free    — free-range: picks + does work toward my goals while idle/away (within Reach + the leash).
   const REACH = ['observe', 'sandbox', 'reach'];
-  //   observe — read-only: research / read / watch; writes nothing unattended.
-  //   sandbox — may write/build locally (files, drafts); nothing leaves the machine.
-  //   reach   — external / irreversible: send, publish, spend. The true-unsupervised ceiling.
+  //   observe — words only: a written draft, no tools, no files.
+  //   sandbox — a real job: the agent's own tools, files left in its workshop folder.
+  //   reach   — the same job. No host gate reads this rung, so its words promise no more than sandbox's.
+  //   A job is TOLD never to send or publish at every rung; only the agent's access (ASK FIRST) holds it back.
 
   const DEFAULT_LEASH = 3;            // 'leash' allowance: small grounded jobs per day (anti-runaway, anti-spend)
   const LEASH_MIN = 1, LEASH_MAX = 12;
@@ -97,8 +99,8 @@
     return [
       { id: 'wait',    initiative: 'wait',    reach: 'observe', label: "wait for me — do nothing until i'm back" },
       { id: 'suggest', initiative: 'propose', reach: 'observe', label: 'line up suggestions i can one-tap when i return' },
-      { id: 'build',   initiative: 'leash',   reach: 'sandbox', label: 'quietly build a few small things while i’m away (a beat every ~45 min, up to the daily leash) — each one arrives as a new session in my rail to review' },
-      { id: 'free',    initiative: 'free',    reach: 'sandbox', label: 'run free toward my goals while i’m away — build all night up to the leash; everything arrives as new sessions in my rail when i’m back' }
+      { id: 'build',   initiative: 'leash',   reach: 'sandbox', label: 'quietly build a few small things while i’m away (a beat every ~45 min, up to the daily leash) — each one arrives as a new session in CREW to review' },
+      { id: 'free',    initiative: 'free',    reach: 'sandbox', label: 'run free toward my goals while i’m away — build all night up to the leash; everything is waiting as new sessions in CREW when i’m back' }
     ];
   }
   function presetById(id) { return cadencePresets().filter(p => p.id === id)[0] || null; }
@@ -143,11 +145,10 @@
     const s = normalize(state);
     if (s.initiative === 'wait') return 'Waiting for you — nothing runs on its own.';
     if (s.initiative === 'propose') return 'Lines up suggestions for you to approve — never acts on its own.';
-    const reachWord = s.reach === 'observe' ? 'research only (writes nothing)'
-      : s.reach === 'sandbox' ? 'builds locally, nothing leaves the machine'
-      : 'can send, publish, or contact external services';
+    const reachWord = s.reach === 'observe' ? 'leaves a written draft, with no tools and no files'
+      : 'uses the agent’s tools and leaves files for you. It is told not to send or publish, but an agent on FULL ACCESS still can';
     const how = s.initiative === 'leash' ? ('up to ' + s.leashPerDay + ' small jobs a day') : ('freely toward your goals (up to ' + s.leashPerDay + ' jobs a day)');
-    return 'While you’re away it works on its own ' + how + ' — one small job about every 45 min — ' + reachWord + '. Each finished job arrives as a new session in your rail; drafts show under LAST REPORT below. You see everything it did.';
+    return 'While you’re away it works on its own ' + how + ' — one small job about every 45 min — ' + reachWord + '. The AI model runs wherever you connected it. Each finished job arrives as a new session in CREW; drafts show under LAST REPORT below. You see everything it did.';
   }
 
   return {

@@ -89,6 +89,12 @@ function startMockModel() {
     A.ok(/^dev_/.test(paired.deviceId) && paired.relayToken, 'paired through the relay');
     // a new phone waits for the desk's approval (its name and fingerprint), then asks first
     A.eq((await fx.json('GET', '/api/remote')).body.devices.find(d => d.id === paired.deviceId).pending, true, 'the new phone waits for the desk');
+    // until then a connecting phone is told so and its link closes (the app says it and tries again); it used to hang without a word
+    const early = Phone.connectRelay({ relay: blob.r, stationPub: blob.s, deviceId: paired.deviceId, relayToken: paired.relayToken, key }), heard = [];
+    early.onStatus((s, d) => { if (s === 'closed') heard.push(d && d.reason); });
+    A.ok(/waiting for approval/.test(await early.open().then(() => 'opened', e => e.message)), 'a phone nobody approved yet is told it waits');
+    await waitUntil(() => heard.length > 0, 5000, 'the refused link closes'); early.close();
+    A.ok(/waiting for approval/.test(heard[0]), 'the app hears why: ' + heard[0]);
     const approved = await fx.deskJson('POST', '/api/remote/activate', { deviceId: paired.deviceId });
     A.eq([approved.status, (approved.body.devices || []).find(d => d.id === paired.deviceId).pending], [200, false], 'the desk approves the phone');
     c = Phone.connectRelay({ relay: blob.r, stationPub: blob.s, deviceId: paired.deviceId, relayToken: paired.relayToken, key });

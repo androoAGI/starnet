@@ -95,6 +95,9 @@ function makeHubDelivery(ctx) {
     emit: (name, payload) => emit(name, payload),
     forgetThread: (chatId, threadId) => forgetThread(chatId, threadId),
     maxMessageLength: maxMessageLength,
+    mayRun: deferrable,
+    // E-STOP took back what this chat waited for: the next message this wait keeps is said to be kept again, and what the hub was still joining goes
+    keptGone: (chatId) => { toldKept.delete(String(chatId)); if (typeof c.dropJoins === 'function') c.dropJoins(); },
     // a reply written before its first send (a migrated v1 reply) is cut here: the WHOLE text scrubbed, then chunked
     cut: (text) => { const p = chunkTextParts(scrubHostPaths(text), maxMessageLength); return p.send.map((t, i) => ({ text: t, raw: p.raw[i] })); }
   });

@@ -56,6 +56,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   WW._pick('research_line'); WW._create();
   const line = WW._floor().lines[0];
 
+  // as 0.16.0 saved it, with the gate's place on the floor: that is never shown (0.17 list)
   const WHY = 'the reviewer at the gate 12,4 answered VERDICT: blocked, so the work is held there — not sent on, not shipped';
   const heldJob = (over, cont) => Object.assign({ id: 'job-0123456789ab', line: line.key, name: line.name, text: 'write a post about the moon', status: 'held', outcome: 'blocked', startedAt: 1, endedAt: null, usd: 0.04, output: '',
     error: WHY, stop: { code: 'blocked', why: WHY }, runs: [{ runId: 'r2', agentId: 'nova', reason: 'done', outcome: 'succeeded', usd: 0.01 }], notes: [],
@@ -67,7 +68,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   {
     const h = WW._resultHTML(line, heldJob()), t = text(h);
     A.ok(/WAITING FOR YOU/.test(h) && !/>BLOCKED</.test(h), 'the header says whose move it is, not BLOCKED');
-    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer at the gate 12,4 answered VERDICT: blocked, so the work is held there'), 'it says why the job is held');
+    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer at the gate answered VERDICT: blocked, so the work is held there') && !/12,4/.test(t), 'it says why the job is held, without the gate\'s place on the floor');
     A.ok(h.includes('data-md-src="THE DRAFT &lt;b&gt;under&lt;/b&gt; review"') && t.includes('The work under review'), 'it shows the work under review (escaped, never markup)');
     A.ok(/What the reviewer said/.test(h) && h.includes('not safe to publish'), 'and what the reviewer said');
     A.ok(h.includes('data-decision="approve"') && h.includes('data-decision="send_back"') && h.includes('data-decision="stop"') && h.includes('id="wfw-decide-note"'), 'APPROVE, SEND BACK, STOP and the note box are in the existing job box');

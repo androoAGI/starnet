@@ -58,4 +58,24 @@ function fakeRoot(modelVal, effortVal) {
   A.ok(!/class="mp-effort"/.test(noEffort), 'no effort select unless effort:true');
 }
 
+// ---- the level wanted is not forgotten while models are tried in one form (12-23): a model without levels empties the select ----
+{
+  const select = () => { const on = {}; let html = '', opts = [], v = ''; return { on, addEventListener: (t, f) => { on[t] = f; }, appendChild: o => opts.push(o.value),
+    set innerHTML(h) { html = h; opts = ['']; v = ''; }, get innerHTML() { return html; }, get value() { return v; }, set value(x) { v = opts.includes(x) || !opts.length ? x : ''; }, press(x) { this.value = x; on.change(); } }; };
+  const model = select(), effort = select(), root = { querySelector: q => q === '.mp-model' ? model : q === '.mp-effort' ? effort : null };
+  const D = require('../frontend/app/modeldock.js'), was = [global.ModelDock, global.document];
+  global.ModelDock = D; global.document = { createElement: () => ({}) };
+  try {
+    root._mpList = [{ id: 'thinker', provider: 'groq', reasoningEfforts: ['none', 'low', 'medium', 'high'] }, { id: 'plain', provider: 'groq', supportsReasoning: false }];
+    MP.onChange(root, () => {});
+    model.press('groq|thinker'); effort.press('high');
+    model.press('groq|plain');
+    A.eq(MP.read(root).effort, '', 'a model without levels has none to save');
+    model.press('groq|thinker');
+    A.eq(MP.read(root).effort, 'high', 'HIGH is selected again on the next model that has it');
+    effort.press(''); model.press('groq|plain'); model.press('groq|thinker');
+    A.eq(MP.read(root).effort, '', 'auto, picked by hand, stays auto');
+  } finally { [global.ModelDock, global.document] = was; }
+}
+
 A.report('modelpicker.test');

@@ -191,7 +191,7 @@
   & #rt-list .rt-manage { display: block; align-self: center; min-width: 0; }
   & #rt-list .rt-manage[open] { flex: 1 0 100%; }
   & #rt-list .rt-manage > summary { width: fit-content; cursor: pointer; color: var(--ph-bright); font-size: 16px; padding: 6px 10px; }
-  & #rt-list .rt-manage > summary:hover { color: var(--ph); }
+  & #rt-list .rt-manage > summary:hover { color: var(--ph-bright); }
   & #rt-list .rt-manage > .mc-acts { padding-block: 8px 2px; border-top: 1px solid var(--rt-line); margin: 0; }
   & #rt-list .empty-state { padding: 36px 12px; border: 1px solid var(--rt-line); border-radius: 10px; }
   & #rt-list .empty-state b { color: var(--rt-light); font-size: 20px; letter-spacing: 1px; margin-bottom: 0; }
@@ -229,7 +229,7 @@
   & #rt-when :is(.sp-adv,.sp-note) { flex-basis: 100%; }
   & .sn-menu-options { padding: 0; margin: 0; }
   & .sn-menu-options > summary { padding: 11px 14px; color: var(--rt-light); font-size: 17px; line-height: 1.25; }
-  & .sn-menu-options > summary:hover { color: var(--ph); }
+  & .sn-menu-options > summary:hover { color: var(--ph-bright); }
   & .sn-menu-tabs { flex-wrap: wrap; margin: 0 12px 10px; }
   & [data-auto-panel] { padding: 0 14px 8px; }
   & .rt-save-strip {

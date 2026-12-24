@@ -43,7 +43,7 @@ function stopRig(opts) {
     isBusy: () => true,
     loopStop: () => false,
     localLine: t => lines.push(t),
-    interrupted: new Set(), stoppedRuns: new Set(), stopSource: new Map(), queued: new Map(), sentNow: new Map(), heldBack: new Map(),
+    interrupted: new Set(), stoppedRuns: new Set(), stoppedOutside: new Set(), stopSource: new Map(), queued: new Map(), sentNow: new Map(), heldBack: new Map(),
     flushQueued: () => {},
     status: () => {}, updateControls: () => {},
     retireOpenConsents: (wsId, runId) => retired.push([wsId, runId]),
@@ -581,6 +581,16 @@ function stopRig(opts) {
     A.eq(gets, ['/api/overseer'], 'the station\'s own list of reports is read fresh at STOP time');
     A.eq(cancels, ['review-run-1'], 'STOP reaches exactly the report holding THIS conversation — never another conversation\'s, never a finished one');
     A.eq(r.lines.filter(l => /also ended the report on your delegated work/i.test(l)).length, 1, 'one line says the report was stopped too: ' + JSON.stringify(r.lines));
+  }
+  {
+    // a page on its own response knows the run's id from the answer's head, before the run says anything (harness.js, 12-23): STOP names it,
+    // so the station records a stop and not a page that closed
+    const cancels = [], r = stopRig({ Harness: { cancel: rid => { cancels.push(rid); return Promise.resolve({ ok: true, stopped: true }); }, api: { get: async () => ({ reviews: [] }) } } });
+    r.ctx.aborters.get('ws1').signal = { runId: 'run-early' };
+    Channels.begin('ws1', Date.now()); r.ctx.__stop('click');
+    A.eq([cancels, r.aborted], [['run-early'], []], 'a Stop between the head and the first line goes by the id, and lets the response go only once the station answered');
+    for (let i = 0; i < 5; i++) await new Promise(res => setTimeout(res, 0));
+    A.eq([r.aborted, r.ctx.aborters.get('ws1').signal.byYou], [['ws1'], true], 'then the page lets go');
   }
   {
     // a send that has its run id is stopped by that id alone: no report lookup, no extra stop

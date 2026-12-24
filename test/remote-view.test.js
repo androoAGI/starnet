@@ -355,10 +355,17 @@ const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.
     A.ok(page.ok && page.data.map(row => row.content).join('|') === 'ws_long question 1998|ws_long question 1999', 'a long session opens without reviving the undone tail');
     A.eq(reads, [2000, 1], 'one conversation respects the same proof limit');
     long.history.push({ rowId: 999999, role: 'user', content: 'missing' });
-    A.eq([(await list(1)).ok, (await open()).ok], [false, false], 'an unproven final batch cannot return a partial list or conversation');
+    // one damaged row hides itself (12-23): it used to refuse the whole list and the whole conversation
+    const words = r => r.data.map(row => row.content).join('|'), previewOf = (r, id) => r.data.find(w => w.streamId === id).preview;
+    let listed = await list(300), opened = await open();
+    A.eq([listed.ok, listed.data && listed.data.length, listed.data && previewOf(listed, long.id)], [true, 26, 'ws_long question 1999'], 'a row the store does not hold is left out, and the list stands');
+    A.eq([opened.ok, words(opened)], [true, 'ws_long question 1998|ws_long question 1999'], 'and its conversation opens without it');
     long.history.pop();
     long.history.push({ rowId: desks[0].history[0].rowId, role: 'user', content: 'conflicting owner' });
-    A.eq((await list(300)).ok, false, 'a second stream cannot claim a row from an earlier batch');
+    listed = await list(300); opened = await open();
+    A.ok(listed.ok && !JSON.stringify(listed.data).includes('conflicting owner') && previewOf(listed, 'ws_0') === 'ws_0 question 78', 'a second stream cannot claim a row from an earlier batch: only the claim is left out');
+    A.ok(opened.ok && !words(opened).includes('conflicting owner'), 'the conversation leaves the claim out too');
+    long.history.pop();
   }
   // a file read for an agent that does not exist makes nothing
   A.eq((await hl.fetchFile({ agentId: 'ghost', path: 'x.txt', offset: 0, length: 10 })).ok, false, 'no file read (and no folder) for a made-up agent');

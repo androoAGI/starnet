@@ -390,7 +390,7 @@ const neverHandedPartial = (label, log) => A.ok(!log.some(r => r.text.indexOf(PA
     const held = wire(loopFloor({ when: 'approved', maxIter: 3 }));
     const lineId = P.lineOf(held.plan, 'drafter');
     const gate = Object.keys(held.plan.junctions || {}).find(k => held.plan.junctions[k] && held.plan.junctions[k].kind === 'loop');
-    const words = 'the reviewer at the gate ' + gate + ' answered VERDICT: blocked, so the work is held there — not sent on, not shipped';
+    const words = 'the reviewer at the gate answered VERDICT: blocked, so the work is held there — not sent on, not shipped';
     A.eq(Verdict.heldWhy(gate), words, 'fixture: the hold\'s one wording (verdict.js heldWhy)');
     const script = { reviewer: { kind: 'ok', text: 'The brief cites no sources.\nVERDICT: blocked' } };
     for (const noGateReader of [false, true]) {

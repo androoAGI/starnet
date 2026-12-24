@@ -45,12 +45,42 @@ function fixture(mode='saved') {
       state.doc=st.serialize();
       return record.workflow?routes.recorded(state.doc,record.workflow):M.recorded(state.doc,record);
     }};
-  const c=commit.create({ui,active:v=>v===d && state.active,btn:(a,s)=>s,
+  const typed=require('../frontend/app/workflowedit').words();
+  const c=commit.create({ui,typed,active:v=>v===d && state.active,btn:(a,s)=>s,
     warn:msg=>state.warnings.push(msg),changed:(v,e)=>state.updates.push(e)});
-  return {st,line,d,state,c,apply:text=>c.apply(c.capture(d,d.i),text)};
+  return {st,line,d,state,c,typed,apply:text=>c.apply(c.capture(d,d.i),text)};
 }
 
+// Words typed for a schedule's own request in Improve's review belong to that schedule: Back keeps them, and Undo never sends them unseen (R12-22).
+async function requestWords() {
+  const {d,state,c,typed,apply}=fixture('saved'); let el=null;
+  state.jobs=[{...schedule,prompt:'Include sales for New York.'}];
+  global.document={getElementById:id=>id==='ws-request-0'?el:null};
+  const box=()=>(/<textarea[^>]*>([^<]*)/.exec(c.html(d))||[])[1], change=async()=>{el=null;apply('First, but shorter');for(let i=0;i<30;i++)await tick();};
+  await change(); assert.equal(box(),'Include sales for New York.');
+  el={dataset:{job:'morning'},defaultValue:'Include sales for New York.',value:'Include sales for Boston.'}; c.html(d);
+  assert.deepEqual([typed.all.get('morning').text,d.dirty],['Include sales for Boston.',false],'kept for that schedule, and no step counts as changed');
+  c.click('edit-back',d); await change();
+  assert.equal(box(),'Include sales for Boston.','Back and the same review again: the words are there');
+  // another window's newer words come in: the review shows them, and Apply sends them only once a person here chose them
+  el=null; typed.all.get('morning').text='Include sales for Denver.';
+  assert.equal(box(),'Include sales for Denver.','never an older copy');
+  c.click('edit-apply',d); for(let i=0;i<30;i++)await tick();
+  assert.match(c.html(d),/This request changed in another window\. Choose what runs ask for\./); assert.equal(state.jobs[0].prompt,'Include sales for New York.');
+  c.click('edit-own:0',d);
+  c.click('edit-apply',d); for(let i=0;i<60;i++)await tick();
+  assert.deepEqual([state.jobs[0].prompt,typed.all.size,state.warnings],['Include sales for Denver.',0,[]],'applied once, and nothing left over');
+  // Undo with words typed for that request: it asks first, and Back leaves them there
+  el=null; const undo=async()=>{await c.undo(d);for(let i=0;i<30;i++)await tick();};
+  await undo(); assert.match(c.html(d),/Apply to future runs/);
+  el={dataset:{job:'morning'},defaultValue:'Include sales for Denver.',value:'Include sales for Chicago.'}; c.html(d);
+  assert.equal(typed.all.get('morning')?.text,'Include sales for Chicago.','typed in the review of an Undo: kept like any other');
+  c.click('edit-back',d); el=null; await undo();
+  assert.equal(box(),'Include sales for Chicago.');
+  delete global.document;
+}
 async function main() {
+  await requestWords();
   for(const mode of ['saved','once','past','floor']) {
     const {st,line,d,state,c,apply}=fixture(mode);
     if(mode==='floor') assert.equal(d.locked,true);
@@ -122,14 +152,25 @@ async function main() {
     const {state,c,d,apply}=fixture();
     state.jobs=[{...schedule,prompt:'Custom request'}];
     await apply('Revised');
+    // Step 1 changes under a schedule with its own request: shown, and saved only with a choice (12-23, release hold 4a).
+    assert.match(c.html(d),/also sends its own request:[^]*>Custom request<\/textarea>/);
     c.click('edit-apply',d);await tick();
+    assert.equal(state.writes,0,'nothing is saved without a choice');
+    assert.match(c.html(d),/Choose what runs ask for/);
+    c.click('edit-own:0',d);c.click('edit-apply',d);await tick();
+    assert.equal(state.writes,1);
     assert.equal(state.jobs[0].prompt,'Custom request');
+    await c.undo(d);
+    assert.match(c.html(d),/Apply to future runs/,'Undo changes step 1 again, so it asks again');
+    assert.doesNotMatch(c.html(d),/role="alert"/,'and has not pressed Apply for anybody');
+    assert.equal(state.writes,1);
+    assert.ok(c.click('edit-back',d));
     state.jobs[0].enabled=false;
     await c.undo(d);
     assert.match(c.html(d),/Apply to future runs/);
     assert.equal(state.writes,1);
     state.jobs[0].enabled=true;
-    c.click('edit-apply',d);await tick();
+    c.click('edit-own:0',d);c.click('edit-apply',d);await tick();
     assert.equal(state.writes,1);
     assert.match(state.warnings.at(-1),/changed/);
   }
@@ -168,7 +209,7 @@ async function main() {
     c.click('edit-back',d);
     job.enabled=true;job.nextFireAt=later;
     await apply('Revised <review>');
-    assert.match(c.html(d),/Scheduled requests stay as written/);
+    assert.match(c.html(d),/Scheduled requests stay as written: “First”\./,'and which words those are');
     assert.match(c.html(d),/&lt;review/);
     state.jobs[0].inFlight=true;
     c.click('edit-apply',d);await tick();

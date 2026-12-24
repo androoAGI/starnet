@@ -16,7 +16,7 @@ const Composer = (() => {
   const lines = new Map(), MAX_LINES = 100;   // chat id -> { list, at }: the messages sent there, and the one ↑ brought back
   let view = null, shown = null;   // the screen, and the id of the chat whose box is on it
   let take = null, spoken = '';    // where the mic was opened last, and what dictation shows in that chat's box while you talk: the finished words take its place
-  const asked = [];                // { id, text }: commands the station is still answering, and the chat each was given in
+  const asked = [];                // { id, text, unsent }: commands the station is still answering, and the chat each was given in
   const opened = new Map();        // chat id -> { at, parts, text, files }: what its box was given back when StarNet opened (given), until its history has been read
 
   const box = id => { if (!boxes.has(id)) boxes.set(id, { text: '', files: [] }); return boxes.get(id); };
@@ -57,7 +57,7 @@ const Composer = (() => {
     view = next; shown = null;
     for (const kept of [boxes, lines, opened]) for (const id of [...kept.keys()]) if (!chat(id)) kept.delete(id);
     for (const w of Workstreams.all()) if (w.draft && Array.isArray(w.draft.parts) && empty(held(w.id)) && !asked.some(a => a.id === w.id)) reopen(w.id, w.draft.at, w.draft.parts.map(p => (
-      { text: String(p.text || ''), asked: p.asked, files: (p.files || []).map(ref => restoredFile(ref, w.agentId, p.uploadOwners)).concat((p.again || []).map(name => ({ name: 'Attach again: ' + name, lost: name, kind: 'file', localUrl: null, status: 'error', ref: null }))) })));
+      { text: String(p.text || ''), asked: p.asked, files: (p.files || []).map(ref => restoredFile(ref, w.agentId, p.uploadOwners)).concat((p.again || []).map(name => ({ name: 'Attach again: ' + name, lost: name, kind: 'file', localUrl: null, status: 'error', ref: null }))) })), w.draft.parts[w.draft.parts.length - 1].to);
     view.set([]);
     // another chat is about to open: a dictated message that was entered here and still waits for its last words goes first (voice.js)
     Workstreams.watchUnsent(holds, file, () => { if (typeof Voice !== 'undefined' && Voice.takeNow) Voice.takeNow(); });
@@ -69,7 +69,9 @@ const Composer = (() => {
     for (const w of Workstreams.all()) { const parts = queue(w.id); if (parts.length) reopen(w.id, Date.now(), parts.concat(held(w.id))); }
   }
   // parts = the messages that waited their turn, then what was in the box: they are one unsent text now
-  function reopen(id, at, parts) {
+  // to = whom of a group the words in the box are for (group-chat.js)
+  function reopen(id, at, parts, to) {
+    if (to) GroupChat.aimAt(id, to);
     const text = textOf(parts), files = parts.flatMap(p => p.files);
     boxes.set(id, { text, files }); opened.set(id, { at, parts, text, files: files.slice() });
   }
@@ -87,6 +89,7 @@ const Composer = (() => {
     if (!o) return;
     opened.delete(ws.id);
     const left = o.parts.filter(p => !went(ws, p, o.at)), waited = left.filter(p => p !== o.parts[o.parts.length - 1]), n = waited.filter(p => !p.asked).length;
+    if (!left.includes(o.parts[o.parts.length - 1]) && typeof GroupChat !== 'undefined') GroupChat.aimAt(ws.id, null);
     if (left.length < o.parts.length) { view.input.value = textOf(left); view.set(left.flatMap(p => p.files)); view.changed(); }
     if (n) view.note(n === 1 ? 'Your message was not sent — it is back in the message box.' : 'Your ' + n + ' messages were not sent — they are back in the message box.');
     if (waited.length > n) view.note('StarNet closed before your command was answered — it is back in the message box.');
@@ -98,19 +101,21 @@ const Composer = (() => {
       && (text || part.files.some(f => f.ref && (m.attachments || []).some(a => a.path === f.ref.path))));
   }
   const queue = id => view.waiting(id).map(m => ({ text: m.text, files: m.files.map(f => f.path ? entry(f, (chat(id) || {}).agentId) : f) }));
-  /* THE DRAFT of a chat: { at, parts: [{ text, files, again, asked }] }, one part for each message waiting its turn, one for a
+  /* THE DRAFT of a chat: { at, parts: [{ text, files, again, asked, to }] }, one part for each message waiting its turn, one for a
      command the station is still answering (asked), and the box last. files = refs the station stores; again = names of files it
-     never got (reading or uploading one ends with the page). The station save asks for it (Workstreams.serialize), so a draft is
+     never got (reading or uploading one ends with the page); to = whom of a group the words in the box are for. The station save asks for it (Workstreams.serialize), so a draft is
      exactly as old as the save it is in; one you have not opened since stays as it was, with its age.
      A save is plain text: a key in the words is cut out of it and says so (Workstreams.cutKeys). In the box it stays as it is. */
   function draftOf(id) {
-    const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: true })), o ? o.parts : held(id));
-    return parts.every(empty) ? null : parts.map(p => {
+    const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: !a.unsent })), o ? o.parts : held(id));
+    const to = !empty(parts[parts.length - 1]) && typeof GroupChat !== 'undefined' && GroupChat.aimOf(id);
+    return parts.every(empty) ? null : parts.map((p, i) => {
       const files = p.files.filter(f => f.ref).map(f => f.ref);
       const part = { text: Workstreams.cutKeys(p.text), files, again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) };
       const owners = files.filter(attachmentOwner).map(ref => [ref.path, attachmentOwner(ref)]);
       if (owners.length) part.uploadOwners = Object.fromEntries(owners);
       if (p.asked) part.asked = true;
+      if (to && i === parts.length - 1) part.to = to;
       return part;
     });
   }
@@ -145,8 +150,9 @@ const Composer = (() => {
     return !!(!empty(b) || queue(id).length || view.held(id) || asked.some(a => a.id === id)
       || take && take.id === id && Voice.isListening() || typeof VoiceLive !== 'undefined' && VoiceLive.isActive() && VoiceLive.boundSessionId() === id);
   }
-  // the station was given a command (text) in this chat -> call it once it has answered
-  function asking(id, text) { const a = { id, text }; asked.push(a); return () => { asked.splice(asked.indexOf(a), 1); touched(true); }; }
+  // the station was given a command (text) in this chat -> call it once it has answered. `unsent`: words that have not gone anywhere
+  // yet (a dictated setup answer waiting for its last ones): after a restart they are a message that was not sent
+  function asking(id, text, unsent) { const a = { id, text, unsent }; asked.push(a); return () => { asked.splice(asked.indexOf(a), 1); touched(true); }; }
   function keep() {
     if (!view || !shown) return;
     for (const f of view.files()) if (!f.agent) f.agent = (chat(shown) || {}).agentId;   // one that came back from the queue

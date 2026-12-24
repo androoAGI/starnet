@@ -121,13 +121,15 @@ const script = [
   await send('ws_shop');
   A.eq([ran[0].projectRoot, ran[0].system], ['C:/shop', 'You are FORGE.\n\nPROJECT FOLDER: C:/shop'], 'the phone run works in the chat\'s folder and is told so, as at the desk');
   A.eq(ran[0].connectorAuthority, { withholdHostPower: true }, 'an always-ask phone still asks first there');
-  await send('ws_plain'); await send('remote_forge_1'); await send('ws_group'); await send('ws_arch'); await send('ws_plain', { projectRoot: 'C:/shop' });
-  A.eq(ran.slice(1).map(o => [o.projectRoot, o.system]), Array(5).fill([undefined, 'You are FORGE.']), 'no folder for a chat without one, a chat the phone cannot see, or a folder the phone names itself');
+  await send('ws_plain'); await send('remote_forge_1'); await send('ws_plain', { projectRoot: 'C:/shop' });
+  A.eq(ran.slice(1).map(o => [o.projectRoot, o.system]), Array(3).fill([undefined, 'You are FORGE.']), 'no folder for a chat without one, or a folder the phone names itself');
+  const shut = [await send('ws_group'), await send('ws_arch')];   // they ran, without the folder, until 12-23
+  A.eq([shut.map(r => r.ok), ran.length], [[false, false], 4], 'a chat the phone cannot see is not sent to at all: ' + shut[0].error);
   await send('ws_lapsed');
-  A.eq([ran[6].projectRoot, ran[6].system], [undefined, 'You are FORGE.\n\nPROJECT FOLDER NOT TRUSTED: C:/gone'], 'a folder that is not approved any more is not worked in, and the agent is told, as at the desk');
+  A.eq([ran[4].projectRoot, ran[4].system], [undefined, 'You are FORGE.\n\nPROJECT FOLDER NOT TRUSTED: C:/gone'], 'a folder that is not approved any more is not worked in, and the agent is told, as at the desk');
   A.eq(asked, ['C:/shop', 'C:/gone'], 'the station is asked about the saved folder only');
   broken = true; await send('ws_shop');
-  A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [7, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
+  A.eq([ran.length, frames.filter(e => e.type === 'run.ended').pop().error], [5, 'grants unreadable'], 'a folder that cannot be checked is an ended run with its reason, never a run somewhere else');
   // the thread list while the save cannot be read: a failed read, so the phone keeps its last list. An empty list read "No sessions yet".
   let locked = false;
   const lists = makeRemoteHost({ now: () => 1000, roster: () => [], transcript: { view: () => [{ streamId: 'remote_forge_1', agentId: 'forge', turns: 2, lastAt: 5, preview: 'hi' }] },
@@ -135,5 +137,14 @@ const script = [
   A.eq((await lists.threads({ limit: 5 })).map(t => t.streamId), ['remote_forge_1'], 'no desk save yet: the chats the station holds');
   locked = true;
   A.eq(await lists.threads({ limit: 5 }).then(() => 'listed', e => e.message), 'The station cannot read its saved chats right now', 'a save that cannot be read is said, never an empty list');
+  // a workflow step's chat: the station's own hand-off is never shown as words the Commander typed (12-22, a real station with 200 chats)
+  const hop = 'PIPELINE HANDOFF \u2014 you are stage 2 of a work line on this station.\n\nThe original request was:\nFind the daily news.\n\nThe upstream stage (NOVA) finished with:\nthree stories';
+  const flat = hop.replace(/\s+/g, ' ');
+  const rowsOf = [{ streamId: 'chain-1', agentId: 'forge', role: 'user', content: hop, ts: 1, rowId: 1 }, { streamId: 'chain-1', agentId: 'forge', role: 'assistant', content: 'Here is the page.', ts: 2, rowId: 2 }, { streamId: 'chain-1', agentId: 'forge', role: 'user', content: 'shorter please', ts: 3, rowId: 3 }];
+  for (const cut of [flat, flat.slice(0, 140), flat.slice(0, 124)]) {
+    const line = makeRemoteHost({ now: () => 1000, roster: () => [], deskSessions: () => [], transcript: { view: (_k, _s, q) => (q && q.op === 'streams' ? [{ streamId: 'chain-1', agentId: 'forge', turns: 3, lastAt: 5, preview: cut }] : rowsOf) } });
+    A.eq((await line.threads({ limit: 5 })).map(t => t.preview), ['Find the daily news.'], 'the list names the request, not the hand-off (' + cut.length + ' characters kept)');
+    A.eq((await line.thread({ streamId: 'chain-1' })).map(t => [t.content, t.station === true]), [['Step 2 of the workflow', true], ['Here is the page.', false], ['shorter please', false]], 'the conversation says which step it was, and keeps every written word');
+  }
   A.report('remote desk mirror');
 })();

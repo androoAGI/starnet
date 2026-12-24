@@ -63,7 +63,7 @@
       j = j || {};
       if (!j.totalRuns) return '<div class="fb-empty">Finish a run to see results.</div>';
       const ov = '<div class="mc-row"><div class="mc-top"><b>' + j.totalRuns + ' run' + (j.totalRuns === 1 ? '' : 's') + '</b></div>' +
-        '<div class="mc-url dim">' + (j.successPct == null ? '—' : j.successPct + '% success') + '</div></div>';
+        '<div class="mc-url dim">' + (j.successPct == null ? '—' : j.successPct + '% success') + (j.forgotten ? ' · ' + j.forgotten + ' from chats you deleted' : '') + (j.newest ? ' · of the newest ' + Number(j.newest) : '') + '</div></div>';
       const models = (j.byModel || []).slice(0, 8).map(m =>
         '<div class="mc-row"><div class="mc-top"><b>' + esc(m.model) + '</b> <span class="dim">' + m.runs + ' run' + (m.runs === 1 ? '' : 's') + '</span></div></div>').join('');
       // pretty-label the outcome enum with the same map RUNS uses (LB_REASON) instead of leaking raw keys.
@@ -78,10 +78,13 @@
         .replace(/billed at full price every turn/ig, 'processed cold every turn')
         .replace(/~10× cheaper input/ig, 'more efficient input');
     }
+    // the notice's own way out names the RECORD tab; here that is this page, or another agent's (the issue list is the whole station's)
+    const wayOut = d => { const who = (H.present || []).find(p => p && p.id === d.agentId);
+      return String(d.fix).replace(/^Open the agent’s RECORD tab/, d.agentId && d.agentId === agentId ? 'Open that run under RUNS above' : who ? 'Open ' + who.name + '’s RECORD tab' : 'Open the RECORD tab of the agent that ran it'); };
     function slagRow(d) {
       return '<div class="mc-row"><div class="mc-top"><b style="color:var(--bad)">⚠ ' + esc(noSpendText(d.title || 'unproductive run')) + '</b></div>' +
         '<div class="mc-url dim">' + esc(noSpendText(d.cause || '')) + '</div>' +
-        (d.fix ? '<div class="mc-detail">→ ' + esc(noSpendText(d.fix)) + '</div>' : '') + '</div>';
+        (d.fix ? '<div class="mc-detail">→ ' + esc(noSpendText(wayOut(d))) + '</div>' : '') + '</div>';
     }
     // RUNS: the append-only run history (GET /api/runs), with each run's transcript lazy-expandable inline.
     // Each loader re-queries its host by id after the await so a panel closed mid-fetch is a safe no-op (mirrors
@@ -109,7 +112,7 @@
         // A DELEGATED run (delegatedBy: another agent's team.dispatch started it) is never chatter, even with no tools:
         // it is assigned work, and folding it made a real dispatch look like it never reached this agent (#57).
         const isChat = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done') && !r.delegatedBy && !(r.toolsOk > 0) && !(r.artifacts && r.artifacts.length);
-        const work = runs.filter(r => !isChat(r));
+        const work = runs.filter(r => !isChat(r)), more = runs.length < 100 ? '' : '<div class="mc-detail dim">These are the newest 100 runs. INSIGHTS counts older ones too.</div>';
         const chatter = runs.filter(isChat);
         const foldLabel = open => (open ? '▾ ' : '▸ ') + chatter.length + ' CHAT-ONLY ' + (chatter.length === 1 ? 'REPLY' : 'REPLIES');
         h.innerHTML = runs.length
@@ -118,7 +121,7 @@
             + (chatter.length
               ? '<button type="button" class="bb sm" id="lb-chat-fold" aria-controls="lb-chat-rows" aria-expanded="false" title="Replies with no tools or files">' + foldLabel(false) + '</button>'
                 + '<div id="lb-chat-rows" hidden>' + chatter.map(runRow).join('') + '</div>'
-              : '')
+              : '') + more
           : '<div class="fb-empty">No runs yet.</div>';
         const fold = h.querySelector('#lb-chat-fold');
         const setFold = open => {
@@ -157,7 +160,7 @@
           const btn = row.querySelector('.lb-tx-btn');
           if (btn) btn.addEventListener('click', ev => { ev.stopPropagation(); toggleTx(row); });
         });
-      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see run history.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-list'); if (h === host && seq === runsSeq && (!quiet || !runsView)) h.innerHTML = '<div class="mc-detail">The station is not answering. Past runs show here once it is back.</div>'; }
     }
     // SLAG: the unproductive-run post-mortems (World.slagLog), synchronous — no fetch, just the live ring.
     function loadSlag() {
@@ -175,7 +178,7 @@
         const j = await Harness.api.get('/api/insights?agent=' + encodeURIComponent(agentId) + '&internal=0');
         const h = body.querySelector('#lb-insights'), html = insightsHtml(j);
         if (h === host && seq === insightsSeq && html !== insightsShown) h.innerHTML = insightsShown = html;
-      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">sidecar offline — start it to see insights.</div>'; }
+      } catch (_) { const h = body.querySelector('#lb-insights'); if (h === host && seq === insightsSeq && (!quiet || !insightsShown)) h.innerHTML = '<div class="mc-detail">The station is not answering. Insights show here once it is back.</div>'; }
     }
     // all three hosts exist up-front in the one section, so load each once — no tab gating.
     // LEFT OPEN, RECORD FOLLOWS THE WORK (0.17 live look, 2026-12-22): it kept the run count it was opened with. A run that ends is

@@ -240,6 +240,16 @@ async function collect(provider, req) { const out = []; for await (const e of pr
       b = await ask('models/gemini-3.1-pro-preview', { reasoningEffort: effort });
       A.eq(b.generationConfig.thinkingConfig, { thinkingLevel: expected }, '3.1 Pro accepts saved effort ' + effort);
     }
+    // Gemini 4 and 3.8 Flash answer MINIMAL with a 400: LOW is their floor. Gemini Helium keeps MINIMAL.
+    for (const model of ['gemini-4-neon', 'models/gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash']) {
+      for (const [effort, level] of [['none', 'LOW'], ['minimal', 'LOW'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['max', 'HIGH']]) {
+        b = await ask(model, { reasoningEffort: effort });
+        A.eq(b.generationConfig.thinkingConfig, { thinkingLevel: level }, model + ' at ' + effort + ' asks for ' + level);
+      }
+      A.eq(_internals.normalizeModel({ name: model }).reasoningEfforts, ['low', 'medium', 'high'], model + ': the picker offers only what it takes');
+    }
+    b = await ask('gemini-helium', { reasoningEffort: 'none' });
+    A.eq(b.generationConfig.thinkingConfig, { thinkingLevel: 'MINIMAL' }, 'Helium takes MINIMAL');
     b = await ask('gemini-2.5-pro', { reasoningEffort: 'none' });
     A.ok(b.generationConfig.thinkingConfig.thinkingBudget >= 128, '2.5 Pro never receives unsupported thinking-off');
     const capabilities = makeGeminiProvider({ fetch: bodyFetch(), key: 'k' });

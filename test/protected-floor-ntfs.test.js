@@ -21,7 +21,7 @@ const { makePathTrust } = require('../sidecar/pathtrust.js');
 const src = readSidecarSource();
 const m = src.match(/function hardlineFloor\(call\) \{[\s\S]*?\n\}/);
 A.ok(m, 'hardlineFloor(call) found in sidecar/index.js');
-if (!m) A.report('protected-floor-ntfs.test');
+if (!m) { A.report('protected-floor-ntfs.test'); process.exit(); }
 // eslint-disable-next-line no-new-func
 const hardlineFloor = new Function(m[0] + '\nreturn hardlineFloor;')();
 const floor = p => hardlineFloor({ name: 'fs.write', args: { path: p } });

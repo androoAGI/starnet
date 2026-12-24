@@ -91,6 +91,9 @@ function normalizeTrigger(raw) {
     t.secretSetAt = num(raw.secretSetAt);
   }
   if (typeof raw.intakeId === 'string' && LINE_RE.test(raw.intakeId)) t.intakeId = raw.intakeId;
+  if (kind === 'folder' && raw.allRecorded === true) t.allRecorded = true;   // every file there at arming is on record (trigger-folder.js leftOut)
+  if (kind === 'folder' && num(raw.oldBefore) > 0) t.oldBefore = num(raw.oldBefore);   // or not every one is: what is dated before this starts nothing
+  if (kind === 'folder' && num(raw.leftAt) > 0) t.leftAt = num(raw.leftAt);   // the stamp of files a full record of before 0.17 knew nothing of: they start nothing, and the rule says so
   return t;
 }
 
@@ -163,7 +166,8 @@ function validateInput(body, opts) {
 }
 
 /* normalizeSeen(v) — the folder triggers' fired-file record: { [triggerId]: { [fileKey]: firedAtMs } }. A baseline
-   (a file already there when the trigger was armed) is stamped with the arming time. Bounded per trigger (newest win). */
+   (a file already there when the trigger was armed) is stamped with the arming time. Past SEEN_MAX the runner forgets the oldest of what
+   left the folder an hour ago (trigger-runner.js saveSeen); here nothing is cut, because nothing here knows which files are still there. */
 const SEEN_MAX = 5000;
 function normalizeSeen(v) {
   const out = {};
@@ -173,8 +177,7 @@ function normalizeSeen(v) {
     const m = v[id], row = {};
     if (!m || typeof m !== 'object' || Array.isArray(m)) { out[id] = row; continue; }
     const keys = Object.keys(m).filter(k => k.length <= 600 && typeof m[k] === 'number' && isFinite(m[k]));
-    const keep = keys.length > SEEN_MAX ? keys.slice().sort((x, y) => m[y] - m[x]).slice(0, SEEN_MAX) : keys;   // newest stamps win
-    for (const k of keep) row[k] = m[k];
+    for (const k of keys) row[k] = m[k];
     out[id] = row;
   }
   return out;
@@ -225,6 +228,7 @@ function isIgnoredName(name) {
   return TEMP_RE.test(n);
 }
 function fileKey(name, st) { return String(name) + '|' + Math.floor(Number(st && st.mtimeMs) || 0) + '|' + Math.floor(Number(st && st.size) || 0); }
+const nameOfKey = key => String(key).split('|').slice(0, -2).join('|');   // the file a key is about
 const BINARY_EXT = /\.(pdf|png|jpe?g|gif|webp|bmp|ico|tiff?|heic|mp[34]|m4a|wav|flac|ogg|mov|avi|mkv|webm|zip|gz|tgz|7z|rar|tar|exe|dll|msi|bin|iso|dmg|docx?|xlsx?|pptx?|odt|ods|psd|ai|sketch|woff2?|ttf|otf|class|jar|so|dylib|sqlite|db)$/i;
 function looksBinary(name, buf) {
   if (BINARY_EXT.test(String(name || ''))) return true;
@@ -277,7 +281,7 @@ function webhookBody(raw, contentType) {
 
 module.exports = {
   KINDS, ID_RE, LINE_RE, HOUR_MS, MAX_PER_HOUR_DEFAULT, MAX_PER_HOUR_CEILING, MAX_TRIGGERS, CONTENT_CAP,
-  normalizeTrigger, normalizeAll, normalizeSeen, SEEN_MAX, publicView, validateInput, clampPerHour,
+  normalizeTrigger, normalizeAll, normalizeSeen, SEEN_MAX, nameOfKey, publicView, validateInput, clampPerHour,
   mintSecret, hashSecret, secretMatches, admit, recentWithin,
   isIgnoredName, fileKey, looksBinary, composeFolderItem, composeWebhookItem, webhookBody
 };

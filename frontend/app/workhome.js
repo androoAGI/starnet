@@ -115,7 +115,8 @@ const WorkHome = (() => {
     }
     const byline = r => [r.agentId && name(r.agentId), (demo && r.jobId ? 'Offline example · ' : '')+(r.word || label(r.status)),
       r.createdAt && ago(r.createdAt)].filter(Boolean).join(' · ');
-    const title = r => compact(r.heading || (r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
+    const plainTitle = t => (typeof Deliverables !== 'undefined' && Deliverables.plainLine ? Deliverables.plainLine(t) : compact(t));   // **bold** marks are not words
+    const title = r => plainTitle(r.heading || (r.jobId && r.ask) || r.title || r.ask || 'Untitled result');
     const output = r => r.jobId ? ui.plain(r.output) : r.run?.deliveryText || r.output || '';
     const key = (action, text, cls = '') => '<button type="button" class="' + cls + '" data-wh="' + action + '">' + text + '</button>';
     const toolbar = html => '<div class="ws-strip wh-controls"><div class="ws-toolbar">'+html+'</div></div>';
@@ -164,6 +165,7 @@ const WorkHome = (() => {
         + '</section>';
     }
     function wire(body) {
+      if (typeof StationUI !== 'undefined') StationUI.h?.ownLive?.(body, 'work-preview', clearPreview);   // closing WORK ends a preview still being fetched
       const { list, room } = rendered;
       if (!reader && typeof ResizeObserver!=='undefined') {
         const full = new WeakMap();

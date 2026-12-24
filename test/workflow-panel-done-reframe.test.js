@@ -85,7 +85,7 @@ function rig(G, cam) {
     rebake: spy('rebake'), fitCamera: spy('fitCamera'), resize: spy('resize'),
     // wfHost()'s eagerly-read members (shorthand / renamed functions): stubs — this test only drives the camera + kit seams
     openStudio: stub, lineNameOf: stub, agentLabelFor: stub, esc: s => String(s), sfx: stub, valWhy: stub, summonForRole: stub, stepPositionOf: stub,
-    finApi: stub, loopRuleTxt: stub, loopBackTxt: stub, stopPreview: stub
+    finApi: stub, pickFromPanel: stub, loopRuleTxt: stub, loopBackTxt: stub, stopPreview: stub
   });
   const api = vm.runInContext(buildScript, ctx);
   const H = api.host;
@@ -231,5 +231,19 @@ A.ok(iN > 0 && iP > iN, 'close(): highlight(null), then panelShown(false)');
 // the framers themselves never reach for a bake
 const camCode = camera.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*/g, ' ');
 A.ok(!/bake|projectGeometry|fitCamera|compileRoutingPlan|lineComponents|resize\(/i.test(camCode), 'the camera framers call no bake / geometry / plan / fit');
+
+/* ---------- 7. one Delete takes one machine: the part the panel falls back to is lit, never picked (12-23) ---------- */
+{
+  const r = rig(DESK, { zoom: 1, panX: 0, panY: 0 }), picked = [];
+  r.ctx.pickFromPanel = id => { if (id) picked.push(id); };
+  r.H.highlight('p33');
+  A.eq([picked, r.ctx.wfHighlightId], [['p33'], 'p33'], 'a part clicked in the panel is lit and is the floor\'s pick');
+  // Delete took p33 off the floor (build.js clears its pick); on the next frame the panel looks for a part to stay on
+  const line = { key: 'p31', intakes: ['p31'], bays: [{ propId: 'p32' }] };
+  const pctx = vm.createContext({ el: {}, H: r.H, S: { sel: 'p33', lineKey: 'p31', lone: null }, prop: id => id === 'p33' ? null : { id }, comp: () => line, close() { A.ok(false, 'the line survives, so the panel stays open'); }, paint() {} });
+  vm.runInContext(slice(panel, 'function refresh()', 2000) + '\nrefresh();', pctx);
+  A.eq([pctx.S.sel, r.ctx.wfHighlightId], ['p31', 'p31'], 'the panel shows the INBOX of the same line');
+  A.eq(picked, ['p33'], 'and the floor picks nothing by itself, so Delete held down or pressed again takes no second machine');
+}
 
 A.report('workflow-panel-done-reframe.test');

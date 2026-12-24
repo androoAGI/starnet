@@ -4,7 +4,7 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**56** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 52 P2
+**55** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 51 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
@@ -453,7 +453,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | autonomy | [Customer cannot explain idle behavior and unexpectedly high usage](bugs/acb47320-idle-usage-customer-unexplained.md) | reliability-followup | — |
 | P2 | open | autonomy | [On Intel Macs the agent browser exits before automation attaches, or times out headless](bugs/3a36036e-intel-mac-agent-browser-exits-or-times-out.md) | op10-register | — |
 | P2 | open | autonomy | [Repeated project verification reportedly consumes overnight budget](bugs/f8d479d9-repeated-project-verification-reportedly-consume.md) | agent/reliability-audit-0919 | — |
-| P2 | open | autonomy | [Routine list still shows unattended grants after an agent model change withholds them](bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md) | op10-decisions-b1-b3 | — |
 | P2 | open | autonomy | [A scheduled or parallel run cannot use the signed-in browser](bugs/c563324c-scheduled-run-cannot-use-signed-in-browser.md) | op10-register | — |
 | P2 | open | channels | [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | op10-register | — |
 | P2 | open | channels | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | op10-register | — |
@@ -515,6 +514,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | autonomy | [Lowering the autonomy dial to WAIT does not stop the night-shift beat already in flight](bugs/50551f59-lowering-the-autonomy-dial-to-wait-does-not-stop.md) | sweep/autonomy | ac17d27be |
 | P2 | fixed | autonomy | [Paused routines falsely keep an idle desktop armed](bugs/ce430c35-paused-routines-falsely-keep-an-idle-desktop-arm.md) | release-0112-finalprep-0911 | b87bdf26099327e91eae85f9c5b1933ea5dbbe56 |
 | P2 | fixed | autonomy | [routine.create's default `arm:true` bypasses the documented single resume seam and clears the durable cron E-STOP — the workshop auto-arm path at index.js:8214](bugs/300b34ab-routine-create-s-default-arm.md) | sweep/autonomy | 6afeb9ee |
+| P2 | fixed | autonomy | [Routine list still shows unattended grants after an agent model change withholds them](bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md) | op10-decisions-b1-b3 | 30c0a8ea4 0643f3294 |
 | P2 | fixed | autonomy | [Routine schedule preview races newer input and stalls after failures](bugs/eba7e8aa-routine-schedule-preview-races-newer-input-and-s.md) | agent/system-polish-0920 | 4a2028759 |
 | P2 | fixed | autonomy | [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | agent/wave3-0155 | 122f415ee |
 | P2 | fixed | autonomy | [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | agent/wave3-0155 | b4348831e |
@@ -734,7 +734,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | Surface | Open |
 | --- | --- |
 | channels | 3 |
-| autonomy | 9 |
+| autonomy | 8 |
 | providers | 13 |
 | safecell | 5 |
 | sessions | 3 |

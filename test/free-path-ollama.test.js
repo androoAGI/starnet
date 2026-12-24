@@ -107,7 +107,7 @@ global.App.currentAgent = () => ({ name: 'NOVA', onboarded: true });
   // The seed slug ('llama3.1') is not an installed model unless that exact tag was pulled: with a live local catalog
   // the default is an installed model, preferring one Ollama says can call tools (live-proven 2026-09-30: a machine
   // with llama3.1:8b + qwen3:8b prefilled 'llama3.1' before this).
-  ok(/if \(p === 'ollama' && list\.length && !list\.some\(m => m && m\.id === defId\)\)/.test(app)
+  ok(/if \(p === 'ollama' && list\.length\) \{/.test(app)
     && /list\.find\(m => m && m\.supportsTools !== false\) \|\| list\[0\]/.test(app), 'an Ollama default is an installed, tool-capable model from the live catalog');
 
   for (const f of ['README.md', 'INSTALL.md']) {

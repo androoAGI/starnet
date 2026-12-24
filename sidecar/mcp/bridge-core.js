@@ -278,7 +278,7 @@ const IMPLS = {
     const r = await ctx.callSidecar('GET', '/api/runs?agent=*&limit=' + Math.min(500, limit * 4));
     if (!r.ok) return sidecarDown(ctx, r);
     if (r.status !== 200) return badStatus('/api/runs', r);
-    let conv = ((r.json && r.json.runs) || []).map(runToConversation);
+    let conv = ((r.json && r.json.runs) || []).filter(x => x && !x.housekeeping).map(runToConversation);   // the station's own errands (a title, a summary) are nobody's conversation
     if (search) conv = conv.filter(c => (c.display_name + ' ' + c.agent + ' ' + c.session_key).toLowerCase().indexOf(search) >= 0);
     conv.sort((a, b) => b.updated_at - a.updated_at);
     conv = conv.slice(0, limit);

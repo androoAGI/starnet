@@ -22,10 +22,11 @@ const WorkActivity = (() => {
     for (const j of cron?.jobs || []) {
       const next = new Date(j.nextFireAt).getTime();
       const status = j.inFlight===true ? 'Running' : !j.enabled ?
-        j.state==='completed' && j.schedule?.kind==='once' ? 'Completed' : j.state==='stopped' ? 'Stopped' :
+        j.done==='finished its repeats' ? 'Finished its repeats' : j.state==='completed' && j.schedule?.kind==='once' ? 'Completed' : j.state==='stopped' ? 'Stopped' :
         j.state==='error' && j.schedule?.kind==='once' && j.lastRunAt ? 'Failed' :
         j.disabledReason==='consecutive-failures' ? 'Paused — failing' : 'Paused' :
         cron.halted ? 'Emergency stop' : cron.degraded ? 'Check scheduler' : !cron.enabled ? 'Scheduling off' :
+        j.waits ? j.waits.charAt(0).toUpperCase()+j.waits.slice(1) :
         next>now ? 'Next '+new Date(next).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'Check next run';
       list.push({section:'routines',id:j.id,label:j.name || 'Schedule',status,rank:j.inFlight===true?1:j.enabled?2:4,
         who:j.runsLine?'Workflow':j.agentId?name(j.agentId):'Schedule'});

@@ -744,6 +744,19 @@
      The host (index.js) applies this: persist `next`, then launch `fire`, emitting cron.* events.
      opts.defaultTz is the host's injected tz, applied to any tz-LESS cron schedule.
      Disabled/invalid schedules are ignored entirely (no skip noise). */
+  /* Is a one-shot's fire-claim still a run that may be under way (planTick's own rule, below), or that of a holder that died? */
+  function claimLive(job, now, limits) {
+    if (!job || job.fireClaim == null) return false;
+    // NS-0: a FRESH heartbeat proves the run is still alive → suppress re-fire regardless of claim age.
+    // This is what makes a legitimately-long research run fire EXACTLY ONCE: as long as its driver keeps
+    // renewing heartbeatAt (on run-progress events), age-of-claim never triggers a zombie reclaim.
+    // NEGATIVE age (a backwards clock step — NTP correction, manual set) means the stamp is in the
+    // future: that is unambiguously NOT stale, so it must suppress like a fresh beat. Requiring
+    // age >= 0 here made both in-flight guards fall through on a clock rewind and DOUBLE-FIRED a
+    // genuinely-running one-shot across a restart.
+    if (job.heartbeatAt != null && now - job.heartbeatAt < limits.heartbeatStaleMs) return true;   // fresh (or future-stamped) heartbeat → in-flight → not due
+    return now - job.fireClaim < limits.maxRunMs;   // heartbeat stale (holder crashed — beats stopped): a fresh (or future-stamped) claim → in-flight → not due
+  }
   function planTick(jobs, now, opts) {
     now = now || 0;
     const defaultTz = opts && opts.defaultTz != null ? opts.defaultTz : null;
@@ -773,20 +786,7 @@
       // one-shot (claim cleared, lastRunAt still null) re-arms via its backoff nextRunAt rather than being
       // suppressed here.
       if (sched.kind === 'once' && job.fireClaim != null) {
-        // NS-0: a FRESH heartbeat proves the run is still alive → suppress re-fire regardless of claim age.
-        // This is what makes a legitimately-long research run fire EXACTLY ONCE: as long as its driver keeps
-        // renewing heartbeatAt (on run-progress events), age-of-claim never triggers a zombie reclaim.
-        if (job.heartbeatAt != null) {
-          // NEGATIVE age (a backwards clock step — NTP correction, manual set) means the stamp is in the
-          // future: that is unambiguously NOT stale, so it must suppress like a fresh beat. Requiring
-          // age >= 0 here made both in-flight guards fall through on a clock rewind and DOUBLE-FIRED a
-          // genuinely-running one-shot across a restart.
-          const beatAge = now - job.heartbeatAt;
-          if (beatAge < heartbeatStaleMs) continue;   // fresh (or future-stamped) heartbeat → in-flight → not due
-          // else: heartbeat stale (holder crashed — beats stopped) → fall through to the claim reclaim below
-        }
-        const claimAge = now - job.fireClaim;
-        if (claimAge < maxRunMs) continue;     // fresh (or future-stamped) claim → in-flight → not due
+        if (claimLive(job, now, { maxRunMs, heartbeatStaleMs })) continue;
         // a zombie whose work an outside agent had begun (cron-store noteOutsideStart): a second fire would do it all again. Unless it was
         // given a new time since (rescheduled, triggered): that is a new word to run it, and the dead claim says nothing about it.
         if (job.claimOutside && !(dueAtOf(job, now, defaultTz) > job.fireClaim)) { cut.push({ jobId: job.id, runId: job.claimOutside, claimedAt: job.fireClaim }); continue; }
@@ -868,6 +868,20 @@
     return cut.length ? { fire: fire, skipped: skipped, next: next, cut: cut } : { fire: fire, skipped: skipped, next: next };
   }
 
+  /* claimEndsAt(job, opts) — planTick's one-shot claim rule, read as a time: when a one-shot whose run never settled is fired again (ms).
+     One whose dead claim was given up while it waited for a person or for room (cron-store cutOffAt) is due as it stands.
+     null = it will not be: no run of it was cut off, it settled, it is switched off, or an outside agent had begun the work (`cut`). It decides
+     nothing: planTick alone fires, and test/scheduler-state.test.js holds the two together. */
+  function claimEndsAt(job, opts) {
+    if (!job || job.enabled === false || (job.fireClaim == null && !job.cutOffAt) || job.lastRunAt || !(job.schedule && job.schedule.kind === 'once')) return null;
+    const maxRunMs = opts && opts.maxRunMs != null ? opts.maxRunMs : (8 * 60 * 1000);
+    const staleMs = opts && opts.heartbeatStaleMs != null ? opts.heartbeatStaleMs : maxRunMs;
+    const due = dueAtOf(job, 0, null);
+    if (job.fireClaim == null) return due != null && isFinite(due) ? due : null;
+    if (due == null || !isFinite(due) || (job.claimOutside && !(due > job.fireClaim))) return null;
+    return Math.max(due, job.fireClaim + maxRunMs, job.heartbeatAt != null ? job.heartbeatAt + staleMs : 0);
+  }
+
   /* dueJobs(jobs, now, opts?) — the no-backlog PAIR: the fire set AND the advanced next-fire that must be
      persisted together (advancing nextFireAt without the planTick fast-forward loses the guarantee). */
   function dueJobs(jobs, now, opts) {
@@ -880,7 +894,9 @@
     nextFireAt: nextFireAt,
     onceAt: onceAt,
     planTick: planTick,
+    claimLive: claimLive,
     dueJobs: dueJobs,
+    claimEndsAt: claimEndsAt,
     computeGraceMs: computeGraceMs,
     misfirePolicy: misfirePolicy,
     periodMs: periodMs,

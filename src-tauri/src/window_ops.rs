@@ -13,7 +13,7 @@ pub(crate) fn webview_init_script(port: u16, api_token: &str) -> String {
     // a page that ever loads in this window (a dropped link, a stray navigation) never receives
     // it. The on_navigation guard in build_main_window is the primary control; this is the second layer.
     let init = format!(
-        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false,_first=0;var _later=function(){{return new Promise(function(r){{setTimeout(r,100)}})}};var _probe=function(){{var s=Date.now();return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store'}}).then(function(){{var n=Date.now();if(!_first)_first=n;if(n-s<=1000||n-_first>=8000){{_up=true;return}}return _later().then(_probe)}},function(){{return _later().then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
+        "if(location.protocol==='tauri:'||location.hostname==='tauri.localhost'){{window.__STARNET_API__='http://127.0.0.1:{port}';window.__STARNET_API_TOKEN__='{api_token}';var _sf=window.fetch,_api=window.__STARNET_API__,_up=false,_first=0;var _later=function(){{return new Promise(function(r){{setTimeout(r,100)}})}};var _probe=function(){{var c=new AbortController(),t=setTimeout(function(){{c.abort()}},15000),s=Date.now();return _sf(_api+'/api/health',{{mode:'no-cors',cache:'no-store',signal:c.signal}}).then(function(){{clearTimeout(t);var n=Date.now();if(!_first)_first=n;if(n-s<=1000||n-_first>=8000){{_up=true;return}}return _later().then(_probe)}},function(){{clearTimeout(t);return _later().then(_probe)}})}};var _ready=_probe();window.__STARNET_ENGINE_READY__=_ready;var _toEngine=function(u){{try{{var s=typeof u==='string'?u:(u&&u.url)||String(u);return s===_api||s.indexOf(_api+'/')===0}}catch(e){{return false}}}};window.fetch=function(u,o){{if(typeof u==='string'&&u.indexOf('/api/')===0)u=_api+u;if(_up||!_toEngine(u))return _sf(u,o);var g=o&&o.signal;return new Promise(function(res,rej){{if(g&&g.aborted){{rej(g.reason);return}}var ab=function(){{rej(g.reason)}};if(g)g.addEventListener('abort',ab,{{once:true}});_ready.then(function(){{if(g)g.removeEventListener('abort',ab);if(g&&g.aborted)return;res(_sf(u,o))}})}})}};}}"
     );
     // Windows runs WITHOUT native decorations (see the window builder below): this flag
     // tells the frontend (app/titlebar.js) to render its own themed titlebar with
@@ -31,6 +31,20 @@ pub(crate) struct MainWindowRestore {
     maximized: bool,
     position: Option<tauri::PhysicalPosition<i32>>,
     size: Option<tauri::PhysicalSize<u32>>,
+}
+
+/// startup.log names every load of the page after the first (7f43bdba, gh#181: "it went back to the start screen"). With a
+/// `webview-recovery:` line just before it the system stopped the page and the shell brought it back; without one the
+/// page itself, or a Reload from the window's own menu, asked for it. A page that loops cannot fill the log.
+fn note_page_load(app: &AppHandle) {
+    static LOADS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = LOADS.fetch_add(1, Ordering::SeqCst) + 1;
+    if (2..=32).contains(&n) {
+        log_startup(
+            &startup_log_path(app),
+            format!("page-load: the window's page is loading again (load {n} since StarNet started)"),
+        );
+    }
 }
 
 /// Build the `main` webview window: at startup (`restore: None`) and again when WebView2 crash
@@ -68,6 +82,9 @@ pub(crate) fn build_main_window(
         // Page-load hooks fire for Started AND Finished. Reveal only once,
         // after Finished; a close cancels any still-pending startup reveal.
         .on_page_load(move |window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                note_page_load(window.app_handle());
+            }
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 if let Some(state) = window.app_handle().try_state::<AppState>() {
                     let startup = state.startup_reveal.finish_load();
@@ -129,7 +146,8 @@ pub(crate) fn build_main_window(
     // On a close request: ALWAYS intercept + hide immediately (instant feedback, and the poll must not
     // block the UI thread — review m1), then decide on a worker thread from the classified probe (M2):
     //   Armed{armed:true}  -> keep the ONE sidecar running, window lives in the tray (explicit there).
-    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process.
+    //   Armed{armed:false} -> nothing armed: drain + kill + exit — full quit, NO background process. While agents
+    //                         work, the window comes back with the page's own question first (close_ask.rs).
     //   NotRunning         -> connect refused: no sidecar is listening, so no armed work can exist —
     //                         full quit is safe (this is the ONLY failure that may quit).
     //   Ambiguous (x2)     -> the sidecar ACCEPTED the connection but the poll failed (slow/garbled):
@@ -176,7 +194,7 @@ pub(crate) fn build_main_window(
                         return;
                     }
                     st.launched_for_terminal.store(false, Ordering::SeqCst);
-                    decide_close(&app2, st);
+                    decide_close(&app2, st, true);
                 });
             }
         });
@@ -577,6 +595,10 @@ pub(crate) fn on_tray_menu(app: &AppHandle, id: &str) {
             let app2 = app.clone();
             std::thread::spawn(move || {
                 if let Some(state) = app2.try_state::<AppState>() {
+                    // Quit is a full stop, also for agents at work. Words nobody could keep are asked about first (close_ask.rs).
+                    if state.close_ask.unsaved() && ask_before_quit(&app2, state.inner(), 0) {
+                        return;
+                    }
                     drain_and_kill_sidecar(state.inner());
                 }
                 app2.exit(0);
@@ -586,9 +608,58 @@ pub(crate) fn on_tray_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// The tray's tooltip and status line for what the station just answered.
+fn tray_words(probe: &LifecycleProbe, close_to_tray: bool) -> (String, String) {
+    let both = |tip: &str, line: &str| (format!("StarNet — {tip}"), format!("Background: {line}"));
+    match probe {
+        LifecycleProbe::Armed(l) if l.armed => {
+            let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
+            both(&summary, &summary)
+        }
+        LifecycleProbe::Armed(l) if l.working > 0 => {
+            let who = if l.working == 1 { "1 agent working".to_string() } else { format!("{} agents working", l.working) };
+            if close_to_tray {
+                both(&who, &format!("{who} — close keeps StarNet running"))
+            } else {
+                both(&format!("{who} (closing asks first)"), &format!("{who} — closing asks first"))
+            }
+        }
+        LifecycleProbe::Armed(_) if close_to_tray => both("idle in tray", "idle — close keeps StarNet running"),
+        LifecycleProbe::NotRunning if close_to_tray => both("engine offline (kept in tray)", "engine offline — close keeps StarNet running"),
+        LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => both("idle (closing quits)", "idle — closing quits"),
+        LifecycleProbe::Ambiguous => both("status unavailable (close keeps it running)", "status unavailable — close keeps it running"),
+    }
+}
+
+#[cfg(test)]
+mod tray_words_tests {
+    use super::*;
+
+    fn station(armed: bool, working: u64) -> LifecycleProbe {
+        let reasons = if armed { vec!["2 routines armed".to_string()] } else { Vec::new() };
+        LifecycleProbe::Armed(LifecycleArmed { armed, reasons, working })
+    }
+
+    #[test]
+    fn a_station_with_agents_at_work_is_never_called_idle() {
+        assert_eq!(tray_words(&station(false, 1), false).0, "StarNet — 1 agent working (closing asks first)");
+        assert_eq!(tray_words(&station(false, 3), false).1, "Background: 3 agents working — closing asks first");
+        assert_eq!(tray_words(&station(false, 2), true).1, "Background: 2 agents working — close keeps StarNet running");
+    }
+
+    #[test]
+    fn the_other_states_read_as_before() {
+        assert_eq!(tray_words(&station(true, 1), false), ("StarNet — 2 routines armed".to_string(), "Background: 2 routines armed".to_string()));
+        assert_eq!(tray_words(&station(false, 0), false), ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()));
+        assert_eq!(tray_words(&LifecycleProbe::NotRunning, false).0, "StarNet — idle (closing quits)");
+        assert_eq!(tray_words(&station(false, 0), true).1, "Background: idle — close keeps StarNet running");
+        assert_eq!(tray_words(&LifecycleProbe::Ambiguous, false).1, "Background: status unavailable — close keeps it running");
+    }
+}
+
 /// Background thread keeping the tray tooltip + status line HONEST: every few seconds it re-polls the sidecar's
-/// armed truth and re-renders the tray. When idle it says so ("closing quits"); when armed it lists the real
-/// reasons. Stops when the app is shutting down. A poll failure renders the idle/unknown state, never a stale
+/// armed truth and re-renders the tray. When idle it says so ("closing quits"); while agents work it says that, and
+/// that a close asks first; when armed it lists the real reasons. Stops when the app is shutting down. A poll failure renders the idle/unknown state, never a stale
 /// "still working" claim.
 pub(crate) fn spawn_tray_updater(app: AppHandle) {
     std::thread::spawn(move || {
@@ -599,17 +670,8 @@ pub(crate) fn spawn_tray_updater(app: AppHandle) {
                 if state.shutting_down.load(Ordering::SeqCst) { break; }
                 let close_to_tray = lifecycle_preferences_snapshot(state.inner()).close_to_tray;
                 let probe = probe_lifecycle_armed(state.port, &state.api_token, Duration::from_millis(1500));
-                let (tooltip, status_text) = match probe {
-                    LifecycleProbe::Armed(l) if l.armed => {
-                        active = true;
-                        let summary = if l.reasons.is_empty() { "running in the background".to_string() } else { l.reasons.join(", ") };
-                        (format!("StarNet — {summary}"), format!("Background: {summary}"))
-                    }
-                    LifecycleProbe::Armed(_) if close_to_tray => ("StarNet — idle in tray".to_string(), "Background: idle — close keeps StarNet running".to_string()),
-                    LifecycleProbe::NotRunning if close_to_tray => ("StarNet — engine offline (kept in tray)".to_string(), "Background: engine offline — close keeps StarNet running".to_string()),
-                    LifecycleProbe::Armed(_) | LifecycleProbe::NotRunning => ("StarNet — idle (closing quits)".to_string(), "Background: idle — closing quits".to_string()),
-                    LifecycleProbe::Ambiguous => ("StarNet — status unavailable (close keeps it running)".to_string(), "Background: status unavailable — close keeps it running".to_string()),
-                };
+                active = matches!(&probe, LifecycleProbe::Armed(l) if l.armed || l.working > 0);
+                let (tooltip, status_text) = tray_words(&probe, close_to_tray);
                 if last_tooltip.as_deref() != Some(tooltip.as_str()) {
                     if let Some(tray) = app.tray_by_id("starnet-tray") { let _ = tray.set_tooltip(Some(tooltip.as_str())); }
                     last_tooltip = Some(tooltip);

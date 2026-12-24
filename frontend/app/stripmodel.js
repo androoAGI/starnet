@@ -97,6 +97,147 @@ const StripModel = (() => {
     const saved = st.setWorkflowDrafts([row,...rows]);
     return saved.ok ? {ok:true,row} : saved;
   }
+  /* WHAT IS NOT SAVED YET IS STILL THERE AFTER A RESTART (2026-12-22). A new workflow, or changed steps, lived in this page only, so
+     closing StarNet lost them without a word. They are kept on this computer for this one station: its words, agents and name, and the
+     Inbox words no run has taken yet; never a result. As in a chat's draft, a key is cut out of the words and says so
+     (Workstreams.cutKeys). It is cut on both sides of a saved workflow's step, so rebase() takes that step from the station. The
+     oldest go first when there are too many.
+
+     TWO WINDOWS OVER ONE SHELF (2026-12-23). A window wrote every draft it held, so closing one nobody had typed in put its old words
+     back over the newer ones. Each draft now remembers the row it came from (`kept`), and a row is written only by the window whose
+     words differ from that row:
+       changed here only → written;   changed there only → taken over;   gone there, untouched here → gone here;
+       changed in both → both are kept: this window's under an id of its own, or, in one Inbox, beside the other until a person
+       chooses (nothing runs before that). */
+  const KEPT='starnet.workflow-drafts.v1', KEPT_INBOX='starnet.workflow-inbox.v1', KEPT_ASKS='starnet.workflow-requests.v1';
+  const KEPT_FIELDS=['key','room','name','i','tasks','version','routeVersion','pendingId','pendingVersion','appId','appCreatedAt','requireInput','pinned'];
+  const stationKey = st => st?.doc?.()?.meta?.createdAt || 0;
+  const text = s => typeof s==='string';
+  const wholeDraft = v => {
+    try {
+      if (!v || ![v.slot,v.room,v.name].every(text) || !Array.isArray(v.tasks) || !v.tasks.length || v.tasks.length>6 ||
+          v.tasks.some(t=>!text(t?.aid) || !text(t.text) || (t.id!=null && !text(t.id)))) return false;
+      if (v.key==null) return true;
+      const steps=JSON.parse(v.version)[10], row=v.routeVersion ? JSON.parse(v.routeVersion) : null;
+      return text(v.key) && steps.every(s=>text(s[3])) && (!v.key.startsWith('wf_') || text(row.id));
+    } catch (_) { return false; }
+  };
+  const clean = (k,v) => !text(v) ? v : /ersion$/.test(k) ? JSON.stringify(JSON.parse(v),clean) : Workstreams.cutKeys(v);
+  // The words of one box, one text for each version of them.
+  const versions = v => [v.text,...(v.others||[])].filter(s=>s.trim());
+  const alike = (a,b) => Workstreams.cutKeys(a).trim()===Workstreams.cutKeys(b).trim();
+  const others = v => v.others==null || Array.isArray(v.others) && v.others.every(text);
+  const fields = (v,names) => Object.fromEntries(names.map(k=>[k,v[k]]));
+  // The box keeps the words typed in it while they are still one of the versions.
+  const takeText = (v,row) => {
+    const all=versions(row), mine=v.typed && text(v.text) ? all.findIndex(s=>alike(s,v.text)) : -1;
+    return Object.assign(v,{text:mine<0?all[0]||'':v.text,others:all.filter((_,i)=>i!==Math.max(0,mine)),typed:true});
+  };
+  // Changed in both windows: every version either of them wrote stays, and one that either of them dropped goes.
+  const joinText = (v,row,base) => {
+    const mine=versions(v), theirs=versions(row), was=base?versions(base):[], has=(l,s)=>l.some(x=>alike(x,s));
+    let all=mine.filter(s=>has(theirs,s) || !has(was,s)).concat(theirs.filter(s=>!has(mine,s) && !has(was,s)));
+    if (!all.length) all=mine.concat(theirs);   // each chose its own at the same moment: that is not settled yet
+    const box=Math.max(0,all.findIndex(s=>alike(s,v.text)));
+    return Object.assign(v,{text:all[box]||'',others:all.filter((_,i)=>i!==box)});
+  };
+  const SHELVES={
+    drafts:{ key:KEPT, max:20, chars:300000,
+      whole:v=>wholeDraft(v) && {...v,i:Math.max(0,Math.min(v.i|0,v.tasks.length-1))},
+      row:v=>fields(v,KEPT_FIELDS),
+      // what a person wrote or chose. The open step and the version the edits started from are carried along, never compared.
+      words:v=>JSON.stringify([v.key||null,v.room,v.name,v.tasks.map(t=>[t.id||null,t.aid,t.text]),v.appId??null,v.appCreatedAt??null,v.requireInput===true]),
+      take:(v,row)=>Object.assign(v,fields(row,KEPT_FIELDS),{i:Math.min(v.i|0,row.tasks.length-1),dirty:true}),
+      same:(v,row)=>(v.key||null)===(row.key||null) },   // saved, or taken off its workflow, since: another draft now
+    // slot: the draft or workflow these words were typed in; view: enough of it to show them when nothing else of it is left;
+    // others: what was typed in the same Inbox in another window at the same time
+    inbox:{ key:KEPT_INBOX, max:40, chars:300000,
+      whole:v=>v && text(v.slot) && text(v.text) && others(v) && versions(v).length>0 && (!v.view || wholeDraft({slot:v.slot,...v.view,key:null})) && v,
+      row:v=>{ const [first,...rest]=versions(v); return {text:first||'',others:rest.length?rest:undefined,view:v.view && !v.view.pendingId ? fields(v.view,['key','room','name','tasks']) : undefined}; },
+      take:(v,row)=>Object.assign(takeText(v,row),{sent:false}),
+      words:v=>JSON.stringify(versions(v).map(s=>s.trim()).sort()), same:(v,row)=>v.slot===row.slot, join:joinText },
+    // slot: the schedule whose own request these words were typed for (workflowedit.js words()); line: its workflow; from: that request
+    asks:{ key:KEPT_ASKS, max:40, chars:200000,
+      whole:v=>v && [v.slot,v.line,v.from,v.text].every(text) && others(v) && v,
+      row:v=>({...fields(v,['line','from','text']),others:v.others?.length?v.others:undefined}),
+      take:(v,row)=>Object.assign(takeText(v,row),{line:row.line,from:row.from,mine:false}),
+      words:v=>JSON.stringify([v.line,v.from,versions(v).map(s=>s.trim()).sort()]), same:(v,row)=>v.slot===row.slot, join:joinText }
+  };
+  function shelf(st, kind) {
+    const {key,max,chars,whole,row:pack,words,same,join,take:copy}=SHELVES[kind];
+    const packed=(v,slot)=>JSON.parse(JSON.stringify({slot,...pack(v)},clean));
+    const take=(v,row)=>Object.assign(copy(v,JSON.parse(JSON.stringify(row))),{kept:row});   // a copy: what is typed next must not change the row it is compared with
+    let seen=new Map(), made=0;   // id → the row this window last read or wrote there
+    // null = nothing of this station can be read there, which is not the same as "every draft was cleared"
+    const read=raw=>{
+      try {
+        const doc=JSON.parse(raw);
+        return doc.station===stationKey(st) && Array.isArray(doc.drafts) ? new Map(doc.drafts.map(whole).filter(Boolean).map(v=>[v.slot,v])) : null;
+      } catch (_) { return null; }
+    };
+    /* `live`: everything this window holds of this kind. `closing`: the last chance to note the open step too.
+       → what changed for the page: add [row], to take() · replace [draft], already taken over · gone [draft] · forked [draft] ·
+         unkept [draft], whose words are on this page only: closing it would lose them */
+    function sync(live=[], closing=false) {
+      const out={add:[],replace:[],gone:[],forked:[],unkept:[]};
+      if (typeof Workstreams==='undefined' || !Workstreams.cutKeys) return out;
+      let raw=null;
+      try { raw=localStorage.getItem(key); } catch (_) {}
+      const there=read(raw), rows=new Map(there||[]), mine=new Map(), left=new Set();
+      const full=!!there && (there.size>=max || raw.length>chars*.9);   // a missing row may only have been the oldest of too many
+      const joined=new Map(), put=(v,row)=>{ mine.set(row.slot,{v,row}); rows.set(row.slot,row); };
+      for (const v of live) if (v.kept && (seen.get(v.kept.slot)!==v.kept || !same(v,v.kept))) v.kept=null;
+      const claimed=new Set(live.map(v=>v.kept?.slot));
+      for (const v of [...live].sort((x,y)=>!x.kept-!y.kept)) {
+        const id=v.kept?.slot || v.slot, theirs=rows.get(id), free=!mine.has(id);
+        const base=v.kept || (!claimed.has(id) && seen.get(id)) || null;   // cleared here and begun again
+        const row=packed(v,id), now=words(row), changed=!v.kept || now!==words(v.kept);
+        if (changed && v.words!==now) { v.words=now; v.at=Date.now(); }
+        row.at=changed?v.at:v.kept.at;
+        if (!theirs && !changed && there && !full) { out.gone.push(v); v.kept=null; }
+        else if (free && theirs && words(theirs)===now) { closing?put(v,row):mine.set(id,{v,row:theirs}); }
+        else if (free && theirs && !changed) { out.replace.push(take(v,theirs)); mine.set(id,{v,row:theirs}); }
+        else if (!theirs || free && base && words(theirs)===words(base)) put(v,row);
+        else if (join) {
+          joined.set(id,theirs); out.replace.push(join(v,theirs,base)); put(v,{...packed(v,id),at:Date.now()});
+        } else {
+          left.add(id);   // both are kept. A plan waiting for space is saved once, so this one becomes a new workflow
+          v.pendingId=v.pendingVersion=null; out.forked.push(v);
+          put(v,{...packed(v,'draft-'+Date.now().toString(36)+'-'+(++made)+Math.random().toString(36).slice(2,8)),at:v.at});
+        }
+      }
+      for (const [id,row] of there||[]) if (!mine.has(id)) {
+        const was=seen.get(id);
+        if (was && words(was)===words(row)) rows.delete(id);   // saved, run or cleared here
+        else out.add.push(row);
+      }
+      let room=chars;
+      const kept=[...rows.values()].sort((x,y)=>(x.at||0)-(y.at||0)).slice(-max).reverse().filter(v=>(room-=JSON.stringify(v).length)>=0).reverse();
+      const doc=JSON.stringify({station:stationKey(st),drafts:kept}), held=new Set(kept);
+      let ok=true;
+      if (doc!==raw && (there || kept.length)) try { localStorage.setItem(key,doc); } catch (_) { ok=false; }   // no room or no storage: the page still holds them, and the next change tries again
+      if (!ok) { out.add=out.add.filter(row=>!left.has(row.slot)); out.forked=[]; }
+      const next=new Map(ok?[]:seen);
+      for (const row of out.add) next.set(row.slot,row);
+      for (const [id,{v,row}] of mine) {
+        if (ok ? held.has(row) : there?.get(id)===row) next.set(id,v.kept=row);
+        else if (ok) v.kept=null;
+        else if (joined.has(id)) next.set(id,v.kept=joined.get(id));   // not kept, but met: what is chosen here must not meet it again
+      }
+      seen=next;
+      out.unkept=live.filter(v=>!out.gone.includes(v) && !(v.kept && words(packed(v,v.kept.slot))===words(v.kept)));
+      return out;
+    }
+    // `pass`: the page has no place for that row now. It stays where it is and is offered again.
+    return { sync, take, pass:row=>{ seen.delete(row.slot); } };
+  }
+  // A step that failed because of its model says so in the chat's words (friendlyerror.js), never "NOVA failed: openrouter http 402".
+  // Any other reason, and one Friendly cannot name, keeps the words the station gave it.
+  function plainWhy(said) {
+    const t=typeof LineVerdict!=='undefined' && LineVerdict.plainGate ? LineVerdict.plainGate(said||'') : String(said||''), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
+    if (!m || typeof Friendly==='undefined' || typeof Friendly.friendlyError!=='function') return t;
+    try { const v=Friendly.friendlyError(m[2]); return v && v.kind && v.kind!=='unknown' && v.userMessage ? m[1]+' could not finish. '+v.userMessage : t; } catch (_) { return t; }
+  }
   function recorded(doc, record) {
     const plans=Array.isArray(doc.meta?.workflowDrafts) ? doc.meta.workflowDrafts : [];
     if (record.row) return plans.some(p=>p.id===record.row.id && p.room===record.row.room && p.name===record.row.name &&
@@ -213,6 +354,6 @@ const StripModel = (() => {
       return { ok:true, key };
     }, prev ? 'EDIT WORKFLOW' : 'CREATE WORKFLOW');
   }
-  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, spaceFor, recorded };
+  return { simple, sig, target, validate, description, tasksOf, verify, rebase, save, pending, saveDraft, stationKey, KEPT:[KEPT,KEPT_INBOX,KEPT_ASKS], shelf, spaceFor, recorded, plainWhy };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = StripModel;

@@ -9,31 +9,11 @@ const ModelDock = (() => {
   // Delegates to the one complete implementation (U.esc escapes & < > " ' — quotes included, so the id="…"
   // / title="…" attribute contexts this dock builds are injection-safe); keep the null-guard the local had.
   const esc = s => U.esc(s == null ? '' : s);
-  const CODEX_MODELS = ['gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.3-codex-spark'];
-  // Fallback seed only (used when the live /api/models fetch fails) — real, current model ids only.
-  // A missing fallback id is honest; an invented one is a lie. claude-3-5-haiku retired 2026-02-19,
-  // so it's dropped here; opus-4-8 / sonnet-5 / haiku-4-5 are the current confirmed-real set.
-  const ANTHROPIC_MODELS = ['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5'];
-  const GEMINI_MODELS = ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'];
-  const HOSTED_FALLBACKS = {
-    xai: ['grok-4.3', 'grok-4-fast', 'grok-4'],
-    groq: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct'],
-    mistral: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest'],
-    deepseek: ['deepseek-chat', 'deepseek-reasoner'],   // dropped 'deepseek-v4-pro' — unconfirmed/invented; real line is chat + reasoner (+ v3 snapshots)
-    together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8', 'deepseek-ai/DeepSeek-V3'],
-    fireworks: ['accounts/fireworks/models/deepseek-v3p1', 'accounts/fireworks/models/kimi-k2p5', 'accounts/fireworks/models/llama-v3p3-70b-instruct'],
-    perplexity: ['sonar-pro', 'sonar', 'sonar-reasoning-pro'],
-    cerebras: ['llama-4-scout-17b-16e-instruct', 'llama3.1-8b', 'qwen-3-coder-480b']
-  };
-  // OpenRouter fallback seed — real slugs only (shown labelled "(catalog offline)" when the live fetch fails).
-  // 2026-12-10: Gemini 2.5 Pro and Grok 4 had left the catalog; their current lines take their places.
-  const OPENROUTER_FALLBACK = [
-    'anthropic/claude-opus-4.8',
-    'anthropic/claude-sonnet-5',
-    'openai/gpt-5',
-    'google/gemini-4-carbon',
-    'x-ai/grok-4.7'
-  ];
+  // What the picker shows, labelled "(catalog offline)", when a connected provider's live list cannot be read: the one
+  // hand-written list (model-picks.js). A provider whose own list is an account's (StarNet credit, Grok, Kimi) or a
+  // machine's (Ollama, Claude Code, a custom endpoint) is never given names of ours here.
+  const NEVER_SEEDED = ['starnet', 'grok', 'kimi', 'claude-cli'];
+  const offlineSeed = p => (typeof ModelPicks !== 'undefined' && NEVER_SEEDED.indexOf(p) < 0 && ModelPicks.OFFLINE[p]) || [];
   const EFFORTS = [
     { id: 'none', label: 'OFF', title: 'Reasoning off' },
     { id: 'minimal', label: 'MIN', title: 'Minimal reasoning' },
@@ -356,7 +336,7 @@ const ModelDock = (() => {
     if (!current || (Array.isArray(list) && list.some(m => m && m.id === current))) return;
     const next = catalogEquivalent(current, p, list);
     const picked = next && list.find(m => m && m.id === next);
-    const effort = picked ? clampEffortForModel(currentEffort(), picked) : currentEffort();
+    const effort = picked ? clampEffortForModel(choiceNow() || currentEffort(), picked) : currentEffort();
     // an open agent that follows the station has no model of its own: the one that went is the Overseer's
     const open = typeof App !== 'undefined' && App.currentAgent ? App.currentAgent() : null;
     if (open && open.id !== 'agent' && !open.model && App.setStationProvider) return settleStation(p, current, next);
@@ -530,9 +510,14 @@ const ModelDock = (() => {
     return clampEffortForModel(currentEffort(), item || currentModelItem());
   }
 
+  /* The level is the person's choice, and only what a catalog SAID about the model may change it. Until the list is in, a
+     model outside the few known families reads as "no levels", and saving that wrote OFF over the choice each time the
+     station was opened: the next message went out with no thinking at all (12-22; 0.16.0 did it too). */
+  const cataloged = item => models.indexOf(item) >= 0 && !item.unverifiedCurrent;
   function ensureCurrentEffort() {
     const item = currentModelItem();
     const raw = currentEffort();
+    if (!cataloged(item)) return raw;
     const effort = clampEffortForModel(raw, item);
     if (effort !== raw && typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
     return effort;
@@ -605,13 +590,13 @@ const ModelDock = (() => {
     catalogState[p] = { confirmed: confirmed, reason: confirmed ? '' : 'catalog unavailable' };
     if (!confirmed) list.forEach(m => { m.fallback = true; });
     seeded[p] = false;
-    if (!list.length && !confirmed && (p === 'codex' || p === 'openrouter' || p === 'anthropic' || p === 'gemini' || HOSTED_FALLBACKS[p])) {
+    if (!list.length && !confirmed && offlineSeed(p).length) {
       seeded[p] = true;
       // E4: the live catalog fetch found nothing (sidecar/provider unreachable) — fall back to the
       // hardcoded seed list, but MARK each item so the UI can label it "(catalog offline)". Without the
       // flag a seed list renders indistinguishably from a verified live catalog, asserting models the
       // harness never confirmed exist.
-      list = (p === 'codex' ? CODEX_MODELS : p === 'anthropic' ? ANTHROPIC_MODELS : p === 'gemini' ? GEMINI_MODELS : HOSTED_FALLBACKS[p] || OPENROUTER_FALLBACK).map(m => { const item = asModel(m, p); item.fallback = true; return item; });
+      list = offlineSeed(p).map(m => { const item = asModel(m, p); item.fallback = true; return item; });
     }
     list = list.filter(isAgentModel);
     list.sort((a, b) => {
@@ -776,6 +761,7 @@ const ModelDock = (() => {
       return;
     }
     let group = '';
+    const choice = choiceNow();
     const frag = document.createDocumentFragment();
     for (const m of list) {
       const g = groupOf(m);
@@ -818,7 +804,7 @@ const ModelDock = (() => {
       name.textContent = modelLabel(m);
       const eff = document.createElement('span');
       eff.className = 'model-dock-row-effort';
-      eff.textContent = effortShown(effectiveEffort(m), m).label;
+      eff.textContent = effortShown(clampEffortForModel(choice || 'medium', m), m).label;   // the level a press on this row starts it on
       row.appendChild(name);
       if (tiers.length) {
         const badges = document.createElement('span');
@@ -840,16 +826,46 @@ const ModelDock = (() => {
     wrap.appendChild(frag);
   }
 
+  /* THE LEVEL AN AGENT CHOSE. The model it is on may not take it: one with no levels runs at 'none', one with two at the nearest.
+     That is the model's limit and not the person's choice, so the choice is kept beside the level that runs (the agent's own
+     `effortChoice`, in the station save) and comes back with the next model that takes it, after a restart too. OFF is a choice like
+     the others. One agent's is never handed to another. (12-23: it was held in this page only, and a restart made it MEDIUM.) */
+  const hasLevels = item => effortOptionsFor(item).some(e => e !== 'none');
+  const known = item => hasLevels(item) || cataloged(item);
+  // The choice of an agent that runs at `now` on `item` and kept `kept`; '' = it never made one. A kept choice that does not
+  // explain the level now is older than it (another version, or a hand, set the level since).
+  function chosenEffort(now, kept, item) {
+    if (kept && (!now || !known(item) || clampEffortForModel(kept, item) === now)) return normalizeEffort(kept);
+    return now === 'none' && !hasLevels(item) ? '' : now;
+  }
+  const choiceNow = () => chosenEffort(currentEffort(), (opts.choice && opts.choice()) || '', currentModelItem());
+  /* Agent `a` goes from the model it ran on (`was`: { model, provider }) to another: its level and its kept choice are settled on
+     it. `named`: the level named with the model ('' = AUTO); left out, its choice comes along. */
+  function moveEffort(a, was, id, p, named) {
+    const item = (m, prov) => models.find(x => x.id === m && normalizeProvider(x.provider) === normalizeProvider(prov)) || { id: m, name: m, provider: normalizeProvider(prov) };
+    const from = item(was.model, was.provider), to = item(id, p), now = a.reasoningEffort ? normalizeEffort(a.reasoningEffort) : '';
+    let choice = chosenEffort(now, a.effortChoice, from), effort;
+    if (named !== undefined) {
+      effort = named;
+      if (hasLevels(to) || (named && named !== 'none')) choice = named;   // on a model without levels OFF and AUTO were all there was to name
+    } else {
+      const level = choice || (now && known(from) ? 'medium' : '');
+      effort = level && known(to) ? clampEffortForModel(level, to) : choice || now;
+    }
+    a.reasoningEffort = effort || null;
+    if (choice) a.effortChoice = choice; else delete a.effortChoice;
+  }
+
   function applyModel(item) {
     const picked = typeof item === 'string' ? { id: item, provider: provider() } : (item || {});
     const id = String(picked.id || '').trim();
     const pickedProvider = normalizeProvider(picked.provider || provider());
     if (!id) return;
-    const effort = clampEffortForModel(currentEffort(), picked);
+    const choice = choiceNow(), effort = clampEffortForModel(choice || 'medium', picked);
     if (typeof Harness !== 'undefined' && Harness.setProv) Harness.setProv(pickedProvider);
     if (typeof Harness !== 'undefined' && Harness.setModel) Harness.setModel(id);
     if (typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
-    if (opts.apply) opts.apply({ model: id, provider: pickedProvider, effort: effort, reason: 'model' });
+    if (opts.apply) opts.apply({ model: id, provider: pickedProvider, effort: effort, choice: choice, reason: 'model' });
     reflect();
     renderList();
     closeDock();
@@ -858,7 +874,7 @@ const ModelDock = (() => {
   function applyEffort(id) {
     const effort = clampEffortForModel(id, currentModelItem());
     if (typeof Harness !== 'undefined' && Harness.setReasoningEffort) Harness.setReasoningEffort(effort);
-    if (opts.apply) opts.apply({ model: getModel(), provider: provider(), effort: effort, reason: 'effort' });
+    if (opts.apply) opts.apply(Object.assign({ model: getModel(), provider: provider(), effort: effort, reason: 'effort' }, hasLevels(currentModelItem()) ? { choice: effort } : {}));
     reflect();
     renderEfforts();
     renderList();
@@ -1124,6 +1140,7 @@ const ModelDock = (() => {
     open: openDock,   // programmatic open — the model_not_found error door lands here (the PRIMARY model picker; Settings→MODELS is only the fallback chain)
     close: closeDock,
     normalizeEffort,
+    moveEffort,
     // reuse surface for per-target pickers (bay / dossier) — pure data + label/effort helpers, no side effects
     catalog: (o) => computeCatalog(!!(o && o.force), o && o.ensure),
     // A successful combined list may still include offline providers and seed rows.
@@ -1134,11 +1151,13 @@ const ModelDock = (() => {
     // the model ids provider `p`'s catalog last listed (its endpoint's, or the station's registry for it), synchronously from
     // the cache; null before a fetch, or when the list is this page's own offline seed (LEANER CREW DEFAULTS, W3.4: a summon's
     // tier pick is only ever a model the provider's catalog named)
-    catalogIds: (p) => { const k = normalizeProvider(p); return (!seeded[k] && Array.isArray(cache[k]) && cache[k].length) ? cache[k].map(m => m.id) : null; },
+    catalogIds: (p) => { const k = normalizeProvider(p); return (!seeded[k] && Array.isArray(cache[k]) && cache[k].length) ? cache[k].filter(m => m.supportsTools !== false).map(m => m.id) : null; },
     starnetDry,
     labels: { model: modelLabel, provider: providerLabel, group: groupOf, short: shortModelName, normProvider: normalizeProvider, orGroup: openRouterGroupName },
-    efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },
-    _internals: { tierIndexFrom, tiersFor, reasoningPresetsFor, reasoningPresetFor, effortForPreset, effortOptionsFor, clampEffortForModel, modelFamily, supportsReasoning, selectorLabel, catalogEquivalent, isAgentModel, asModel, dialLess, effortShown, effortMeaning }
+    efforts: { optionsFor: effortOptionsFor, label: effortLabel, clamp: clampEffortForModel, chosen: chosenEffort, list: () => EFFORTS.slice(), presetsFor: reasoningPresetsFor, presetFor: reasoningPresetFor, forPreset: effortForPreset },
+    _internals: { tierIndexFrom, tiersFor, reasoningPresetsFor, reasoningPresetFor, effortForPreset, effortOptionsFor, clampEffortForModel, modelFamily, supportsReasoning, selectorLabel, catalogEquivalent, isAgentModel, asModel, dialLess, currentModelItem, cataloged,
+      // the levels the model in use takes, or null while the list has not said
+      knownEfforts: () => { const item = currentModelItem(); return cataloged(item) ? effortOptionsFor(item) : null; }, effortShown, effortMeaning }
   };
 })();
 

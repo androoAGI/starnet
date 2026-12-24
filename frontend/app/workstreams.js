@@ -992,7 +992,8 @@
 
   /* KEY_RES: the shapes that name a key, every one the station hides in what it writes down (sidecar/context.js SECRET_PATTERNS;
      test/composer-draft-keys.test.js holds the two together). A bracketed start is not part of the key. They run at every pause in
-     typing: what can repeat has a limit. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
+     typing: what can repeat has a limit. A key with no such start (a plain row of letters and digits) cannot be told from a commit id
+     or an order number, and stays: nothing on screen or in the notes may promise that EVERY key is left out. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
      commit id or a checksum, ordinary text. */
   const KEY_RES = [
     /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----/g,
@@ -1000,6 +1001,7 @@
     /\b(?:xox[abeprs]-|gh[pousr]_|github_pat_|xapp-\d-|syt_)[A-Za-z0-9_-]{10,}/g,
     /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|(?:gsk_|xai-|pplx-|ntn_|lin_api_|hf_)[A-Za-z0-9]{20,}|(?:glpat-|whk_|ya29\.)[A-Za-z0-9_-]{20,})/g,
     /\b(?:AIza[A-Za-z0-9_-]{35}|1\/\/0[A-Za-z0-9_-]{30,}|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b|AC[a-f0-9]{32}\b)/g,   // Google, AWS, Twilio
+    /\b(?:sk_[a-f0-9]{40,}|shp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}|fc-[a-f0-9]{32}|pat[A-Za-z0-9]{14}\.[a-f0-9]{64}|jina_[A-Za-z0-9_-]{40,})\b/g,   // ElevenLabs, Shopify, Firecrawl, Airtable, Jina: services on the API KEYS page
     /\bSG\.[A-Za-z0-9_-]{16,200}\.[A-Za-z0-9_-]{16,}/g,
     /\b(?:\d{8,10}:[A-Za-z0-9_-]{30,}|[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})/g,   // Telegram and Discord bots
     /\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,}/g,   // a JWT
@@ -1010,11 +1012,11 @@
   const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
   // put(all, key) -> what stands in the key's place
   const cutOut = (text, res, put) => res.reduce((t, re) => t.replace(re, (all, start) => (typeof start === 'string' ? start + put(all, all.slice(start.length)) : put(all, all))), String(text == null ? '' : text));
-  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none); words with
-     dashes between them (sk-learn-how-to-use-it) have not, and stay */
+  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none), or is one row
+     of letters no word is as long as; words with dashes between them (sk-learn-how-to-use-it) are neither, and stay */
   const KEY_GONE = '[key not saved, paste it again]';
   function cutKeys(text) {
-    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\//.test(all) ? KEY_GONE : key);
+    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\/|[a-z]{24}/i.test(all) ? KEY_GONE : key);
   }
   function scrubSecrets(s) {
     return cutOut(s, SECRET_RES, () => '[redacted]');
@@ -1184,6 +1186,14 @@
   function searchIncomplete(inScope) {
     return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
   }
+  // What a chat draws of a message (chat.js renderHistory): the station's own text under your role is never found (0.17 list: a search hit
+  // the instructions StarNet hands from step to step), a goal step stands for its goal, a typed message for what was typed.
+  function shownText(m) {
+    if (m.role !== 'user') return m.content;
+    const T = typeof TurnMerge !== 'undefined' ? TurnMerge : typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./turnmerge.js') : null;
+    if (T && T.stationSent && T.stationSent(m)) return '';
+    return !m.from && goalStepOf(m) != null ? userWordsOf(m) : m.typed != null ? String(m.typed) : m.content;
+  }
   function search(q) {
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
@@ -1193,18 +1203,20 @@
       const hidden = isHidden(w);
       const title = safeTitle(w), ti = title.toLowerCase().indexOf(q);
       if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'title match', match: 'title' }); } continue; }
+      // a worker's thread is named after what it was asked, the words on its card: they find the conversation that asked
+      if (hidden && ti >= 0) { const home = find(w.parentStreamId); if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet: title, match: 'delegated', workerId: w.id }); } continue; }
       for (const m of visibleMessages(w)) {
         // Most queries do not occur in most turns. Check the raw text first so a miss does not pay
         // for every credential-redaction regex across the whole session archive. A raw candidate is
         // still scrubbed and checked again before it can become a hit: text inside a secret remains
         // unsearchable and snippets remain safe.
         const raw = m.content, rawIndex = raw.toLowerCase().indexOf(q); if (rawIndex < 0) continue;
-        const body = scrubSecrets(raw), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
+        const body = scrubSecrets(shownText(m)), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
         // Clip only the scrubbed text. Prefer whole words on either side of the hit.
         let start = Math.max(0, i - 28), end = Math.min(body.length, i + Math.min(q.length, 64) + 48);
         while (start > 0 && start < i && !/\s/.test(body[start - 1])) start++;
         while (end < body.length && end > i + q.length && !/\s/.test(body[end])) end--;
-        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');
+        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\*\*|`+/g, '').replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');   // a glance line, not a page: no bold or code marks
         if (hidden) {
           const home = find(w.parentStreamId);
           if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet, match: 'delegated', workerId: w.id }); }
@@ -1212,7 +1224,9 @@
         break;
       }
     }
-    return out;
+    // the chat with that NAME comes first (the exact name before one that only holds it), then the chats that say it; each group keeps the list's order
+    const rank = h => h.match !== 'title' ? 2 : h.title.toLowerCase() === q ? 0 : 1;
+    return out.sort((a, b) => rank(a) - rank(b));
   }
 
   // ---------- migrations / imports (pure; save.js + stationui.js delegate here) ----------

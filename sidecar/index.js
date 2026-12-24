@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js');   // one authority for whether a stored routine time may fire
+const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job) || spendWait.waits(job);   // one authority for whether a stored routine time may fire, and what a schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -352,7 +352,7 @@ const { makeBrowserViews, makeViewRoutes } = require('./browser-view.js');   // 
 const { makeRouter } = require('./routing/router.js');
 const { makeSavedAuthority } = require('./routing/saved-authority.js');   // the saved floor as the one routing authority
 const { makeRouterSeams } = require('./routing/saved-seams.js');          // admit / observe: how every caller asks the router
-const { heldWhy, holdOf } = require('./routing/saved-hold.js');           // the one sentence for a saved floor that is held, and the test for an error that says so
+const { heldWhy, holdOf, thrownWords } = require('./routing/saved-hold.js');           // the one sentence for a saved floor that is held, and the test for an error that says so
 const { makeChainRunner, effectiveLimits: chainEffectiveLimits } = require('./routing/chain.js');
 const LineRunner = require('./routing/line-runner.js');   // THE ONE HOP EXECUTOR: every entry's later stages run through it (line-job-runner)
 const LineResume = require('./routing/line-resume.js');   // the one resume owner of a held job: a person's decision, the authority re-check, the walk on from its saved cursor (line-hold lane, S4)
@@ -5620,7 +5620,7 @@ const pendingSummonByRun = new Map();      // runId -> Map(requestId -> resolve(
    at all: the run just vanished. handleRun notes here, at the moment its stream closes, which of the run's OWN approvals
    were still open; the run record keeps it (runStore `pageClosed`) and the conversation projection turns it into one
    station line (transcriptstore projectConversation). Read once at the run's record, dropped in handleRun's finally. */
-const pageClosedRuns = new Map();          // runId -> { at, waitingOn: [what each open approval asked, in plain words] }
+const startedFromOf = o => (o.taskSource === 'remote' ? 'phone' : o.viewer === 'terminal' ? 'terminal' : ''), pageClosedRuns = new Map();   // runId -> { at, waitingOn: [what each open approval asked, in plain words] }; startedFrom: no desk page watched that run (transcriptstore.js awayLine)
 function notePageClosed(runId, pending) {
   const waitingOn = [];
   for (const f of pending.values()) {
@@ -7043,7 +7043,7 @@ const chanEmit = (name, payload) => { if (name === 'memory.forget') cliReplayFor
 const browserSignins = makeSigninStore({
   dir: BROWSER_PROFILE_DIR, fs, path, now: () => Date.now(),
   load: (file, tag) => loadResilient(file, tag), save: (file, value) => saveResilient(file, value),
-  isBusy: () => !!browserProfileHolder, anyLive: () => browserHandoffs.list().live.length > 0
+  isBusy: () => browserProfileHolder, anyLive: () => browserHandoffs.list().live.length > 0
 });
 const browserHandoffs = makeHandoffHost({
   now: () => Date.now(),
@@ -7916,7 +7916,7 @@ const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: line
      every file the work carries (receiptFor) and vouches that the floor is still that floor before anything is written (authority). */
   hold: { originOf: (record, facts) => holdOriginOf(record, facts), planHash: () => holdPlanHash(), receiptFor: file => holdFileReceipt(file),
     authority: q => holdAuthority(q) },
-  runRow: runId => billedRow(runStore.latest(runId)),
+  runRow: runId => billedRow(runStore.latest(runId)), restHeld: (id, ran, next) => require('./workflow-edit.js').restHeld(() => admit.getPlan(), () => admit.getStation(), stepName)(id, ran, next),
   emit: chanEmit });
 /* ---- THE HOLD'S HOST PROOFS (line-hold lane, S3) — read-only, synchronous, no spend, no clock. They are the four things a walk that
    stopped at a reviewer's gate needs the station to say before it is saved as a held continuation (line-runner.js parkLine). ---- */
@@ -9142,8 +9142,8 @@ const cronLock = makeCronLock({ fs: fs, path: path, lockfile: CRON_LOCK_FILE, no
 const _sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); if (t && t.unref) t.unref(); });
 // CRON_WRITE_RETRIES × CRON_WRITE_RETRY_MS bounds the async wait for a live cross-process lock holder (was a
 // CPU-pinning busy-wait; the critical section is one sub-ms file write so a handful of yields is plenty).
-const CRON_WRITE_RETRIES = 20;
-const CRON_WRITE_RETRY_MS = 3;
+const CRON_WRITE_RETRIES = 20, CRON_WRITE_RETRY_MS = 3;
+const tieSchedules = jobs => require('./workflow-edit.js').bind(jobs, () => saveStore.loadState('agent'), () => admit.getPlan());
 
 // withCronWrite — run a cron mutation as a re-read-modify-write UNDER the lock: re-load the freshest store
 // from disk (so a concurrent process's advance is visible), apply `mutate(jobs)` to it, mirror + persist
@@ -9156,7 +9156,7 @@ async function withCronWrite(mutate) {
     const prior = cronJobs;
     const loaded = loadCronJobs();
     if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The saved routine publication metadata is read-only');
-    cronJobs = pairCronJobWires(mutate(loaded)).jobs;   // a write never stores a provider without a model (pairCronJobWires)
+    cronJobs = pairCronJobWires(mutate(loaded)).jobs; cronJobs = tieSchedules(cronJobs);   // a write never stores a provider without a model (pairCronJobWires), nor a workflow's schedule that is not tied to its steps
     try { saveCronJobs(); }
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
@@ -9298,7 +9298,7 @@ const autoNotifier = makeAutoNotifier({
     // chatId rides on the record; legacy records keep key==chatId.
     try { const map = channelStore.loadChatMap(); return Object.keys(map.chats || {}).filter(cid => map.chats[cid] && map.chats[cid].agentId === agentId).map(cid => ({ chatId: (map.chats[cid] && map.chats[cid].chatId) || cid, channel: (map.chats[cid] && map.chats[cid].channel) || 'telegram' })); } catch (_) { return []; }
   },
-  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && j.name) || 'a routine'; },
+  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && routineName(j)) || 'a routine'; },
   jobAgent: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && j.agentId) || null; }
 });
 // NS-0: fold a cron.fire / cron.skipped into the durable autonomy ledger — the ONE place every cron decision
@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => saveStore.loadState('agent'), Date.now());
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => { const r = saveStore.loadPrimaryState('agent'); return { status: r.status, doc: r.wrapper && r.wrapper.doc }; }, Date.now(), stepName, () => admit.getPlan());
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -9416,7 +9416,7 @@ const routineDelivery = makeRoutineDelivery({
   redact: redact, runStore: runStore, egressReader: egressReader, transcriptStore: transcriptStore, stationBridge: stationBridge, now: () => Date.now(),
   writeDelivery: fields => TurnDelivery.write(transcriptStore, fields)   // a session's return is written here (strict, once per session and run) BEFORE the page is asked
 });
-const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery;
+const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), payer: cliPayer, account: p => (BillingClass.perCallRoute(getProviderProfile(p)) ? orderedAccountChain(p)[0].id : undefined), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
 
 const cronDriver = makeCronDriver({
   getJobs: () => cronJobs,
@@ -9524,8 +9524,8 @@ const cronDriver = makeCronDriver({
   // crate arrives at the agent's bay and (with the run-lifecycle binding in world.js) the agent goes to work.
   // The agentId is the job's (server-authoritative), so the box lands on exactly the agent the run executes as.
   placeWorkitem: placeCronWorkitem,
-  settleWorkitem: settleCronWorkitem, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
-  contextFor: cronContextFor,
+  settleWorkitem: settleCronWorkitem, afterFinalizationCommitted: (job, fire) => { try { withRerun.noteRan(job, fire, () => runStore.all(), r => runStore.record(r)); } catch (e) { failNote('run-history.redone', e); } }, billOf: fireBill,   // the FIRE settles its crate: 'done' only for a fire that SUCCEEDED, its line included (finishFire)
+  cutLine: (e, jobId, runId, text) => lineRunner.cutLine(e, { routineId: jobId, job: (cronItems.get(runId) || {}).job, text }), contextFor: (job, jobs) => { try { return cronContextFor(job, jobs); } catch (e) { if (e && e.hold) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, e.hold); throw e; } },   // a workflow that waits for its person's review holds its fire (workflow-edit.js), with a ledger row like any other hold
   /* a saved floor that cannot be proved right now blocks the fire BEFORE any spend: the routine's own blocked row says why, and clears
      itself when the floor is readable again (it would otherwise pick a bay, a brief and a line off a guess) */
   preflightConfig: (job, ctx) => {
@@ -9534,7 +9534,7 @@ const cronDriver = makeCronDriver({
   },
   // W3.1 THE UNATTENDED HOLD: a scheduled fire is unattended work, asked after the capability gate and before any spend. Held, the
   // occurrence is dropped (a one-shot retries once its claim ages) and its ledger row names the reading or the rail count.
-  admitUnattended: (job, route) => holdRoutineFire(job, route),
+  admitUnattended: (job, route) => holdRoutineFire(job, route), onceHold: job => { const h = spendWait.hold(job); if (h && !h.quiet) ledgerUnattendedHold('cron:' + job.id, { source: 'cron', jobId: String(job.id), agentId: String(job.agentId || '') }, h); return h; },
   cannotRun: (job, route) => { const say = appRefreshBlock(job, route.provider); return say ? { binding: 'app-tools', say } : null; },   // an app's refresh on an outside agent (sidecar/apps.js)
   hashText: (text) => crypto.createHash('sha256').update(String(text == null ? '' : text), 'utf8').digest('hex'),
   deliverResult: deliverCronResult,
@@ -10075,7 +10075,7 @@ function noteUnattendedReceipt(rec) {
 }
 
 // what each live sign-in on the route last said about its windows (sub-usage.js), and where that reading comes from
-function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (Antigravity sells two)
+function unattendedReadings(provider, model) {   // model: the one the start would run on, whose share of the plan counts (sub-usage.js readingFor)
   if (!provider) return [];
   let accounts = [{ id: '' }];
   try { if (providerAccounts.list(provider).length) accounts = accountChain(provider); }   // stacked sign-ins: a run rotates through the live ones
@@ -10144,7 +10144,7 @@ function resumeUnattendedRail() {
   try { fs.mkdirSync(WORKSPACES, { recursive: true }); saveResilient(UNATTENDED_RESUME_FILE, { v: 1, resumedAt: now }); }
   catch (e) { failNote('unattended.resume.save', e); }
   recordAutonomy({ ts: now, source: 'nightshift', kind: 'note', agentId: NIGHTSHIFT_AGENT, reason: 'unattended-rail:resumed',
-    detail: { tokens: rail.tokens, limit: UNATTENDED_LIMITS.railTokens, note: 'autonomy re-armed: the unattended rail counts again from now' } });
+    detail: { tokens: rail.tokens, limit: UNATTENDED_LIMITS.railTokens, note: 'unattended work is back on: its 24-hour limit counts again from now' } });
   return true;
 }
 
@@ -11126,7 +11126,7 @@ function nightshiftPrecheck() {
     // THE UNATTENDED HOLD (W3.1, pre-spend): an away-shift beat is unattended work — held, with no call and no leash unit, while
     // every sign-in on its route is in its window's reserve before a reset still ahead, or unattended work has spent the rail.
     // The decline names the reading it rests on (or the count). A beat fired by hand never comes through here.
-    const unattended = unattendedHold('nightshift', { provider: provider });
+    const unattended = unattendedHold('nightshift', { provider: provider, model: cronModelFor({ agentId: NIGHTSHIFT_AGENT }) });
     if (unattended) return { ok: false, reason: unattended.binding, why: unattended.why };
     /* HELD FLOOR GATE (pre-spend): a saved floor that cannot be proved right now refuses an unattended BUILD (runNightshiftActShift stands down on the
        same hold), so the beat is declined here, before the leash is spent on it. Only the beat that would BUILD asks — a reason-only draft names no room. */
@@ -11497,7 +11497,7 @@ async function runNightshiftActShift(opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a beat fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(opts.origin, { provider: provider });
+    const chainHold = unattendedHold(opts.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'nightshift', agentId: agentId, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };
@@ -13863,7 +13863,7 @@ function rejectProcessFaultRequest(req, res) {
 // sees a broken stream, not a truncated-but-'ok' one. Mirrors runroute.js's contract for the general routes.
 function routeFailure(res, err) {
   try {
-    const message = 'sidecar failure: ' + ((err && err.message) || err);
+    const message = thrownWords(err);
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: redact(message) }));
@@ -14950,7 +14950,7 @@ function startSidecar() {
     process.exit(1);
   });
   server.listen(PORT, '127.0.0.1', async () => {
-  verdictReview.resumeHeld(launchVerdictReview);
+  verdictReview.resumeHeld(launchVerdictReview); require('./workflow-edit.js').keepTied({ jobs: () => cronJobs, tie: tieSchedules, write: withCronWrite });   // a schedule an older build made is tied to its steps
   const url = 'http://127.0.0.1:' + PORT;
   const bar = '═'.repeat(58);
   console.log('\n' + bar);
@@ -15652,17 +15652,17 @@ function resumeBody(r) {
   for (const k of ['error', 'refused', 'replayed', 'running', 'stopped', 'receipt', 'job']) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   return out;
 }
+const withRerun = require('./schedule-rerun.js').makeScheduleRerun({ worked: runId => { const r = runStore.latest(runId); return !!r && (r.tokens > 0 || r.toolsOk > 0 || r.turns > 1); }, pressed: runId => (runStore.latest(runId) || {}).pressed === true, runsOf: id => (LineJobs.get(lineJobs, id) || {}).runs, redone: runId => !!(runStore.latest(runId) || {}).redoneBy, scheduleOf: runId => (runStore.latest(runId) || {}).cronJobId, schedule: id => cronStore.getJob(cronJobs, id), liveRun: id => (cronDriver.leases.get(id) || {}).runId, scheduler: () => schedulerState() });   // a one-time schedule runs its cut-off job again by itself
 function handleLineJobsList(req, res) {
-  lineJobsRefreshForRead();
-  const u = new URL(req.url, 'http://127.0.0.1');
-  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }) });
+  lineJobsRefreshForRead(); const u = new URL(req.url, 'http://127.0.0.1');
+  respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), jobs: LineJobs.list(lineJobs, { line: u.searchParams.get('line') || '', stream: u.searchParams.get('stream') || '', runId: u.searchParams.get('runId'), limit: u.searchParams.get('limit') || 30 }).map(withRerun) });
 }
 async function handleLineJobId(req, res, gm) {
   if (req.method === 'GET') lineJobsRefreshForRead();
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: LineJobs.withBill(job, id => billedRow(runStore.latest(id))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15712,7 +15712,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: kept });
+      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -16198,9 +16198,9 @@ async function startLineFor(spec) {
       const pol = await triggerFolderPolicy.check(fields.config.path);
       if (!pol.ok) return { ok: false, error: pol.error };
       fields.config.path = pol.path;
-      const base = await triggerWatcher.baseline(pol.path);
+      const base = await triggerWatcher.baseline(pol.path, Date.now());
       if (!base.ok) return { ok: false, error: base.error };
-      extra.baselineKeys = base.keys;
+      extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
     } else extra.secretHash = mintTriggerSecret().hash;   // the key itself is never kept or handed on
     const r = triggerRunner.create(fields, extra);
     if (!r.ok) return { ok: false, error: r.error };
@@ -16234,9 +16234,9 @@ async function handleTriggerCreate(req, res) {
     const pol = await triggerFolderPolicy.check(fields.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   } else if (fields.kind === 'webhook') {
     const m = mintTriggerSecret(); secret = m.secret; extra.secretHash = m.hash;
   }
@@ -16276,9 +16276,9 @@ async function handleTriggerId(req, res, gm) {
     const pol = await triggerFolderPolicy.check(newPath ? fields.config.path : cur.config.path);
     if (!pol.ok) return triggerJson(res, 400, { ok: false, code: pol.code, error: pol.error });
     if (newPath) fields.config.path = pol.path;
-    const base = await triggerWatcher.baseline(pol.path);
+    const base = await triggerWatcher.baseline(pol.path, Date.now());
     if (!base.ok) return triggerJson(res, 400, { ok: false, error: base.error });
-    extra.baselineKeys = base.keys;
+    extra.baselineKeys = base.keys; extra.oldBefore = base.oldBefore;
   }
   const r = triggerRunner.update(id, fields, extra);
   triggerJson(res, r.ok ? 200 : 409, r.ok ? { ok: true, trigger: triggerView(r.trigger), existingSkipped: !!extra.baselineKeys } : r);
@@ -16331,20 +16331,20 @@ async function serveTriggerHook(req, res, id, cancelJobId) {
     }, async (jobId, _progress, receipt) => {
       const live = triggerRunner.get(id);
       if (!live || !live.enabled || live.updatedAt !== t.updatedAt)
-        return { status: 409, body: { ok: false, error: 'This webhook was changed or paused.' } };
+        return { status: 409, unstarted: true, body: { ok: false, error: 'This webhook was changed or paused.' } };
       if (!TriggerEvents.matches(live.config, { body: raw }))
         return { status: 200, body: { ok: true, accepted: false, ignored: true, reason: 'conditions' } };
-      const r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
-        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } });
+      let r; try { r = triggerRunner.enqueue(id, { text, preview: 'HOOK ' + (t.name || 'webhook'), source: 'webhook · ' + wb.bytes + ' bytes',
+        jobId, delivery: { triggerId: id, reservationId: receipt.id, fingerprint: receipt.fingerprint } }); } catch (e) { if (LineJobs.get(lineJobs, jobId) && !e.nothingRan) throw e; failNote('triggers.hook.open', e); r = { ok: false, code: 'persist' }; }   // no job was saved, or it was refused before its start: none runs
       if (r.ok) return acceptance(r.jobId, r.streamId, r.queued);
       // 429 is returned only before enqueue changes the rate window or opens a durable job.
       if (r.code === 'rate' || r.code === 'busy' || r.code === 'updating') return { status: 429, body: { ok: false, error: r.error },
         headers: r.retryAfterMs ? { 'Retry-After': String(Math.ceil(r.retryAfterMs / 1000)) } : undefined };
-      if (r.code === 'persist') throw Object.assign(new Error(r.error), { code: 'reservation_store_unavailable' });
-      return { status: 409, body: { ok: false, error: r.error } };
+      if (r.code === 'persist') return { status: 503, unstarted: true, body: { ok: false, code: 'reservation_store_unavailable', error: 'The webhook could not be recorded durably. Retry with the same Idempotency-Key.' } };   // nothing ran: the key is let go, or that retry would be refused, or answered with a job that never ran
+      return { status: 409, unstarted: true, body: { ok: false, error: r.error } };   // E-STOP, a daily limit, no line: nothing ran, so the same key may be sent again
     });
-    const body = suppliedKey != null && response.status === 202
-      ? Object.assign({}, response.body, { idempotencyExpiresAt: new Date(response.receiptExpiresAt).toISOString() }) : response.body;
+    const unstarted = response.status === 202 ? LineJobs.cutBeforeStart(LineJobs.get(lineJobs, response.body.jobId)) : ''; if (unstarted) return triggerJson(res, 409, { ok: false, code: 'request_interrupted', jobId: response.body.jobId, error: unstarted });   // never "accepted" for a job that will not run
+    const body = suppliedKey != null && response.status === 202 ? Object.assign({}, response.body, { idempotencyExpiresAt: new Date(response.receiptExpiresAt).toISOString() }) : response.body;
     return triggerJson(res, response.status, body, response.headers);
   } catch (e) {
     const conflict = e.code === 'idempotency_conflict' || e.code === 'request_interrupted';
@@ -16715,7 +16715,7 @@ function handleBudgetStatus(req, res) {
       perDay: effectiveCaps.perDay, global: effectiveCaps.global
     },
     effective: effectiveLimitsStatus(),
-    pools: governor.caps,                             // the governor's own {agent,day,global} view, kept honestly
+    pools: governor.caps, agentsAtCap: known ? budget.agentsAtCap(ledger.agentIds(), now) : [],   // the governor's own {agent,day,global} view, kept honestly; and who used up PER AGENT
     saved: Object.assign({}, budgetOverrides),        // only the keys the user explicitly saved
     envDefaults: { perRun: BUDGET_CAPS.perRun, perAgent: BUDGET_CAPS.perAgent, perDay: BUDGET_CAPS.perDay, global: BUDGET_CAPS.global },
     perRun: effectiveCaps.perRun,                     // back-compat: pre-existing flat field kept
@@ -18031,7 +18031,7 @@ async function handleSetKey(req, res) {
       const body = JSON.parse(trimmed);
       if (body && typeof body === 'object' && !Array.isArray(body)) {
         provider = body.provider || body.id || provider;
-        patch = {};
+        patch = { seq: body.seq };
         if (Object.prototype.hasOwnProperty.call(body, 'key')) patch.key = body.key;
         if (Object.prototype.hasOwnProperty.call(body, 'apiKey')) patch.key = body.apiKey;
         if (Object.prototype.hasOwnProperty.call(body, 'api_key')) patch.key = body.api_key;
@@ -18070,7 +18070,7 @@ async function handleEngineKeySet(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad json' }); }
   const id = normalizeProviderIdFromRegistry(body.provider, '');
   if (!id || !getProviderProfile(id) || id === 'starnet' || providerUsesCodex(id) || providerUsesDeviceOAuth(id)) return json(400, { ok: false, error: 'this provider does not take a key from the page' });
-  const r = credStore.putPage(id, { key: body.key, keyPool: body.keyPool, baseUrl: body.baseUrl }, { boot: body.boot === true, ifRev: typeof body.ifRev === 'string' ? body.ifRev : '' });
+  const r = credStore.putPage(id, { key: body.key, keyPool: body.keyPool, baseUrl: body.baseUrl }, { boot: body.boot === true, ifRev: typeof body.ifRev === 'string' ? body.ifRev : '', order: body.order });
   if (r.invalid) return json(400, { ok: false, provider: id, error: r.error });
   if (!r.ok) {
     const label = providerLabelOf(id);
@@ -18081,7 +18081,7 @@ async function handleEngineKeySet(req, res) {
   }
   // stale: a boot hand-over the station did not take, because another page changed this provider since — its rev is
   // not handed out, so this page's older config can never be pushed over the newer one
-  if (r.stale) return json(200, Object.assign({ ok: true, provider: id, applied: false, stale: true, changed: false }, engineKeyPresence(id)));
+  if (r.stale || r.superseded) return json(200, Object.assign({ ok: true, provider: id, applied: false, changed: false }, r.stale ? { stale: true } : { superseded: true, n: r.n }, engineKeyPresence(id)));
   return json(200, Object.assign({ ok: true, provider: id, applied: true, persisted: true, changed: !!r.changed, rev: engineKeys.revOf(id) }, engineKeyPresence(id)));
 }
 function providerLabelOf(id) { const p = getProviderProfile(id); return (p && p.label) || id; }
@@ -18116,15 +18116,16 @@ async function handleProviderConnect(req, res) {
   for (const [s, v] of connectSlots) if (Date.now() - v.at > CONNECT_SLOT_MS) connectSlots.delete(s);
   const slot = crypto.randomUUID();
   connectSlots.set(slot, { provider: id, key, baseUrl, at: Date.now() });
-  let out;
+  let out, taken = false;
   try { out = await stationBridge.request('provider.key', { provider: id, slot, desktop: DESKTOP_SHELL }, { timeoutMs: 45000 }); }
-  finally { connectSlots.delete(slot); }
+  finally { taken = !connectSlots.delete(slot); }
   if (out && out.ok) {
     const r = out.result || {};
     return json(200, { ok: true, provider: id, via: 'page', store: r.store || (DESKTOP_SHELL ? 'keychain' : 'browser'), verified: r.verified !== false,
       configured: providerHasCredential(id, providerRuntimeKey(id, ''), providerRuntimeBaseUrl(id, '')) });
   }
   if (out && out.unattended) {
+    if (taken) return json(504, { ok: false, provider: id, code: 'unconfirmed', error: 'StarNet has the key but has not said yet that it is saved — look under SETTINGS › AI & MODELS before you try again' });   // a slow check, a keychain prompt: "nothing was saved" would be a guess
     if (DESKTOP_SHELL) return json(409, { ok: false, provider: id, code: 'open-app', error: 'the StarNet window did not answer — open StarNet, then try again (nothing was saved)' });
     return json(409, { ok: false, provider: id, code: 'no-page' });
   }
@@ -18146,6 +18147,7 @@ function engineKeyPresence(id) { return credStore.presence(id); }
 /* desktop channel-token push (T1.4): the parent shell stores a bot token in the OS keychain and pushes it here
    (token-gated, mirrors /api/key) so a token change never restarts the sidecar. Body: { channel, token }. An
    empty token CLEARS the runtime token for that channel. Never echoes the token back — only booleans. */
+const channelPushedAt = Object.create(null);   // channel -> the number of the push that set its token
 async function handleSetChannelToken(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!ipcTokenOk(req)) { res.writeHead(403); return res.end('forbidden'); }
@@ -18155,6 +18157,7 @@ async function handleSetChannelToken(req, res) {
     && channelSecretsMod.telegramBotSecretId(channel.slice('telegram:'.length)) === channel;
   if (channelSecretsMod.CHANNEL_IDS.indexOf(channel) < 0 && !dynamicTelegram) return json(400, { error: 'unknown channel' });
   const tok = String(body.token || '').trim();
+  if (body.seq < channelPushedAt[channel]) return json(200, { ok: true, channel: channel, configured: !!channelTokenRuntime[channel] }); if (Number.isSafeInteger(body.seq)) channelPushedAt[channel] = body.seq;   // a push the shell gave up on, arriving late (credential-store.js pushedAt)
   if (tok) {
     channelTokenRuntime[channel] = tok;
     // The shell only reaches this endpoint AFTER a successful keychain set_password, so a pushed token IS durable.
@@ -18568,9 +18571,10 @@ function parseCronProviderOr400(value) {
 // driver actually armed (the LIVE cronArmed = SKYNET_CRON_ENABLED OR the persisted runtime flag, G4.6) so the
 // panel can honestly say whether routines will fire — and reflects a runtime arm/disarm WITHOUT a restart.
 function schedulerState() {
-  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs });
+  return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null, again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
+const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
 function cronStateSnapshot(now) {
   now = Number(now) || Date.now();
   // TICKER HEALTH (additive, 2026-07-15 audit): armed alone can't prove ticks are completing. `healthy`
@@ -18594,7 +18598,7 @@ function cronStateSnapshot(now) {
   const jobs = (Array.isArray(cronJobs) ? cronJobs : []).map(j => {
     if (!j || !j.id) return j;
     const lease = cronDriver.leases.get(j.id);
-    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.doneOf(j) ? { done: SchedulerState.doneOf(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
+    return Object.assign({}, j, (lease && !lease.settlement) ? { inFlight: true } : {}, lease ? { inFlightRunId: String(lease.runId || '') } : {}, typeof routineName === 'function' ? { name: routineName(j) } : {}, typeof routineStepWords === 'function' && routineStepWords(j) ? { stepWords: routineStepWords(j) } : {}, { wire: routineWireRow(j), nextFireAt: SchedulerState.nextFireOf(scheduler, j) }, SchedulerState.waitRow(scheduler, j), SchedulerState.overSay(j) ? { done: SchedulerState.overSay(j) } : {}, (!j.lastRunAt && j.lastPressAt) ? { lastRunAt: j.lastPressAt } : {},   // null wire: a script-only routine; lastPressAt: a RUN NOW on a one-shot still owed its fire (cron-store markRun)
       j.lastBill === undefined && j.lastRunId && !(j.lastUsd > 0) ? { lastBill: fireBill([j.lastRunId]) } : {}, cronScriptStale(j) ? { scriptChanged: true } : {});   // lastBill: a fire settled before the record kept it takes what its run row still proves; review2 #3: its script is not the one the desk's yes was for
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
@@ -18678,7 +18682,11 @@ function lifecycleArmedSnapshot(now) {
   for (const id of channels.connected) reasons.push((id.charAt(0).toUpperCase() + id.slice(1)) + ' connected');
   if (nsArmedActive) reasons.push('Autonomy armed');
   if (terminals.armed) reasons.push(terminals.count === 1 ? '1 terminal running' : (terminals.count + ' terminals running'));
-  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, ts: now };
+  // WORKING: how many agents have a run in flight now (one waiting for an answer included, the station's own internal calls not).
+  // Never a reason to stay in the tray: a window close that would end them asks first (src-tauri decide_close, frontend quitguard.js).
+  let working = 0;
+  try { working = new Set(runTable.live().filter(r => !r.internal).map(r => r.agentId || r.runId)).size; } catch (e) { failNote('lifecycle.working', e); }
+  return { armed: armed, categories: { routines: routines, channels: channels, nightshift: nightshift, terminals: terminals }, reasons: reasons, working: working, ts: now };
 }
 // small wrapper so lifecycleArmedSnapshot never throws on the nightshift day-roll (state may be uninitialized
 // in edge boots); returns a benign shape rather than propagating.
@@ -18922,7 +18930,7 @@ function handleCronHistory(req, res) {
       const fire = cronStore.fireOf(job, r.runId), byFire = !!(fire && fire.outcome);
       out.push({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
         reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!billedRow(r).unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
-        error: r.error || '', artifacts: (r.artifacts || []).length,
+        error: withRerun.row(r).error || '', artifacts: (r.artifacts || []).length,
         // TYPED OUTCOMES: the row's outcome code — the RUN HISTORY line reads it (RunOutcome.ofRow), never `reason` alone
         outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
     }
@@ -18945,7 +18953,9 @@ function handleCronCreate(req, res) {
     if (grants.length && body.script) { try { scriptDigest = cronScriptDigest(Object.assign({}, body, { agentId: parseCronAgentIdOr400(body.agentId) })); } catch (e) { scriptDigest = ''; } }
     // final review #2: and for the model it runs on, as it resolves now
     let grantDrive = null;
-    if (grants.length) { try { grantDrive = routineDriveFor(Object.assign({}, body, { agentId: parseCronAgentIdOr400(body.agentId) })); } catch (e) { grantDrive = null; } }
+    let grantAgent = '';
+    if (grants.length) { try { grantAgent = parseCronAgentIdOr400(body.agentId) || 'agent'; grantDrive = routineDriveFor(Object.assign({}, body, { agentId: grantAgent })); } catch (e) { grantAgent = ''; grantDrive = null; } }
+    if (grantAgent && !grantDrive && body.noAgent !== true) return json(409, { ok: false, error: 'choose a model for ' + (agentRoster.get(grantAgent)?.name || 'this agent') + ' first, then try again' });   // as an edit is refused: the yes would be kept without a model, and the next start put it on whatever model is set then
     const spec = Object.assign({}, body, { scriptDigest, grantDrive });
     if (grants.length && !deskGate(req, res, 'routine-grants', routineGrantScope(spec, grants), routineGrantWords(spec, grants))) return;
     // the Commander's own create (the desk's ROUTINES form, MAKE ROUTINE, an approved proposal): a name they once deleted is theirs
@@ -19112,17 +19122,17 @@ async function createCronJobFromSpec(body, opts) {
 // POST /api/cron/update — edit fields + pause/resume (folded via an `enabled` flag in the patch). body: { id, patch }
 function handleCronUpdate(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  readBody(req, 1 << 16).then(async raw => {
+  readBody(req, 3 << 16).then(async raw => {   // an edit form sends the old text along with the new one
     let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     if (body.workflowEdit) return require('./workflow-edit.js').handle(body.workflowEdit, {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,
       now: Date.now, running: id => sampleRuns.status().some(r => !r.line || r.line === id),
       hasAgent: id => id === 'agent' || agentRoster.has(id), parseAgent: parseCronAgentIdOr400,
-      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded
+      scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, waits: routineWaits, plan: () => admit.getPlan(), spend: spendWait.waits, cut: jobs => cronDriver.closeCut(jobs, Date.now()), claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
-    const patch = Object.assign({}, body.patch || {});
+    const patch = Object.assign({}, body.patch || {}), behind = cronStore.editBehind(cronStore.getJob(cronJobs, id), patch, body.was); if (behind) return json(409, behind);
     // INJECTION TRIPWIRE — an EDIT is the same surface as a create; without this, a routine could be created
     // clean and then patched into a payload.
     if (Object.prototype.hasOwnProperty.call(patch, 'prompt')) {
@@ -19213,7 +19223,7 @@ function handleCronUpdate(req, res) {
       // so it cannot clobber a concurrent advance and the pause/resume sees the just-updated job.
       await withCronWrite(jobs => {
         const current = cronStore.getJob(jobs, id);
-        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again');
+        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again'); const late = cronStore.editBehind(current, patch, body.was); if (late) throw Object.assign(new Error(late.error), { late });
         let edit = addGrants.length
           ? Object.assign({}, patch, { unattendedGrants: (Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : ((current && current.unattendedGrants) || [])).concat(addGrants) })
           : patch;
@@ -19235,7 +19245,7 @@ function handleCronUpdate(req, res) {
         else if (enabled === false) next = cronStore.pauseJob(next, id);
         return next;
       });
-    } catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
+    } catch (e) { return e && e.late ? json(409, e.late) : json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
     // PAUSE ABORTS THE IN-FLIGHT RUN (loops parity — modelSetLoopEnabled): "pause" means stop unattended
     // work NOW, not after up to maxRunMs more spend. Only after the durable write above succeeded, so a
     // failed save never kills a run the store still says is armed.
@@ -19319,7 +19329,7 @@ function cronPreviewOf(scheduleStr, tzIn) {
    records the outcome into the job's last-run record + emits cron.fire/cron.result to the HUD. body: { id } */
 async function handleCronRun(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-  const job = cronStore.getJob(cronJobs, String(body.id || ''));
+  const spendSaid = SchedulerState.whyOf(await spendWait.press(cronStore.getJob(cronJobs, String(body.id || '')))), job = cronStore.getJob(cronJobs, String(body.id || ''));   // asked first: nothing may wait between the lease check below and the lease
   if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such routine' })); }
   if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES || updateHolding()) {   // refused by the update inside the run, the press would be saved as the schedule's own failure
     res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -19360,7 +19370,7 @@ async function handleCronRun(req, res) {
   const model = runWire.model;
   const provider = runWire.provider || 'openrouter';
   const key = cronKeyFor(provider);
-  { const why = appRefreshBlock(job, provider); if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
+  { const why = appRefreshBlock(job, provider) || spendSaid; if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
   if (!job.noAgent && (!model || !cronHasCredential(provider, key))) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: (!model ? (runWire.unknownProvider ? runWire.error : 'choose a model for this routine agent first') : cronCredentialError(provider)) }));
@@ -19388,7 +19398,7 @@ async function handleCronRun(req, res) {
   if (runsAsCommand(assembledPrompt, job.script)) {
     const runIdC = crypto.randomUUID();
     openRunAnswer(res, sink, { runId: runIdC });
-    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
+    cronDriver.leases.set(job.id, { runId: runIdC, startedAt: Date.now(), heartbeatAt: Date.now(), ac: new AbortController(), isOnce: false, once: !!job.schedule && job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job) });
     const busC = { emit: (name, payload) => { try { lines.write(name, redact(payload)); } catch (_) {} } };
     const emitC = wrapEmitDiag(makeEmitter(busC, e => { if (e) console.warn('[event]', e.kind, e.event, (e.errors || []).join(';')); }));
     try { cronEmit('cron.fire', { jobId: job.id, runId: runIdC, scheduledFor: firedAt }); } catch (_) {}
@@ -19411,7 +19421,7 @@ async function handleCronRun(req, res) {
   // firing a concurrent duplicate. Heartbeat renews off the tee below; the driver's stale sweep governs a
   // silent manual run by exactly the same rule as a scheduled one. Removed in the finally.
   // pausedAtStart (review 7.1): a press on a routine the Commander had already paused — its result goes out, never held for a resume
-  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
+  cronDriver.leases.set(job.id, { runId: runId, startedAt: Date.now(), heartbeatAt: Date.now(), ac: ac, isOnce: false, once: !!job.schedule && job.schedule.kind === 'once', manual: true, pausedAtStart: cronStore.deliveriesHeld(job), scope: pressScope });
   // res 'close', not req 'close' — same disconnect-detection law as handleRun: readBody() already consumed the
   // request, so req 'close' has fired before this listener attaches and a dead watcher was never noticed (F1).
   // DETACHED (additive, APPS 2026-09-30): an app's REFRESH is the routine's own job, not the watcher's — closing the
@@ -19546,7 +19556,7 @@ async function handleCronRun(req, res) {
         // out.usd is hop-only, so it is added to the entry run's reconciled spend (2026-08-22); a line that stopped short says so
         // under its answer and on the routine's record (quick win 25), never delivering stage one's work as the whole line's.
         foldLineIntoFire(state, line, pressedText);
-      } catch (e) { console.warn('[cron] run-now work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); }
+      } catch (e) { const cut = lineRunner.cutLine(e, { routineId: job.id, job: (cronItems.get(runId) || {}).job, text: pressedText }); if (cut) foldLineIntoFire(state, cut, pressedText); else console.warn('[cron] run-now work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); }
     }
     runNowRun.release();
     // release OUR manual lease (never a successor's — the stale sweep may have reclaimed it) and settle the
@@ -19806,7 +19816,7 @@ async function runWorkshopShift(agentId, opts) {
     let chained = null;
     // W3.1: the build a FREE plan chains into is an away build of its own, asked before it spends (a shift fired by hand never is):
     // held, the plan is delivered as it stands and the row names the reading
-    const chainHold = unattendedHold(o.origin, { provider: provider });
+    const chainHold = unattendedHold(o.origin, { provider: provider, model: model });
     if (chainHold) {
       ledgerUnattendedHold('', { source: 'cron', jobId: o.cronJobId ? String(o.cronJobId) : undefined, agentId: id, runId: runId }, Object.assign({}, chainHold, { ledger: Object.assign({ phase: 'free-chain' }, chainHold.ledger) }));
       chained = { fired: false, reason: chainHold.binding };
@@ -20261,7 +20271,7 @@ async function deliverableRows() {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
       status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
-      summary: output.replace(/\s+/g, ' ').slice(0, 220), output: output, authored: false, ask: String(job.text || ''),
+      summary: LineJobs.glance(output, 220), output: output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }
     };
@@ -20705,7 +20715,7 @@ async function handleRoster(req, res) {
       const label = id => executionProfiles.resolve(profileOf(rowOf(id)), {}).label;
       const profiles = widened.map(id => nameOf(id) + ' use the ' + label(id) + ' profile');
       if (askingRaise) profiles.unshift('FULL ACCESS for ' + raised.map(nameOf).join(', '));
-      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]), askingRaise ? raised : []])).digest('hex');
+      const scope = crypto.createHash('sha256').update(JSON.stringify([bypass, widened.map(id => [previousRoster.get(id), rowOf(id)]).map(pair => pair.map(require('./crew-access.js').askedAbout)), askingRaise ? raised : []])).digest('hex');
       // final review B5: 'Let FULL ACCESS for "Overseer", and "Overseer" use the ...' read garbled; ask it as one question
       let question = '';
       if (askingRaise) {
@@ -20823,16 +20833,17 @@ async function applyAgentModel(agentId, model, provider, effort, clientKey) {
   // does (handleRoster): never the StarNet window, never a bare station's own terminal. The effort alone never did.
   const raw = agentRosterRaw.get(agentId);
   const dropFull = cur.approvalMode === 'full' && clientKey && fullAccessDriveOf(Object.assign({}, cur, { model, provider })) !== fullAccessDriveOf(cur);
-  const next = Object.assign({}, cur, { model, provider }, effort ? { reasoningEffort: effort } : {}, dropFull ? { approvalMode: 'ask' } : {});
+  const kept = !effort && raw && typeof raw.effortChoice === 'string' ? raw.effortChoice : '';   // no level named: the agent's own last choice comes along (the page's ModelDock.moveEffort), never the OFF of a model that has none
+  const next = Object.assign({}, cur, { model, provider }, effort || kept ? { reasoningEffort: effort || kept } : {}, dropFull ? { approvalMode: 'ask' } : {});
   // LEANER CREW DEFAULTS (W3.3): an effort named here is a hand pick, never a class default the crew rule may lower
   if (effort) { if (CrewDefaults.isOn(crewDefaultsMode())) next.effortSource = 'pin'; else delete next.effortSource; }
   // WIRE THE CLAUDE-CLI EFFORT (W3.8): ...and it is the Commander's own pick (effortPickedFor), marked only while that switch is on
   if (effort) { if (cliEffortMode() !== EffortClamp.CLI_OFF) next.effortPicked = true; else delete next.effortPicked; }
   agentRoster.set(agentId, next);
-  if (dropFull) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, { approvalMode: 'ask' }));
-  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
+  if (dropFull || effort) agentRosterRaw.set(agentId, Object.assign({}, raw && typeof raw === 'object' ? raw : {}, dropFull ? { approvalMode: 'ask' } : {}, effort ? { effortChoice: effort } : {}));
+  if (!saveAgentRoster()) { agentRoster.set(agentId, cur); if (dropFull || effort) { if (raw) agentRosterRaw.set(agentId, raw); else agentRosterRaw.delete(agentId); } return json(500, { error: 'could not save the roster' }); }
   // the app opens with its own save, so the save takes it too; `save` says whether it did (as /yolo off)
-  const held = saveCrewRow(agentId, Object.assign({ model, provider }, effort ? { reasoningEffort: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
+  const held = saveCrewRow(agentId, Object.assign({ model, provider }, kept ? { reasoningEffort: kept } : {}, effort ? { reasoningEffort: effort, effortChoice: effort, effortSource: next.effortSource || null, effortPicked: next.effortPicked === true || null } : {}, dropFull ? { approvalMode: 'ask' } : {}));
   return json(200, Object.assign({ ok: true, agentId, model, provider, via: 'roster', save: held.save }, held.why ? { saveError: held.why } : {}, effort ? { effort } : {},
     dropFull ? { fullAccessDropped: true, note: 'its model changed, so it asks first now; give it Full Access again at the desk' } : {}));
 }
@@ -20912,7 +20923,7 @@ async function handleAgentApproval(req, res) {
   // the station's runs ask first from now). Taking it away also goes into the app's save, the copy the app hydrates its
   // crew from and pushes back when it opens; `save` says whether it took it, so the caller never reports as lasting a
   // change the app may undo (review 10-24)
-  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {}));
+  agentRoster.set(agentId, Object.assign({}, cur, { approvalMode: mode }, lifted ? { executionProfile: 'this-computer' } : {})); agentRoster.set(agentId, require('./access-words.js').restated(agentRoster.get(agentId)));   // its instructions say the new access too
   if (!saveAgentRoster()) { agentRoster.set(agentId, cur); return json(500, { error: 'could not save the roster' }); }
   const s = mode === 'ask' ? saveCrewRow(agentId, { approvalMode: mode }) : null;
   return json(200, Object.assign({ ok: true, agentId, mode, via: 'roster' }, lifted ? { executionProfile: 'this-computer' } : {}, s ? { save: s.save } : {}, s && s.why ? { saveError: s.why } : {}));
@@ -21520,7 +21531,7 @@ function handleRunStream(req, res) {
 async function handleRunStreamWithdraw(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { res.writeHead(400); return res.end('bad json'); }
-  respondJson(res, 200, runStreams.withdraw(body.stream, body.key));
+  respondJson(res, 200, runStreams.withdraw(body.stream, body.key, body.stop === true));
 }
 /* The run a POST starts rides the page's stream when the body names one ({ stream: { id, key } }): every route that streams
    a run to the page (/api/run, a routine's Run now, a workshop build) answers its POST at once and writes the run's lines
@@ -21547,7 +21558,7 @@ function runLineWriter(res, sink) {
 // open a streaming route's answer: a receipt when the run rides the page's stream, else this response's NDJSON head
 function openRunAnswer(res, sink, receipt) {
   if (sink) return respondJson(res, 200, Object.assign({ ok: true, stream: sink.streamId }, receipt || {}));
-  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...(receipt && receipt.runId ? { 'X-StarNet-Run': receipt.runId } : null) }); res.flushHeaders();   // the run's id at once: a terminal can stop a run that has not begun (bin/starnet.js)
 }
 
 async function handleRun(req, res) {
@@ -21700,7 +21711,7 @@ async function handleRun(req, res) {
   const kaOff = sink ? () => {} : attachStreamKeepAlive(res);
 
   const ac = new AbortController();
-  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort() });
+  const leadRun = runTable.admit({ runId: runId, agentId: agentId, startedAt: Date.now(), source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }, { signal: ac.signal, stop: () => ac.abort(), askedAt: receivedAt });   // askedAt: an E-STOP while this request was still being read or set up reaches it here
   // NS-1 AWAY DETECTION: a browser /api/run is genuinely user-triggered work — stamp the away clock so the
   // night-shift driver treats the Commander as PRESENT. Cron/workshop/night-shift runs go through runOnce with
   // surface:'autonomous' and NEVER reach this route, so they can't reset the away clock (which would make the
@@ -21724,10 +21735,10 @@ async function handleRun(req, res) {
   if (!sink) {
     res.on('close', () => { if (!leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } } });
     res.on('close', () => { ac.abort(); });
-  } else sink.onGone(() => {
+  } else sink.onGone(stopped => {
     // on the page's shared stream (run-streams.js) the page leaving is that stream closing, or this run withdrawn: the same two
     // steps in the same order. Never this POST's own response, which closes as soon as its receipt is sent.
-    if (!leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } }
+    if (!stopped && !leadOver && !ac.signal.aborted && !internal) { try { notePageClosed(runId, pending); } catch (e) { failNote('run.pageClosed.note', e); } }   // stopped: the page's Stop, before it knew this run's id
     ac.abort();
   });
 
@@ -22757,7 +22768,7 @@ async function runOnceCore(o) {
   // it and COMMS words it through FriendlyError.CODE_TO_KIND: a host refusal never reads as the sink's generic run_failure
   if (o.cronScript) {
     let checked;
-    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants, scriptTimeoutMs: o.scriptTimeoutMs }, signal); }
+    try { checked = await executeCronScript({ id: runId, agentId, script: o.cronScript, scriptDigest: o.cronScriptDigest || null, onStart: o.onCronScriptStart, workdir: o.workdir, unattendedGrants: unattendedGrants.concat(access.withheld.filter(g => g === 'workbench' && !access.missing.includes(g))), scriptTimeoutMs: o.scriptTimeoutMs }, signal); }   // Full Access needs no saved access (routine-access.js `covered`): its script runs on, as its commands do, after a model change
     catch (e) {
       refuse({ message: (e && e.message) || String(e), failureCode: 'routine_script_failed' }, o.noAgent ? '' : model);
       return;
@@ -23541,7 +23552,7 @@ async function runOnceCore(o) {
     describeSchedule: (job) => {
       const tz = (job && job.schedule && job.schedule.tz) || CRON_HOST_TZ;
       const when = CronHumanMod.describeDisplay(job && job.scheduleDisplay, { tz });
-      const next = job && job.enabled && job.nextRunAt ? CronHumanMod.describeDisplay('once at ' + job.nextRunAt, { tz }).replace(/^once — /, '') : null;
+      const next = job && job.enabled && job.nextRunAt && !SchedulerState.waitOf(schedulerState(), job) ? CronHumanMod.describeDisplay('once at ' + (SchedulerState.nextFireOf(schedulerState(), job) || job.nextRunAt), { tz }).replace(/^once — /, '') : null;
       return { when: when ? when + (job.schedule && job.schedule.kind === 'cron' ? ' (' + tz + ')' : '') : null, next };
     },
     listJobs: () => cronJobs,
@@ -23940,7 +23951,7 @@ async function runOnceCore(o) {
   // B1 (Cortex seam): thread runId onto capCtx so a tool's dispatch can stamp provenance (sourceRunId)
   // on memory writes. makeCapCtx merges `extra` verbatim; the consumer arrives with M-mem.2.
   let parkSeq = 0;   // distinguishes parked outputs within one run (see parkOutput below)
-  const checkpointedMutationRoots = new Set();
+  const mutationTries = require('./save-first.js').makeTries({ now: () => performance.now() });
   /* MEMORY PROVENANCE (memory-truth lane, 2026-10-11): the text the Commander typed in this run's conversation, so
      notebook.write can PROVE a note is their own words (notebook.js statedSentence). Host-minted from the owner's own
      surfaces only — the watched COMMS run or an owner-admitted channel DM. Never a channel guest, a routine, a
@@ -24011,7 +24022,7 @@ async function runOnceCore(o) {
     // where the generic host hook always snapshotted WORKSPACES/<agentId> even while the tool mutated a blessed
     // project elsewhere. `resolvedRoot:true` is host-internal authority for a one-time path-trust decision; it
     // permits snapshot creation only. A later restore still requires the project to be blessed again.
-    checkpointMutation: async (rootCandidate, label, opts2) => {
+    checkpointMutation: require('./save-first.js').oneAtATime(async (rootCandidate, label, opts2) => {
       if (!rootCandidate) return null;
       if (!CHECKPOINTS_ENABLED && !(opts2 && opts2.always === true)) return null;
       const selectedEnvironment = executionEnvironment.forAgent(agentId);
@@ -24029,8 +24040,9 @@ async function runOnceCore(o) {
       const turn = execution.checkpointTurn();
       const rootKey = path.sep === '\\' ? String(workTree || workspace).toLowerCase() : String(workTree || workspace);
       const key = String(turn) + '\0' + rootKey;
-      if (checkpointedMutationRoots.has(key)) return null;
-      checkpointedMutationRoots.add(key);
+      // no snapshot now: { missed } says why, a failed try or an older one a command leans on (save-first.js says what the caller does then)
+      if (!mutationTries.due(key, !!(opts2 && opts2.resolvedRoot))) return mutationTries.reused(key);
+      const settle = mutationTries.begin(key);
       try {
         const snap = await checkpointStore.snapshot(agentId, {
           runId, turn, label: label || 'mutation', workTree: workTree || undefined,
@@ -24040,9 +24052,9 @@ async function runOnceCore(o) {
           emit('checkpoint.created', { agentId, runId, turn, snapshotId: snap.id, files: snap.files || 0, bytes: snap.bytes || 0, label: label || 'mutation' });
           execution.advanceCheckpoint();
         }
-        return snap;
-      } catch (_) { return null; }
-    },
+        settle(!!snap); return snap ? Object.assign(snap, { holds: (abs, bytes) => checkpointStore.holds(agentId, snap.id, abs, bytes) }) : { missed: 'failed' };
+      } catch (e) { settle(false); failNote('checkpoint.mutation', e); return { missed: 'failed' }; }
+    }, { now: () => performance.now() }),
     // OUTPUT PARKING: the host half of the tool-output cap. Over-cap output is written WHOLE into the agent's
     // own workspace before the clamp destroys its middle, and the result points the model at the file — the
     // work was already done and paid for, so the part that did not fit is recoverable instead of gone. Lands
@@ -24471,7 +24483,7 @@ async function runOnceCore(o) {
     refuse({ message: 'The model "' + model + '" does not support tool calls, so it can\'t run tasks. '
       // A local station's alternative is another LOCAL model, not a cloud one it has no key for.
       + (providerId === 'ollama' ? 'Pick an installed model that lists "tools" (run `ollama show <model>` to check), or pull one, e.g. `ollama pull qwen3:8b`.'
-        : 'Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.'), failureCode: 'model_no_tools' });
+        : (provider.toolsNote && provider.toolsNote(model)) || 'Pick a model that can use tools on the connect screen.'), failureCode: 'model_no_tools' });
     return;
   }
 
@@ -26043,7 +26055,7 @@ async function runOnceCore(o) {
         turnId: runStartExtra.turnId || '', directiveTitle: TurnDirective.title(directive, ''),   // turn identity: a continuation answers this turn and inherits its title, and an interrupted record names both
         runId, agentId, streamId: o.streamId || 'global', trigger, model,
         provider: activeProviderId, surface, parentRunId: o.parentRunId || '',   // additive: lets an interrupted-run history row name them truthfully
-        recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '',
+        recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', startedFrom: startedFromOf(o),
         userTitle: o.syntheticTrigger ? '' : latestUserText(msgs), startedAt: Date.now(),
         cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '',
         cronJobName: isRoutineTrigger(trigger) ? String(o.cronJobName || '').slice(0, 200) : '',
@@ -26570,7 +26582,7 @@ async function runOnceCore(o) {
       }
       try { if (o.streamId && kinds.directiveKind !== 'station') { const files = TurnDelivery.fileRows(transcriptStore, { streamId: o.streamId, agentId, runId, turnId: runStartExtra.turnId, root: o.projectRoot || '', artifacts: execution.artifactList(), note: deliverableNotes.get(runId), quotes: execution.quotes(), taint: execution.rowTaint() || (typeof o.connectorAuthority?.taintedBy === 'function' ? o.connectorAuthority.taintedBy() : null) }); if (files.skipped.length) failNote('turn.files.skipped', new Error(files.skipped.length + ' artifact(s) not published as file rows: ' + files.skipped.map(s => s.why).join(','))); } } catch (e) { failNote('turn.files', e); }   // the run's files, as rows of their own (turn identity commit 10): get, never take, and a failure here skips nothing below (runStore.record, the final drain)
       const runEndedAt = entryEndedAt === null ? Date.now() : entryEndedAt;
-      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
+      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, startedFrom: startedFromOf(o), steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
 
       // P0.1/H1.1: persist the full DIALOGUE (not just the outcome) — a durable server-side transcript for EVERY
       // run, incl. headless ones (cron/Telegram/delegated). Append the triggering user directive, then EVERY new
@@ -27426,8 +27438,8 @@ async function handleAutonomyWrite(req, res) {
   const autonomyWorkspace = path.resolve(WORKSPACES, agentId);
   const checkpointMutation = async (base) => {
     if (!base || !checkpointPathInside(path.resolve(String(base)), autonomyWorkspace)) return null;   // the agent's own workspace only
-    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap; }
-    catch (_) { return null; /* a checkpoint hiccup must never block the write */ }
+    try { const snap = await checkpointStore.snapshot(agentId, { runId: sessionKey, turn: 0, label: 'fs.write' }); if (snap && snap.id) snapshot = snap.id; return snap ? Object.assign(snap, { holds: (abs, bytes) => checkpointStore.holds(agentId, snap.id, abs, bytes) }) : { missed: 'failed' }; }
+    catch (e) { failNote('checkpoint.autonomy', e); return { missed: 'failed' }; }   // never blocks the write: fs.write saves a copy of the old bytes first
   };
   const call = { name: 'fs.write', args: { path: rel, content: content }, id: sessionKey };
   const r = await reg.dispatch(call, { agentId: agentId, consent: consent, emit: function () {}, timeoutMs: 10000, checkpointMutation: checkpointMutation });
@@ -27877,6 +27889,7 @@ async function awayBriefingInputs(since, now, tzOffsetMin) {
   const drafts = (Array.isArray(nightshiftDrafts) ? nightshiftDrafts : []).filter(d => d && !(d.wrote && d.wrote.path)).map(d => ({ title: String((d && d.title) || ''), at: Number(d && d.at) || 0 }));
   // its fires' outcomes too (review 5.2): a held line's entry run row reads 'succeeded'; the routine's record holds the fire's (6.2: per fire)
   const jobs = (cronJobs || []).map(j => ({ id: j && j.id, name: j && j.name, lastRunId: j && j.lastRunId, lastOutcome: j && j.lastOutcome, lastFailureCode: j && j.lastFailureCode, lastFire: j && j.lastFire, fireReceipts: j && j.fireReceipts }));
+  if (typeof routineName === 'function') jobs.forEach((row, i) => { row.name = routineName(cronJobs[i]); });   // a workflow's schedule goes by the workflow's name
   const loops = (Array.isArray(loopJobs) ? loopJobs : []).map(l => ({ id: l && l.id, name: l && l.name }));
   // "next up" only when the station will actually act on it tonight (initiative ≥ leash) — never a promise it won't keep
   let focus = null;
@@ -28330,7 +28343,7 @@ function haltStatus() {
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, keptStopPersisted: channelStore.ledger.haltSaved() };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -28406,6 +28419,8 @@ function handleHalt(req, res) {
   const sampleInflights = sampleRuns.halt();
   // Preserve the existing attempted-owner count, then mark/abort hubs before the final fresh-core stop below.
   const halted = runTable.stopOwners('estop') + killAll(null, tgInflight, dcInflight, ...genericInflights, ...tgBotInflights, devInflight, stepTest ? stepTest.inflight : null, ...triggerInflights, lineResumeInflight, ...sampleInflights);   // owned runs + ALL channel hub runs (see sidecar/halt.js) + the walks of held jobs a person let go on
+  let kept = { kept: 0, durable: true };   // chat messages kept for after an update or a full lane: they never run, and each chat is told (delivery-ledger.js haltKept)
+  try { kept = channelStore.ledger.haltKept(); } catch (e) { kept = { kept: 0, durable: false }; failNote('channels.estop.kept', e); }
   // a phone task accepted a moment ago gets its owned admission only on the next tick (host.send's setImmediate): stop it too, so an
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;
@@ -28470,7 +28485,7 @@ function handleHalt(req, res) {
   catch (e) { overseerHaltPersisted = false; console.warn('[overseer] stop could not persist:', e.message); }
   try { cronLock.release(); } catch (_) {}  // G4.3: drop any cron lock this process holds so an E-STOP mid-tick never wedges the next tick (standalone halt-block addition; G2 will add connectors.close here)
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
+  res.end(JSON.stringify({ halted: halted + phoneAborted + tableAborted, cronAborted, beatAborted, loopAborted, terminalStops, keptStopped: kept.kept, keptStopPersisted: kept.durable, nightshiftHaltPersisted, cronHaltPersisted, loopsHaltPersisted, overseerHaltPersisted, state: haltStatus() }));   // honest counts + per-subsystem restart-durability receipts
 }
 
 // POST /api/channels/telegram/connect { token, key?, model, provider? } — the Messaging tab hands over the
@@ -30927,7 +30942,7 @@ function serveRuns(req, res) {
     if (runId) {
       const allRows = runStore.all().filter(r => runView('runs', r));
       const rows = allRows.filter(r => r.runId === runId).filter(r => agent === '*' || r.agentId === agent);
-      return json(200, { runs: rows.map(r => withRunChildren(r, allRows)) });
+      return json(200, { runs: rows.map(r => withRunChildren(withRerun.row(r), allRows)) });
     }
     const limit = Math.max(1, Math.min(500, Number(u.searchParams.get('limit')) || 100));
     const since = Math.max(0, Number(u.searchParams.get('since')) || 0);
@@ -30942,7 +30957,7 @@ function serveRuns(req, res) {
     // from the missing text and reads the verified delivery projection. Old envelopes without textLength keep their
     // text, and ?runId= (withRunChildren) is unchanged.
     const rows = page.slice(0, limit).filter(r => runView('runs', r)).map(r => {
-      const out = withRunTruth(r), d = out.dispatchDelivery;
+      const out = withRunTruth(withRerun.row(r)), d = out.dispatchDelivery;
       if (d && d.state === 'final' && Number.isSafeInteger(d.textLength) && d.textLength > 0 && 'text' in d) {
         out.dispatchDelivery = Object.assign({}, d); delete out.dispatchDelivery.text;
       }
@@ -31050,7 +31065,7 @@ function syncInterruptedRunHistory(r) {
   let settled = null;
   if (!(existing && existing.spendSettled)) { try { settled = ledger.attestedFor(r.runId); } catch (e) { failNote('run-history.settled', e); } }
   if (existing && existing.recoveryStatus === next.status && String(existing.continuedRunId || '') === continuedRunId
-    && String(existing.continuedReason || '') === continuedReason && !settled) return null;
+    && String(existing.continuedReason || '') === continuedReason && !settled && (existing.pressed === true || meta.trigger !== 'manual')) return null;   // (a record from before 0.17.0 does not say that it was a press)
   const startedAt = Number(meta.startedAt || r.firstTs || 0) || 0;
   const endedAt = Math.max(startedAt, Number(r.lastTs || 0) || 0);   // the last durable journal record = last proof of life
   // A ROUTINE RUN THAT DIED BETWEEN FIRE AND SETTLEMENT (sweep/autonomy 2026-10-20): the row carries the journal's
@@ -31069,7 +31084,7 @@ function syncInterruptedRunHistory(r) {
     reason: 'interrupted', turns: Number((r.checkpoint && r.checkpoint.turn) || 0) || 0, tokens: 0,
     usd: settled ? settled.usd : 0, spendUnknown: !settled, spendSettled: settled ? settled.attestedAs : '',
     title: TurnDirective.interruptedTitle(meta, liveServiceKeys()), streamId: String(meta.streamId || ''), model: String(meta.model || ''),
-    surface: meta.surface, recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''),
+    surface: meta.surface, pressed: meta.trigger === 'manual', recoveryOf: String(meta.recoveryOf || ''), parentRunId: String(meta.parentRunId || ''), startedFrom: meta.startedFrom,
     startedAt, endedAt, durationMs: endedAt - startedAt,
     recoveryStatus: next.status, continuedRunId, continuedReason, closedNote: closed ? closedRunNote(r) : '',
     // `error` is the plain line consumers already surface for a run that did not complete (e.g. a cron session's
@@ -31126,13 +31141,13 @@ function canContinueRunRecovery(r) {
   if (!r || r.status !== 'resolved' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.continuationPlan(r); return true; } catch (_) { return false; }
 }
-/* ONE AUTOMATIC RETRY PER INTERRUPTION CHAIN (support 11-20, "charged for failed runs"). A run that is itself a recovery
+const runStoppedAgain = runId => (runStore.latest(runId) || {}).stoppedAgain === true; /* ONE AUTOMATIC RETRY PER INTERRUPTION CHAIN (support 11-20, "charged for failed runs"). A run that is itself a recovery
    continuation (its journal's begin names recoveryOf) and was interrupted AGAIN is never continued on its own: whatever
    stopped the source (a station crash mid-tool) usually stops the retry the same way, and each pass re-sends the whole
    context on the Commander's own provider key. The page used to continue every new interrupted run automatically, so a
    crash that repeats looped paid continuations until the day spending limit stopped it. Such a run is still safe to
-   continue (canAskToContinue): the page asks first, and its yes is the only thing the automatic route accepts for it. */
-function runRecoveryWasContinuation(r) { return !!(r && r.meta && String(r.meta.recoveryOf || '')); }
+   continue (canAskToContinue): the page asks first, and its yes is the only thing the automatic route accepts for it. A run whose second try, by its schedule, was stopped asks too (stoppedAgain). */
+function runRecoveryWasContinuation(r) { return !!(r && r.meta && (String(r.meta.recoveryOf || '') || runStoppedAgain(r.runId))); }
 function canSafelyResumeRunRecovery(r) {
   if (!r || r.status !== 'resumable' || (r.continuation && r.continuation.state !== 'ready') || runRecoveryForgotten(r)) return false;
   try { RunRecovery.automaticContinuationPlan(r); return true; } catch (_) { return false; }
@@ -31163,7 +31178,7 @@ function runRecoveryDto(r) {
   };
   // A run that read a session since deleted (or began in one) is listed as a forensic stub: an unmatched tool intent is still evidence, but its
   // directive, routine name and checkpoint messages hold that session's words (tool results of a recall or read_session), so none is served.
-  const forgotten = runRecoveryForgotten(r);
+  const forgotten = runRecoveryForgotten(r); const redone = withRerun.ofRun(r.meta);   // redone: its schedule does this work again, so no page continues it or asks about it
   return {
     runId: String(r.runId || ''),
     agentId: String((r.meta && r.meta.agentId) || ''),
@@ -31182,13 +31197,13 @@ function runRecoveryDto(r) {
     uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
-    canResolve: r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
-    canContinue: canContinueRunRecovery(r),
-    canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r),
-    canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r),   // additive: an interrupted continuation, safe to resume only on the Commander's yes
-    recoveryOf: String((r.meta && r.meta.recoveryOf) || ''),   // additive: the interrupted run this one was continuing
+    canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
+    canContinue: !redone && canContinueRunRecovery(r),
+    canAutoContinue: !WorkerContinuation.isWorkerRun(r) && canAutoContinueRunRecovery(r) && !redone,
+    canAskToContinue: !WorkerContinuation.isWorkerRun(r) && canAskToContinueRunRecovery(r) && !redone,   // additive: an interrupted continuation, safe to resume only on the Commander's yes
+    recoveryOf: String((r.meta && r.meta.recoveryOf) || ''), stoppedAgain: runStoppedAgain(r.runId),   // additive: the interrupted run this one was continuing; why it asks first
     parentRunId: String((r.meta && r.meta.parentRunId) || ''),   // additive: set = a delegated worker's run (WorkerContinuation.isWorkerRun)
-    operationalState: runRecoveryOperationalState(r),
+    operationalState: redone ? (redone.state === 'ran' ? 'completed' : 'recovering') : runRecoveryOperationalState(r),
     resolution: r.resolution ? {
       resolutionId: String(r.resolution.resolutionId || ''),
       operator: String(r.resolution.operator || ''),
@@ -31323,9 +31338,9 @@ async function handleRunRecoveryContinue(req, res) {
   catch (_) { return json(404, { error: 'recovery not found' }); }
   if (String((current.meta && current.meta.agentId) || '') !== agentId) return respondFail(res, 403, 'wrong_owner', 'forbidden');
   // an interrupted continuation is resumed again only on the Commander's yes (canAskToContinueRunRecovery)
-  if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true });
+  if (automatic && WorkerContinuation.isWorkerRun(current)) return json(409, { error: 'This run belongs to a background worker. Its lead resumes it, so StarNet will not continue it here on its own.', workerRun: true }); const redone = withRerun.ofRun(current.meta); if (redone) return json(409, { error: redone.say + ', so it is not continued here too: that would do the work twice.' });
   if (automatic && runRecoveryWasContinuation(current) && body.commanderAsked !== true) {
-    return json(409, { error: 'This run was interrupted again while it was being recovered, so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
+    return json(409, { error: (runStoppedAgain(runId) ? 'Its schedule ran this again and that run was stopped' : 'This run was interrupted again while it was being recovered') + ', so StarNet will not retry it on its own. Ask before continuing it.', askFirst: true });
   }
   if (current.continuation) {
     if (current.continuation.continuationId !== continuationId) return json(409, { error: 'a different continuation already exists' });
@@ -31472,7 +31487,7 @@ function serveInsights(req, res) {
        is paused even though the prompts stop citing it. What a prompt may cite ≠ what the Commander may see. */
     let trackRecord = null;
     try { const rec = Outcomes.fold(rows.filter(r => runView('insights', r)), { now: Date.now(), verdicts: ratingVerdictMap() }); trackRecord = { decided: rec.decided, windowMs: rec.windowMs, patterns: Outcomes.summary(rec), lines: Outcomes.lines(rec) }; } catch (_) { trackRecord = null; }
-    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord }));
+    json(200, Object.assign(foldInsights(counted, { nowMs: Date.now(), bucketMs: 3600000, buckets: 24 }), { trackRecord, forgotten: counted.filter(r => !runView('insights', r)).length, newest: agent && rows.length >= 1000 ? 1000 : 0 }));   // forgotten: counted, never listed (GET /api/runs leaves them out)
   } catch (e) { json(500, readRouteFailure('insights', e)); }   // a zeroed fold would read as "0 runs, $0" — a fabricated telemetry claim
 }
 
@@ -31542,12 +31557,12 @@ async function handleTurnIdentityRetractions(req, res) {
   catch (_) { return respondJson(res, 400, { error: 'bad json' }); }
   const result = transcriptStore.cacheRetractions(body && body.streamId, body && body.rowIds);
   if (result.state === 'invalid') return respondJson(res, 400, { error: 'invalid stream or row ids' });
-  if (result.state !== 'done') {
+  if (result.state !== 'done' && !result.unproved) {
     readRouteFailure('turn-identity.retractions', new Error('cached transcript identity could not be proved'));   // shows in the diagnostics (#178)
     return respondJson(res, 503, { error: 'Cached transcript identity could not be proved.', code: 'TRANSCRIPT_UNVOUCHED' });
   }
   if (result.retracted && (Array.isArray(result.retracted) ? result.retracted.length : result.retracted)) forgetStreamSummaries(body.streamId);
-  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted });
+  return respondJson(res, 200, { streamId: body.streamId, retracted: result.retracted, ...(result.unproved ? { unproved: result.unproved } : null) });   // unproved: rows of the page this chat's record does not hold; they alone lose their id
 }
 /* POST /api/transcript/rows { agent?, streams: [{ streamId, rowIds }] } -> { streams: [{ streamId, turns, missing,
    retracted, forgotten }] }: the rows a page names, by id, as the display view shows them (the same turn objects a GET

@@ -148,6 +148,8 @@
       wire = w ? { provider: w.provider || null, model: w.model || null, source: w.source || null } : null;
     }
     const nextFireAt = scheduler && Scheduler ? Scheduler.nextFireOf(scheduler, job) : job.nextRunAt;
+    const waits = scheduler && Scheduler ? Scheduler.waitOf(scheduler, job) : null;   // on, with a time, and no run starts until a person acts
+    const again = scheduler && Scheduler ? Scheduler.runsAgain(scheduler, job) : '';   // a one-time schedule the station stopped under
     // lane T6: the last fire's one verdict (RunOutcome.fireLook), said when lastStatus alone would mislead: a fire the unattended hold refused, or
     // whose work line stopped mid-way (lastStatus stays 'ok' by the line law). Every other record lists exactly as before.
     const fl = RunOutcome && typeof RunOutcome.fireLook === 'function' ? RunOutcome.fireLook(job) : null;
@@ -164,6 +166,8 @@
       nextRunAt: nextFireAt,
       nextFireAt,
       held: scheduler && Scheduler ? Scheduler.holdOf(scheduler) : undefined,
+      ...(waits ? { waits: waits.why } : {}),
+      ...(again ? { runsAgain: 'its last run did not finish, so it runs again from the start ' + again } : {}),
       lastRunAt: job.lastRunAt || job.lastPressAt || null,   // lastPressAt: a RUN NOW on a one-shot still owed its own fire
       // a fire someone STOPPED is 'stopped' (review r7), never 'error' — an older record kept 'error' beside its outcome 'stopped', and a
       // record a pre-lane station settled kept it beside the stop's own end word 'cancelled', with no outcome at all (review 9.3)
@@ -519,6 +523,8 @@
 
         if (action === 'run_now') {
           if (typeof triggerRoutine !== 'function') throw new Error('routine trigger unavailable');
+          const waits = Scheduler ? Scheduler.waitOf(schedulerSnapshot(), job) : null;
+          if (waits) throw new Error('"' + job.name + '" was not started: ' + waits.why + '.');
           const updated = await triggerRoutine(job.id);
           const state = schedulerSnapshot(), halted = !!state.halted, degraded = !!state.degraded;
           const armed = state.enabled === true && !halted && !degraded;
@@ -580,10 +586,13 @@
         // in index.js) — say so, or the model promises the Commander a routine that will now be locked out.
         const cleared = updated && Array.isArray(updated._grantsCleared) ? updated._grantsCleared : [];
         const out = { ok: true, action: action, changed: touched, job: pack(updated || job) };
+        // A schedule made in WORK starts a workflow: words given here become its own request, beside step 1's, never step 1 itself.
+        const own = patch.prompt != null && job.runsLine === true && /^wf_/.test(String(job.dockId || ''));
+        if (own) out.note = 'this schedule starts a workflow: the new prompt is the schedule\'s own request, sent along with step 1\'s instructions. It did not change step 1; the Commander sees both in WORK › AUTOMATIONS › SCHEDULES and can go back to step 1 only there';
         if (cleared.length) out.standingGrantsCleared = { grants: cleared, note: 'the new instruction was not approved by the Commander, so its unattended ' + cleared.join('/') + ' grant was removed; the Commander can re-grant it in WORK › AUTOMATIONS › SCHEDULES' };
         return {
           content: JSON.stringify(out),
-          summary: 'updated routine "' + job.name + '" (' + touched.join(', ') + ')' + (cleared.length ? ' — unattended grants cleared' : '')
+          summary: 'updated routine "' + job.name + '" (' + touched.join(', ') + ')' + (own ? ' — its own request, step 1 is unchanged' : '') + (cleared.length ? ' — unattended grants cleared' : '')
         };
       }
     };
