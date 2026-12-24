@@ -1761,7 +1761,7 @@ const Build = (() => {
       b.dataset.tip = c.label + ' · key ' + (i + 1) + (PALETTE_PURPOSE[t] ? '\n' + PALETTE_PURPOSE[t] : '') + (JUNCTION_TAG_TYPES[t] ? '\nclick a belt to put it on that line' : '');
       const k = document.createElement('span'); k.className = 'refit-hotkey'; k.textContent = String(i + 1);
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
       b.append(k, img, nm);
       b.onclick = () => { toggleHand(t); };
       bar.appendChild(b);
@@ -3920,7 +3920,7 @@ const Build = (() => {
   function machineName(id) {
     const p = station.propById(id);
     if (!p) return 'a removed machine';
-    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY STEP';
+    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY WORKSTATION';
     if (p.t === 'intake') return lineWordOf(p);
     if (p.t === 'outbox') return 'THE OUTBOX';
     return 'THE ' + String(propLabel(p.t)).toUpperCase();
@@ -6537,7 +6537,7 @@ const Build = (() => {
       return feedback(res, ev, owner ? (agentLabel(owner) + '’s desk · they sit here now') : 'desk placed · pick who sits here');
     }
     if (onBelt) return feedback(res, ev, propLabel(propType) + ' PUT ON THE LINE' + (propType === 'filter' ? ' · EVERYTHING ELSE KEEPS THIS LANE' : propType === 'loop' ? ' · DONE KEEPS THIS LANE — LINK BACK TO AN EARLIER STEP' : ''));
-    feedback(res, ev, grant ? ('PLACED · ' + grant + ' equipment') : ('placed ' + ((typeof PropSprites !== 'undefined' && PropSprites.isUserProp && PropSprites.isUserProp(propType)) ? String((PropSprites.spec(propType) || {}).label || 'made prop').toLowerCase() : propType)));   // a made prop's id is internal; say its name
+    feedback(res, ev, grant ? ('PLACED · ' + grant + ' equipment') : ('placed ' + String(propSpec(propType).label || 'made prop').toLowerCase()));   // the name the library shows, never the id ("placed intake")
   }
   /* DRAG TO LAY A ROW (2026-10-01 build-mode upgrade). With a piece of furniture armed, a drag lays copies from where you pressed
      to where you let go — along the longer axis, one every footprint — so a row of plants or a line of chairs is one gesture and
@@ -6969,7 +6969,7 @@ const Build = (() => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'refit-hotslot refit-dropslot'; b.dataset.drop = q.t; b.setAttribute('aria-label', c.label);
       b.dataset.tip = c.label + (PALETTE_PURPOSE[q.t] ? '\n' + PALETTE_PURPOSE[q.t] : '');
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(q.t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
       b.append(img, nm); b.onclick = () => commitDropPick(q.t);
       // pointing at a piece shows ITS belt and footprint on the floor (a 2x2 stands where a 1x1's route ended — its belt is a tile shorter)
       const hot = on => { if (dropPick !== dp) return; dp.hot = on ? q.t : (dp.hot === q.t ? null : dp.hot); };
@@ -7471,7 +7471,7 @@ const Build = (() => {
   function linkNames(links) {
     const names = [];
     for (const l of links || []) {
-      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY STEP')
+      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY WORKSTATION')
         : l.t === 'intake' ? lineWordOf(l)
         : l.t === 'outbox' ? 'AN OUTBOX' : 'A ' + propLabel(l.t);
       if (names.indexOf(n) < 0) names.push(n);
@@ -9011,7 +9011,7 @@ const Build = (() => {
     // a role-carrying dock's glance names the role it wants while unbound ("BAY · needs a RESEARCHER")
     const ri = (!bound && p.role && typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(p.role) : null;
     const txt = isIntake ? lineWordOf(p)
-      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
+      : (isPc ? 'PC · ' : (p.label || propLabel(p.t)) + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
     // dock→dock affordance: a BOUND bay's glance also says where its OUTPUT goes — read from the compiled
     // plan's chain record (valPlan.chains — the same fact the sidecar routes by), so the tag can never
     // claim a handoff dispatch wouldn't perform. Same tag chrome, stacked one line above; still a glance,

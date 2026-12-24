@@ -102,13 +102,13 @@
    the glass key recipe (8px radius, the refit glass, matte, no glow) — and the four keys a finger needs (REMOVE · PICK UP · CORNER · ALT VIEW) */
 .refit-overlay .refit-hotbar-wrap { flex: 1 1 100%; min-width: 0; display: grid; gap: 6px; margin-bottom: 10px; }   /* the palette is a wrapping flex row: claim the column */
 .refit-overlay .refit-hotbar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
-.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 4px 5px;
+.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 2px 5px;
   border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); color: var(--ph); cursor: pointer; font: inherit; box-shadow: none; text-shadow: none; }
 .refit-overlay .refit-hotslot:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay .refit-hotslot.active { color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb),.14); }
 .refit-overlay .refit-hotslot:focus-visible { outline: 2px solid var(--ph); outline-offset: 1px; }
 .refit-overlay .refit-hotart { display: block; max-width: 44px; max-height: 34px; image-rendering: auto; pointer-events: none; }
-.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: .4px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: 0; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refit-overlay .refit-hotkey { position: absolute; left: 6px; top: 4px; font: 14px/1 'VT323', monospace; color: var(--ph-dim); pointer-events: none; }
 .refit-overlay .refit-hotslot.active .refit-hotkey { color: var(--ph-bright); }
 .refit-overlay .refit-handkeys { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
