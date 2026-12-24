@@ -1432,13 +1432,13 @@ const WorldModel = (() => {
       for (const p of doc.props) {
         const fp = propFootprint(p);
         for (let y = fp.y1; y <= fp.y2; y++) for (let x = fp.x1; x <= fp.x2; x++)
-          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a ' + p.t + ' would be left off the deck');
+          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', aPiece(p.t) + ' would be left off the deck');
       }
       for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the deck'); }
       // Retain the resize-only rule for other wall art.
       for (const p of doc.props) if (!screenWidth(p.t) && ruleOf(p.t).mount === 'wall') {
         for (let x = p.x; x < p.x + (p.w || 1); x++) if (!roomAt(x, p.y - 1) && inNew(x, p.y - 1))
-          return fail('LOSES_WALL', 'a ' + p.t + ' hangs on the wall there: it would be left in mid-floor — move it first');
+          return fail('LOSES_WALL', aPiece(p.t) + ' hangs on the wall there: it would be left in mid-floor — move it first');
       }
       snapshot();
       const before = rm.rects.slice();
@@ -1694,7 +1694,7 @@ const WorldModel = (() => {
 
     // Floor paint is transparent to overlaps. Display bindings and mounts also work headlessly
     // without the catalog rules injected by the renderer.
-    const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
+    const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {}, pieceName = t => ruleOf(t).label || LABEL_OF[t] || String(t).toUpperCase().replace(/_/g, ' '), aPiece = t => (/^[AEIOU]/i.test(pieceName(t)) ? 'an ' : 'a ') + pieceName(t);   // the name the library shows, never the id
     const needsBackWall = t => ruleOf(t).mount === 'wall' || wallDisplay(t);
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
@@ -2973,7 +2973,7 @@ const WorldModel = (() => {
            rule: its links say which machine each end belongs to. */
         const ringKeys = p => new Set(ring(p).map(t => t.x + ',' + t.y));
         const aRing = ringKeys(A), bRing = ringKeys(B);
-        const tooClose = () => fail('TOO_CLOSE', 'these two machines are too close — a belt between them would touch both at once, so the job would never arrive. Move the ' + B.t.toUpperCase() + ' one tile further away, then connect again');
+        const tooClose = () => fail('TOO_CLOSE', 'these two machines are too close — a belt between them would touch both at once, so the job would never arrive. Move the ' + pieceName(B.t) + ' one tile further away, then connect again');
         for (let i = starts.length - 1; i >= 0; i--) if (bRing.has(starts[i].x + ',' + starts[i].y)) starts.splice(i, 1);
         if (!starts.length) return tooClose();
         for (const k of [...goalEdge]) if (aRing.has(k)) goalEdge.delete(k);
@@ -3436,7 +3436,7 @@ const WorldModel = (() => {
       for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (dx || dy) cands.push([x0 - dx, y0 - dy]);
       if (w > 1 || h > 1) for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [-w, 0], [0, -h], [1, 1], [-w, -h]]) cands.push([x0 + dx, y0 + dy]);
       const clearOfBelts = (x, y) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (doc.belts[tileKey(xx, yy)]) return false; return true; };
-      let last = fail('NO_ROOM', 'no room for a ' + String(spec.t).toUpperCase() + ' there');
+      let last = fail('NO_ROOM', 'no room for ' + aPiece(String(spec.t)) + ' there');
       for (const [x, y] of cands) {
         if (!clearOfBelts(x, y)) continue;
         const placement = { t: spec.t, x, y, w, h, block: spec.block !== false };
