@@ -266,6 +266,12 @@ const WorkflowStrip = (() => {
       present(null);
       ui.refresh();
     }
+    // The same list for a page that is being drawn already (workflows.js landHome): nothing here opens the window or paints.
+    function land() {
+      allRooms=!!ui.fromBuild?.(); matchKeys=null;
+      park(); d=null; page=''; request++; oldRoom=scope();
+      projection()?.clear();
+    }
     function base(r, key) {
       return { key,room:r,name:'',i:0,tasks:[],slot:key || 'draft-'+(++draftNo),dirty:false,read:{},pinned:!!scope(),mode:'step',job:null,note:'',bad:false,follow:false };
     }
@@ -1677,7 +1683,7 @@ const WorkflowStrip = (() => {
         if (b.dataset.act==='cancel-time') { S.when=null; paint(); }
       };
     }
-    return { home,monitor,fresh,loadLine,machine,chooseRoutes,html,wire,park,roomChanged,placed,finish,lost,reconcile,tick,
+    return { home,land,monitor,fresh,loadLine,machine,chooseRoutes,html,wire,park,roomChanged,placed,finish,lost,reconcile,tick,
       returned() {
         if (!current()) return;
         if (page==='activity') return monitor();

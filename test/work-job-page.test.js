@@ -232,13 +232,12 @@ async function every(mode, steps, kind, expected) {
     DOES[job](w);
   }
 
-  // the older list of workflows sends a job, and finishes a setup, in Work too
-  for (const [steps, key] of [[1, 'OPEN INBOX'], [2, '▶ SEND A JOB']]) {
-    const w = await page('saved', steps, 'delivered');
+  // nobody is shown the older list of workflows any more: what asks for it gets the Work list (work-one-list.test.js has the roads)
+  {
+    const w = await page('saved', 2, 'delivered');
     w.win.open({ view: 'list', job: null, step: null, more: true });
     await w.settle();
-    await w.press('[data-run="' + w.key + '"]');
-    assert.ok(w.S.view === 'strip' && w.$('#ws-run-input'), key);
+    assert.ok(w.S.view === 'strip' && !w.$('.wfw-row') && w.$('.ws-list [data-route="' + w.key + '"]'), w.text().slice(0, 200));
   }
   // one job, one word: the Work list, its run history, Results and the older job table (0.17 sweep A8)
   const HELD = { status: 'held', outcome: 'blocked', endedAt: null, output: '' };

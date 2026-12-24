@@ -1182,6 +1182,8 @@ const WorkflowsWindow = (() => {
       },
       paint: target => { if (target) S.scrollTo = target; paint(); },
       advanced: () => {
+        const r = S.repeat;
+        if (dock()) { S.repeat = null; return strip.fresh({ aid: r.agentId, room: r.roomId, name: r.name, text: r.brief }); }
         S.quick = S.repeat; S.repeat = null; S.more = true; S.view = 'new'; S.scrollTo = '.wfw-head';
         paint();
       },
@@ -1237,7 +1239,16 @@ const WorkflowsWindow = (() => {
       + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || (typeof StripModel !== 'undefined' && StripModel.plainWhy ? StripModel.plainWhy(job.error) : job.error) || 'No recorded output.') + '"></div></section>';
   }
 
+  /* WORK has one list: the strip's (12-24). A road that ends at the old list or the old new-workflow page ends there instead: ‹ WORK
+     after this window was closed, an OUTBOX on no workflow, a page whose workflow is gone, CANCEL. The old pages stay for a
+     station without the strip. */
+  function landHome(f) {
+    Object.assign(S, { view: 'strip', line: null, job: null, step: null, fix: null, port: null, team: null, pick: null, quick: null, repeat: null, more: false, scrollTo: null });
+    strip.land(); pollStarts();
+    return strip.html(f);
+  }
   function pageHTML(f) {
+    if (dock() && (S.view === 'list' || S.view === 'new' || (S.view === 'repeat' && !S.repeat))) return landHome(f);
     if (S.view === 'strip') return dock().html(f);
     if (S.view === 'home') return home.html(f);
     if (!S.more && !S.pick && !S.drafting && (S.view === 'new' || (S.view === 'list' && !f.lines.length && !heldStrays(f).length))) {
@@ -1256,6 +1267,7 @@ const WorkflowsWindow = (() => {
     if (S.view === 'new' || (!f.lines.length && S.view !== 'line' && !strays.length)) return newHTML(f);
     if (S.view === 'line' && lineOf(f, S.line)) return lineHTML(f, lineOf(f, S.line));
     if (S.view === 'line' && S.job && isHeld(S.job) && S.job.line === S.line) return strayHTML(S.job);
+    if (dock()) return landHome(f);
     S.view = 'list';
     return listHTML(f);
   }
