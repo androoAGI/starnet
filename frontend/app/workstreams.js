@@ -417,6 +417,8 @@
     w = (w && w.id) ? w : find(w);
     if (!w) return '';
     const t = w.title && String(w.id).indexOf('workshop-') === 0 ? w.title.replace(BUILD_MARK, '') : w.title;
+    // a schedule's run that 0.16 and older saved without the schedule's name was titled "Routine"; a name somebody gave stays
+    if (t === 'Routine' && w.titleAuto !== false && String(w.id).indexOf('cron-') === 0) return 'Schedule';
     return t || (w.id === generalId ? 'General' : 'New chat');
   }
 

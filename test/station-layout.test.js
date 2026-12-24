@@ -227,11 +227,11 @@ const detail = async (o, line) => (await layout(o, { line: line || 'draft & revi
     A.eq(halted.r.automation, { scheduler: 'stopped by E-STOP' }, 'the answer says the scheduler is stopped by E-STOP');
     A.eq([H.starts.schedules, H.starts.channels, H.starts.events], [[], [], []], 'nothing starts it right now');
     A.eq(H.starts.paused, ['its folder trigger (C:\\Drops) is waiting: automation is stopped (E-STOP) — resume it and this trigger fires again',
-      'its routine "Morning run" (daily 09:00) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each paused start is named with its reason');
-    A.ok(/^Nothing starts it right now \(its folder trigger .*E-STOP.*; its routine "Morning run" .* stopped \(E-STOP\); its Telegram channel .* not connected\); it runs when you send it a job\./.test(H.howItRuns), 'the sentence says why nothing starts it: ' + H.howItRuns);
+      'its schedule "Morning run" (daily 09:00) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each paused start is named with its reason');
+    A.ok(/^Nothing starts it right now \(its folder trigger .*E-STOP.*; its schedule "Morning run" .* stopped \(E-STOP\); its Telegram channel .* not connected\); it runs when you send it a job\./.test(H.howItRuns), 'the sentence says why nothing starts it: ' + H.howItRuns);
     A.ok(H.hints.some(h => /^nothing starts it right now: /.test(h)) && !H.hints.some(h => /no schedule, channel, folder or webhook/.test(h)), 'the hint names the pause, never "no schedule"');
     const off = (await layout({ app: app(st, agents), server: { '/api/cron': { enabled: false, halted: false, jobs: [job] }, '/api/channels/status': {}, '/api/routing/triggers': { triggers: [] } } })).r;
-    A.eq([off.automation, off.lines[0].starts.paused], [{ scheduler: 'off' }, ['its routine "Morning run" (daily 09:00) is saved but the scheduler is off']], 'a disabled scheduler reads "off"');
+    A.eq([off.automation, off.lines[0].starts.paused], [{ scheduler: 'off' }, ['its schedule "Morning run" (daily 09:00) is saved but the scheduler is off']], 'a disabled scheduler reads "off"');
   }
 
   /* ---- 8. an UNREAD fact is said, never turned into "nothing starts it" ---- */

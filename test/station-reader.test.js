@@ -156,7 +156,7 @@ const READS = ['routine.list', 'session.list', 'station.status', 'task.list', 'l
   const routinesOf = degraded => makeRoutineTools({ listJobs: () => [], scheduler: () => ({ enabled: true, halted: false, degraded, held: degraded ? 'degraded' : null, nextFireAt: null }) });
   const healthy = await routinesOf(false).listTool.run({});
   A.eq(JSON.parse(healthy.content).listUnavailable, undefined, 'routine.list on a healthy store adds nothing');
-  A.eq(healthy.summary, '0 routine(s)', '...and its summary is unchanged');
+  A.eq(healthy.summary, '0 schedules', '...and its summary is unchanged');
   const deg = await routinesOf(true).listTool.run({});
   A.ok(/may be missing routines/.test(JSON.parse(deg.content).listUnavailable) && /INCOMPLETE/.test(deg.summary), 'routine.list on a degraded store says the list may be incomplete');
 

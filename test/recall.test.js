@@ -125,7 +125,7 @@ let clk = 1000; const clock = { now: () => clk };
     const { recallTool } = makeRecallTool({ transcriptStore: s });
     const browse = await recallTool.run({}, { streamId: 'w1' });
     A.ok(browse.content.indexOf('w1') >= 0, 'no-arg call browses the workstreams');
-    A.ok(/workstream/i.test(browse.summary), 'browse summary counts workstreams');
+    A.ok(/^\d+ chats?$/.test(browse.summary), 'browse summary counts chats: ' + browse.summary);
     const scroll = await recallTool.run({ around: 6001 }, { streamId: 'w1' });
     A.ok(scroll.content.indexOf('first topic') >= 0, 'scroll reads the turns around the anchor');
     A.ok(/turn/i.test(scroll.summary), 'scroll summary counts turns');

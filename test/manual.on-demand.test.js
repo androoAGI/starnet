@@ -76,7 +76,7 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // UNTIL COMPLETE and FULL ACCESS replace the retired names; CONCEPTS gains the three group reply modes and the CREW ACCESS slider (+484). The prompt's
 // inline part moves by 13 characters: SESSIONS sit under their agent in CREW, and APPROVAL MODE says FULL ACCESS.
 A.eq(full.length, 28724, 'Personal desks, optional conveyors, home workstations and normal quit');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'dfc24ba7b87a0fab551bc82e04977891bd346c2374428942771e3486dfc48d46',
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '62c2bf4d9089f8fe28aa537d7f0092409b5398c8c52a2edc8faa674d6024bb03',
   'the whole manual matches reviewed Work, Crew and Pause Automation behavior');
 
 // ---- B. the sections partition the manual ----

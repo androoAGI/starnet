@@ -183,7 +183,7 @@ A.eq(api.routineWireRow(jobs[4]), null, 'a script-only routine shows no pair: it
   driver.applyTick(T0 + 60000);
   const result = events.find(e => e[0] === 'cron.result');
   A.eq(runs.length, 0, 'the scheduled tick never runs it');
-  A.ok(!!result && /blocked_config: provider "olama" \(the routine's own pair\) is not a provider this station knows/.test(result[1].reason), 'it is blocked with the reason, not "no model is configured": ' + (result && result[1].reason));
+  A.ok(!!result && /blocked_config: provider "olama" \(the schedule's own pair\) is not a provider this station knows/.test(result[1].reason), 'it is blocked with the reason, not "no model is configured": ' + (result && result[1].reason));
 }
 
 // ...AND A LOOP SAVED THAT WAY (review round 4): a loop reads its provider through cronProviderFor and sends loop.model with
@@ -201,7 +201,7 @@ A.eq(api.routineWireRow(jobs[4]), null, 'a script-only routine shows no pair: it
     const loop = { id: 'l-' + typo, objective: 'ship it', agentId: 'smith', model: 'llama3', provider: typo };
     const pre = L.loopPrecheck(loop);
     A.eq(pre.ok, false, 'a loop on provider ' + JSON.stringify(typo) + ' stands down before it fires');
-    A.ok(new RegExp('provider "' + typo + '" \\(the routine\'s own pair\\) is not a provider this station knows').test(pre.reason || ''), '...with the refusal as its reason: ' + pre.reason);
+    A.ok(new RegExp('provider "' + typo + '" \\(the schedule\'s own pair\\) is not a provider this station knows').test(pre.reason || ''), '...with the refusal as its reason: ' + pre.reason);
     const provider = L.cronProviderFor(loop);
     A.ok(provider !== 'openrouter', 'cronProviderFor never defaults a refused provider to openrouter: ' + provider);
     // what the driver would send (loop.model on that provider) is refused by runOnceCore's resolution too
