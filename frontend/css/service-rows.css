@@ -48,6 +48,8 @@
   color: color-mix(in srgb, var(--ph) 58%, var(--ph-bright)); font-size: 17.5px !important;
   min-width: 0; overflow-wrap: anywhere; line-height: 1.1;
 }
+/* what the service is for, on one line; the hover tip and the opened row have all of it. A warning is never cut */
+#terms #cc-list .cc-details > summary .cc-brief:not(.cc-warning) { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #terms #cc-list .cc-brief.cc-warning { color: var(--gold) !important; }
 #terms #cc-list .cc-acts {
   min-height: 0; margin: 0 !important; padding: 4px 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px;

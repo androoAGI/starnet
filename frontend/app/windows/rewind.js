@@ -97,6 +97,15 @@
       return '<div class="mc-url dim" id="rw-health" data-state="missed">A restore point could not be saved for ' + rootLabel(h.lastFailure) + failureOf(h) +
         '. The change made right after it has no restore point of its own.' + kept + '</div>';
     }
+    // THE LINE STANDS BESIDE THE KEY IT SPEAKS OF: what a restore undoes, and how it went, stood below the whole list, out of view
+    // while CONFIRM was asking (S-C 2026-12-24). A rebuilt list gets the line back in the same row.
+    let spokenAt = '';
+    const speakAt = id => {
+      spokenAt = id;
+      const rowEl = id && listEl.querySelectorAll ? Array.from(listEl.querySelectorAll('.mc-row')).find(r => r.dataset.id === id) : null;
+      const acts = rowEl && rowEl.querySelector('.mc-acts');
+      if (acts) acts.append(msgEl); else if (listEl.after) listEl.after(msgEl);
+    };
     async function refresh() {
       try {
         const j = await Harness.api.get('/api/checkpoint?agent=' + encodeURIComponent(agentId));
@@ -110,6 +119,7 @@
         disarm();   // the row that asked is gone with the old list
         listEl.innerHTML = healthNote(j && j.health, snaps, j && j.enabled ? KEPT : NOT_KEPT) + content;
       } catch (_) { listEl.innerHTML = '<div class="mc-detail">The station is not answering. Restore points show here once it is back.</div>'; }
+      speakAt(spokenAt);
     }
     /* ONE QUESTION AT A TIME: the line below names what the armed row would roll back, so asking about another row takes the first
        question back. (One timer was shared by all rows: arming a second row stopped the first one's, and that row stayed on CONFIRM
@@ -129,7 +139,8 @@
         btn.dataset.armed = '1'; btn.textContent = '↶ CONFIRM'; sfx('bad');
         const when = rowEl.dataset.when || 'this point';
         const root = rowEl.dataset.root || (nm + '\'s agent workspace');
-        msgEl.className = 'msg'; msgEl.innerHTML = '<span class="dim">rolls back <b>' + esc(root) + '</b> and removes anything created there since <b>' + esc(when) + '</b> — CONFIRM to continue</span>';
+        speakAt(id);
+        msgEl.className = 'msg'; msgEl.innerHTML = 'Undoes every change made in <b>' + esc(root) + '</b> after this point (<b>' + esc(when) + '</b>) and removes files made there since. Press CONFIRM to go on.';
         armTimer = setTimeout(() => { disarm(); msgEl.innerHTML = ''; }, 5000);
         return;
       }

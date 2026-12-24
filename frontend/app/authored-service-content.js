@@ -67,7 +67,7 @@ const AuthoredServiceContent = (() => {
     const online=bound&&status==='online',error=bound&&status==='error';
     const fired=online&&finite(s.fired)?Math.max(0,Math.min(1,s.fired)):0;
     const c=error?'239,112,77':online?'126,218,210':bound?'193,147,69':'62,76,73';
-    const label=error?'ERROR':online?'ONLINE':bound?(status==='connecting'?'LINKING':'OFFLINE'):'UNBOUND';
+    const label=error?'ERROR':online?'ONLINE':bound?(status==='connecting'?'LINKING':'OFFLINE'):'NOT LINKED';
     const p=specs.connector_portal;
     clipped(g,p.status,()=>{lens(g,p.status,c,online?.55+fired*.45:0);text(g,label,272,255,35,bound?(error?'#efb789':online?'#c5f4de':'#c3aa70'):'#718579',197);});
     if(!bound)return;

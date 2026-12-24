@@ -38,7 +38,7 @@ const Marketplace = (() => {
   let editSteps = [], editAcceptance = [];
   // R3 launch/routine state: the live cron jobs (fetched once when the recipes dossier renders) so a recipe can
   // show a "● live — every morning" indicator, and whether the launch pane is in RUN-NOW or MAKE-ROUTINE mode.
-  let cronJobs = null, cronArmed = false, launchMode = 'run', launchCadence = null;
+  let cronJobs = null, cronHeld = '', launchMode = 'run', launchCadence = null;
   let launchRunAs = null;   // MAKE ROUTINE's RUN AS pick (an agent id); null = the host's ctx.agentId
   let launchPreviewOpen = false;                  // "WHAT GETS SENT" — open by default: seeing the real directive before you commit IS the point
   let tab = 'agents';                            // 'agents' | 'recipes'
@@ -552,7 +552,7 @@ const Marketplace = (() => {
       tab = next; view = 'grid'; laneFilter = 'all'; catFilter = 'all'; sfx('click');
       if (next === 'recipes') bumpRecipeVisits();   // arriving via the tab IS a visit (open() only sees ctx.tab)
       pendingCardAnim = true;   // a tab switch is a fresh context — animate; a filter/search rebuild is not
-      renderBar(); renderStage(); syncTitle(); syncSub(); syncFoot();
+      renderBar(); renderStage(); syncTitle(); syncSub();
     }));
     bar.querySelectorAll('.mkt-lane[data-lane]').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.lane; if (next === laneFilter) return;
@@ -579,14 +579,6 @@ const Marketplace = (() => {
     win.querySelector('.term-foot-k').textContent = plainTitle();
   }
   function syncSub() { const s = root && root.querySelector('#mkt-sub'); if (s) s.innerHTML = subtitleHTML(); }
-  // the footer legend explains the CARD glyphs of the CURRENT tab — clearance pips on AGENTS, setup marks on
-  // RECIPES (the pips legend was plain wrong on the recipes grid). Swapped on every tab change (audit item 8).
-  function footLegendHTML() {
-    return (tab === 'recipes' && hasRecipes())
-      ? 'SETUP&nbsp;&nbsp;<b>▤</b> needs inputs&nbsp;·&nbsp;<b>◷</b> no setup'
-      : 'CLEARANCE&nbsp;&nbsp;<b>◆◆◆</b> DEEP&nbsp;·&nbsp;<b>◆◆</b> BALANCED&nbsp;·&nbsp;<b>◆</b> FAST';
-  }
-  function syncFoot() { const f = root && root.querySelector('#mkt-foot-legend'); if (f) f.innerHTML = footLegendHTML(); }
 
   /* ---------- stage: two-pane (roster + dossier) OR a full-width form ---------- */
   function renderStage() {
@@ -791,7 +783,9 @@ const Marketplace = (() => {
   // The selected class gets one short line above the portrait. Keep its full brief in Role.
   function agentReferenceHTML(s, lead) {
     const details = [s.blurb, s.purpose].map(text => String(text || '').trim()).filter(text => text && text !== lead);
-    const brief = details[0];
+    // a class with a job and nothing more has it in the short line already: the Role page, on its own tab, says it again, never an empty gap
+    const only = ctx && ctx.mode === 'pick' && ctx.summon && !(s.starters && s.starters.length) && !String(s.manual || '').trim();
+    const brief = details[0] || (only ? lead || 'No job is written for this class yet.' : '');
     const instructions = [details[1], s.manual].filter(text => text && text !== brief).join('\n\n');
     return '<div class="mkt-agent-reference">' +
       (brief ? '<p class="mkt-agent-purpose">' + esc(brief) + '</p>' : '') +
@@ -921,7 +915,7 @@ const Marketplace = (() => {
     const helper = summonNameHelp(issue, dup);
     return '<div class="mkt-skinbar mkt-namebar"><label class="mkt-skinlabel" for="mkt-summon-name">NAME</label>' +
       '<input class="mkt-in" id="mkt-summon-name" data-draft type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
-      '<div class="mkt-name-meta"><span role="status" class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
+      '<div class="mkt-name-meta"><span role="status" class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + (used ? used + ' / ' + max : '') + '</span></div></div>';
   }
 
   // SUMMON-only: pick the new agent's APPEARANCE (its own choice — independent of class). A LIVE preview
@@ -1113,7 +1107,7 @@ const Marketplace = (() => {
     if (cronJobs && !force) return Promise.resolve(cronJobs);
     if (cronPending) return cronPending;
     cronPending = readCollection('/api/cron', 'jobs')
-      .then(d => { cronJobs = d.jobs; cronArmed = !!(d.enabled && !d.halted); cronPending = null; return cronJobs; })
+      .then(d => { cronJobs = d.jobs; cronHeld = d.halted ? 'Scheduling is stopped (E-STOP)' : !d.enabled && d.armSet ? 'Scheduling is off' : ''; cronPending = null; return cronJobs; })
       .catch(() => { cronPending = null; return cronJobs || []; });
     return cronPending;
   }
@@ -1298,9 +1292,9 @@ const Marketplace = (() => {
   function liveRoutineBadgeHTML(r) {
     const live = liveRoutinesFor(r.id);
     if (!live) return '';
-    const sched = live.display ? esc(live.display) : 'on a schedule';
+    const sched = live.display ? esc(live.display) : 'see WORK › AUTOMATIONS › SCHEDULES';
     const extra = live.count > 1 ? ' <span class="dim">×' + live.count + '</span>' : '';
-    return '<div class="mkt-r-live"><span class="mkt-r-live-dot" aria-hidden="true">●</span> live as a routine — ' + sched + extra + '</div>';
+    return '<div class="mkt-r-live"><span class="mkt-r-live-dot" aria-hidden="true">●</span> on a schedule — ' + sched + extra + '</div>';
   }
   function recipeDossierHTML() {
     const r = focusRecipe && Recipes.get(focusRecipe);
@@ -2261,7 +2255,7 @@ const Marketplace = (() => {
       root.querySelectorAll('.mkt-candidate-name').forEach(e => { e.textContent = summonButtonName(s); });
       const used = ((typeof AgentId !== 'undefined' && AgentId.normalizeName) ? AgentId.normalizeName(pickedSummonName) : String(pickedSummonName || '')).length;
       const max = (ctx && ctx.displayNameLimit) || (typeof AgentId !== 'undefined' && AgentId.NAME_MAX) || 18;
-      const count = root.querySelector('.mkt-name-count'); if (count) { count.textContent = used + ' / ' + max; count.classList.toggle('over', used > max); }
+      const count = root.querySelector('.mkt-name-count'); if (count) { count.textContent = used ? used + ' / ' + max : ''; count.classList.toggle('over', used > max); }
       const issue = summonNameIssue(), dup = summonNameConflict();
       const help = root.querySelector('.mkt-name-help');
       if (help) {
@@ -3036,7 +3030,7 @@ const Marketplace = (() => {
     if (typeof fetch === 'undefined') return paint([], 'no station — type the service name in the directive instead');
     fetch('/api/connectors', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
       const list = (j && j.connectors) || [];
-      if (!list.length) return paint([], 'no connected services yet — add one in ⇄ ABILITIES');
+      if (!list.length) return paint([], 'no connected services yet — add one in CONNECT › ABILITIES');
       paint(list.map(c => ({ id: c.id, label: c.label || c.id })), '');
     }).catch(() => paint([], 'could not reach the station'));
   }
@@ -3095,10 +3089,10 @@ const Marketplace = (() => {
       // HONEST about the gate (10-03): the backend refuses unattended connector/send calls by default, but an agent
       // on Full Access, the master bypass, or a routine granted connected tools DOES send — "it will not actually
       // send" was a promise the harness can't keep. Name the conditions instead.
-      ? '<div class="mkt-r-warn">⚠ this routine runs UNATTENDED and its directive looks like it may SEND or WRITE something. by default unattended sends are refused, so it can only draft — but if this agent has Full Access, or you grant the routine connected tools, it WILL send without asking. (a heads-up, not a block.)</div>'
+      ? '<div class="mkt-r-warn">⚠ This schedule runs with nobody watching, and its instructions look like they may send or write something. Without your yes it can only draft. If this agent has Full Access, or you allow the schedule your connected tools, it will send without asking.</div>'
       : '';
-    const armNote = (cronJobs != null && !cronArmed)
-      ? '<div class="mkt-r-warn dim">◷ scheduling is currently OFF — your routine is saved but dormant until you enable the scheduler in WORK › AUTOMATIONS › SCHEDULES.</div>' : '';
+    const armNote = cronHeld   // (never set yet = nothing to say: this save turns scheduling on)
+      ? '<div class="mkt-r-warn dim">◷ ' + cronHeld + ', so this will not run until you turn it on in WORK › AUTOMATIONS › SCHEDULES.</div>' : '';
     const routinePanel = (launchMode === 'routine')
       ? '<div class="mkt-r-routine">' +
           '<label class="mkt-lbl">RUN AS<select class="mkt-in" id="mkt-l-runas">' +
@@ -3118,9 +3112,9 @@ const Marketplace = (() => {
           '<button class="bb sm mkt-do-routine">◷ SCHEDULE IT</button></div>'
       : '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
           '<button class="bb sm mkt-do-launch">START SESSION</button>' +
-          '<button class="bb sm mkt-do-makeroutine" title="puts this recipe on a schedule — it becomes a ROUTINE you can manage in WORK › AUTOMATIONS › SCHEDULES">◷ MAKE ROUTINE</button></div>';
+          '<button class="bb sm mkt-do-makeroutine" title="Runs this recipe on a schedule. You find it in WORK › AUTOMATIONS › SCHEDULES.">◷ MAKE SCHEDULE</button></div>';
     const modeNote = (launchMode === 'routine')
-      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b> — it becomes a ROUTINE (manage or stop it any time in WORK › AUTOMATIONS › SCHEDULES).'
+      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b>. Change or stop it any time in WORK › AUTOMATIONS › SCHEDULES.'
       : '▸ opens a new session and starts this workflow with <b>' + esc(who) + '</b>.';
     /* WHAT GETS SENT — the filled directive, live. The dossier shows the raw template with its {tokens}; the last
        thing the Commander saw before committing used to be a form full of blanks, so the actual instruction the
@@ -3136,7 +3130,7 @@ const Marketplace = (() => {
       (launchPreviewOpen ? '<pre class="mkt-r-pv-body" id="mkt-l-preview"></pre>' : '') +
     '</div>';
     return '<div class="mkt-save mkt-launch-form">' +
-      '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE ROUTINE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
+      '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE SCHEDULE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
       '<p class="mkt-hint">' + esc(r.blurb || r.tagline) + '</p>' +
       (fields || '<p class="mkt-hint">this recipe needs no setup — just launch it.</p>') +
       intakeRows +
@@ -3347,19 +3341,19 @@ const Marketplace = (() => {
     fetch('/api/cron', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(res => res.json().catch(() => ({})).then(d => ({ ok: res.ok, d })))
       .then(({ ok, d }) => {
-        if (!ok || (d && d.error)) { sfx('bad'); note((d && d.error) || 'could not schedule the routine', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (!ok || (d && d.error)) { sfx('bad'); note((d && d.error) || 'could not save the schedule', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
         // the mint gate's refusals are 200s with NO error key — treating them as success said "scheduled"
         // about a routine the server refused to create (declined name) or silently swapped for an old one
         // (near-duplicate). Same fix as the AUTOMATION window.
-        if (d && d.declined) { sfx('bad'); note(d.message || 'this routine name was deleted before — pick a different name', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
-        if (d && d.duplicate) { sfx('bad'); note('a similar routine already exists' + (d.job && d.job.name ? (': "' + d.job.name + '"') : '') + ' — nothing new was created', 'warn'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (d && d.declined) { sfx('bad'); note(d.message || 'a schedule with this name was deleted before — pick a different name', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (d && d.duplicate) { sfx('bad'); note('a similar schedule already exists' + (d.job && d.job.name ? (': "' + d.job.name + '"') : '') + ' — nothing new was created', 'warn'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
         cronJobs = null;   // invalidate the cache so the dossier's live-routine badge refreshes
         sfx('click');
         // said as it happened (the server's verdict, never assumed): a routine that cannot fire never reads as scheduled
         const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + cadenceLabel(launchCadence === 'custom' ? null : launchCadence).replace('one-shot', 'on your schedule');
-        if (sch && sch.halted) note('routine saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
-        else if (sch && !sch.armed) note('routine saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
-        else note('routine scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in WORK › AUTOMATIONS › SCHEDULES.', 'good');
+        if (sch && sch.halted) note('schedule saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else if (sch && !sch.armed) note('schedule saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else note('scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in WORK › AUTOMATIONS › SCHEDULES.', 'good');
         launchId = null; launchMode = 'run'; close();
       })
       .catch(() => { sfx('bad'); note('could not reach the scheduler', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } });

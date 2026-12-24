@@ -153,12 +153,10 @@ function fakeStack(tools) {
   A.ok(/if \(!r\.ok\) return/.test(station), 'a 4xx/5xx is detected instead of being parsed as data');
   A.ok(/offline: true/.test(station) && /offline: false/.test(station),
     'readJSON separates "never reached the station" from "the station refused" — a two-state boolean cannot');
-  A.ok(/res\.offline/.test(station), 'the failure line keys off res.offline, so only a real outage says start-it');
-  A.ok(/it is running, so this is not a start-it problem/.test(station),
-    'an errored-but-reachable station says so in words, instead of blaming the station being down');
-  A.ok(/couldn\\?['’]t read this from the station/.test(station),
-    'a failed read is reported as a FAILED READ, never rendered as a confirmed-empty list');
-  A.ok(/HTTP ' \+ res\.status|HTTP ' \+ r\.status/.test(station), 'the status code reaches the user, so the cause is diagnosable');
+  A.ok(/res\.offline/.test(station), 'the failure line keys off res.offline, so only a real outage says the station is not answering');
+  A.ok(/The station answered, but could not read this list/.test(station),
+    'an errored-but-reachable station says so in words, as a FAILED READ: never a station that is down, never a confirmed-empty list');
+  A.ok(/\(error ' \+ res\.status/.test(station), 'the status code reaches the user, so the cause is diagnosable');
 
   // add + edit + reload + status
   A.ok(/id="mc-add"/.test(station), 'ADD/SAVE button present');
@@ -435,5 +433,42 @@ function fakeStack(tools) {
     A.eq(refused.startRowSignIn('fiverr'), true, 'SIGN IN again starts a new flow');
     A.eq(refused.rowMsgs.get('fiverr').text, 'starting sign-in for Fiverr…', 'the next sign-in attempt replaces the kept refusal');
   }
+  /* ---------- 2026-12-24: the row says what a service is for, the page is read again after a change, and the GitHub code
+     stands in its window ---------- */
+  const says = renderCatalog({ id: 'webflow', name: 'Webflow', authType: 'oauth', url: 'x', blurb: 'Build and publish sites' });
+  A.ok(/<span class="cc-brief" data-tip="Build and publish sites">Build and publish sites<\/span><\/summary>/.test(says) && /aria-label="Connection details for Webflow — Build and publish sites"/.test(says),
+    'a service row says what the service is for, whole in its hover tip and its spoken words, never "sign in" beside a key that says SIGN IN');
+  A.ok(/>Local service · Runs beside you<\/span>/.test(renderCatalog({ id: 'loc', name: 'Loc', local: true, blurb: 'Runs beside you' })), 'a local service says both');
+  A.ok(/>Setup saved<\/span>/.test(savedCard), 'a saved one still says it is saved');
+  const lift = (head, ctx) => vm.runInNewContext('(' + A.fnBody(station, head) + ')', ctx);
+  for (const read of [async () => { throw new Error('away'); }, async () => ({ connectors: [] })]) {
+    let platforms = 0; const el = {};
+    await lift('async function refresh() {\n      try {\n        const j = await Harness.api.get(\'/api/connectors\');', {
+      Harness: { api: { get: read } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
+    })();
+    A.eq(platforms, 1, 'every new reading of the connections reads CONNECTED PLATFORMS on the same page again');
+  }
+  {
+    const placed = [], cancelled = [], hung = []; let focused = '';
+    const node = name => ({ name, on: {}, attrs: {}, addEventListener(t, f) { this.on[t] = f; }, setAttribute(k, v) { this.attrs[k] = v; }, focus() { focused = this.name; }, scrollIntoView() {} });
+    const parts = {}, notice = Object.assign(node('notice'), { querySelector: q => parts[q] || (parts[q] = node(q)), contains: () => true, removed: 0, remove() { this.removed++; }, show() {}, showModal() {} , style: {} });
+    const controller = new AbortController();
+    const run = lift('async function ccDeviceSignIn(', {
+      document: { createElement: () => notice, body: { appendChild: n => hung.push(n) }, activeElement: null }, window: {}, body: { querySelectorAll: () => [], isConnected: true }, esc: String,
+      ccCancelSignIn: id => { cancelled.push(id); controller.abort(); }, openSignIn: async () => ({ opened: true }), ccPendingWin: new Map(), ccAttempts: new Map(), ccPending: new Set(), ccResetSignBtn() {},
+      ccMsgEl: null, listEl: { querySelector: () => node('row key') }, ccListEl: { querySelector: () => null }, Harness: { api: { post: async () => ({ ok: true, j: { state: 'pending' } }) } }, setTimeout, U: {}
+    })('github', { before: n => placed.push(n), textContent: '' }, { userCode: 'ABCD-1234', url: 'x', expiresIn: 60, attemptId: 'a' }, controller);
+    await Promise.resolve();
+    A.ok(placed[0] === notice && !hung.length, 'the GitHub code stands in the window, above the line that reports it, never in a box on the page');
+    A.eq(focused, '[data-device-copy]', 'the keyboard starts on COPY CODE');
+    let stopped = 0; if (notice.on.keydown) notice.on.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() { stopped++; } });
+    A.eq(cancelled.join() + stopped, 'github1', 'Escape there cancels the sign-in and leaves the window open');
+    A.ok(notice.removed >= 1 && focused === 'row key', 'and the keyboard goes back to the key that asked');
+    controller.abort();
+  }
+  const line = ok => ({ textContent: 'words', on: ok, classList: { contains() { return ok; }, remove() { ok = false; } } });
+  const done = line(true), failed = line(false);
+  lift('function clearDone() {', { msgEl: done, ccMsgEl: failed, kyMsgEl: line(false) })();
+  A.eq([done.textContent, failed.textContent].join('|'), '|words', 'a removed or switched service takes the earlier "connected" words with it; a refusal stays');
   A.report('connectors-ui');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

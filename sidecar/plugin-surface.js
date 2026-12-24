@@ -72,7 +72,7 @@ function makePluginUiServer(deps) {
   const prefix = deps.prefix || PREFIX;
   const scopeFor = typeof deps.scopeFor === 'function' ? deps.scopeFor : (id, digest) => apitickets.scopePlugin(id, digest);
   const resolve = typeof deps.resolve === 'function' ? deps.resolve : (id) => loader.approvedRecord(id);
-  const goneMsg = deps.goneMessage || 'this plugin was changed or turned off — approve it again in ABILITIES → EXTENSIONS';
+  const goneMsg = deps.goneMessage || 'this plugin was changed or turned off — approve it again in CONNECT › ABILITIES › EXTENSIONS';
   // A DRAFT is locked down harder than an installed plugin (deps.sandbox / deps.extraCsp): its code was written by an
   // agent and never approved, so its page may draw and run but never reach the network, post a form or open a popup
   // — a preview must not be a way to send what the agent read to someone else.

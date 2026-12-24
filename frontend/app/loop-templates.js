@@ -56,7 +56,7 @@
       emoji: '⊹',
       tagline: 'Work until the project\'s own check passes',
       blurb: 'Each pass makes a change, then the station runs YOUR check command and reads the real exit code. ' +
-        'A red check is fed straight back into the next pass with its output. The loop ends when the check ' +
+        'A red check is fed straight back into the next pass with its output. The goal ends when the check ' +
         'genuinely passes — and it can prove the tests were not edited to get there.',
       shape: ['MAKE A CHANGE', 'RUN YOUR CHECK', 'GREEN → REVIEW'],
       rigor: 'hard',
@@ -105,7 +105,7 @@
     },
     {
       id: 'research',
-      name: 'Research Loop',
+      name: 'Research',
       emoji: '◈',
       tagline: 'Dig into a question until it stops yielding',
       blurb: 'Each pass gathers new material on one question, skipping everything already covered, and writes ' +
@@ -246,7 +246,7 @@
       lines.push({ k: 'When it stops', v: 'After ' + (spec.dryStopAfter || 3) + ' passes that turn up nothing new. That is its own report, not a proof.' });
     }
     lines.push({ k: 'Your part', v: spec.gate === 'auto'
-      ? 'Nothing — you gave this loop full access, so it applies its own work. It still stops if it catches itself changing the check.'
+      ? 'Nothing — you gave this goal full access, so it applies its own work. It still stops if it catches itself changing the check.'
       : 'Approve or reject each result. The agent can keep working until ' + spec.queueCap + ' results are waiting for review.' });
     lines.push({ k: 'What it costs', v: (extra.perDayUsd ? ('At most $' + Number(extra.perDayUsd).toFixed(2) + ' a day. ') : 'No daily limit set. ') +
       'You can stop it at any time.' });

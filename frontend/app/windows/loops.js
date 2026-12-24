@@ -92,8 +92,8 @@
     // with the routines lane. wire() runs after mountConsole has appended every pane to `body`, so all
     // the querySelector wiring below resolves exactly as it always did.
     const sections = [
-      { id: 'loops', label: 'ACTIVE LOOPS', glyph: '∞', desc: 'One job that repeats until its goal is reached.', build: frag(secActive) },
-      { id: 'loops-start', fromWorkflow: !!source, label: 'START A LOOP', glyph: '✦', desc: source ? '' : 'Choose one agent, when to stop and how much to spend.', build: frag(secStart) }
+      { id: 'loops', label: 'ACTIVE GOALS', glyph: '∞', desc: 'One job that repeats until its goal is reached.', build: frag(secActive) },
+      { id: 'loops-start', fromWorkflow: !!source, label: 'START A GOAL', glyph: '✦', desc: source ? '' : 'Choose one agent, when to stop and how much to spend.', build: frag(secStart) }
     ];
     function wire() {
     const listEl = body.querySelector('#lp-list'), gateEl = body.querySelector('#lp-gate');
@@ -212,7 +212,7 @@
            vocabulary and unreliable in the Tauri webview — holding the single most valuable input in the whole
            subsystem: the reason rides into the NEXT pass's prompt and is what stops the loop repeating itself. */
         '<div class="lp-why" hidden>' +
-          '<textarea class="key-input lp-why-in" rows="2" placeholder="why? the loop is told this, so it does not repeat the mistake" style="resize:vertical"></textarea>' +
+          '<textarea class="key-input lp-why-in" rows="2" placeholder="why? the goal is told this, so it does not repeat the mistake" style="resize:vertical"></textarea>' +
           '<div class="mc-acts">' +
             '<button class="bb xs danger" data-vact="reject-confirm" data-n="' + p.n + '">✕ CONFIRM REJECT</button>' +
             '<button class="bb xs" data-vact="reject-cancel">CANCEL</button>' +
@@ -314,7 +314,7 @@
       try {
         const j = await Harness.api.get('/api/loops');
         if (generation !== refreshGeneration || !body.isConnected) return;
-        if (!j || !Array.isArray(j.loops)) throw new Error('invalid loops response');
+        if (!j || !Array.isArray(j.loops)) throw new Error('invalid goals response');
         const loops = (j && j.loops) || [];
         // the same read says what waits on review: an APPROVE / REJECT / DELETE here (each ends in this refresh) clears the
         // NEEDS YOU row, the bell and the AUTOMATE badge at once, never up to 25 s later on the watcher's next sweep
@@ -323,23 +323,23 @@
         // station must say so loudly, with the one-click lift, rather than showing loops that will never advance.
         if (j && j.halted) {
           gateEl.innerHTML = '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
-            '<div class="brief-k" style="color:var(--bad)">✕ LOOPS ARE STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your loops are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.' +
-            '<div style="margin-top:8px"><button class="bb xs" id="lp-unhalt">▶ RESUME LOOPS</button></div></div></div>';
+            '<div class="brief-k" style="color:var(--bad)">✕ GOALS ARE STOPPED (E-STOP)</div>' +
+            '<div class="brief-v">Your goals are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.' +
+            '<div style="margin-top:8px"><button class="bb xs" id="lp-unhalt">▶ RESUME GOALS</button></div></div></div>';
           const ub = gateEl.querySelector('#lp-unhalt');
           if (ub) ub.addEventListener('click', async () => {
             ub.disabled = true; sfx('click');
             // The E-STOP lift is a SAFETY claim: a refused request left the durable halt engaged while the station
             // said "loops resumed". Only a 2xx proves the stand-down was lifted (refresh() re-reads it either way).
-            try { const r = await Harness.api.post('/api/loops/control', { action: 'unhalt' }); notify(r.ok ? 'loops resumed' : 'could NOT resume: ' + Harness.api.why(r) + ' — the emergency stop is still engaged', r.ok ? 'good' : 'warn'); }
-            catch (_) { notify('could not reach the station — loops are still stopped', 'warn'); }
+            try { const r = await Harness.api.post('/api/loops/control', { action: 'unhalt' }); notify(r.ok ? 'goals resumed' : 'could NOT resume: ' + Harness.api.why(r) + ' — the emergency stop is still engaged', r.ok ? 'good' : 'warn'); }
+            catch (_) { notify('could not reach the station — goals are still stopped', 'warn'); }
             refresh();
           });
         } else if (loops.length) {
           gateEl.innerHTML = j.armed
-            ? '<span style="color:var(--gold)">● loops running</span> <span class="dim">— they advance when you rule on their work' +
+            ? '<span style="color:var(--gold)">● goals running</span> <span class="dim">— they advance when you rule on their work' +
               (j.inFlight ? ', ' + j.inFlight + ' working now' : '') + '.</span>'
-            : '<span class="dim">○ nothing to advance right now — every loop is waiting, paused or finished.</span>';
+            : '<span class="dim">○ nothing to advance right now — every goal is waiting, paused or finished.</span>';
         } else gateEl.innerHTML = '';
 
         if (loops.length) {
@@ -392,7 +392,7 @@
         }
       } catch (_) {
         if (generation !== refreshGeneration || !body.isConnected) return;
-        gateEl.textContent = 'Could not refresh loops — displayed state may be out of date. Retrying…';
+        gateEl.textContent = 'Could not read your goals again. What you see may be old. Trying again…';
       } finally {
         refreshing = false;
         if (refreshAgain && body.isConnected) { refreshAgain = false; refresh(); }
@@ -445,10 +445,10 @@
                on disk is the app claiming a tree state that does not exist. */
             const undone = (r && r.undone && r.undone.length) || 0;
             notify(verdict === 'approved'
-              ? 'approved #' + n + ' — kept' + (r && r.branch ? ' on ' + r.branch : '') + ', the loop continues'
+              ? 'approved #' + n + ' — kept' + (r && r.branch ? ' on ' + r.branch : '') + ', the goal continues'
               : 'rejected #' + n + (cas ? ' (+' + cas + ' discarded)' : '')
                 + (undone ? ' — ' + undone + ' commit' + (undone === 1 ? '' : 's') + ' reverted' : '')
-                + ' — the loop will try again',
+                + ' — the goal will try again',
               verdict === 'approved' ? 'good' : 'warn');
             if (r && r.undoNote) notify(r.undoNote, 'warn');
           }
@@ -471,8 +471,8 @@
         // ⛔ A REFUSAL RESOLVES — Harness.api.post rejects only when no answer came, so this toast reads r.ok. It used to
         // announce a delete the sidecar refused, with the still-present row re-drawn underneath it by refresh().
         sfx('bad');
-        try { const r = await Harness.api.post('/api/loops/remove', { id }); notify(r.ok ? 'loop deleted' : 'could not delete this loop: ' + Harness.api.why(r), r.ok ? 'good' : 'warn'); }
-        catch (_) { notify('could not reach the station — the loop was not deleted', 'warn'); }
+        try { const r = await Harness.api.post('/api/loops/remove', { id }); notify(r.ok ? 'goal deleted' : 'could not delete this goal: ' + Harness.api.why(r), r.ok ? 'good' : 'warn'); }
+        catch (_) { notify('could not reach the station — the goal was not deleted', 'warn'); }
         refresh(); return;
       }
       if (act === 'pause' || act === 'resume') {
@@ -486,11 +486,11 @@
           await Promise.race([
             (async () => {
               const response = await Harness.api.post('/api/loops/control', { id, action: act }, { signal: controller.signal });
-              if (!response.ok) throw new Error('Could not ' + act + ' this loop: ' + Harness.api.why(response));
+              if (!response.ok) throw new Error('Could not ' + act + ' this goal: ' + Harness.api.why(response));
             })(),
-            new Promise((_, reject) => { deadline = setTimeout(() => { reject(new Error('No acknowledgement received. Refresh the loop state before retrying.')); controller.abort(); }, 15000); })
+            new Promise((_, reject) => { deadline = setTimeout(() => { reject(new Error('The station did not answer. See what the goal says before you try again.')); controller.abort(); }, 15000); })
           ]);
-          notify(act === 'pause' ? 'loop paused' : 'loop resumed', 'good');
+          notify(act === 'pause' ? 'goal paused' : 'goal resumed', 'good');
         } catch (error) { notify(error.message || 'could not reach the station', 'warn'); sfx('bad'); }
         finally {
           clearTimeout(deadline); ++refreshGeneration;
@@ -504,7 +504,7 @@
     // ---------- START A LOOP: pick a shape, fill two blanks ----------
     // ---------- STEP 1: pick a shape ----------
     function shapeCards() {
-      const tpl = T(); if (!tpl) { shapesEl.innerHTML = '<div class="mc-detail">loop shapes unavailable</div>'; return; }
+      const tpl = T(); if (!tpl) { shapesEl.innerHTML = '<div class="mc-detail">the kinds of goal could not be loaded — close and open this window again</div>'; return; }
       shapesEl.innerHTML = tpl.list(!!source).map(t =>
         // (org D10 polish) a picker tile is glyph + name + one short stat: what the loop does is its tip, never a sentence under the name
         '<button type="button" class="lp-shape' + (t.id === pickedId ? ' on' : '') + '" aria-pressed="' + (t.id === pickedId) + '" data-tpl="' + esc(t.id) + '" data-tip="' + esc(t.tagline) + '" aria-description="' + esc(t.tagline) + '">' +
@@ -549,7 +549,7 @@
 
       const projectRow = t.needsProject
         ? '<label class="mc-lbl">Which project? <span style="color:var(--bad)">*</span>' +
-          '<div class="lp-dir"><input id="lp-dir" class="key-input" placeholder="the folder this loop works in" value="' + esc(pickedDir) + '" autocomplete="off">' +
+          '<div class="lp-dir"><input id="lp-dir" class="key-input" placeholder="the folder this goal works in" value="' + esc(pickedDir) + '" autocomplete="off">' +
           '<button class="bb xs" id="lp-pick" type="button">PICK</button></div></label>'
         : '';
       /* THE CHECK COMMAND IS NO LONGER A QUESTION when we can answer it ourselves. Typing a shell command is
@@ -568,7 +568,7 @@
         checkRow +
         // WHO RUNS IT is a real choice, not an advanced setting — it belongs in the open.
         (source ? '<details class="lp-who"><summary></summary>' : '<div class="mc-lbl"><span>Which agent runs it</span>')+
-          '<div class="lp-agent-pick" role="group" aria-label="Loop agent">' +
+          '<div class="lp-agent-pick" role="group" aria-label="Goal agent">' +
             roster.map(a => '<button type="button" class="rt-agent-btn' + (a.id === loopAgentId ? ' active' : '') + '" aria-pressed="' + (a.id === loopAgentId) + '" data-agent="' + esc(a.id) + '" style="--rt-agent-color:' + esc(a.color || 'var(--ph)') + '">' +
               '<span class="rt-agent-dot"></span><span class="rt-agent-name">' + esc(a.name || a.id) + '</span></button>').join('') +
           '</div>' + (source ? '</details>' : '</div>') +
@@ -640,7 +640,7 @@
           rowEl.className = 'lp-checkline';
           rowEl.innerHTML = '<label class="mc-lbl">What command checks this project? <span style="color:var(--bad)">*</span>' +
             '<input id="lp-checktext" class="key-input" placeholder="npm test" value="' + esc(current || '') + '" autocomplete="off">' +
-            '<span class="dim">' + esc(why || 'the station runs it after each pass to know when the loop is done') + '</span></label>';
+            '<span class="dim">' + esc(why || 'the station runs it after each pass to know when the goal is done') + '</span></label>';
           const inp = rowEl.querySelector('#lp-checktext');
           inp.addEventListener('input', () => { checkEl.value = inp.value; gate(); });
           inp.focus();
@@ -764,7 +764,7 @@
           const r = res.j || {};
           if (r && typeof r.checkApproval === 'string') checkApproval = { id: r.checkApproval, workdir: extra.workdir, cmd: cmdNow };
           const warn = !res.ok ? 'the check could not be tried: ' + Harness.api.why(res)
-            : r.alreadyGreen ? 'that check ALREADY passes — this loop would finish immediately with nothing to do'
+            : r.alreadyGreen ? 'that check ALREADY passes — this goal would finish immediately with nothing to do'
             : r.couldNotRun ? 'that command could not run — ' + String(r.summary || '').slice(0, 90) : null;
           if (warn) {
             preflightOk = true;   // armed: the next click goes ahead regardless
@@ -785,7 +785,7 @@
         const res = await Harness.api.post('/api/loops', spec);
         if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); releaseStart(); return; }
         msgEl.textContent = '';
-        notify(t.id==='step-goal' ? 'Goal started. Review progress in Work › Automations.' : 'loop started — it runs until ' + (t.rigor === 'hard' ? 'your check passes' : 'it stops finding things'), 'good');
+        notify(t.id==='step-goal' ? 'Goal started. Review progress in Work › Automations.' : 'goal started — it runs until ' + (t.rigor === 'hard' ? 'your check passes' : 'it stops finding things'), 'good');
         sfx('click');
         formEl.querySelectorAll('.lp-p').forEach(el => { el.value = ''; delete el.dataset.dirty; });
         delete formEl.querySelector('#lp-cap').dataset.dirty;
@@ -843,7 +843,7 @@
     if (!n) { if (dot) dot.remove(); return; }
     if (!dot) { dot = document.createElement('span'); dot.className = 'lp-badge'; btn.appendChild(dot); }
     dot.textContent = String(n);
-    dot.title = n + ' loop result' + (n === 1 ? '' : 's') + ' waiting on you';
+    dot.title = n + ' goal result' + (n === 1 ? '' : 's') + ' waiting on you';
   }
 
   let reviewWaiting = [];
@@ -893,8 +893,8 @@
     if (fresh.length && typeof StationUI !== 'undefined' && StationUI.h && StationUI.h.notify) {
       const f = fresh[0];
       StationUI.h.notify(fresh.length === 1
-        ? '∞ ' + (f.l.name || 'a loop') + ' has work for you — #' + f.p.n + ' ' + (f.p.title || '')
-        : '∞ ' + fresh.length + ' loop results are waiting on your review', 'good', undefined, { kind: 'needs', key: 'loops-review', go: { term: 'loops' } });
+        ? '∞ ' + (f.l.name || 'a goal') + ' has work for you — #' + f.p.n + ' ' + (f.p.title || '')
+        : '∞ ' + fresh.length + ' goal results are waiting on your review', 'good', undefined, { kind: 'needs', key: 'loops-review', go: { term: 'loops' } });
     }
   }
   // first sweep after boot settles, then a slow heartbeat (watch() gates itself via PollGate.away()).

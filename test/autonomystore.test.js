@@ -36,6 +36,31 @@ global.fetch=async(url,opts)=>{
   server={initiative:'leash',reach:'observe',leashPerDay:6};mem[key]='broken';await S.init();assert.equal(S.get().leashPerDay,6,'reload uses server despite missing cache');
   global.fetch=async()=>{throw new Error('offline');};await S.refresh();assert.equal(S.status().loaded,false);assert.match(S.status().error,/offline/);
   global.fetch=original;await S.refresh();assert.equal(S.status().loaded,true);assert.equal(S.status().error,'');
+  // ONE SLOW ANSWER (12-24): the page said "signal is aborted without reason" and stayed "Unavailable" until SYSTEM was closed
+  const EasyPanel=require('../frontend/app/easypanel.js'),realTimeout=global.setTimeout,realInterval=global.setInterval,realClear=global.clearInterval;
+  let tick=null,stopped=0,visible=true,asked=0,painted=0,answers=false;
+  global.setInterval=fn=>{tick=fn;return 7;};global.clearInterval=()=>{stopped++;};
+  global.setTimeout=(fn,ms)=>realTimeout(fn,ms>=1000?1:ms);   // the station's 15 seconds pass at once
+  const slow=(url,opts)=>new Promise((res,rej)=>opts.signal.addEventListener('abort',()=>rej(opts.signal.reason)));
+  global.fetch=(url,opts)=>{asked++;return answers?original(url,opts):slow(url,opts);};
+  const settle=async()=>{for(let i=0;i<60;i++)await new Promise(r=>realTimeout(r,1));};
+  const line={dataset:{},textContent:''},limits={textContent:''},el={isConnected:true,getClientRects:()=>visible?[1]:[]};
+  const paint=()=>{painted++;EasyPanel.autonomySummary(line,limits,S.summary(),S.status(),S.describe());};
+  await S.watch(el,paint);
+  assert.equal(line.textContent,'The autonomy settings could not be read. The station did not answer in time. StarNet asks again by itself.','a slow answer is said in plain words');
+  assert.equal(limits.textContent,'Unavailable','and no value is shown that could not be read');
+  asked=0;tick();tick();assert.equal(asked,0);tick();await settle();assert.equal(asked,1,'on the screen it asks again every few seconds');
+  assert.equal(limits.textContent,'Unavailable');
+  asked=0;visible=false;for(let i=0;i<9;i++)tick();assert.equal(asked,0,'out of sight it does not ask');
+  answers=true;visible=true;tick();await settle();assert.equal(asked,1,'opened again: it asks at once');
+  assert.equal(S.status().error,'');assert.notEqual(limits.textContent,'Unavailable','and the page is right by itself');assert.doesNotMatch(line.textContent,/did not answer/);
+  asked=0;for(let i=0;i<9;i++)tick();await settle();assert.equal(asked,0,'with its answer it is quiet');
+  answers=false;fail=true;const lostWrite=await S.setLeash(3);fail=false;assert.equal(lostWrite.ok,false);assert.match(S.status().error,/^This change could not be confirmed\. /);
+  answers=true;tick();tick();tick();await settle();assert.equal(S.status().loaded,true);assert.match(S.status().error,/^This change could not be confirmed\. /,'a read that works never takes back what was said about a lost change');
+  global.fetch=async()=>{throw new TypeError('Failed to fetch');};await S.refresh();assert.match(S.status().error,/^The autonomy settings could not be read\. The station did not answer\.$/);
+  global.fetch=async()=>({ok:true,json:async()=>JSON.parse('<')});await S.refresh();assert.doesNotMatch(S.status().error,/JSON|token/);
+  el.isConnected=false;tick();assert.equal(stopped,1,'a closed page stops asking');
+  global.setTimeout=realTimeout;global.setInterval=realInterval;global.clearInterval=realClear;global.fetch=original;await S.refresh();assert.equal(S.status().error,'');
   let emitted=0;global.U={bus:{emit:()=>emitted++}};await S.setLeash(12);assert.equal(emitted,0);
   fail=true;assert.equal((await S.reset()).ok,false);assert.equal(S.get().initiative,server.initiative);
   fail=false;await S.reset();assert.equal(mem[key],undefined);assert.equal(S.get().initiative,'propose');assert.equal(server.initiative,'propose','reset returns to the new-station default');assert.equal(calls.at(-1).resumeHalt,false);

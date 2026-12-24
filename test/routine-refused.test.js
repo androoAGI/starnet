@@ -272,15 +272,15 @@ const plain = html => String(html).replace(/<[^>]+>/g, '');
       ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'done', outcome: 'succeeded' }]];
     const fire = { runId: 'rn1', outcome: 'succeeded' };
     const refusedPress = body ? await press(run, { lastFire: fire, lastRefused: { runId: 'rn1', count: 1, tools: ['fs_write'] } }) : { toast: [], out: '' };
-    A.eq(refusedPress.toast, ['routine finished, but 1 action was not allowed: fs_write', 'warn'], 'Run Now: a press whose action was not allowed toasts that, as a warning, never a green "routine ran"');
-    A.eq(refusedPress.out, '<span style="color:var(--warn)">⚠ routine finished, but 1 action was not allowed: fs_write</span><div class="dim">Done. The report is published.</div>',
+    A.eq(refusedPress.toast, ['schedule finished, but 1 action was not allowed: fs_write', 'warn'], 'Run Now: a press whose action was not allowed toasts that, as a warning, never a green "routine ran"');
+    A.eq(refusedPress.out, '<span style="color:var(--warn)">⚠ schedule finished, but 1 action was not allowed: fs_write</span><div class="dim">Done. The report is published.</div>',
       'Run Now: and says it above the reply in its inline result');
     const cleanPress = body ? await press(run, { lastFire: fire }) : { toast: [], out: '' };
-    A.eq([cleanPress.toast, cleanPress.out], [['routine ran', 'good'], 'Done. The report is published.'], 'Run Now: a press with nothing refused on its record says exactly what it did');
+    A.eq([cleanPress.toast, cleanPress.out], [['schedule ran', 'good'], 'Done. The report is published.'], 'Run Now: a press with nothing refused on its record says exactly what it did');
     const otherFire = body ? await press(run, { lastFire: fire, lastRefused: { runId: 'rn0', count: 1, tools: ['fs_write'] } }) : { toast: [] };
-    A.eq(otherFire.toast, ['routine ran', 'good'], 'Run Now: another fire\'s refusal is not this press\'s');
+    A.eq(otherFire.toast, ['schedule ran', 'good'], 'Run Now: another fire\'s refusal is not this press\'s');
     const stoppedLine = body ? await press(run, { lastFire: { runId: 'rn1', outcome: 'stopped' }, lastRefused: { runId: 'rn1', count: 1, tools: ['fs_write'] } }) : { toast: [] };
-    A.eq(stoppedLine.toast, ['routine stopped before it finished', ''], 'Run Now: a fire whose line was stopped is still said as the stop');
+    A.eq(stoppedLine.toast, ['schedule stopped before it finished', ''], 'Run Now: a fire whose line was stopped is still said as the stop');
   }
 
   A.report('routine-refused');

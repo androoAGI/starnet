@@ -79,7 +79,7 @@ A.eq(D._argDigest(''), '', 'no args, no digest');
 // ---- the task label never guesses ----
 const t = D._taskOf({ runId: 'zz', trigger: 'schedule', task: '' });
 A.eq(t.known, false, 'a routine run with no local conversation has no known task text');
-A.ok(/scheduled routine/i.test(t.text), 'it says what started it instead');
+A.ok(/^A schedule\b/.test(t.text), 'it says what started it instead');
 
 // ---- the agent's screen: transcript rows → screens (full args before the tool runs, full result after) ----
 const rows = [
