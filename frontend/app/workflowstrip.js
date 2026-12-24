@@ -770,7 +770,13 @@ const WorkflowStrip = (() => {
       if(shelfTimer) clearTimeout(shelfTimer);
       shelfTimer=null;
       Object.assign(shelf,{note,sure,op:null});
-      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=null; if(current() && !d) paint(); } },5000);
+      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=null; if(current() && !d) unarm(sure.id); } },5000);
+    }
+    // Only that key takes its first word back. Drawing the whole page again took the keyboard from whoever had gone on to another key.
+    function unarm(id) {
+      const n=shown?.querySelector('#ws-doom-'+id);
+      if(!n?.classList.contains('armed')) return;
+      n.classList.remove('armed'); n.removeAttribute('aria-label'); n.textContent='Delete';
     }
     // The yes is for the workflow exactly as it was shown. What changed since, a job, or a check that could not be read: nothing is deleted.
     async function deleteOld(id) {
