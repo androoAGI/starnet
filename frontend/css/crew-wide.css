@@ -1,0 +1,193 @@
+/* THE CREW PANEL, DRAGGED WIDE (Andrew 12-23, of the mock: "We need to do it exactly like this"). leftrail.js holds the edge
+   and its stops, crewrail.js reads the panel's real width and marks it:
+     .cf-mid    a chat carries its last reply and the picture it made
+     .cf-wide   an agent is a row, a chat is a card
+   The rows are the list's own. This sheet changes their shape and leaves the lights, words and menus to crew-metal.css.
+   Shape first, for every skin; the station's finish after it. #left is named twice so that one rule outranks each skin's
+   own list row without a copy per skin. */
+
+/* ---- the edge you drag ---- */
+#screen-game .crew-resizer .crew-say {
+  position: absolute; left: 22px; top: calc(50% - 17px); height: 34px; padding: 0 13px; display: none; align-items: center;
+  white-space: nowrap; pointer-events: none; font: 19px/1 'VT323',monospace; letter-spacing: 1px; text-transform: uppercase; color: #fff;
+  border-radius: 9px; background: #0b0905; box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb),.6), 0 0 0 1px #000, 0 3px 8px #000;
+}
+#screen-game .crew-resizer .crew-say.crew-say-left { left: auto; right: 22px; }
+#screen-game .crew-resizer .crew-stop {
+  position: absolute; top: 0; bottom: 0; width: 2px; display: none; pointer-events: none; background: rgba(var(--ph-rgb),.5);
+}
+#screen-game .crew-resizer .crew-stop.crew-stop-at { background: #fff; }
+#screen-game .crew-resizer.crew-held .crew-say { display: flex; }
+#screen-game .crew-resizer.crew-held .crew-stop:not([hidden]) { display: block; }
+#screen-game .crew-resizer:focus-visible { outline: none; }
+#screen-game .crew-resizer:focus-visible .col-resizer-grip { opacity: 1; }
+/* The grip is a chrome key let into the seam. It lights while the edge is held, pointed at or on the keyboard. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-grip {
+  position: relative; flex: none; width: 16px; height: 88px; opacity: 1; border: 0; border-radius: 8px; corner-shape: round;
+  background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); transition: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-grip::after {
+  content: ''; position: absolute; inset: 26px 5px;
+  background: repeating-linear-gradient(180deg,#05080b 0 2px,rgba(255,255,255,.4) 2px 3px,transparent 3px 6px);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer:is(:hover,.crew-held,:focus-visible) .col-resizer-grip { background: var(--vx-cap-on); }
+
+/* ---- back to the names: the fold key's own look, with two arrows ---- */
+#left #crew-narrow[hidden] { display: none !important; }
+body.glass-demo:not(.hud-mode) #screen-game #left > h3 #crew-narrow {
+  --pip-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M5 2h2v1h-2zM4 3h2v1h-2zM3 4h2v1h-2zM2 5h2v1h-2zM1 6h2v2h-2zM2 8h2v1h-2zM3 9h2v1h-2zM4 10h2v1h-2zM5 11h2v1h-2zM11 2h2v1h-2zM10 3h2v1h-2zM9 4h2v1h-2zM8 5h2v1h-2zM7 6h2v2h-2zM8 8h2v1h-2zM9 9h2v1h-2zM10 10h2v1h-2zM11 11h2v1h-2z'/%3E%3C/svg%3E");
+}
+
+/* A window too narrow for the columns has no edge to drag, so it offers no overview. */
+#cf-tools .ws-menu-item[hidden] { display: none !important; }
+@media (max-width: 1000px) {
+  #cf-tools .ws-menu-item[data-cf=bench], #screen-game #left #cf-stack .cf-clip > button[data-cf=bench] { display: none !important; }
+}
+
+/* ---- the switch: chats that are going on, or the ones put away ---- */
+html body #screen-game #left#left.cf-on #cf-menu .cf-seg { display: flex; flex: none; height: 32px; padding: 3px; border-radius: 16px; background: var(--vx-lcd,rgba(0,0,0,.35)); box-shadow: var(--vx-well-shadow,inset 0 0 0 1px rgba(var(--ph-rgb),.26)); }
+html body #screen-game #left#left.cf-on #cf-menu .cf-seg[hidden] { display: none; }
+html body #screen-game #left#left.cf-on #cf-menu .cf-seg button {
+  position: static; display: block; width: auto; height: 26px; min-height: 26px; min-width: 0; padding: 0 12px; border: 0; border-radius: 13px 5px 5px 13px;
+  font: 17px/26px 'VT323',monospace; white-space: nowrap; color: var(--vx-core,var(--ph-bright)); background: none; box-shadow: none;
+  &:last-child { border-radius: 5px 13px 13px 5px; }
+  &:is(:hover,:focus-visible) { background: rgba(var(--ph-rgb),.16); }
+  &:focus-visible { outline: 1px solid var(--vx-core,var(--ph-bright)); outline-offset: -1px; }
+  &[aria-pressed=true] { color: var(--vx-ink-hot,var(--ink)); background: var(--vx-cap-on,var(--ph)); box-shadow: var(--vx-cap-on-shadow,none); }
+}
+
+/* ---- what a wider panel adds to a chat ---- */
+#left .ws-row > :is(.cf-said,.cf-go,.cf-note,.cf-pic) { display: none; }
+html body #screen-game #left#left.cf-on:is(.cf-mid,.cf-wide):not(.cf-browse) #cf-stack :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
+  & > .cf-detail { display: none !important; }
+  & > .cf-said {
+    grid-area: said; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+    font: 17px/1.12 'VT323',monospace; letter-spacing: normal; text-align: left; text-transform: none; white-space: normal; text-shadow: none;
+    color: var(--deck-muted,var(--text));
+  }
+  &.sel > .cf-said { color: color-mix(in srgb,var(--vx-core,var(--ph-bright)) 60%,#fff); }
+  & > .cf-pic { grid-area: pic; object-fit: cover; object-position: center; box-shadow: 0 0 0 1px #000; background: #05070a; }
+}
+
+/* ---- MEDIUM: the last reply under each chat ---- */
+html body #screen-game #left#left.cf-on.cf-mid:not(.cf-browse) #cf-stack :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
+  --cf-lead: var(--cf-lamp-x,22px);
+  grid-template-columns: var(--cf-lead) minmax(0,1fr) auto auto; grid-template-rows: auto !important;
+  grid-template-areas: "dot title pin meta" ". said said said" ". group group group" ". runs runs runs";
+  padding: 5px var(--cf-edge,8px) 7px 0 !important; align-content: center;
+  & > .ws-title { font: 19px/1.2 'VT323',monospace !important; }
+  & > .ws-agent-group { grid-area: group; }
+  & > .ws-runs { grid-area: runs; justify-self: start; }
+  &.cf-has {
+    grid-template-columns: var(--cf-lead) 76px minmax(0,1fr) auto auto;
+    grid-template-areas: "dot pic title pin meta" ". pic said said said" ". pic group group group" ". . runs runs runs";
+    & > .cf-pic { display: block; width: 66px; height: 48px; border-radius: 4px; align-self: center; }
+  }
+}
+
+/* ---- WIDE: each agent a row, each chat a card ---- */
+html body #screen-game #left#left.cf-on.cf-wide:not(.cf-browse) #cf-stack {
+  --cw-rim: var(--cf-rim,rgba(var(--ph-rgb),.3)); --cw-top: var(--cf-rim-top,var(--cw-rim)); --cw-foot: var(--cf-rim-foot,var(--cw-rim));
+  --cw-round: var(--cf-round,8px); --cw-gold: var(--cf-gold,var(--gold)); --cw-ground: #0d0f13; --cw-card: 206px;
+  display: grid; grid-template-columns: calc(184px + var(--cf-in,0px)) minmax(0,1fr); align-content: start; row-gap: var(--cf-gap,9px);
+  padding-top: var(--cf-gap,6px);
+  &::after { grid-column: 1/-1; height: 0; }
+  & > :is(#ws-search-results,#ws-wrap) { display: none !important; }
+  & > .cf-none:not([hidden]) { grid-column: 1/-1; order: 9999; margin: 0; padding: 26px; text-align: center; font: 18px/1.2 'VT323',monospace; color: var(--deck-muted,var(--text)); }
+
+  /* the agent */
+  & #crew > .crew-row {
+    display: grid !important; grid-template-columns: minmax(0,1fr); align-content: start; justify-items: start; align-self: stretch; gap: 0;
+    width: auto; min-height: 0; margin: 0 0 0 var(--cf-in,0px) !important; padding: 13px 10px 12px 14px !important;
+    border-radius: var(--cw-round) 0 0 var(--cw-round) !important;
+    box-shadow: inset 0 1px var(--cw-top), inset 1px 0 var(--cw-rim), inset 0 -1px var(--cw-foot), inset -1px 0 rgba(255,255,255,.12), 0 0 0 1px #000 !important;
+    /* hidden by the room filter, or by a search that found neither the agent nor a chat of its own */
+    &:is(.cf-out,[hidden]:not(.cf-hit)) { display: none !important; }
+    & .crew-portrait { justify-self: start; margin: 0 0 8px !important; }
+    & .crew-main { width: 100%; padding-right: 0; }
+    /* The panel is wide, this column is not. readability.css sets the name's size from this role, and a long name takes a
+       second line here rather than losing its end. */
+    --sn-type-section: 19px;
+    & .crew-nm { white-space: normal; overflow-wrap: anywhere; }
+    & .cf-who { max-height: 2.56em; }
+    & .cf-count {
+      position: static; transform: none; justify-self: start; margin-top: 5px; text-align: left; font-size: 16px; line-height: 1.3; color: var(--deck-muted,var(--text)) !important;
+      &::after { content: none !important; }
+    }
+  }
+  /* its chats */
+  & .cf-drawer { align-self: stretch; margin: 0 1px 0 0; border-radius: 0 var(--cw-round) var(--cw-round) 0; transition: none; }
+  & .cf-clip {
+    display: grid; grid-template-columns: repeat(var(--cf-cols,3),minmax(0,1fr)); gap: 9px; align-content: start; padding: 10px !important; transition: none;
+    border-radius: 0 var(--cw-round) var(--cw-round) 0;
+    box-shadow: inset 0 1px var(--cw-top), inset -1px 0 var(--cw-rim), inset 0 -1px var(--cw-foot), inset 6px 0 7px -5px #000;
+  }
+  /* One grid for all of an agent's cards, whichever list they come from. */
+  & .cf-clip :is(.cf-page:not([hidden]),#ws-wrap,#ws-wrap #workstreams) { display: contents !important; }
+  & .cf-clip :is(.ws-agent-empty,.ws-arch-row,.proj-empty) { display: none !important; }
+  & .cf-clip > button[data-cf=bench] { display: none !important; }
+  & .cf-clip > button[data-cf=older]:not([hidden]) {
+    grid-column: 1/-1; grid-row: auto; width: auto; min-height: 30px; margin: -2px -2px -5px !important; padding: 0 6px 0 4px !important; border-radius: 6px !important; box-shadow: none;
+    justify-content: flex-start;
+  }
+
+  /* the card */
+  & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
+    box-sizing: border-box; height: var(--cw-card); min-height: 0 !important; margin: 0 !important; padding: 8px 10px 10px !important; overflow: hidden;
+    grid-template-columns: 22px minmax(0,1fr) auto auto; column-gap: 0; row-gap: 0; align-content: stretch; align-items: start;
+    grid-template-areas: "dot . pin meta" "title title title title" "group group group group" "pic pic pic pic" "said said said said" "runs runs runs runs" "go go go go";
+    grid-template-rows: 22px auto auto 0 minmax(0,1fr) auto auto !important;
+    border: 0; border-radius: 8px !important; background: var(--cw-ground) !important;
+    box-shadow: inset 0 1px rgba(222,229,236,.3), inset 0 0 0 1px rgba(178,188,200,.28) !important;
+    &:is(.cf-older,.cf-away) { display: none !important; }
+    & > .ws-dot { grid-area: dot; justify-self: start; align-self: center; margin: 0 0 0 1px; }
+    & > :is(.ws-title,.ws-rename) { grid-area: title; margin: 0; }
+    & > .ws-title {
+      display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal !important; overflow: hidden !important; overflow-wrap: anywhere;
+      padding: 5px 0; font: 20px/1.05 'VT323',monospace !important; text-align: left;
+    }
+    & > :is(.ws-meta,.cf-state) { align-self: center; font-size: 16px !important; line-height: 16px !important; }
+    & > .ws-pin { align-self: center; }
+    & > .ws-kebab { grid-area: meta; align-self: center; }
+    & > .ws-agent-group { grid-area: group; }
+    & > .ws-runs { grid-area: runs; justify-self: start; margin-top: 5px; }
+    & > .cf-said { -webkit-line-clamp: 5; }
+    /* A job or a decision with no chat of its own says what it is about in the same place. */
+    &[data-cf=activity] > .cf-detail:not([hidden]) {
+      grid-area: said; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; margin: 0;
+      font: 17px/1.12 'VT323',monospace; color: var(--deck-muted,var(--text));
+    }
+    & > .cf-note { display: block; grid-area: go; margin-top: 7px; font: 16px/1.1 'VT323',monospace; text-align: left; color: var(--deck-muted,var(--text)); }
+    & > .cf-go {
+      display: grid; place-items: center; grid-area: go; justify-self: stretch; height: 30px; margin-top: 7px; border-radius: 6px;
+      font: 17.5px/1 'VT323',monospace; letter-spacing: normal; text-shadow: none; color: var(--vx-ink-hot,var(--ink)); background: var(--vx-cap-on,var(--ph));
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.4), 0 0 0 1px #040506;
+      &:hover { filter: brightness(1.1); }
+    }
+    &:is(:hover,:focus-visible) { background: #16171a !important; box-shadow: inset 0 0 0 1px var(--ph) !important; }
+    &:is(.cf-asks,.attn) {
+      background: linear-gradient(180deg,rgba(var(--gold-rgb),.17),rgba(var(--gold-rgb),.04) 60%), var(--cw-ground) !important; box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb),.6) !important;
+      & > .cf-said { -webkit-line-clamp: 4; }
+    }
+    &.sel {
+      background: linear-gradient(180deg,rgba(var(--ph-rgb),.46),rgba(var(--ph-rgb),.14) 70%), var(--cw-ground) !important; box-shadow: inset 0 0 0 2px var(--ph) !important;
+    }
+    &.cf-has {
+      grid-template-rows: 22px auto auto minmax(0,1fr) auto auto auto !important;
+      & > .cf-pic { display: block; width: 100%; height: 100%; min-height: 0; border-radius: 5px; }
+      & > .ws-title { -webkit-line-clamp: 1; }
+      & > .cf-said { -webkit-line-clamp: 2; margin-top: 6px; }
+      &.cf-asks > .cf-said { display: none; }
+    }
+  }
+  /* the free slot */
+  & .cf-clip > .cf-plus:not([hidden]) {
+    display: grid; place-content: center; justify-items: center; gap: 9px; box-sizing: border-box; height: var(--cw-card); margin: 0; padding: 0; border: 0; border-radius: 8px;
+    font: 17.5px/1.2 'VT323',monospace; letter-spacing: normal; text-transform: none; cursor: pointer; color: var(--cf-quiet,var(--text)); background: none; box-shadow: inset 0 0 0 1px rgba(178,188,200,.16);
+    &::before { content: ''; width: 16px; height: 16px; background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor,currentColor) center / 2px 100% no-repeat; }
+    &:is(:hover,:focus-visible) { color: #fff; background: #16171a; box-shadow: inset 0 0 0 1px var(--ph); }
+    &:focus-visible { outline: 1px solid var(--deck-screen,var(--ph-bright)); outline-offset: -1px; }
+  }
+}
+#cf-stack .cf-clip > .cf-plus[hidden], #cf-stack > .cf-none[hidden] { display: none; }
+#screen-game #left:not(.cf-wide) #cf-stack .cf-clip > .cf-plus { display: none; }

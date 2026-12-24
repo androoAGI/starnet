@@ -1919,6 +1919,7 @@ test/schedule-own-request.test.js
 test/crew-focus.test.js
 test/crew-search.test.js
 test/crew-search-names.test.js
+test/crew-wide.test.js
 test/crewjobs.test.js
 test/workflow-routes.test.js
 test/workstation-layout.test.js

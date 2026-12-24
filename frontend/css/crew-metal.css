@@ -1,4 +1,4 @@
-/* VECTOR A | The room rail, COMMS return point and two docked windows.
+/* VECTOR A | The room rail, COMMS return point and the docked Work window.
    Use the station's seats, lamps and displays. Other skins keep the base layouts.
    The silver keys and their recessed channel match VECTOR's CREW and NEEDS YOU heads. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
@@ -532,90 +532,6 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     padding: 4px 10px; border: none; border-radius: 7px;
     background: var(--vx-cap); color: var(--vx-core); box-shadow: var(--vx-cap-shadow);
     &:hover { background: var(--vx-cap-hot); }
-  }
-
-  /* Session Overview shares the station deck's screen and button finishes. */
-  & #terms .term.cf-bench:not(.pw) .cb-page {
-    --cb-trim: 4px;
-    gap: 9px;
-    & .cb-scopes, & .cb-bar {
-      flex: none; align-items: center;
-      min-height: 38px; padding: var(--cb-trim); gap: 4px; border-radius: 19px;
-      background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
-    }
-    & .cb-scopes { scrollbar-width: thin; }
-    & :is(.cb-scopes,.cb-bar) button {
-      min-height: 30px; border: 0; border-radius: 6px; padding: 2px 9px;
-      font-size: 17px; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-      &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); }
-      &:first-child { border-radius: 15px 6px 6px 15px; }
-      &:last-child { border-radius: 6px 15px 15px 6px; }
-      &[aria-pressed=true] { color: var(--vx-ink-hot); text-shadow: var(--deck-print); background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); }
-    }
-    & .cb-scopes button { flex: 1 0 auto; text-align: center; }
-    & .cb-bar {
-      background: var(--vx-capsule);
-      & > span {
-        flex: 1; color: var(--deck-muted); background: var(--vx-well); box-shadow: var(--vx-well-shadow);
-        text-transform: uppercase; letter-spacing: 1px; padding: 6px 11px; border-radius: 5px; font-size: 16px;
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      }
-      & button[data-cb=new] {
-        background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
-        color: var(--vx-ink); text-shadow: var(--deck-print); padding-inline: 13px;
-        &:is(:hover,:focus-visible) { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
-      }
-    }
-    & .cb-grid { gap: 10px; padding: 3px; }
-    & .cb-tile, & .cb-empty {
-      border-radius: 13px; padding: 6px; border: none;
-      background: var(--vx-veilg),linear-gradient(180deg,#aeb6c1,#404957 15px,#171c24 37px,#222833 84%,#505964 97%,#252b32);
-      box-shadow: var(--vx-veil),inset 0 1px 0 #dfe5eb,inset 0 -1px 0 #000,0 0 0 1px #050608,0 2px 3px #000b;
-    }
-    & .cb-tile {
-      & header {
-        padding: 2px 7px 2px 2px; min-height: 27px; gap: 7px;
-        background: var(--deck-channel); box-shadow: var(--vx-read-shadow); border-radius: 9px 9px 4px 4px;
-        & span {
-          padding: 3px 7px; font-size: 17px; line-height: 1; letter-spacing: 1px;
-          background: var(--deck-plate); box-shadow: var(--deck-plate-shadow);
-          color: var(--vx-ink); text-shadow: var(--deck-print); border-radius: 7px 4px 4px 4px;
-        }
-        & b { font-size: 17px; letter-spacing: 1px; color: color-mix(in srgb,var(--cb-hue) 75%,white); }
-        & em { font-size: 15px; }
-        & em:empty { width: 27px; height: 9px; background: var(--deck-ribs); }
-      }
-      & .cb-face {
-        background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); color: var(--deck-screen);
-        border: none; border-radius: 5px; padding: 10px; margin: 5px 0; gap: 6px;
-        & strong { color: var(--deck-screen); line-height: 1; font-size: 22px; }
-        & .cb-reply { color: var(--deck-muted); line-height: 1.04; }
-        & img:not([hidden]) ~ .cb-reply { max-height: 1.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        & img:not([hidden]) { flex: 1 1 0; min-height: 0; }
-        & .cb-path { font-size: 16px; flex: none; }
-        & img { max-height: 124px; border-radius: 3px; }
-        &:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--cb-hue),var(--vx-well-shadow); }
-      }
-      & footer {
-        flex: none; display: flex; gap: 4px;
-        & button {
-          border: none; padding: 2px 5px; flex: 1; text-align: center; min-height: 27px;
-          font-size: 17px; border-radius: 5px; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-          &:first-child { border-bottom-left-radius: 9px; }
-          &:last-child { border-bottom-right-radius: 9px; }
-          &:hover { background: var(--vx-cap-hot); }
-          &.cb-highlight { background: var(--vx-cap-on); color: var(--vx-ink-hot); box-shadow: var(--vx-cap-on-shadow); }
-        }
-      }
-      &.cb-wait header span { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
-    }
-    @container (max-width: 680px) {
-      & .cb-scopes button { padding-inline: 5px; font-size: 16px; }
-      & .cb-grid { gap: 7px; }
-      & .cb-tile .cb-face { padding: 7px; font-size: 17px; }
-      & .cb-tile .cb-face strong { font-size: 20px; }
-      & .cb-tile header { gap: 5px; }
-    }
   }
 
   /* Work stays docked. Running, editing and reading use the same transport. */

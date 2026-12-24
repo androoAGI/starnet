@@ -243,6 +243,16 @@ const ContextStrip = (() => {
     const visible=!!(m.waiting || m.files.length || fact.goal || fact.check!=null || (long && goal));
     return {...m,label,goal,visible,check:fact.check};
   }
+  /* What a chat says on the crew panel once there is room for it: the run's own status, else the reply it ended on, else what
+     was asked. The same truth as detail(), with the picture it made and whether its check passed. */
+  function card(w,needs) {
+    let m=snapshot(w,needs);
+    if (m.files.length || !(m.status || m.reply)) m=model(w,needs);
+    const file=m.files.find(f=>visual(f.path)) || null;
+    const said=m.status || (m.reply && (App.railReply ? App.railReply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
+    const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;
+    return {file,said,check};
+  }
   function image(f) {
     return Chat.workspaceFileRefs(f.aid,(f.live?'writing:':'return:')+f.rid,f.root || undefined).image(f.path);
   }
@@ -340,5 +350,5 @@ const ContextStrip = (() => {
     }
     draw(w,m);
   }
-  return {render,model,detail,remember,forget,thumbnail,open,review,visual};
+  return {render,model,card,detail,remember,forget,image,open,review,visual};
 })();

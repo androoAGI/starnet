@@ -639,7 +639,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   A.ok(css.includes('#screen-game.active > #stage-wrap {') && css.includes('#stage-wrap .cam-hud { display: none !important; }'), 'the widget shows the world alone: no camera frame, no station controls');
   A.ok(css.includes('html:not(.hud-mode) #chat-panel :is(.hud-ctl, .hud-nav) { display: none !important; }'), 'back in the full station the COMMS panel shows none of the HUD controls');
   A.ok(css.includes('html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; }')
-    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\);\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
+    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\) \|\| rail;\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
     'a toast sits inside the HUD window (the rack seats on the bottom bar, which the HUD hides; a 356px card ran off a 254px agent cam)');
   A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto !important;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
   A.ok(js.includes("root.addEventListener('resize', onWindowResize);") && js.includes('S.widgetUser = { w, h }') && js.includes('S.widgetUser = prefs.widget || null;') && js.includes('|| S.widgetUser) return;'),
@@ -695,18 +695,8 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
     // a round trip through the HUD (a window folded to a 400px panel and back) brings the crew rail back at the width the
     // Commander chose, never the narrow one the panel forced (seen 11-28: 307px came back at 232)
     const lr = read('frontend/app/leftrail.js');
-    const onResize = /window\.addEventListener\('resize', \(\) => \{\n([\s\S]*?)\n  \}\);/.exec(lr);
-    A.ok(!!onResize, 'the crew rail re-clamps on resize');
-    if (onResize) {
-      const run = (saved, cur) => {
-        const got = [];
-        new Function('localStorage', 'getComputedStyle', 'game', 'WKEY', 'applyW', onResize[1])(
-          { getItem: k => (k === 'starnet.crewrail.w' ? saved : null) }, () => ({ getPropertyValue: () => cur }), {}, 'starnet.crewrail.w', w => got.push(w));
-        return got;
-      };
-      A.eq(run('307', '232px'), [307], 'the rail comes back at the Commander\'s saved width once the window widens again');
-      A.eq(run(null, '280px'), [280], 'a rail nobody sized re-clamps where it is');
-    }
+    // (its round trip runs in crew-wide.test.js, on the real seam)
+    A.ok(lr.includes("window.addEventListener('resize', fit, true);") && lr.includes("const saved = () => parseInt(store.get(WKEY), 10) || 0;"), 'the crew rail is fitted again on resize, from the saved width');
   }
   const side = readSidecarSource();
   A.ok(has(side, "source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }", 'if (r.internal) row.internal = true;') && has(js, 'r.internal || workerRuns.has'),

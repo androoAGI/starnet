@@ -10338,11 +10338,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       return r && r.width > 0 && r.height > 0 ? r : null;
     };
-    const bar = box('bottombar'), stage = box('stage-wrap');
+    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
+    // With the station covered (COMMS or the wide Crew panel) a card has only a side panel to stand on: the Crew panel's foot.
+    const bar = box('bottombar'), stage = box('stage-wrap') || rail;
     if (!bar || !stage) return;
     const z = uiZoom();
     // Keep clickable notifications off the live Crew rows, including during a rail resize.
-    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
     const x = rail && stage.right - rail.right >= 230 * z ? Math.max(bar.left, stage.left, rail.right + 8 * z) : bar.left;
     const cap = (stage.right - x) / z;
     if (cap > 0) stack.style.setProperty('--toast-cap', cap + 'px');   // wrapping changes the height

@@ -78,7 +78,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
     document:doc,window:{dispatchEvent(){}},Event:page.Event,World:page.World,U:{esc:String},SFX:{click(){}},el:id,$:id,
     Workstreams:W,GroupChat:{membersOf:()=>[]},agents:new Map(crew.map(a=>[a.id,a])),railAgentFilter:null,railView:'sessions',
     MutationObserver:class {constructor(f){c.crewChanged=f;} observe(){}},present:crew,runningAgents:new Map(),crewQuery:'',activity:()=>'',agentLive:()=>false,
-    requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
+    size:'',flat:()=>false,requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
     mode:'',waiting:false,previous:null,chosen:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),pins:new Set(),shut:new Set(),anchor:null,CHAT:'.cf-page > button.ws-row[data-session]'
   });
   const rowClick=/left\.addEventListener\('click',(event=>\{\s*const row=event\.target\.closest\('#crew \.crew-row'\);[\s\S]*?\n    \}),true\);/.exec(rail)[1];

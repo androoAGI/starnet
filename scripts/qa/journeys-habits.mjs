@@ -1556,7 +1556,7 @@ async function habitCrewList(me) {
     await me.press('a', { ctrl: true }); await me.type('Door hours'); await me.press('Enter');
     const named = await me.until(`Workstreams.titleOf(Workstreams.get('ws_new3')) === 'Door hours'`, 3000);
     await me.check('S1', NAMED, !!named && await me.sees(...row('Door hours')), 'the chat is called ' + J(await me.js(`Workstreams.titleOf(Workstreams.get('ws_new3'))`)));
-    const on = () => me.js(`document.activeElement.closest('[data-session],.ws-row')?.querySelector('.ws-title,.cb-face > strong')?.textContent || document.activeElement.tagName`);
+    const on = () => me.js(`document.activeElement.closest('[data-session],.ws-row')?.querySelector('.ws-title')?.textContent || document.activeElement.tagName`);
     await me.check('S4', STAYS, !!await me.untilThat(async () => (await on()) === 'Door hours', 2000), 'the keyboard stands on ' + J(await on()));
     const all = await me.js('Workstreams.list().length');
     await me.rightClick(...row('Door hours')); await me.click(MENU + ' .ws-menu-item', 'Delete');
@@ -1568,18 +1568,18 @@ async function habitCrewList(me) {
     await me.check('S1', GONE, !now[0] && now[1] === all - 1, `${all} chats before, ${now[1]} after`);
   });
 
-  const BACK = 'Escape ends the naming of a chat in Session Overview, and the window stays';
+  const BACK = 'Escape ends the naming of a chat in the wide crew list, and the list stays wide';
   await me.part([['S1', BACK]], async () => {
     await me.js("[...document.querySelectorAll('button')].find(b => /session overview/i.test(b.getAttribute('aria-label') || b.title || b.textContent)).focus()"); await me.press('Enter');
-    // the first tile a person can really point at
-    const tile = () => me.js("(() => { const t = [...document.querySelectorAll('.cb-tile[data-session]')].find(x => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); t?.setAttribute('data-h8t', ''); return t?.querySelector('.cb-face > strong')?.textContent; })()");
-    const name = await me.untilThat(tile, 8000);
-    if (!name) throw new CannotDo('Session Overview never opened');
+    // the first card a person can really point at
+    const card = () => me.js("(() => { if (!document.querySelector('#left.cf-wide')) return ''; const t = [...document.querySelectorAll('#cf-stack button.ws-row[data-session]')].find(x => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); t?.setAttribute('data-h8t', ''); return t?.querySelector('.ws-title')?.textContent; })()");
+    const name = await me.untilThat(card, 8000);
+    if (!name) throw new CannotDo('the crew list never went wide');
     await sleep(600); await me.rightClick('[data-h8t]'); await me.click(MENU + ' .ws-menu-item', 'Rename');
     await me.type('Half a na'); await me.press('Escape'); await sleep(500);
-    const now = await me.js("[!!document.querySelector('.cb-tile[data-session]')?.checkVisibility(), document.activeElement.closest('.cb-tile')?.querySelector('.cb-face > strong')?.textContent || '']");
-    await me.check('S1', BACK, now[0] && now[1] === name, (now[0] ? 'the window is open' : 'the window closed') + ', the keyboard stands on ' + J(now[1]) + ', the chat is still ' + J(name));
-    await me.press('Escape');
+    const now = await me.js("[!!document.querySelector('#left.cf-wide'), document.activeElement.closest('#cf-stack .ws-row')?.querySelector('.ws-title')?.textContent || '']");
+    await me.check('S1', BACK, now[0] && now[1] === name, (now[0] ? 'the list is wide' : 'the list went back to names') + ', the keyboard stands on ' + J(now[1]) + ', the chat is still ' + J(name));
+    await me.click('#crew-narrow'); await me.until("!document.querySelector('#left.cf-wide')", 2000);
   });
 
   const LONG = 'A long list of chats stays folded to its newest while you look at it';

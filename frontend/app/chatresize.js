@@ -87,10 +87,31 @@
   // growing does that). Widening here took the strip of station a shrinking window leaves beside a wide rail, which
   // 0.15.4 kept (measured in the page: COMMS 867 and a 141px stage, against 1008 and none).
   const rail = document.getElementById('left');
+  // ONE exception (12-23, the crew panel that drags wide, leftrail.js): what the panel took for its replies and cards, past
+  // the 430 px of its names, COMMS takes back as the panel narrows again. `lent` is the width it had before.
+  const panel = document.getElementById('chat-panel');
+  const crewWide = () => { const l = document.getElementById('left'); return !!(l && l.getBoundingClientRect && l.getBoundingClientRect().width > 430); };
+  let lent = 0, lentSet = false, tookWide = false, seenW = window.innerWidth;
   const holdInside = () => {
+    const sameWindow = window.innerWidth === seenW;
+    seenW = window.innerWidth;
+    if (!sameWindow) { lent = 0; tookWide = false; }
     if (game.classList.contains('comms-expanded')) return;
-    const cur = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10);
-    if (cur) apply(cur);
+    const cur = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10) || 0;
+    const have = cur || (panel && panel.getBoundingClientRect ? Math.round(panel.getBoundingClientRect().width) : 0);
+    if (!have) return;
+    const most = maxWidth();
+    if (lent && crewWide()) tookWide = true;
+    if (lent && tookWide) {
+      if (most >= lent && !lentSet) game.style.removeProperty('--chat-w'); else apply(lent);
+      if (most >= lent) { lent = 0; tookWide = false; }
+    } else if (have > most) {
+      if (sameWindow && stageShown()) {
+        if (!lent) { lent = have; lentSet = !!cur; }
+        tookWide = crewWide();
+      }
+      apply(have);
+    } else if (cur) apply(cur);
   };
   if (rail && typeof ResizeObserver === 'function') new ResizeObserver(holdInside).observe(rail);
 
@@ -133,7 +154,7 @@
     try { if (typeof SFX === 'object' && SFX.press) SFX.press(); } catch (_) {}
   }
   handle.addEventListener('pointerdown', e => {
-    dragging = true;
+    dragging = true; lent = 0; tookWide = false;
     pinned = !!log && log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
     document.body.classList.add('col-resizing');
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
