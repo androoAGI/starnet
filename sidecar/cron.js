@@ -499,8 +499,7 @@
   let placeWord = null;
   function namesPlace(rest) {
     if (!placeWord) {
-      let cities = [];
-      try { cities = Intl.supportedValuesOf('timeZone').map(z => z.split('/').pop().replace(/_/g, ' ').toLowerCase()).filter(c => !/^(?:wake|center|troll|reunion)$/.test(c)); } catch (_) { }
+      const cities = (typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []).map(z => z.split('/').pop().replace(/_/g, ' ').toLowerCase()).filter(c => !/^(?:wake|center|troll|reunion)$/.test(c));
       placeWord = new RegExp('(?:^| )(?:' + cities.concat('boston|san francisco|seattle|miami|atlanta|dallas|houston|washington|austin|california|texas|florida|mumbai|delhi|bangalore|beijing|munich|hamburg|frankfurt|barcelona|milan|geneva|manchester|edinburgh|uk|usa|england|britain|scotland|ireland|germany|france|spain|italy|poland|india|china|japan|korea|australia|canada|mexico|brazil|europe|asia'.split('|')).join('|') + ')(?= |$)');
     }
     return placeWord.test(rest);
