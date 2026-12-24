@@ -18,8 +18,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
    ten photos made it 53 MB: every step of every reply, in any group, copied, read, parsed and wrote it all on the station's only thread
    (1.2 s each). A copy of a group hands the text of its files on as it is, for a string cannot change; and a store with more than BIG of it
    is written beside the work, under the same lock, in the same order and as safely (temp file, sync, rename), without reading our own last
-   write back first. A smaller store is written exactly as before. */
-const BIG = 4 * 1024 * 1024;
+   write back first while the file is still that write (its stat). A smaller store is written exactly as before. */
+const BIG = 4 * 1024 * 1024;   // d.big: a test's own limit (persist.conformance runs every fault over both ways)
 const cloneGroup = g => {
   if (!g || !Array.isArray(g.artifacts) || !g.artifacts.length) return clone(g);
   const out = clone({ ...g, artifacts: g.artifacts.map(({ content, ...a }) => a) });
@@ -88,18 +88,19 @@ function makeGroupSessions(d) {
   // fn(next, draft) edits `next`, a shallow copy of the committed state; draft(key) swaps in a private clone of that group
   // to mutate. Every group fn replaced or added is committed as its JSON round trip, so memory holds exactly what disk
   // holds (no undefined/NaN, and nothing a caller still references).
-  // now: written before this turn of the thread ends, whatever its size (a stop may be the last thing this process does)
-  let wrote = false;   // the main file is this process's own last write
+  // now: once it has the lock it is written at once, whatever its size (a stop may be the last thing this process does). A large write under way is
+  // finished first; a stop whose process dies in that moment is still one, for the next start pauses every group with unfinished work.
+  let own = null;   // the main file as this process's last write left it. One that is gone, torn or another's since is read again first, so its bytes are kept and it never becomes the .bak unread
   function transact(fn, now) {
     return store.mutex.run('all', () => {
       const cur = committed(), next = { groups: Object.assign({}, cur.groups), templates: cur.templates };
       const out = fn(next, key => (next.groups[key] = cloneGroup(cur.groups[key])));
       for (const k of Object.keys(next.groups)) if (next.groups[k] !== cur.groups[k]) next.groups[k] = cloneGroup(next.groups[k]);
       if (next.templates !== cur.templates) next.templates = clone(next.templates);
-      const done = () => { wrote = true; committedState = freeze(next); syncAsks(); return out; };
-      const prior = wrote ? { status: 'ok' } : undefined;
-      wrote = false;
-      if (now || !d.fs.promises || filesOf(next) <= BIG) { store.set('all', next); return done(); }
+      const done = () => { own = store.signature('all'); committedState = freeze(next); syncAsks(); return out; };
+      const prior = own && own === store.signature('all') ? { status: 'ok' } : undefined;
+      own = null;
+      if (now || !d.fs.promises || filesOf(next) <= (d.big ?? BIG)) { store.set('all', next); return done(); }
       return store.setAsync('all', next, prior).then(done);
     });
   }

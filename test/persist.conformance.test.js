@@ -28,6 +28,9 @@
       Then a crash at every write point of each store's write, and the read-modify-write paths (durable-store update()
       and the channel store's callers re-read before they write, so they carry prior bytes in the main; update() keeps
       an unhandled corrupt record a refusal; a locked channel file is a typed refusal, never empty).
+      The group store (2e) is run through group-sessions.js itself, small (synchronous) and large (fs.promises, with and
+      without prior), against the same faults at a start and while it runs, a crash at every write point, and a stop that
+      meets a large write under way.
    3. Files written by the base code, legacy siblings beside them, read back unchanged.
    4. The composition manifest: index.js binds persist.host with the options this suite composes, its writer is the
       update freeze over durable-write, and no sidecar composition of makeDurableJsonStore, makeChannelStore,
@@ -56,6 +59,7 @@ const { writeFileDurable: writeFileDurableRaw } = require('../sidecar/durable-wr
 const { makeChannelStore } = require('../sidecar/channels/store.js');
 const { makeSaveStore } = require('../sidecar/savestore.js');
 const { makeDeliverableStore } = require('../sidecar/deliverable-store.js');
+const { makeGroupSessions } = require('../sidecar/group-sessions.js');
 const RJ = require('../sidecar/run-journal.js');
 const Recovery = require('../sidecar/workspace-recovery.js');
 const SR = require('../sidecar/station-record.js');
@@ -925,6 +929,284 @@ function same(got, want, label) {
       }
     }));
 
+    // 2e. THE GROUP STORE (group-sessions.js), through the module itself. Its file carries every shared photo, so above `big` it is written
+    //     through setAsync (fs.promises) and, while the file is still this process's own last write, with prior { status: 'ok' }. The same
+    //     faults, three ways: a small store (the synchronous set), a large one's first write after a start (no prior) and a large one over
+    //     its own last write (prior). A row's one outcome holds for all three; `own` names the few that differ, and why.
+    //     Every row with hard links and without them; the other errnos of the no-hard-links family take the rows that make a .bak.
+    const TWO_MODES = ['link', 'EPERM'];
+    const GROUP_DEPS = {
+      path, now: () => 1, log() {}, isBusy: () => false, roster: () => [{ id: 'agent', name: 'NOVA' }], freezeCommitted: true, sweepMs: 3600000,
+      uploadFile: (name, content) => ({ name, content, encoding: 'base64', bytes: 3, hash: 'h' }), decodeFile: f => ({ id: f.id, name: f.name }),
+      validateProjectRoot: async r => r, projectGone: async () => ''
+    };
+    const SMALL = Infinity, LARGE = -1;   // where `big` lies: every write below it, or every write above it
+    let groupIds = 0;
+    const groupStore = (io, dir, big, execute) => makeGroupSessions(Object.assign({}, GROUP_DEPS, { fs: io, root: dir, big, id: () => 'id' + (++groupIds), execute: execute || (async () => ({ ok: true })) }));
+    const groupFile = dir => path.join(dir, 'group-sessions.json');
+    // the real fs, both ways of it, behind one gate: a rule or a kill is named by the synchronous call and meets its fs.promises twin too.
+    // A write that is killed tears (its first half is on disk). A flush is a step like any other (it can fail, or be the last one), but the disk is
+    // not made to do it: a process that dies leaves what it wrote, flushed or not, and thousands of real flushes take minutes.
+    function bothWays(linkMode) {
+      const f = { rules: {}, killAt: 0, calls: 0, dead: false, async: 0 };
+      const named = new Map(), open = new Set();
+      const ctx = { pathOf: fd => named.get(fd) || '' };
+      const gate = (op, args, tear) => {
+        if (f.dead) throw injected('KILLED', op);
+        if (MUTATING.has(op) && ++f.calls === f.killAt) { f.dead = true; if (tear) tear(); throw injected('KILLED', op); }
+        if (op === 'linkSync' && linkMode !== 'link') throw injected(linkMode, op);
+        const code = f.rules[op] ? f.rules[op](args, ctx) : null;
+        if (code && code !== 'NO-PROGRESS') throw injected(code, op);
+        return code === 'NO-PROGRESS';
+      };
+      const io = Object.create(fs);
+      for (const op of Object.keys(fs).filter(k => /Sync$/.test(k) && typeof fs[k] === 'function')) io[op] = function () {
+        const a = Array.from(arguments);
+        if (gate(op, a, op === 'writeSync' ? () => fs.writeSync(a[0], a[1], a[2], a[3] >> 1) : null)) return 0;
+        if (op === 'fsyncSync') return undefined;
+        const out = fs[op].apply(fs, a);
+        if (op === 'openSync') { named.set(out, String(a[0])); open.add(out); }
+        if (op === 'closeSync') open.delete(a[0]);
+        return out;
+      };
+      const handle = (fh, file) => {
+        const h = {
+          write: async (b, off, len, pos) => (gate('writeSync', [h, b, off, len, pos], () => fs.writeSync(fh.fd, b, off, len >> 1)) ? { bytesWritten: 0 } : fh.write(b, off, len, pos)),
+          datasync: async () => { gate('fsyncSync', [h]); }, sync: async () => { gate('fsyncSync', [h]); },
+          close: async () => { gate('closeSync', [h]); open.delete(fh); return fh.close(); }
+        };
+        named.set(h, file); open.add(fh);
+        return h;
+      };
+      const twin = (name, op) => async (...a) => { gate(op, a); return fs.promises[name](...a); };
+      const promises = {
+        open: async (...a) => { gate('openSync', a); return handle(await fs.promises.open(...a), String(a[0])); },
+        rename: async (...a) => { gate('renameSync', a); if (a[1] === f.main) f.async++; return fs.promises.rename(...a); },
+        unlink: twin('unlink', 'unlinkSync'), mkdir: twin('mkdir', 'mkdirSync'), readFile: twin('readFile', 'readFileSync')
+      };
+      Object.defineProperty(io, 'promises', { value: promises });
+      // the process is gone: the system closes what it had open
+      const bury = async () => { for (const x of open) { try { if (typeof x === 'number') fs.closeSync(x); else await x.close(); } catch (_) { /* closed already */ } } open.clear(); };
+      return { io, f, bury };
+    }
+    const awake = setInterval(() => {}, 1000);   // the writer's wait before it tries a refused rename again does not keep a process alive
+    await quietly(() => (async () => {
+      // the exact bytes the module writes for one group holding one shared file; a value is that file under another title
+      const madeIn = fresh('group-made');
+      reset();
+      const maker = groupStore(bothWays('link').io, madeIn, LARGE);
+      const G = (await maker.create({ members: ['agent'], leadId: 'agent', title: 'x' })).id;
+      await maker.attach(G, { name: 'photo.jpg', content: 'cGhvdG8=', key: 'k' });
+      maker.close();
+      const made = JSON.parse(fs.readFileSync(groupFile(madeIn), 'utf8'));
+      A.eq([made.groups[G].artifacts.length, made.groups[G].artifacts[0].content], [1, 'cGhvdG8='], 'the group rows carry a shared file');
+      const as = (s, doc) => { const d = JSON.parse(J(doc || made)); Object.assign(d.groups[G], { title: VALUES[s].k, revision: 1 }); return J(d); };
+      const symOf = raw => {
+        let d; try { d = JSON.parse(raw); } catch (_) { return raw; }
+        if (!d || !d.groups || !d.groups[G]) return raw;
+        d.groups[G].revision = 1;
+        return SYMS.find(s => as(s) === J(d)) || J(d);
+      };
+      const kind = { enc: s => as(s) };
+      const seen = dir => { const l = look(groupFile(dir)); return { main: symOf(l.main), bak: symOf(l.bak), forensic: l.forensic.map(x => { const i = x.indexOf('='); return x.slice(0, i + 1) + symOf(x.slice(i + 1)); }), temps: l.temps }; };
+      const failed = e => { const c = e && e.code; return c === 'ESTORE_UNREADABLE' ? 'refused:unreadable' : c === 'ESTORE_CORRUPT' ? 'refused:corrupt' : c === 'ESTORE_UNSEEN' ? 'refused:unseen' : 'threw:' + (c || (e && e.message) || e); };
+      const read = async gs => {
+        try {
+          await gs.ready;
+          const row = (await gs.list()).groups.find(g => g.id === G);
+          if (!row) return 'empty';
+          const file = (await gs.get(G)).artifacts[0];
+          return 'value:' + ((await gs.file(G, file.id)).content === 'cGhvdG8=' ? SYMS.find(s => VALUES[s].k === row.title) : 'FILE LOST');
+        } catch (e) { return failed(e); }
+      };
+      const write = async (gs, s) => {
+        try { await gs.ready; await gs.configure(G, { title: VALUES[s].k, revision: (await gs.get(G)).revision }); return 'ok'; }
+        catch (e) { return failed(e); }
+      };
+      const plant = (file, x) => { if (fs.existsSync(file)) fs.unlinkSync(file); if (x !== '-') fs.writeFileSync(file, bytesOf(kind, x)); };
+
+      /* A START: the matrix's own rows. The start reads the file and writes it back, so a write that cannot land is met there; and the store has no
+         onCorrupt: a record it cannot read, with no .bak, is refused with every byte where it was, never opened as "no groups". */
+      const refusedAs = (code, main, bak) => ({ read: 'refused:' + code, afterRead: undefined, mainAfterRead: undefined, write: 'refused:' + code, main, bak, forensic: [] });
+      const stuck = code => ({ read: 'threw:' + code, write: 'threw:' + code, main: 'V1', bak: 'V1' });
+      const AT_START = {
+        absent: null,   // its own row below: a start on nothing writes the empty store
+        'update freeze': null,   // the group store takes no host writer (nor did it in 0.16.0): an update holds the replies themselves (holding), group-update-wait has it
+        'torn main, no .bak': refusedAs('corrupt', T1, '-'), 'torn both': refusedAs('corrupt', T1, TB), 'move-aside fails': refusedAs('corrupt', T1, '-'), 'preserve fails': refusedAs('corrupt', T1, '-'),
+        'second quarantine after a restart': Object.assign(refusedAs('corrupt', T1 + '-2', '-'), { read2: 'refused:corrupt', write2: 'refused:corrupt' }),
+        'boot read unreadable, then a later write': refusedAs('unreadable', 'V1', 'V0'),
+        'rename fails': stuck('EPERM'), 'short write': stuck('ESHORTWRITE'), 'fsync fails': stuck('EIO')
+      };
+      for (const linkMode of TWO_MODES) {
+        const big = LARGE, tag = 'INV-1 [group store, a start | link ' + linkMode + '] ';
+        for (const row of ROWS) {
+          if (AT_START[row.id] === null) continue;
+          const dir = fresh('group-start'), file = groupFile(dir), lock = { on: true };
+          if (row.seed.main !== undefined) plant(file, row.seed.main);
+          if (row.seed.bak !== undefined) plant(file + '.bak', row.seed.bak);
+          const w = bothWays(linkMode), got = {};
+          w.f.main = file; w.f.rules = row.rules ? row.rules(file, lock) : {};
+          reset();
+          let gs = groupStore(w.io, dir, big);
+          got.read = await read(gs);
+          got.afterRead = seen(dir).forensic;
+          if (row.unlockBeforeWrite) lock.on = false;
+          got.write = await write(gs, 'V2'); gs.close();
+          if (row.restart) {
+            plant(file, row.restart); reset(); gs = groupStore(w.io, dir, big);
+            got.read2 = await read(gs); got.write2 = await write(gs, 'V2'); gs.close();
+          }
+          Object.assign(got, seen(dir));
+          if (row.want.afterUnlock) { reset(); const again = groupStore(bothWays(linkMode).io, dir, big); got.afterUnlock = await read(again); again.close(); }
+          const want = Object.assign({ temps: [] }, row.want, AT_START[row.id]);
+          for (const k of Object.keys(want)) if (want[k] === undefined || k === 'mainAfterRead') delete want[k];
+          same(got, want, tag + row.id);
+        }
+        const dir = fresh('group-start-absent');
+        reset();
+        const gs = groupStore(bothWays(linkMode).io, dir, big), none = await read(gs);
+        await gs.create({ members: ['agent'], leadId: 'agent', title: 'first' }); gs.close();
+        A.eq([none, Object.values(JSON.parse(look(groupFile(dir)).main).groups).map(g => g.title), look(groupFile(dir)).forensic, look(groupFile(dir)).temps], ['empty', ['first'], [], []], tag + 'absent: it starts empty and keeps the first group');
+      }
+
+      /* WHILE IT RUNS: disk V1 with V0 as its .bak, memory V1; the fault comes; V2 is written; the fault goes; V3 is written; another start. */
+      const WAYS = [['small', SMALL, true], ['large, no prior', LARGE, false], ['large, prior', LARGE, true]];
+      const running = async (dir, w, big, ownWrite) => {
+        const file = groupFile(dir);
+        w.f.main = file;
+        plant(file, ownWrite ? 'V0' : 'V1');
+        reset();
+        const gs = groupStore(w.io, dir, big);
+        await gs.ready;
+        if (ownWrite) A.eq(await write(gs, 'V1'), 'ok', 'group fixture: its own write');
+        else plant(file + '.bak', 'V0');
+        const l = seen(dir);
+        if (l.main !== 'V1' || l.bak !== 'V0') A.eq([l.main, l.bak], ['V1', 'V0'], 'group fixture: V1 with V0 behind it');
+        return gs;
+      };
+      const noKeep = { copyFileSync: a => (forensicDest(a) ? 'ENOSPC' : null), linkSync: a => (forensicDest(a) ? 'EPERM' : null), openSync: a => (a[1] === 'wx' ? 'ENOSPC' : null) };
+      const noRename = code => f => ({ renameSync: a => (a[1] === f ? code : null) });   // EPERM is tried again for a while first, EIO is not
+      const RUNNING = [
+        { id: 'no fault', everyMode: true, want: { write: 'ok', main: 'V2', bak: 'V1', forensic: [] } },
+        { id: 'rename fails', rules: noRename('EPERM'), want: { write: 'threw:EPERM', main: 'V1', bak: 'V1', forensic: [] } },
+        { id: 'short write', rules: f => ({ writeSync: (a, ctx) => (mainTemp(f, ctx.pathOf(a[0])) ? 'NO-PROGRESS' : null) }), want: { write: 'threw:ESHORTWRITE', main: 'V1', bak: 'V1', forensic: [] } },
+        { id: 'write fails', rules: f => ({ writeSync: (a, ctx) => (mainTemp(f, ctx.pathOf(a[0])) ? 'ENOSPC' : null) }), want: { write: 'threw:ENOSPC', main: 'V1', bak: 'V1', forensic: [] } },
+        { id: 'fsync fails', rules: f => ({ fsyncSync: (a, ctx) => (mainTemp(f, ctx.pathOf(a[0])) ? 'EIO' : null) }), want: { write: 'threw:EIO', main: 'V1', bak: 'V1', forensic: [] } },
+        { id: 'no temp can be opened', rules: f => ({ openSync: a => (mainTemp(f, String(a[0])) ? 'ENOSPC' : null) }), want: { write: 'threw:ENOSPC', main: 'V1', bak: 'V1', forensic: [] } },
+        // its own last write is not read again, so a main that cannot be read stops nothing; without hard links there is then nothing to copy the .bak from (D1)
+        { id: 'busy main', rules: f => ({ readFileSync: a => (a[0] === f ? 'EBUSY' : null) }), want: { write: 'refused:unreadable', main: 'V1', bak: 'V0', forensic: [] },
+          own: linkMode => ({ write: 'ok', main: 'V2', bak: linkMode === 'link' ? 'V1' : '-' }) },
+        { id: 'the .bak cannot be made', rules: f => ({ linkSync: a => (a[1] === f + '.bak' ? 'EPERM' : null), renameSync: a => (a[1] === f + '.bak' ? 'ENOSPC' : null) }), want: { write: 'ok', main: 'V2', bak: '-', forensic: [] } },
+        // the file is no longer what this process wrote last: it is read again, its bytes are kept, and the good .bak is never replaced by them
+        { id: 'torn main + good .bak', everyMode: true, main: T1, want: { write: 'ok', main: 'V2', bak: 'V0', forensic: ['corrupt-1=' + T1] } },
+        { id: 'empty main + good .bak', main: '', want: { write: 'ok', main: 'V2', bak: 'V0', forensic: ['corrupt-1='] } },
+        { id: 'torn main, no .bak', main: T1, bak: '-', want: { write: 'ok', main: 'V2', bak: '-', forensic: ['corrupt-1=' + T1] } },
+        { id: 'torn main, and the rename fails', main: T1, rules: noRename('EIO'), want: { write: 'threw:EIO', main: T1, bak: 'V0', forensic: ['corrupt-1=' + T1] } },
+        { id: 'torn main that cannot be kept', main: T1, rules: () => noKeep, want: { write: 'refused:corrupt', main: T1, bak: 'V0', forensic: [] } },
+        { id: 'the main is gone', main: '-', want: { write: 'ok', main: 'V2', bak: 'V0', forensic: [] } },
+        { id: 'the main is gone, and the rename fails', main: '-', rules: noRename('EIO'), want: { write: 'threw:EIO', main: '-', bak: 'V0', forensic: [] } },
+        // another good file in its place (somebody copied an old one in; a restore of the station's own runs before any store opens, workspace-recovery.js):
+        // the groups on the screen are the ones in memory, so they are written, and the file that was there is the .bak
+        { id: 'another good file in its place', main: 'V3', want: { write: 'ok', main: 'V2', bak: 'V3', forensic: [] } }
+      ];
+      for (const linkMode of LINK_MODES) for (const [way, big, ownWrite] of WAYS) for (const row of RUNNING) {
+        if (!TWO_MODES.includes(linkMode) && !row.everyMode) continue;
+        const dir = fresh('group-run'), file = groupFile(dir), w = bothWays(linkMode), tag = 'INV-1 [group store, running | ' + way + ' | link ' + linkMode + '] ' + row.id;
+        const gs = await running(dir, w, big, ownWrite);
+        if (row.main !== undefined) plant(file, row.main);
+        if (row.bak !== undefined) plant(file + '.bak', row.bak);
+        w.f.rules = row.rules ? row.rules(file) : {}; w.f.async = 0;
+        const got = { write: await write(gs, 'V2') };
+        Object.assign(got, seen(dir), { memory: await read(gs) });
+        const want = Object.assign({ temps: [] }, row.want, row.own && way === 'large, prior' ? row.own(linkMode) : null);
+        same(got, Object.assign(want, { memory: want.write === 'ok' ? 'value:V2' : 'value:V1' }), tag);
+        if (want.write === 'ok') A.eq(w.f.async, big === LARGE ? 1 : 0, tag + ': written ' + (big === LARGE ? 'beside the work' : 'at once'));
+        w.f.rules = {};
+        A.eq([await write(gs, 'V3'), seen(dir).main, seen(dir).temps], ['ok', 'V3', []], tag + ': the next write lands, no temp is left');
+        gs.close();
+        reset();
+        const again = groupStore(bothWays(linkMode).io, dir, big);
+        A.eq(await read(again), 'value:V3', tag + ': and another start reads it');
+        again.close();
+      }
+
+      /* A CRASH at every write point (a write in progress tears): of a start's own write, of a large write with and without prior, and of one over a
+         torn main (a small write is the general store's set(), 2b) */
+      const LARGE_WAYS = WAYS.filter(w => w[1] === LARGE);
+      const CRASHES = [{ way: 'a start', start: true }].concat(LARGE_WAYS.map(([way, , own]) => ({ way, own })), LARGE_WAYS.map(([way, , own]) => ({ way: way + ', over a torn main', own, torn: true })));
+      for (const linkMode of TWO_MODES) for (const c of CRASHES) {
+        const tag = 'INV-2 [group store | ' + c.way + ' | link ' + linkMode + '] ';
+        let points = 0, leftTemp = 0;
+        for (let k = 0; k <= points; k++) {   // k = 0 counts the write points, and nobody dies
+          const dir = fresh('group-crash'), file = groupFile(dir), w = bothWays(linkMode);
+          let gs;
+          if (c.start) { plant(file, 'V1'); plant(file + '.bak', 'V0'); reset(); w.f.killAt = k; gs = groupStore(w.io, dir, LARGE); await read(gs); }
+          else {
+            gs = await running(dir, w, LARGE, c.own);
+            if (c.torn) plant(file, T1);
+            w.f.calls = 0; w.f.killAt = k;
+            const said = await write(gs, 'V2');
+            if (k && said === 'ok') A.eq(seen(dir).main, 'V2', tag + 'killed at ' + k + ' after it said ok: the bytes are there');
+          }
+          gs.close();
+          if (!k) { points = w.f.calls; A.ok(points >= 6, tag + 'has its write points: ' + points); continue; }
+          await w.bury();
+          if (look(file).temps.length) leftTemp++;
+          crashed(dir);
+          reset();
+          const next = groupStore(bothWays(linkMode).io, dir, LARGE), boot = await read(next), label = tag + 'killed at write point ' + k + '/' + points;
+          A.ok(boot === 'value:V2' || boot === (c.torn ? 'value:V0' : 'value:V1'), label + ': the next start reads the old or the new groups, got ' + boot);
+          if (c.torn) A.ok(seen(dir).forensic.some(x => x.endsWith('=' + T1)), label + ': the torn bytes are kept');
+          else A.eq(seen(dir).forensic, [], label + ': nothing was torn');
+          A.eq([await write(next, 'V3'), seen(dir).main, seen(dir).temps], ['ok', 'V3', []], label + ': the next write lands and leaves no temp');
+          next.close();
+        }
+        A.ok(leftTemp > 0, tag + 'the crash rows are real: ' + leftTemp + ' of ' + points + ' kill points left a dead writer\'s temp');
+      }
+
+      /* A STOP WHILE A LARGE WRITE IS UNDER WAY waits for it (one lock, one order), and the process may die in between. The file is whole at every
+         point, what was said to be saved is there, and nothing starts by itself afterwards: the next start pauses a group with unfinished work, so a
+         stop whose own mark did not reach the disk is still a stop. */
+      for (const linkMode of TWO_MODES) {
+        let points = 0;
+        for (let k = 0; k <= points; k++) {
+          const dir = fresh('group-stop'), file = groupFile(dir), w = bothWays(linkMode), tag = 'INV-2 [group store, a stop during a large write | link ' + linkMode + '] ';
+          plant(file, 'V1');
+          reset();
+          let begun = 0;
+          const gs = groupStore(w.io, dir, LARGE, async ({ signal }) => { begun++; await new Promise(r => signal.addEventListener('abort', r, { once: true })); return { ok: false }; });
+          await gs.send(G, { text: 'Look at the photo', key: 'm1' });
+          for (let i = 0; i < 400 && !begun; i++) await new Promise(r => setTimeout(r, 5));
+          A.eq([begun, (await gs.get(G)).turns.map(t => t.state)], [1, ['connecting']], tag + 'a reply is running');
+          const revision = (await gs.get(G)).revision;
+          w.f.calls = 0; w.f.killAt = k;
+          const said = {};
+          const big = gs.configure(G, { title: VALUES.V2.k, revision }).then(() => { said.title = true; }, () => {});
+          await Promise.resolve(); await Promise.resolve();
+          const stop = gs.halt().then(() => { said.stop = true; }, () => {});
+          await Promise.all([big, stop]);
+          const g = () => JSON.parse(fs.readFileSync(file, 'utf8')).groups[G];
+          if (!k) {
+            points = w.f.calls;
+            A.eq([said, g().title, g().paused], [{ title: true, stop: true }, VALUES.V2.k, true], tag + 'both land, in order');
+            await gs.idle(G); gs.close(); continue;
+          }
+          const label = tag + 'the process dies at write point ' + k + '/' + points;
+          if (said.title) A.eq(g().title, VALUES.V2.k, label + ': the title said to be saved is there');
+          if (said.stop) A.eq(g().paused, true, label + ': the stop said to be saved is there');
+          A.ok([VALUES.V1.k, VALUES.V2.k].includes(g().title) && g().artifacts[0].content === 'cGhvdG8=', label + ': the file is whole and readable');
+          gs.close(); await w.bury(); crashed(dir); reset();
+          let after = 0;
+          const next = groupStore(bothWays(linkMode).io, dir, LARGE, async () => { after++; return { ok: true }; });
+          await next.sweep(); await next.idle(G);
+          const back = await next.get(G);
+          A.eq([after, back.paused, back.turns.some(t => ['queued', 'running', 'connecting'].includes(t.state)), look(file).forensic, look(file).temps], [0, true, false, [], []], label + ': the next start reads it, paused, and runs nothing by itself');
+          next.close();
+        }
+      }
+    })().catch(e => A.ok(false, '2e the group store threw: ' + ((e && e.stack) || e))));
+    clearInterval(awake);
+
     /* ============================== 3. BASE-WRITTEN FILES ============================== */
     quiet(() => section('3 base-written files', () => {
       const LEGACY = {
@@ -966,6 +1248,7 @@ function same(got, want, label) {
       // every option a sidecar makeDurableJsonStore call passes has a row here
       const COVERED = {
         fs: 'every row (the fault facade)', path: 'every row', fileFor: 'every row',
+        fsp: 'section 2e: the group store itself, written through fs.promises with and without a prior, under every fault, crash and stop there',
         writeDurable: 'the update-frozen writer (row "update freeze"; the crash rows pass a dead writer pid through it)',
         onRecover: 'the recovered rows', onCorrupt: 'the host quarantine (corrupt rows), an observer and none (2c)'
       };
