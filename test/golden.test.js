@@ -120,6 +120,8 @@ for (const states of [{ 'settings': sig(0) }, {}]) {
   A.ok(/toast-stack/.test(shoot) && /remove\(\)/.test(shoot), 'shared screenshot runner clears transient toasts before each frame');
   A.ok(/World\.stop/.test(shoot) && /world-frozen/.test(shoot), 'shared screenshot runner freezes the idle world before translucent panel captures');
   A.ok(/classList\.add\('no-flicker'\)/.test(shoot), 'shared screenshot runner disables the global seven-second flicker cycle');
+  A.ok(/a\.timeline !== document\.timeline\) continue;[^\n]{0,40}a\.finish\(\)/.test(shoot),
+    'shared screenshot runner finishes entrances only: a scroll-driven fade keeps the state the page is in');
   A.ok(/rmSync\(PROFILE,\s*\{\s*recursive:\s*true,\s*force:\s*true\s*\}\)/.test(shoot),
     'shared screenshot runner clears its reused Chrome profile before every sweep');
   A.ok(/document\.fonts[\s\S]{0,80}document\.fonts\.ready/.test(shoot),

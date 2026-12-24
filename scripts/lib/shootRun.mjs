@@ -105,7 +105,9 @@ export async function runShoot({ port, cdpPort, outDir, win = '1440,900', only =
           await evalJS(cdp, `(() => {
             const s = document.getElementById('toast-stack'); if (s) s.remove();
             let n = 0;
-            try { for (const a of document.getAnimations()) { try { a.finish(); n++; } catch (_) {} } } catch (_) {}
+            // a scroll-driven animation is a state, not an entrance (pipglass.css sn-cut-line runs only while text is cut):
+            // finishing it drew the cut fade over labels that fit
+            try { for (const a of document.getAnimations()) { if (a.timeline && a.timeline !== document.timeline) continue; try { a.finish(); n++; } catch (_) {} } } catch (_) {}
             return 'toasts-cleared, animations-finished:' + n;
           })()`);
         } catch {}
