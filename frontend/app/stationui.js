@@ -1014,13 +1014,27 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // saving/cancelling rerenders the pane, destroying the dirty textarea, so the flag can never go stale.
   function windowDirty(w) {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
+    // sent, and emptied by its own form: nothing is left to lose (a field the person emptied keeps its mark when it held saved words)
+    if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept])'))   // data-kept: its owner holds the text, so closing loses nothing
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
+      || !!(w && w._typing && Array.from(w._typing.values()).some(d => d.text !== d.was))
       || !!(drafts && Array.from(drafts.values()).some(d => d.dirty));
+  }
+  /* WORDS BEING TYPED IN AN EDITOR (a CONFIG file, a memory, a detail on YOU) belong to the window, not to the field: a SAVE next door,
+     a pin or a station event rebuilds the page, and the rebuilt editor takes them back. Saved, cancelled or closed = gone. */
+  const typing = {};   // window key -> Map(editor id -> { was, text })
+  const typed = (key, id) => (typing[key] && typing[key].get(id)) || null;
+  function holdTyping(key, id, ta) {
+    const all = typing[key] || (typing[key] = new Map()), old = all.get(id);
+    const held = { was: ta.value, text: old && old.text !== old.was ? old.text : ta.value, ta };   // untouched: the newest saved words win
+    all.set(id, held); ta.value = held.text;
+    ta.addEventListener('input', () => { held.text = ta.value; });
+    return () => all.delete(id);
   }
   function requestCloseTerm(key) {
     const w = open[key]; if (!w || w._closing) return;
@@ -1301,7 +1315,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }
     addTermResizeHandle(w, key, String(title).replace(/<[^>]*>/g, ''));
     $('#terms').appendChild(w);
-    open[key] = w;
+    open[key] = w; w._typing = typing[key] = new Map();
     placeTerm(w, key);   // land in a cascaded slot (or its remembered spot) — never dead-center pile-up
     mountFamilyTabs(w, key);
     // SEAT BEFORE BUILD (10-26 window-open lag): the dock seats a sheet from its own MutationObserver, which runs after this
@@ -1322,8 +1336,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     });
     // dirty-tracking for the unsaved-draft close guard: any keystroke into a textarea (CONFIG file / memory /
     // commander belief editor) flags THAT textarea modified. Delegated once per window; the flag rides the
-    // textarea element, which a save/cancel rerender destroys — so it can never go stale.
-    w.addEventListener('input', ev => { const t = ev.target; if (t && (t.tagName === 'TEXTAREA' || t.type === 'password')) t.dataset.dirty = '1'; });
+    // textarea element, which a save/cancel rerender destroys — so it can never go stale. Typed back to what the field held = not modified.
+    w.addEventListener('beforeinput', ev => { const t = ev.target; if (t && t.dataset && (t.dataset.dirty !== '1' || (t.value === '' && t._typed))) { t._was = t.value; delete t.dataset.dirty; } });
+    w.addEventListener('input', ev => {
+      const t = ev.target; if (!t || !(t.tagName === 'TEXTAREA' || t.type === 'password' || (t.dataset && t.dataset.dirty))) return;
+      t._typed = t.value;
+      if (t.value === (t._was === undefined ? t.defaultValue : t._was)) delete t.dataset.dirty; else t.dataset.dirty = '1';
+    });
     head.addEventListener('mousedown', ev => {
       if (ev.target === x) return;   // header controls handle their own clicks
       // Bake the window's CURRENT VISUAL position into explicit left/top before dragging. A freshly
@@ -1410,7 +1429,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const isCheck = el.type === 'checkbox' || el.type === 'radio';
         rows.push({
           path: ctrlPath(el), value: isCheck ? null : el.value, checked: isCheck ? el.checked : null,
-          dirty: el.dataset ? el.dataset.dirty : undefined,
+          dirty: el.dataset ? el.dataset.dirty : undefined, was: el._was, typed: el._typed,
           focused: el === ae,
           selS: (el === ae && typeof el.selectionStart === 'number') ? el.selectionStart : null,
           selE: (el === ae && typeof el.selectionEnd === 'number') ? el.selectionEnd : null
@@ -1429,7 +1448,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         try {
           if (r.checked != null) el.checked = r.checked;
           else if (r.value != null && el.value !== r.value) el.value = r.value;
-          if (r.dirty != null && el.dataset) el.dataset.dirty = r.dirty;
+          if (r.value && el.classList.contains('con-search-in')) el.dispatchEvent(new Event('input', { bubbles: true }));   // the found rows too, not only the word
+          if (r.dirty != null && el.dataset) { el.dataset.dirty = r.dirty; el._was = r.was; el._typed = r.typed; }
           if (r.focused) { el.focus(); if (r.selS != null && typeof el.setSelectionRange === 'function') el.setSelectionRange(r.selS, r.selE == null ? r.selS : r.selE); }
         } catch (_) { /* a rebuilt control that refuses restore is no worse than the old wipe */ }
       }
@@ -1815,76 +1835,56 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ev.preventDefault(); selectSection(ids[next], true);
     });
 
-    // ---- search: filter rows across every section, dim empty sections, group matches ----
+    // ---- search: ConsoleSearch marks one page; the tabs, the empty line and the scroll are this window's ----
     if (searchInput) {
-      let lastQuery = '';
+      let lastQuery = '', again = 0;
       const doFilter = () => {
-        const q = (searchInput.value || '').trim().toLowerCase();
+        clearTimeout(again);
+        const q = (searchInput.value || '').trim().toLowerCase(), fresh = q !== lastQuery;
+        lastQuery = q;
         body.classList.toggle('con-searching', !!q);
-        // new results start at the top: the pane kept the scroll of whatever was read before, so the first hit sat
-        // cut off above the fold ("gmail" in CONNECT, UX night 10-25)
-        if (q !== lastQuery) { lastQuery = q; if (q) host.scrollTop = 0; }
         if (!q) {
-          if (searchEmpty) searchEmpty.hidden = true;
+          searchEmpty.hidden = true;
           // restore: show the active section only, clear all row dimming + section flags
           Object.keys(panes).forEach(k => {
             panes[k].classList.remove('con-sec-nomatch', 'con-sec-searchshow');
-            panes[k].querySelectorAll('.con-hit, .con-miss').forEach(r => r.classList.remove('con-hit', 'con-miss'));
-            panes[k].querySelectorAll('details[data-search-opened]').forEach(d => { d.open = false; delete d.dataset.searchOpened; });   // only the folds search opened
+            ConsoleSearch.clear(panes[k]);
             railItems[k].classList.remove('con-rail-dim', 'con-rail-hit');
           });
           selectSection(activeId, false);
           return;
         }
-        // in search mode every section pane is shown; rows are marked hit/miss; a zero-hit section dims its rail item
-        const matches = [];
+        const matches = [];   // every section pane is shown; a zero-hit section dims its rail item
         sections.forEach(sec => {
           const pane = panes[sec.id];
           reveal(sec.id);   // search shows every pane, so every pane is now on screen and must be complete
           pane.classList.remove('con-sec-hidden');
           pane.classList.add('con-sec-searchshow');
-          // a "row" = a labelled control block. We match on visible text of these granular blocks.
-          // `.cc-card` is the CATALOG / KEYS platform card (windows/connectors.js) — it was missing from this
-          // allowlist, so typing the NAME OF A PLATFORM into the box above the catalog matched nothing at all:
-          // 48 connectable platforms were rendered on screen and indexed by zero of them ("google" → 0 hits
-          // while a Google Workspace card was visible). A search box a user types a platform name into must
-          // index the platforms. Locked by test/connectors-ui.test.js.
-          // A hint INSIDE a card is part of that card's row, not a row of its own: matched separately it was marked a
-          // miss and hidden (display:none !important) while its card matched — a pulled skill showed REMOVE with no reason.
-          const rows = pane.querySelectorAll('.con-sec-body .set-row, .con-sec-body label.set-row, .con-sec-body .prov-card, .con-sec-body .key-row, .con-sec-body .set-about, .con-sec-body .ms-h, .con-sec-body .perk, .con-sec-body .sk-card, .con-sec-body .mc-hint, .con-sec-body .mc-row, .con-sec-body .ts-row, .con-sec-body .cc-card, .con-sec-body .perm-postures');
-          // Agent picker labels describe the whole result set. Keep them with their controls.
-          const ownRows = Array.from(rows).filter(r => !(r.parentElement && r.parentElement.closest('.cc-card, .sk-card, .ts-bar, .skill-picker')));
-          let hits = 0;
-          const headingMatch = sec.label.toLowerCase().includes(q) || (q.length > 2 && (sec.search || '').includes(q));   // sec.search: other words people type for this page
-          ownRows.forEach(r => {
-            // `data-search` carries ALIASES that are deliberately not on screen (a Google Workspace card says
-            // "Gmail, Calendar, Drive…" in its blurb but never "gdrive"/"g suite"). Searching a name the user
-            // actually types must not depend on that name happening to appear in marketing copy.
-            const hay = ((r.textContent || '') + ' ' + (r.dataset ? (r.dataset.search || '') : '')).toLowerCase();
-            const hit = headingMatch || hay.indexOf(q) >= 0;
-            r.classList.toggle('con-hit', hit);
-            r.classList.toggle('con-miss', !hit);
-            if (hit) hits++;
-          });
-          // SEARCH OPENS WHAT IT FINDS: a hit sealed inside a closed fold would be a dead end the search made
-          pane.querySelectorAll('details').forEach(d => { if (!d.open && d.querySelector('.con-hit')) { d.open = true; d.dataset.searchOpened = '1'; } });
-          // also let a section match by its own label/desc even if no granular row matched
-          const secMatch = hits > 0 || headingMatch || (sec.desc || '').toLowerCase().indexOf(q) >= 0;
-          if (secMatch) matches.push(sec.id);
-          pane.classList.toggle('con-sec-nomatch', !secMatch);
-          railItems[sec.id].classList.toggle('con-rail-dim', !secMatch);
-          railItems[sec.id].classList.toggle('con-rail-hit', secMatch);
+          const found = ConsoleSearch.mark(pane, q, { label: sec.label, words: sec.search, trim: key === 'agents' }) || (sec.desc || '').toLowerCase().includes(q);
+          if (found) matches.push(sec.id);
+          pane.classList.toggle('con-sec-nomatch', !found);
+          railItems[sec.id].classList.toggle('con-rail-dim', !found);
+          railItems[sec.id].classList.toggle('con-rail-hit', found);
         });
-        if (searchEmpty) {
-          searchEmpty.hidden = matches.length > 0;
-          searchEmpty.textContent = matches.length
-            ? ''
-            : (opts.searchEmptyText || 'No matching results. Try another name, tool, or skill.');
+        // a page that moved out of this window is named with its door, also when something else here was found
+        const moved = (opts.moved || []).find(m => q.length > 2 && m.words.includes(q));
+        const say = moved ? '<span>' + esc(moved.say) + '</span> <button type="button" class="bb sm">' + esc(moved.go) + '</button>'
+          : matches.length ? '' : esc(opts.searchEmptyText || 'No matching results. Try another name, tool, or skill.');
+        searchEmpty.hidden = !say;
+        if (searchEmpty._say !== say) {
+          searchEmpty._say = say; searchEmpty.innerHTML = say;
+          if (moved) searchEmpty.querySelector('button').onclick = () => { sfx('click'); moved.open(); };
         }
-        // A tablist must retain one selected tab even when the temporary search context has no hits.
-        // Keep the user's real section selected; clearing search restores its visible panel unchanged.
+        // a tablist keeps one selected tab, also when nothing was found; clearing the search restores the user's own section
         setSearchContext(matches[0] || activeId);
+        // new results start at the top ("gmail" in CONNECT sat cut off above the fold, UX night 10-25), or at the first one found
+        if (fresh) {
+          const hit = Array.from(host.querySelectorAll('.con-hit')).find(el => el.offsetHeight), at = hit ? topIn(hit, host) : 0;
+          host.scrollTop = at > host.clientHeight * .7 ? at - 60 : 0;
+        }
       };
+      // rows that are read late (a memory, a run) are looked at when they arrive
+      if (typeof MutationObserver === 'function') new MutationObserver(() => { if (lastQuery) { clearTimeout(again); again = setTimeout(doFilter, 120); } }).observe(host, { childList: true, subtree: true });
       searchInput.addEventListener('input', doFilter);
       // Esc: first clears a non-empty search (and refocuses), only then lets the window's Esc close it.
       searchInput.addEventListener('keydown', ev => {
@@ -2075,6 +2075,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function agSection() { return consoleSection['agents'] || 'brief'; }
   const agEdit = {};        // config fileKey -> true while its editor is open
   const agEditBase = {};    // config fileKey -> { id, text } the doc held when its editor opened (SAVE's stale-text check)
+  let agEditLast = '';      // the editor EDIT was pressed on last: the cursor goes there
   let memLiveWired = false, memRefreshTimer = 0;   // M-mem.6: the once-wired, debounced Memory Core live-refresh
   let skillsLiveWired = false, skillsRefreshTimer = 0;   // A3: the once-wired, debounced AGENT SKILLS live-refresh
 
@@ -2238,13 +2239,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const delBtn = disabledReason
       ? '<button class="bb sm ag-del" id="ag-del-btn" disabled>✕ DELETE AGENT</button>' +
         '<span class="ag-del-why">' + esc(disabledReason) + '</span>'
-      : '<button class="bb sm ag-del" id="ag-del-btn" title="archive this agent and remove it from the station">✕ DELETE AGENT</button>' +
-        '<span class="ag-del-why">work is archived' + (agSchedulesGo(((typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs) || []).filter(j => j.agentId === a.id).length) || ', not erased') + '</span>';
+      : '<button class="bb sm ag-del" id="ag-del-btn" title="Removes this agent. Its files and memories move to the _archive folder of StarNet’s workspaces. Its chats leave the list and cannot be brought back here.">✕ DELETE AGENT</button>' +
+        '<span class="ag-del-why">its chats leave the list, its files stay in a folder on this computer' + (agSchedulesGo(((typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs) || []).filter(j => j.agentId === a.id).length)) + '</span>';
     return '<div class="cf-card ag-del-card" id="ag-del-card"><div class="ag-del-row">' + delBtn + '</div></div>';
   }
   // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
   const agSchedulesGo = n => n > 0 && n !== true ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
-  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its work is archived' + agSchedulesGo(gone);
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + agSchedulesGo(gone);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
@@ -2476,7 +2477,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // FULL ACCESS that comes from OUTSIDE this agent (the launch environment or the station-wide switch) beats its
         // saved answer: CONFIG › ACCESS says so instead of showing the saved posture as if it were in force.
         const overrideBy = !['environment', 'station'].includes(authority.source) ? ''
-          : authority.source === 'environment' ? 'the SKYNET_FULL_ACCESS launch setting' : 'station override';
+          : authority.source === 'environment' ? 'a launch setting' : 'station override';
         if (accessChips?.showAccess?.(authority, overrideBy) && !fromSettings) repaintPermAgents?.();
         const accessRow = body.querySelector('[data-goconfig="ag-approval-card"]');
         if (accessRow && accessRow.dataset) accessRow.dataset.tip = (authority.source
@@ -2489,12 +2490,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const filesystem = authority.profile === 'this-computer' && !authority.unrestricted ? 'Local files' : authority.filesystemLabel;
         if (reach) reach.textContent = filesystem + (authority.source && authority.profile === 'safe-cell'
           ? '. Safe Cell stays selected. Commands are blocked while Full Access is on.'
-          : authority.unrestricted ? '. Full Access overrides the saved profile below.' : '. The selected profile and standing grants apply.');
+          : authority.unrestricted ? '. Full Access overrides the profile picked above.' : '. The selected profile and standing grants apply.');
+        const end = { environment: 'It was turned on when StarNet was started (SKYNET_FULL_ACCESS). Start StarNet without that setting to end it.',
+          station: 'To end it, turn off FULL ACCESS OVERRIDE in SETTINGS › PERMISSIONS.', agent: 'To end it, pick CHECK WITH ME or LET IT WORK at the top of this card.' };
         const html = '<p><b>' + esc(authority.approvalLabel) + '</b><br>' + esc(filesystem) + ' · ' + esc(authority.profileLabel) + '</p>' +
           '<div class="perk-grid">' + view.toolsets.map(t => '<div class="perk' + (t.available ? ' on' : '') + '"><div class="perk-name">' + esc(t.label) + '</div><div class="perk-stat">' +
             (t.available ? (t.consentGated ? 'AVAILABLE · risky actions may ask' : 'AVAILABLE') : !t.enabled ? 'SWITCHED OFF' : 'NEEDS GEAR OR ACCESS') +
             '</div><div class="perk-desc">' + esc(t.grantSource || 'No current grant') + '</div></div>').join('') + '</div>' +
-          '<p class="sk-note">' + esc(authority.revoke) + ' Service credentials, task-specific permissions and operating-system limits still apply. Unattended jobs have their own grants.</p>' +
+          '<p class="sk-note">' + esc(end[authority.source] || 'Standing approvals are ended in SETTINGS › PERMISSIONS.') + ' Service credentials, task-specific permissions and operating-system limits still apply. Unattended jobs have their own grants.</p>' +
           '<button class="bb sm" data-access-manage>MANAGE ABILITIES</button> <button class="bb sm" data-access-settings>STATION PERMISSIONS</button> <button class="bb sm" data-access-refresh>REFRESH ACCESS</button>';
         // BRIEF's compact line: how many toolsets are ready, which ones, and the approval mode — one jump to the full grid
         const ready = view.toolsets.filter(x => x.available);
@@ -2524,7 +2527,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (groupSummary) groupSummary.textContent = 'unavailable';
         body.querySelector('#ag-access-plain')?.replaceChildren();
         body.querySelector('.ag-tool-count')?.replaceChildren(' · Tools unavailable');
-        targets.forEach(t => { t.textContent = 'Effective access could not be checked. Reopen this panel after reconnecting.'; });
+        targets.forEach(t => { t.textContent = ''; sayUnread(t, 'Effective access could not be checked.', () => loadEffectiveAccess(body, a)); });
         const summary = body.querySelector('[data-goconfig="ag-approval-card"] .ag-setup-val');
         if (summary) summary.textContent = 'unavailable';
       });
@@ -2594,34 +2597,45 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '</div>';
   }
 
+  // what could not be read says so, with the key that reads it again. It stands above a list that is already there.
+  function sayUnread(host, words, again) {
+    const old = host.querySelector('.mc-unread'), had = !!old && old.contains(document.activeElement);
+    if (old) old.remove();
+    const p = mkEl('p', 'mc-hint mc-unread'), b = mkEl('button', 'bb xs', 'TRY AGAIN');
+    p.setAttribute('role', 'status'); p.textContent = words + ' '; b.type = 'button';
+    b.onclick = () => { if (b.textContent !== 'TRY AGAIN') return; b.textContent = 'READING…'; sfx('click'); again(); };
+    p.appendChild(b); host.prepend(p); if (had) b.focus();
+  }
   function loadMemoryCore(a) {
     const host = $('#mc-list'); if (!host) return;
-    if (!(typeof Harness === 'object' && Harness.memoryRecords)) { host.textContent = 'Memories show here once the station is running.'; return; }
-    Harness.memoryRecords(a.id).then(records => {
-      const cur = $('#mc-list'); if (!cur) return;   // dossier may have closed/retabbed mid-fetch
-      renderMemoryList(cur, records, a);
-      const cnt = $('#mc-count'); if (cnt) cnt.textContent = records.length + ' saved';
-    }).catch(() => { const cur = $('#mc-list'); if (cur) cur.textContent = 'Could not read the Memory Core.'; });
-    loadDeclined(a);   // the reject-list renders alongside (its own fetch; absent/empty → the section stays hidden)
-    loadPending(a);    // …as does the un-answered high-stakes deck (same pattern, same hidden-when-empty rule)
-    loadReflectionConfig();   // P1-10 reflection on/off + cooldown (station-wide)
+    if (!(typeof Harness === 'object' && Harness.api)) { host.textContent = 'Memories show here once the station is running.'; return; }
+    // only the newest answer draws, and only on the page of the agent it was asked for: picking another agent makes a new page
+    const turn = host._turn = (host._turn || 0) + 1, current = () => host.isConnected && host._turn === turn;
+    // asked here, not through Harness.memoryRecords and its sisters: those answer [] when the station did not, and that read as NO MEMORIES YET
+    const read = (what, draw) => Harness.api.get('/api/memory/' + what + '?agent=' + encodeURIComponent(a.id))
+      .then(j => { if (!Array.isArray(j && j[what])) return false; if (current()) draw(j[what], a); return true; }).catch(() => false);
+    Promise.all([read('records', list => {
+      renderMemoryList(host, list, a);
+      const cnt = $('#mc-count'); if (cnt) cnt.textContent = list.length + ' saved';
+    }), read('declined', drawDeclined), read('pending', drawPending), loadReflectionConfig()]).then(got => {
+      if (!current() || !got.includes(false)) return;
+      if (!got[0] && !host.querySelector('.mc-rec')) { host.innerHTML = ''; const cnt = $('#mc-count'); if (cnt) cnt.textContent = ''; }
+      sayUnread(host, got[0] ? 'Part of this page could not be read.' : 'Could not read what ' + a.name + ' remembers.', () => loadMemoryCore(a));
+    });
   }
 
   // The durable high-stakes deck: proposals raised by runs that finished while nobody was watching. Each row is
   // resolved through the SAME POST /api/memory/turnin the live COMMS deck uses, so there is exactly one verdict
   // path — Keep commits a real record, Discard denylists it forever (and shows up in Declined below, restorable).
-  function loadPending(a) {
-    const host = $('#mc-pending-list'); if (!host || !(typeof Harness === 'object' && Harness.memoryPending)) return;
-    Harness.memoryPending(a.id).then(list => {
-      const h = $('#mc-pending-list'); if (!h) return;   // dossier may have closed/retabbed mid-fetch
-      const sec = $('#mc-pending-sec'), note = $('#mc-pending-note'), cnt = $('#mc-pending-count');
-      h.innerHTML = '';
-      const show = list.length > 0;
-      if (sec) sec.style.display = show ? '' : 'none';
-      if (note) note.style.display = show ? '' : 'none';
-      if (cnt) cnt.textContent = String(list.length);
-      list.forEach((p, i) => { const c = pendingCard(p, a); c.style.setProperty('--ci', String(i)); h.appendChild(c); });
-    }).catch(() => {});
+  const drawPending = (list, a) => drawMemorySection('pending', list, a, pendingCard);
+  // a section of the page that is only there while it holds something
+  function drawMemorySection(id, list, a, card) {
+    const h = $('#mc-' + id + '-list'); if (!h) return;
+    const had = h.contains(document.activeElement), cnt = $('#mc-' + id + '-count');
+    for (const part of ['sec', 'note']) { const el = $('#mc-' + id + '-' + part); if (el) el.style.display = list.length ? '' : 'none'; }
+    if (cnt) cnt.textContent = String(list.length);
+    h.innerHTML = ''; list.forEach((x, i) => { const c = card(x, a); c.style.setProperty('--ci', String(i)); h.appendChild(c); });
+    if (had) h.closest('.term')?.focus({ preventScroll: true });
   }
 
   function pendingCard(p, a) {
@@ -2678,25 +2692,26 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // P1-10: hydrate the reflection controls from /api/memory/config + wire SAVE (persist + live-apply server-side).
   function loadReflectionConfig() {
     const onBox = $('#mc-reflect-on'), cd = $('#mc-cooldown'), scope = $('#mc-scope'), msg = $('#mc-reflect-msg'), saveBtn = $('#mc-reflect-save');
-    if (!onBox || !cd) return;
-    const setMsg = (t, ok) => { if (msg) { msg.textContent = t || ''; msg.className = 'msg' + (ok ? ' ok' : ''); } };
+    if (!onBox || !cd) return true;
+    const setMsg = (t, ok) => { if (msg) { msg.textContent = t || ''; msg.className = 'msg' + (ok ? ' ok' : ''); } }, unread = 'could not load reflection settings';
     // the label says the switch's position in words (ON / OFF), not only the knob
     // ON at the token ceiling is not running on THAT route, and still runs on any other: the word names where it has stopped (truthful
     // telemetry). The labels come from the config read below and live on the element, because the change listener is wired only once.
     const paintState = () => { const o = $('#mc-reflect-on'), st = $('#mc-reflect-state'); if (o && st) st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'; };
-    if (!onBox._stateWired) { onBox._stateWired = true; onBox.addEventListener('change', paintState); }
-    Harness.api.get('/api/memory/config').then(cfg => {
+    const fields = [onBox, cd, $('#mc-aux-tokens')].filter(Boolean);
+    if (!onBox._stateWired) { onBox._stateWired = true; onBox.addEventListener('change', paintState); fields.forEach(f => f.addEventListener('input', () => { f._edited = true; })); }
+    const loaded = Harness.api.get('/api/memory/config').then(cfg => {
       const o = $('#mc-reflect-on'), c = $('#mc-cooldown'), s = $('#mc-scope');
-      if (!o || !c) return;   // retabbed mid-fetch
-      o.checked = cfg.reflectEnabled !== false;
+      if (o !== onBox || !c) return true;   // retabbed mid-fetch
+      if (!o._edited) o.checked = cfg.reflectEnabled !== false;   // changed and not saved yet: it stays as the person left it
       const routes = Array.isArray(cfg.auxTokenRoutes) ? cfg.auxTokenRoutes : [];
       const stopped = routes.filter(r => r && r.blocked);
       o._pausedOn = stopped.map(r => r.label).join(', ');
       paintState();
-      c.value = String(Math.round((cfg.reflectCooldownMs != null ? cfg.reflectCooldownMs : 180000) / 60000));
+      if (!c._edited) c.value = String(Math.round((cfg.reflectCooldownMs != null ? cfg.reflectCooldownMs : 180000) / 60000));
       if (s && cfg.scopeNote) s.textContent = cfg.scopeNote;
       const at = $('#mc-aux-tokens'), au = $('#mc-aux-tokens-used');
-      if (at && Number.isFinite(cfg.auxTokenCeiling)) at.value = String(cfg.auxTokenCeiling);
+      if (at && !at._edited && Number.isFinite(cfg.auxTokenCeiling)) at.value = String(cfg.auxTokenCeiling);
       if (au) au.textContent = routes.length
         ? 'Used in the last 24 hours: ' + routes.map(r => r.label + ' ' + Number(r.used).toLocaleString() + ' tokens').join(', ') + ', as the provider reported them, with cache re-reads counted at 1/10. How tokens count against your plan is not published.'
         : 'No background tokens used in the last 24 hours on a capped route.';
@@ -2707,7 +2722,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           ? 'Ceiling reached on ' + stopped.map(r => r.label).join(', ') + '. Automatic reflection, study, thread mining, scouting and skill passes are stopped there, even with REFLECTION on. A run finishing now skips them and they do not catch up later: a failure review is lost for good. The skill-review count holds. They resume as older usage leaves the 24-hour window, or raise the ceiling.'
           : '';
       }
-    }).catch(() => { setMsg('could not load reflection settings'); });   // never paint an error body as config
+      if (msg && msg.textContent === unread) setMsg('');
+      return true;
+    }).catch(() => { setMsg(unread); return false; });   // never paint an error body as config
     if (saveBtn && !saveBtn._wired) {
       saveBtn._wired = true;
       saveBtn.addEventListener('click', () => {
@@ -2720,29 +2737,17 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         Harness.api.post('/api/memory/config', Object.assign({ reflectEnabled: !!o.checked, reflectCooldownMs: Math.floor(mins * 60000) }, at ? { auxTokenCeiling: ceiling } : {}))
           .then(({ ok, j }) => {
             if (!ok) { setMsg((j && j.error) || 'could not save'); sfx('bad'); return; }
-            setMsg('✓ saved', true); sfx('click');
+            setMsg('✓ saved', true); sfx('click'); fields.forEach(f => { f._edited = false; });
             loadReflectionConfig();   // a raised ceiling can clear the stopped line and the word: repaint from the server's own read
           }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     }
+    return loaded;
   }
 
   // the permanent reject-list, shown below the stored beliefs. Each entry can be Restored (un-declined) so a
   // belief discarded by mistake can be proposed again — the visible, reversible half of "discard = never again".
-  function loadDeclined(a) {
-    const host = $('#mc-declined-list'); if (!host || !(typeof Harness === 'object' && Harness.memoryDeclined)) return;
-    Harness.memoryDeclined(a.id).then(list => {
-      const h = $('#mc-declined-list'); if (!h) return;
-      const sec = $('#mc-declined-sec'), note = $('#mc-declined-note'), cnt = $('#mc-declined-count');
-      h.innerHTML = '';
-      const show = list.length > 0;
-      if (sec) sec.style.display = show ? '' : 'none';
-      if (note) note.style.display = show ? '' : 'none';
-      if (cnt) cnt.textContent = String(list.length);
-      for (const text of list) h.appendChild(declinedCard(text, a));
-    }).catch(() => {});
-  }
-
+  const drawDeclined = (list, a) => drawMemorySection('declined', list, a, declinedCard);
   function declinedCard(text, a) {
     const card = mkEl('div', 'mc-rec mc-declined');
     const bodyEl = mkEl('div', 'mc-body'); bodyEl.textContent = text; card.appendChild(bodyEl);   // textContent — never interpreted
@@ -2752,14 +2757,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     b.onclick = async () => {
       if (busy) return; busy = true;
       const r = await Harness.memoryRestore({ agentId: a.id, text });
-      if (r && r.ok) { sfx('click'); loadDeclined(a); } else busy = false;
+      if (r && r.ok) { sfx('click'); loadMemoryCore(a); } else busy = false;
     };
     btns.appendChild(b);
     return card;
   }
 
   function renderMemoryList(host, records, a) {
+    const at = document.activeElement, had = host.contains(at), caret = had && at.dataset.rec ? [at.selectionStart, at.selectionEnd] : null;
+    // edited here, and meanwhile replaced or forgotten: the words stay on the page until the person has done something with them
+    for (const d of (typing.agents || new Map()).values()) if (d.rec && d.of === a.id && d.text !== d.was && !records.some(r => r.id === d.rec.id)) records = [Object.assign({}, d.rec, { gone: true })].concat(records);
     host.innerHTML = '';
+    if (had) setTimeout(() => {   // the rebuild took the cursor: back into the editor, or at least into this window
+      if (document.activeElement !== document.body || !host.isConnected) return;
+      const ta = caret && Array.from(host.querySelectorAll('.mc-edit')).find(t => t.dataset.rec === at.dataset.rec);
+      if (ta) { ta.focus(); ta.setSelectionRange(caret[0], caret[1]); } else host.closest('.term')?.focus({ preventScroll: true });
+    }, 0);
     if (!records.length) {
       // shared .empty-state vocabulary (glyph + title + prose) rather than a bare paragraph
       const es = mkEl('div', 'empty-state');
@@ -2831,19 +2844,23 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await Harness.memoryForget({ agentId: a.id, id: rec.id });
       if (r && r.ok) { sfx('click'); reload(); } else busy = false;
     });
+    if (typed('agents', 'mem:' + a.id + ':' + rec.id)) editMemCard(card, bodyEl, btns, rec, a);   // still being edited
     return card;
   }
 
   // inline edit (mirrors the CONFIG file editor + the turn-in beat): swap the body for a textarea + Save/Cancel.
   function editMemCard(card, bodyEl, btns, rec, a) {
-    const ta = mkEl('textarea', 'cf-ta mc-edit'); ta.value = rec.body || ''; ta.spellcheck = false;
+    const ta = mkEl('textarea', 'cf-ta mc-edit'); ta.value = rec.body || ''; ta.spellcheck = false; ta.dataset.rec = rec.id; ta.setAttribute('aria-label', 'Edit this memory');
+    const drop = holdTyping('agents', 'mem:' + a.id + ':' + rec.id, ta); Object.assign(typed('agents', 'mem:' + a.id + ':' + rec.id), { rec, of: a.id });
     card.replaceChild(ta, bodyEl); ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
     btns.innerHTML = '';
-    const save = mkEl('button', 'consent-btn'); save.textContent = 'Save'; btns.appendChild(save);
+    const save = mkEl('button', 'consent-btn'); save.textContent = 'Save'; if (!rec.gone) btns.appendChild(save);
     const cancel = mkEl('button', 'consent-btn'); cancel.textContent = 'Cancel'; btns.appendChild(cancel);
+    const msg = mkEl('span', 'msg'); msg.setAttribute('role', 'status'); btns.appendChild(msg);
+    if (rec.gone) msg.textContent = 'This memory is no longer saved. Copy your words if you need them.';
     let saving = false;
-    save.onclick = async () => { if (saving) return; const v = ta.value.trim(); if (!v) { ta.focus(); return; } saving = true; const r = await Harness.memoryEdit({ agentId: a.id, id: rec.id, content: v }); if (r && r.ok) { sfx('click'); loadMemoryCore(a); } else saving = false; };
-    cancel.onclick = () => loadMemoryCore(a);
+    save.onclick = async () => { if (saving) return; const v = ta.value.trim(); if (!v) { ta.focus(); return; } saving = true; const r = await Harness.memoryEdit({ agentId: a.id, id: rec.id, content: v }); if (r && r.ok) { drop(); sfx('click'); loadMemoryCore(a); } else { saving = false; sfx('bad'); msg.textContent = 'Not saved. Your words are still here: try again.'; } };
+    cancel.onclick = () => { drop(); loadMemoryCore(a); };
   }
 
   // register ONCE: a live memory event (write/used/feedback/forget) refreshes the open Memory Core list,
@@ -2954,7 +2971,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // house name and rides every notification, the dossier card, and the roster — renaming a chip must never
     // rename the thing. A newcomer reads "NOTHING OF MINE"; the house name sits under it for everyone else.
     { id: 'safe-cell', label: 'SAFE CELL', plainLabel: 'NOTHING OF MINE', reach: 1, plain: 'None of your files. It works inside a sealed container that only holds its own workspace.', short: 'works in a sealed box', backend: 'docker', files: 'agent workspace only', tools: 'terminal + files', desktop: 'never', desc: 'isolated workspace; connected services still follow placed station gear' },
-    { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on a different machine you point it at below.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
+    { id: 'remote-ssh', label: 'REMOTE SSH', plainLabel: 'ANOTHER MACHINE', reach: 1, plain: 'None of your files. Commands run on another computer, the one entered in SETTINGS › PERMISSIONS › this agent › More options.', short: 'works on another machine', backend: 'ssh', files: 'synced agent workspace', tools: 'remote terminal + files + connectors', desktop: 'never', desc: 'strict-known-host SSH; pushes the workspace before each command and pulls it back afterward' },
     { id: 'station-gear', label: 'STATION GEAR', plainLabel: 'WHAT I PLACED', reach: 2, plain: 'Only what you placed on the station floor, plus project folders you approved. The default.', short: 'uses only the gear you placed', backend: 'current', files: 'placed gear + approved project folders', tools: 'only tools granted by floor objects', desktop: 'live lease required', desc: 'compatibility profile; the station floor remains the capability authority' },
     { id: 'trusted-project', label: 'TRUSTED PROJECT', plainLabel: 'MY PROJECT FOLDERS', reach: 3, plain: 'Its own workspace plus the project folders you approved — nothing else on this computer.', short: 'reaches your approved project folders', backend: 'local', files: 'workspace + approved project folders', tools: 'terminal + files + connectors', desktop: 'live lease required', desc: 'local project work with the folders you approve' },
     { id: 'this-computer', label: 'THIS COMPUTER', plainLabel: 'MY WHOLE COMPUTER', reach: 4, plain: 'The whole local computer. Full Access can include project .env and .git files, commands, visible apps and screen control. Credential protections still apply.', short: 'reaches the whole local computer', backend: 'local', files: 'local paths with credential safeguards', tools: 'all available tools + host terminal', desktop: 'Full Access or live lease', desc: 'host-wide authority when paired with Full Access; ASK mode retains approval boundaries' }
@@ -3028,12 +3045,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // environment.backendMatched from the router's real resolution. When the requested sandbox (Docker /
   // SSH) is not there, the router REFUSES commands rather than quietly running them on the host — so the
   // pane must say so, and name the fix. Absent row = unknown = no chip (never assert what isn't proven).
+  // The other computer of a REMOTE SSH agent is entered in ONE place: this opens it, with the field in view.
+  function openRemoteTarget(id) {
+    permCrewOpen.add(String(id)); permExactOpen.add(String(id)); sfx('click');
+    openTerm('settings', 'permissions');
+    revealInTerm('settings', '.exec-ssh[data-exec-agent="' + CSS.escape(String(id)) + '"] [data-ssh-host]');
+  }
   function sandboxChip(row) {
     const env = row && row.environment;
     if (!env || env.backendMatched !== false) return '';
     const requested = String(env.requestedBackend || '').toUpperCase();
     const fix = env.requestedBackend === 'docker' ? 'Start Docker, or change the execution profile.'
-      : env.requestedBackend === 'ssh' ? 'Save & probe an SSH target, or change the execution profile.'
+      : env.requestedBackend === 'ssh' ? 'Enter the other computer under More options in SETTINGS › PERMISSIONS, or change the execution profile.'
       : 'Change the execution profile.';
     const why = String(env.mismatchReason || (requested + ' backend unavailable'));
     const mode = env.refusing === false ? 'commands are running on this computer instead' : 'commands are REFUSED until it is fixed';
@@ -3174,17 +3197,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }));
     body.querySelectorAll('[data-cf-group]').forEach(group => {
       group.addEventListener('toggle', () => { if (group.isConnected) {
+        if (group.dataset.searchOpened) return;   // the search shuts it again
         cfOpen.set(group.dataset.cfGroup, group.open);
         if (group.open && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
           group.scrollIntoView({ block: 'nearest' });
       } });
     });
     body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
-      agEdit[b.dataset.edit] = true; agEditBase[b.dataset.edit] = { id: a && a.id, text: docVal(a, b.dataset.edit) };
+      agEdit[agEditLast = b.dataset.edit] = true; agEditBase[b.dataset.edit] = { id: a && a.id, text: docVal(a, b.dataset.edit) };
       sfx('click'); rerender('agents');
     }));
+    const fileId = key => 'file:' + (a && a.id) + ':' + key;
+    body.querySelectorAll('.cf-acts [data-save]').forEach(b => holdTyping('agents', fileId(b.dataset.save), body.querySelector('#cf-ta-' + b.dataset.save)));
     body.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', () => {
-      delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); rerender('agents');
+      typing.agents.delete(fileId(b.dataset.cancel)); delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); rerender('agents');
     }));
     body.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', () => {
       const key = b.dataset.save, ta = body.querySelector('#cf-ta-' + key);
@@ -3200,13 +3226,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return;
       }
       if (access.config && access.config.apply) access.config.apply({ [key]: val }, a && a.id);
-      delete agEdit[key]; delete agEditBase[key]; sfx('click');
+      typing.agents.delete(fileId(key)); delete agEdit[key]; delete agEditBase[key]; sfx('click');
       const meta = CONFIG_FILES.find(f => f.key === key);
       notify('saved ' + (meta ? meta.file : key) + ' — your agent runs on it now', 'good');
       rerender('agents');
     }));
     // keep focus in the editor across the rerender that opened it (ignore reserved '__' keys like the header rename)
-    const openKey = Object.keys(agEdit).find(k => agEdit[k] && k.charAt(0) !== '_');
+    const openKey = agEdit[agEditLast] ? agEditLast : Object.keys(agEdit).find(k => agEdit[k] && k.charAt(0) !== '_');
     if (openKey) { const ta = body.querySelector('#cf-ta-' + openKey); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
     // P1-6 per-agent MODEL pin — save / clear via App.setAgentModel (updates a.model/a.provider/a.reasoningEffort + pushRoster).
     const mSave = body.querySelector('#ag-model-save');
@@ -3259,10 +3285,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // PERSONALITY chips — apply via access.config.setPersona, then rerender so the sel chip + preview line
     // reflect the recorded truth (never an optimistic highlight). UNHINGED keeps the house two-press confirm:
     // press one names what it means (warn tint), press two applies; pressing anything else disarms.
+    // a question on a chip ends by itself after ArmConfirm's time, like the same questions in SETTINGS › PERMISSIONS
+    const askOn = (chip, end) => { clearTimeout(chip._ask); chip._ask = setTimeout(() => { if (chip.classList.contains('arm')) end(); }, ArmConfirm.DEFAULT_TIMEOUT); };
     const pWrap = body.querySelector('#ag-persona-chips');
     if (pWrap) {
       const pMsg = body.querySelector('#ag-persona-msg');
       const setPMsg = (t, ok) => { if (pMsg) { pMsg.textContent = t || ''; pMsg.className = 'msg' + (ok ? ' ok' : ''); } };
+      const styleField = body.querySelector('#ag-persona-custom'), dropStyle = styleField ? holdTyping('agents', 'style:' + (a && a.id), styleField) : () => {};
       const saveTuning = reset => {
         const traits = {};
         if (!reset) {
@@ -3277,7 +3306,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const id = Personas.resolve(a && a.personaId);
         const ok = access.config && access.config.setPersona && access.config.setPersona(a && a.id, id, { traits, custom });
         if (!ok) { setPMsg('could not save personality tuning', false); sfx('bad'); return; }
-        notify(reset ? 'personality tuning reset' : 'personality tuning saved', 'good');
+        dropStyle(); notify(reset ? 'personality tuning reset' : 'personality tuning saved', 'good');
         rerender('agents');
       };
       body.querySelector('#ag-persona-save')?.addEventListener('click', () => saveTuning(false));
@@ -3292,7 +3321,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           disarm(); armed = chip;
           chip.classList.add('arm');
           chip.textContent = 'UNHINGED — SURE? it swears, for real';
-          sfx('click');
+          sfx('click'); askOn(chip, disarm);
           return;
         }
         disarm();
@@ -3310,10 +3339,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (epWrap) {
       const epTruth = body.querySelector('#ag-execution-truth');
       const currentId = executionProfileId(a);
+      let remoteSet = null;   // is the other computer of REMOTE SSH entered? null = not known
       const paintBackendTruth = (row) => {
+        remoteSet = row && row.sshTarget ? !!row.sshTarget.configured : null;
         const routed = String((row && row.profile && row.profile.effectiveBackend) || 'unknown').toUpperCase();
         const availability = String((row && row.environment && row.environment.availability && row.environment.availability.state) || 'unknown').toUpperCase();
         if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>';
+        const fix = epTruth && epTruth.querySelector('[data-sandbox-unavailable="ssh"] + .sandbox-chip-fix');
+        if (fix) { const b = mkEl('button', 'bb xs', 'ENTER THE OTHER COMPUTER'); b.type = 'button'; b.onclick = () => openRemoteTarget(a.id); fix.append(' ', b); }
       };
       Harness.api.get('/api/execution-profiles').then(j => paintBackendTruth((j && j.agents || []).find(x => x.agentId === (a && a.id)))).catch(() => paintBackendTruth(null));
       let epArmed = null;
@@ -3324,8 +3357,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       epWrap.querySelectorAll('[data-execution-profile]').forEach(chip => chip.addEventListener('click', () => {
         const id = chip.dataset.executionProfile;
         if (!id || id === currentId) { epDisarm(); return; }
+        if (id === 'remote-ssh' && remoteSet === false) { epDisarm(); notify('Enter the other computer first, then choose REMOTE SSH.', 'bad'); openRemoteTarget(a.id); return; }
         if (id === 'this-computer' && epArmed !== chip) {
-          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('click'); return;
+          epDisarm(); epArmed = chip; chip.classList.add('arm'); chip.textContent = 'SURE? ALLOW FILES BEYOND PROJECTS'; sfx('click'); askOn(chip, epDisarm); return;
         }
         epDisarm();
         if (!(access.config && access.config.setExecutionProfile)) { notify('execution profile change unavailable', 'bad'); sfx('bad'); return; }
@@ -3355,7 +3389,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           apDisarm(); apArmed = chip;
           chip.classList.add('arm');
           chip.textContent = 'FULL ACCESS — SURE?';
-          sfx('click');
+          sfx('click'); askOn(chip, apDisarm);
           return;
         }
         apDisarm();
@@ -3398,7 +3432,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const current = !lock ? saved : null;
         for (const card of body.querySelectorAll('#ag-execution-card,#ag-approval-card')) { card.hidden = !!lock; card.inert = !!lock; }
         update({ key: [a.id, a.approvalMode, executionProfileId(a)].join('|'), checking: !authority && !failed, current, lock, agents: [a],
-          summary: failed ? 'Reopen to check access.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
+          summary: failed ? 'Access could not be checked. Try again under More options.' : !authority ? 'Checking access…' : override ? 'Full Access for all agents. Change the override in Settings.'
             : stale ? 'Access changed. Open Settings → Permissions to check the current limits.'
             : lock ? 'Access controls unavailable.' : 'Custom limits. See More options.' });
         return stale;
@@ -3569,18 +3603,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // AGENT SKILLS showing this agent. Both are the existing editors — the strip only routes.
       if (anchor === 'ag-voice') { sfx('click'); openVoiceFor(a.id); return; }
       if (anchor === 'ag-skills') { sfx('click'); skillsPick = a.id; openTerm('connectors', 'agent'); return; }
-      consoleSection['agents'] = 'config'; sfx('click'); rerender('agents');
-      if (!anchor || anchor === '1') return;
-      requestAnimationFrame(() => {
-        const w = open.agents; if (!w) return;
-        const card = w.querySelector('#' + anchor), pane = w.querySelector('.con-pane');
-        if (!card || !pane) return;
-        const group = card.closest('.cf-group');
-        if (group) { group.open = true; cfOpen.set(group.dataset.cfGroup, true); }
-        pane.scrollTop = Math.max(0, card.offsetTop - pane.offsetTop - 8);
-        card.classList.add('cf-jumped');
-        setTimeout(() => { try { card.classList.remove('cf-jumped'); } catch (_) {} }, 1400);
-      });
+      sfx('click'); openTerm('agents', 'config');
+      if (anchor && anchor !== '1') revealInTerm('agents', '#' + anchor, 'cf-jumped');
     };
     body.querySelectorAll('[data-goconfig]').forEach(el => {
       const go = () => jumpToConfig(el.dataset.goconfig);
@@ -3801,7 +3825,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const pick = (it) => {
           if (+it.dataset.i === sel) return;
           if (windowDirty(dossierWindow)) { notify('Save or discard your changes before switching agents.'); return; }
-          sel = +it.dataset.i; delete agEdit['__name']; sfx('click'); rerender('agents');
+          sel = +it.dataset.i; for (const k in agEdit) delete agEdit[k]; sfx('click'); rerender('agents');   // an editor opened on one agent is not open on the next
         };
         top.querySelectorAll('.ag-item').forEach(it => {
           it.addEventListener('click', () => pick(it));
@@ -4247,7 +4271,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       host.dataset.skmOk = '';
       const err = String((d && d.error) || 'no answer').replace(/[.\s]+$/, '');
       if (/turned off on this station/.test(err)) {
-        host.innerHTML = '<p class="mc-notice"><b>The skill market is turned off</b>This station was started with the market switched off (STARNET_SKILL_MARKET_URL=off). Skills you already installed keep working.</p>';
+        host.innerHTML = '<p class="mc-notice"><b>The skill market is turned off</b>This station was started with the market switched off. Skills you already installed keep working.</p>';
         return;
       }
       // a catalog that failed its signature or serial check was reached but REFUSED — say that, not "couldn't reach"
@@ -4473,7 +4497,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const placedSet = {}; (placed || []).forEach(p => placedSet[p] = true);
     const objLabel = (r) => SK_OBJ_NAME[r] || String(r).toUpperCase();
     const active = skills.filter(s => s.enabled && s.available).length;
-    const agentName = ((present.find(x => x && x.id === agentId) || {}).name) || agentId;   // ORG P21: the agent this list was loaded for
+    const agentName = crewName(agentId);   // ORG P21: the agent this list was loaded for
     const groups = groupSkillsByState(skills);
     let html = '<div class="sk-lib-sum"><b>' + active + ' / ' + skills.length + ' skill' + (skills.length === 1 ? '' : 's') + '</b> active for ' + esc(agentName) + '</div>';
     // A pill SWITCH (the user's choice) — reads unambiguously as a control, not a status dot. data-toggle drives the round-trip.
@@ -4504,8 +4528,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const icon = typeof RailIcons !== 'undefined' ? RailIcons.svg(glyph) : '';
       return '<div class="sk-card ' + state + '" style="--ci:' + (ci++) + '">' +
           '<div class="sk-card-head">' +
-            '<button type="button" class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '">' +
-              '<span class="sk-emblem" aria-hidden="true">' + icon + '</span><span class="sk-name">' + esc(s.name) + '</span>' +
+            '<button type="button" class="sk-expand" data-expand="' + esc(s.slug) + '" aria-expanded="false" aria-label="Read instructions for ' + esc(s.name) + '" aria-description="' + esc(s.description) + '" data-tip="' + esc(s.description) + '">' +
+              '<span class="sk-emblem" aria-hidden="true">' + icon + '</span><span class="sk-name">' + esc(s.name) + '</span>' + (s.category ? '<span class="sk-cat">' + esc(s.category) + '</span>' : '') +
               (s.enabled ? readyChip(s, missing) : '<span class="sk-ready">OFF</span>') +
             '</button>' + switchHTML(s) + '</div>' +
           (s.enabled && missing.length ? '<div class="sk-place-row">' + placeBtns(missing) + '</div>' : '') +
@@ -4911,12 +4935,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const o = { month: 'short', day: 'numeric' }; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
     return d.toLocaleDateString('en-US', o);
   };
+  const crewName = id => (present.find(x => x && x.id === id) || {}).name || 'this agent';
   function renderAgentSkills(host, skills, agentId, review) {
     review = review || {};
     if (!skills.length && !(review.candidates || []).length && !review.error) {
-      // the agent by name, like the line above it (UX night 10-26)
-      const who = (present.find(x => x && x.id === agentId) || {}).name || 'This agent';
-      host.innerHTML = '<div class="sk-loading">' + esc(who) + ' has no learned skills yet.</div>'; return;
+      host.innerHTML = '<div class="sk-loading">' + esc(crewName(agentId)) + ' has no learned skills yet.</div>'; return;
     }
     const active = skills.filter(s => s.state !== 'archived').length;
     const archived = skills.length - active;
@@ -4939,7 +4962,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const cats = (s.guardCategories || []).length ? ' (' + esc((s.guardCategories || []).join(', ')) + ')' : '';
       const heldBlock = held
         ? '<div class="sk-attr sk-held">WITHHELD FROM THE AGENT: ' + esc(s.withheldReason || 'held by the skill guard') + cats +
-            '. This skill is saved, but its steps are not given to ' + esc(agentId) + '.</div>'
+            '. This skill is saved, but its steps are not given to ' + esc(crewName(agentId)) + '.</div>'
         : (s.guardDecision === 'ask' ? '<div class="sk-attr">Approved by you for this exact content — an edit will ask again.</div>' : '');
       const heldBtn = held && s.guardApprovable
         ? '<button class="consent-btn" data-ag-act="allow" title="Give this skill to the agent — the approval covers this exact content">Approve</button>'
@@ -5073,7 +5096,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (shown) { shown.remove(); return; }
     const panel = mkEl('div', ''); panel.dataset.skillSharing = '1'; body.appendChild(panel);
     const note = mkEl('div', 'sk-attr'); panel.appendChild(note);
-    note.textContent = 'Only this agent: just ' + agentId + ' uses it. This project: any agent working in that project folder. Whole station: every agent.';
+    note.textContent = 'Only this agent: just ' + crewName(agentId) + ' uses it. This project: any agent working in that project folder. Whole station: every agent.';
     const row = mkEl('div', 'consent-btns mc-acts'); panel.appendChild(row);
     const input = mkEl('input', 'key-input'); input.value = skill.projectRoot || ''; input.placeholder = 'Project folder (full path)';
     input.setAttribute('aria-label', 'Project folder to share with'); input.hidden = (skill.scope || 'agent') !== 'project'; panel.appendChild(input);
@@ -5373,7 +5396,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
       (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
       (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
-      '<button data-act="arch" title="Recover from the COMMS rail’s Archived view">Archive</button></span></details>';
+      '<button data-act="arch" title="Find it again in SESSION OVERVIEW, under Shipped & archived">Archive</button></span></details>';
     const started = typeof Workstreams !== 'undefined' && Workstreams.hasUserTurn ? Workstreams.hasUserTurn(s) : (s.history || []).some(m => m.role === 'user');
     const acts = s.lane === 'todo'
       ? '<button class="assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button><button data-act="open">OPEN</button>' + tail
@@ -7595,7 +7618,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(r.nextValue.toLocaleString('en-US')) + '; after restart)</span>' : '';
         const media = r.group === 'spending' && (cls === 'subscription' || cls === 'local') ? ' Paid images only; chat calls spend no dollars.' : '';
         return '<div class="set-row"><span>' + esc(r.label) + '</span><strong>' + esc(valueText(r)) + '</strong>' + pending + '</div>' +
-          '<div class="mc-hint">' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + (r.env ? ' · STARNET_' + esc(r.env) : '') + '<br>' + esc((r.hint || '') + media) + '</div>';
+          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + '<br>' + esc((r.hint || '') + media) + '</div>';
       }).join('') + '</div>';
     }).join('') || '<div class="dim">No payer is selected yet.</div>';
   }
@@ -8533,7 +8556,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-option-body">' +
       '<div class="set-sub"><span class="set-sub-k">CURRENT FOCUS</span><span class="set-sub-d" id="auto-focus">…</span></div>' +
       '<div class="set-row ns-steer"><input id="auto-steer" class="key-input" type="text" autocomplete="off" aria-label="Focus on a project folder, thread or goal" placeholder="Full folder path, or the word goal"><button class="bb xs" id="auto-steer-set">SET FOCUS</button><button class="bb xs" id="auto-steer-clear" style="display:none">CLEAR</button></div>' +
-      '<div class="mc-hint">Focus clears after 7 days. For a thread, use thread:&lt;id&gt;.</div>' +
+      '<div class="mc-hint">Focus clears after 7 days.</div>' +
       '<div class="set-sub"><span class="set-sub-k">OFF-LIMITS</span></div>' +
       '<div class="key-list" id="auto-avoid"><p class="set-about">reading directives…</p></div>' +
       '<div class="set-row ns-steer" data-search="avoid off-limits exclusions"><input id="auto-avoid-ref" class="key-input" type="text" autocomplete="off" aria-label="Exclude a project folder, thread or goal" placeholder="Full folder path, or the word goal"><button class="bb xs" id="auto-avoid-add">ADD EXCLUSION</button></div>' +
@@ -8868,6 +8891,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         input.setAttribute('role', 'switch');
       });
     }
+    // a block another file mounts in a box of its own becomes a card like its neighbours
+    const unbox = (pane, box, line) => {
+      const b = pane.querySelector(box), h = b && b.querySelector('h4.ms-h');
+      if (h) h.appendChild(mkEl('span', 'dim', ' — ' + line));
+      if (b) b.replaceWith(...b.childNodes);
+      arrangeSettingsPane(pane);
+    };
     const frag = html => (el => { el.innerHTML = html; arrangeSettingsPane(el); });  // curried: fill a pane element with a fragment
     // Use the existing menu row for live values. Read from the same saved
     // settings and selected controls as the editors, including asynchronous voices.
@@ -8955,31 +8985,37 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'providers', label: 'AI & MODELS', glyph: '⌁', desc: 'Pick the AI your agents think with. One is enough.', build: el => frag(secProviders() + secModels)(el) },
       // ONE WORD: AUTONOMY — the dial and what it did while you were away are one section (the old NIGHT SHIFT
       // section folded in; openTerm maps its id here so an old deep link still lands).
-      { id: 'autonomy', label: 'AUTONOMY', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
+      { id: 'autonomy', label: 'AUTONOMY', search: 'night shift, overnight, away work, while you’re away, on its own', glyph: '◈', desc: 'What can run while you’re away? These settings apply to the station.', build: frag(secAutonomy + secAwayActivity) },
       { id: 'permissions', label: 'PERMISSIONS', glyph: '⊘', desc: 'Choose what agents can reach and when they ask first. Autonomy stays unchanged.', build: frag(secPermissions) },
-      { id: 'budget', label: 'USAGE', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
+      { id: 'budget', label: 'USAGE', search: 'budget, spending limits, costs', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
-      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, brightness, dark mode, light mode, mute, volume', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
+      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, brightness, dark mode, light mode, mute, volume, live voice, appearance', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
       // STARNET REMOTE: pair a phone and drive the station from anywhere (app/remote-devices.js owns the pane)
       { id: 'remote', label: 'REMOTE', glyph: '▯', desc: 'Pair your phone and control this station from anywhere.', build: el => { if (typeof RemoteDevices !== 'undefined') RemoteDevices.mount(el, arrangeSettingsPane); else el.textContent = 'Remote is not available in this build.'; } },
       // BROWSER: where the station browser lives — built-in / a Chrome window (YOUR CHROME is not offered yet; app/outputbrowser.js owns the pane)
       { id: 'browser', label: 'BROWSER', glyph: '◎', desc: 'Where the station browser runs: inside StarNet, or as its own Chrome window.', build: el => {
-        if (typeof OutputBrowser !== 'undefined' && OutputBrowser.mountSettings) OutputBrowser.mountSettings(el, arrangeSettingsPane);
+        // its own choice first, then two cards like every other page
+        const rest = pane => {
         // SAVED SIGN-INS: STEP-IN is no longer a standing dock button, so the sign-ins it keeps get a door here
+        pane.appendChild(mkEl('h4', 'ms-h', 'SAVED SIGN-INS <span class="dim">— What agents may reuse</span>'));
         const row = mkEl('div', 'set-row');
         row.appendChild(mkEl('span', 'dim', 'Sign-ins shared with agents'));
         const b = mkEl('button', 'bb sm', 'OPEN SAVED SIGN-INS'); b.type = 'button'; b.id = 'set-open-signins';
         b.addEventListener('click', () => { sfx('click'); openTerm('stepin'); });
-        row.appendChild(b); el.appendChild(row);
+        row.appendChild(b); pane.appendChild(row);
         // #61 RESET STATION BROWSER (app/datareset.js owns it)
         if (typeof DataReset !== 'undefined' && DataReset.mountBrowserReset) DataReset.mountBrowserReset(el);
+        unbox(pane, '.set-reset-browser', 'Close a stuck browser');
+        };
+        if (typeof OutputBrowser !== 'undefined' && OutputBrowser.mountSettings) OutputBrowser.mountSettings(el, rest); else rest(el);
       } },
-      { id: 'system', label: 'APP & BACKUP', glyph: '⚙', desc: 'Backups, updates and fixing problems.', build: el => { frag(secSystem)(el); if (typeof DataReset !== 'undefined' && DataReset.mountErase) DataReset.mountErase(el); } }   // #65 ERASE EVERYTHING (app/datareset.js)
+      { id: 'system', label: 'APP & BACKUP', glyph: '⚙', desc: 'Backups, updates and fixing problems.', build: el => { el.innerHTML = secSystem; if (typeof DataReset !== 'undefined' && DataReset.mountErase) DataReset.mountErase(el); unbox(el, '.set-erase', 'Start over from nothing'); } }   // #65 ERASE EVERYTHING (app/datareset.js)
     ];
     // ONE PLAIN LIST (Andrew 10-02): no intent-group buttons — a few natural pairs share a page instead (AI & MODELS,
     // LOOK & SOUND); every old section id still lands through SETTINGS_ALIAS in openTerm.
-    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'Search', searchEmptyText: 'Nothing in settings by that name. FIELD MANUAL, at the top, explains every part.' });
+    const host = mountConsole(body, 'settings', sections, { search: true, searchPlaceholder: 'Search', searchEmptyText: 'Nothing in settings by that name. FIELD MANUAL, at the top, explains every part.',
+      moved: [{ words: 'alerts, alert settings, notifications, notification settings, notification sounds, desktop notifications, chimes, pings, do not disturb', say: 'Alerts are set in the bell, at the top right.', go: 'ALERT SETTINGS', open: () => openTerm('notifs', 'alerts') }] });
     sectionsOf(body)['*'] = scheduleSettingsRepaint;   // invalidate('settings') takes the coalesced, scroll-keeping repaint
     if (settingsWindow) settingsWindow._refreshProviderStatus = () => {
       const pane = host.querySelector('.con-sec[data-section="providers"] .con-sec-body');
@@ -9849,21 +9885,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           // THE REACH FENCE (sidecar/execution-profiles.js fencesHost): under TRUSTED PROJECT, Full Access skips routine approvals but
           // still reaches only the approved project folders, so the stored reach DOES limit it and is named as the limit
           const fenced = effFull && reachFencedId(id);
-          /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents").
-             MEASURED on trunk before changing anything: one expanded row is 394px, so the pane runs 1322px
-             at ONE agent and 4454px at ten — 7.4 screens, with the crew block alone 3996px of it, i.e. 90%
-             of the pane. That buries SKIP EVERY PROMPT, WHILE YOU'RE AWAY and STANDING APPROVALS, and the
-             pane's own law is that a revocation you cannot find is not revocable. So at scale the layout
-             defeated its own rule.
-             The fix is the ROW, not the SECTION. Andrew's first instinct was to move the whole crew list
-             into ADVANCED — which is exactly what ROUND 2 did on 2026-08-07 and round 3 reversed as an
-             over-correction, because per-agent reach is this pane's most useful control and a posture can
-             only set every agent the SAME way. Collapsing each row keeps tier 2 where round 3 put it,
-             visible directly under the buttons that sweep it, while making ten agents cost ~400px instead
-             of ~4000. The summary still carries the whole answer — name, effective mode, and what it can
-             reach — so the list READS without opening anything; opening is for CHANGING.
-             <details> rather than a hand-rolled toggle: free keyboard + screen-reader semantics, and it is
-             the same idiom `.mc-adv` / `.exec-ssh` already use in this file. */
+          /* THE ROW COLLAPSES (2026-08-14, Andrew: "it will be annoying for people who have 10+ agents"): an open row is 394px,
+             so ten agents were 7 screens and buried the controls under them. The summary carries the whole answer (name, mode,
+             reach), opening is for changing. The list stays here and not in ADVANCED: reach per agent is this pane's most useful
+             control. <details> gives the keyboard and screen readers for free, like `.mc-adv` in this file. */
           /* THE ROW = the same three answers as the cards above, for this one agent. Its SUMMARY says which
              answer it holds (or CUSTOM — a hand-set mix of reach + asking that no card names) and what that
              means; opening it offers the three answers; the exact reach ladder, ask-or-not and sandbox fold
@@ -10007,7 +10032,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           const apply = () => {
             const parent = b.closest('[data-profile-agent]');
             if (b.getAttribute('data-perm-profile') === 'remote-ssh' && (!parent || parent.getAttribute('data-ssh-configured') !== '1')) {
-              notify('open ADVANCED on this crew member and save an SSH target before choosing REMOTE SSH', 'bad'); return;
+              notify('Enter the other computer first, then choose REMOTE SSH.', 'bad'); openRemoteTarget(b.getAttribute('data-perm-profile-agent')); return;
             }
             b.disabled = true;
             Promise.resolve(access.config.setExecutionProfile(b.getAttribute('data-perm-profile-agent'), b.getAttribute('data-perm-profile'))).then(ok => {
@@ -10100,7 +10125,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const errLine = bypassErr ? '<p class="perm-m-err">⚠ ' + esc(bypassErr) + '</p>' : '';
         if (snap.envFullAccess) {
           bypassWrap.innerHTML = head('ON — FORCED BY ENVIRONMENT', 'on') +
-            '<p class="perm-m-desc">Forced ON by the <code>SKYNET_FULL_ACCESS</code> environment variable. Remove it and restart the station to hand control back to this switch.</p>' +
+            '<p class="perm-m-desc">Turned on when StarNet was started (<code>SKYNET_FULL_ACCESS</code>). Start StarNet without that setting to use this switch again.</p>' +
             '<p class="perm-m-floor">' + floorNote + '</p>';
           return;
         }
@@ -10253,16 +10278,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!go) return false;
     if (go.ws && typeof Workstreams !== 'undefined' && Workstreams.get && !Workstreams.get(go.ws)) { toast('that session was deleted', 'warn'); return false; }   // the bell stays: it opened nothing
     if (go.ws && typeof App !== 'undefined' && App.openWorkstream) { App.openWorkstream(go.ws); if (open.notifs) workConversation('notifs'); return true; }   // the session is the point: step the bell aside, keep a way back
-    if (go.term) {
-      openTerm(go.term, go.section);
-      if (open.notifs && go.term !== 'notifs' && open[go.term]) {
-        closeTerm('notifs');
-        shown(go.term);
-        open[go.term].focus();
-      }
-      return true;
-    }
+    if (go.term) { openTerm(go.term, go.section); bellAside(); return true; }
     return false;
+  }
+  // what the bell opened stands in front now: the bell steps out of its way (unless it opened itself)
+  function bellAside() {
+    const z = k => parseInt(open[k].style.zIndex, 10) || 0, key = Object.keys(open).filter(k => !suspended[k]).sort((a, b) => z(b) - z(a))[0];
+    if (open.notifs && key !== 'notifs') { closeTerm('notifs'); open[key].focus(); }
   }
   function openNotif(rec, go) {
     if (rec && !rec.read) { rec.read = true; save(); badges(); if (open.notifs) rerender('notifs'); }
@@ -10492,7 +10514,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       waiting: NY ? [] : store.notifs.filter(isWaiting).reverse(),
       history: store.notifs.filter(shownInHistory),
       selectView(view) { notifView = view; buildNotifs(body); },
-      onConversation() { if (open.notifs) workConversation('notifs'); },
+      onConversation() { if (open.notifs) workConversation('notifs'); }, onWindow: bellAside,
       openSaved(id) {
         const n = store.notifs.find(x => x.id === id);
         if (n) { sfx('click'); openNotif(n); }
@@ -10970,7 +10992,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // the dossier in is one tap + a finished sentence, not a blank textarea behind a "+ add".
         // (_open hides this row on hand-off — the editor renders its own chips.)
         const st = cdStarterChips(d.key, s => addRow._open(s));
-        if (st) sec.appendChild(st);
+        if (st && !typed('commander', 'add:' + d.key)) sec.appendChild(st);
         sec.appendChild(cdCurioRow(d));   // the question-state readout (asked / paused) + re-enable, when relevant
       }
       else for (const b of bs) sec.appendChild(cdCard(d.key, b, block));
@@ -11109,6 +11131,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!armed) { armed = true; fb.textContent = 'Confirm forget'; setTimeout(() => { if (armed) { armed = false; fb.textContent = 'Forget'; } }, 3000); return; }
       if (busy) return; busy = true; CDS().forget(dim, b.id); sfx('click'); rerender('commander');
     });
+    if (typed('commander', dim + ':' + b.id)) cdEdit(card, txt, btns, dim, b);   // still being edited
     return card;
   }
 
@@ -11129,14 +11152,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // inline edit (mirrors the Memory Core editor): swap the body for a textarea + Save/Cancel.
   function cdEdit(card, txt, btns, dim, b) {
     const ta = mkEl('textarea', 'cd-edit'); ta.value = b.text; ta.spellcheck = false; ta.maxLength = cdTextMax(); ta.setAttribute('aria-label', 'Edit ' + dim.replace(/_/g, ' ') + ' detail');
+    const drop = holdTyping('commander', dim + ':' + b.id, ta);
     card.replaceChild(ta, txt); ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
     btns.innerHTML = '';
     const save = mkEl('button', 'consent-btn'); save.textContent = 'Save'; btns.appendChild(save);
     const cancel = mkEl('button', 'consent-btn'); cancel.textContent = 'Cancel'; btns.appendChild(cancel);
     btns.appendChild(cdCount(ta));
     let saving = false;
-    save.onclick = () => { if (saving) return; const v = ta.value.trim(); if (!v) { ta.focus(); return; } saving = true; CDS().upsert(dim, { id: b.id, text: v }); sfx('click'); rerender('commander'); };
-    cancel.onclick = () => rerender('commander');
+    save.onclick = () => { if (saving) return; const v = ta.value.trim(); if (!v || cdUnfinished(ta)) { ta.focus(); return; } saving = true; drop(); CDS().upsert(dim, { id: b.id, text: v }); sfx('click'); rerender('commander'); };
+    cancel.onclick = () => { drop(); rerender('commander'); };
   }
 
   // guided starters per dimension — the "+ add" editor and empty dimensions surface these so filling the
@@ -11153,6 +11177,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     people:          [{ c: 'who you build for', s: 'I build for ' }, { c: 'your team', s: 'I work with ' }, { c: 'who sees the work', s: 'My deliverables are read by ' }],
     schedule:        [{ c: 'timezone', s: 'My timezone is ' }, { c: 'work hours', s: 'I usually work ' }, { c: 'when work should land', s: 'Have overnight work ready by ' }]
   };
+  // a starter nobody finished says nothing about the person: it is not a detail yet, so it is not saved and fills no topic
+  const cdStarts = Object.values(CD_PROMPTS).flat().map(p => p.s.trim());
+  function cdUnfinished(ta) {
+    const line = ta.value.split('\n').map(l => l.trim()).find(l => cdStarts.includes(l));
+    if (line) { sfx('bad'); notify('Finish the sentence first: “' + line + ' …”', 'warn'); }
+    return !!line;
+  }
   // the starter-chip row for a dimension; onPick receives the starter string. null when a dim has no prompts.
   function cdStarterChips(dim, onPick) {
     const ps = CD_PROMPTS[dim];
@@ -11178,22 +11209,30 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { const sib = row.parentElement && row.parentElement.querySelector(':scope > .cd-starters'); if (sib) sib.style.display = 'none'; } catch (_) {}
       row.innerHTML = '';
       const ta = mkEl('textarea', 'cd-edit'); ta.placeholder = 'What should your agents know?'; ta.spellcheck = false; ta.maxLength = cdTextMax(); ta.setAttribute('aria-label', 'New ' + dim.replace(/_/g, ' ') + ' detail');
-      const count = cdCount(ta);
-      const chips = cdStarterChips(dim, s => { ta.value = s; count.sync(); ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} });
+      const drop = holdTyping('commander', 'add:' + dim, ta), count = cdCount(ta);
+      // typed words stay: a starter begins a new line under them, and only takes the place of another bare starter
+      const start = s => {
+        const kept = ta.value.split('\n').filter(l => l.trim() && !cdStarts.includes(l.trim())).join('\n'), next = (kept ? kept + '\n' : '') + s;
+        if (next.length > cdTextMax()) { sfx('bad'); notify('This detail is full. Save it, then add another.', 'warn'); }
+        else { ta.value = next; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+        ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
+      };
+      const chips = cdStarterChips(dim, start);
       if (chips) row.appendChild(chips);
       row.appendChild(ta);
-      if (starter) { ta.value = starter; count.sync(); }
+      if (starter) start(starter);
       ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
       const btns = mkEl('div', 'consent-btns cd-acts'); row.appendChild(btns);
       const save = mkEl('button', 'consent-btn'); save.textContent = 'Save'; btns.appendChild(save);
       const cancel = mkEl('button', 'consent-btn'); cancel.textContent = 'Cancel'; btns.appendChild(cancel);
       btns.appendChild(count);
       let saving = false;
-      save.onclick = () => { if (saving) return; const v = ta.value.trim(); if (!v) { ta.focus(); return; } saving = true; CDS().upsert(dim, { text: v, source: 'commander' }); sfx('click'); rerender('commander'); };
-      cancel.onclick = () => rerender('commander');
+      save.onclick = () => { if (saving) return; const v = ta.value.trim(); if (!v || cdUnfinished(ta)) { ta.focus(); return; } saving = true; drop(); CDS().upsert(dim, { text: v, source: 'commander' }); sfx('click'); rerender('commander'); };
+      cancel.onclick = () => { drop(); rerender('commander'); };
     };
     btn.onclick = () => open('');
     row._open = open;
+    if (typed('commander', 'add:' + dim)) open('');   // still being written
     return row;
   }
 
@@ -11738,7 +11777,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const disabled = (s && !s.enabled);
     const btnLabel = running ? 'REFRESHING&hellip;' : 'REFRESH QUESTS';
     const btn = '<button class="consent-btn q-refresh-btn" ' + (running || disabled ? 'disabled' : '') + '>' + btnLabel + '</button>';
-    const disabledNote = disabled ? '<div class="sub dim">the standing refresh is turned off (SKYNET_QUEST_REFRESH=0).</div>' : '';
+    const disabledNote = disabled ? '<div class="sub dim">New quests are turned off on this station.</div>' : '';
     return '<div class="gx-sec q-refresh-sec"><span class="gx-title">DIRECTION</span></div>'
       + '<div class="q-refresh-card">' + starHtml
       + '<div class="q-refresh-row">' + btn + dueHtml + '</div>'
@@ -12548,7 +12587,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         });
       if (r && (r.ok || r.saved)) {
         body._journeyIdeaId = null; body._journeyPreviousDraft = null; body._journeyPlan = null;
-        body._journeyPlanMessage = r.ok ? 'Goal saved. Your next step is ready in Now.' : 'Saved on this browser; the station has not confirmed it yet.';
+        body._journeyPlanMessage = r.ok ? 'Goal saved. Your next step is ready in NEXT STEPS.' : 'Saved on this browser; the station has not confirmed it yet.';
         sfx('click'); questJourneySaved(body, submitted, true, r.ok ? 'Goal saved. Your next step is ready.' : '');
         // Stay with a newer draft or another tab if the user moved on while saving.
         const newerDraft = Array.from(body.querySelectorAll('.q-life-manage input,.q-life-manage textarea')).some(el => el.dataset.dirty === '1');
@@ -12906,7 +12945,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function registerWindow(key, title, buildFn, opts) { BUILDERS[key] = [title, buildFn, opts || {}]; }
   const h = {
     // dom + format primitives
-    esc, mkEl, sfx, clock, ts, fmtRel,
+    esc, mkEl, sayUnread, sfx, clock, ts, fmtRel,
     // hud + window plumbing
     notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
@@ -12990,20 +13029,31 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      sections became blocks of their neighbours. Their ids are named all over the app (places, error doors, the
      dossier, SETTINGS), so each retired id still opens: on the section that absorbed it, scrolled to its block. */
   const SECTION_ALIAS = {
+    settings: { lastreport: ['autonomy', '#ns-report-btn'] },
     connectors: { keys: ['mcp', '#ab-keys'], computer: ['toolsets', '#ab-computer'], agent: ['library', '#ab-agent-skills'], exchange: ['market', '#ab-exchange'] }
   };
   // a door to a merged block lands ON it: opens every fold on the way down, then scrolls (setTimeout, never rAF — a
   // hidden or non-compositing tab never fires rAF). The window may still be swapping in, so it waits for the block;
   // rows that load late above it (the services list) push it down, so it lands once more unless the Commander scrolled.
-  function revealInTerm(key, anchor) {
-    let tries = 0, landed = -1, pane = null;
+  // A card that is still being checked (an agent's PROFILE) is not drawn yet: the part of the page it belongs to stands in until it is.
+  function topIn(el, pane) { let y = 0; for (; el && el !== pane && pane.contains(el); el = el.offsetParent) y += el.offsetTop; return el === pane ? y : y - pane.offsetTop; }
+  function revealInTerm(key, anchor, mark) {
+    let tries = 0, landed = -1, pane = null, seat = null;
     const land = () => {
-      const w = open[key], el = w && w.querySelector(anchor);
-      if (!el) { if (++tries < 25) setTimeout(land, 60); return; }
+      const w = open[key], el = w && w.querySelector(anchor), at0 = document.activeElement;
+      const top = w && w.querySelector('.con-pane') ? w.querySelector('.con-pane').scrollTop : 0;
+      if (w && !seat) seat = [at0, consoleSection[key], top];
+      if (seat && (!w || consoleSection[key] !== seat[1] || (tries > 25 && landed < 0 && ((at0 !== seat[0] && at0 !== document.body) || top !== seat[2])))) return;   // the Commander went on by hand
+      if (!el) { if (++tries < 500) setTimeout(land, 60); return; }   // the crew list of PERMISSIONS takes seconds to be checked
+      if (landed >= 0 && pane.isConnected && pane.scrollTop !== landed) return;
       for (let p = el.parentElement; p && p !== w; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
       pane = el.closest('.con-pane');
       if (!pane) { try { el.scrollIntoView({ block: 'start' }); } catch (_) {} return; }
-      pane.scrollTop = Math.max(0, el.offsetTop - pane.offsetTop - 8); landed = pane.scrollTop;
+      let at = el; while (at !== pane && !at.offsetHeight && at.parentElement) at = at.parentElement;
+      if (at !== pane) { pane.scrollTop = Math.max(0, topIn(at, pane) - 8); landed = pane.scrollTop; }
+      if (at !== el) { if (++tries < 50) setTimeout(land, 60); return; }
+      if (el.matches('input')) el.focus({ preventScroll: true });
+      if (mark) { const lit = mark; mark = ''; el.classList.add(lit); setTimeout(() => el.classList.remove(lit), 1400); }
     };
     setTimeout(land, 0);
     setTimeout(() => { if (pane && pane.isConnected && pane.scrollTop === landed) land(); }, 700);
@@ -13026,7 +13076,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (section) consoleSection[key] = section;
     // Resume a suspended window in place. A door that moves an open menu window to another section (AWAY WORK while
     // SCHEDULES shows) lights that section's tab too — the strip otherwise only followed clicks inside the window
-    if (open[key]) { if (suspended[key]) resumeTerm(key); if (section) { rerender(key); syncFamilyTabs(open[key], key); } return; }
+    const w = open[key];
+    if (w) {
+      if (suspended[key]) resumeTerm(key);
+      // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
+      if (section) { rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
+      w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
+      if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
+      return;
+    }
     // Swap a clean sibling in place. Leave a dirty one available for the user to finish.
     const fam = familyOf(key);
     const sib = fam && Object.keys(open).find(k => k !== key && open[k] && !suspended[k] && !open[k]._closing && familyOf(k) === fam);

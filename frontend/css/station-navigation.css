@@ -10,7 +10,13 @@
 #terms .term .fam-stepin:not([hidden]) { flex: none; align-self: center; color: var(--gold); }
 #terms .term .fam-stepin[hidden] { display: none; }
 #terms .term.agent-dossier .con-rail-top:has(.ag-item:only-child) { display: none; }
-#terms .term.agent-dossier .ag-list { max-height: 17vh; }
+/* The roster takes the height the search box and the tabs leave free. In a low window it keeps four rows and the tabs scroll. */
+@media (min-width: 721px) {
+  #terms .term.agent-dossier .con-rail-top { flex: 0 1000 auto; display: flex; flex-direction: column; min-height: 0; }
+  #terms .term.agent-dossier .con-rail-top:has(.ag-item:nth-child(4)) { min-height: 184px; }
+  #terms .term.agent-dossier .ag-list { flex: 0 1 auto; min-height: 0; max-height: none; }
+  #terms .term.agent-dossier .con-rail-list { flex: 0 1 auto; min-height: 0; }
+}
 #terms .term:has(> .fam-tabs) .con-search-in { font-size: 16px; }
 #terms .term:has(> .fam-tabs) .con-rail-list .con-rail-item { min-height: 32px; }
 #terms .term:has(> .fam-tabs) .con-sec-body { margin-top: 0; }
