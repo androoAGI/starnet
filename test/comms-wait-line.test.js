@@ -110,7 +110,7 @@ A.ok(/presenceCurTool\s*\?\s*toolSaid\(presenceCurTool, presenceCurArgs, 'live'\
   'the presence card .cp-tool slot shows the running tool (in words: "Reading notes.md", comms-say-once), else the wait line');
 A.ok(/paused[\s\S]*waitNoteText/.test(rp), 'an approval pause still outranks the wait line');
 A.ok(/classList\.toggle\('wait-note',\s*!presenceCurTool\s*&&\s*!!t\)/.test(rp), 'the wait line (never a tool name) takes the wrapping .wait-note class');
-A.ok(/paused-note'\);\s*tool\.classList\.remove\('wait-note'\)/.test(rp), 'a pause drops .wait-note');
+A.ok(/tool\.textContent = '';\s*tool\.classList\.remove\('has', 'wait-note'\)/.test(rp), 'a pause drops .wait-note and its words');
 const ptl = A.fnBody(src, 'function paintToolLine(');
 A.ok(/paintToolLine\(tool, t, presenceCurTool \? null : presenceWaitNote\(\)\)/.test(rp) && /waitModelLabel\(note\)/.test(ptl) && /className = 'cp-model'/.test(ptl),
   'the model id is drawn as one .cp-model token (never broken at a hyphen); a tool name stays plain text');

@@ -47,7 +47,7 @@ A.ok(/\/api\/runs\?agent='?\s*\+[^\n]*runId=/.test(chat.replace(/\n/g, ' ')) || 
   'the recap fetches the single run entry over GET /api/runs?agent=&runId=');
 // (typed-outcomes, review 4.1) "clean" is the row's OUTCOME: a SUCCEEDED finish, or a Task Brief question (its row says 'done' +
 // clarifying), is quiet; a reply the provider cut is not clean, and its card names that outcome — never "◈ ended: done"
-A.ok(/const oc = typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(entry\) : null;\s*\n\s*hydrateRunTelemetry\(ws, entry, runId\);[^\n]*\n[^\n]*\n\s*if \(!arts\.length && \(oc \? \(oc\.ok \|\| oc\.outcome === 'asked'\) : entry\.reason === 'done'\)\) return;/.test(chat),
+A.ok(/const oc = typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(entry\) : null;\s*\n\s*hydrateRunTelemetry\(ws, entry, runId\);[^\n]*\n[^\n]*\n\s*if \(!arts\.length && \(oc \? \(oc\.ok \|\| oc\.outcome === 'asked' \|\| oc\.outcome === 'stopped'\) : entry\.reason === 'done'\)\) return;/.test(chat),
   'a quiet artifact-less clean finish renders NOTHING (existing flow untouched) — clean by the row\'s outcome (succeeded, or a question it asked)');
 // BEHAVIOUR: the recap and its card head, sliced from chat.js, over the row GET /api/runs hands back. Before review 4.1 a question the
 // agent asked (TASK_QUESTION) and a provider-cut reply each got a "◈ ended: done — <title>" card, and the presence line folded into it
@@ -75,6 +75,12 @@ A.ok(/const oc = typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(entry\)
     const cutArts = await recapOf({ reason: 'done', finishReason: 'length', outcome: 'cut_short', title: 'write the doc', artifacts: [{ kind: 'file', path: 'a.md' }] });
     const err = await recapOf({ reason: 'error', outcome: 'failed', failureCode: 'rate_limit', title: 'write the doc' });
     A.eq(clean, '(quiet)', 'recap: a succeeded artifact-less finish is quiet');
+    // SAID ONCE (12-24): a stopped run read "STOPPED BY YOU", then a yellow "◈ ended: cancelled" card, then a notice. Its footer says it, with the
+    // key to try again; a stop that left files keeps its card, for the files
+    const stopped = await recapOf({ reason: 'cancelled', outcome: 'stopped', title: 'write the doc' });
+    const stoppedArts = await recapOf({ reason: 'cancelled', outcome: 'stopped', title: 'write the doc', artifacts: [{ kind: 'file', path: 'a.md' }] });
+    A.eq(stopped, '(quiet)', 'recap: a stopped run with no files gets no second card (got ' + stopped + ')');
+    A.ok(/CARD: ◈ ended: stopped — write the doc/.test(stoppedArts), 'recap: a stopped run that made files keeps the card that opens them, in the same word (got ' + stoppedArts + ')');
     A.eq(asked, '(quiet)', 'recap: a question the agent asked gets no "◈ ended: done" card (got ' + asked + ')');
     A.ok(!/ended: done/.test(cut) && /CARD: ◈ ended: the reply was cut short — write the doc/.test(cut), 'recap: a provider-cut reply\'s card names its outcome, never "ended: done" (got ' + cut + ')');
     A.ok(/CARD: ◈ ended: the reply was cut short/.test(cutArts) && !/delivered/.test(cutArts), 'recap: a cut reply with files is never "◈ delivered" (got ' + cutArts + ')');

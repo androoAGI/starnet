@@ -233,8 +233,9 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   for (const st of ['awaiting your answer…', 'awaiting your context…', 'awaiting your approval…']) { sc.status(st); A.ok(statusEl._cls.has('status-approval'), st + ': hidden in the COMMS header (the card and the presence line say it)'); }
 
   /* ---- C. the presence line + LET'S SHAPE THIS ---- */
-  // SAID ONCE (comms-say-once-1210): the card names the action; the paused line points at it and never repeats it, nor a raw tool id
-  A.ok(/pend\.tool === 'brief\.ask' \? 'see the question above' : 'see the card above'/.test(chat) && !/waiting for you to approve ' \+ shortName/.test(chat) && !/'to ' \+ glance\(actionPhrase\(pend\)/.test(chat), 'the paused line points at the card, never repeats its action or a raw tool id');
+  // SAID ONCE (comms-say-once-1210): the card right above names the action; the paused line never repeats it, nor a raw tool id. It has no
+  // second half at all since 12-24: "see the question above" never fitted beside the verb and was always cut ("· see t…")
+  A.ok(!/see the (question|card) above'/.test(chat) && !/paused-note/.test(chat + read('frontend/css/comms.css')) && !/waiting for you to approve ' \+ shortName/.test(chat) && !/'to ' \+ glance\(actionPhrase\(pend\)/.test(chat), 'the paused line is its verb and its time: nothing that is cut, never its action again or a raw tool id');
   const tc = read('frontend/app/taskconversation.js');
   A.ok(/fold\('tc-why',q\.asker \? 'Why '\+q\.asker\+' is asking'/.test(tc) && /fold\('tc-draft',q\.asker \? 'See the draft '\+q\.asker\+' suggests'/.test(tc), 'LET\'S SHAPE THIS folds its reason and its draft, named like every other card');
   A.ok(/:is\(\.cmsg\.nudge, \.cmsg\.consent\) \.task-conversation \{/.test(read('frontend/css/comms-layout.css')), 'the conversation card is ONE frame inside the decision card, never a card inside a card');
