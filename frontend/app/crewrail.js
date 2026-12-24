@@ -46,11 +46,12 @@ const CrewRail = (() => {
   }
   // The chats of one side that stand under an agent. The Overseer's are the whole station's, everyone else's the chosen room's.
   // named: the search found the agent itself, and with it every chat it has.
-  const sideOf=list=>({all:list,room:list.filter(w=>RoomScope.strictlyInRoom(w))});
+  // here: the chats of the chosen room, asked once for the whole list.
+  const sideOf=(list,here)=>({all:list,room:list.filter(w=>here.has(w))});
   const chatsOf=(side,id,named,hits)=>(id==='agent'?side.all:side.room).filter(w=>App.railHasAgent(w,id) && (!hits || named || hits.has(w.id)));
-  // How many cards a side holds: the very chats that stand under the agents of this room, each counted once.
-  function cardsOn(list,hits) {
-    const side=sideOf(list), ids=new Set();
+  // How many chats a side holds: those that stand under the agents of this room, each counted once.
+  function chatsOn(side,hits) {
+    const ids=new Set();
     for(const r of rows()) if(RoomScope.showsAgent(r.dataset.agentId)) for(const w of chatsOf(side,r.dataset.agentId,!r.hidden,hits)) ids.add(w.id);
     return ids.size;
   }
@@ -88,14 +89,14 @@ const CrewRail = (() => {
     if(mode) back(null,true);
     shelf=false;
     // The key that was pressed is gone among the cards, so the keyboard goes to the agent it stood for.
-    CrewWidth.open(()=>{const head=rowFor(id);if(head) {head.scrollIntoView({block:'nearest'});head.focus({preventScroll:true});}});
+    CrewWidth.open(()=>{measure();const head=rowFor(id);if(head) {head.scrollIntoView({block:'nearest'});head.focus({preventScroll:true});}});
   }
   // The head of an agent's row, in the cards: put its latest chat on screen, or the question it waits with. It never makes one.
   // The latest of the chats listed beside it, so the one that opens is the card that lights.
   function latest(aid) {
     const listed=new Set((drawers.get(aid)?.mine || []).map(w=>w.id)), here=w=>Number(listed.has(w.id));
     const w=Workstreams.list({includeArchived:shelf}).filter(w=>(w.agentId||'agent')===aid && w.conversationMode!=='group' &&
-      RoomScope.belongsToRoom(w)).sort((a,b)=>here(b)-here(a) || b.lastActiveAt-a.lastActiveAt)[0];
+      (listed.has(w.id) || RoomScope.belongsToRoom(w))).sort((a,b)=>here(b)-here(a) || b.lastActiveAt-a.lastActiveAt)[0];
     const on=Workstreams.active(), asks=rowFor(aid)?.classList.contains('asking') && App.waitingSessionOf(aid);
     choose(aid);
     if(asks) {if(asks!==on?.id) App.openWorkstream(asks);}
@@ -552,7 +553,8 @@ const CrewRail = (() => {
     const activity=e.target.closest('[data-cf=activity],.cf-peek [data-cf=older]');
     if(activity) {activityKey(e,activity);return;}
     const row=e.target.closest('#crew .crew-row');
-    if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
+    const listed=e.target.closest('#workstreams .ws-row,.cf-page .ws-row');
+    if(!row && !(e.key==='ArrowLeft' && listed && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
     if(row && e.key==='ArrowRight') {
       const id=row.dataset.agentId;
@@ -560,7 +562,7 @@ const CrewRail = (() => {
       requestAnimationFrame(()=>size==='wide'?focusCards(id):focusSessions());
     } else if(e.key==='ArrowLeft') {
       if(row && size!=='wide' && expanded.has(row.dataset.agentId)) closeCard(row.dataset.agentId);
-      else rowFor(current())?.focus();
+      else rowFor(listed?.closest('.cf-drawer')?.dataset.owner || current())?.focus();
     } else return;
     e.preventDefault();
   }
@@ -700,21 +702,21 @@ const CrewRail = (() => {
   function picture(row,spot,f) {
     const key=f?JSON.stringify([f.aid,f.rid,f.root,f.path,!!f.live]):'';
     let p=pics.get(spot);
-    let wait=30000;
+    let wait=30000, again=0;
     if(p && p.key!==key) {p.node.remove();pics.delete(spot);p=null;}
-    else if(p?.again && Date.now()>p.again) {wait=p.wait*2;pics.delete(spot);p=null;}   // it did not come: asked again, less and less often
+    else if(p?.again && Date.now()>p.again) {wait=p.wait*2;again=p.asked+1;pics.delete(spot);p=null;}   // it did not come: asked again, less and less often
     if(!f) {row.classList.toggle('cf-has',false);return;}
     if(!p) {
       const node=document.createElement('img');
       node.className='cf-pic';node.alt='';node.decoding='async';node.draggable=false;
-      p={key,node,ready:false,wait,again:0};
+      p={key,node,ready:false,wait,asked:again,again:0};
       for(const [id,old] of pics) if(pics.size>=80 && !old.node.isConnected) pics.delete(id);
       pics.set(spot,p);
       const mine=p;
       node.onload=()=>{mine.ready=true;sync();};
       const missed=()=>{mine.ready=false;mine.again=Date.now()+mine.wait;};
       node.onerror=missed;
-      ContextStrip.image(f).then(url=>{if(url) node.src=url; else missed();}).catch(missed);
+      ContextStrip.image(f,again).then(url=>{if(url) node.src=url; else missed();}).catch(missed);
     }
     if(p.ready && p.node.parentNode!==row) row.append(p.node);
     row.classList.toggle('cf-has',p.ready);
@@ -1028,7 +1030,8 @@ const CrewRail = (() => {
     const asking=App.railPendingIds(), all=Workstreams.list({includeArchived:true});
     const shelves=wide?split(all,needs,asking):null;
     const away=shelves && new Set(shelves.stored.map(w=>w.id));
-    const group=new Map(), side=sideOf(!wide?all.filter(w=>!w.archived || asking.has(w.id)):shelf?shelves.stored:shelves.active);
+    const here=new Set(all.filter(w=>RoomScope.strictlyInRoom(w)));
+    const group=new Map(), side=sideOf(!wide?all.filter(w=>!w.archived || asking.has(w.id)):shelf?shelves.stored:shelves.active,here);
     const hits=query?matches():null;
     // The name search hides the agents it did not match. Those with a matching chat stand among the cards all the same.
     const shown=rows().filter(r=>{
@@ -1044,9 +1047,11 @@ const CrewRail = (() => {
         !jobs.some(x=>x.key===anchor.job)) anchor=null;
     if(anchor && (anchor.job ? !CrewJobs.viewing(anchor.job) :
         anchor.wsId!==active?.id || !active || active.archived || (scope && !RoomScope.strictlyInRoom(active)))) anchor=null;
-    // What is put away neither works nor waits. A search leaves every mark on the chats it finds.
+    // What is put away neither works nor waits. A search leaves every mark on the chats it finds, and leaves the work of an
+    // agent it does not list with that agent: given to those in sight, it stood under the Overseer.
+    const crew=wide && flat()?rows().filter(r=>RoomScope.showsAgent(r.dataset.agentId)):shown;
     const activity=mode || wide && shelf?new Map():CrewActivity.collect({sessions:side.room,needs,jobs,
-      agents:shown.map(r=>r.dataset.agentId),scope});
+      agents:crew.map(r=>r.dataset.agentId),scope});
     if(!flat()) updateSummary(activity);   // a search or the shelf says nothing about who is at work
     left.classList.toggle('cf-expanded',!!selected);
     shown.forEach((row,i)=>{
@@ -1107,9 +1112,9 @@ const CrewRail = (() => {
       } else row.removeAttribute('aria-controls');
     });
     if(wide) {
-      const put=cardsOn(shelves.stored,hits);
+      const put=chatsOn(sideOf(shelves.stored,here),hits);
       seg.hidden=!shelf && !(hits?shelves.stored.length:put);
-      paintShelf(shown,cardsOn(shelves.active,hits),put);
+      paintShelf(shown,chatsOn(sideOf(shelves.active,here),hits),put);
     } else {seg.hidden=true;none.hidden=true;}
     paintDrawers(group,selected,needs);
     // Move the original control. The walkthrough, keyboard and COMMS owner
@@ -1155,7 +1160,7 @@ const CrewRail = (() => {
       setText(b,label+' · '+count);
       b.setAttribute('aria-pressed',String(shelf===(key==='shelf')));
     }
-    const partial=!!query && Workstreams.searchIncomplete(w=>RoomScope.belongsToRoom(w));
+    const partial=!!query && Workstreams.searchIncomplete(w=>w && (RoomScope.strictlyInRoom(w) || App.railHasAgent(w,'agent')));
     none.hidden=!flat() || shown.length>0 && !partial;
     if(!none.hidden) setText(none,partial?'Some chat history hasn’t loaded yet.':query?RoomScope.noMatch():'No chats here.');
   }

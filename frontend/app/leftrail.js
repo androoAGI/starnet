@@ -358,7 +358,7 @@
        full  the same, over the whole station; COMMS stays open
      The layout itself follows the panel's real width (crewrail.js asks layout()), never the stop: one width, one look.
      Visual px, rAF-coalesced writes and per-machine persistence as in chatresize.js. */
-  const WKEY = 'starnet.crewrail.w', SKEY = 'starnet.crewrail.stop';
+  const WKEY = 'starnet.crewrail.w', SKEY = 'starnet.crewrail.stop', HKEY = 'starnet.crewrail.here';
   const seam = document.getElementById('crew-resizer');
   const game = document.getElementById('screen-game');
   if (!seam || !game) return;
@@ -417,6 +417,8 @@
     stop = kind;
     store.set(SKEY, kind);
     if (!kind) store.set(WKEY, w ? String(Math.round(w)) : '');
+    store.set(HKEY, '');
+    fitted = frameNow();
   }
   // The width a choice has in THIS window. A smaller window never hides the station by itself: cards that would cover it
   // fold to the last replies, then to the names, and come back with the window. Only "full" means to cover it.
@@ -428,11 +430,22 @@
     if (kind && room - MEDIUM >= SHUT) return MEDIUM;
     return saved() ? Math.max(WMIN, Math.min(freeMax(), saved())) : 0;
   }
+  // Beside a COMMS dragged to another width the panel stays at the width it had, which is not always the one its stop has
+  // there. That width is remembered for exactly this window and this COMMS (HKEY), so a restart brings back what was on screen.
   let fitted = '';
-  const fit = () => { if (!dragging) { cancelAnimationFrame(anim); fitted = frameNow(); setW(widthOf(stop)); } };
+  const shows = () => railBox.getClientRects().length > 0;
+  const frameNow = () => desk() + ' ' + shared() + ' ' + chatWidth();
+  const kept = now => { const at = store.get(HKEY) || ''; return at.startsWith(now + ' ') ? parseInt(at.slice(now.length), 10) || 0 : 0; };
+  const fit = () => {
+    if (dragging) return;
+    cancelAnimationFrame(anim);
+    const now = frameNow();
+    fitted = shows() ? now : '';
+    setW(kept(now) || widthOf(stop));
+  };
   // Choosing a room, EXPAND and a new TEXT SIZE announce a resize too, though the window is the same: the panel stays as it is.
-  const frameNow = () => desk() + ' ' + shared();
-  const refit = () => { if (fitted !== frameNow() || width() > full()) fit(); };
+  // Folded away it has no width to judge: it is looked at again when it comes back (the observer below).
+  const refit = () => { if (shows() && (fitted !== frameNow() || width() > full())) fit(); };
 
   /* What the drag shows: a plate on the seam names what the panel will say at this width, and a line stands at every stop
      still ahead, the one it would land on lit. Both hang on the seam, so they move with it and cost no measuring. */
@@ -491,9 +504,12 @@
   // COMMS was given another width by its own seam. The panel stays, unless its cards would leave a sliver of station (they
   // cover it, as they do when the panel itself is dragged there) or COMMS needs the room back.
   function beside() {
+    if (!shows()) return;
     const w = width(), left = shared() - chatWidth() - w;
     if (left < -2 || (layout(w) === 'wide' && left < SHUT && (left > 2 || stop !== 'full'))) { go(nearest(w)); return; }
-    if (stop === 'full' && left >= SHUT) rest('wide');   // the station was let back in: a later window keeps it in view
+    if (stop === 'full' && left >= SHUT) rest(layout(w) || 'wide');   // the station was let back in: a later window keeps it in view
+    fitted = frameNow();
+    store.set(HKEY, Math.abs(w - (widthOf(stop) || designed())) < 2 ? '' : fitted + ' ' + w);
     say(w);
   }
   const click = (k) => { try { if (typeof SFX === 'object' && SFX[k]) SFX[k](); } catch (_) {} };
@@ -563,8 +579,8 @@
   if (typeof ResizeObserver === 'function') {
     let shown = false;
     new ResizeObserver(() => {
-      const now = railBox.getClientRects().length > 0;
-      if (now && !shown && !dragging) fit();
+      const now = shows();
+      if (now && !shown) refit();
       shown = now;
     }).observe(railBox);
   }

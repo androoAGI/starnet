@@ -270,8 +270,9 @@ const ContextStrip = (() => {
     const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;
     return {file,said,check};
   }
-  function image(f) {
-    return Chat.workspaceFileRefs(f.aid,(f.live?'writing:':'return:')+f.rid,f.root || undefined).image(f.path);
+  // COMMS remembers a file that did not come for the whole message. again: how often it was asked for since, so it is read anew.
+  function image(f,again=0) {
+    return Chat.workspaceFileRefs(f.aid,(f.live?'writing:':'return:')+f.rid+(again?'#'+again:''),f.root || undefined).image(f.path);
   }
   function open(f) {
     if (visual(f.path)) Chat.openLightbox(()=>Chat.fileBlobUrl(f.path,f.aid,f.root || undefined),leaf(f.path),{revoke:true});

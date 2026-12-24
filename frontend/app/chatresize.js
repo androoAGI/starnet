@@ -122,7 +122,8 @@
       if (most >= lent && !wanted) game.style.removeProperty('--chat-w'); else apply(lent);
       if (most >= lent) { lent = 0; tookWide = false; }
     } else if (have > most) {
-      if (stageShown() && !dragging) { if (!lent) lent = have; lentIn = windowNow(); tookWide = wide; }
+      // Under the hand on the crew edge the names press it too: what springs back gives COMMS its width back.
+      if (stageShown() && !dragging) { if (!lent) lent = have; lentIn = windowNow(); tookWide = wide || document.body.classList.contains('col-resizing'); }
       apply(have);
     } else if (cur) apply(cur);
   }
@@ -136,7 +137,7 @@
 
   // the crew panel beside it makes sense of the new width (leftrail.js)
   const beside = () => { if (typeof CrewWidth !== 'undefined' && CrewWidth.beside) CrewWidth.beside(); };
-  let pendingW = null, moveRaf = 0, downX = 0;
+  let pendingW = null, moveRaf = 0, downX = 0, before = null;
   // A COMMS reading the newest line stays on it while the seam moves: re-wrapping at a new width
   // changes row heights, and the browser's scroll anchoring holds the TOP of the view still, so the
   // bottom drifted up to ~180px mid-drag. Pinned = at the bottom when the drag began.
@@ -167,8 +168,11 @@
     repin();   // rows that sat out the drag (app.css col-resizing) wrap to the final width now
     pinned = false;
     try { handle.releasePointerCapture(e.pointerId); } catch (_) {}
-    if (moved) {   // where the seam was let go is the new choice; a press that never moved chooses nothing
-      const cur = inUse();
+    // Where the seam was let go is the new choice. A press that never moved, or a pull at a seam that could not move (the
+    // cards press COMMS already), chooses nothing: the width it has beside the names is still the Commander's own.
+    const cur = inUse();
+    if (moved && cur === before.w) { lent = before.lent; tookWide = before.tookWide; }
+    else if (moved) {
       if (cur) wanted = cur;
       try { if (cur) localStorage.setItem(KEY, cur); } catch (_) {}
       beside();
@@ -176,7 +180,7 @@
     try { if (typeof SFX === 'object' && SFX.press) SFX.press(); } catch (_) {}
   }
   handle.addEventListener('pointerdown', e => {
-    dragging = true; moved = false; downX = e.clientX;
+    dragging = true; moved = false; downX = e.clientX; before = { w: inUse(), lent, tookWide };
     pinned = !!log && log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
     document.body.classList.add('col-resizing');
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
