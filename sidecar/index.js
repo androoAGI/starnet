@@ -17224,8 +17224,8 @@ async function handleFallbackChain(req, res) {
 /* ---- GET/POST /api/voice/chat-model — the VOICE CHAT MODEL slot (SETTINGS → Models). GET reports the setting in force,
    whether it is a saved choice, and whether the slot's provider can actually run right now (`configured`, the honest
    boolean — a slot whose provider is signed out is shown as such, and voice turns stay on the agent's model).
-   POST { provider, model, reasoningEffort } saves; { clear:true } restores the shipped default. Applies to the
-   next voice turn, no restart. ---- */
+   POST { provider, model, reasoningEffort } saves, and what it leaves out stays; { clear:true } restores the shipped default.
+   Applies to the next voice turn, no restart. ---- */
 function voiceChatStatus() {
   const s = effectiveVoiceChat();
   let configured = null;   // null = the slot follows the agent's model, so there is nothing of its own to check
@@ -17242,7 +17242,7 @@ function handleVoiceChatStatus(req, res) {
 async function handleVoiceChatSet(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const v = voiceChatRoute.validatePatch(body);
+  const v = voiceChatRoute.validatePatch(body, effectiveVoiceChat());
   if (!v.ok) return json(400, { error: v.error });
   if (v.setting && v.setting.provider && !getProviderProfile(v.setting.provider)) return json(400, { error: 'unknown provider: ' + v.setting.provider });
   const prev = voiceChatSaved;

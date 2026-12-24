@@ -8107,9 +8107,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const msgEl = body.querySelector('#vcm-msg');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
-    let setting = { provider: '', model: '', reasoningEffort: 'none' }, configured = null, catalog = null;
+    let saved = null, configured = null, catalog = null;   // saved: what the station last said is stored
+    let edits = {}, turn = 0, busy = false;   // edits: changed here and not confirmed yet; turn: counts the changes, so an answer from before the last one is not drawn
     const optVal = (provider, model) => model ? (provider || active) + '|' + model : '';
+    const shown = () => Object.assign({ provider: '', model: '', reasoningEffort: 'none' }, saved, edits);
     const paint = () => {
+      const setting = shown();
       if (modelSel) {
         const want = optVal(setting.provider, setting.model);
         modelSel.replaceChildren();
@@ -8130,42 +8133,44 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         modelSel.value = want;
       }
       if (effortSel) {
-        const e = String(setting.reasoningEffort == null ? 'none' : setting.reasoningEffort);
+        const e = String(setting.reasoningEffort);
         if (!Array.from(effortSel.options).some(o => o.value === e)) { const o = document.createElement('option'); o.value = e; o.textContent = e.toUpperCase(); effortSel.appendChild(o); }
         effortSel.value = e;
       }
-      if (hintEl) {
-        hintEl.textContent = !setting.model ? 'Spoken replies use the agent’s own model.'
-          : configured === false ? '⚠ ' + (setting.provider || active) + ' isn’t connected — spoken replies stay on the agent’s model until it is.'
-          : 'Spoken replies run on ' + setting.model + ' via ' + (setting.provider || active) + '.';
+      if (hintEl && saved) {
+        hintEl.textContent = !saved.model ? 'Spoken replies use the agent’s own model.'
+          : configured === false ? '⚠ ' + (saved.provider || active) + ' isn’t connected — spoken replies stay on the agent’s model until it is.'
+          : 'Spoken replies run on ' + saved.model + ' via ' + (saved.provider || active) + '.';
       }
     };
-    const apply = (st) => {
-      if (st && st.setting) setting = st.setting;
-      configured = st ? st.configured : null;
-      paint();
-    };
+    const apply = (st) => { saved = st.setting; configured = st.configured; paint(); };
+    const read = () => { const n = turn; return Harness.api.get('/api/voice/chat-model').then(st => { if (n === turn) apply(st); })
+      .catch(() => { if (n === turn && hintEl) hintEl.textContent = 'Could not read which model is saved. Open Settings again to retry.'; }); };
     if (hintEl) hintEl.textContent = 'reading the voice chat model…';
-    Harness.api.get('/api/voice/chat-model').then(apply)
-      .catch(() => { if (hintEl) hintEl.textContent = 'voice chat model unavailable — the station did not answer'; });
+    read();
     const baseUrl = active === 'custom' && Harness.getBaseUrl ? Harness.getBaseUrl(active) : '';
     Harness.api.get('/api/models/' + encodeURIComponent(active) + (baseUrl ? '?baseUrl=' + encodeURIComponent(baseUrl) : '')).then(j => {
       if (!j || j.error || !Array.isArray(j.models)) throw new Error('catalog unavailable');
       catalog = j.models.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
       paint();
     }).catch(() => { paint(); });
-    const post = () => {
-      const v = modelSel ? String(modelSel.value || '') : '';
-      const cut = v.indexOf('|');
-      const next = { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '', reasoningEffort: effortSel ? String(effortSel.value) : 'none' };
-      setMsg('saving…');
-      Harness.api.post('/api/voice/chat-model', next)
-        .then(({ ok, j }) => {
-          if (!ok) { setMsg((j && j.error) || 'could not save the voice chat model'); sfx('bad'); paint(); return; }
-          apply(j);
-          setMsg('✓ ' + (next.model ? 'spoken replies will use ' + next.model : 'spoken replies use the agent’s model'), true); sfx('click');
-        })
-        .catch(() => { setMsg('the station did not answer'); sfx('bad'); paint(); });
+    // Only what was changed here is sent (the station keeps the rest), one save at a time; a change made meanwhile goes in the next one.
+    const post = async () => {
+      const was = shown(), v = modelSel ? String(modelSel.value || '') : '', cut = v.indexOf('|');
+      if (modelSel && v !== optVal(was.provider, was.model)) Object.assign(edits, { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '' });
+      if (effortSel && effortSel.value !== was.reasoningEffort) edits.reasoningEffort = effortSel.value;
+      turn++; setMsg('saving…');
+      if (busy) return;
+      busy = true;
+      for (let n = 0; n !== turn;) {
+        n = turn;
+        const r = await Harness.api.post('/api/voice/chat-model', Object.assign({}, edits)).catch(() => null);
+        if (n !== turn) continue;
+        edits = {};
+        if (r && r.ok && r.j && r.j.setting) { apply(r.j); setMsg('✓ ' + (saved.model ? 'spoken replies will use ' + saved.model : 'spoken replies use the agent’s model'), true); sfx('click'); }
+        else { paint(); setMsg((r && r.j && r.j.error) || 'Not confirmed: the station did not answer. Pick again to retry.'); sfx('bad'); read(); }
+      }
+      busy = false;
     };
     if (modelSel) modelSel.addEventListener('change', post);
     if (effortSel) effortSel.addEventListener('change', post);
