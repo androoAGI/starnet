@@ -217,8 +217,7 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
   const settings = { loaded: true };
   const ui = vm.createContext({ CrewAccess, console: ctx.console, access: { config: w.config }, notify: (text, kind) => w.notes.push({ text, kind }), sfx() {}, sayUnread(host, words) { host.textContent = words; }, esc: s => String(s), crewRender() {},
     Harness: ctx.Harness, App: { configSynced: () => w.app.pushed() }, World: { heroCaps: () => [] }, PermissionsStore: { snapshot: () => settings, refresh: async () => settings },
-    document: { getElementById: id => (id === 'ag-access-chips' ? seen.chips : null) }, rerender: key => { if (key === 'agents' && seen.term) redraw(); },
-    sayUnread: (host, words) => { host.textContent = words; } });
+    document: { getElementById: id => (id === 'ag-access-chips' ? seen.chips : null) }, rerender: key => { if (key === 'agents' && seen.term) redraw(); } });
   vm.runInContext('let present = [], sel = 0, repaintPermAgents = null; const open = {};\n' +
     'const EXECUTION_PROFILE_DEFAULT = "station-gear", EXECUTION_PROFILES = ["safe-cell", "remote-ssh", "station-gear", "trusted-project", "this-computer"].map(id => ({ id }));\n' + UI_SRC +
     'Object.assign(this, { openPermissions, drawDossier, crew: list => { present = list; }, shown: () => present[sel], show: id => { sel = present.findIndex(a => a.id === id); open.agents = {}; } });', ui, { filename: 'stationui.js (access controls)' });
