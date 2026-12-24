@@ -241,7 +241,7 @@ input[type=file]::file-selector-button:hover { border-color: var(--ph); backgrou
    this generalizes it to every [title] in the app. position:fixed + body-child = its style px are
    ZOOMED px (uiZoom law) — tooltip.js divides by z, this sheet must not re-scale anything. */
 .station-tip {
-  position: fixed; z-index: 200; pointer-events: none;
+  position: fixed; z-index: 100000; pointer-events: none;   /* hint.js's bubble's layer: the logo (935) ran through a note at 200 */
   width: max-content; max-width: 280px;
   padding: 7px 10px; text-align: left;
   font-size: 12px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
@@ -249,7 +249,7 @@ input[type=file]::file-selector-button:hover { border-color: var(--ph); backgrou
   border: 2px solid var(--ph); border-radius: 4px;
   box-shadow: 0 0 0 2px var(--ink), 0 0 18px var(--ph-glow2);
   opacity: 0; transform: translateY(3px);
-  transition: opacity .12s var(--ease-out, ease-out), transform .12s var(--ease-out, ease-out);
+  transition: transform .12s var(--ease-out, ease-out);   /* it slides in; it never fades, so nothing under it reads through it */
 }
 .station-tip[hidden] { display: none; }
 .station-tip.show { opacity: 1; transform: translateY(0); }

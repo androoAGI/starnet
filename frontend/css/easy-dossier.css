@@ -245,13 +245,17 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-title { grid-column: 2; font-size: 16px !important; line-height: 1.15 !important; letter-spacing: 1.6px !important; text-transform: uppercase; color: var(--ph-bright); }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-summary {
   grid-column: 2; margin: 0 !important; font-size: 14px !important; line-height: 1.2 !important; letter-spacing: .2px; color: var(--ph-dim);
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;   /* one line, as every row: a cut second line stood half faded */
 }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .ez-chev { transform: rotate(45deg); }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-title { grid-row: 1 / 3; }
 /* open, the group's own controls say what the one line said */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-summary { display: none !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > .cf-group-body { padding: 12px 14px 14px !important; }
+
+/* AWAY WORK is a door in the same strip */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .cf-group.ezd-door { margin: 0 0 6px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-door .ez-line { font-size: 14px !important; }
 
 /* ── CONFIG › ACCESS: three answers, each with its one line; the full list of what it can use sits under them ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-chips { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; margin: 8px 0 !important; }

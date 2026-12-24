@@ -372,7 +372,7 @@ body[data-fam-switch] #terms .term.term-closing { display: none !important; }
     var(--panel2);
 }
 .station-tip.dock-tip {
-  position: fixed; z-index: 200; pointer-events: none;
+  position: fixed; z-index: 100000; pointer-events: none;
   width: max-content; max-width: min(280px, calc(100vw - 24px));
   padding: 7px 10px; text-align: left;
   font-size: 15px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
@@ -380,7 +380,7 @@ body[data-fam-switch] #terms .term.term-closing { display: none !important; }
   border: 1px solid var(--ph-dim); border-radius: 2px;
   box-shadow: 0 3px 0 rgba(0,0,0,.7), inset 2px 0 0 var(--ph);
   opacity: 0; transform: translateY(3px);
-  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+  transition: transform var(--t-fast) var(--ease-out);
 }
 .station-tip.dock-tip[hidden] { display: none; }
 .station-tip.dock-tip.show { opacity: 1; transform: translateY(0); }

@@ -54,14 +54,14 @@ const World = (() => {
               r=1 at the edge midpoints and √2 at the corners, so the shipped 0.55 cut the edges to 45% and
               clamped the corners to literal ZERO, long before any CSS glass was composited on top. Lowering it
               is what actually gives the border back.
-       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) has a maximum reach of (2/3)/√(3k) = 1.283
-              at k=0.09, but a rect's corner sits at √2 = 1.414 — so those pixels had NO source to sample and
-              both paths hard-filled them black. That is the rounded-oval crop, not a soft vignette. Dividing
-              the output radius by ≥ √2/1.283 = 1.103 brings the corners back inside the domain; 1.12 leaves
-              margin. The cost is ~11% of edge content, never any change to the curvature.
+       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) lands the picture's own corner (rs = √2) at
+              ro = √2·(1 − 2k), short of the window's corner at √2: the pixels between have NO source to sample and
+              both paths hard-fill them black (wedges in all four corners, seen bare in CINEMA). They close only when
+              the output radius is divided by ≥ 1/(1 − 2k): 1.2196 at k=0.09, 1.1468 at World II's k=0.064. The cost
+              is 4-6% of the picture at each edge, never any change to the curvature.
      Both feed the GL path and the CPU LUT path IDENTICALLY — drawCurveGL's probe compares the two and defects
      to CPU on divergence, so they must never drift apart. */
-  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.20, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
+  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.22, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
   CRT.film = 0;
   if (typeof WorldRenderer !== 'undefined' && WorldRenderer.enabled()) Object.assign(CRT, WorldRenderer.PHOSPHOR);
   let _warpCv = null, _warpCtx = null;   // the barrel-warp snapshot buffer — see drawCurve()
