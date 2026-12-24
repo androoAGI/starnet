@@ -234,7 +234,7 @@ function legacyMerge(local, turns) {
     return merged;
   }
 
-  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended']);
+  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended', 'legacy']);   // legacy: this merge's own mark on an old row
   const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus', 'ended'];
   const textOf = r => String(r && r.content != null ? r.content : '');
   const objectRow = r => !!r && typeof r === 'object' && !Array.isArray(r);
