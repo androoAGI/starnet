@@ -1257,7 +1257,7 @@ const App = (() => {
   }
   // a backend-valid, collision-free agentId for a summon (never the hero's reserved 'agent').
   function allocAgentId(spec) {
-    const seed = (spec && (spec.id || spec.name)) || 'agent';
+    const seed = (spec && (spec.agentId || spec.id || spec.name)) || 'agent';   // agentId: the one it had (Backup.restoreCrew)
     return (typeof AgentId !== 'undefined') ? AgentId.alloc(seed, agents) : ('summon-' + (agents.size + 1));
   }
   function summonAgent(spec, opts) {
@@ -1330,7 +1330,7 @@ const App = (() => {
     recomposeOrchestrators();   // the lead's YOUR CREW clause must include the new worker before the roster push
     refreshUsage(); renderRail(); if (ws && typeof CrewRail !== 'undefined') CrewRail.arrived(ws, id); persist();
     pushRoster();   // the new worker is now delegatable by the lead
-    const _notify = (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);
+    const _notify = opts.quiet ? () => {} : (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);   // quiet: the caller says who came (IMPORT STATION's line)
     if (activate) {
       // ACTIONABLE FOLLOW-UP (audit B-1): a summoned specialist can't take FLOOR work until it has its own DESK
       // (a seated workstation). The old copy buried this required step in a passing remark ("give it its OWN PC")

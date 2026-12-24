@@ -8467,7 +8467,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
           const env = read.doc;
           setMsg('importing…');
-          Harness.api.post('/api/config/import', { envelope: env })
+          Harness.api.post('/api/config/import', { envelope: env, only: Backup.STATION_PARTS })
             .then(async ({ ok, j }) => {
               fileIn.value = '';
               if (!ok) {
@@ -8475,7 +8475,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 setMsg(((j && j.error) || 'import failed') + partial); sfx('bad'); return;
               }
               // restore the browser-owned slices locally.
-              const b = (j && j.browser) || {};
+              const b = (j && j.browser) || {}, crew = await Backup.restoreCrew(b.roster);
               if (b.settings) {
                 Object.assign(store.settings, b.settings); store.settings.roomLighting = resolveRoomLighting(store.settings.roomLighting);
                 store.settings.screenStyle = resolveScreenStyle(store.settings.screenStyle);
@@ -8490,18 +8490,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // the imported rung (a diverged record is retired; user override wins), so a stale earned record can
               // never later demote FROM a rung the dial isn't even at (the silent-escalation blocker).
               try { if (typeof TrustStore !== 'undefined' && TrustStore.onManualInitiative && typeof AutonomyStore !== 'undefined' && AutonomyStore.get) TrustStore.onManualInitiative((AutonomyStore.get() || {}).initiative); } catch (_) {}
-              const need = (j && j.secretsNeeded) || [];
               rerender('settings');   // repaint so the imported budgets/chains/prefs show
-              const needTxt = need.length ? ' — re-enter: ' + need.map(n => {
-                const name = n.id || n.kind;
-                return name + (Array.isArray(n.fields) && n.fields.length ? ' (' + n.fields.join(', ') + ')' : '');
-              }).join('; ') : '';
               const freshMsg = document.querySelector('#bk-msg');
               if (freshMsg) {
-                freshMsg.textContent = '✓ imported ' + ((j.applied || []).length) + ' section' + (((j.applied || []).length) === 1 ? '' : 's') + needTxt;
-                freshMsg.className = 'msg ok';
+                freshMsg.textContent = Backup.importLine(j, crew);
+                freshMsg.className = crew.ok ? 'msg ok' : 'msg';
               }
-              sfx('level');
+              sfx(crew.ok ? 'level' : 'bad');
             }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
         }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });

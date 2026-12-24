@@ -17497,8 +17497,8 @@ function prepareConnectorImport(rows) {
 }
 
 /* POST /api/config/import { envelope, only?: [names] } -> validate + APPLY to the server-side stores, live.
-   Returns { ok, applied:[names], secretsNeeded:[...], notes:[...], browser:{settings,autonomy,notifyPrefs} } so
-   the app can (a) surface re-enter-your-key states and (b) restore its own localStorage slices. Additive/durable:
+   Returns { ok, applied:[names], secretsNeeded:[...], notes:[...], browser:{settings,autonomy,notifyPrefs,roster} } so
+   the app can (a) surface re-enter-your-key states and (b) restore its own localStorage slices and the crew. Additive/durable:
    each store's own save path runs, so nothing bypasses the .bak/fsync discipline. */
 async function handleConfigImport(req, res) {
   const json = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -17541,21 +17541,8 @@ async function handleConfigImport(req, res) {
     if (!saveFallbackChain(models)) return json(500, { ok: false, error: 'Not imported: the station could not write the fallback models. Check free disk space and import again.', applied });
     applied.push('fallback');
   }
-  if (want('roster') && Array.isArray(sec.roster)) {
-    // MERGE over the live roster: an imported entry updates/adds metadata but preserves the live system prompt
-    // (never in the export). A roster with no live match is added with an empty system (re-woken later).
-    for (const a of sec.roster) {
-      const cur = agentRoster.get(a.agentId) || { system: '', name: a.agentId, model: null, provider: null, role: '', approvalMode: 'ask' };
-      const next = Object.assign({}, cur, {
-        name: a.name || cur.name, model: a.model || cur.model,
-        provider: a.provider ? normalizeProviderId(a.provider) : cur.provider, role: a.role || cur.role
-      });
-      // FULL ACCESS IS LOCKED ON (owner decision 2026-11-19): an import that changes a Full Access agent's model or
-      // provider leaves it at Full Access (0.15.2 and 0.15.3 dropped it to ask-first)
-      agentRoster.set(a.agentId, next);
-    }
-    saveAgentRoster(); applied.push('roster');
-  }
+  // THE CREW IS THE PAGE'S (12-24): agentRoster is its copy, pushed whole, so rows merged in here were gone at the next push while `applied`
+  // counted them. They go back to the app with the browser slices below; Backup.restoreCrew puts them on the crew and says what came.
   if (want('dossier') && sec.dossier) {
     // a restored backup is a write like any other: admitted by the runs its block was learned from (an old backup that names none is incomplete)
     const verdict = commanderDossier.offer(sec.dossier.block || '', sec.dossier);
@@ -17599,6 +17586,7 @@ async function handleConfigImport(req, res) {
   if (want('settings') && sec.settings) browser.settings = sec.settings;
   if (want('autonomy') && sec.autonomy) browser.autonomy = sec.autonomy;
   if (want('notifyPrefs') && sec.notifyPrefs) browser.notifyPrefs = sec.notifyPrefs;
+  if (want('roster') && sec.roster) browser.roster = sec.roster;
 
   return json(200, { ok: true, applied, secretsNeeded: effectiveSecretsNeeded, notes: (parsed.notes || []).concat(importNotes), browser });
 }
