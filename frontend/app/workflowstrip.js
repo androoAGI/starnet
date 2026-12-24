@@ -546,14 +546,15 @@ const WorkflowStrip = (() => {
         if (routeMode(l)==='once') finish(l.key,j.id);
       }
     }
-    function lost(key,id,requestId) {
+    // `why`: the station did answer, with a reason of its own. That reason is what this page then says.
+    function lost(key,id,requestId,why=false) {
       const input=inboxes.get(key), unconfirmed=!!(input?.sent && requestId && input.requestId===requestId);
       // No automatic resend. Leave the exact submission editable, even if
       // there was no placed event to tell us which job to look for.
       if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
         if(!id) d.follow=false;   // no job is known to have begun, so the page waits for none
-        if(!id) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        if(!id && (unconfirmed || d.again || !why)) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
         d.again=null;
         if(id) {d.activeId=id; readJob(id);}
       }

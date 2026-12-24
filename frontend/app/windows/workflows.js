@@ -275,7 +275,7 @@ const WorkflowsWindow = (() => {
       try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
     }
     if (j?.jobId || !line.route || (status && status<500)) strip?.finish(line.key, j?.jobId);
-    else strip?.lost?.(line.key,request.jobId,request.requestId);
+    else strip?.lost?.(line.key,request.jobId,request.requestId,!!j?.error);
     if (j && j.jobId) {
       if (receipt) receipt.finish(j.jobId);
       if (j.shipped === false && j.shippedWhy === 'no-proven-work') S.proof[j.jobId] = 'text';
