@@ -49,11 +49,18 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
   & .ws-current button, & .ws-run-review .ws-actions button:first-of-type, & .ws-test button:last-child { margin-left:auto; }
   & .ws-current > span:not(.ws-porthole), & .ws-guide, & #ws-run-help, & .ws-flow { line-height:1.2; overflow-wrap:anywhere; }
   & .ws-flow, & .ws-run-review label { color:var(--ph-bright); }
+  /* an empty new workflow: say what it should make, or write the first step below */
+  & .ws-wish { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; flex:none; padding:0 0 8px; }
+  & .ws-wish > span { font-size:16px; color:var(--text); }
+  & .ws-wish textarea { grid-column:1 / 3; min-height:36px; padding:6px 12px; resize:none; field-sizing:content; max-height:5em;
+    background:var(--wf-well); border:1px solid var(--wf-edge); border-radius:8px; color:var(--ph-bright); }
+  & .ws-wish button { grid-column:3; grid-row:2; min-height:36px; }
+  & .ws-wish p { grid-column:1 / -1; margin:0; font-size:16px; }
   & .ws-run-review { overflow:visible; }
   & .ws-run-review .ws-required {align-items:center; gap:6px; cursor:pointer; justify-content:start;}
   & .ws-run-review .ws-actions > span { margin-left:auto; }  /* it stands where Run stands: beside the switch it read as the switch's own words */
   & .ws-required input { margin:0; }  /* the station switch (motion.css): the plain browser tick was the one white box in Work */
-  & #ws-purpose, & #ws-run-input, & .ws-value, & .ic-text, & .ic-value, & .ic-input {
+  & #ws-purpose, & #ws-run-input, & #ws-wish, & .ws-value, & .ic-text, & .ic-value, & .ic-input {
     font:var(--sn-type-prose,18px)/1.3 'VT323',monospace; text-transform:none; letter-spacing:normal; white-space:pre-wrap;
     overflow-wrap:anywhere; user-select:text; max-width:100%; min-width:0;
   }

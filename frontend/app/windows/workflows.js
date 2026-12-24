@@ -570,20 +570,30 @@ const WorkflowsWindow = (() => {
   }
   /* SET IT UP FOR ME: the station's own model reads what you want and picks the starter that fits, a short name, each step's
      instructions and a first job (POST /api/routing/line-draft — one billed call; nothing is placed until you press CREATE). */
+  function askDraft(want, fits = () => true) {
+    // the whole shelf, the four starters first (one billed call either way: the model reads one row per line)
+    const ids = STARTERS.concat(catalogLines().map(b => b.id).filter(id => STARTERS.indexOf(id) < 0));
+    const starters = ids.map(starterOf).filter(s => s && s.roles.length && fits(bpOf(s.id)));
+    return postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => status === 200 && j && j.ok && bpOf(j.starter) ? j
+      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }, () => ({ error: 'the station could not be reached' }));
+  }
+  // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch.
+  const inARow = bp => bp.props.every(p => ['intake', 'bay', 'outbox'].includes(p.t)) && ['intake', 'outbox'].every(t => bp.props.filter(p => p.t === t).length === 1);
+  function draftSteps(want) {
+    return askDraft(want, inARow).then(j => j.error ? j : { name: j.name || plainName(j.starter), job: j.job || '', by: j.usd ? (j.model || 'the station’s model') + ' · ' + usd(j.usd) : '',
+      steps: bayRoles(bpOf(j.starter)).map(r => String((j.briefs || {})[r] || W()?.defaultBrief?.(r)?.does || '')) });
+  }
   function draftIt(want) {
     if (!want) { sfx('bad'); notify('say what you want the workflow to make first', 'warn'); return; }
     S.drafting = { state: 'asking' }; blurIn('#wfw-describe'); schedule();
-    // the whole shelf, the four starters first (one billed call either way: the model reads one row per line)
-    const ids = STARTERS.concat(catalogLines().map(b => b.id).filter(id => STARTERS.indexOf(id) < 0));
-    const starters = ids.map(starterOf).filter(s => s && s.roles.length);
-    postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => {
-      if (status === 200 && j && j.ok && bpOf(j.starter)) {
+    askDraft(want).then(j => {
+      if (!j.error) {
         S.drafting = null;
         const briefs = {}; for (const r in (j.briefs || {})) briefs[r] = { does: String(j.briefs[r] || ''), hands: '' };
         pickStarter(j.starter, { name: j.name || plainName(j.starter), briefs, job: j.job || '', drafted: true, usd: j.usd || 0, model: j.model || '' });
         sfx('chime');
-      } else { S.drafting = { state: 'error', error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }; sfx('bad'); schedule(); }
-    }, () => { S.drafting = { state: 'error', error: 'the station could not be reached' }; schedule(); });
+      } else { S.drafting = { state: 'error', error: j.error }; sfx('bad'); schedule(); }
+    });
   }
   /* CREATE: the line is laid on the floor by the layout engine (LineEdit.placeBlueprint — the Build Library's own MAKE ROOM-aware
      placement, in the clear floor nearest the middle of the station), each step gets its agent and its instructions, the INBOX
@@ -880,6 +890,7 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
+      draftSteps: demoStation() ? null : draftSteps,
       sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
       // These requests acknowledge a command or report status. A normal

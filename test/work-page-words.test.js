@@ -180,6 +180,38 @@ const tests = {
     assert.match(w.$('.ws-links').textContent, /^Tasks ›Task library ›Automations ›$/); await w.press('[data-strip="library"]');
     assert.deepEqual(opened, ['library']);
   },
+  // W7: + New workflow was an empty step and nothing else. 0.16.0 asked what it should make and wrote the steps
+  async 'a new workflow can be described in words, and one press gives the empty page back'() {
+    const w = await start(), WANT = 'a weekly digest of AI news'; let answer;
+    w.reply = url => url.endsWith('/api/routing/line-draft') ? new Promise(go => { answer = go; }) : null;
+    const asked = () => w.posts.filter(p => p.url.endsWith('/api/routing/line-draft')).map(p => p.body);
+    const begin = async () => { w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); };
+    const made = { ok: true, starter: 'research_line', name: 'AI digest', briefs: { RESEARCHER: 'Find the news.', WRITER: 'Write the digest.' }, job: 'This week in AI.', usd: .0021, model: 'pretend-1' };
+    await begin(); assert.ok(w.$('#ws-purpose') && w.$('[data-strip="set-up"]').disabled); assert.match(w.text(), /What should it make\?/);
+    await w.type('#ws-wish', WANT); assert.equal(asked().length, 0, 'typing asks nobody');
+    await w.press('[data-strip="set-up"]'); assert.ok(w.$('[data-strip="set-up"]').disabled, 'and one press asks once');
+    assert.equal(asked().length, 1, 'one call'); assert.equal(asked()[0].want, WANT);
+    assert.deepEqual(asked()[0].starters.map(s => s.id).sort(), ['allowance_desk', 'assembly_line', 'front_desk', 'research_line'], 'only steps that follow each other: this page draws no loop');
+    // refused: said in plain words, the words stay
+    answer({ ok: false, error: 'the station\'s model did not answer with a line — try again, or pick one below' }); await w.settle();
+    assert.match(w.text(), /Couldn’t set it up: the station's model did not answer with a line\. Try again, or write the steps yourself\./);
+    assert.equal(w.$('#ws-wish').value || w.$('#ws-wish').textContent, WANT);
+    await w.press('[data-strip="set-up"]'); answer(made); await w.settle();
+    assert.equal(w.$('#ws-wish'), null); assert.equal(w.$('#ws-name').value, 'AI digest'); assert.equal(w.$('#ws-purpose').value || w.$('#ws-purpose').textContent, 'Find the news.');
+    assert.match(w.foot(), /The steps are written · pretend-1 · \$0\.0021\. Nothing has run\./);
+    await w.press('.ws-tile[data-pos="1"]'); assert.equal(w.$('#ws-purpose').value || w.$('#ws-purpose').textContent, 'Write the digest.');
+    assert.equal(w.posts.filter(p => /sample|jobs|cron/.test(p.url)).length, 0, 'nothing ran');
+    await w.press('[data-strip="undo-set-up"]');
+    assert.equal(w.$('#ws-wish').value || w.$('#ws-wish').textContent, WANT); assert.equal(w.$('.ws-tile[data-pos="1"]'), null); assert.equal(w.$('#ws-name').value, '');
+    // whoever left meanwhile finds it in Work, and what they are doing now is not touched
+    await w.press('[data-strip="set-up"]'); w.win.openHome(); await w.settle(); answer(made); await w.settle();
+    assert.match(w.$('.ws-list').textContent, /AI digest/);
+    await w.press('[data-strip="new"]'); await w.type('#ws-wish', WANT); await w.press('[data-strip="set-up"]'); await w.type('#ws-purpose', 'My own step.'); answer({ ...made, name: 'Second digest' }); await w.settle();
+    assert.equal(w.$('#ws-purpose').value || w.$('#ws-purpose').textContent, 'My own step.'); assert.equal(w.$('#ws-wish'), null);
+    assert.match(w.foot(), /“Second digest” is set up\. It waits in Work as an unsaved workflow\./);
+    // a saved workflow, a second step or a draft never shows the question
+    await w.open(); assert.equal(w.$('#ws-wish'), null);
+  },
   // W22: the press on the floor kept the keyboard, so Escape did nothing until the window was clicked
   async 'another machine pressed on the floor hands the keyboard back to the open window'() {
     const w = await start({ kind: 'place' }), other = w.save('Other', TASKS); w.win.openHome(); await w.settle();

@@ -349,11 +349,11 @@ html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-tile,.ws-pick button)[aria-
 html body.vx:not(.hud-mode) #terms .ws-strip button:enabled:hover { border-color: var(--vx-core); filter: brightness(1.18); }
 html body.vx:not(.hud-mode) #terms .ws-strip button:focus-visible { outline: 2px solid var(--vx-core); outline-offset: -1px; }
 html body.vx:not(.hud-mode) #terms .ws-strip #ws-name { font-size: 21px; }
-html body.vx:not(.hud-mode) #terms .ws-strip #ws-purpose {
+html body.vx:not(.hud-mode) #terms .ws-strip :is(#ws-purpose,#ws-wish) {
   background: var(--vx-well); box-shadow: var(--vx-well-shadow);
   color: var(--vx-core); border: 1px solid var(--ws-edge); font-size: 18px; padding-inline: 12px;
 }
-html body.vx:not(.hud-mode) #terms .ws-strip #ws-purpose:not([readonly]):is(:hover,:focus) { border-color: var(--vx-core); }
+html body.vx:not(.hud-mode) #terms .ws-strip :is(#ws-purpose,#ws-wish):not([readonly]):is(:hover,:focus) { border-color: var(--vx-core); }
 html body.vx:not(.hud-mode) #terms .ws-strip button.ws-primary:enabled {
   background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink,var(--ink));
   border-color: var(--vx-core); text-shadow: none;
