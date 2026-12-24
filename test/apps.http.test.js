@@ -67,11 +67,12 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     list = await fx.json('GET', '/api/apps');
     A.ok(list.body.apps.find((a) => a.id === id).digest !== a0.digest, 'a page change moves the version');
 
-    /* THE STORE OF SCHEDULES IS BUSY (OV8, 2026-12-24): another live program holds the station's own lock (this test, by its pid), so the
+    /* THE STORE OF SCHEDULES IS BUSY (OV8, 2026-12-24): something else holds the station's own lock on it (this test does), so the
        real write gives up. "Off" and "deleted" are not said then, and the same request works once the lock is gone. */
     const lock = path.join(fx.workspace, 'cron.lock');
     const owned = async () => ((await fx.json('GET', '/api/cron')).body.jobs || []).filter((j) => j.meta && j.meta.appId === id);
-    const hold = async () => { for (let i = 0; i < 200; i++) { try { fs.writeFileSync(lock, process.pid + ':apps-http-test', { flag: 'wx' }); return; } catch (_) { await new Promise((r) => setTimeout(r, 5)); } } throw new Error('the lock was never free'); };
+    // no process id in the stamp: it counts as a living holder, and the station need not ask Windows about it at each of its tries
+    const hold = async () => { for (let i = 0; i < 200; i++) { try { fs.writeFileSync(lock, 'held:apps-http-test', { flag: 'wx' }); return; } catch (_) { await new Promise((r) => setTimeout(r, 5)); } } throw new Error('the lock was never free'); };
     await hold();
     const busyOff = await fx.json('POST', '/api/apps/schedule', { id, every: 'off' });
     const busyEdit = await fx.json('POST', '/api/apps/schedule', { id, every: 'every 15m', task: 'more often' });

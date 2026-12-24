@@ -315,9 +315,8 @@ function makeApps(deps) {
      "Off" and "deleted" are said on that alone. Otherwise it is the sentence that says what holds and what to do. */
   async function stopAll(id, meta) {
     const stopped = ownedJobs(id, meta).length;
-    for (let round = 0; round < 2; round++) {
-      for (const j of ownedJobs(id, meta)) { try { await cron.remove(j.id); } catch (e) { note('apps.stop-routine', e); } }
-    }
+    // one try each: every write of the store already waits and tries again by itself
+    for (const j of ownedJobs(id, meta)) { try { await cron.remove(j.id); } catch (e) { note('apps.stop-routine', e); } }
     const left = unread() ? 'The station cannot read its saved schedules right now, so this app may still have one that is on. Open WORK › AUTOMATIONS › SCHEDULES to repair them, then try again.'
       : ownedJobs(id, meta).length ? 'Auto-update is still on: the station could not remove its schedule. Try again in a moment.' : '';
     return { stopped, left };
