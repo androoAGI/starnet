@@ -1,6 +1,6 @@
 /* {{NAME_COMMENT}} — a StarNet plugin.
  *
- * THIS FILE runs in the station, in its own process, once you approve the plugin in ABILITIES → EXTENSIONS.
+ * THIS FILE runs in the station, in its own process, once you approve the plugin in CONNECT › ABILITIES › EXTENSIONS.
  * It has your computer's permissions. register(api) runs once; everything is registered inside it:
  *
  *   api.on(event, fn)      hook every run: pre_tool_call (return {decision:"block", reason} to stop a tool),

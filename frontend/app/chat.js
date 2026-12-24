@@ -4431,7 +4431,7 @@ const Chat = (() => {
     if (/^plugin[._]submit$/.test(t)) {
       let id = '';
       try { id = JSON.parse(ev.argsSummary || '{}').id || ''; } catch (_) {}
-      return 'install the plugin it built' + (id ? ' “' + id + '”' : '') + ' — it stays OFF until you approve its code in ABILITIES → EXTENSIONS';
+      return 'install the plugin it built' + (id ? ' “' + id + '”' : '') + ' — it stays OFF until you approve its code in CONNECT › ABILITIES › EXTENSIONS';
     }
     if (/notebook/.test(t)) return 'save a note to its memory';
     // a hire reads as a hire: "hire RESEARCH (researcher) onto the crew", never the raw JSON args (live walkthrough 2026-10-13);

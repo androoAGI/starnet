@@ -7,7 +7,7 @@
      · a draft never runs: plugin.preview opens its window in a DRAFT window (sandboxed page, a throwaway in-memory
        store, no backend), and plugin.check only parses and compiles;
      · plugin.submit copies the draft into plugins/<id> behind a consent card — and even then it is only INSTALLED:
-       it stays off until the Commander approves its exact code in ABILITIES → EXTENSIONS (the hash-locked gate every
+       it stays off until the Commander approves its exact code in CONNECT › ABILITIES › EXTENSIONS (the hash-locked gate every
        plugin goes through). An agent can never switch its own plugin on.
 
    makePluginAuthorTools({ fsp, path, draftsDir, pluginsDir, template, parseScreens, relPathOk, compile, preview,
@@ -26,7 +26,7 @@ const GUIDE = [
   '- WINDOW (ui/*.html): the station kit is injected automatically. The page is transparent (the window glass is its background). Build with kit classes, not your own chrome: sn-stack · sn-row-flex · sn-grid · sn-panel · sn-card · sn-sect (▮ header strip) + sn-list/sn-item rows · sn-stats/sn-stat · sn-table · sn-badge · dot ok|warn|bad · sn-btn (.primary .danger .xs) · sn-input · sn-select · sn-tabs/sn-tab · sn-empty · sn-error. Colours only via var(--ph), rgba(var(--ph-rgb),.2), var(--ok)/--bad/--warn. No white backgrounds, no other fonts, no glows.',
   '- BRIDGE in the page: await starnet.ready; starnet.store.get/set(key, json) (durable, shared with the code); starnet.ui.toast(text); starnet.ui.setTitle(text); starnet.ui.openLink("https://…"); starnet.backend.call(name, args).',
   '- CODE (index.js, "main"; optional — delete both for a window-only plugin): register(api) { api.tool({ name, description, parameters, readOnly, run(args) }); api.handle(name, fn); api.every(ms, fn); api.store.get/set }. Secrets and non-CORS APIs belong here, never in the page.',
-  '- Then plugin.check → plugin.preview (ask the Commander how it looks) → plugin.submit. Submitted means installed OFF: the Commander approves it in ABILITIES → EXTENSIONS. Never say it is on before that.'
+  '- Then plugin.check → plugin.preview (ask the Commander how it looks) → plugin.submit. Submitted means installed OFF: the Commander approves it in CONNECT › ABILITIES › EXTENSIONS. Never say it is on before that.'
 ].join('\n');
 
 function makePluginAuthorTools(deps) {
@@ -242,7 +242,7 @@ function makePluginAuthorTools(deps) {
     },
     {
       name: 'plugin.submit',
-      description: 'Install a checked plugin draft into StarNet. It is installed OFF: the Commander switches it on in ABILITIES → EXTENSIONS after reviewing its code (you cannot approve it). Replacing an installed plugin turns it off until they approve the new code.',
+      description: 'Install a checked plugin draft into StarNet. It is installed OFF: the Commander switches it on in CONNECT › ABILITIES › EXTENSIONS after reviewing its code (you cannot approve it). Replacing an installed plugin turns it off until they approve the new code.',
       schema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       run: async (a) => {
         const id = idOf(a);

@@ -55,7 +55,9 @@ A.ok(!/label: 'PROVIDERS'/.test(station), 'no SETTINGS section is labelled PROVI
     ['FULL POWER / FULL BYPASS', 'FULL ACCESS, and the station switch is FULL ACCESS OVERRIDE', /\bFULL POWER\b|\bFull Power\b|\bFULL BYPASS\b|\bFull Bypass\b/],
     ['the RECIPES window', 'TASK LIBRARY (the jobs in it are recipes)', /\b(?:RECIPE LIBRARY|Recipe Library|recipe library isn)\b|(?:\bOPEN|\bALL|▸|❒) RECIPES\b|\b(?:[Tt]hrough|[Oo]pen|[Rr]eopen|in) (?:Recipes|RECIPES)\b/],
     ['BUILD A CUSTOM CLASS', 'the ＋ CUSTOM CLASS tile', /\bBUILD A CUSTOM CLASS\b/],
-    ['the LOGBOOK', 'the agent\'s RECORD', /\bLOGBOOK ·/]
+    ['the LOGBOOK', 'the agent\'s RECORD', /\bLOGBOOK ·/],
+    ['WORK › LAST JOBS', 'the run history of the workflow, under ••• in WORK', new RegExp(String.raw`\bWORK${TO}LAST JOBS\b`)],
+    ['ABILITIES → EXTENSIONS', 'CONNECT › ABILITIES › EXTENSIONS (an arrow and no CONNECT is the old rail)', /\bABILITIES (?:→|->) (?:EXTENSIONS|Extensions)\b/]
   ];
   // [file, the name it may still say, the text it may say it in, why]
   const ALLOWED = [
