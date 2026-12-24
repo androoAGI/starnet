@@ -70,6 +70,9 @@ function desk(html, extra) {
     B.bellAside(); A.ok(!ctx.open.notifs && doc.activeElement === goals, 'the bell closes and the opened window has the keyboard');
     ctx.open.notifs = bell; doc.body.appendChild(bell); bell.style.zIndex = 12; did.length = 0; B.bellAside();
     A.ok(ctx.open.notifs === bell && !did.length, 'when nothing came in front of it, it stays');
+    ctx.openTerm = (k, s) => { did.push(k + '/' + s); goals.style.zIndex = 20; }; did.length = 0;
+    A.ok(B.goToNotif({ term: 'automation', section: 'loops' }) && !ctx.open.notifs, 'a stored note that names a window does the same');
+    A.eq(did, ['automation/loops', 'closes notifs'], 'first the window, then the bell');
     const tray = require('../frontend/app/easy-play.js');
     let click, talks = 0, windows = 0, answer;
     const link = { dataset: { nyKey: 'loop:1' }, addEventListener(name, f) { if (name === 'click') click = f; } };
