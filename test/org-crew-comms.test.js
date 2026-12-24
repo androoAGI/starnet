@@ -53,8 +53,8 @@ A.ok(/'Reusable procedures ' \+ n \+ ' created or learned\./.test(SUI) && SUI.in
 A.ok(/const shownId = skillsAgentId\(\);\n\s+if \(\(p\.agentId \|\| 'agent'\) !== shownId\) return;/.test(SUI), 'P21: the live skills refresh follows the agent the lane shows (one-shot pick behaviour in test/abilities.skills-lane.test.js)');
 A.ok(SUI.includes("return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };") && SUI.includes("authority.unrestricted ? 'FULL ACCESS' : askingPosture()") && SUI.includes("'FULL ACCESS · ' + overrideBy") && SUI.includes('data-tip-below>'), 'P21: the ACCESS summary speaks the posture words, gated on the live authority');
 A.ok(CONN.includes('id="ts-agent" class="ab-agent-pick"') && /select\.ab-agent-pick \{[^}]*appearance: none/.test(read('frontend/css/interface.css')), 'P21: the ABILITIES agent pickers are glass fields with a drawn chevron, not key-input/OS paint');
-A.ok(CONN.includes('Each switch below applies to every agent.') && CONN.includes('FULL ACCESS overrides this saved switch.'), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
-A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent'"),'P21: the switch tip and toast name the ability and say every agent');
+A.ok(CONN.includes('Each switch below applies to every agent without Full Access.') && CONN.includes('FULL ACCESS overrides this saved switch.'), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
+A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent without Full Access\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent without Full Access'"),'P21: the switch tip and toast name the ability and say every agent');
 A.ok(/toolsetDisabled/.test(readSidecarSource()), 'P21: "for every agent" stays true — the toggle writes the station-wide toolsetDisabled map');
 
 /* ---------- P22: RECRUIT speaks one language ---------- */

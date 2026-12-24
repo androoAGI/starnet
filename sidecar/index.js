@@ -4266,8 +4266,8 @@ const memoryConfigStore = makeDomainStore({
 });
 let memoryConfig = memoryConfigStore.load().value;
 function saveMemoryConfig() {
-  try { memoryConfigStore.save(memoryConfig); }
-  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); }
+  try { memoryConfigStore.save(memoryConfig); return true; }
+  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); return false; }
 }
 const proposalsByRun = new Map();      // runId -> { agentId, runId, createdAt, proposals:[{id,kind,content,scope}] }
 const latestProposalRun = new Map();   // agentId -> newest pending runId (fetch fallback when the runId is unknown)
@@ -8657,13 +8657,13 @@ function loadToolsetState() {
     return out;
   } catch (_) { return {}; }   // unrecoverable -> everything enabled (fail OPEN: a broken flag never silently strips tools)
 }
-let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
-function saveToolsetState() {
+const SWITCH_NOT_SAVED = 'This could not be saved to disk, so nothing was changed. Check for free disk space, then try again.'; let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
+function saveToolsetState() {   // false = the disk still holds the old switches
   try {
     const disabled = {};
     for (const c of TOGGLEABLE_CAPS) { if (toolsetDisabled[c] === false) disabled[c] = false; }
     saveResilient(TOOLSETS_FILE, { version: 1, disabled });   // fsync-durable + .bak last-known-good
-  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); }
+  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); return false; } return true;
 }
 // the disabledCaps view resolveTools consumes: a live snapshot of OFF families (compute can never appear).
 function disabledCapsSet() {
@@ -18319,8 +18319,8 @@ async function handleToolsetToggle(req, res) {
     if (!deskGate(req, res, 'toolset-on', id, { label: String(row.label || id), tools: (row.tools || []).slice(0, 8).join(', '),
       more: Math.max(0, (row.tools || []).length - 8) })) return;
   }
-  if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
-  saveToolsetState();   // durable; the in-memory map is already live for the next resolveTools call
+  const was = Object.assign({}, toolsetDisabled); if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
+  if (!saveToolsetState()) { toolsetDisabled = was; return json(500, { error: SWITCH_NOT_SAVED }); }   // durable, and live for the next resolveTools call; a switch the disk did not take is not switched
   return json(200, { ok: true, id, enabled: body.enabled });
 }
 
@@ -32459,7 +32459,7 @@ function handleMemoryConfigGet(req, res) {
 async function handleMemoryConfigSet(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
+  const was = Object.assign({}, memoryConfig); if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
   if (Object.prototype.hasOwnProperty.call(body, 'reflectCooldownMs')) {
     const n = Number(body.reflectCooldownMs);
     if (!isFinite(n) || n < 0 || n > 3600000) return json(400, { error: 'reflectCooldownMs must be 0–3600000 (up to 1 hour)' });
@@ -32487,7 +32487,7 @@ async function handleMemoryConfigSet(req, res) {
     if (n == null) return json(400, { error: 'auxTokenCeiling must be a whole number 0–' + AuxGovernor.MAX_TOKEN_CEILING + ' (0 = off)' });
     memoryConfig.auxTokenCeiling = n;
   }
-  saveMemoryConfig();
+  if (!saveMemoryConfig()) { memoryConfig = was; return json(500, { error: SWITCH_NOT_SAVED }); }
   return handleMemoryConfigGet(req, res);
 }
 // Class Loadouts S1: serve read-only .js from the shared/ dir for the browser (the shared specialty catalog).

@@ -821,7 +821,7 @@
             '<span class="ts-desc">' + esc(t.desc) + '</span>' +
             '<span class="ts-meta">' + meta + '</span>' + tools +
           '</div></details>' +
-          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent"' : ' disabled data-tip-below data-tip="FULL ACCESS overrides this saved switch. Change access first."') + '>' +
+          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent without Full Access"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent without Full Access"' : ' disabled data-tip-below data-tip="FULL ACCESS overrides this saved switch. Change access first."') + '>' +
           hint + (isJuke ? spotifyInline : '') +
         '</div>';
     }
@@ -884,7 +884,7 @@
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +
           '<div><b>' + list.filter(t => tsAvailability(t) === 'NEEDS PROP').length + '</b><span>NEED A PROP</span></div>' +
           '<div><b>' + list.filter(t => !t.available && tsAvailability(t) !== 'NEEDS PROP').length + '</b><span>UNAVAILABLE</span></div></div>' +
-          '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent.</p>' +
+          '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent without Full Access.</p>' +
           list.map(tsRowHTML).join('');
         if (body.querySelector('#sp-connect')) setupSpotify(body);   // wire Spotify now the sp-* markup is in the JUKEBOX row
         // Reapply the active search after replacing the rows, including agent changes.
@@ -905,7 +905,7 @@
         const r = await Harness.api.post('/api/toolsets/' + encodeURIComponent(id), { enabled });
         const j = r.j || {};
         if (!r.ok || j.error) { cb.checked = !enabled; sfx('bad'); notify('✕ ' + (j.error || 'toggle failed'), 'bad'); }
-        else { sfx('tick'); notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent', enabled ? 'good' : undefined); }
+        else { sfx('tick'); notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent without Full Access', enabled ? 'good' : undefined); }
       } catch (e) { cb.checked = !enabled; sfx('bad'); notify('✕ ' + ((e && e.message) || 'request failed'), 'bad'); }
       cb.disabled = false;
       tsRefresh();

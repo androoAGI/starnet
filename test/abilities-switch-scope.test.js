@@ -19,7 +19,7 @@ const SC = readSidecarSource();
 A.ok(CONN.includes('<label class="mc-hint" for="ts-agent">Show abilities of</label>'), 'the picker caption says it SHOWS an agent’s abilities');
 A.ok(!CONN.includes('>Abilities of</label>'), 'the old caption that read as ownership is gone');
 const legend = (CONN.match(/<p class="ability-legend">([^<]+)<\/p>/) || [])[1] || '';
-A.ok(/Each switch below applies to every agent\.$/.test(legend), 'the legend directly above the rows says each switch applies to every agent');
+A.ok(/Each switch below applies to every agent without Full Access\.$/.test(legend), 'the legend directly above the rows says whom each switch reaches: Full Access ignores it (effective-toolsets.js switchEffective)');
 A.ok(/^AVAILABLE means this agent has the capability/.test(legend), 'and still explains AVAILABLE for the agent shown');
 
 // the truth behind the copy: the picker feeds only the read; the switch carries no agent
