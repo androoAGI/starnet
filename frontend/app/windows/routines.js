@@ -431,7 +431,7 @@
       // A routine can remain switched on while E-STOP has durably stood down the global scheduler: never a moving countdown for work the
       // host has proven will not fire, nor a "next 3m ago": the time of a run that is under way is its start, and one that is due is due now.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const rel = fmtRel(nextFireAt), past = / ago$|^now$/.test(rel);
+      const rel = nextFireAt ? fmtRel(nextFireAt) : '', past = / ago$|^now$/.test(rel);
       const next = !nextFireAt || j.waits || (past && running) ? '—' : past ? 'now' : esc(rel);   // one that waits for a person would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
