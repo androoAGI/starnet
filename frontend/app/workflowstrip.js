@@ -143,6 +143,8 @@ const WorkflowStrip = (() => {
       moved(view){
         const l=line(), i=l.steps.findIndex(s=>s.id===view.tasks[view.i].id);
         loadLine(l,i<0?view.i:i);
+    // the job on the page, when a schedule, a trigger or another workflow started it: it has a Stop of its own
+    const started=()=>!pending(d.key) && !manual(d.key) && S.jobs?.find(j=>j.line===d.key && j.status==='running' && (j.id===d.job?.id || j.id===d.activeId))?.id;
         if(d.dirty && !d.note) {d.note=KEPT;paint();}
       },
       typed:asks||undefined,notice:()=>notKept()
@@ -1316,7 +1318,7 @@ const WorkflowStrip = (() => {
       const header='<div class="ws-toolbar">'+btn('home',ui.fromBuild?.()?'‹ Workflows':'‹ Work','',!!S.when?.saving)+
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
-          stoppable?btn('stop','Stop'):'<span>In progress</span>'):
+          stoppable || started()?btn('stop','Stop'):'<span>In progress</span>'):
           d.locked ? (l.ready.ready && (routine || moreStarts(l))?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
@@ -1847,7 +1849,7 @@ const WorkflowStrip = (() => {
           const key=d.key,out=pending(key),live=manual(key);
           if (out) return ui.stop(key,out.jobId);
           if (live?.id && (live.id===d.job?.id || live.id===d.activeId)) return ui.stop(key,live.id);
-          return ui.refresh();
+          return started()?ui.stopStarted(started()):ui.refresh();
         }
         if (a==='details' && (content().sample?.job || d.job)) return ui.details((content().sample?.job || d.job).id);
         if (a==='step' || a==='instructions') {

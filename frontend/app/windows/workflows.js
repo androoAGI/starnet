@@ -316,6 +316,15 @@ const WorkflowsWindow = (() => {
       loadJobs(); schedule();
     }, () => refused('The station could not be reached. Check this run in Work.'));
   }
+  // A run that a schedule, a trigger or another workflow started: the station stops it by its job. The schedule itself stays on.
+  function stopStarted(id) {
+    const missed = text => { notify(text, 'warn'); loadJobs(); schedule(); };
+    sfx('click');
+    postJSON('/api/line-jobs/' + encodeURIComponent(id) + '/stop', {}).then(({ j }) => {
+      if (!(j && j.ok)) return missed('The station did not stop this job. Press Stop again. E-STOP stops everything.');
+      loadJobs(); schedule();
+    }, () => missed('The station could not be reached. Check this run in Work.'));
+  }
 
   /* ---------- where the job is now: the floor's own bay lamps ---------- */
   function liveNow(line) {
@@ -916,7 +925,7 @@ const WorkflowsWindow = (() => {
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
       draftSteps: demoStation() ? null : draftSteps, readyMade, moreReadyMade,
-      sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
+      sync: syncSoon, planGate, stop, stopStarted, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'), notify,
       // These requests acknowledge a command or report status. A normal
       // sample or coaching POST can span the entire model run.
