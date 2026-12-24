@@ -2421,7 +2421,7 @@ const Chat = (() => {
     const nextWs = ws || (typeof Workstreams !== 'undefined' ? Workstreams.active() : null);
     const prevWs = activeWs;
     if (activeWs?.id !== nextWs?.id) { focusVersion++; retireStarters(); if (typeof RepeatIntent !== 'undefined') RepeatIntent.clear(); }
-    activeWs = nextWs;
+    activeWs = nextWs; if (typeof interviewAway === 'function') interviewAway();   // its question stays behind: what is typed from here on is for this chat
     paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
@@ -12561,15 +12561,15 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
-  let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : null; };   // an interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
+  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
   function beginInterview(onAnswer, opts) {
-    interview = onAnswer || null; opts = opts || {};
+    interview = onAnswer || null; opts = opts || {}; interviewAt = opts.onAway ? { key: interviewKey(), away: opts.onAway } : null;
     clearChoices(); askRows = opts.keepRows ? new WeakSet() : null;
     askHint = opts.placeholder || 'answer to wake your agent…'; boxHint();
     status(opts.status || 'waking…');
   }
   function endInterview() {
-    interview = null; clearChoices(); boxHint();
+    interview = interviewAt = null; clearChoices(); boxHint();
     status('online');
     // a memory deck that arrived MID-interview queued behind the focused flow — drain it now that the
     // question is answered (short hold so the interview's closing line lands first, not under the deck).

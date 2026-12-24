@@ -812,6 +812,7 @@ test/truststore.test.js
 test/goalloop.test.js
 test/interview.test.js
 test/intake-plain-questions.test.js
+test/intake-leaves-chat.test.js
 test/onboarding.test.js
 test/onboarding-met-agent.test.js
 test/onboarding-answer-hygiene.test.js
