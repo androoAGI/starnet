@@ -87,7 +87,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - When you write in the chat of a schedule that has already run, your message and an open approval stay on screen while the agent works.
 - **E-STOP** also takes back messages from your chat apps that were waiting for an update, and stops one that has just arrived. The chat is told it will not run.
 - **Reach** in Settings › Autonomy now says what each level does. Crew access decides what an agent can send.
-- Spending limits identify which account is paying. Approval prompts give more context about where outside content came from.
+- Spending limits identify which account is paying. Approval prompts give more context about where outside content came from. The key **This session** on an approval is now called **This task**, because it always ended with that task. **Deny** also stands on its notification.
 - A file that disappears while a chat is being removed now gives a missing-file response. An empty file opens without requesting an invalid range.
 
 ### If you go back to 0.16.0
