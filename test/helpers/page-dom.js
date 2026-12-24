@@ -2,7 +2,8 @@
    (innerHTML and html()), the selectors the page uses, and events that travel window -> document -> element and back.
 
    It draws nothing. Every size reads 0 until a test sets it (el.box for getBoundingClientRect, or the offset / client /
-   scroll numbers), so nothing here can prove how something looks. A selector it does not know matches nothing. */
+   scroll numbers), so nothing here can prove how something looks. A selector it does not know matches nothing.
+   MutationObserver hears added and taken nodes and attributes; a <details> tells its toggle a moment later, both as in a browser. */
 'use strict';
 
 const VOID = new Set(['AREA', 'BR', 'COL', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'WBR']);
@@ -62,8 +63,8 @@ class Node extends Target {
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
   hasChildNodes() { return !!this.childNodes.length; }
   _nodes(list) { return list.flatMap(n => n && n.nodeType === 11 ? n.childNodes.slice() : [n && n.nodeType ? n : this.ownerDocument.createTextNode(n)]); }
-  insertBefore(n, ref) {
-    for (const x of this._nodes([n])) { x.remove(); const at = ref ? this.childNodes.indexOf(ref) : -1; x.parentNode = this; if (at < 0) this.childNodes.push(x); else this.childNodes.splice(at, 0, x); }
+  insertBefore(n, ref, quiet) {
+    for (const x of this._nodes([n])) { x.remove(); const at = ref ? this.childNodes.indexOf(ref) : -1; x.parentNode = this; if (at < 0) this.childNodes.push(x); else this.childNodes.splice(at, 0, x); if (!quiet) this._note('childList', { addedNodes: [x], removedNodes: [] }); }
     return n;
   }
   appendChild(n) { return this.insertBefore(n, null); }
@@ -72,9 +73,12 @@ class Node extends Target {
   before(...list) { for (const n of this._nodes(list)) if (this.parentNode) this.parentNode.insertBefore(n, this); }
   after(...list) { const next = this.nextSibling; for (const n of this._nodes(list)) if (this.parentNode) this.parentNode.insertBefore(n, next); }
   replaceWith(...list) { this.before(...list); this.remove(); }
-  replaceChildren(...list) { for (const c of this.childNodes) c.parentNode = null; this.childNodes = []; this.append(...list); }
+  replaceChildren(...list) { const gone = this.childNodes; for (const c of gone) c.parentNode = null; this.childNodes = []; for (const n of this._nodes(list)) this.insertBefore(n, null, true); if (gone.length || this.childNodes.length) this._note('childList', { addedNodes: this.childNodes.slice(), removedNodes: gone }); }
   removeChild(n) { n.remove(); return n; } replaceChild(n, old) { old.replaceWith(n); return old; }
-  remove() { const p = this.parentNode; if (p) { p.childNodes = p.childNodes.filter(c => c !== this); this.parentNode = null; } }
+  remove() { const p = this.parentNode; if (p) { p.childNodes = p.childNodes.filter(c => c !== this); this.parentNode = null; p._note('childList', { addedNodes: [], removedNodes: [this] }); } }
+  _note(type, more) {
+    for (const w of this.ownerDocument._watch || []) if ((w.at === this || (w.opts.subtree && w.at.contains(this))) && (type === 'childList' ? w.opts.childList : w.opts.attributes && (!w.opts.attributeFilter || w.opts.attributeFilter.includes(more.attributeName)))) w.by._hear(Object.assign({ type, target: this }, more));
+  }
   get textContent() { return this.nodeType === 3 ? this.data : this.childNodes.filter(n => n.nodeType !== 8).map(n => n.textContent).join(''); }
   set textContent(v) { if (this.nodeType === 3) this.data = String(v); else this.replaceChildren(...(v == null || v === '' ? [] : [String(v)])); }
   get nodeValue() { return this.nodeType === 3 ? this.data : null; } set nodeValue(v) { this.data = String(v); }
@@ -90,7 +94,7 @@ class Element extends Node {
     const el = this;
     this.classList = {
       add: (...c) => el._classes(s => c.forEach(x => s.add(x))), remove: (...c) => el._classes(s => c.forEach(x => s.delete(x))),
-      contains: c => el._classes().has(c), toggle(c, on) { const want = on === undefined ? !this.contains(c) : !!on; if (want) this.add(c); else this.remove(c); return want; },
+      contains: c => el._classes().has(c), toggle(c, on) { const has = this.contains(c), want = on === undefined ? !has : !!on; if (want !== has) { if (want) this.add(c); else this.remove(c); } return want; },
       [Symbol.iterator]: () => el._classes()[Symbol.iterator](), get length() { return el._classes().size; }
     };
     this.dataset = new Proxy({}, {
@@ -98,15 +102,16 @@ class Element extends Node {
       deleteProperty: (_, k) => { delete el.attrs['data-' + kebab(k)]; return true; }, has: (_, k) => ('data-' + kebab(k)) in el.attrs
     });
   }
-  _classes(edit) { const s = new Set(String(this.attrs.class || '').split(/\s+/).filter(Boolean)); if (edit) { edit(s); this.attrs.class = [...s].join(' '); } return s; }
+  _classes(edit) { const s = new Set(String(this.attrs.class || '').split(/\s+/).filter(Boolean)); if (edit) { edit(s); this.setAttribute('class', [...s].join(' ')); } return s; }
   get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = String(v); }
   get id() { return this.attrs.id || ''; } set id(v) { this.attrs.id = String(v); }
   get hidden() { return 'hidden' in this.attrs; } set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; }
+  get open() { return 'open' in this.attrs; } set open(v) { if (!!v === this.open) return; if (v) this.attrs.open = ''; else delete this.attrs.open; if (this.localName === 'details') setTimeout(() => this.dispatchEvent(event('toggle', { bubbles: false })), 0); }
   get disabled() { return 'disabled' in this.attrs; } set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; }
   get checked() { return 'checked' in this.attrs; } set checked(v) { if (v) this.attrs.checked = ''; else delete this.attrs.checked; }
   get value() { return this._value != null ? this._value : this.localName === 'textarea' ? this.textContent : this.attrs.value || ''; } set value(v) { this._value = v == null ? '' : String(v); this.selectionStart = this.selectionEnd = this._value.length; }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
-  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } setAttribute(k, v) { this.attrs[k] = String(v); } hasAttribute(k) { return k in this.attrs; } removeAttribute(k) { delete this.attrs[k]; }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } setAttribute(k, v) { this.attrs[k] = String(v); this._note('attributes', { attributeName: k }); } hasAttribute(k) { return k in this.attrs; } removeAttribute(k) { if (k in this.attrs) { delete this.attrs[k]; this._note('attributes', { attributeName: k }); } }
   toggleAttribute(k, on) { const want = on === undefined ? !(k in this.attrs) : !!on; if (want) this.attrs[k] = ''; else delete this.attrs[k]; return want; }
   get innerHTML() { return this.childNodes.map(markup).join(''); } set innerHTML(v) { this.replaceChildren(...build(this.ownerDocument, v)); }
   get outerHTML() { return markup(this); }
@@ -121,6 +126,14 @@ class Element extends Node {
   blur() { const d = this.ownerDocument; if (d.activeElement !== this) return; d.activeElement = d.body; this.dispatchEvent(event('blur', { bubbles: false })); }
   click() { if (!this.disabled) this.dispatchEvent(event('click', { button: 0, detail: 1 })); }
   scrollIntoView() {} scrollTo() {} animate() { return { finished: Promise.resolve(), cancel() {}, addEventListener() {} }; }
+}
+
+class MutationObserver {
+  constructor(fn) { this._fn = fn; this._records = []; }
+  observe(at, opts) { const d = at.ownerDocument; (d._watch || (d._watch = [])).push({ at, opts, by: this }); this._doc = d; }
+  disconnect() { if (this._doc) this._doc._watch = this._doc._watch.filter(w => w.by !== this); this._records = []; }
+  takeRecords() { const r = this._records; this._records = []; return r; }
+  _hear(r) { if (this._records.push(r) === 1) queueMicrotask(() => { const all = this.takeRecords(); if (all.length) this._fn(all, this); }); }
 }
 
 const markup = n => n.nodeType === 3 ? encode(n.data) : n.nodeType !== 1 ? '' : '<' + n.localName + Object.entries(n.attrs).map(([k, v]) => ' ' + k + '="' + encode(v).replace(/"/g, '&quot;') + '"').join('') + '>' + (VOID.has(n.tagName) ? '' : n.innerHTML + '</' + n.localName + '>');
@@ -211,4 +224,4 @@ function page(html) {
   return { window, document: doc };
 }
 
-module.exports = { page, event, Target, Element, split, closing, parse, matches };
+module.exports = { page, event, Target, Element, MutationObserver, split, closing, parse, matches };

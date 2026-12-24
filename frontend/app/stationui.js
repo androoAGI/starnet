@@ -1643,7 +1643,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function mountConsole(body, key, sections, opts) {
     opts = opts || {};
     body.classList.add('term-console-body');
-    body.classList.toggle('con-tabstop', !!opts.tabsTop);
+    body.classList.toggle('con-tabstop', !!opts.tabsTop); body.classList.remove('con-searching');   // a new search box is empty
     body.innerHTML = '';
     // pick the section to land on: remembered > first. A stale remembered id (section removed) falls back.
     let activeId = consoleSection[key];
@@ -1880,9 +1880,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         setSearchContext(matches.find(id => panes[id].contains(hit)) || matches[0] || activeId);
         // new results start at the top ("gmail" in CONNECT sat cut off above the fold, UX night 10-25), or at the first one found
         if (fresh) host.scrollTop = hit && topIn(hit, host) > host.clientHeight * .7 ? topIn(hit, host) - 60 : 0;
+        late?.takeRecords();   // what the search changed itself never wakes it
       };
       // rows that are read late (a memory, a run) are looked at when they arrive
-      if (typeof MutationObserver === 'function') new MutationObserver(() => { if (lastQuery) { clearTimeout(again); again = setTimeout(doFilter, 120); } }).observe(host, { childList: true, subtree: true });
+      const late = typeof MutationObserver === 'function' ? new MutationObserver(seen => { if (lastQuery && ConsoleSearch.arrived(seen)) { clearTimeout(again); again = setTimeout(doFilter, 120); } }) : null;
+      late?.observe(host, { childList: true, subtree: true });
       searchInput.addEventListener('input', doFilter);
       // Esc: first clears a non-empty search (and refocuses), only then lets the window's Esc close it.
       searchInput.addEventListener('keydown', ev => {
@@ -1891,6 +1893,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           searchInput.value = ''; doFilter(); searchInput.focus();
         }
       });
+      // a card used among the results (EDIT) draws the window again: it opens on that card's page, not where the search began
+      host.addEventListener('click', ev => { const at = body.classList.contains('con-searching') && ev.target.closest('.con-sec'); if (at) consoleSection[key] = at.dataset.section; }, true);
       // clicking a section's mini-header while searching jumps to it (clears search, lands there)
       host.addEventListener('click', ev => {
         if (!body.classList.contains('con-searching')) return;
@@ -3194,6 +3198,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       pane.scrollTop = Math.max(0, target.offsetTop - pane.offsetTop - 8);
     }));
     body.querySelectorAll('[data-cf-group]').forEach(group => {
+      group.addEventListener('click', ev => { if (ev.target.closest('summary')?.parentElement !== group) { cfOpen.set(group.dataset.cfGroup, true); delete group.dataset.searchOpened; } }, true);   // opened by the search and used: the person's, it stays open when the page is drawn again
       group.addEventListener('toggle', () => { if (group.isConnected) {
         if (group.dataset.searchOpened) return;   // the search shuts it again
         cfOpen.set(group.dataset.cfGroup, group.open);
@@ -9954,18 +9959,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // paint's DOM (the rows are replaced wholesale on every repaint, so nothing survives to leak).
       const wireCrew = () => {
         if (!crewList) return;
-        // record the open/closed intent as the Commander expresses it, so the next repaint restores it
-        crewList.querySelectorAll('.perm-crew-row[data-profile-agent]').forEach(row => {
-          row.addEventListener('toggle', () => {
-            const id = String(row.dataset.profileAgent || '');
-            if (!id) return;
-            if (row.open) permCrewOpen.add(id); else permCrewOpen.delete(id);
-          });
-        });
-        crewList.querySelectorAll('.pc-exact[data-exact-agent]').forEach(box => box.addEventListener('toggle', () => {
-          const id = String(box.dataset.exactAgent || '');
-          if (box.open) permExactOpen.add(id); else permExactOpen.delete(id);
-        }));
+        // record the open/closed intent as the Commander expresses it, so the next repaint restores it (what the search opens or shuts is not theirs)
+        const keepFold = (box, id, set) => box.addEventListener('toggle', () => { if (id && !box.dataset.searchOpened) set[box.open ? 'add' : 'delete'](id); });
+        crewList.querySelectorAll('.perm-crew-row[data-profile-agent]').forEach(row => keepFold(row, row.dataset.profileAgent, permCrewOpen));
+        crewList.querySelectorAll('.pc-exact[data-exact-agent]').forEach(box => keepFold(box, box.dataset.exactAgent, permExactOpen));
         // Per-agent presets use the same acknowledged writes as both sliders.
         crewList.querySelectorAll('[data-agent-posture]').forEach(b => {
           const P = STATION_POSTURES.find(x => x.id === b.getAttribute('data-agent-posture'));
@@ -13078,7 +13075,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w) {
       if (suspended[key]) resumeTerm(key);
       // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
+      if (section) { const word = w.querySelector('.con-search-in'); if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;

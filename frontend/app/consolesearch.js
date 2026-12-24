@@ -7,8 +7,8 @@
      rows    the blocks that are shown or hidden whole (ROWS). A row also answers to its data-search words.
      words   any other word a person can read there (find). A name found this way brings its card along.
 
-   mark(pane, word, page) marks .con-hit / .con-miss, opens the folds that hold a hit and shuts the ones the last word
-   opened; first(host, word) is the hit to scroll to; clear(pane) puts everything back. stationui.js (mountConsole) owns the box, the tabs and the empty line. */
+   mark(pane, word, page) marks .con-hit / .con-miss, opens the folds that hold a hit (once for a word: one the person shuts
+   stays shut) and shuts the ones the last word opened; first(host, word) is the hit to scroll to; clear(pane) puts everything back. stationui.js (mountConsole) owns the box, the tabs and the empty line. */
 'use strict';
 const ConsoleSearch = (() => {
   // `.cc-card` is the platform card of ABILITIES: without it 48 platforms on the screen were found by none of their names
@@ -19,6 +19,7 @@ const ConsoleSearch = (() => {
   const WHOLE = '.cc-card, .sk-card, .ts-bar, .skill-picker, .cf, .cf-card, .ag-cmd-sec, .mc-rec, .ag-growth-hero, .gx-2 > div';
   const HEADS = '.gx-trohead, .sec, .gx-sec, .ms-h, .ag-growth-section-title';
   const WRAPS = '.gx, .con-lane, .ag-setup, .ag-achievements, .cf-group, .cf-group-body';   // a trimmed page is trimmed inside these too
+  const EDITOR = '.cf-ta';   // the field EDIT opens in a card: its words stand in the field, not on the card
   const UNREAD = new Set(['option', 'textarea', 'script', 'style', 'template']);
   const plain = s => String(s || '').replace(/\s+/g, ' ').toLowerCase();
 
@@ -50,13 +51,18 @@ const ConsoleSearch = (() => {
       shown = head ? false : shown || hit;
     }
   }
-  const openFold = d => { if (!d.open) { d.open = true; d.dataset.searchOpened = '1'; } };
-  const shutFold = d => { d.open = false; delete d.dataset.searchOpened; };
+  const openFold = (d, q) => { if (d._openedFor === q) return; d._openedFor = q; if (!d.open) { d.open = true; d.dataset.searchOpened = '1'; } };
+  // the mark goes after the fold has told its toggle: a window that remembers what a person opens and shuts leaves these out
+  const shutFold = d => {
+    if (!d.open) { delete d.dataset.searchOpened; return; }
+    d.open = false;
+    d.addEventListener('toggle', () => { if (!d.open) delete d.dataset.searchOpened; }, { once: true });
+  };
   const wipe = pane => pane.querySelectorAll('.con-hit, .con-miss').forEach(r => r.classList.remove('con-hit', 'con-miss'));
 
   function clear(pane) {
     wipe(pane);
-    pane.querySelectorAll('details[data-search-opened]').forEach(shutFold);   // only the folds the search opened
+    pane.querySelectorAll('details').forEach(d => { d._openedFor = ''; if (d.dataset.searchOpened) shutFold(d); });   // only the folds the search opened
   }
 
   // page = { label, words, trim }: `words` are other names people type for this page, used when the word itself is not on it
@@ -66,7 +72,7 @@ const ConsoleSearch = (() => {
     wipe(pane);
     const rows = [...body.querySelectorAll(ROWS)].filter(r => !(r.parentElement && r.parentElement.closest(WHOLE)));
     // data-search carries words that are deliberately not on the screen (a Google Workspace card and "gdrive")
-    const found = rows.filter(r => plain(r.textContent + ' ' + ((r.dataset && r.dataset.search) || '')).includes(q));
+    const found = rows.filter(r => r.querySelector(EDITOR) || plain(r.textContent + ' ' + ((r.dataset && r.dataset.search) || '')).includes(q));
     const loose = [];
     find(body, q, new Set(rows), loose);
     const all = plain(page.label).includes(q) || (!found.length && !loose.length && q.length > 2 && plain(page.words).includes(q));
@@ -80,7 +86,7 @@ const ConsoleSearch = (() => {
       const inFold = at.map(el => { const d = el.closest('details'); return d && d !== r && r.contains(d) && !el.closest('summary') ? d : null; });
       if (inFold.length && inFold.every(Boolean)) for (let d of inFold) for (; d && r.contains(d); d = d.parentElement.closest('details')) keep.add(d);
     }
-    for (const d of folds) if (keep.has(d)) openFold(d); else if (d.dataset.searchOpened) shutFold(d);
+    for (const d of folds) if (keep.has(d)) openFold(d, q); else { d._openedFor = ''; if (d.dataset.searchOpened) shutFold(d); }
     if (!all) {
       const named = new Set([...loose, ...found.filter(r => r.matches(HEADS))].flatMap(under));
       show(rows.filter(r => [...named].some(n => n.contains(r))), true);
@@ -93,6 +99,9 @@ const ConsoleSearch = (() => {
     const hits = [...host.querySelectorAll('.con-hit')].filter(el => el.offsetHeight), name = el => el.closest('summary, .ez-head') || headOf(el);
     return hits.find(el => name(el) && plain(name(el).textContent).trim().startsWith(plain(q))) || hits[0] || null;
   }
-  return { mark, clear, find, first };
+  // did these records bring anything to read? A clock or a level written again with the same words did not
+  const said = list => [...list].map(n => n.textContent).join('');
+  const arrived = records => records.some(m => [...m.addedNodes].some(n => n.nodeType === 1) || said(m.addedNodes) !== said(m.removedNodes));
+  return { mark, clear, find, first, arrived };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ConsoleSearch;
