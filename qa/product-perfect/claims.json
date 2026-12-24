@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "39ec043262e37a8e57e3f51b0623084364bd5640",
+    "sourceCommit": "095453dad54d6b2dd6171a6b64b6302ee3ccec5c",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2310,8 +2310,8 @@
       },
       {
         "path": "frontend/app/composer.js",
-        "bytes": 24040,
-        "sha256": "50cc999728c5fd523156e017fa832605298185178893b7ab60d09b08ad527a28"
+        "bytes": 24104,
+        "sha256": "dbf7ff1223ef5dc628a8e99b44666adb30ed4fd8ffad0c0972948716c60c701e"
       },
       {
         "path": "frontend/app/confbeats.js",
@@ -2595,8 +2595,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 163826,
-        "sha256": "a64a72b8203eb2aeac9ae992acc31aebfc58a4c3bf9361bf0a1af1384a7babaf"
+        "bytes": 168690,
+        "sha256": "d42fedef2a02160f754bedc708721579cff988207013e05af1c9bee100990671"
       },
       {
         "path": "frontend/app/harness.js",
@@ -3955,8 +3955,8 @@
       },
       {
         "path": "frontend/css/comms-layout.css",
-        "bytes": 33147,
-        "sha256": "ee8895b24fd7ccaae5f099639da8fb5bff2ae7f125c84073c3a1c55828514fd2"
+        "bytes": 33377,
+        "sha256": "e9ff8ef416c4480915d6cc4fdb967146e2a3f638f446c7df055579fe06ade1ab"
       },
       {
         "path": "frontend/css/comms.css",
