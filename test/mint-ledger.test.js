@@ -151,6 +151,8 @@ const M = require('../sidecar/mint-ledger.js');
   A.eq([again(nine, 'tomorrow at 9am', 40000), again(text, 'tomorrow at 9am', 40000), again(nine, 'tomorrow at 9am', 36e5, { origin: null, prompt: 'Call Kim now' })], [true, true, true], 'the same one-time schedule again is the one it has, its date kept as a number or as text');
   A.eq([again(inTwo, 'in 2h', 5000), again(inTwo, 'in 2h', 70000), again(inTwo, 'in 2 hours', 240000)], [true, true, true], '"in 2h" again within minutes is a repeat, though its time moved');
   A.eq([again(nine, 'tomorrow at 9:30am', 40000), again(nine, 'tomorrow at 9:05am', 1000), again(inTwo, 'in 2h', 70000, { name: 'Call Tom' }), again(inTwo, 'in 2h', 70000, { prompt: 'Remind me to call Tom' }), again(inTwo, 'in 2h', 70000, { origin: { sessionId: 's2' } })], [false, false, false, false, false], 'another time, name, words or chat is another reminder');
+  const topic = t => ({ origin: { channel: 'telegram', chatId: '7', threadId: t } });
+  A.eq([again(once('in 2h', 0, topic('1')), 'in 2h', 70000, topic('1')), again(once('in 2h', 0, topic('1')), 'in 2h', 70000, topic('2'))], [true, false], 'a chat on a phone is told by its channel and its topic too');
   A.eq([again(Object.assign({}, once('in 1m', 0), { lastRunAt: new Date(T0 + 60000).toISOString(), enabled: false }), 'in 1m', 120000), again(once('every 2h', 0), 'in 2h', 5000)], [false, false], 'nor does one that ran, or a repeating one, stand for it');
   A.ok(M.twinOf(job('x', {}, 5000), live) && !M.twinOf(job('x', {}, 120000), live) && !M.twinOf(job('x', { name: 'Daily sales report for Paris' }, 5000), live), 'the same press twice is one; the same words later, or other words, are another');
 }

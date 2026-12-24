@@ -70,7 +70,7 @@
      The caller returns that job + the anti-retry message instead of minting. A PERSON's save never asks here. */
   const atMs = t => typeof t === 'number' ? t : Date.parse(t);   // a one-off's date: a number, or text in an old save (cron.js onceAt)
   const minuteOf = t => Math.floor(atMs(t) / 60000);
-  const AGAIN_MS = 5 * 60000, chatOf = o => o ? String(o.sessionId || o.streamId || o.chatId || o.target || '') : '';
+  const AGAIN_MS = 5 * 60000, chatOf = o => o ? [o.sessionId || o.streamId, o.channel, o.chatId, o.threadId, o.target].map(x => x || '').join('|') : '';
   function askedAgain(name, start, j) {
     const a = start.schedule, b = j.schedule;
     return !!a && !!b && a.kind === 'once' && b.kind === 'once' && Math.abs(atMs(a.runAt) - atMs(b.runAt)) < AGAIN_MS && !j.lastRunAt && j.enabled !== false
