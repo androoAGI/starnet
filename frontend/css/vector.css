@@ -2632,8 +2632,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 .crew-hide:is(:ho
    Cinema key. Its words stay for a screen reader and the hover note says them. They are clear as well as size 0: at TEXT SIZE 145
    the browser paints size-0 words all the same */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:not([hidden]) {
-  --pip-ico-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M1 1h2v12h-2zM10 2h3v1h-3zM9 3h3v1h-3zM8 4h3v1h-3zM7 5h3v1h-3zM6 6h3v2h-3zM7 8h3v1h-3zM8 9h3v1h-3zM9 10h3v1h-3zM10 11h3v1h-3z'/%3E%3C/svg%3E");
-  left: 24px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0;
+  --pip-ico-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M1 1h2v12h-2zM10 2h3v1h-3zM9 3h3v1h-3zM8 4h3v1h-3zM7 5h3v1h-3zM6 6h3v2h-3zM7 8h3v1h-3zM8 9h3v1h-3zM9 10h3v1h-3zM10 11h3v1h-3z'/%3E%3C/svg%3E"); left: 24px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0;
   border: 0; border-radius: 50%; writing-mode: horizontal-tb; overflow: hidden; font-size: 0; text-shadow: none;
   background: var(--vx-knob); color: transparent; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
