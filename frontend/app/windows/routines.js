@@ -10,6 +10,7 @@
   const H = StationUI.h;
   const esc = H.esc, sfx = H.sfx, notify = H.notify, fmtRel = H.fmtRel;
   let routineAgentId = 'agent'; // selected roster agent for new scheduled routines (window-local state)
+  let lastTry = null;           // the last save the form sent: { asked, id } (a press after a lost answer keeps its id)
   let routineLineKey = null;    // RUN BY a workflow (org P16): the picked line's key, or null when an agent runs it
   /* RUN BY's workflows (org P16, 2026-10-14): every line on the floor, read the way WORKFLOWS reads it (its compiled plan —
      WorkflowsWindow.startLines). A line with no agent on its first step has no dockId and is offered disabled. [] when the
@@ -60,7 +61,7 @@
     try {
       return new Intl.DateTimeFormat('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-        hour12: true, timeZoneName: 'short'
+        hour12: true, timeZoneName: 'short', year: t - Date.now() > 300 * 86400000 ? 'numeric' : undefined
       }).format(t);
     } catch (_) { return ''; }
   }
@@ -328,7 +329,7 @@
         return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
           (fl.why && !(j.waits && ['workflow-review', 'spend'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
-      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
+      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">' + (j.inFlight === true ? '—' : 'never run') + '</span>';
       const ok = j.lastStatus === 'ok';
       // a fire someone STOPPED (review r7: lastStatus 'stopped'; an older record's 'error' beside lastOutcome 'stopped', or a pre-lane one's beside
       // its 'cancelled') is no failure — never the red ✕ a crash gets — and no success: said as the stop, in the neutral colour
@@ -423,13 +424,15 @@
         : completedOnce ? '<span style="color:var(--good,var(--gold))">✓ completed</span>'
         : stoppedOnce ? '<span class="dim">■ stopped</span>'
         : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
+        : on && !j.waits && !schedulerArmed ? '<span class="dim">○ scheduling is off</span>'   // the switch above the list: nothing starts by itself (12-24)
         : on ? '<span style="color:var(--gold)">' + (j.waits ? '○ waiting' : '● scheduled') + '</span>'   // waits: no run starts until a person acts, and its own line says what for
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
         : j.done === 'finished its repeats' ? '<span class="dim">✓ finished its repeats</span>' : '<span class="dim">○ paused</span>';
-      // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
-      // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
+      // A routine can remain switched on while E-STOP has durably stood down the global scheduler: never a moving countdown for work the
+      // host has proven will not fire, nor a "next 3m ago": the time of a run that is under way is its start, and one that is due is due now.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const next = nextFireAt && !j.waits ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a person would not run then
+      const rel = nextFireAt ? fmtRel(nextFireAt) : '', past = / ago$|^now$/.test(rel);
+      const next = !nextFireAt || j.waits || (past && running) ? '—' : past ? 'now' : esc(rel);   // one that waits for a person would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
       // an absent meta (every pre-R3 job) — no badge then.
@@ -597,7 +600,7 @@
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
     });
     // the switch line above the list, and what the create form says about it: from one read, whoever asked for it
-    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held)]);
+    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held), !!(j && j.switchUnread)]);
     let gateShown = '';
     function paintGate(j) {
       const held = document.activeElement && document.activeElement.id === 'rt-arm';
@@ -612,6 +615,7 @@
       if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on.'
         : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
         : (j && j.degraded) ? 'Scheduling paused. Open Schedules to recover your saved jobs.'
+        : (j && j.switchUnread) ? 'Scheduling is off: its saved switch could not be read. Press ▶ TURN SCHEDULING ON in Schedules, or nothing runs by itself.'
         : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
         : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';
       maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
@@ -654,7 +658,7 @@
         ? '<div class="brief-block rt-switch"><div><div class="brief-k">● SCHEDULING IS ON</div>' +
           tickHealthLine(j) + '</div><button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button></div>'
         : '<div class="brief-block rt-switch rt-off"><div><div class="brief-k">○ SCHEDULING IS OFF</div>' +
-            '<div class="brief-v">Saved jobs <b>will not run</b> automatically.</div></div>' +
+            '<div class="brief-v">' + (j && j.switchUnread ? 'The saved switch was damaged and could not be read, so StarNet left scheduling off. ' : '') + 'Saved jobs <b>will not run</b> automatically.</div></div>' +
             '<button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>');
       const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
       if (degradedBtn) degradedBtn.addEventListener('click', async () => {
@@ -1211,7 +1215,8 @@
       const name = (body.querySelector('#rt-name').value || '').trim();
       const prompt = (body.querySelector('#rt-prompt').value || '').trim();
       const schedule = (body.querySelector('#rt-sched').value || '').trim();
-      let agentId = (body.querySelector('#rt-agent').value || '').trim();
+      const runBy = (body.querySelector('#rt-agent').value || '').trim();
+      let agentId = runBy;
       /* RUN BY a workflow (org P16): the line's first-step agent at that step's BAY, runsLine:true — the very body the INBOX
          form posts (createCronJobFromSpec's line path). Re-read at save so a floor edit since the paint is honoured. */
       let line = null;
@@ -1244,7 +1249,7 @@
         const activeSession = (typeof Workstreams !== 'undefined' && Workstreams.active) ? Workstreams.active() : null;
         const attachToSession = !!body.querySelector('#rt-continue').checked;
         if ((deliveryMode === 'origin' || attachToSession) && !activeSession) throw new Error('Open the conversation this schedule should return to, then save again.');
-        const res = await Harness.api.post('/api/cron', {
+        const spec = {
           name, prompt, schedule, agentId: agentId || undefined, tz, arm: true,   // ONE ARM RULE (org P16): turns a never-set switch on; an explicit OFF and an E-STOP hold
           dockId: line ? line.dockId : undefined, runsLine: line ? true : undefined,
           meta: body.querySelector('#rt-prompt').dataset.widgetId
@@ -1259,15 +1264,21 @@
           deliver: deliveryMode,
           origin: (deliveryMode === 'origin' || attachToSession) && activeSession ? { sessionId: activeSession.id, streamId: activeSession.id, sessionTitle: activeSession.title || '' } : undefined,
           attachToSession
-        });
+        };
+        // THE SAME PRESS AGAIN AFTER A LOST ANSWER is the same save: it keeps its id, so the station finds the schedule it already made
+        // instead of making a second one. Anything changed on the form is another schedule, with an id of its own.
+        const asked = JSON.stringify(spec);
+        if (!lastTry || lastTry.asked !== asked) lastTry = { asked, id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '' };
+        const res = await Harness.api.post('/api/cron', Object.assign({ requestId: lastTry.id }, spec));
         const r = res.j || {};
-        // THE MINT GATE'S REFUSALS ARE 200s (declined / near-duplicate name): treating "no error key" as
+        const made = !!(r.duplicate && r.job && r.job.id === lastTry.id);   // saved by the first press, whose answer was lost
+        // THE STATION'S REFUSALS ARE 200s (declined / the same press twice within a minute): treating "no error key" as
         // success toasted "scheduled", cleared the form, and the list redrew WITHOUT the routine — the
         // user's work silently gone. Say what actually happened and keep their text in the form.
         if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a schedule with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
         // any other refusal is the station's answer in its words (a plain-text refusal used to read as "the station did not answer")
         else if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); }
-        else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar schedule already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
+        else if (r && r.duplicate && !made) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar schedule already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
         else {
           msgEl.textContent = '';
           // HONEST create-confirm: don't claim "scheduled" if the scheduler that fires it is off. armStateLine
@@ -1294,10 +1305,16 @@
           else if (arm) notify('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn');
           else notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good');
           sfx('click');
+          lastTry = null;
+          const box = body.querySelector('#rt-prompt'), sent = spec.meta || {};
+          if (box.dataset.workflowTakeoverId === sent.workflowTakeoverId) delete box.dataset.workflowTakeoverId;
+          if (box.dataset.widgetId === sent.widgetId) delete box.dataset.widgetId;
+          [['#rt-term', 'workbench'], ['#rt-conn', 'connectors'], ['#rt-img', 'studio']].forEach(([s, g]) => { const el = body.querySelector(s); if (el && grants.includes(g)) el.checked = false; });   // a grant is never sticky across creates
+          // the answer can take a while: what was filled in meanwhile is the NEXT schedule and stays as it was typed
+          const now = s => (body.querySelector(s).value || '').trim();
+          if (now('#rt-name') !== name || now('#rt-prompt') !== prompt || now('#rt-sched') !== schedule || now('#rt-agent') !== runBy) { addBtn.disabled = false; refresh(); return; }
           ['#rt-name', '#rt-prompt'].forEach(s => { body.querySelector(s).value = ''; });
-          delete body.querySelector('#rt-prompt').dataset.workflowTakeoverId;
-          delete body.querySelector('#rt-prompt').dataset.dirty;
-          ['#rt-term', '#rt-conn', '#rt-img'].forEach(s => { const el = body.querySelector(s); if (el) el.checked = false; });   // a grant is never sticky across creates
+          delete box.dataset.dirty;
           // the WHEN selection SURVIVES a create (people add three morning routines in a row) — but a
           // sticky cadence with a cleared field would be a lie, so we re-emit it and let the preview
           // redraw from the server rather than blanking one half of the pair.

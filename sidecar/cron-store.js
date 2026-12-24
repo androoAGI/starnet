@@ -379,6 +379,11 @@
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'schedule')) {
         next.schedule = patch.schedule || null;
+        // "ONCE" WAS THE OLD SCHEDULE'S OWN LIMIT, not a number anybody chose: kept, a one-shot changed to every day ran one more time and
+        // switched itself off as "finished its repeats" (12-24). The new schedule brings its own, and nothing of it has run yet.
+        const wasOnce = !!(job.schedule && job.schedule.kind === 'once'), isOnce = !!(next.schedule && next.schedule.kind === 'once');
+        if (wasOnce || isOnce) next.repeat = { times: isOnce ? 1 : (patch.repeat && patch.repeat.times != null ? next.repeat.times : null), completed: 0 };
+        if (wasOnce && !isOnce && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // as below: it can run again
         next.scheduleDisplay = next.schedule && next.schedule.display ? next.schedule.display : '';
         // A NEW once-schedule on a SETTLED one-shot is a fresh commitment: clear the settled markers so the
         // new time genuinely arms. Without this, planTick's lastRunAt bar silently made every reschedule of

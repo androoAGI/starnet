@@ -1065,6 +1065,11 @@ test/cron-hop-token-liveness.test.js
 test/cron-runnow-scope.test.js
 test/cron-hold-record.test.js
 test/mint-ledger.test.js
+test/schedule-save-once.test.js
+test/switch-write-truth.test.js
+test/schedule-words.test.js
+test/line-job-whole-result.test.js
+test/group-big-store.test.js
 test/cron.dispatch.test.js
 test/cron.delivery-backlog.test.js
 test/cron.chain.test.js

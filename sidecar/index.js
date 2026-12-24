@@ -3164,11 +3164,11 @@ function jobsForAgent(agentId) {
   return (cronJobs || []).filter(j => j && j.agentId === id);
 }
 /* mintGate — the single choke-point check both create paths funnel through. Returns { dup } where dup is an
-   EXISTING live job (exact/near name match for this agent) that the caller returns instead of minting a second,
+   EXISTING live job (exact/near name for this agent, same time, bay and workflow) that the caller returns instead of minting a second,
    or null when the name is free to mint. Also blocks a name the agent already DECLINED (deleted) from re-minting
    even if no live job carries it — a declined creation must never be resurrected. */
-function mintGate(agentId, name) {
-  const dup = mintLedger.dupOf(name, jobsForAgent(agentId));
+function mintGate(agentId, name, start) {
+  const dup = mintLedger.dupOf(name, jobsForAgent(agentId), start && Object.assign({ hostTz: CRON_HOST_TZ }, start));
   if (dup) return { dup: dup, reason: 'duplicate' };
   if (mintLedger.isDeclined(mintLedgerFor(agentId), name)) return { dup: null, reason: 'declined' };
   return { dup: null, reason: null };
@@ -4266,8 +4266,8 @@ const memoryConfigStore = makeDomainStore({
 });
 let memoryConfig = memoryConfigStore.load().value;
 function saveMemoryConfig() {
-  try { memoryConfigStore.save(memoryConfig); }
-  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); }
+  try { memoryConfigStore.save(memoryConfig); return true; }
+  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); return false; }
 }
 const proposalsByRun = new Map();      // runId -> { agentId, runId, createdAt, proposals:[{id,kind,content,scope}] }
 const latestProposalRun = new Map();   // agentId -> newest pending runId (fetch fallback when the runId is unknown)
@@ -7896,8 +7896,8 @@ function lineHopRun(o) {
   if (!sc) return runOnce(o);
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
-const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
-  get: id => LineJobs.get(lineJobsRefresh(), id), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
+const lineReplyRows = (streamId, run) => streamId ? transcriptStore.view('display', streamId, { run, limit: 600 }) : []; const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
+  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows, 100000), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
@@ -8657,13 +8657,13 @@ function loadToolsetState() {
     return out;
   } catch (_) { return {}; }   // unrecoverable -> everything enabled (fail OPEN: a broken flag never silently strips tools)
 }
-let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
-function saveToolsetState() {
+const SWITCH_NOT_SAVED = 'This could not be saved to disk, so nothing was changed. Check for free disk space, then try again.'; let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
+function saveToolsetState() {   // false = the disk still holds the old switches
   try {
     const disabled = {};
     for (const c of TOGGLEABLE_CAPS) { if (toolsetDisabled[c] === false) disabled[c] = false; }
     saveResilient(TOOLSETS_FILE, { version: 1, disabled });   // fsync-durable + .bak last-known-good
-  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); }
+  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); return false; } return true;
 }
 // the disabledCaps view resolveTools consumes: a live snapshot of OFF families (compute can never appear).
 function disabledCapsSet() {
@@ -8973,10 +8973,10 @@ if (cronWiresPairedOnLoad && !cronToolsetsRepairedOnLoad) {
   try { saveCronJobs(); console.warn('[run-wire] saved the cleared provider-only {provider, model} of ' + cronWiresPairedOnLoad + ' routine(s)'); }
   catch (e) { failNote('run-wire.routinePair.persist', e); }   // re-applied on every load until a write lands
 }
-/* W6 ONE-TIME SWEEP — on boot, collapse any accidental double-mints (jobs identical in agentId + normalized name
-   + prompt), keeping the OLDEST, logging each removal plainly. This cleans up the pre-fix duplicate "ULTRON daily
-   operating loop" pair the mint gate now prevents going forward. Only ever removes a true exact-triple dup, never
-   two deliberately-distinct routines. Persists through the SAME durable saveCronJobs so the cleanup survives. */
+/* W6 SWEEP — on boot, collapse an accidental double save (jobs identical in everything a person can choose and saved
+   within a minute of each other: mint-ledger.js sweepDuplicates), keeping the OLDEST, logging each removal plainly.
+   A schedule that differs in anything (its time, its day, its zone, its bay, its access) is somebody's own and stays.
+   Persists through the SAME durable saveCronJobs so the cleanup survives. */
 (function sweepCronDuplicatesOnBoot() {
   try {
     const { jobs: kept, removed } = mintLedger.sweepDuplicates(cronJobs);
@@ -9049,11 +9049,11 @@ function loadCronArmed() {
   // fail-closed: missing/corrupt/non-boolean -> false (an unreadable flag must never silently ARM the scheduler).
   // Route through the resilient loader so a torn main recovers from the .bak last-known-good instead of silently
   // disarming; a genuinely-absent file returns undefined (fresh install -> false, the inert default). A file that
-  // EXISTS but fails to parse is logged (loadResilient quarantines + warns) so a disarm-on-corrupt is never silent.
+  // EXISTS but fails to parse is logged, and .unread tells the SCHEDULES page why scheduling is off (12-24), until the switch is set again.
   try {
-    if (fs.existsSync(CRON_ARMED_FILE)) {
+    loadCronArmed.unread = fs.readdirSync(WORKSPACES).some(n => n.startsWith('cron.armed.json.corrupt-')); if (fs.existsSync(CRON_ARMED_FILE)) {
       const env = loadResilient(CRON_ARMED_FILE, 'cron-armed');
-      if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
+      loadCronArmed.unread = env === undefined; if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
       return !!(env && env.armed === true);
     }
     return false;   // no file -> inert default (byte-identical to a user who never enabled cron)
@@ -9065,7 +9065,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
   const intended = { version: 1, armed: armed === true };
   const r = saveJsonVerified({ save: () => saveResilient(CRON_ARMED_FILE, intended), load: () => loadResilient(CRON_ARMED_FILE, 'cron-armed'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
   if (!r.ok) throw new Error('cron arm durable read-back failed: ' + r.error);
-  cronArmSet = true;
+  cronArmSet = true; loadCronArmed.unread = false;
 }
 /* ONE ARM RULE FOR EVERY SAVE (org P16, 2026-10-14): a scheduling switch nobody ever set (no cron.armed.json, no
    SKYNET_CRON_ENABLED) is turned ON by the first saved schedule; a switch the Commander turned OFF (armed:false on disk)
@@ -9160,15 +9160,15 @@ async function withCronWrite(mutate) {
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
       else { try { cronJobs = loadCronJobs(); } catch (_) { cronJobs = prior; } }
-      throw e;
+      throw e && e.code === 'ENOSPC' ? Object.assign(new Error('the disk is full. Free some space, then try again'), { code: e.code }) : e;
     }
-  };   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
+  }; let why = '';   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
   for (let i = 0; i < CRON_WRITE_RETRIES; i++) {
-    const r = cronLock.withLock(run);
+    const r = cronLock.withLock(run); why = r.why;
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error('the schedules file is busy — retry after the current writer finishes');
+  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full (cron-lock.js)
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.
@@ -15661,7 +15661,7 @@ async function handleLineJobId(req, res, gm) {
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id)))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15711,7 +15711,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
+      return respondJson(res, 200, { ok: true, job: withRerun(LineJobs.whole(kept, lineReplyRows)) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -18319,8 +18319,8 @@ async function handleToolsetToggle(req, res) {
     if (!deskGate(req, res, 'toolset-on', id, { label: String(row.label || id), tools: (row.tools || []).slice(0, 8).join(', '),
       more: Math.max(0, (row.tools || []).length - 8) })) return;
   }
-  if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
-  saveToolsetState();   // durable; the in-memory map is already live for the next resolveTools call
+  const was = Object.assign({}, toolsetDisabled); if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
+  if (!saveToolsetState()) { toolsetDisabled = was; return json(500, { error: SWITCH_NOT_SAVED }); }   // durable, and live for the next resolveTools call; a switch the disk did not take is not switched
   return json(200, { ok: true, id, enabled: body.enabled });
 }
 
@@ -18546,12 +18546,12 @@ function parseCronScheduleOr400(str, now, tz) {
       ? ('unknown timezone "' + opts.tz + '" — use an IANA zone like America/New_York')
       : /\bevery other\b|\bbi-?weekly\b|\bfortnight|\bevery (?:2|two|3|three|4|four) weeks\b|\btwice a month\b/i.test(String(str || ''))
       ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am"), and tell the Commander which you chose'
-      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\" or a cron like \"0 9 * * *\"";
+      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\", a date with its time like \"2027-01-15 09:00\", or a cron like \"0 9 * * *\"" + (cron.ZONE_WORD.test(String(str || '')) ? '. Leave the time zone out: the time is read in ' + (tz || CRON_HOST_TZ) : '');
     const e = new Error(why); e.code = 400; throw e;
   }
   // a one-shot in the PAST is not a schedule: stored, it fires on the very next tick (sweep/autonomy 2026-10-20)
   if (sched.kind === 'once' && Number(sched.runAt) < Number(now) - 60000) {
-    const e = new Error('that time already passed (' + new Date(sched.runAt).toISOString() + ') — a one-shot in the past would run the moment it is saved; give a future time, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
+    const e = new Error('that time already passed. Pick a later one, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
   }
   return sched;
 }
@@ -18603,7 +18603,7 @@ function cronStateSnapshot(now) {
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
   // OFF (a save keeps it off); armSet:false is a switch never set (the first save turns it on)
-  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, tickMs: CRON_TICK_MS, health: health,
+  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, ...(!cronArmed && typeof loadCronArmed === 'function' && loadCronArmed.unread ? { switchUnread: true } : {}), tickMs: CRON_TICK_MS, health: health,
     degraded: cronDegraded ? { quarantinePath: cronDegraded.quarantinePath, since: cronDegraded.since,
       ...(cronDegraded.publicationReadOnly ? { readOnly: true, reason: cronDegraded.reason } : {}) } : null,
     maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
@@ -18890,7 +18890,7 @@ function handleCronDegradedClear(req, res) {
           }
           cronJobs = cronOpenAuthority(primary.value, validated.jobs);   // review 4a: checked like any load
         });
-        if (!checked.ran) return json(409, { error: 'The schedules file is busy; retry the confirmation' });
+        if (!checked.ran) return json(409, { error: checked.why || 'The schedules file is busy; retry the confirmation' });
       } catch (error) { holdCronPublication(error); return json(409, { error: (error && error.message) || 'The saved schedule publication is still unavailable' }); }
       cronDegraded = null;
       cronHealth.lastTickError = null;
@@ -19061,28 +19061,28 @@ async function createCronJobFromSpec(body, opts) {
     if (mode.indexOf('targets:') === 0) for (const target of mode.slice(8).split(',').map(s => s.trim()).filter(Boolean)) if (!channelStore.getChatRecord(target)) throw new Error('unknown chat target ' + target);
     if (mode === 'all') { const map = channelStore.loadChatMap(); body.deliver = 'targets:' + Object.keys((map && map.chats) || {}).slice(0, 16).join(','); }
   } catch (e) { return out(400, { error: (e && e.message) || String(e) }); }
-  // W6 MINT GATE — server is the authority. If this agent already has a routine with the same (or near-same)
-  // name, return the EXISTING job with a plain anti-retry message instead of minting a second one. Same guard
-  // as routine.create so every create path funnels through it.
+  // W6 MINT GATE, for what an AGENT makes (station.start_line): a routine of the same (or near-same) name at the same
+  // time, bay and workflow is returned instead of minting a second one. A schedule a PERSON saves is never refused for
+  // its words (12-24: "sales report for Paris" read as "sales report for Berlin"): only the same press twice is one.
   // An APP's refresh routine is exempt: the app owns exactly one (sidecar/apps.js replaces it itself), and the
   // near-name match would hand "App: Tech News" the routine of "App: News" — then deleting one app deletes the other's.
-  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name);
-  if (gate.dup) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
+  const id = (opts && opts.commander === true && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(body.requestId || ''))) ? String(body.requestId) : crypto.randomUUID();   // the form's own id for THIS save: pressed again after a lost answer, it finds the schedule it already made
+  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name, { schedule, dockId: body.dockId, runsLine: body.runsLine });
+  if (gate.dup && !(opts && (opts.commander === true || opts.person === true))) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
   /* A DELETED NAME IS THE AGENT'S TO LEAVE ALONE, NOT THE COMMANDER'S (routine-deps, 2026-11-30): the declined mark stops the
      agent that made a routine re-minting the one the Commander deleted. It also refused the Commander's own replacement
      under that name, from the very form they deleted it in. POST /api/cron says commander:true; every other caller of this
      path (an app's refresh routine, /routine add, a line's schedule) keeps the refusal. */
   if (gate.reason === 'declined' && !(opts && opts.commander === true)) return out(200, { ok: false, declined: true, message: mintLedger.ANTI_RETRY });
-  const id = crypto.randomUUID();
   let takeoverDuplicate = null;
   try {
     // G4.3: re-read-modify-write UNDER the cron lock so a concurrent advance/CRUD save is not clobbered.
     await withCronWrite(jobs => {
       if (widgetId && (widgetsDeleting.has(widgetId) || !widgetTools.list().some(w => w.id === widgetId && w.config))) throw new Error('Widget was removed before scheduling completed.');
       if (widgetId) { const existing = jobs.find(j => j.meta?.widgetId === widgetId); if (existing) { takeoverDuplicate = existing; return jobs; } }
-      takeoverDuplicate = takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId);
+      takeoverDuplicate = jobs.find(j => j.id === id) || (takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId));
       if (takeoverDuplicate) return jobs;
-      return cronStore.createJob(jobs, {
+      const next = cronStore.createJob(jobs, {
       id: id, name: body.name, prompt: body.prompt, schedule: schedule,
       agentId: agentId, model: body.model, provider: provider, deliver: body.deliver,
       enabled: body.enabled, repeat: body.repeat,
@@ -19111,7 +19111,7 @@ async function createCronJobFromSpec(body, opts) {
       // R3: pass through the caller-supplied provenance bag ({ recipeId } from MAKE ROUTINE). cron-store normMeta
       // keeps only a plain object; absent → null. Additive — no existing caller sends it and old jobs load fine.
       meta: body.meta
-    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ });
+    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ }); takeoverDuplicate = mintLedger.twinOf(cronStore.getJob(next, id), jobs); return takeoverDuplicate ? jobs : next;
     });
   } catch (e) { return out(500, { error: 'could not save the schedule: ' + ((e && e.message) || e) }); }
   if (takeoverDuplicate) return out(200, { ok: true, duplicate: true, job: takeoverDuplicate });
@@ -19301,13 +19301,13 @@ function handleCronPreview(req, res) {
 function cronPreviewOf(scheduleStr, tzIn) {
   const now = Date.now();
   let sched; try { sched = parseCronScheduleOr400(scheduleStr, now, tzIn); } catch (e) { return { ok: false, status: e.code || 400, error: e.message }; }
-  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms (UTC display).
-  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : 'UTC';
+  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms, told in the clock the asker reads.
+  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : tzIn ? String(tzIn) : CRON_HOST_TZ;
   const localFmt = (ms) => {
     try {
       return new Intl.DateTimeFormat('en-US', {
         timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true,
-        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short'
+        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short', year: ms - now > 300 * 86400000 ? 'numeric' : undefined
       }).format(ms);
     } catch (_) { return cron._internals.iso(ms); }
   };
@@ -20271,7 +20271,7 @@ async function deliverableRows() {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
       status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
-      summary: LineJobs.glance(output, 220), output: output, authored: false, ask: String(job.text || ''),
+      summary: LineJobs.glance(output, 220), output: LineJobs.whole(job).output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }
     };
@@ -21208,7 +21208,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     scheduler: () => schedulerState(),
     preview: (str) => cronPreviewOf(str, null),
     create: async (spec) => {
-      const r = await createCronJobFromSpec(spec);
+      const r = await createCronJobFromSpec(spec, { person: true });
       const b = r.body || {};
       if (r.status !== 200) return { ok: false, error: b.error || 'the station refused that schedule' };
       /* ONE ARM RULE (org wire AUTO-P16-1): /routine add is a save like the SCHEDULES form's — a switch nobody ever set is
@@ -23575,11 +23575,11 @@ async function runOnceCore(o) {
       }
       // W6 MINT GATE (server authority): the target agent already runs this (or a near-identical) routine → do NOT
       // mint a second. Return the EXISTING job flagged `_duplicate` so the tool answers with the anti-retry line.
-      const gate = mintGate(spec.agentId, spec.name);
+      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
+      const gate = mintGate(spec.agentId, spec.name, { schedule });
       if (gate.dup) return Object.assign({}, gate.dup, { _duplicate: true });
       if (gate.reason === 'declined') return { _declined: true, name: spec.name };
       const id = crypto.randomUUID();
-      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
       if (String(spec.deliver || 'local').trim() === 'local' && spec.attachToSession && !(spec.origin && (spec.origin.sessionId || spec.origin.streamId))) throw new Error('follow-up needs a captured session origin');
       const skillRefs = cronStringList(spec.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
       for (const ref of skillRefs) if (!skillStore.view(spec.agentId, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '" for ' + spec.agentId);
@@ -32459,7 +32459,7 @@ function handleMemoryConfigGet(req, res) {
 async function handleMemoryConfigSet(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
+  const was = Object.assign({}, memoryConfig); if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
   if (Object.prototype.hasOwnProperty.call(body, 'reflectCooldownMs')) {
     const n = Number(body.reflectCooldownMs);
     if (!isFinite(n) || n < 0 || n > 3600000) return json(400, { error: 'reflectCooldownMs must be 0–3600000 (up to 1 hour)' });
@@ -32487,7 +32487,7 @@ async function handleMemoryConfigSet(req, res) {
     if (n == null) return json(400, { error: 'auxTokenCeiling must be a whole number 0–' + AuxGovernor.MAX_TOKEN_CEILING + ' (0 = off)' });
     memoryConfig.auxTokenCeiling = n;
   }
-  saveMemoryConfig();
+  if (!saveMemoryConfig()) { memoryConfig = was; return json(500, { error: SWITCH_NOT_SAVED }); }
   return handleMemoryConfigGet(req, res);
 }
 // Class Loadouts S1: serve read-only .js from the shared/ dir for the browser (the shared specialty catalog).

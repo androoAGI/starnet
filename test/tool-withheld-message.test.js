@@ -52,7 +52,7 @@ A.ok(/placing a WORKBENCH on the floor does not grant them/i.test(panel), 'it ki
 A.ok(/id="rt-term"/.test(panel), 'the CREATE form carries the terminal-grant control');
 A.ok(/id="rt-conn"/.test(panel), 'the CREATE form carries the connected-tools grant control');
 A.ok(/unattendedGrants: grants\.length \? grants : undefined/.test(panel), 'grants are sent ONLY when ticked (an untouched form posts the old body)');
-A.ok(/\['#rt-term', '#rt-conn', '#rt-img'\]\.forEach/.test(panel), 'no grant is sticky across creates');
+A.ok(['#rt-term', '#rt-conn', '#rt-img'].every(id => (panel.match(/\[\[[^\n]*el\.checked = false/) || [''])[0].includes(id)), 'no grant is sticky across creates');
 A.ok(/mc-term-grant/.test(panel), 'a routine holding a standing grant is visibly badged on its row');
 A.ok(/connected tools/.test(panel), 'the connector grant is described in plain language, not as "MCP"');
 

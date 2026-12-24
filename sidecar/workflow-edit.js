@@ -265,7 +265,7 @@ function prepare(spec,ctx,all,saving=false) {
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
-  // A collision on the boot sweep's exact key would delete a schedule on restart.
+  // The boot sweep would take one of two schedules this edit makes identical (same time, same everything) on restart.
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
   // The note of a hold can come while the review is open (its time passed), and a dead run's claim can go: that changes nothing that was reviewed.

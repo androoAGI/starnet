@@ -767,6 +767,19 @@ function recordAppDelivery(state, id, attempt) {
   jobs[i] = job;
   return { state: withJobs(state, jobs), job };
 }
+/* THE WHOLE RESULT (12-24). A record keeps the first MAX_OUTPUT characters of what the line delivered: the store is one file, written again at
+   every step. A longer result is read back from the reply it was, the last step's own row in the logbook, whenever a job leaves for a page or an
+   app; when that is not there any more, or is over `max`, the text says that it is cut. Cut in the middle of a word it used to say nothing.
+   rowsOf(streamId, runId) -> the run's display rows; left out (a list of many jobs), nothing is read and the text says where the rest is. */
+function whole(job, rowsOf, max) {
+  if (!job || typeof job.output !== 'string' || job.output.length < MAX_OUTPUT) return job;
+  const head = job.output.trim(), last = (job.runs || [])[0];
+  let text = '';
+  if (rowsOf && last) for (const m of rowsOf(job.streamId, last.runId) || []) if (m.role === 'assistant' && typeof m.content === 'string' && m.content.trim().startsWith(head)) text = m.content;
+  if (text && !(max && text.length > max)) return Object.assign({}, job, { output: text });
+  const rest = rowsOf && !text ? 'The rest is no longer in the logbook.' : 'Open this workflow result in Work to read all of it.';
+  return Object.assign({}, job, { output: job.output + '\n\n[This is the first 12,000 characters. ' + rest + ']' });
+}
 // a job's answer on one row: whole words, and three dots when there is more
 function glance(text, max) {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
@@ -774,6 +787,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { SEND_AGAIN, cutBeforeStart, glance, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

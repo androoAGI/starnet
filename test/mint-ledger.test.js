@@ -83,18 +83,18 @@ const M = require('../sidecar/mint-ledger.js');
   A.ok(s.indexOf('do not recreate them') >= 0, 'summary is plain-language anti-recreate');
 }
 
-// ---- 8. sweepDuplicates: collapse exact (agentId, name, prompt) triples, keep the OLDEST, log the rest ----
+// ---- 8. sweepDuplicates: collapse a schedule saved twice within a minute, keep the OLDEST, log the rest ----
 {
   const jobs = [
     { id: 'old', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:00:00.000Z' },
-    { id: 'new', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:05:00.000Z' },
-    { id: 'diff-prompt', name: 'ULTRON daily operating loop', prompt: 'a DIFFERENT instruction', agentId: 'agent', createdAt: '2026-07-03T10:06:00.000Z' },
-    { id: 'diff-agent', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'scout', createdAt: '2026-07-03T10:07:00.000Z' }
+    { id: 'new', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:00:05.000Z', intakeBinding: { mode: 'direct' } },
+    { id: 'diff-prompt', name: 'ULTRON daily operating loop', prompt: 'a DIFFERENT instruction', agentId: 'agent', createdAt: '2026-07-03T10:00:06.000Z' },
+    { id: 'diff-agent', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'scout', createdAt: '2026-07-03T10:00:07.000Z' }
   ];
   const before = JSON.stringify(jobs);
   const res = M.sweepDuplicates(jobs);
   A.eq(JSON.stringify(jobs), before, 'sweep does not mutate its input');
-  A.eq(res.removed.length, 1, 'exactly one exact-triple duplicate removed');
+  A.eq(res.removed.length, 1, 'exactly one accidental twin removed');
   A.eq(res.removed[0].id, 'new', 'the NEWER of the identical pair is the one removed (oldest kept)');
   A.ok(res.jobs.some(j => j.id === 'old'), 'the oldest identical job is kept');
   A.ok(res.jobs.some(j => j.id === 'diff-prompt'), 'a same-name job with a different prompt is NOT a dup');
@@ -113,6 +113,49 @@ const M = require('../sidecar/mint-ledger.js');
   const res = M.sweepDuplicates(jobs);
   A.eq(res.removed.length, 0, 'no duplicates -> nothing removed');
   A.eq(res.jobs.length, 2, 'all jobs kept');
+}
+
+// ---- 10. a schedule somebody saved never disappears at start (12-24): any choice that differs keeps both, and so does time ----
+{
+  const cron = require('../sidecar/cron.js'), store = require('../sidecar/cron-store.js');
+  const T0 = Date.parse('2026-12-24T09:00:00.000Z');
+  const save = (over, afterMs) => store.makeJob(Object.assign({ name: '', prompt: 'Summarize incoming mail', agentId: 'nova', schedule: cron.parseSchedule('0 8 * * *', T0, { tz: 'UTC' }) }, over || {}),
+    { id: 'j' + (++save.n), now: T0 + (afterMs || 0), defaultTz: 'UTC' });
+  save.n = 0;
+  const left = (over, afterMs) => M.sweepDuplicates([save(), save(over, afterMs == null ? 5000 : afterMs)]).jobs.length;
+  A.eq(left({}), 1, 'the very same schedule saved twice within a minute is one accident');
+  A.eq(left({}, 5 * 60000), 2, 'the same one saved again five minutes later was meant');
+  const at = (text, tz) => cron.parseSchedule(text, T0, { tz: tz || 'UTC' });
+  for (const [what, over] of [['another time', { schedule: at('0 16 * * *') }], ['another day', { schedule: at('0 8 * * 1') }], ['another time zone', { schedule: at('0 8 * * *', 'Asia/Tokyo') }],
+    ['another bay', { dockId: 'dock_2' }], ['a workflow', { runsLine: true }], ['another access', { unattendedGrants: ['workbench'] }], ['another delivery', { deliver: 'all' }], ['another model', { model: 'm2' }],
+    ['another folder', { workdir: 'C:/work' }], ['switched off', { enabled: false }], ['another name', { name: 'Mail' }], ['another task', { prompt: 'Summarize outgoing mail' }], ['another agent', { agentId: 'luna' }],
+    ['another task in Chinese', { prompt: '整理本周的计划' }]]) A.eq(left(over), 2, what + ' keeps both');
+  const zh = [save({ name: '每日摘要', prompt: '总结今天的邮件' }), save({ name: '每周规划', prompt: '整理本周的计划' }, 1000)];
+  A.eq(M.sweepDuplicates(zh).jobs.length, 2, 'two different schedules written wholly in Chinese are two');
+  const ran = Object.assign(save(), { lastRunId: 'r1', lastStatus: 'ok', lastRunAt: '2026-12-24T09:30:00.000Z' });
+  A.eq(M.sweepDuplicates([ran, save({}, 5000)]).jobs.length, 1, 'what the station noted about its runs is no choice');
+}
+
+// ---- 10b. the gate for what an agent mints reads the start too; one press twice is one schedule ----
+{
+  const cron = require('../sidecar/cron.js'), store = require('../sidecar/cron-store.js'), T0 = Date.parse('2026-12-24T09:00:00.000Z');
+  const at = (text, tz) => cron.parseSchedule(text, T0, { tz: tz || 'UTC' });
+  const job = (id, over, ms) => store.makeJob(Object.assign({ name: 'Write the daily sales report for Berlin', prompt: 'p', agentId: 'rhea', schedule: at('30 8 * * *'), runsLine: true, dockId: 'berlin' }, over), { id, now: T0 + (ms || 0), defaultTz: 'UTC' });
+  const live = [job('b')], ask = over => M.dupOf('Write the daily sales report for Paris', live, Object.assign({ schedule: at('30 8 * * *'), dockId: 'berlin', runsLine: true }, over));
+  A.eq(ask({}).id, 'b', 'near-same words at the same time, bay and workflow: an agent is handed the one it has');
+  A.eq([ask({ schedule: at('45 8 * * *') }), ask({ schedule: at('30 8 * * *', 'Asia/Tokyo') }), ask({ schedule: at('every 30m') }), ask({ dockId: 'paris' }), ask({ runsLine: false })], [null, null, null, null, null], 'another time, zone, bay or workflow is another schedule');
+  A.ok(M.twinOf(job('x', {}, 5000), live) && !M.twinOf(job('x', {}, 120000), live) && !M.twinOf(job('x', { name: 'Daily sales report for Paris' }, 5000), live), 'the same press twice is one; the same words later, or other words, are another');
+}
+
+// ---- 11. a name in any script is its own name: neither the gate nor the ledger mixes two up ----
+{
+  A.ok(M.normName('每日摘要') && M.normName('每日摘要') !== M.normName('每周规划'), 'a Chinese name keeps its letters');
+  A.ok(!M.isDup('AI 每日摘要', 'AI 每周规划'), 'two names that share only their Latin word are two');
+  A.ok(!M.isDup('Tech news 每日', 'Tech news 每周'), 'the near-match does not judge a name by its Latin words alone');
+  A.ok(!M.isDup('Утренняя сводка', 'Вечерняя сводка'), 'nor in Cyrillic');
+  A.ok(M.isDup('每日摘要', ' 每日摘要! '), 'the same Chinese name is the same');
+  const led = M.markDeclined(M.load([{ fp: 'ai', title: 'AI 每日摘要', status: 'created', at: 1 }]), 'AI 每日摘要', { now: 2 });
+  A.eq(led.length, 1, 'an entry stored under the old fingerprint is found by its title'); A.ok(M.isDeclined(led, 'AI 每日摘要')); A.ok(!M.isDeclined(led, 'AI 每周规划'));
 }
 
 A.report('mint-ledger');
