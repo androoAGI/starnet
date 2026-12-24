@@ -180,6 +180,11 @@ A.eq(J.armAllQuestion(J2.slice(0, 1), 1) + J.armAllQuestion(null, 0), '', 'nothi
   A.ok(gone === 1 && b.textContent === 'TURN SCHEDULING ON' && !b.classList.has('armed'), 'the second press goes');
   const alone = button(); await J.armDoor(alone, async () => ({ jobs: J2.slice(0, 1) }), () => 1, go);
   A.eq(gone, 2, 'with nothing else to start one press is enough');
+  // the key on one app speaks of that app's schedule alone, and only while that one is on
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/apps.js'), 'utf8'), own = /armDoor\(e\.currentTarget, \(\) => Harness\.api\.get\('\/api\/cron'\), (\(\) => .*?), turnOnRoutines\)/.exec(src);
+  const mine = apps => new Function('id', 'find', 'list', 'return (' + own[1] + ')();')('a', id => apps.find(x => x.id === id), apps);
+  const app = (id, on, more) => ({ id, schedule: { jobId: 'j' + id, enabled: on, ...more } });
+  A.eq([mine([app('a', true), app('b', true)]), mine([app('a', false), app('b', false)]), mine([app('a', true, { missing: true })]), mine([{ id: 'a' }])], [1, 0, 0, 0], 'a paused schedule, or another app, is never counted as this one: the others are named');
   const dark = button(); await J.armDoor(dark, async () => { throw new Error('no answer'); }, () => 1, go);
   A.eq(gone, 3, 'a list that cannot be read never locks the switch');
   A.report('autojobs.test');

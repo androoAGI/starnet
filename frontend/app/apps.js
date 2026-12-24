@@ -265,7 +265,7 @@
       });
       bar.querySelector('.app-refresh').addEventListener('click', () => refreshNow(id));
       // the switch is the whole station's: other schedules that would start with it are named first
-      bar.querySelector('.app-arm').addEventListener('click', e => AutoJobs.armDoor(e.currentTarget, () => Harness.api.get('/api/cron'), () => list.filter(a => a.schedule && a.schedule.jobId && !a.schedule.missing).length, turnOnRoutines));
+      bar.querySelector('.app-arm').addEventListener('click', e => AutoJobs.armDoor(e.currentTarget, () => Harness.api.get('/api/cron'), () => { const s = (find(id) || {}).schedule; return s && s.jobId && !s.missing && s.enabled !== false ? 1 : 0; }, turnOnRoutines));
       wireAuto(bar, id);
       if (typeof RoomDisplays !== 'undefined') RoomDisplays.mount(bar, id);
       body.appendChild(bar);
