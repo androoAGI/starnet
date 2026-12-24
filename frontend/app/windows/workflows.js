@@ -389,12 +389,12 @@ const WorkflowsWindow = (() => {
     if (!complaint) { sfx('bad'); notify('say what’s wrong with the result first', 'warn'); return; }
     const st = stationOf();
     const byDock = new Map();
-    for (const r of (job.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = S.stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output : ''); }
-    const steps = [...byDock.entries()].map(([dockId, output]) => { const p = (st && st.propById(dockId)) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
+    for (const r of (job.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = S.stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output.slice(0, 2600) : ''); }   // (as much as the question holds of each: LineFix.MAX, 12 steps; and a little more, so that it says "cut")
+    const steps = [...byDock.entries()].slice(0, 12).map(([dockId, output]) => { const p = (st && st.propById(dockId)) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
     if (!steps.length) { sfx('bad'); notify('this job’s steps are not on the floor any more', 'warn'); return; }
     S.fix = { jobId: job.id, open: true, state: 'asking', complaint, fixes: [] };
     blurIn('#wfw-fix-in'); schedule();
-    postJSON('/api/routing/fix-suggest', { complaint, job: job.text || '', result: job.output || '', steps, jobId: job.id || '' }).then(({ status, j }) => {
+    postJSON('/api/routing/fix-suggest', { complaint, job: job.text || '', result: (job.output || '').slice(0, 6100), steps, jobId: job.id || '' }).then(({ status, j }) => {
       if (!S.fix || S.fix.jobId !== job.id) return;
       if (status === 200 && j && j.ok) {
         Object.assign(S.fix, { state: 'done', diagnosis: j.diagnosis || '', usd: j.usd || 0, model: j.model || '',

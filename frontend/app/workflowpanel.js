@@ -2530,12 +2530,12 @@ const WorkflowPanel = (() => {
     if (!complaint) { H.sfx('bad'); H.flashTip('say what’s wrong with the result first', false); const n = $('#wf-nr-in'); if (n) n.focus(); return; }
     // one entry per BAY, with its LAST reply (a line that loops runs a BAY more than once)
     const byDock = new Map();
-    for (const r of (mine.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output : ''); }
-    const steps = [...byDock.entries()].map(([dockId, output]) => { const p = prop(dockId) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
+    for (const r of (mine.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output.slice(0, 2600) : ''); }   // (as much as the question holds of each: LineFix.MAX, 12 steps; and a little more, so that it says "cut")
+    const steps = [...byDock.entries()].slice(0, 12).map(([dockId, output]) => { const p = prop(dockId) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
     S.fix = { stamp: mine.stamp, state: 'asking', complaint, fixes: [] };
     const nrIn = $('#wf-nr-in'); if (nrIn) nrIn.blur();   // the cursor leaves the box: the card can show THINKING… and the fixes
     paint(false);
-    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: mine.output || '', steps }).then(({ status, j }) => {
+    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: (mine.output || '').slice(0, 6100), steps }).then(({ status, j }) => {
       if (!S.fix || S.fix.stamp !== mine.stamp) return;
       if (status === 200 && j && j.ok) {
         S.fix = Object.assign(S.fix, { state: 'done', diagnosis: j.diagnosis || '', usd: j.usd || 0, model: j.model || '',

@@ -2178,3 +2178,5 @@ test/work-activity-live.test.js
 test/voice-default-key.test.js
 test/layout-backup.test.js
 test/money-field.test.js
+test/needs-changes-long-result.test.js
+test/app-long-results.test.js

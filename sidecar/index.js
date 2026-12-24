@@ -7897,7 +7897,7 @@ function lineHopRun(o) {
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
 const lineReplyRows = (streamId, run) => streamId ? transcriptStore.view('display', streamId, { run, limit: 600 }) : []; const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
-  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows, 100000), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
+  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
@@ -16459,8 +16459,8 @@ async function handleRoutingImprove(req, res) {
 async function handleRoutingFixSuggest(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body = {};
-  try { const raw = await readBody(req, 1 << 17); body = raw && raw.trim() ? (JSON.parse(raw) || {}) : {}; }
-  catch (_) { return json(400, { ok: false, error: 'bad json' }); }
+  try { const raw = await readBody(req, 1 << 18); body = raw && raw.trim() ? (JSON.parse(raw) || {}) : {}; }
+  catch (_) { return json(400, { ok: false, error: 'The station could not read this, so nobody was asked. Your words are still here. Try again.' }); }
   const input = LineFix.normalizeInput(body);
   if (!input.ok) return json(400, { ok: false, error: input.error });
   // NEEDS CHANGES on a WORKFLOWS job is the Commander's dislike of its result: it persists as taste on the agent whose reply came
