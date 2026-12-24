@@ -253,7 +253,7 @@ async function every(mode, steps, kind, expected) {
     w.win.openHome(); await w.settle();
     const listed = w.$('[data-route="' + w.key + '"]').children.at(-1).textContent;
     await w.press('[data-route="' + w.key + '"]'); await w.press('[data-strip="options"]');
-    const history = w.$('[data-history="job1"]').textContent.split(' · ').at(-1);
+    const history = w.$('[data-history="job1"]').textContent.split(' · ').at(-1).split('›')[0] + '›';   // under it: the first line of the request
     w.win.openHome(); await w.settle(); await w.press('[data-strip="results"]');
     const result = w.$('.wh-byline')?.textContent || w.text();
     w.win.open({ view: 'line', line: w.key, job: null, step: null, more: false }); await w.settle();
