@@ -8824,7 +8824,7 @@ const Chat = (() => {
       const stamp = (m && m.ts != null) ? m.ts : false;
       // the station's own row for a note the run read (turn identity, commit 10; a reload, a wiped cache, another device): the same
       // mid-run Commander row the live stream drew, from the row alone. Its text is the note; the wire marker is only ever a prefix.
-      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
+      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(SteeringMessage.decode(m.steeringWire) ? m.steeringWire : m.content, stamp); continue; }   // (the wire holds what was typed and its files; content is what the agent was given)
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
         const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // sent by the station: never the Commander's words
