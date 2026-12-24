@@ -25,6 +25,7 @@ const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^
   + line1(/const isWorkflowType = [^\n]+/) + line1(/const propRect = [^\n]+/)
   + between('function onMove(ev) {', 'function onCancel()')                         // onMove · onUp · upCommit
   + between('function moveDelta(d,p) {', 'function commitPaint(d, ev) {')
+  + between('function beltUnderFoot(', 'function commitPropStamp(')                // beltDrop: a free machine let go on a belt
   + between('const HAND_PLAN_MODES', '// R mid-drag: the corner turns')             // beltSource · selectedDragAims · handPlan · planHandGesture
   + between('const pathRects = path =>', '/* PICK WHAT GOES HERE')                 // commitHandGesture
   + between('function beltsLeftBehind(', 'function ghostInfo()')                    // beltsLeftBehind · moveMsg
@@ -50,7 +51,7 @@ function rig() {
     hoverHandle: -1, hoverPropId: null, hoverRoomId: null, hoverTile: null, panX: 0, panY: 0,
     cv: { style: { cursor: '' }, releasePointerCapture() {} },
     NO_ROUTE: {}, machineName: id => id, propLabel: t => String(t).toUpperCase(), lineOfProp: () => null, sendName: id => 'LINE ' + id,
-    linkedFloor: () => !!s.isLinked(), toWorldTile: ev => ({ tx: ev.tx, ty: ev.ty }), toCanvas: () => ({ x: 0, y: 0 }),
+    linkedFloor: () => !!s.isLinked(), linksMemoed: () => s.links() || [], toWorldTile: ev => ({ tx: ev.tx, ty: ev.ty }), toCanvas: () => ({ x: 0, y: 0 }),
     snapTick() {}, setCursor() {}, rasterTo() {}, roomHandleAt: () => null, propAtEvent: () => null, cursorFor: () => 'default',
     showPropCard() {}, hidePropCard() {}, hideTip() {}, sfx() {}, paintHandKeys() {}, pushFlash() {}, landProps() {}, renderSelection() {},
     setSelection(ids) { ctx.selectedPropId = ids[0] || null; },
@@ -166,9 +167,12 @@ function drag(R, id, tiles, o) {
   const pv = ctx.handPlan({ mode: 'handbelt', propId: R.B3, moved: true, cur: { tx: mid.x, ty: mid.y } });
   A.ok(pv && pv.ok && pv.kind === 'merge', 'the BELT tool would merge B3 into the line\'s belt at ' + mid.x + ',' + mid.y);
   const before = links(s);
-  const g = drag(R, R.B3, [[45, 10], [mid.x, mid.y]]);
-  A.eq(g.modes, ['propmove', 'propmove'], '…but a BAY dragged across that belt is being MOVED');
-  A.eq(links(s), before, '…let go there: nobody gets a MERGER they did not ask for, and the line keeps its belts');
+  A.eq(drag(R, R.B3, [[45, 10], [mid.x, mid.y], [45, 18]]).modes, ['propmove', 'propmove', 'propmove'], '…but a BAY dragged across that belt is being MOVED');
+  A.eq([links(s), pos(s, R.B3)], [before, '45,18'], '…and let go past it, it moved and nothing else did');
+  drag(R, R.B3, [[45, 10], [mid.x, mid.y]], { shift: true });
+  A.eq([links(s), pos(s, R.B3)], [before, '45,18'], '…with Shift held it is only ever a move: refused ON the belt');
+  drag(R, R.B3, [[45, 10], [mid.x, mid.y]]);
+  A.eq(links(s), before.replace(R.B1 + '>' + R.B2, R.B1 + '>' + R.B3 + ' ' + R.B3 + '>' + R.B2).split(' ').sort().join(' '), '…let go ON it, it is a step of that line, as if placed there from the library: nobody gets a MERGER they did not ask for');
   A.ok(!s.props().some(p => p.t === 'merger'), '…(no MERGER on the floor)');
   ctx.selectedPropId = R.SP;
   A.eq(ctx.selectedDragAims({ propId: R.SP, start: { tx: 60, ty: 13 } }, { tx: l.path[1].x, ty: l.path[1].y }, false), false, 'a selected SPLITTER over a belt keeps its move (a junction goes ON a line)');

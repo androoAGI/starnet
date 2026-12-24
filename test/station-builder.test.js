@@ -1537,7 +1537,7 @@ for (const c of T.catalog) {
       A.ok(grow.ok && SB.apply(st, grow.plan, E).ok && st.rooms().find(x => x.name === 'WRITERS ROOM').rects[0].x2 === 57, 'a room grows where it stands');
       if (grow.ok) A.ok(st.undo().ok);
       const cut = SB.planEdit(st.serialize(), { refit: [{ op: 'resize', room: 'Writers Room', x: 24, y: 0, w: 10, h: 10 }] }, E);
-      A.ok(!cut.ok && /^Edit 1 \(resize\): a .+ would be left off the deck\. Nothing was built/.test(cut.error), 'a shrink that would cut what is on it is refused: ' + cut.error);
+      A.ok(!cut.ok && /^Edit 1 \(resize\): an OUTBOX would be left off the deck\. Nothing was built/.test(cut.error), 'a shrink that would cut what is on it is refused: ' + cut.error);
       A.ok(st.undo().ok); A.eq(snap(st), before, 'one undo takes the whole refit back');
     }
     // refusals name the edit and give Refit mode's own reason; nothing is built

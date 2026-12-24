@@ -358,17 +358,21 @@ async function handle(spec,ctx) {
 }
 /* WHAT A WORKFLOW'S SCHEDULE IS CALLED. WORK gives it a name made of the first step's words, which nobody chose and nobody changes when
    the workflow is renamed. While it still has that name (meta.autoName, or the words themselves on one made before that was kept) it
-   is shown under the workflow's own name, as the station's plan has it now. A name somebody typed stays. */
-function shownNames(getPlan) {
+   is shown under the workflow's own name, as the station's plan has it now. A workflow the plan leaves out (the agent of a step was
+   deleted or has no desk, a belt circle, put away in Work) is still on the station, which has its name. A name somebody typed stays. */
+function shownNames(getPlan,getStation) {
   return job=>{
     const id=String(job?.dockId||'').slice(0,27), name=String(job?.name||'').trim(), kept=job?.meta?.autoName;
     if(job?.runsLine!==true || !key.test(id)) return job?.name;
     // a held floor names nothing: the stored name is shown
-    let plan;
-    try { plan=getPlan(); } catch (_) { return job.name; }
+    let plan,line,row;
+    try {
+      plan=getPlan(); line=plan?.lines?.find(l=>l.lineId===id);
+      if(!line) row=rowOf(getStation?.(),id);
+    } catch (_) { return job.name; }
     // One made before the mark was kept and given a request of its own since still has its step's words for a name.
-    const auto=kept?[kept]:[job.prompt,plan?.dockBays?.find(b=>b.propId===job.dockId)?.brief];
-    return auto.some(text=>text && Store.autoName(text)===name) && plan?.lines?.find(l=>l.lineId===id)?.name || job.name;
+    const auto=kept?[kept]:[job.prompt,plan?.dockBays?.find(b=>b.propId===job.dockId)?.brief,row?.tasks.find(t=>t.id===job.dockId)?.text];
+    return auto.some(text=>text && Store.autoName(text)===name) && (line || row)?.name || job.name;
   };
 }
 /* WHAT A WORKFLOW'S SCHEDULE WAITS FOR (waitOf), as the station's plan has its workflow now. The run refuses each of them (assertReady) and
