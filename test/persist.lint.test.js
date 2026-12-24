@@ -191,7 +191,6 @@ A.eq(decomment("a(); // x\r\n/* y */ b();").length, "a(); // x\r\n/* y */ b();".
    program, or a lane that owns its writer and has not moved onto persist yet. Those last ones move in their own lane
    (lower the row in that commit); none is ever patched here. */
 const BASELINE = {
-  'apps.js': [3, "own writer (apps): app.json and the app's own files in its folder"],
   'attachments.js': [1, 'own writer (attachments): an exclusive-create upload temp, synced, renamed into place'],
   'backupfile.js': [1, 'own writer: an exclusive-create (wx) backup copy, never a replace'],
   'browser-install.js': [2, 'directory activation: the staged browser install renamed live, then its current-version pointer'],

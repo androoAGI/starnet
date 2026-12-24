@@ -89,6 +89,22 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     await apps.writeFile(a.id, 'index.html', '<div class="sn-panel">hi again</div>');
     const dChanged = await apps.describe(a.id);
     A.ok(dChanged.builtAt === built0 && dChanged.changedAt === clock, 'every later write moves changedAt (an automated redesign shows as "Updated"), builtAt stays the first');
+    {
+      // THE DISK IS FULL (or the station is killed) IN THE MIDDLE OF A SAVE: the page and the record stay as they were. Both were emptied first,
+      // then written: the page was gone, and an app without a readable record is gone from APPS.
+      const page = path.join(DIR, 'apps', a.id, 'index.html'), record = path.join(DIR, 'apps', a.id, 'app.json'), was = [await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')];
+      const full = Object.create(fsp), no = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+      full.writeFile = async (file) => { await fsp.writeFile(file, ''); no(); };
+      full.open = async (...x) => { const fh = await fsp.open(...x); return { write: async () => no(), close: () => fh.close() }; };
+      const broke = makeApps({ fsp: full, path, dir: path.join(DIR, 'apps'), store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '' }) });
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.writeFile(a.id, 'index.html', '<p>new</p>'))), 'a full disk: the save fails and says so');
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.rename(a.id, 'Other'))), 'so does a rename');
+      A.eq([await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')], was, 'and the page and the record are what they were');
+      A.eq((await fsp.readdir(path.join(DIR, 'apps', a.id))).filter(n => /tmp/.test(n)), [], 'with nothing left beside them');
+      await fsp.writeFile(page + '.4242.abcdef012345.tmp', 'half a page');   // what a killed station leaves
+      A.ok(!(await apps.listFiles(a.id)).some(x => /tmp/.test(x.path)), 'a half-written file is no file of the app');
+      await fsp.rm(page + '.4242.abcdef012345.tmp');
+    }
     await apps.writeFile(a.id, 'big.js', '//' + 'x'.repeat(70 * 1024) + '\nvar tail = 1;');
     A.ok(/truncated/.test(await apps.readFile(a.id, 'big.js')) && /var tail = 1;$/.test(await apps.readWhole(a.id, 'big.js')), 'readFile shows 64 KB; readWhole (the check) reads it all');
     A.ok(/only text files/.test(await throwsMsg(() => apps.writeFile(a.id, 'run.exe', 'x'))), 'only text files');

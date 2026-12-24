@@ -20,6 +20,8 @@
 'use strict';
 const SchedulerState = require('./scheduler-state.js');
 const { note } = require('./failopen.js');
+const { writeAtomicAsync } = require('./persist/write-async.js');
+const { isTemp } = require('./persist/names.js');
 
 const ID_RX = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const MAX_FILE = 512 * 1024, MAX_FILES = 48, MAX_TOTAL = 6 * 1024 * 1024;
@@ -92,7 +94,14 @@ function makeApps(deps) {
 
   // a record that is being written reads as half a file, which is no proof that there is no app: the reader waits for that write, and
   // reads again when one came in between
-  const writing = new Map();   // id -> the write of app.json going on
+  const writing = new Map();   // id -> the write in its folder going on
+  // beside the file and then in its place: a crash, a forced quit or a full disk while it is saved leaves the page or the record as it was
+  async function save(id, file, text) {
+    let ended;
+    writing.set(id, new Promise((r) => { ended = r; }));   // readers wait for its end; whether it worked is the writer's to say
+    try { await writeAtomicAsync({ fsp, path: P }, file, text); }
+    finally { writing.delete(id); dirty(id); ended(); }
+  }
   async function readMeta(id) {
     for (;;) {
       await writing.get(id);
@@ -101,12 +110,7 @@ function makeApps(deps) {
       catch (_) { if (!writing.has(id) && (gens.get(id) || 0) === gen) return null; }
     }
   }
-  async function writeMeta(id, meta) {
-    let ended;
-    writing.set(id, new Promise((r) => { ended = r; }));   // readers wait for its end; whether it worked is the writer's to say
-    try { await fsp.writeFile(P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8'); }
-    finally { writing.delete(id); dirty(id); ended(); }
-  }
+  const writeMeta = (id, meta) => save(id, P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n');
   async function need(id) {
     const a = String(id || '').trim();
     if (!idOk(a)) throw new Error('`app` is the app id, like "habit-tracker"');
@@ -121,11 +125,15 @@ function makeApps(deps) {
     if (!idOk(id)) return null;
     const c = digests.get(id);
     if (c && now() - c.at < 1500 && now() >= c.at) return c.rec;
-    const gen = gens.get(id) || 0;
-    const tree = await treeDigest(appDir(id));
-    const rec = tree.error ? null : { id, dir: appDir(id), digest: tree.digest };
-    if ((gens.get(id) || 0) === gen) digests.set(id, { rec, at: now() });
-    return rec;
+    for (;;) {   // a folder seen in the middle of a save holds the file being written too: its digest would reload the open window for nothing
+      await writing.get(id);
+      const gen = gens.get(id) || 0;
+      const tree = await treeDigest(appDir(id));
+      if (writing.has(id) || (gens.get(id) || 0) !== gen) continue;
+      const rec = tree.error ? null : { id, dir: appDir(id), digest: tree.digest };
+      digests.set(id, { rec, at: now() });
+      return rec;
+    }
   }
 
   async function listFiles(id) {
@@ -135,6 +143,7 @@ function makeApps(deps) {
       let names = [];
       try { names = (await fsp.readdir(d)).sort(); } catch (_) { return; }
       for (const n of names) {
+        if (isTemp(n)) continue;   // what a killed save left behind is no file of the app
         const abs = P.join(d, n), r = rel ? rel + '/' + n : n;
         const st = await fsp.lstat(abs);
         if (st.isSymbolicLink()) continue;
@@ -163,7 +172,7 @@ function makeApps(deps) {
     try {
       const workflowResults = spec.workflowResults === true;
       const files = template({ id, name, description, workflowResults });
-      for (const rel of Object.keys(files)) await fsp.writeFile(P.join(appDir(id), rel), files[rel], 'utf8');
+      for (const rel of Object.keys(files)) await save(id, P.join(appDir(id), rel), files[rel]);
       const createdAt = now();
       await writeMeta(id, { id, name, description, createdAt, builtAt: workflowResults ? createdAt : null,
         ...(workflowResults ? { workflowResults: true } : {}), schedule: null });
@@ -227,8 +236,7 @@ function makeApps(deps) {
     if (files.reduce((t, f) => t + (f.path === r ? 0 : f.bytes), 0) + bytes > MAX_TOTAL) throw new Error('an app may hold at most 6 MB');
     const abs = P.join(appDir(id), ...r.split('/'));
     await fsp.mkdir(P.dirname(abs), { recursive: true });
-    await fsp.writeFile(abs, text, 'utf8');
-    dirty(id);
+    await save(id, abs, text);
     // the crew (or an automated update) has written the page: it is built, and it changed NOW
     meta.changedAt = now(); if (!meta.builtAt) meta.builtAt = meta.changedAt;
     await writeMeta(id, meta);
