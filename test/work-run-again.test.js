@@ -123,6 +123,35 @@ const tests = {
     assert.equal(w.sent()[0].text, TASKS[0].text);
     assert.ok(w.sent()[0].line !== w.key ? w.sent()[0].retryOf == null : w.sent()[0].retryOf === 'job-1');
   },
+  // F2: refused, the page was a draft again without the request, and "Run once" then started a paid run with step 1's instructions
+  async 'a one-time run that is refused, or whose answer is lost, keeps its request'() {
+    const again = async (text, typed) => {
+      const w = await start({ mode: 'once' }); w.job('job-1', 'problem', { text });
+      w.win.openHome(); await w.settle(); await w.press(w.$('[data-route="' + w.key + '"]') ? '[data-route="' + w.key + '"]' : '[data-result="job-1"]');
+      if (typed) { await w.press('Inbox'); await w.type('#ws-run-input', typed); await w.press('[data-pos="0"]'); }
+      await w.press('Run again'); assert.deepEqual([w.sent().length, w.sent()[0].text, w.sent()[0].line === w.key], [1, text, false]);
+      return w;
+    };
+    const answer = async (w, a) => { w.waiting.shift().done(a); await w.settle(); };
+    const refused = { __status: 409, ok: false, error: 'The station has no model.' }, lost = { __status: 500, ok: false };
+    for (const [how, a, says] of [['refused', refused, /The station has no model\./], ['lost', lost, /Run unconfirmed\. Check the run history before sending again\./]]) {
+      const w = await again(ASK); await answer(w, a);
+      assert.equal(w.box(), ASK, how + ': the request stands in the Inbox'); assert.match(w.text(), says, how);
+      assert.equal(w.sent().length, 1, how + ': nothing goes out by itself');
+      await w.press('▶ Run workflow'); assert.deepEqual([w.sent().length, w.sent()[1].text], [2, ASK], how + ': the next run has the same request');
+      // the person had left when the answer came: opened again, a run is still asked for with the request in view
+      const gone = await again(ASK); gone.win.openHome(); await gone.settle(); await answer(gone, a);
+      await gone.press(gone.$('[data-resume]') ? '[data-resume]' : '[data-route]');
+      if (!gone.box()) await gone.press(gone.keys().includes('Inbox') ? 'Inbox' : '▶ Run once');
+      assert.deepEqual([gone.box(), gone.sent().length], [ASK, 1], how + ', seen later');
+      // words typed there are never replaced
+      const own = await again(ASK, 'Something else.'); await answer(own, a);
+      if (!own.box()) await own.press('Inbox');
+      assert.equal(own.box(), 'Something else.', how);
+    }
+    const plain = await again(TASKS[0].text); await answer(plain, lost);
+    assert.match(plain.alert(), /Run unconfirmed\. Check the run history before sending again\./, 'said without an Inbox text too');
+  },
   async 'a reply that could not be read says so, and Read again reads it'() {
     const w = await start(); w.job('job-1', { status: 'delivered', outcome: 'delivered', output: 'A brief.', runs: ['done', 'done'] });
     w.failRead = true; await w.open(); await w.press('[data-pos="0"]');

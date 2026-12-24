@@ -282,7 +282,7 @@ const WorkflowsWindow = (() => {
       sfx(j.ok ? 'chime' : 'bad');
       loadJobs();
       if (onHome()) home.refresh();
-      // the result opens where the job was sent from; a Commander who moved on finds it in that line's LAST JOBS (and the list row)
+      // the result opens where the job was sent from; a Commander who moved on finds it in that line's run history (and the list row)
       if (S.view === 'line' && visible && !S.job) showJob(j.jobId, () => S.view === 'line' && S.line === line.key && !S.job && !S.out); else schedule();
       return;
     }
@@ -574,8 +574,9 @@ const WorkflowsWindow = (() => {
     // the whole shelf, the four starters first (one billed call either way: the model reads one row per line)
     const ids = STARTERS.concat(catalogLines().map(b => b.id).filter(id => STARTERS.indexOf(id) < 0));
     const starters = ids.map(starterOf).filter(s => s && s.roles.length && fits(bpOf(s.id)));
+    // a reply that is no use was paid for all the same, so what it cost is said with the reason
     return postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => status === 200 && j && j.ok && bpOf(j.starter) ? j
-      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }, () => ({ error: 'the station could not be reached' }));
+      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')'), cost: j?.usd > 0 ? 'The call cost ' + usd(j.usd) + '.' : '' }, () => ({ error: 'the station could not be reached' }));
   }
   // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch. Nor one with a
   // spending limit of its own ("One agent, $5 a day"): this page keeps no limit, so the promise in its name would be lost.
@@ -614,7 +615,7 @@ const WorkflowsWindow = (() => {
         const briefs = {}; for (const r in (j.briefs || {})) briefs[r] = { does: String(j.briefs[r] || ''), hands: '' };
         pickStarter(j.starter, { name: j.name || plainName(j.starter), briefs, job: j.job || '', drafted: true, usd: j.usd || 0, model: j.model || '' });
         sfx('chime');
-      } else { S.drafting = { state: 'error', error: j.error }; sfx('bad'); schedule(); }
+      } else { S.drafting = { state: 'error', error: j.error + (j.cost ? ' · ' + j.cost : '') }; sfx('bad'); schedule(); }
     });
   }
   /* CREATE: the line is laid on the floor by the layout engine (LineEdit.placeBlueprint — the Build Library's own MAKE ROOM-aware
@@ -914,7 +915,7 @@ const WorkflowsWindow = (() => {
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
       draftSteps: demoStation() ? null : draftSteps, readyMade, moreReadyMade,
       sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
-      testAlert: text=>notify(text,'warn'),
+      testAlert: text=>notify(text,'warn'), notify,
       // These requests acknowledge a command or report status. A normal
       // sample or coaching POST can span the entire model run.
       testControl: {
@@ -1846,7 +1847,7 @@ const WorkflowsWindow = (() => {
       + '<p class="wfw-why wfw-from">' + esc(lineWord(rec.from)) + ' finished its part and sent its result on — this line’s crew is working on it now.'
       + (rec.from.jobId ? ' <button type="button" class="wf-link" data-job="' + esc(rec.from.jobId) + '">OPEN ITS JOB</button>' : '') + '</p>'
       + '<div class="wfw-you"><span class="wfw-k">The job</span><div class="wfw-quote">' + esc(rec.text || '') + '</div></div>'
-      + '<p class="wfw-note">The result lands in LAST JOBS and this line’s OUTBOX. E-STOP stops it.</p></section>';
+      + '<p class="wfw-note">The result lands in this line’s OUTBOX and in its run history (••• in WORK). E-STOP stops it.</p></section>';
   }
   function scheduleSource(l, job) {
     if (!repeats(l)) return null;

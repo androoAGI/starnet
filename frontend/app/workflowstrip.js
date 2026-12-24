@@ -289,45 +289,52 @@ const WorkflowStrip = (() => {
     }
     /* "What should it make?" on an empty new workflow (0.16.0's SET IT UP FOR ME): one short model call writes the steps.
        They land on this page as an unsaved draft. Nothing is saved or run, and Undo gives the empty page and the words back. */
-    let wish='';
+    let wish='', asking=null;   // asking: the page whose one call is out. No other page can send a second one meanwhile
     const blank=()=>!!d && !d.key && !d.pendingId && !d.dirty && !d.job && d.mode!=='inbox' && !d.pick && !timingNow() && d.tasks.length===1 && !d.tasks[0].text;
     const timingNow=()=>!!S.when;
     function wishHTML() {
       return '<div class="ws-wish"><label class="ws-flow" for="ws-wish">What should it make?</label><span>One short model call writes the steps for you. Nothing runs yet.</span>'+
-        '<textarea id="ws-wish" data-kept rows="1" maxlength="600" placeholder="e.g. a weekly digest of AI news for my newsletter"'+(d.asking?' readonly':'')+'>'+esc(wish)+'</textarea>'+
-        btn('set-up',d.asking?'Setting it up…':'Set it up for me','',!!d.asking || !wish.trim())+
+        '<textarea id="ws-wish" data-kept rows="1" maxlength="600" placeholder="e.g. a weekly digest of AI news for my newsletter"'+(asking===d?' readonly':'')+'>'+esc(wish)+'</textarea>'+
+        btn('set-up',asking?'Setting it up…':'Set it up for me','',!!asking || !wish.trim())+
         (d.refused?'<p role="alert" class="ws-warn">'+esc(d.refused)+'</p>':'')+'</div>';
     }
     async function setUp() {
       const page=d, want=wish.trim();
-      if (!want || page.asking) return;
-      page.asking=true; page.refused=''; paint();
+      if (!want || asking) return;
+      asking=page; page.refused=''; paint();
       let made=null;
       try { made=await ui.draftSteps(want); } catch (_) { made=null; }
-      page.asking=false;
+      asking=null;
+      const here=current() && d===page && blank();
       if (!made || made.error || !made.steps?.length) {
-        page.refused='Couldn’t set it up: '+String(made?.error || 'the station gave no steps').replace(/ — try again, or pick one below$/,'').replace(/[.\s]+$/,'')+'. Try again, or write the steps yourself.';
-        if (current() && d===page) { if(!blank()) d.note=page.refused; paint(); }
-        return;
+        const why='Couldn’t set it up: '+String(made?.error || 'the station gave no steps').replace(/ — try again, or pick one below$/,'').replace(/[.\s]+$/,'')+'. '+(made?.cost?made.cost+' ':'')+'Try again, or write the steps yourself.';
+        if (!here) return tell(why,true);
+        page.refused=why; return paint();
       }
       // Paid for, so it is never lost: whoever left, or began to write here, finds it in Work as an unsaved workflow.
-      const here=current() && d===page && blank(), to=here?page:base(page.room,null);
+      const to=here?page:base(page.room,null);
       writeSteps(to,page,made,'The steps are written'+(made.by?' · '+made.by:''),want);
-      if (made.job && !inboxes.get(to.slot)?.typed) inboxes.set(to.slot,{text:made.job,sent:false});
-      wish='';
-      if (!here) {
-        drafts.set(to.slot,to); soon();
-        if (d===page) d.note='“'+made.name+'” is set up. It waits in Work as an unsaved workflow.';
-        if (current() && (!d || d===page)) paint();
-        return;
+      if (made.job && !inboxes.get(to.slot)?.typed) inboxes.set(to.slot,{text:made.job,typed:true,sent:false});   // kept like typed words
+      if (wish.trim()===want) wish='';   // a sentence written since is the next one
+      if (here) return showSteps();
+      drafts.set(to.slot,to); soon();
+      tell('“'+made.name+'” is set up. It waits in Work as an unsaved workflow.');
+    }
+    // What came of a call is said where the person is now, and as a station notice where this page has no line for it.
+    function tell(text,bad=false) {
+      if (current() && (!d || !S.msg && !d.bad)) {
+        if (d) S.msg={text,bad}; else if (bad) shelfSay(text);
+        paint();
+        if (!d && !bad && !page || shown?.textContent.includes(text)) return;   // the list shows a new draft by itself
+        if (d) S.msg=null; else shelfSay('');
       }
-      showSteps();
+      ui.notify?.(text,bad?'warn':'');
     }
     // The first step keeps the agent of the page, the next ones get the agents that Add step would give them.
     function writeSteps(to,page,made,said,want) {
       const aid=page.tasks[0].aid, tasks=[];
       for (const text of made.steps) tasks.push({text,aid:!tasks.length?aid:lead(page.room,tasks.map(t=>t.aid),tasks.at(-1).aid) || lead(page.room)});
-      Object.assign(to,{tasks,name:made.name,dirty:true,i:0,pinned:page.pinned,setUp:{want,said,aid}});
+      Object.assign(to,{tasks,name:made.name,dirty:true,i:0,pinned:page.pinned,setUp:{want,said,aid,job:made.job}});
     }
     function showSteps() {
       soon(); trials?.reset(d); projection()?.preview(floor().st,d);
@@ -346,8 +353,9 @@ const WorkflowStrip = (() => {
     }
     const countSteps=n=>n+' step'+(n===1?'':'s');
     function undoSetUp() {
-      wish=d.setUp.want;
-      if (!inboxes.get(d.slot)?.typed) inboxes.delete(d.slot);
+      const input=inboxes.get(d.slot);
+      if (!wish.trim()) wish=d.setUp.want;
+      if (input && (!input.typed || input.text===d.setUp.job)) inboxes.delete(d.slot);   // its own first job, never typed words
       drop(d); Object.assign(d,{tasks:[{aid:d.setUp.aid,text:''}],name:'',dirty:false,i:0,mode:'step',requireInput:false,setUp:null});
       soon(); trials?.reset(d); projection()?.preview(floor().st,d);
       paint(); ui.focus('#ws-wish');
@@ -545,7 +553,7 @@ const WorkflowStrip = (() => {
       if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
         if(!id) d.follow=false;   // no job is known to have begun, so the page waits for none
-        if((unconfirmed || d.again) && !id) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        if(!id) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
         d.again=null;
         if(id) {d.activeId=id; readJob(id);}
       }
@@ -739,10 +747,10 @@ const WorkflowStrip = (() => {
         (rows.map(r=>r.html).join('') || '<div class="ws-empty"><b>'+(matchKeys?'No matching workflows':roomId?'No workflows here yet':'No saved workflows yet')+'</b>'+
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+
-        (old.length?'<button type="button" class="ws-shelf" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
+        (old.length?'<button type="button" class="ws-shelf" id="ws-archived" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
           (shelf.open?old.map(l=>{ const sure=shelf.sure?.id===l.key && shelf.sure.row===JSON.stringify(oldRow(l.key)), busy=shelf.op?.id===l.key; return '<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
             '<span class="ws-old-keys"><button type="button" class="bb sm" data-bring="'+esc(l.key)+'">Bring back</button>'+
-            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+(sure?' aria-label="Sure? Delete “'+esc(title(l))+'”"':'')+'>'+
+            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" id="ws-doom-'+esc(l.key)+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+(sure?' aria-label="Sure? Delete “'+esc(title(l))+'”"':'')+'>'+
               (busy?'Checking…':sure?'Sure? Delete':'Delete')+'</button></span></div>'; }).join(''):''):'')+'</div>'+foot;
     }
     /* An archived workflow stays in the station until it is brought back or deleted. Deleting takes it away as Build takes a whole
@@ -767,7 +775,7 @@ const WorkflowStrip = (() => {
       const shown=JSON.stringify(oldRow(id)), sure=shelf.sure;
       if(!shown) { shelfSay(''); return paint(); }
       if(sure?.id!==id) { undoKey='';shelf.gone=null;shelfSay('',{id,row:shown}); paint(); return ui.focus('[data-doom="'+id+'"]'); }
-      const refuse=note=>{ shelfSay(note); paint(); };
+      const refuse=note=>{ shelfSay(note); paint(); if(adrift()) toOld(id); };
       if(sure.row!==shown) return refuse(CHANGED);
       shelfSay('');
       const op=shelf.op={id}; paint();
@@ -783,11 +791,14 @@ const WorkflowStrip = (() => {
       st.setWorkflows(st.doc().meta.workflows.filter(w=>w.id!==id));
       shelfSay(''); shelf.gone=row; ui.sync(); paint(); ui.focus('[data-strip="undo-delete"]');
     }
+    const adrift=()=>!shown?.contains(document.activeElement);
+    // The key that was pressed is gone: the keyboard goes on at that workflow's row, or at the line that opens the archive.
+    function toOld(id) { ui.focus(shown?.querySelector('#ws-doom-'+id)?'#ws-doom-'+id:'#ws-archived'); }
     function undelete() {
       const st=floor().st, row=shelf.gone, all=st.doc().meta.workflows || [];
       shelf.gone=null;
       if(row && !all.some(w=>w.id===row.id)) { st.setWorkflows([...all,row]); shelf.open=true; ui.sync(); }
-      paint();
+      paint(); if(row) toOld(row.id);
     }
     // Preview is read-only. The only path that builds anything is Place & save.
     const shapeChanged=(l,n)=>!!l?.route?.row.layout && l.route.row.layout.n!==n;
@@ -859,7 +870,7 @@ const WorkflowStrip = (() => {
       floorReview=null;
       drop(d); moveInput(d.slot,l.key);
       Object.assign(d,{key:l.key,slot:l.key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
-        pendingId:null,pendingVersion:null,grow:null,space:null,pick:false,bad:false,note:'',job:same?d.job:null,activeId:null});
+        pendingId:null,pendingVersion:null,grow:null,space:null,pick:false,bad:false,note:'',setUp:null,job:same?d.job:null,activeId:null});
       S.line=l.key;ui.sync();ui.poll();
       const message=res.grow?'Conveyor placed. Expanded '+res.grow.name+' by '+res.grow.n+' tile'+(res.grow.n===1?'':'s')+'.':
         res.row.layout?'Conveyor placed. Nothing was run.':'Animated handoffs on. Nothing was run.';
@@ -1231,6 +1242,8 @@ const WorkflowStrip = (() => {
         (d.locked?'':'<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
         '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details>')+'</div>';
     }
+    // Its machines stand on the floor, so its INBOX in Build can take more than a schedule. An offline station has no such starts.
+    const moreStarts=l=>!!l && !l.route && !demo();
     function html(f) {
       recall(f?.st);
       if (!d) return '<section class="ws-strip">'+(page==='activity'?WorkActivity.html(activity,esc,name,btn):directory(f))+'</section>';
@@ -1260,8 +1273,7 @@ const WorkflowStrip = (() => {
       if (page==='repeat' && !live && !timing) {
         const step=d.i;
         const who=name(d.tasks[step].aid);
-        // Its machines stand on the floor, so its INBOX in Build can take more than a schedule.
-        const starts=l && !l.route && !demo()?[['automatic',d.locked && !routine?'Start it by itself':'More ways to start it',
+        const starts=moreStarts(l)?[['automatic',d.locked && !routine?'Start it by itself':'More ways to start it',
           'On a schedule, or when a message, an email, a file or a webhook arrives. Opens its Inbox in Build.']]:[];
         if (d.locked) return choices('How should it repeat?',(routine?[['manage','Manage schedule','Change, pause or remove the times it runs.']]:[]).concat(starts));
         return choices('How should it repeat?',[
@@ -1297,7 +1309,7 @@ const WorkflowStrip = (() => {
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
-          d.locked ? (l.ready.ready?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
+          d.locked ? (l.ready.ready && (routine || moreStarts(l))?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
@@ -1454,7 +1466,7 @@ const WorkflowStrip = (() => {
       drop(d); moveInput(d.slot,key);
       const same=d.key===key && !d.dirty;
       Object.assign(d,{key,slot:key,name:l.name,tasks:M.tasksOf(l),version:M.sig(l),routeVersion:JSON.stringify(res.row),
-        pendingId:null,pendingVersion:null,grow:res.grow,space:null,dirty:false,pick:false,bad:false,note:'',
+        pendingId:null,pendingVersion:null,grow:res.grow,space:null,dirty:false,pick:false,bad:false,note:'',setUp:null,
         job:same?d.job:null,activeId:null});
       S.line=l.key; ui.sync(); ui.poll();
       return l;
@@ -1490,7 +1502,7 @@ const WorkflowStrip = (() => {
       if (draft.pendingId) checking.delete(draft.pendingId);
       drop(draft); moveInput(draft.slot,l.key);
       Object.assign(draft,{key:l.key,slot:l.key,pendingId:null,pendingVersion:null,space:null,tasks:M.tasksOf(l),version:M.sig(l),name:title(l),dirty:false,pick:false,
-        job:same?draft.job:null,activeId:null,note:'',bad:false});
+        job:same?draft.job:null,activeId:null,note:'',bad:false,setUp:null});
       S.line=l.key; ui.sync(); ui.poll();
       return l;
     }
@@ -1559,7 +1571,16 @@ const WorkflowStrip = (() => {
       const l=d.locked?line():save(false,false,true); if (!l) return;   // a workflow with a review or a branch has no steps to save here
       const same=l.key===j.line;   // a one-time run is sent as a new one, like every other run of it
       if (same) d.again=j.id;
-      if (!begin(l,j.text,same?j.id:null)) {d.follow=false;backTo(d);schedule();}
+      // Its request is not step 1's, and the new run has no other record of it yet: it goes out from the Inbox, so a refusal or a lost
+      // answer leaves it there. Words typed there stay, and are not sent.
+      const input=!same && j.text.trim()!==d.tasks[0].text.trim() && !written(held())?{text:j.text,typed:true,sent:true}:null;
+      if (input) inboxes.set(d.slot,input);
+      const requestId=begin(l,j.text,same?j.id:null);
+      if (!requestId) {
+        d.follow=false;
+        if (input) {input.sent=false;d.mode='inbox';}
+        backTo(d);schedule();
+      } else if (input?.sent) input.requestId=requestId;
     }
     // Whether a schedule still starts this workflow (null: the list could not be read).
     async function schedules(key) {
@@ -1607,7 +1628,7 @@ const WorkflowStrip = (() => {
           if(!valid()||running())return;
           d.requireInput=n.checked;changed();d.mode='inbox';paint();ui.focus('#ws-run-input');
         });
-        on('#ws-wish',n=>{ wish=n.value; const key=strip.querySelector('[data-strip="set-up"]'); if(key)key.disabled=!!d.asking || !wish.trim(); });
+        on('#ws-wish',n=>{ wish=n.value; const key=strip.querySelector('[data-strip="set-up"]'); if(key)key.disabled=!!asking || !wish.trim(); });
         on('#ws-run-input',n=>{
           const input=held();
           if (!valid() || !input || input.sent) return;
