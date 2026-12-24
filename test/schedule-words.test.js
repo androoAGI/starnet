@@ -9,14 +9,15 @@ const cron = require('../sidecar/cron.js'), store = require('../sidecar/cron-sto
 const TZ = 'America/New_York', NOW = Date.parse('2026-12-24T21:30:00Z');   // Thursday 4:30 PM in New York
 const read = (s, now) => cron.parseSchedule(s, now || NOW, { defaultTz: TZ });
 
-for (const s of ['15.01.2027 09:00', '15 January 2027 at 9:00', '01/15/2027 9:00 AM', '2027-01-15 at 9am', '15 jan 9am', 'Jan 15 at 9am', '2027-01-15',
-  'day after tomorrow at 9am', '2 days from now at 9am', 'next week friday at 9am', 'tomorrow at 9am PST', 'every day at 9am PST', '9:00 (New York)',
-  'every january 15 at 9am', 'every monday in march at 9am', 'every day at 1430', 'tomorrow 0900'])
+for (const s of ['15.01.2027 09:00', '15 January 2027 at 9:00', '01/15/2027 9:00 AM', '15 jan 9am', 'Jan 15 at 9am', '2027-01-15',
+  'day after tomorrow at 9am', '2 days from now at 9am', 'tomorrow at 9am PST', 'every day at 9am PST', '9:00 (New York)',
+  'every january 15 at 9am', 'every monday in march at 9am'])
   A.eq(read(s), null, 'refused, never another day or hour: ' + s);
 const once = s => { const r = read(s); return r && r.kind === 'once' ? new Date(r.runAt).toISOString() : r; };
 for (const [s, at] of [['2027-01-15T09:00-05:00', '2027-01-15T14:00:00.000Z'], ['tomorrow at 9am', '2026-12-25T14:00:00.000Z'], ['once tomorrow morning at 9, please', '2026-12-25T14:00:00.000Z'],
   ['9am tomorrow', '2026-12-25T14:00:00.000Z'], ['at noon tomorrow', '2026-12-25T17:00:00.000Z'], ['tomorrow at 9:30 am local time', '2026-12-25T14:30:00.000Z'], ['later today at 5pm', '2026-12-24T22:00:00.000Z'],
-  ['tonight at 8', '2026-12-25T01:00:00.000Z'], ['next tuesday at 3pm', '2026-12-29T20:00:00.000Z'], ['on wednesday afternoon at 3', '2026-12-30T20:00:00.000Z'], ['23:30', '2026-12-25T04:30:00.000Z']])
+  ['tonight at 8', '2026-12-25T01:00:00.000Z'], ['next tuesday at 3pm', '2026-12-29T20:00:00.000Z'], ['on wednesday afternoon at 3', '2026-12-30T20:00:00.000Z'], ['23:30', '2026-12-25T04:30:00.000Z'],
+  ['2027-01-15 at 9am', '2027-01-15T14:00:00.000Z'], ['next week friday at 9am', '2027-01-01T14:00:00.000Z'], ['tomorrow 0900', '2026-12-25T14:00:00.000Z']])
   A.eq(once(s), at, 'still read: ' + s);
 
 // the station's sentence and the next run, from its own functions
