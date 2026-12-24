@@ -23,7 +23,7 @@ const EasyWork = (() => {
   // ---- DOORS: place id (places.js) -> [icon in railicons.js, the door's name, the one plain line]
   const DOORS = {
     'deliverables:schedules': ['download', 'FILES & REVIEWS', 'See what your schedules made'],
-    'deliverables:loops': ['download', 'FILES & REVIEWS', 'See what your loops made'],
+    'deliverables:loops': ['download', 'FILES & REVIEWS', 'See what your goals made'],
     'deliverables:away': ['download', 'FILES & REVIEWS', 'See what your agent built'],
     'deliverables:workflows': ['download', 'FILES & REVIEWS', 'See what your workflows made'],
     'workflows:schedules': ['flow', 'WORKFLOWS', 'Schedule a whole line of agents'],

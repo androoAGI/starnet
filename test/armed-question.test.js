@@ -142,17 +142,22 @@ async function rewind() {
   const row = id => { const b = button('↶ RESTORE'), r = { dataset: { id, when: id + ' ago', root: 'here' } }; b.closest = sel => sel.startsWith('button') ? b : r; return b; };
   const press = async b => { els['#rw-list'].on({ target: b }); await settle(); };
   const said = () => msg.innerHTML || msg.textContent;
+  // two listed points: which row's keys carry the line that says what a restore undoes
+  let beside = '';
+  const listed = id => ({ dataset: { id }, querySelector: () => ({ append(n) { if (n === msg) beside = id; } }) });
+  els['#rw-list'].querySelectorAll = () => [listed('one'), listed('two')]; els['#rw-list'].after = () => { beside = 'below the list'; };
 
   let one = row('one'), two = row('two');
   await press(one); A.ok(one.textContent === '↶ CONFIRM' && /one ago/.test(msg.innerHTML), 'RESTORE: the first press asks and names the point');
-  c.go(2000); await press(two);
+  A.eq(beside, 'one', 'RESTORE: what it undoes stands beside the CONFIRM that asks, never below the whole list');
+  c.go(2000); await press(two); A.eq(beside, 'two', '…and moves to the point asked about next');
   A.eq([one.textContent, two.textContent], ['↶ RESTORE', '↶ CONFIRM'], 'RESTORE: asking about another point takes the first question back');
   A.ok(/two ago/.test(msg.innerHTML), '…and the line names the one that asks');
   c.go(4000); A.eq(two.textContent, '↶ CONFIRM', '…which has its own full five seconds');
   c.go(60000); A.eq([one.textContent, two.textContent, said()], ['↶ RESTORE', '↶ RESTORE', ''], 'RESTORE: a minute later no row is still asking');
   await press(one); A.eq(restored, [], '…so ONE press rolls nothing back');
   await press(one); A.eq(restored, ['one'], '…and a second press restores that point');
-  A.eq(msg.textContent, '✓ restored.', '…and says so');
+  A.eq([msg.textContent, beside], ['✓ restored.', 'one'], '…and says so, beside that point, in the list read again');
 
   one = row('one'); msg.innerHTML = msg.textContent = '';
   await press(one); els['#rw-refresh'].on(); await settle();

@@ -45,4 +45,17 @@ for (let i = 0; i < 12; i++) OB.noteOutput({ kind: 'file', agentId: 'nova', titl
 A.ok(OB._state.recent.length <= 8, 'RECENT is bounded');
 A.ok(OB.isHtml('X.HTM') && !OB.isHtml('x.md'), 'isHtml reads the extension');
 
+// ---- the sheets behind the two windows (2026-12-24) ----
+// SHOW WINDOW is hidden by the script while there is no window to show; `.bb.sm { display: inline-flex }` stood over the
+// browser's own [hidden] rule, so the key was always there and then failed. One rule covers every station window.
+const css = f => require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'css', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+A.ok(/#terms \.term \[hidden\]:not\(\.ez-body\)\s*\{\s*display:\s*none\s*!important;?\s*\}/.test(css('app-windows.css')), 'a hidden key or list is not shown in any station window');
+// Step-In with nothing to do: its open fold of sign-ins may shrink the "No requests" screen, never take it away
+const stepin = css('stepin.css');
+A.eq((stepin.match(/\.si-screen\s*\{[^{}]*display:\s*none/g) || []).length, 0, 'no rule hides the Step-In screen that says there are no requests');
+for (const f of ['stepin.css', 'outputbrowser.css']) {
+  const small = (css(f).match(/font(?:-size)?:\s*(?:[\d.]+)px/g) || []).filter(d => parseFloat(d.replace(/^\D+/, '')) < 14);
+  A.eq(small.length, 0, f + ' has no text under 14px (' + small.join(', ') + ')');
+}
+
 A.report('outputbrowser.test');

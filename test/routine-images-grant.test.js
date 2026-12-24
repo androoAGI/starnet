@@ -146,7 +146,7 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
 {
   const panel = read('frontend/app/windows/routines.js');
   A.ok(/id="rt-img"/.test(panel), 'the create form carries the images tick');
-  A.ok(/Let this routine make <b>images<\/b>/.test(panel), 'in plain language');
+  A.ok(/Let this schedule make <b>images<\/b>/.test(panel), 'in plain language');
   A.ok(/can cost money and counts toward your spend caps/.test(panel), 'and it says the spend is real and capped');
   A.ok(/if \(\(body\.querySelector\('#rt-img'\) \|\| \{\}\)\.checked\) grants\.push\('studio'\);/.test(panel), 'a ticked box sends studio');
   A.ok(/\['#rt-term', '#rt-conn', '#rt-img'\]\.forEach/.test(panel), 'the images tick is never sticky across creates');
