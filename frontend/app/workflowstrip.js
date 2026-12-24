@@ -465,10 +465,16 @@ const WorkflowStrip = (() => {
       if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
         if(!id) d.follow=false;   // no job is known to have begun, so the page waits for none
-        if(unconfirmed && !id) {d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        if((unconfirmed || d.again) && !id) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        d.again=null;
         if(id) {d.activeId=id; readJob(id);}
       }
       ui.refresh();
+    }
+    // The station did not take the second run of a job: that job stays on this page, with its key.
+    function backTo(view) {
+      const id=view.again; view.again=null;
+      if (id) readJob(id);
     }
     function finish(key,id) {
       const selected=current() && d?.key===key;
@@ -500,8 +506,8 @@ const WorkflowStrip = (() => {
       d.activeId=null;
       if (sent && !id) d.mode='inbox'; // keep the input visible on a confirmed refusal
       if (d.mode==='inbox') openInput(); // the box is on screen, so it takes the next words
-      if (id) readJob(id);
-      else { d.follow=false; schedule(); }
+      if (id) { d.again=null; readJob(id); }
+      else { d.follow=false; backTo(d); schedule(); }
     }
     function tick() {
       if (!current() || !d?.key) return;
@@ -560,7 +566,7 @@ const WorkflowStrip = (() => {
       const raw=reply?.content || row?.deliveryText || '';
       const output=empty || !raw.trim() || raw.trim()==='[SILENT]'?'':raw;
       const files=Array.isArray(row?.artifacts)?row.artifacts.filter(f=>f && f.kind!=='message' && (f.path||f.rel)):[];
-      d.read[id]={input,original:recorded?.original,output,empty,web:!!(row && ui.evidence(row)?.web),
+      d.read[id]={input,original:recorded?.original,output,empty,unread:tx?.status!==200 || runs?.status!==200,web:!!(row && ui.evidence(row)?.web),
         files,verified:!!row,root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
       if (current()) schedule();
     }
@@ -801,6 +807,7 @@ const WorkflowStrip = (() => {
       if (!r) return {empty:j.status==='running'?'Waiting for this step.':M.plainWhy(j.error) || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
+        data?.unread?'Couldn’t read this step.':
         !input && data?.empty?'This step ended without a final reply.':
         !input && data?.files?.length?'Files recorded without a text reply.':
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
@@ -840,7 +847,9 @@ const WorkflowStrip = (() => {
           (d.mode==='final'&&r&&!v.review&&d.tasks.some(t=>t.id===r.dockId&&t.aid===r.agentId)?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
-          (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
+          (!v.text && r && (v.data?.unread || v.data && !v.data.loading && RunOutcome.ofRow(r).ok) && !running()&&!testing()?btn('retry','Read again'):'')+
+          (!v.sample && !d.showTest && runsAgain(line())?btn('run-again','Run again'):'')+
+          (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" id="ws-output"'+replyId(v)+' tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
@@ -992,10 +1001,11 @@ const WorkflowStrip = (() => {
         (over?'Over limit by '+(length-inputLimit):(value.trim()?length:0)+' / '+inputLimit);
       return {text:heading+text,over,count};
     }
+    // Over, however it ended. What waits for a person or still runs has its own keys.
+    const ended=j=>!['running','held'].includes(j?.status) && !j?.continuation && !j?.unapproved && !j?.from?.unapproved && !j?.entryIssue && !j?.continuationIssue;
     function lastInput(){
       const j=d.job;
-      return j?.line===d.key && j.status==='delivered' && !j.continuation && !j.unapproved &&
-        !j.from?.unapproved && !j.entryIssue && !j.continuationIssue && typeof j.text==='string' && j.text.trim() &&
+      return j?.line===d.key && ended(j) && typeof j.text==='string' && j.text.trim() &&
         j.inputStatus!=='preview' && j.inputStatus!=='review' && j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
     }
     function inboxText(){return held()?.text||'';}
@@ -1330,17 +1340,36 @@ const WorkflowStrip = (() => {
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
       const l=save(false,false,true); if (!l) return;
-      receipt=null;
       if (confirm) entry.sent=true;
-      trials?.reset(d);
-      if (l.route) projection()?.start(l);
-      d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
-      seq++; const requestId=ui.send(l,text);
+      const requestId=begin(l,text);
       if(!requestId) {   // nothing was sent, and the page says why
         d.follow=false;
         if(confirm) {entry.sent=false;d.mode='inbox';}
         schedule();
       } else if(confirm && entry.sent)entry.requestId=requestId;
+    }
+    function begin(l,text,retryOf) {
+      receipt=null;
+      trials?.reset(d);
+      if (l.route) projection()?.start(l);
+      d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.bad=false; d.note=''; d.expanded=d.pick=d.showTest=false; d.attempt=null;
+      seq++; return ui.send(l,text,retryOf);
+    }
+    // A run that ended without a delivery can go out once more with the same request. A run with a saved checkpoint, or a delivery
+    // nobody confirmed, is decided on its own page: sending that work again there would pay for it twice.
+    function runsAgain(l) {
+      const j=d.job;
+      return !!l && !!j && j.line===d.key && ended(j) && j.status!=='delivered' && !RunOutcome.saveInterrupted?.(j) && !!ui.canResend?.(j) && !!j.text?.trim() && !offlineOnly(j.text) &&
+        !d.dirty && (!d.locked || l.ready?.ready) && !S.when && !running() && !testing() && !manual(d.key) && !checking.has(d.key) && !ui.building() && (!l.route || routeMode(l)!=='archived');
+    }
+    function again() {
+      const j=d.job;
+      if (!runsAgain(line())) return;
+      if (d.requireInput && j.text.trim()===d.tasks[0].text.trim()) {inbox();return warn('Add Inbox text first.');}
+      const l=d.locked?line():save(false,false,true); if (!l) return;   // a workflow with a review or a branch has no steps to save here
+      const same=l.key===j.line;   // a one-time run is sent as a new one, like every other run of it
+      if (same) d.again=j.id;
+      if (!begin(l,j.text,same?j.id:null)) {d.follow=false;backTo(d);schedule();}
     }
     async function archive(view) {
       const l=line();
@@ -1401,6 +1430,14 @@ const WorkflowStrip = (() => {
           const reuse=strip.querySelector('[data-strip="reuse-input"]');
           if(reuse)reuse.disabled=!!n.value;
         });
+        // Ctrl+Enter (Cmd+Enter on a Mac) presses the Run key, whatever that key allows right now. Enter alone stays a new line.
+        const runBox=strip.querySelector('#ws-run-input');
+        if (runBox) runBox.onkeydown=ev=>{
+          if (ev.key!=='Enter' || !(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.isComposing || !valid()) return;
+          ev.preventDefault();
+          const start=strip.querySelector('[data-strip="start-run"]');
+          if (!ev.repeat && !testing() && start && !start.disabled) run(true);
+        };
         on('#ws-purpose',n=>{
           const webWas=ui.web(t.text), wasOffline=offlineOnly(t.text), pristine=!d.dirty, hadText=!!t.text;
           t.text=n.value; changed();
@@ -1582,7 +1619,8 @@ const WorkflowStrip = (() => {
         }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
         if (a==='copy-received') {const s=d.showTest&&d.rehearsal?.[d.i];return WorkHome.copy(s?.hop?.input||s?.body?.received||content().data?.input||'',b);}
-        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r,v.sample); } return; }
+        if (a==='run-again') return again();
+        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r,v.sample);paint(); } return; }
         if (a==='copy') return WorkHome.copy(content().text,b);
         if (running()) return;
         if (a==='discard') {
@@ -1644,6 +1682,7 @@ const WorkflowStrip = (() => {
         if (!current()) return;
         if (page==='activity') return monitor();
         if (!d) ui.refresh();
+        else if (d.again && !running()) backTo(d);
         ui.poll(); paint();
       },
       close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
