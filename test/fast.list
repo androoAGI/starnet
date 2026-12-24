@@ -2159,3 +2159,4 @@ test/apps-typed-words.test.js
 test/apps-doors.test.js
 test/key-hover-words.test.js
 test/run-name.test.js
+test/goal-folder-check.test.js
