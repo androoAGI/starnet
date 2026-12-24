@@ -276,13 +276,15 @@
   // the shortest here is 15 minutes; anything that must tick live is the page's own JS)
   const CADENCES = [['off', 'Off'], ['every 15m', 'Every 15 min'], ['every 1h', 'Hourly'], ['every 6h', 'Every 6h'], ['every 1d', 'Daily'], ['every 7d', 'Weekly']];
   const DEFAULT_TASK = 'Bring it up to date: refresh what it shows with current information.';
+  // the chosen key is the lit one: aria-pressed alone has no look of its own on these keys
+  const lit = (keys, on) => keys.forEach((k) => { k.setAttribute('aria-pressed', String(on(k))); k.classList.toggle('primary', on(k)); });
   function wireAuto(bar, id) {
     const panel = bar.querySelector('.app-auto'), toggle = bar.querySelector('.app-auto-toggle');
     let chips = bar.querySelectorAll('.app-auto-every [data-every]');
     const task = bar.querySelector('.app-auto-task');
     const note = bar.querySelector('.app-auto-note'), save = bar.querySelector('.app-auto-save');
     let pick = 'off';
-    const press = (every) => { pick = every; chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.every === every))); task.disabled = every === 'off'; };
+    const press = (every) => { pick = every; lit(chips, (c) => c.dataset.every === every); task.disabled = every === 'off'; };
     toggle.addEventListener('click', () => {
       const open = panel.hidden;
       panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
@@ -447,13 +449,13 @@
     });
     form.addEventListener('input', () => {
       home.dataset.view = 'new';
-      chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+      lit(chips, () => false);
     });
     chips.forEach(b => b.addEventListener('click', () => {
       home.dataset.view = 'new';
       const e = EXAMPLES[+b.dataset.appExample];
       nameEl.value = e[0]; whatEl.value = e[1]; whatEl.dataset.dirty = '1';
-      chips.forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+      lit(chips, (c) => c === b);
       whatEl.focus();
     }));
     form.addEventListener('submit', async (ev) => {
@@ -469,7 +471,7 @@
       try {
         const out = await create(name, what);
         nameEl.value = ''; whatEl.value = ''; delete whatEl.dataset.dirty;
-        chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+        lit(chips, () => false);
         home.dataset.view = 'list';
         msg.textContent = out.sent.ok
           ? (out.sent.state === 'pending' ? 'Created — your request is waiting for delivery to the running task.' : 'Sent to your crew. Follow along in COMMS.')
