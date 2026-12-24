@@ -30,4 +30,10 @@ const vector = css('vector.css');
   A.ok(/font-size: 0/.test(key) && /color: transparent/.test(key), 'its words are not painted, also at TEXT SIZE 145');
   A.match(read('frontend/index.html'), /<button id="crew-show"[^>]*aria-label="Show the crew rail"/, 'the same words for a screen reader');
 }
+
+{ // the pinned foot of the custom class form covers what scrolls under it, and the field with the keyboard is never there
+  const market = css('marketplace.css'), foot = one(market, /\.mkt-class-editor \.mkt-save-acts\s*$/, 'the foot of the class form');
+  A.ok(/position: sticky/.test(foot) && /background: linear-gradient\(var\(--panel\), var\(--panel\)\), var\(--bg\);/.test(foot), 'the theme\'s see-through panel colour lies on its solid ground');
+  A.ok(+/scroll-padding-bottom: (\d+)px/.exec(one(market, /\.mkt-stage\.form:has\(> \.mkt-class-editor\)\s*$/, 'the pane of the form'))[1] >= 64, 'the pane keeps the height of the foot free');
+}
 console.log('look, small pieces: passed');

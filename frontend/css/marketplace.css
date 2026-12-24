@@ -1233,7 +1233,11 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-class-editor .mkt-class-icons .mkt-class-own { width: 64px; height: 40px; text-align: center; font-size: 18px; padding: 0 4px; }
 .mkt-class-editor .mkt-lbl { margin: 16px 0 8px; gap: 7px; font-size: 14px; letter-spacing: .3px; }
 .mkt-class-editor .mkt-in { width: 100%; box-sizing: border-box; }
-.mkt-class-editor .mkt-save-acts { position: sticky; bottom: 0; padding: 16px 0; background: var(--panel); border-top: 1px solid var(--ph-faint); }
+/* the foot of the card, pinned to the foot of the pane (-16px is the pane's own padding). Opaque and as wide as the card, so no field
+   or its focus ring shows through or beside it; the pane keeps that height free under the field that has the keyboard */
+.mkt-class-editor .mkt-save-acts { position: sticky; bottom: -16px; z-index: 1; margin: 6px -18px -18px; padding: 14px 18px; border-radius: 0 0 6px 6px;
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); border-top: 1px solid var(--ph-faint); }
+.mkt-stage.form:has(> .mkt-class-editor) { scroll-padding-bottom: 84px; }
 /* the one line that replaced the tool/skill/model pickers: tools + skills come built in (it is the truth). */
 .mkt-class-builtin { display: flex; gap: 12px; align-items: flex-start; margin: 22px 0 4px; padding: 12px 14px;
   border: 1px solid var(--ph-faint); border-radius: 8px; background: rgba(var(--ph-rgb),.05);
