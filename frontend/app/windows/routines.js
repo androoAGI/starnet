@@ -1013,16 +1013,16 @@
       // the row's own outcome (RunOutcome.ofRow), as the card reads the job's: a reply the provider cut ended 'done' and read "✓ ok"
       const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r) : { ok: r.reason === 'done', outcome: '', failureCode: '' };
       const ok = oc.ok;
-      const cost = RunOutcome.costWords(r, r.usd);   // an interrupted run's spend was never reconciled (runstore spendUnknown): never $0
+      const cost = RunOutcome.costWords(r, r.usd) + (r.firstStep ? ' for step 1' : '');   // an interrupted run's spend was never reconciled (runstore spendUnknown): never $0
       const secs = Math.round((Number(r.durationMs) || 0) / 1000);
       const took = secs >= 60 ? Math.floor(secs / 60) + 'm ' + (secs % 60) + 's' : secs + 's';
       const tools = Number(r.toolsOk) || 0, files = Number(r.artifacts) || 0;
       // a run someone STOPPED is no failure (review r7): the neutral '■', never the red ✕ a crash gets
-      return '<div class="mc-detail">' + (ok ? '<span class="pos">✓ ok</span>' : endMark(oc.outcome, oc.outcome === 'stopped' ? '' : oc.failureCode, r.reason)) +
+      return '<div class="mc-detail">' + (r.working ? '<span class="dim">still working</span>' : ok ? '<span class="pos">✓ ok</span>' : endMark(oc.outcome, oc.outcome === 'stopped' ? '' : oc.failureCode, r.reason)) +
         ' <span class="dim">' + esc(r.at ? new Date(r.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') +
         ' · ' + took + ' · ' + cost + ' · ' + tools + ' tool call' + (tools === 1 ? '' : 's') +
         (files ? ' · ' + files + ' file' + (files === 1 ? '' : 's') : '') + '</span>' +
-        (r.error && !ok ? '<div class="dim">' + esc(String(r.error).slice(0, 240)) + '</div>' : '') +
+        (r.error && !ok && !r.working ? '<div class="dim">' + esc(String(r.error).slice(0, 240)) + '</div>' : '') +
         // (2026-10-09) every past run opens the run itself — its session holds what it said and did
         (r.runId ? ' <button class="bb xs" data-act="open-run" data-run="' + esc(r.runId) + '" data-stream="' + esc(r.streamId || ('cron-' + r.runId)) + '">OPEN</button>' : '') + '</div>';
     }
@@ -1186,6 +1186,8 @@
                 const nf = rj && rj.lastRefused && String(rj.lastRefused.runId) === String(ownRunId) ? rj.lastRefused : null;
                 const said = nf && typeof RO.notAllowedSaid === 'function' ? RO.notAllowedSaid(nf.count, nf.tools) : '';
                 if (oc.ok && said) notOk = 'schedule finished, but ' + said;
+                // a workflow's stream is step 1's: its result is the one the schedule's record keeps
+                if (f && rj.runsLine === true) reply = oc.ok ? String(rj.lastOutput || '') : reply && 'Step 1: ' + reply;
               } catch (_) { /* the entry run's own outcome stands */ }
             }
             // a STOP is its own outcome: neither the red ✕ of a failure nor the green "routine ran"
