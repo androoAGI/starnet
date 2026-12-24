@@ -101,7 +101,7 @@ const { readSidecarSource } = require('./helpers/source.js');
 
     // the phone page's own list code, run on a small stand-in for the page
     const app = fs.readFileSync(path.join(__dirname, '..', 'relay', 'app', 'app.js'), 'utf8');
-    const from = app.indexOf("      const rs = section('Routines')"), code = app.slice(from, app.indexOf('rs.appendChild(l); v.appendChild(rs);', from));
+    const from = app.indexOf("      const rs = section('Schedules')"), code = app.slice(from, app.indexOf('rs.appendChild(l); v.appendChild(rs);', from));
     const draw = list => {
       const el = (tag, cls, text) => ({ tag, cls, text: text == null ? '' : text, kids: [], appendChild(k) { this.kids.push(k); } });
       const l = new Function('S', 'el', 'section', 'agentName', code + '\nreturn l;')({ routines: list }, el, () => el('section'), x => x);
