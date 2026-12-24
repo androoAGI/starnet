@@ -66,7 +66,7 @@ A.ok(/wireSkillExchange\(skillsAgentId\)/.test(laneSource) && /renderSkillExchan
   'P21: a SKILL EXCHANGE install goes to the agent shown at inspect time');
 A.ok(/host\.dataset\.agent = agentId;/.test(source) && /const shownId = host\.dataset\.agent \|\| agentId;/.test(source),
   'P21: the market\'s once-wired click handler acts for the agent of the latest load');
-A.ok(/const agentName = \(\(present\.find\(x => x && x\.id === agentId\) \|\| \{\}\)\.name\) \|\| agentId;/.test(source),
+A.ok(/const agentName = crewName\(agentId\);/.test(source) && /const crewName = id => \(present\.find\(x => x && x\.id === id\) \|\| \{\}\)\.name \|\| 'this agent';/.test(source),
   'P21: the library\'s "active for <agent>" names the agent it was loaded for, not the dossier selection');
 A.ok(/const openOn = typeof H\.skillsAgentId === 'function' \? H\.skillsAgentId\(\)/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/windows/connectors.js'), 'utf8')),
   'P21: BUILT-IN ABILITIES opens on the same agent as the skills lane');
@@ -387,7 +387,7 @@ async function checkSkillSharing() {
   A.ok(consts.includes('SKILL_SCOPE_LABEL') && fn.includes('function toggleSkillSharing'), 'sharing helpers are present');
   const posts = [], reloads = [];
   const card = node('div', 'sk-card'), body = card.appendChild(node('div', 'sk-body'));
-  const ctx = { card, mkEl: node, loadAgentSkills: id => reloads.push(id),
+  const ctx = { card, mkEl: node, present: [{ id: 'nova', name: 'NOVA PRIME' }], loadAgentSkills: id => reloads.push(id),
     skillReviewPost: async (action, payload) => { posts.push({ action, payload }); return { ok: true }; },
     skill: { id: 'brief', scope: 'agent', projectRoot: '' } };
   vm.runInNewContext(consts + fn + '\ntoggleSkillSharing(card, skill, "nova");', ctx);
@@ -399,7 +399,7 @@ async function checkSkillSharing() {
   A.ok(/(^| )sel( |$)/.test(buttons[0].className), 'the current sharing has the selected skin');
   const input = panel.children.find(c => c.tag === 'input');
   A.eq(input.hidden, true, 'no folder field until This project is chosen');
-  A.ok(panel.children[0].textContent.includes('just nova uses it'), 'the note says who uses each choice');
+  A.ok(panel.children[0].textContent.includes('just NOVA PRIME uses it'), 'the note says who uses each choice, by its name');
   await buttons[1].onclick();
   A.eq(posts.length, 0, 'choosing This project first asks for the folder');
   A.eq(input.hidden, false, 'the folder field appears for This project');

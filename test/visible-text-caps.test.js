@@ -45,7 +45,7 @@ function fakeEl(tag) {
     setAttribute(k, v) { this.attrs[k] = v; },
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
     fire(t) { (this.listeners[t] || []).forEach(f => f({ target: e })); },
-    focus() {}, setSelectionRange() {}, querySelector() { return null; }
+    dispatchEvent(ev) { this.fire(ev.type); }, focus() {}, setSelectionRange() {}, querySelector() { return null; }
   };
   return e;
 }
@@ -56,13 +56,14 @@ const type = (ta, s) => { ta.value = ta.maxLength >= 0 ? s.slice(0, ta.maxLength
 
 // ---- the dossier editors (stationui.js), run for real ----
 const SUI = read('frontend/app/stationui.js');
-const edSrc = slice(SUI, '  const cdTextMax = ', '\n  // QUEST LOG');
-const saved = [];
+// with the words being typed (typing, typed, holdTyping), which the editors hand over to
+const edSrc = slice(SUI, '  const typing = {};', '  function requestCloseTerm(') + slice(SUI, '  const cdTextMax = ', '\n  // QUEST LOG');
+const saved = [], said = [];
 const ctx = {
   Dossier,
   mkEl: (tag, cls, html) => { const e = fakeEl(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; },
   CDS: () => ({ upsert: (dim, b) => saved.push({ dim, b }) }),
-  sfx() {}, rerender() {}
+  sfx() {}, rerender() {}, notify: t => said.push(t), Event: function (t) { this.type = t; }
 };
 const { cdEdit, cdAddRow } = vm.runInNewContext(edSrc + '\n({ cdEdit, cdAddRow });', ctx);
 const MAX = Dossier.TEXT_CHARS;
@@ -88,6 +89,8 @@ A.ok(addCount.classList.contains('warn'), '…in the warning colour, so the stop
 // a starter chip fills the editor programmatically (no input event) — the count still follows
 const chip = findCls(row, 'cd-starter');
 chip.onclick();
+A.ok(addTa.value === 'x'.repeat(MAX) && /This detail is full/.test(said.join()), 'a starter never takes the place of typed words: a full field says it is full');
+type(addTa, ''); chip.onclick();
 A.eq(addCount.textContent, addTa.value.length + ' / 280 chars', 'a starter chip refreshes the count');
 A.ok(!addCount.classList.contains('warn'), 'and clears the warning');
 // opening the add editor from an empty dimension’s inline chip (pre-filled) counts the starter immediately

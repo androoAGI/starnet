@@ -125,7 +125,7 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   A.eq(calls, [['resume', 'messaging']], 'a suspended Channels draft wins over the Services default');
 }
 // org D9 (10-14): a door that moves an OPEN menu window to another section (AWAY WORK while SCHEDULES shows) lights that tab too
-A.ok(/if \(open\[key\]\) \{ if \(suspended\[key\]\) resumeTerm\(key\); if \(section\) \{ rerender\(key\); syncFamilyTabs\(open\[key\], key\); \} return; \}/.test(ui),
+A.ok(/if \(suspended\[key\]\) resumeTerm\(key\);[\s\S]{0,200}if \(section\) \{ rerender\(key, !\(windowDirty\(w\) && w\.classList\.contains\('console'\)\)\); syncFamilyTabs\(w, key\); \}/.test(ui),
   'openTerm on an open window re-syncs the menu tab strip after it re-renders the section');
 
 /* 0.14.1 review (window-open lag lane): a sheet is seated the moment its frame mounts (SEAT BEFORE BUILD), reading its OWN
