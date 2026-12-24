@@ -212,10 +212,25 @@
   // The history one record is saved with. A session whose rows are not all here: its packed form, verbatim, followed by the rows pushed
   // since. A session whose rows are all here: HistoryRef.pack over the seals (the very record when nothing packs, so a page that has read
   // nothing saves exactly the live records). A group chat's rows are the backend's own copy and carry no transcript row ids: never packed.
+  /* A LONG GROUP IS SAVED WITH ITS NEWEST MESSAGES. The station has the whole group and gives it back when the chat is opened (group-chat.js
+     adopt); the browser has room for about 5 MB of everything. The row in front says that there are more, as in a long chat. */
+  const GROUP_KEPT = 250000, groupSaves = new WeakMap();
+  function groupRecord(w) {
+    const h = w.history;
+    if (!Array.isArray(h) || !h.length) return w;
+    let kept = groupSaves.get(h);
+    if (!kept || kept.of !== h.length) {
+      let from = h.length;
+      for (let room = GROUP_KEPT; from > 0; from--) if ((room -= String((h[from - 1] || {}).content || '').length + 200) < 0) break;
+      groupSaves.set(h, kept = { of: h.length, rows: from ? [{ role: 'system', truncated: true, content: '… earlier messages are stored on the station' }].concat(h.slice(from)) : h });
+    }
+    return kept.rows === h ? w : Object.assign({}, w, { history: kept.rows });
+  }
   function persistedRecord(w) {
     if (w.historyRef) return Object.assign({}, w, { history: composedHistory(w) });
+    if (w.conversationMode === 'group') return groupRecord(w);
     const h = w.history;
-    if (!seals.size || !HistoryRef || !HistoryRef.pack || w.conversationMode === 'group' || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
+    if (!seals.size || !HistoryRef || !HistoryRef.pack || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
     const packed = HistoryRef.pack(h, { streamId: w.id, seal: sealOf });
     return packed.length === h.length && packed.every((el, i) => el === h[i]) ? w : Object.assign({}, w, { history: packed });
   }
@@ -1077,7 +1092,7 @@
       return { format: 'json', mime: 'application/json', filename: 'starnet-' + slug + '.json', text: JSON.stringify(doc, null, 2), doc };
     }
     const lines = ['# ' + title, '', '_Exported from StarNet. Hidden/system data and obvious credentials are excluded._', ''];
-    if (opts.partial) lines.push('_This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read._', '');
+    if (opts.partial) lines.push('_' + (opts.note || 'This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read.') + '_', '');   // note: a group that was made of the newest messages of a chat says so itself
     for (const m of messages) {
       if (m.goalStep != null) { lines.push('## Station', '', 'Goal step: ' + m.goalStep, ''); continue; }
       lines.push('## ' + (m.role === 'user' ? 'Commander' : m.speaker || 'Agent'), '', m.content, '');
@@ -1187,6 +1202,10 @@
   // Packed messages may still yield more hits. A worker's hit belongs to its parent conversation.
   function searchIncomplete(inScope) {
     return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
+  // …and a long chat is searched as far as this page holds it: a word said before its first row here is not found (0.17.0 review, F10)
+  function searchCut(inScope) {
+    return ws.some(w => Array.isArray(w.history) && w.history.some(m => m && m.truncated) && inScope(isHidden(w) ? find(w.parentStreamId) : w));
   }
   // What a chat draws of a message (chat.js renderHistory): the station's own text under your role is never found (0.17 list: a search hit
   // the instructions StarNet hands from step to step), a goal step stands for its goal, a typed message for what was typed.
@@ -1335,7 +1354,7 @@
   }
 
   return {
-    init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
+    init, reset, serialize, all, list, search, searchIncomplete, searchCut, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, readForExport, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,

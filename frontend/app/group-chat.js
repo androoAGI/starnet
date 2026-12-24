@@ -938,6 +938,11 @@ const GroupChat = (() => {
     d.append(stack);
     return d;
   }
+  // the oldest messages of a long chat did not fit into its group: how many, and where they are
+  function earlierLine(g) {
+    const n = g.earlier.count, chat = Workstreams.get(g.earlier.chatId), one = n === 1;
+    return n.toLocaleString() + ' earlier message' + (one ? ' is' : 's are') + ' not in this group. ' + (chat ? (one ? 'It is' : 'They are') + ' in “' + Workstreams.titleOf(chat) + '”, the chat it was made from.' : 'The chat it was made from is no longer in your list.');
+  }
   function paint() {
     if (!group || group.id !== active?.id) return;
     // the station's stamp names exactly what this group shows (idle CPU piece 3); a stampless group (a POST answer, an older
@@ -959,6 +964,10 @@ const GroupChat = (() => {
     const keep = (key, sig, build) => { let n = previous.get(key); if (!n || n._gcSig !== sig) { n = build(); n._gcKey = key; n._gcSig = sig; } nodes.push(n); return n; };
     if (group.projectRoot || active.projectRoot || group.projectGone?.root) {
       keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.projectGone]), () => masthead(group));
+    }
+    if (group.earlier) {
+      const line = earlierLine(group);
+      keep('earlier', line, () => { const d = h('div', { class: 'cmsg broadcast gc-masthead', role: 'note' }), stack = h('span', { class: 'bc-stack' }); stack.append(h('span', { class: 'bc-line' }, line)); d.append(stack); return d; });
     }
     if (!group.messages.length && group.members.length > 1 && !group.turns.length) {
       keep('start', JSON.stringify(group.members), () => {
@@ -1423,6 +1432,35 @@ const GroupChat = (() => {
      real-size crew — so "add one and minimize" lost it every time; truthful telemetry).
      The General home stream is never converted: it stays the station's casual line, and a fresh group starts beside it
      (the same rule the rail's + NEW keeps — General is never rebound). */
+  /* THE WHOLE CHAT GOES INTO ITS GROUP (0.17.0 review, F10). The page holds the newest 120 messages of a long chat (historyfit.js
+     HISTORY_CAP: what it draws and what a model is sent) and the group was made of those, without a word about the rest. The
+     station has every one: the ones before the page's first are read from it (wholeDialogue). fitOneGroup -> { rows, earlier },
+     earlier = how many of the oldest do not fit in the one request a group is made with (2 MiB, sidecar/group-run-files.js readRequest). */
+  const CREATE_BYTES = (2 << 20) - 16384, MESSAGE_MAX = 100000;   // (…of one message the station keeps that many characters, and says that it was cut)
+  const cutShort = origin => (origin.history || []).some(m => m && m.truncated) || typeof HistoryFit !== 'undefined' && (origin.history || []).length >= HistoryFit.HISTORY_CAP;
+  // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
+  // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
+  const dialogueHere = origin => (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error)));
+  async function wholeDialogue(origin) {
+    const unread = () => new Error('The earlier messages of this chat could not be read, so no group was made. Try again in a moment.');
+    const all = await Workstreams.readForExport(origin, url => Harness.api.get(url)).catch(() => { throw unread(); });
+    if (all && all.partial) throw unread();
+    const said = !all ? [] : all.rows.filter(m => m && (m.role === 'user' || m.role === 'assistant') && !m.sys && !m.error && (!m.kind || m.kind === 'turn') &&
+      (String(m.content || '').trim() || m.attachments?.length));
+    const mine = dialogueHere(origin), first = Math.min(...mine.map(m => Number(m && m.rowId) || Infinity));
+    if (first === Infinity) return said.length > mine.length ? said : mine;   // none of the page's rows names its place: the station's own copy is the chat
+    // a message the page holds without its place yet (ahead of the first that has one) is not taken twice
+    const loose = mine.slice(0, mine.findIndex(m => Number(m && m.rowId) === first)), same = m => m.role + '\n' + m.content, known = new Set(loose.map(same));
+    return said.filter(m => Number(m.rowId) < first && !(known.has(same(m)) && !(m.ts < loose[0].ts - 5000))).concat(mine);
+  }
+  function fitOneGroup(all) {
+    const rows = all.map(m => ({ role: m.role, content: typeof m.content === 'string' && m.content.length > MESSAGE_MAX ? m.content.slice(0, MESSAGE_MAX + 1) : m.content, ts: m.ts, agentId: m.agentId, attachments: m.attachments, projectRoot: m.projectRoot }));
+    if (JSON.stringify(rows).length * 3 < CREATE_BYTES) return { rows, earlier: 0 };   // (at most three bytes a character)
+    const size = new TextEncoder();
+    let from = rows.length;
+    for (let left = CREATE_BYTES; from > 0; from--) if ((left -= size.encode(JSON.stringify(rows[from - 1])).length + 1) < 0) break;
+    return { rows: rows.slice(from), earlier: from };
+  }
   function isGeneral(ws) { return !!ws && typeof Workstreams !== 'undefined' && typeof Workstreams.generalId === 'function' && Workstreams.generalId() === ws.id; }
   async function startGroup(origin, ids, opts = {}) {   // opts.kickoff: the lead's next turn, when an agent brought the crew in; opts.sending: a message in the box names them
     if (!origin) throw new Error('Open a chat first');
@@ -1431,30 +1469,33 @@ const GroupChat = (() => {
     const members = [lead, ...ids.filter(id => id !== lead)];
     // THE chat being converted must be idle (not merely the one on screen): a reply still running there would be lost to the
     // group, its approval cards hidden and its STOP retargeted. group.add waits for that reply instead (drainAfterRun).
-    if (!general && typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(origin.id)) throw new Error(name(lead) + ' is still working in this chat. Let the run finish (or stop it), then add agents.');
+    const idle = () => { if (!general && typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(origin.id)) throw new Error(name(lead) + ' is still working in this chat. Let the run finish (or stop it), then add agents.'); };
+    idle();
     // the group is made of this chat's WHOLE dialogue: a history still packed (save v7) is read back first, and one that cannot be read stops the
     // conversion rather than make a group that is missing its earlier turns
     if (typeof Workstreams !== 'undefined' && Workstreams.needsHydration && Workstreams.needsHydration(origin) && typeof Chat !== 'undefined' && Chat.hydrateHistory) {
       if (!(await Chat.hydrateHistory(origin)).complete) throw new Error('Conversation history could not be restored.');
     }
     if (typeof App !== 'undefined' && App.pushRoster) await App.pushRoster();   // the backend must know every agent it seats
-    const id = general ? 'ws_' + uid().replace(/-/g, '').slice(0, 20) : origin.id;
-    const title = general ? members.map(name).join(' + ') : (origin.title || 'Group chat');
+    const whole = general ? null : fitOneGroup(cutShort(origin) ? await wholeDialogue(origin) : dialogueHere(origin));
+    idle();   // reading takes a moment: a message sent meanwhile is on its way
+    // a chat too long for one group stays as it is, complete, and the group opens beside it with the newest of it (as General's do)
+    const beside = general || whole.earlier > 0;
+    const id = beside ? 'ws_' + uid().replace(/-/g, '').slice(0, 20) : origin.id;
+    const title = general ? members.map(name).join(' + ') : (origin.title || 'Group chat') + (beside ? ' (group)' : '');
     // from General the new group carries the request it was made for (only that: General's own history stays in General)
     const ask = general && opts.kickoff ? [...(origin.history || [])].reverse().find(m => m && m.role === 'user' && !m.sys && String(m.content || '').trim()) : null;
     const kick = opts.kickoff ? { kickoff: opts.kickoff } : {};
     const g = await api(general ? { op: 'create', id, members, leadId: lead, title, ...(ask ? { history: [{ role: 'user', content: ask.content, ts: ask.ts }], originalAgentId: lead } : {}), ...kick }
-      // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
-      // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
       // anchored: this chat already works in that folder, so one that is gone does not refuse the group: it starts without it, and says so
-      : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
+      : { op: 'create', id, ...(beside ? { earlier: { count: whole.earlier, chatId: origin.id } } : { conversionKey: origin.id }), ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: whole.rows, originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
-    // you went on writing to General's own agent: that draft and its files stay there, and so do you
-    const writing = general && opts.sending && typeof Composer !== 'undefined' && !Composer.isEmpty(origin.id);
+    // you went on writing in the chat that stays: that draft and its files are for its own agent, and so do you stay
+    const writing = beside && opts.sending && typeof Composer !== 'undefined' && !Composer.isEmpty(origin.id);
     const still = (!active || active.id === origin.id) && !writing;
-    // the words and files in General's box travel with the conversation (any other chat keeps its id, so its box is already
+    // the words and files in the box travel with the conversation (a chat that became the group keeps its id, so its box is already
     // the group's). A message sent to the group has left the box and goes by itself (chat.js holdForUploads).
-    if (general && still && !opts.sending && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
+    if (beside && still && !opts.sending && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
     if (pickerFor === origin.id) pickerFor = g.id;
     if (writing && active?.id === origin.id && typeof StationUI !== 'undefined') StationUI.notify?.('The new group “' + g.title + '” is in your chat list.', 'good', undefined, { go: { ws: g.id } });
     if (!still) return g;   // you moved on while it was created: it waits in the rail, you are not pulled back
@@ -1462,7 +1503,7 @@ const GroupChat = (() => {
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(g.id);
     if (typeof Chat !== 'undefined' && Chat.load) Chat.load(Workstreams.get(g.id));
     if (!active) bind(Workstreams.get(g.id));   // nothing else rebound COMMS: show the group we just made
-    if (active?.id === g.id) { group = g; lastPaint = ''; paint(); }
+    if (active?.id === g.id) { group = g; lastPaint = ''; paint(); if (g.earlier) say(earlierLine(g)); }
     return g;
   }
   // configure carries the revision it read; any turn-state write bumps it, so a busy group answers 409 — re-read and retry
@@ -2124,7 +2165,7 @@ const GroupChat = (() => {
     const g = await api(null, '?id=' + encodeURIComponent(id));
     const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', ...(m.author === 'user' ? {} : { speaker: name(m.author) }),
       content: m.author === 'user' || typeof Fork === 'undefined' ? m.content : Fork.readable(m.content) }));
-    return Workstreams.exportConversation(id, format, { rows });
+    return Workstreams.exportConversation(id, format, { rows, ...(g.earlier ? { partial: true, note: earlierLine(g) } : {}) });
   }
   async function rename(id, title) { const state = await api(null, '?id=' + encodeURIComponent(id)); await api({ op: 'configure', id, revision: state.revision, title }); return true; }
   // a group the backend already lost is already gone: deleting or archiving it must still finish on this side
