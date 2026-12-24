@@ -2153,6 +2153,7 @@ test/test-shared-kits.test.js
 test/prep-017-seams.test.js
 test/open-window-follows.test.js
 test/console-search.test.js
+test/search-box-live.test.js
 test/apps-typed-words.test.js
 test/apps-doors.test.js
 test/key-hover-words.test.js

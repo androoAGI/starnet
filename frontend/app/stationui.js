@@ -1016,23 +1016,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
     // sent, and emptied by its own form: nothing is left to lose (a field the person emptied keeps its mark when it held saved words)
     if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
-    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept])'))   // data-kept: its owner holds the text, so closing loses nothing
+    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept]):not([data-held])'))   // data-kept: its owner holds the text, so closing loses nothing; data-held: judged by w._typing below
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
-      || !!(w && w._typing && Array.from(w._typing.values()).some(d => d.text !== d.was))
+      || !!(w && w._typing && Array.from(w._typing.values()).some(d => d.text !== d.was && !d.bare?.(d.text)))
       || !!(drafts && Array.from(drafts.values()).some(d => d.dirty));
   }
   /* WORDS BEING TYPED IN AN EDITOR (a CONFIG file, a memory, a detail on YOU) belong to the window, not to the field: a SAVE next door,
      a pin or a station event rebuilds the page, and the rebuilt editor takes them back. Saved, cancelled or closed = gone. */
-  const typing = {};   // window key -> Map(editor id -> { was, text })
+  const typing = {};   // window key -> Map(editor id -> { was, text, bare }); bare(text) = true: these words are the station's, nothing was typed
   const typed = (key, id) => (typing[key] && typing[key].get(id)) || null;
-  function holdTyping(key, id, ta) {
+  // what is gone (an agent deleted, a detail removed, here or elsewhere) takes its unsaved mark along; there(id) = its owner still exists
+  const dropGone = (key, there) => [...(typing[key]?.keys() || [])].filter(id => !there(id) && typing[key].delete(id)).length;
+  function holdTyping(key, id, ta, bare) {
     const all = typing[key] || (typing[key] = new Map()), old = all.get(id);
-    const held = { was: ta.value, text: old && old.text !== old.was ? old.text : ta.value, ta };   // untouched: the newest saved words win
-    all.set(id, held); ta.value = held.text;
+    const held = { was: ta.value, text: old && old.text !== old.was ? old.text : ta.value, ta, bare };   // untouched: the newest saved words win
+    all.set(id, held); ta.value = held.text; ta.dataset.held = '';
     ta.addEventListener('input', () => { held.text = ta.value; });
     return () => all.delete(id);
   }
@@ -1643,7 +1645,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function mountConsole(body, key, sections, opts) {
     opts = opts || {};
     body.classList.add('term-console-body');
-    body.classList.toggle('con-tabstop', !!opts.tabsTop);
+    body.classList.toggle('con-tabstop', !!opts.tabsTop); body.classList.remove('con-searching');   // a new search box is empty
     body.innerHTML = '';
     // pick the section to land on: remembered > first. A stale remembered id (section removed) falls back.
     let activeId = consoleSection[key];
@@ -1880,9 +1882,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         setSearchContext(matches.find(id => panes[id].contains(hit)) || matches[0] || activeId);
         // new results start at the top ("gmail" in CONNECT sat cut off above the fold, UX night 10-25), or at the first one found
         if (fresh) host.scrollTop = hit && topIn(hit, host) > host.clientHeight * .7 ? topIn(hit, host) - 60 : 0;
+        late?.takeRecords();   // what the search changed itself never wakes it
       };
       // rows that are read late (a memory, a run) are looked at when they arrive
-      if (typeof MutationObserver === 'function') new MutationObserver(() => { if (lastQuery) { clearTimeout(again); again = setTimeout(doFilter, 120); } }).observe(host, { childList: true, subtree: true });
+      const late = typeof MutationObserver === 'function' ? new MutationObserver(seen => { if (lastQuery && ConsoleSearch.arrived(seen)) { clearTimeout(again); again = setTimeout(doFilter, 120); } }) : null;
+      late?.observe(host, { childList: true, subtree: true });
       searchInput.addEventListener('input', doFilter);
       // Esc: first clears a non-empty search (and refocuses), only then lets the window's Esc close it.
       searchInput.addEventListener('keydown', ev => {
@@ -1891,6 +1895,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           searchInput.value = ''; doFilter(); searchInput.focus();
         }
       });
+      // a card used among the results (EDIT) draws the window again: it opens on that card's page, not where the search began
+      host.addEventListener('click', ev => { const at = body.classList.contains('con-searching') && ev.target.closest('.con-sec'); if (at) consoleSection[key] = at.dataset.section; }, true);
       // clicking a section's mini-header while searching jumps to it (clears search, lands there)
       host.addEventListener('click', ev => {
         if (!body.classList.contains('con-searching')) return;
@@ -2242,8 +2248,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="cf-card ag-del-card" id="ag-del-card"><div class="ag-del-row">' + delBtn + '</div></div>';
   }
   // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
-  const agSchedulesGo = n => n > 0 && n !== true ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
-  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + agSchedulesGo(gone);
+  const agSchedulesGo = n => n > 0 ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list' + (gone.files ? ', its files are in the _archive folder of StarNet’s workspaces' : '') + agSchedulesGo(gone.schedules);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
@@ -3194,6 +3200,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       pane.scrollTop = Math.max(0, target.offsetTop - pane.offsetTop - 8);
     }));
     body.querySelectorAll('[data-cf-group]').forEach(group => {
+      group.addEventListener('click', ev => { if (ev.target.closest('summary')?.parentElement !== group) { cfOpen.set(group.dataset.cfGroup, true); delete group.dataset.searchOpened; } }, true);   // opened by the search and used: the person's, it stays open when the page is drawn again
       group.addEventListener('toggle', () => { if (group.isConnected) {
         if (group.dataset.searchOpened) return;   // the search shuts it again
         cfOpen.set(group.dataset.cfGroup, group.open);
@@ -3701,6 +3708,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function buildAgents(body) {
     const dossierWindow = body.closest('.term');
     if (dossierWindow) dossierWindow.classList.add('agent-dossier');
+    if (present.length && dropGone('agents', id => present.some(x => x.id === id.split(':')[1]))) for (const k in agEdit) delete agEdit[k];
     if (!present.length) {
       // shared empty-state vocabulary rather than a bare paragraph (no agents = nothing to dossier)
       // org P10: the empty dossier carries the RECRUIT door itself (the same App.openSummonBay the CREW dock's RECRUIT opens)
@@ -9954,18 +9962,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // paint's DOM (the rows are replaced wholesale on every repaint, so nothing survives to leak).
       const wireCrew = () => {
         if (!crewList) return;
-        // record the open/closed intent as the Commander expresses it, so the next repaint restores it
-        crewList.querySelectorAll('.perm-crew-row[data-profile-agent]').forEach(row => {
-          row.addEventListener('toggle', () => {
-            const id = String(row.dataset.profileAgent || '');
-            if (!id) return;
-            if (row.open) permCrewOpen.add(id); else permCrewOpen.delete(id);
-          });
-        });
-        crewList.querySelectorAll('.pc-exact[data-exact-agent]').forEach(box => box.addEventListener('toggle', () => {
-          const id = String(box.dataset.exactAgent || '');
-          if (box.open) permExactOpen.add(id); else permExactOpen.delete(id);
-        }));
+        // record the open/closed intent as the Commander expresses it, so the next repaint restores it (what the search opens or shuts is not theirs)
+        const keepFold = (box, id, set) => box.addEventListener('toggle', () => { if (id && !box.dataset.searchOpened) set[box.open ? 'add' : 'delete'](id); });
+        crewList.querySelectorAll('.perm-crew-row[data-profile-agent]').forEach(row => keepFold(row, row.dataset.profileAgent, permCrewOpen));
+        crewList.querySelectorAll('.pc-exact[data-exact-agent]').forEach(box => keepFold(box, box.dataset.exactAgent, permExactOpen));
         // Per-agent presets use the same acknowledged writes as both sliders.
         crewList.querySelectorAll('[data-agent-posture]').forEach(b => {
           const P = STATION_POSTURES.find(x => x.id === b.getAttribute('data-agent-posture'));
@@ -10928,6 +10928,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     questsKey.type = 'button'; questsKey.onclick = () => navigateWork('commander','quests');
     if (!ds || !sum) { body.innerHTML = '<p class="dim">The Commander Dossier warms up once your agent is awake.</p>'; body.appendChild(questsKey); return; }
     const dims = ds.dims();
+    dropGone('commander', id => id.startsWith('add:') || dims.some(d => ds.beliefs(d.key).some(b => id === d.key + ':' + b.id)));
     body.innerHTML = '';
 
     // header: the honest familiarity meter + the observed work-mix + the local-first promise.
@@ -11177,6 +11178,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   };
   // a starter nobody finished says nothing about the person: it is not a detail yet, so it is not saved and fills no topic
   const cdStarts = Object.values(CD_PROMPTS).flat().map(p => p.s.trim());
+  const cdBare = text => text.split('\n').every(l => !l.trim() || cdStarts.includes(l.trim()));   // only pressed, nothing typed
   function cdUnfinished(ta) {
     const line = ta.value.split('\n').map(l => l.trim()).find(l => cdStarts.includes(l));
     if (line) { sfx('bad'); notify('Finish the sentence first: “' + line + ' …”', 'warn'); }
@@ -11207,7 +11209,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { const sib = row.parentElement && row.parentElement.querySelector(':scope > .cd-starters'); if (sib) sib.style.display = 'none'; } catch (_) {}
       row.innerHTML = '';
       const ta = mkEl('textarea', 'cd-edit'); ta.placeholder = 'What should your agents know?'; ta.spellcheck = false; ta.maxLength = cdTextMax(); ta.setAttribute('aria-label', 'New ' + dim.replace(/_/g, ' ') + ' detail');
-      const drop = holdTyping('commander', 'add:' + dim, ta), count = cdCount(ta);
+      const drop = holdTyping('commander', 'add:' + dim, ta, cdBare), count = cdCount(ta);
       // typed words stay: a starter begins a new line under them, and only takes the place of another bare starter
       const start = s => {
         const kept = ta.value.split('\n').filter(l => l.trim() && !cdStarts.includes(l.trim())).join('\n'), next = (kept ? kept + '\n' : '') + s;
@@ -13078,7 +13080,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w) {
       if (suspended[key]) resumeTerm(key);
       // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
+      if (section) { const word = w.querySelector('.con-search-in'); if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;

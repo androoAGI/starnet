@@ -17,10 +17,13 @@ const CrewAccess = (() => {
   function watchSettings(pane, refresh, left) {
     if (!pane || typeof MutationObserver === 'undefined') return;
     const terminal = pane.closest('.term');
+    const inView = () => !pane.classList.contains('con-sec-hidden') && !terminal?.hasAttribute('aria-hidden');
+    let seen = inView();
+    // only coming into view reads and only going out of it leaves: a search changes classes on every page it looks at
     const observer = new MutationObserver(() => {
       if (!pane.isConnected) return observer.disconnect();
-      if (!pane.classList.contains('con-sec-hidden') && !terminal?.hasAttribute('aria-hidden')) refresh();
-      else left?.();
+      if (inView() === seen) return;
+      if ((seen = !seen)) refresh(); else left?.();
     });
     observer.observe(pane, { attributes: true, attributeFilter: ['class'] });
     if (terminal) observer.observe(terminal, { attributes: true, attributeFilter: ['aria-hidden'] });

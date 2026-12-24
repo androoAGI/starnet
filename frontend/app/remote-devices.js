@@ -40,7 +40,7 @@
 
     function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); }
 
-    function paint() {
+    function paint(poll) {
       if (!snap) return;
       $('rmt-on').checked = !!snap.enabled;
       const relay = snap.relay || null;
@@ -53,14 +53,14 @@
       else if (relay.state === 'connecting') link = '○ Relay: connecting to ' + esc(relay.url) + '…';
       else link = '✕ Relay: <b>offline</b>' + (relay.lastError ? ' — ' + esc(relay.lastError) : '') + '. Retrying on its own.';
       if (snap.station && snap.enabled) link += (link ? '<br>' : '') + 'This station’s code: <b>' + esc(snap.station.fingerprint) + '</b> (a phone shows the same code when it pairs).';
-      $('rmt-link').innerHTML = link;
-      $('rmt-link').hidden = !link;
+      const line = $('rmt-link');
+      if (line._link !== link) line.innerHTML = line._link = link;
+      line.hidden = !link;
       $('rmt-pair').disabled = !snap.enabled || !(relay ? relay.state === 'online' : snap.listening);
 
       const box = $('rmt-devices');
       const live = new Set((snap.connected || []).filter(c => c.live || (Date.now() - c.lastAt) < 60000).map(c => c.deviceId));
-      if (!snap.devices || !snap.devices.length) { box.innerHTML = '<span class="dim">No phones paired.</span>'; return; }
-      box.innerHTML = snap.devices.map(d =>
+      const rows = !snap.devices || !snap.devices.length ? '<span class="dim">No phones paired.</span>' : snap.devices.map(d =>
         '<div class="set-row rmt-dev" data-dev="' + esc(d.id) + '">' +
           '<span class="dot' + (live.has(d.id) ? ' on' : '') + '"></span> ' + esc(d.name) +
           ' <span class="dim">— ' + (live.has(d.id) ? 'connected now' : (d.lastSeenAt ? 'last seen ' + esc(ago(Date.now() - d.lastSeenAt)) : 'never connected')) +
@@ -69,6 +69,8 @@
           ' <label class="dim" title="This phone asks before every step that needs an OK, even for agents on full access"><input type="checkbox" data-askfirst="' + esc(d.id) + '"' + (d.askFirst ? ' checked' : '') + '> ALWAYS ASK</label>') +
           ' <button class="bb xs danger" type="button" data-remove="' + esc(d.id) + '">REMOVE</button>' +
         '</div>').join('');
+      if (poll && box._rows === rows) return;   // the 5 s look brought nothing new: a key in a row keeps its focus
+      box.innerHTML = box._rows = rows;
       box.querySelectorAll('[data-askfirst]').forEach(cb => {
         cb.onchange = async () => {
           const id = cb.getAttribute('data-askfirst'), on = cb.checked;
@@ -94,7 +96,7 @@
     }
 
     async function refresh() {
-      try { snap = await api('/api/remote'); paint(); }
+      try { snap = await api('/api/remote'); paint(true); }
       catch (e) { say('Could not read Remote status: ' + e.message, true); }
     }
 

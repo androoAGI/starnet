@@ -415,7 +415,7 @@ const clockAt = start => { let t = start; return { now: () => t, set: v => { t =
       const adopted = store.get('notebook:agent').filter(r => r.adoptedFrom === 'scribe');
       A.eq(adopted.map(r => r.sourceRunId), ['run_bakery_1', 'run_bakery_2'], 'the route adopted both ratings with their sourceRunId (the review\'s premise)');
       A.ok(adopted.every(r => r.feedbackRef && r.feedbackDirective), '…each with its directive and its DESIGN ANCHOR reference');
-      A.eq(await page.deleteAgent('scribe'), true, 'DELETE AGENT is accepted');
+      A.ok(await page.deleteAgent('scribe'), 'DELETE AGENT is accepted');
       A.ok(saved.deletedIds.indexOf(bakery.id) >= 0 && !W.get(bakery.id), 'its session left the rail (deletedIds, so the row never re-forms)');
       A.ok(saved.forgetIds.indexOf(bakery.id) < 0, '…but it is not a conversation the Commander deleted (not in forgetIds)');
       A.ok(!!W.get(worker.id), '…and a worker thread it holds stays with the conversation that asked for it');

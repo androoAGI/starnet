@@ -215,7 +215,7 @@ function accessPage({ crew, mode = 'desktop', terminal = true }) {
   // ---- the two access controls ----
   const seen = { term: null, chips: null };
   const settings = { loaded: true };
-  const ui = vm.createContext({ CrewAccess, console: ctx.console, access: { config: w.config }, notify: (text, kind) => w.notes.push({ text, kind }), sfx() {}, esc: s => String(s), crewRender() {},
+  const ui = vm.createContext({ CrewAccess, console: ctx.console, access: { config: w.config }, notify: (text, kind) => w.notes.push({ text, kind }), sfx() {}, sayUnread(host, words) { host.textContent = words; }, esc: s => String(s), crewRender() {},
     Harness: ctx.Harness, App: { configSynced: () => w.app.pushed() }, World: { heroCaps: () => [] }, PermissionsStore: { snapshot: () => settings, refresh: async () => settings },
     document: { getElementById: id => (id === 'ag-access-chips' ? seen.chips : null) }, rerender: key => { if (key === 'agents' && seen.term) redraw(); },
     sayUnread: (host, words) => { host.textContent = words; } });

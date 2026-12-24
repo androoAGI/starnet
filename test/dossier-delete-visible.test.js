@@ -36,7 +36,8 @@ A.ok(live.includes(gone + '</span>'), 'schedules not read yet: nothing is claime
 A.ok(render(3, scout, [other]).includes(gone + '</span>'), 'no schedule of its own: nothing to add');
 A.ok(render(3, scout, [one, other]).includes(gone + ', its 1 schedule is deleted</span>'), 'one schedule is said before deleting');
 A.ok(render(3, scout, [one, other, one]).includes(gone + ', its 2 schedules are deleted</span>'), 'and so are several');
-A.eq([true, 1, 3].map(n => page(3).done('scout', n)), ['', ', its 1 schedule is deleted', ', its 3 schedules are deleted'].map(s => 'SCOUT deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + s), 'the notice after it says how many went');
+A.eq([0, 1, 3].map(schedules => page(3).done('scout', { schedules, files: false })), ['', ', its 1 schedule is deleted', ', its 3 schedules are deleted'].map(s => 'SCOUT deleted — its chats left the list' + s), 'nothing was moved: no folder is named (review of 12-24)');
+A.eq([0, 1, 3].map(schedules => page(3).done('scout', { schedules, files: true })), ['', ', its 1 schedule is deleted', ', its 3 schedules are deleted'].map(s => 'SCOUT deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + s), 'the notice after it says how many went');
 A.ok(/notify\(agDeletedText\(nm, ok\), 'warn'\);/.test(source), 'the DELETE button gives that notice');
 
 const hero = render(3, { id: 'agent', role: 'orchestrator' });

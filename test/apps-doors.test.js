@@ -136,7 +136,8 @@ function desk(html, extra) {
     A.ok(/lastreport: \['autonomy', '#ns-report-btn'\]/.test(ui) && /openTerm\('settings', 'lastreport'\)/.test(read('frontend/app/nightnudge.js')), 'the note about drafts opens LAST REPORT, not the top of AUTONOMY');
     const app = read('frontend/css/app-windows.css'), nav = read('frontend/css/station-navigation.css'), set = read('frontend/css/settings.css');
     A.ok(/\.term-unsaved-bar[^{]*\{[^}]*z-index: 8/.test(app), 'the unsaved bar lies over the page, not behind it');
-    A.ok(/min-height: 184px/.test(nav), 'the agent list keeps four rows in a small window');
+    // a list that kept 184px pushed CONFIG (and at the largest text every tab) out of sight; 17vh is what the list had before
+    A.ok(/\.agent-dossier \.con-rail-top \{ flex: 0 1000 auto;[^}]*min-height: min\(84px, 17vh\); \}/.test(nav) && !/\.con-rail-top[^{]*nth-child[^{]*\{ min-height/.test(nav), 'the agent list takes what is free and gives way before the tabs do, down to two rows');
     A.ok(/\.prov-fold-names \{ letter-spacing: 0; overflow-wrap: break-word; \}/.test(set), 'SUBSCRIPTIONS stays one word at the largest text');
   }
   A.report('apps-doors.test');
