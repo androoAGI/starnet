@@ -182,6 +182,7 @@ const lapAt = laptopCss.indexOf(LAPTOP_Q);
 A.ok(lapAt >= 0, 'laptop.css opens on the slim frame\'s own query');
 A.ok(layoutCss.includes(LAPTOP_Q), 'the slim frame and the tight panels switch on one query');
 A.eq(laptopCss.slice(0, Math.max(0, lapAt)).trim(), '', 'laptop.css holds nothing before its query');
+A.ok(/\.term\.gd-sheet:not\(\.pw\) \.term-head \{ padding-top: 12px !important; \}/.test(laptopCss), 'a docked window\'s name and keys start below its 11px metal frame (they were cut off at the top on every laptop, 12-24)');
 A.eq((laptopCss.match(/@media/g) || []).length, 1, 'laptop.css is one query, nothing else');
 const lapBody = lapAt >= 0 ? laptopCss.slice(lapAt + LAPTOP_Q.length) : '';
 A.eq(lapBody.slice(lapBody.lastIndexOf('}') + 1).trim(), '', 'laptop.css holds nothing after its query');
@@ -196,7 +197,7 @@ A.eq(lapRules.filter(r => /#chat-input\b|#stage|\.term(?:[:.][^ ]*)?\s*$/.test(r
 for (const [sel, label] of [[':is(#left, #chat-panel) > h3', 'the two panel heads'], ['#left #crew .crew-row', 'the crew card'],
   ['#left #ws-rail-search #ws-search', 'the session finder'], ['#left :is(#workstreams, #projects) .ws-row', 'the session rows'],
   ['#chat-panel #comms-idbar', 'the COMMS identity strip'], ['#chat-panel #chat-inputrow .chat-editline', 'the composer'],
-  ['#terms .term:not(.pw) .term-head', 'a window\'s title bar'], ['#terms .term .con-rail-item:not(.con-toptab)', 'a console rail row']]) {
+  ['#terms .term:not(.pw) .term-head', 'a window\'s title bar'], ['#terms .term.gd-sheet:not(.pw) .term-head', 'a docked window\'s title bar'], ['#terms .term .con-rail-item:not(.con-toptab)', 'a console rail row']]) {
   A.ok(lapRules.some(r => r.sel === LAP_OPEN + sel), 'laptop.css tightens ' + label);
 }
 // The CREW head centres its label by a line box as tall as the head: the two numbers move together.

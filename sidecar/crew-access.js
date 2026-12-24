@@ -89,14 +89,16 @@ function applyCrewAccess(request, { roster, raw, pending, blocked, confirm, fits
     if (!a || seen.has(m.agentId) || m.name !== a.name || m.approvalMode !== a.approvalMode || m.executionProfile !== a.executionProfile) return stale();
     seen.add(m.agentId);
   }
-  // Turning Full Access off never changes a reach. Project setup is a
-  // separate choice for an already-asking crew and always names any move.
-  const full = preset === 'open';
-  const projects = preset === 'balanced' && !members.some(m => m.approvalMode === 'full');
+  // Turning Full Access off never changes a reach: it is saved at once and asks nothing. For a crew where everybody
+  // asks, LET IT WORK moves local work to the project folders and names every move first; CHECK WITH ME takes it back
+  // to what is placed on the station, which only narrows. Remote SSH and Safe Cell are nobody's preset and stay.
+  const full = preset === 'open', asking = !members.some(m => m.approvalMode === 'full');
+  const projects = preset === 'balanced' && asking, gear = preset === 'careful' && asking;
   const next = new Map();
   const changed = [...targets].filter(([id, a]) => {
     const executionProfile = full ? fullAccessReach(a)
-      : projects && ['station-gear', 'this-computer'].includes(a.executionProfile) ? 'trusted-project' : a.executionProfile;
+      : projects && ['station-gear', 'this-computer'].includes(a.executionProfile) ? 'trusted-project'
+      : gear && ['trusted-project', 'this-computer'].includes(a.executionProfile) ? 'station-gear' : a.executionProfile;
     const approvalMode = full ? 'full' : 'ask';
     next.set(id, {approvalMode, executionProfile});
     return approvalMode !== a.approvalMode || executionProfile !== a.executionProfile;

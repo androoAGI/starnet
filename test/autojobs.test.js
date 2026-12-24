@@ -165,4 +165,22 @@ A.ok(/won'?t run|OFF/i.test(J.doneLine(1, false)), 'scheduler off → the done-l
 A.ok(/turn scheduling on/i.test(J.doneLine(2, false)), 'scheduler off → the done-line points at turning scheduling on (the switch’s one name, org P16)');
 A.ok(!/won'?t run/i.test(J.doneLine(1, true)), 'scheduler armed → the normal, confident done-line');
 
-A.report('autojobs.test');
+/* ---------- one switch for every schedule: a door beside one app says what else it starts ---------- */
+const J2 = [{ enabled: true, state: 'scheduled' }, { enabled: true, state: 'scheduled' }, { enabled: false }, { enabled: true, state: 'completed' }, { enabled: true, state: 'scheduled' }];
+A.eq(J.armAllQuestion(J2, 1), 'ALSO STARTS 2 OTHER SCHEDULES — SURE?', 'paused and finished ones are not counted');
+A.eq(J.armAllQuestion(J2.slice(0, 2), 1), 'ALSO STARTS 1 OTHER SCHEDULE — SURE?', 'one other');
+A.eq(J.armAllQuestion(J2.slice(0, 1), 1) + J.armAllQuestion(null, 0), '', 'nothing else on, nothing asked');
+(async () => {
+  const button = () => { const on = new Set(); return { dataset: {}, textContent: 'TURN SCHEDULING ON', classList: { add: c => on.add(c), remove: c => on.delete(c), has: c => on.has(c) } }; };
+  let gone = 0; const go = () => { gone++; };
+  const b = button(), read = async () => ({ jobs: J2 });
+  await J.armDoor(b, read, () => 1, go);
+  A.ok(gone === 0 && /2 OTHER SCHEDULES/.test(b.textContent) && b.classList.has('armed'), 'the first press names the others and starts nothing');
+  await J.armDoor(b, read, () => 1, go);
+  A.ok(gone === 1 && b.textContent === 'TURN SCHEDULING ON' && !b.classList.has('armed'), 'the second press goes');
+  const alone = button(); await J.armDoor(alone, async () => ({ jobs: J2.slice(0, 1) }), () => 1, go);
+  A.eq(gone, 2, 'with nothing else to start one press is enough');
+  const dark = button(); await J.armDoor(dark, async () => { throw new Error('no answer'); }, () => 1, go);
+  A.eq(gone, 3, 'a list that cannot be read never locks the switch');
+  A.report('autojobs.test');
+})();

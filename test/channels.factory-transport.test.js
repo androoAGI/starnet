@@ -140,6 +140,7 @@ function station(kind, root) {
     router: { resolveDock: () => ({ agentId: routed }), lineOriginFor: () => chained ? 'fixture-line' : null, stationFor: () => null, stageBrief: () => null },
     // the host asks the router through its admit (dispatch) and observe (read) seams, routing/saved-seams.js
     admit: { resolveDock: () => ({ agentId: routed }), lineOriginFor: () => chained ? 'fixture-line' : null, stationFor: () => null, stageBrief: () => null },
+    lineDesks: { pass: lineId => lineId },   // every step of this fixture's line has its desk (routing/line-desks.js; test/routing.line-desk.e2e.test.js drives the refusal)
     observe: { intakeReceiptFor: () => null },
     triggerRunner: { channelTrigger(evt) {
       triggers.push(evt);

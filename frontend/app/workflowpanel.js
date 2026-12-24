@@ -1320,14 +1320,14 @@ const WorkflowPanel = (() => {
           + (r.runsLine && quoted(r.prompt) && !r.name.includes(r.prompt.trim()) ? '<div class="trg-row-meta">Asks for: ' + quoted(r.prompt) + '</div>' : '') + '</div>';
       }).join('');
     // the switch next to the schedule it blocks: the same POST /api/cron/arm the AUTOMATION panel uses, then re-read the truth
-    const wireArm = () => { const b = $('#trg-arm'); if (!b || b._wired) return; b._wired = true; b.onclick = () => {
+    const wireArm = () => { const b = $('#trg-arm'); if (!b || b._wired) return; b._wired = true; b.onclick = () => AutoJobs.armDoor(b, () => Harness.api.get('/api/cron'), () => routines.filter(r => r.enabled).length, () => {
       b.disabled = true; b.textContent = '… turning on';
       api('/api/cron/arm', 'POST', { enabled: true }).then(({ status, j: r }) => {
         if (status === 200 && r && r.ok) { H.sfx('chime'); S.trgMsg = { t: '✓ scheduling is on — saved schedules will fire at their times', bad: false }; }
         else { H.sfx('bad'); S.trgMsg = { t: 'could not turn scheduling on' + (r && r.error ? ' — ' + r.error : ''), bad: true }; }
         refreshServerFacts();
       }).catch(() => { H.sfx('bad'); S.trgMsg = { t: 'the station did not answer — scheduling was not changed', bad: true }; paint(true); });
-    }; };
+    }); };
     setTimeout(wireArm, 0);
     const feedTxt = triggerFeedText(p, tr);
     const dockChip = d => '<button type="button" class="bb sm trg-dock' + (d.propId === S.trgDock ? ' active' : '') + '" data-dock="' + esc(d.propId) + '" data-aid="' + esc(d.agentId) + '">' + thumb(d.agentId, 16, 20, 'wf-ithumb') + esc(dockLabel(f, d.propId)) + '</button>';   // the BAY, not just the agent: one agent may crew several (sweep 2026-09-25)

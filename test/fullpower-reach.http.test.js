@@ -228,6 +228,13 @@ async function watchedWith(st, o, answer) {
     A.ok(now().every(r => r.approvalMode === 'full' && r.executionProfile === (r.id==='gear'?'station-gear':'this-computer')), 'the sealed mixed crew change survived a restart');
     const recovered = await watchedRun(st, { agentId: 'card', key: 'CARD_FENCED', decision: 'deny' });
     A.eq(recovered.prompts.length, 0, 'a previously fenced crew member reads the same outside file without a prompt after restart');
+    // CHECK WITH ME takes the crew all the way back, as in 0.16.0: Full Access goes off first, then the reach. Less needs no question.
+    A.ok((await crewPost(crewBody('careful'))).status === 200 && now().every(r => r.approvalMode === 'ask' && r.executionProfile === (r.id==='gear'?'station-gear':'this-computer')), 'first press: everybody asks, nothing else moves');
+    A.ok((await crewPost(crewBody('careful'))).status === 200 && now().every(r => r.approvalMode === 'ask' && r.executionProfile === 'station-gear'), 'then: only what is placed on the station');
+    const folders = await crewPost(crewBody('balanced'));
+    A.ok(folders.status === 403 && /Station Gear → TRUSTED PROJECT/.test(folders.body.deskConfirm.summary) && now().every(r => r.executionProfile === 'station-gear'), 'LET IT WORK asks before it opens the project folders');
+    A.ok((await st.viaDesk('POST', '/api/roster', crewBody('balanced'))).status === 200 && now().every(r => r.executionProfile === 'trusted-project'), 'a yes opens them');
+    A.ok((await crewPost(crewBody('careful'))).status === 200 && now().every(r => r.approvalMode === 'ask' && r.executionProfile === 'station-gear'), 'and CHECK WITH ME takes them away again without a question');
     void resultOf;
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2500) : ''));

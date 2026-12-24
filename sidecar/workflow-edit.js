@@ -54,17 +54,19 @@ function expire(now) {
 }
 // Called by the common Run Now and timer preflight. A floor-only change,
 // rename or app selection does not change what an operator is asked to do.
-function assertReady(job,read,now,nameOf,getPlan) {
-  try { ready(job,read,now,nameOf,getPlan); }
+function assertReady(job,read,now,nameOf,getPlan,desk) {
+  try { ready(job,read,now,nameOf,getPlan,desk); }
   catch(e) { if(e instanceof Refusal) e.hold={binding:HOLD,say:e.say || HELD.get(e.message) || e.message}; throw e; }
 }
-function ready(job,read,now,nameOf,getPlan) {
+function ready(job,read,now,nameOf,getPlan,desk) {
   started.delete(job?.id);
   if(!job?.runsLine) return;
   const id=lineOf(job);
   if(!key.test(id)) {
     if(job.workflowBinding) stale();
     if(circular(getPlan,()=>read()?.doc?.station)) throw new Refusal(...REFUSED.circle());
+    const bare=bareStep(job,desk);
+    if(bare) throw new Refusal(...REFUSED[bare.kind](bare));
     return;
   }
   const state=read(), station=state?.doc?.station;
@@ -110,10 +112,17 @@ function waitOf(job,id,station,nameOf=aid=>aid,bays=[],round=false) {
 function circular(getPlan,getStation) {
   try { return !!getPlan && getPlan()===null && !!getStation(); } catch (_) { return false; }   // a held floor: the run says why it waits
 }
+// A line drawn in Build Mode with a step that every run has to pass and whose agent has no desk (routing/line-desks.js, handed in as `desk`).
+function bareStep(job,desk) {
+  let m;
+  try { m=desk?desk(job):null; } catch (_) { return null; }   // a held floor: the run says why it waits
+  return m && {kind:'lineDesk',who:m.who,step:m.step?m.step+' step':'step'};
+}
 const REFUSED={
   steps:()=>[changed], gone:()=>[gone], agent:()=>[renamed],
   desk:w=>[w.who+(w.many?' have':' has')+' no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.',w.who+' had no desk or computer on the station, so it did not run.'],
   circle:()=>['The belts on the station send work round in a circle, so no workflow can run. Open Build Mode and cut the circle it marks.','The belts on the station sent work round in a circle, so it did not run.'],
+  lineDesk:w=>['The '+w.step+' ('+w.who+') has no desk in its room, so this line cannot run. Nothing was sent. Add the desk, then run it again.','The '+w.step+' ('+w.who+') had no desk in its room, so it did not run.'],
   crew:w=>['The agent of step '+w.step+' is not on the station any more, so this workflow cannot run. Open it in WORK and choose another agent for that step.','The agent of step '+w.step+' was not on the station any more, so it did not run.']
 };
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
@@ -364,12 +373,12 @@ function shownNames(getPlan) {
 }
 /* WHAT A WORKFLOW'S SCHEDULE WAITS FOR (waitOf), as the station's plan has its workflow now. The run refuses each of them (assertReady) and
    names the way out, so every page that lists the schedule says it too (scheduler-state.js has the words), and Work offers the review. */
-function waitsFor(getPlan,getStation,nameOf) {
+function waitsFor(getPlan,getStation,nameOf,desk) {
   return job=>{
     const id=lineOf(job);
     if(job?.runsLine!==true || job.state==='completed' || job.schedule?.kind==='once' && job.lastRunAt) return null;   // one that is over waits for nothing
     const round=circular(getPlan,getStation);
-    if(!key.test(id)) return round?{kind:'circle'}:null;
+    if(!key.test(id)) return round?{kind:'circle'}:bareStep(job,desk);
     let plan,station;
     try { plan=getPlan(); station=getStation(); } catch (_) { return null; }   // a held floor: the run says why it waits
     return waitOf(job,id,station,nameOf,armed(plan,id),round);

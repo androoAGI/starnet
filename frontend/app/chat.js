@@ -5725,7 +5725,7 @@ const Chat = (() => {
     if (opts.schedOff) {
       // a schedule IS saved; the station's scheduling is off — the fix is one click, right here (R3)
       const arm = document.createElement('button'); arm.className = 'consent-btn'; arm.textContent = '▶ TURN SCHEDULING ON';
-      arm.onclick = () => {
+      arm.onclick = () => AutoJobs.armDoor(arm, () => Harness.api.get('/api/cron'), () => 1, () => {
         arm.disabled = true; arm.textContent = '… turning on';
         Harness.api.post('/api/cron/arm', { enabled: true }).then(res => {
           const ok = !!(res && res.ok && res.j && res.j.ok);
@@ -5733,7 +5733,7 @@ const Chat = (() => {
           if (!ok) arm.disabled = false;
           if (ok && typeof World !== 'undefined' && World.pollFeed) { try { World.pollFeed(); } catch (_) {} }
         }).catch(() => { arm.disabled = false; arm.textContent = '▶ TURN SCHEDULING ON'; });
-      };
+      });
       btns.appendChild(arm);
     }
     if (opts.fed === false && !opts.schedOff && typeof StationUI !== 'undefined' && StationUI.openTerm) {

@@ -449,6 +449,17 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;const p=at==='afterend'?this.parent:this,i=at==='afterend'?p.children.indexOf(this)+1:p.children.length;for(const c of n.children) c.parent=p;p.children.splice(i,0,...n.children);}
   }
   const doc={activeElement:null,createElement:()=>new El()};
+  // a recruit joins below what a full crew shows: its card opens and comes into view, whatever room was chosen
+  {const did=[], run=on=>{did.length=0;new Function('left','reveal','rowFor','requestAnimationFrame',fnBody(railSource,'function arrived(')+';arrived({id:"w9"},"zed");')
+      ({classList:{contains:()=>on}},(w,a)=>did.push('open '+w.id+' '+a),id=>({scrollIntoView:o=>did.push('see '+id+' '+o.block)}),f=>f());return did.join();};
+    ok(run(true)==='open w9 zed,see zed center','a recruit is shown in the crew list, card open');
+    ok(run(false)==='','and without the crew list nothing is touched');
+    ok(/if \(ws && typeof CrewRail !== 'undefined'\) CrewRail\.arrived\(ws, id\);/.test(fnBody(readFrontendFile('app/app.js'),'function summonAgent(')),'recruiting asks for it, a helper made in the background does not');}
+  // a row held after its news was read wears the chat's name of now, not the one it had when it was pressed
+  {const names=load('crewactivity','CrewActivity',{Workstreams:{get:id=>id==='w'&&{id}},App:{sessionDisplayName:()=>'Prices in Boston'}});
+    const was={key:'chat:w',wsId:'w',title:'new session',state:'new',slot:0};
+    ok(names.page([],was).rows[0].title==='Prices in Boston','a renamed chat is renamed in its held row too');
+    ok(names.page([],{...was,wsId:'gone'}).rows[0].title==='new session','a chat that is gone keeps the name it had');}
   const page=load('crewactivity','CrewActivity',{});
   const words=railSource.match(/const words=\{[^}]*\};/)[0];
   let clock='';
@@ -592,6 +603,22 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
       ok(fnBody(app,'function '+close+'(').includes("rail.removeEventListener('scroll', "+close+", true)"),close+': and stops listening');
     }
     ok(/onWsMenuKey\(e\) \{ rowMenuKey\(e, wsMenuEl, closeWsMenu\); \}/.test(app)&&/onProjMenuKey\(e\) \{ rowMenuKey\(e, projMenuEl, closeProjectMenu\); \}/.test(app),'both menus use it');
+    // Escape in Session Overview left the keyboard nowhere: a tile takes no focus itself, and a row drawn again meanwhile is another element
+    const back=(was,now)=>{
+      const got=[], node=(name,cls,here,inner)=>({name,isConnected:here,matches:q=>q.split(',').some(x=>x===cls||(x==='[data-session]'&&cls!=='.ws-search-hit')),querySelector:q=>q==='.cb-face'&&inner?node(inner,'.cb-face',here):null,focus(){got.push(name);}});
+      const asked=[], doc={removeEventListener(){},querySelector:q=>{asked.push(q);return now?node(...now):null;}};
+      const chatRow=app.slice(app.indexOf('  const chatRow = '),app.indexOf('  // RENAME in place'));
+      new Function('document','window','el','row',`let wsMenuEl={remove(){}}, onWsMenuOutside, onWsMenuKey, wsMenuReturnEl;${chatRow}
+        wsMenuReturnEl=${/wsMenuReturnEl = returnEl && returnEl\.focus \? (.+) : null;/.exec(app)[1].replace(/returnEl/g,'row').replace('id','"w1"')};
+        ${fnBody(app,'function closeWsMenu(')}\ncloseWsMenu(true);`)(doc,{removeEventListener(){}},()=>null,node(...was));
+      return [got,asked];
+    };
+    eq(back(['tile','.cb-tile',true,'its key']),[['its key'],[]],'a tile of Session Overview: its own key takes the keyboard back');
+    eq(back(['old tile','.cb-tile',false,'old key'],['tile','.cb-tile',true,'its key']),[['its key'],['.cb-tile[data-session="w1"]']],'a tile that was drawn again: the new one');
+    eq(back(['old hit','.ws-search-hit',false],['hit','.ws-search-hit',true]),[['hit'],['.ws-search-hit[data-id="w1"]']],'a search result that was drawn again: the new one');
+    eq(back(['row','.ws-row',true]),[['row'],[]],'a row under its agent: itself');
+    eq(back(['old row','.ws-row',false]),[[],['#cf-stack .cf-page > button.ws-row[data-session="w1"]']],'a chat that is gone: nothing is focused');
+    ok(/closeWsMenu\(true\); wsMenuAction\(act, id, returnEl\)/.test(app),'after Pin or Archive the keyboard is on the chat too, not at the start of the page');
   }
   // A SCHEDULE IS ONE ROW under every open agent (12-24): the runs unfolded into one row each the moment another agent was opened,
   // 96 rows on his station, and threw the agent he had pressed off the screen

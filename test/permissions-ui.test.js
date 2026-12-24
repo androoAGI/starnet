@@ -251,17 +251,19 @@ ok(/grantEffective|objectHint/.test(src), 'panel flags a granted-but-inert capab
   ok(!writes.length && range.value === 0 && children['.access-confirm'].hidden, 'cancelled drag restores the saved position');
   drag(100); range.fire('change'); yes.fire('click'); yes.fire('click');
   ok(writes.join(',') === 'open', 'confirmation applies exactly once');
-  // some on LET IT WORK, the rest on CHECK WITH ME: the press has nothing to change, and says for whom it stays as it is
+  // some or all on LET IT WORK: one press on CHECK WITH ME takes the crew back, as in 0.16.0 (it sprang back and changed nothing)
   const kids = {}, slide = control(), keys = [control(), control(), control()], sent = [];
   slide.querySelector = k => kids[k] || (kids[k] = control()); slide.querySelectorAll = () => keys;
-  const show = sandbox.module.exports.mount(slide, presets, p => sent.push(p.id), () => {});
+  const show = sandbox.module.exports.mount(slide, presets, async p => { sent.push(p.id); }, () => {});
   const crew = (...reach) => reach.map((executionProfile, i) => ({ id: 'a' + i, name: 'A' + i, approvalMode: 'ask', executionProfile })), said = () => Object.values(kids).map(c => c.textContent || '').join(' ');
   show({ key: 'mix', current: null, summary: 'mixed', agents: crew('station-gear', 'trusted-project', 'trusted-project') }); keys[0].fire('click');
-  ok(/All 3 already ask first\. 2 keep their project folders\. Change that in More options\./.test(said()), 'Check With Me on a mixed crew says what each keeps: ' + said());
-  show({ key: 'one', current: null, summary: 'mixed', agents: crew('station-gear', 'trusted-project') }); keys[0].fire('click');
-  ok(/All 2 already ask first\. 1 keeps its project folders\./.test(said()), 'also for one: ' + said());
-  show({ key: 'cell', current: null, summary: 'mixed', agents: crew('station-gear', 'safe-cell') }); keys[0].fire('click');
-  ok(/Already asks first\. Change reach in More options\./.test(said()) && !sent.length, 'nobody on Let It Work: as before, and nothing is written by any of them');
+  ok(sent.join() === 'careful' && /Local work goes back to what you placed on the station\. Station Gear\./.test(said()), 'Check With Me on a mixed crew is saved, and says where the work goes: ' + said());
+  const again = () => { const k = {}, host = control(), stops = [control(), control(), control()], wrote = []; host.querySelector = x => k[x] || (k[x] = control()); host.querySelectorAll = () => stops;
+    return { stops, wrote, paint: sandbox.module.exports.mount(host, presets, async p => { wrote.push(p.id); }, () => {}), said: () => Object.values(k).map(c => c.textContent || '').join(' ') }; };
+  const all = again(); all.paint({ key: 'all', current: presets[1], agents: crew('trusted-project', 'trusted-project') }); all.stops[0].fire('click');
+  ok(all.wrote.join() === 'careful', 'a whole crew on Let It Work goes back with one press');
+  const kept = again(); kept.paint({ key: 'cell', current: null, summary: 'mixed', agents: crew('trusted-project', 'safe-cell') }); kept.stops[1].fire('click');
+  ok(/Remote SSH and Safe Cell change in More options\./.test(kept.said()) && !kept.wrote.length, 'nothing a preset may move: said, and nothing is written');
 }
 
 // Drive the real preset writers with a deferred roster reply. A full SSH or project
@@ -334,10 +336,24 @@ async function verifyPresetWrites() {
     ok(await raise && agentPostureOf(a).id==='open' && a.executionProfile===expected[i], 'verified Full Access preserves '+expected[i]);
     const preview=access.describe('open',[a]);
     ok(preview.includes(access.reach(a,true)), 'the Full Access slider names the actual reach');
-    const lower=savePosture(a,STATION_POSTURES[i%2]);
+    // one press leaves Full Access and goes to the preset: off first, the reach after it (Remote SSH and Safe Cell are nobody's preset)
+    const P=STATION_POSTURES[i%2], end=['remote-ssh','safe-cell'].includes(expected[i])?expected[i]:i%2?'trusted-project':'station-gear', from=sent.length;
+    const lower=savePosture(a,P);
     answer(a.id,'ask',expected[i]);
-    ok(await lower && a.executionProfile===expected[i] && a.approvalMode==='ask', 'downgrade keeps '+expected[i]);
+    for(let t=0;t<6;t++) await null;
+    const steps=sent.length-from;
+    if(steps>1) { ok(a.approvalMode==='ask' && sent.at(-1).members[0].approvalMode==='ask', 'Full Access is off before the reach is asked about'); answer(a.id,'ask',end); }
+    ok(await lower && a.executionProfile===end && a.approvalMode==='ask' && steps===(end===expected[i]?1:2) && agentPostureOf(a).id===(end==='trusted-project'?'balanced':'careful'), P.id+' leaves Full Access at '+end);
   }
+  // the asking alone is changed in More options: the reach stays
+  crew[4].approvalMode='full'; crew[4].executionProfile='this-computer';
+  const {saveApproval}=new Function('access','present','executionProfileId',source+'\nreturn {saveApproval};')({config},crew,a=>a.executionProfile), before=sent.length, alone=saveApproval(crew[4],'ask');
+  answer('a4','ask','this-computer');
+  ok(await alone && sent.length===before+1 && crew[4].executionProfile==='this-computer','More options › asks first changes the asking and nothing else');
+  // the question about the folders is answered with No: Full Access stays off, and that is what is said
+  const both=[{id:'x',name:'X',approvalMode:'full',executionProfile:'station-gear'}], replies=[{ok:true,j:{ok:true,crewAccess:[{agentId:'x',approvalMode:'ask',executionProfile:'station-gear'}]}},{ok:false,declined:true}];
+  const word=await access.applyCrew(both,{id:'balanced'},{liveAgents:()=>both,accepted:()=>new Map(),persist:()=>true,api:{post:async()=>replies.shift()}});
+  ok(/^Full Access is off\./.test(word) && /cancelled/.test(word) && both[0].approvalMode==='ask' && both[0].executionProfile==='station-gear','No to the folders leaves Full Access off: '+word);
   const pending = savePosture(crew[0],STATION_POSTURES[2]);
   answer('a0','full','this-computer');
   ok(!await pending && crew[0].executionProfile==='remote-ssh','wrong reach rejected even when approval matches');
