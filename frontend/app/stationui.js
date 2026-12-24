@@ -7943,7 +7943,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const el = inputOf(k); if (!el) continue;
         const raw = String(el.value).trim(), odd = !!(el.validity && el.validity.badInput);   // "5-10", "1e": the field gives '' for what it cannot read, and '' is "no cap"
         const n = raw === '' ? 0 : Number(raw);   // blank -> "no cap" (0), matching the placeholder semantics
-        if (odd || !isFinite(n) || n < 0) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + (odd ? ': that is not a number. Nothing was saved. Enter' : ': enter') + ' a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus(); return; }
+        if (odd || !isFinite(n) || n < 0) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + (odd ? ': that is not a number. Nothing was saved. Enter' : ': enter') + ' a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus({ preventScroll: true }); if (msgEl && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); return; }   // the sentence stands under SAVE: it is brought into view
         const was = painted[k];
         // Only a value the Commander CHANGED is a choice. Saving an untouched field turned the shipped soft day rail
         // into a strict saved cap (fail-closed whenever spend history is uncertain — DECISIONS.md "Strict vs soft").
