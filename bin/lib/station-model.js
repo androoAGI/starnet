@@ -44,6 +44,9 @@ function sourceOf(run) {
   return s || t || 'station';
 }
 
+// the same for a script (`ls --json`): the value 0.16.0 gave stays, whatever word the screen uses today
+function sourceKey(run) { const s = sourceOf(run), t = String((run && run.trigger) || ''); return (s === 'schedule' || s === 'loop') && /^(schedule|manual|loop)$/.test(t) ? 'routine' : s; }
+
 // a tool's name as the station says it (fs.write), whether it arrived in wire form (fs_write) or not
 function toolName(n) { const s = String(n || 'tool'); return /^[a-z]+_[a-z0-9_]+$/.test(s) ? s.replace('_', '.') : s; }
 // one line of a tool's arguments: pretty-printed JSON and newlines collapsed, then clipped
@@ -559,4 +562,4 @@ function costText(cost) {
   return 'spend unknown';
 }
 
-module.exports = { makeStation, endLook, runPairOf, sourceOf, toolName, oneLine, argDigest, askGlance, askInspect, fmtDur, fmtShort, ago, costText, SLOTS, SLOT_MS, RUN_FLOOR, RECENT_MS, ONCE_ONLY_TOOLS, COMMAND_TOOLS };
+module.exports = { makeStation, endLook, runPairOf, sourceOf, sourceKey, toolName, oneLine, argDigest, askGlance, askInspect, fmtDur, fmtShort, ago, costText, SLOTS, SLOT_MS, RUN_FLOOR, RECENT_MS, ONCE_ONLY_TOOLS, COMMAND_TOOLS };

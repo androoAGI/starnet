@@ -8,7 +8,7 @@
 'use strict';
 const A = require('./_assert.js');
 const core = require('../bin/lib/cli-core.js');
-const { makeStation, sourceOf, toolName, oneLine, RECENT_MS, costText } = require('../bin/lib/station-model.js');
+const { makeStation, sourceOf, sourceKey, toolName, oneLine, RECENT_MS, costText } = require('../bin/lib/station-model.js');
 const tui = require('../bin/lib/tui.js');
 const sc = require('../bin/lib/station-commands.js');
 
@@ -198,6 +198,10 @@ function crew() {
   A.eq(m.findAgent('cyp').id, 'cypher', 'agents are found by a name prefix');
   A.eq(m.findAgent('@NOVA').id, 'agent', '…or by name, @ and case ignored');
   A.eq(sourceOf({ streamId: 'cli-x' }) + sourceOf({ lineId: 'L1' }) + sourceOf({ trigger: 'schedule' }), 'terminalflowschedule', 'run sources');
+  // a script that reads `ls --json` keeps the value it got from 0.16.0; the printed line says the new word
+  A.eq(['schedule', 'manual', 'loop', 'directive', 'event'].map(trigger => sourceKey({ trigger })), ['routine', 'routine', 'routine', 'desktop', 'trigger'], 'the value for scripts is the one 0.16.0 gave');
+  A.eq(sourceKey({ trigger: 'schedule', lineId: 'L1' }) + sourceKey({ trigger: 'schedule', cli: true }), 'flowterminal', 'and nothing else about it changed');
+  A.ok(/source: sourceKey\(r\)/.test(require('node:fs').readFileSync(require('node:path').join(__dirname, '../bin/lib/station-commands.js'), 'utf8')), 'ls --json gives that value');
 }
 {
   // budget + flows

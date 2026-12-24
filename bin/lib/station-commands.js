@@ -7,7 +7,7 @@
 
 const http = require('node:http');
 const core = require('./cli-core.js');
-const { makeStation, sourceOf, fmtDur, costText, toolName, oneLine, argDigest, askGlance, COMMAND_TOOLS } = require('./station-model.js');
+const { makeStation, sourceOf, sourceKey, fmtDur, costText, toolName, oneLine, argDigest, askGlance, COMMAND_TOOLS } = require('./station-model.js');
 const { clean, trunc } = require('./tui.js');
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // TYPED OUTCOMES: a run's end prints its outcome-aware reason
 
@@ -46,7 +46,7 @@ function lsRows(model, now) {
     let status = 'idle', nowText = '-';
     if (asks.length) { status = 'needs-you'; nowText = asks[0].question ? 'asks: ' + asks[0].question.text : 'asks: ' + asks[0].tool + (asks[0].summary ? ' ' + asks[0].summary : ''); }
     else if (runs.length) { status = 'working'; const r = runs[0]; nowText = sourceOf(r) + ' run · ' + fmtDur(now - r.startedAt) + (runs.length > 1 ? ' · ' + runs.length + ' runs' : ''); }
-    return { agentId: id, name: a.name, model: a.model, provider: a.provider, status, now: nowText, runs: runs.map(r => ({ runId: r.runId, source: sourceOf(r), startedAt: r.startedAt })), asks: asks.map(q => ({ promptId: q.promptId, runId: q.runId, tool: q.tool, summary: q.summary, question: q.question ? q.question.text : undefined })) };
+    return { agentId: id, name: a.name, model: a.model, provider: a.provider, status, now: nowText, runs: runs.map(r => ({ runId: r.runId, source: sourceKey(r), startedAt: r.startedAt })), asks: asks.map(q => ({ promptId: q.promptId, runId: q.runId, tool: q.tool, summary: q.summary, question: q.question ? q.question.text : undefined })) };
   });
 }
 function formatLs(rows, cost, width) {
