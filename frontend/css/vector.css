@@ -2850,6 +2850,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ext-c
 
 /* ---- fields: the kinds the wells rule missed, and every select, which draws its own chevron in the station's hue (the OS
    arrow cannot be themed) ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[type="decimal"]:not([readonly]),   /* a money field: U.money in util.js */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input:is([type="number"], [type="password"], [type="url"], [type="email"], [type="tel"], [type="date"], [type="time"]):not([readonly]) {
   border-color: transparent !important;
   background: var(--vx-well) !important;

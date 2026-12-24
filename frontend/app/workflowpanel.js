@@ -1339,7 +1339,7 @@ const WorkflowPanel = (() => {
     const limVal = k => (typeof lim0[k] === 'number' && isFinite(lim0[k]) && lim0[k] > 0) ? String(lim0[k]) : '';
     const lbDefaultNote = 'blank = station default · ceilings ' + LC.maxHops + ' stages / $' + LC.maxUsdPerMessage + ' / $' + LC.maxUsdPerDay + ' a day, never above the global pool — saved on Enter / blur';
     const limField = (id, k, label, ph, step) => '<label class="refit-field lb-field" for="' + id + '">' + label
-      + '<input id="' + id + '" class="refit-num lb-num" type="number" min="0" step="' + step + '" data-k="' + k + '" placeholder="' + esc(ph) + '" value="' + esc(limVal(k)) + '" /></label>';
+      + '<input id="' + id + '" class="refit-num lb-num" ' + (step === '1' ? 'type="number" min="0" step="1"' : 'type="decimal" inputmode="decimal" autocomplete="off"') + ' data-k="' + k + '" placeholder="' + esc(ph) + '" value="' + esc(limVal(k)) + '" /></label>';
     /* SEND IT A JOB (2026-09-30, issue #28: "I still haven't figured out how to add a new work item to an INBOX"): the INBOX card
        opens on the one thing a Commander came to do — type the job, send it down the line. It is the same real job the TEST view's
        RUN ONE REAL JOB sends (H.runSample → POST /api/routing/sample: real agents, real cost, delivered to the OUTBOX), its verdict
@@ -1402,7 +1402,12 @@ const WorkflowPanel = (() => {
     const saveLimits = () => {
       if (!lbNums.length || typeof H.station().setPropLimits !== 'function') return;
       const raw = {};
-      for (const n of lbNums) { const v = String(n.value || '').trim(); if (v !== '' && isFinite(+v) && +v > 0) raw[n.dataset.k] = +v; }
+      let wrong = '';   // what cannot be read clears nothing: the saved limits stay, and the field keeps its text
+      for (const n of lbNums) {
+        const v = U.money(n); n.classList.toggle('is-error', !!v.why);
+        if (v.why) wrong = wrong || lbName(n.dataset.k) + ': ' + v.why + '. Nothing was saved.'; else if (v.n > 0) raw[n.dataset.k] = v.n;
+      }
+      if (wrong) { H.sfx('bad'); if (lbNote) lbNote.textContent = wrong; return; }
       const res = H.station().setPropLimits(p.id, Object.keys(raw).length ? raw : null);
       if (!res || !res.ok) { H.sfx('bad'); return; }
       const next = JSON.stringify(res.limits || null);

@@ -23,7 +23,7 @@ function form() {
   } } };
   const h = { esc: String, sfx() {}, notify() {}, fmtRel: String, consoleSection: {}, present: [{ id: 'nova', name: 'Nova' }], sel: 0 };
   const module = { exports: {} };
-  const ctx = vm.createContext({ document, console, module, Harness, Event: function (t) { return event(t, { bubbles: false }); }, setTimeout: () => 0, setInterval: () => 0, clearInterval() {},
+  const ctx = vm.createContext({ document, console, U: require('../frontend/js/util.js'), module, Harness, Event: function (t) { return event(t, { bubbles: false }); }, setTimeout: () => 0, setInterval: () => 0, clearInterval() {},
     localStorage: { getItem: () => null, setItem() {} }, window: {}, StationUI: { h }, AutomationWindow: { registerLane: f => { lane = f; } } });
   vm.runInContext(read('loop-templates.js'), ctx); ctx.LoopTemplates = module.exports;
   vm.runInContext(read('windows/loops.js'), ctx);
@@ -83,6 +83,17 @@ function form() {
     f.kind([...f.body.querySelectorAll('#lp-shapes button')][1].dataset.tpl); f.kind('build-test-verify'); A.eq(f.$('#lp-dir').value, 'C:/a', 'the folder is remembered');
     A.ok(f.answers['C:/a'].length === 1, 'and read'); await f.say('C:/a', { cmd: 'check-a', why: 'found' }); f.goal('Again');
     A.ok(f.start(), 'so START can appear');
+  }
+  { // the daily limit (U.money): what cannot be read is no "no limit"
+    const f = form(); f.goal('Fix the tests'); f.folder('C:/a'); await f.say('C:/a', { cmd: 'check-a', why: 'found' });
+    const cap = v => { f.$('#lp-cap').value = v; f.$('#lp-cap').dispatchEvent(event('input')); }, limit = f.$('#lp-limit');
+    for (const odd of ['5-10', '1,000', 'ten', '-1']) {
+      cap(odd); A.ok(!f.start() && !limit.hidden && /^Daily limit: (that is not a number|enter 0 or more)/.test(limit.textContent), odd + ': the goal waits and says why: ' + limit.textContent);
+      await f.press(); A.eq(f.sent('/api/loops'), [], 'and nothing is started');
+    }
+    cap('2,50'); A.ok(f.start() && limit.hidden && /\$2\.50 a day/.test(f.$('#lp-ready').textContent), '2,50 is two and a half: ' + f.$('#lp-ready').textContent);
+    await f.press(); f.answers.try({ ok: true, j: {} }); await tick(); await tick();
+    A.eq(f.sent('/api/loops').map(p => p.perDayUsd), [2.5], 'and that is the limit the station gets');
   }
   A.report('goal-folder-check.test');
 })().catch(e => { console.error(e); process.exit(1); });

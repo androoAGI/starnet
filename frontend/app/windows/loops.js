@@ -580,7 +580,7 @@
           t.shape.map(s => '<span class="lp-step-i">' + esc(s) + '</span>').join('<span class="lp-step-sep">›</span>') + '</div>' +
         '<div class="mc-detail ' + (t.rigor === 'hard' ? '' : 'dim') + '" style="margin-bottom:8px">' + esc(tpl.rigorNote(t)) + '</div>' +
           '<label class="mc-lbl">Stop for the day after <span class="dim">(0 = no limit)</span>' +
-            '<div class="lp-dir"><span class="dim">$</span><input id="lp-cap" class="key-input" type="number" min="0" step="0.5" value="' + esc(String(dailyCap)) + '"></div></label>' +
+            '<div class="lp-dir"><span class="dim">$</span><input id="lp-cap" class="key-input" type="decimal" inputmode="decimal" autocomplete="off" value="' + esc(String(dailyCap)) + '"></div></label>' +
           (source ? '<pre id="lp-prev"></pre>' : '<details class="lp-preview"><summary>Preview the full instructions</summary><pre id="lp-prev"></pre></details>') +
         '</details>';
       const purpose = formEl.querySelector('textarea.lp-p');
@@ -687,9 +687,11 @@
       return {
         workdir: dirEl ? (dirEl.value || '').trim() : '',
         agentId: loopAgentId,
-        perDayUsd: capEl ? Math.max(0, parseFloat(capEl.value) || 0) : 0
+        perDayUsd: capEl && !U.money(capEl).why ? U.money(capEl).n : 0
       };
     }
+    // a daily limit that cannot be read is no "no limit": the goal waits, and #lp-limit says why
+    const capWhy = () => { const el = formEl.querySelector('#lp-cap'), why = el ? U.money(el).why : ''; return why && 'Daily limit: ' + why + '.'; };
     /* gate — reveal step 3 once the loop is actually describable, and keep the summary + prompt preview in
        sync. Nothing is DISABLED here: a missing field simply means there is not yet a loop to summarise,
        which is a statement of fact rather than a permission wall. */
@@ -711,9 +713,9 @@
         // loopjob-store caps the whole objective, including the stopping instructions.
         const excess=spec.objective.length-4000;
         const limit=body.querySelector('#lp-limit');
-        limit.textContent=excess>0?'Shorten the task by '+excess+' characters so the full instructions fit.':'';
-        limit.hidden=excess<=0;
-        if (excess>0) { s3.hidden=true; return; }
+        limit.textContent=excess>0?'Shorten the task by '+excess+' characters so the full instructions fit.':capWhy();
+        limit.hidden=!limit.textContent;
+        if (!limit.hidden) { s3.hidden=true; return; }
       }
       if (missing.length || needDir) { s3.hidden = true; return; }
       s3.hidden = false;
@@ -730,7 +732,7 @@
     async function createLoop() {
       const tpl = T(); const t = tpl && tpl.get(pickedId); if (!t) return;
       const values = currentValues(), extra = currentExtra();
-      if (tpl.buildSpec(t,values,extra).objective.length>4000) { gate(); return; }
+      if (tpl.buildSpec(t,values,extra).objective.length>4000 || capWhy()) { gate(); return; }
       const missing = tpl.requiredMissing(t, values);
       if (missing.length) {
         sfx('bad');

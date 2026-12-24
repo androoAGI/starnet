@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const text=fs.readFileSync('frontend/app/stationui.js','utf8');
+const {money}=require('../frontend/js/util.js');
 const code=text.slice(text.indexOf('  const BG_KEYS ='),text.indexOf('  // MODELS panel'));
 const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
@@ -11,7 +12,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const caps={perRun:1,perAgent:2,perDay:3,global:4};
   const status={caps,saved:caps,envDefaults:caps,spentToday:0.5,lifetime:1,runs:2,accounting:{complete:true,durable:true}};
   if(mode==='unknown'){status.accounting.complete=false;status.spentToday=status.lifetime=null;}
-  vm.runInNewContext(code+';wireBudget(body)',{U:{bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
+  vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
   assert.equal(node('#bg-save').disabled,true);node('#bg-save').click();assert.equal(posts,0);
   if(mode==='failed')reject(new Error('offline'));else resolve(mode==='malformed'?{}:status);
   await tick();
@@ -26,7 +27,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
    appendChild(c){this.children.push(c);return c;},setAttribute(k,v){this.attrs[k]=String(v);},addEventListener(k,fn){this[k]=fn;},focus(){}};return n;};
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
-  vm.runInNewContext(code+';wireBudget(body)',{U:{bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
+  vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
    fmtUsd:n=>'$'+n,sfx(){},esc:String,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };
@@ -56,13 +57,16 @@ const tick=()=>new Promise(r=>setImmediate(r));
   h2.node('#bg-perDay').value='30';h2.node('#bg-save').click();await tick();
   assert.deepEqual(h2.posts[1],['/api/budget/caps',{perDay:30}],'a real new value is saved');
  }
- // ---- what the number field cannot read ("5-10", "1e", "1e400") comes as '' with validity.badInput: it is no number, never "no limit" (12-24) ----
+ // ---- what is no number is never "no limit"; a decimal comma is a decimal point; "1,000" could be either, so it is not guessed (12-24) ----
  {
   const envDefaults={perRun:0,perAgent:0,perDay:25,global:0},caps={...envDefaults,perRun:2};
   const {node,posts}=harness({caps,saved:{perRun:2},envDefaults,spentToday:0,lifetime:0,runs:0,accounting:{complete:true,durable:true}});await tick();
-  const f=node('#bg-perRun');f.value='';f.validity={badInput:true};node('#bg-perDay').value='30';node('#bg-save').click();await tick();
-  assert.equal(posts.length,0,'nothing is saved, the good field neither');assert.match(node('#budget-msg').textContent,/^PER RUN: that is not a number\. Nothing was saved\./);
-  f.validity={badInput:false};node('#bg-perDay').value='25';node('#bg-save').click();await tick();
+  const f=node('#bg-perRun');node('#bg-perDay').value='30';
+  for(const odd of ['5-10','1e','1e400','1,000','1.000,50','two']){f.value=odd;node('#bg-save').click();await tick();
+   assert.equal(posts.length,0,odd+': nothing is saved, the good field neither');assert.match(node('#budget-msg').textContent,/^PER RUN: that is not a number .*Nothing was saved/,odd);}
+  f.value='-5';node('#bg-save').click();await tick();assert.equal(posts.length,0);assert.match(node('#budget-msg').textContent,/^PER RUN: enter 0 or more/);
+  f.value='2,50';node('#bg-save').click();await tick();assert.deepEqual(posts.pop(),['/api/budget/caps',{perRun:2.5,perDay:30}],'2,50 is two and a half');
+  f.value='';node('#bg-perDay').value='25';node('#bg-save').click();await tick();
   assert.deepEqual(posts,[['/api/budget/caps',{perRun:null}]],'a really empty field is still no limit (here: back to the default, which is none)');
  }
  // ---- one agent at its own limit has a line too, without a RESUME: the field on this page raises it ----

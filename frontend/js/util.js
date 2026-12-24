@@ -108,6 +108,17 @@ const U = {
     return (neg ? '-$' : '$') + s;
   },
 
+  /* THE ONE READER OF A TYPED AMOUNT (every money field). A number field drops the comma of "2,50" and leaves 250, so a money field is
+     type="decimal": no type a browser knows, which makes it a plain text field that keeps what was typed (its look: app-windows.css).
+     One comma is the decimal point of a person who writes 2,50. "1,000" could be a thousand or one, so it is refused like "5-10".
+     Returns { n, empty, why }: `why` is '' or says what is wrong, and then nothing may be saved. */
+  money(el) {
+    const raw = String((el && el.value) || '').trim(), odd = !!(el && el.validity && el.validity.badInput);
+    const text = /^-?\d*,\d*$/.test(raw) && !/^-?[1-9]\d*,\d{3}$/.test(raw) ? raw.replace(',', '.') : raw;
+    const n = raw === '' ? 0 : /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
+    return { n, empty: raw === '' && !odd, why: odd || !isFinite(n) ? 'that is not a number (write 1000 or 2.50)' : n < 0 ? 'enter 0 or more' : '' };
+  },
+
   /* CANONICAL token-count formatter — compact k/M with one decimal under 10, rounded above, so
      1234 -> "1.2k" and 3,400,000 -> "3.4M". Mirrors the context-gauge convention. */
   tokens(n) {
