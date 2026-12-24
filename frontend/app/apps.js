@@ -85,13 +85,13 @@
     const last = Math.max(a.updatedAt || 0, a.changedAt || 0);
     parts.push(last ? 'Updated ' + ago(last) : a.builtAt ? 'Built ' + ago(a.builtAt) : 'Not built yet');
     const s = a.schedule;
-    if (s && s.missing) parts.push('its refresh routine was removed');
+    if (s && s.missing) parts.push('its schedule was removed');
     else if (s) {
       const next = Object.prototype.hasOwnProperty.call(s, 'nextFireAt') ? s.nextFireAt : s.nextRunAt;
-      if (s.enabled === false) parts.push('refresh paused' + (routinesOn ? '' : ' · routines are OFF'));
+      if (s.enabled === false) parts.push('refresh paused' + (routinesOn ? '' : ' · scheduling is off'));
       else if (s.held === 'halted') parts.push('refreshes stopped by E-STOP');
       else if (s.held === 'degraded') parts.push('refreshes paused — scheduler storage needs recovery');
-      else if (s.held === 'off' || !routinesOn) parts.push('refreshes ' + s.display + ' — but routines are OFF');
+      else if (s.held === 'off' || !routinesOn) parts.push('refreshes ' + s.display + ' — but scheduling is off');
       else if (s.blocked) parts.push('refreshes ' + s.display + ' — skipped for now: ' + s.blocked);   // the station says it for as long as it holds
       else parts.push('refreshes ' + s.display + (next ? ' · next ' + when(next) : ''));
       if (s.lastStatus === 'error') parts.push('last refresh failed' + (s.lastError ? ': ' + String(s.lastError).slice(0, 90) : ''));
@@ -372,8 +372,23 @@
     toggle.textContent = editing ? '‹ Apps' : draft ? 'Resume draft' : '+ New app';
     home.querySelector('.apps-h').textContent = editing ? 'New app' : 'Your apps';
   }
+  // The list is drawn anew under the key that was pressed (a delete, a rename): the keyboard stays on the same app, or on the one
+  // that took its place, and never falls out of the window (after the last delete Escape closed nothing).
+  function keepPlace() {
+    const rows = [...listEl.querySelectorAll('.app-row')], at = rows.findIndex(r => r.contains(document.activeElement));
+    if (at < 0) return null;
+    const id = rows[at].dataset.app, open = !rows[at].querySelector('.app-actions').hidden;
+    return () => {
+      const now = [...listEl.querySelectorAll('.app-row')], row = now.find(r => r.dataset.app === id) || now[Math.min(at, now.length - 1)];
+      if (!row) { listEl.closest('.apps-home').querySelector('#app-name').focus(); return; }
+      const manage = row.querySelector('.app-manage');
+      if (row.dataset.app !== id || !open) { row.querySelector('.app-row-name').focus(); return; }
+      row.querySelector('.app-actions').hidden = false; manage.setAttribute('aria-expanded', 'true'); manage.focus();
+    };
+  }
   function rerenderList() {
     if (!listEl || !listEl.isConnected) return;
+    const back = keepPlace();
     showView();
     const error = listEl.parentElement.querySelector('.apps-error');
     error.hidden = !loadError;
@@ -399,6 +414,7 @@
     listEl.querySelectorAll('[data-app-delete]').forEach(btn => {
       ArmConfirm.wire(btn, { armedLabel: 'SURE? DELETE', restLabel: 'DELETE', timeoutMs: 4000, onConfirm: () => removeApp(btn.dataset.appDelete) });
     });
+    if (back) back();
   }
   // RENAME: the name becomes a field in place; Enter saves, Escape (or leaving it unchanged) puts the name back
   function startRename(id) {
