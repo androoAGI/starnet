@@ -98,9 +98,15 @@ const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").tri
     const answer = station.hold('/api/transcript'); p.App.openWorkstream(w.id); await p.settle();
     p.Chat.beginInterview(() => {}, { keepRows: true }); p.Chat.typeLine([{ text: 'one second, Commander', cps: 9999, holdAfter: 0 }], () => {}); for (let i = 0; i < 200 && !log().some(x => /one second/.test(x)); i++) await p.sleep(10);
     A.ok(log().some(x => /one second/.test(x)) && !log().some(x => /heard you/.test(x)), name + ': the first line is said before the history arrives');
+    let picked = ''; p.Chat.choices([{ label: 'a tap', value: 'yes' }], item => { picked = item.value; });
     await answer(); await p.sleep(5); await p.settle();
     const at = log(), said = at.findIndex(x => /one second/.test(x)), read = at.findIndex(x => /heard you/.test(x));
     A.ok(read >= 0 && said > read && at.filter(x => /one second/.test(x)).length === 1, name + ': and it still stands, under the history: ' + JSON.stringify(at));
+    p.document.querySelector('#chat-log .choice').onclick(); A.eq(picked, 'yes', name + ': the answers under it still work');
+    // another chat opened meanwhile: its own rows are drawn once, also when its history arrives after them (Codex OV15)
+    const b = p.chat('Beside', 'mira'), later = station.hold('/api/transcript'); station.write(b.id, 'user', 'more from the phone'); station.write(b.id, 'assistant', 'read'); p.App.openWorkstream(b.id); await p.settle();
+    await later(); await p.sleep(5); await p.settle();
+    const beside = log(); A.eq([beside.filter(x => /hi⧉/.test(x)).length, beside.filter(x => /read⧉/.test(x)).length, beside.filter(x => /one second/.test(x)).length], [1, 1, 0], name + ': another chat draws its own rows once: ' + JSON.stringify(beside));
     p.Chat.endInterview();
   }
   A.report('chat-drawn-again.test');

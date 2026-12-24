@@ -12561,10 +12561,10 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
-  let askRows = null; const holdAsked = () => { if (!interview || !askRows || !log) return null; const own = [...log.children].filter(r => !askRows.has(r)); return () => { askRows = new WeakSet(log.children); log.append(...own); }; };   // an interview's lines are in no history: a history read that lands during it draws the chat again and puts them back under it
+  let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : null; };   // an interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null; opts = opts || {};
-    clearChoices(); askRows = opts.keepRows && log ? new WeakSet(log.children) : null;
+    clearChoices(); askRows = opts.keepRows ? new WeakSet() : null;
     askHint = opts.placeholder || 'answer to wake your agent…'; boxHint();
     status(opts.status || 'waking…');
   }
@@ -12577,7 +12577,7 @@ const Chat = (() => {
   }
   // which question is on screen: whose setup it is, its panel's question (dialogue.js) or its row of choices here (intake.js)
   function setupQuestion() { return [interview, typeof Dialogue !== 'undefined' && Dialogue.asking ? Dialogue.asking() : null, [...activeChoiceRows][0]]; }
-  function echoUser(text) { addUser(text); }
+  function echoUser(text) { addUser(text); if (log) asks(log.lastElementChild); }
   // scaffold the COMMS input with a starter the Commander finishes typing (the awakening's open CONTEXT
   // question uses this so a chip seeds "what i'm building: …" instead of committing a half-empty answer).
   /* A PREPARED HAND-OFF KEEPS ITS QUEST (release audit 2026-11-28). HAND TO with COMMS busy only prepares the ask, and it used
@@ -12664,7 +12664,7 @@ const Chat = (() => {
       };
       rowEl.appendChild(b);
     });
-    log.appendChild(rowEl); autoscroll();
+    log.appendChild(rowEl); if (typeof asks === 'function') asks(rowEl); autoscroll();
     return rowEl;   // caller (curiosity nudge) keeps a handle so the chip row can be retired with its prompt
   }
 
@@ -12700,7 +12700,7 @@ const Chat = (() => {
       const cps = seg.cps || 40;
       setTimeout(stepOne, (1000 / cps) * (0.6 + Math.random() * 0.8));
     }
-    stepOne();
+    stepOne(); if (typeof asks === 'function') asks(log.lastElementChild);   // its row stands with the first letter
     return () => { killed = true; };
   }
 
