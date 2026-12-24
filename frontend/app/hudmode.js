@@ -423,6 +423,16 @@
     .filter(Boolean).map(p => String(p).split(/[\\/]/).pop());
   const uniq = list => Array.from(new Set(list));
 
+  /** A later workflow step is sent the station's own framing ("PIPELINE HANDOFF — you are stage 2 of a work line…"). Its card says
+      which step it is and what the workflow was asked, never the framing. Any other words come back as they are. */
+  function jobWords(text) {
+    const raw = String(text == null ? '' : text), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\s*/.exec(raw);
+    if (!step) return raw;
+    const asked = /^The original request was:\s*([\s\S]*?)(?=\s*(?:\n\n|The upstream stage \(|$))/.exec(raw.slice(step[0].length));
+    const from = asked && asked[1] ? jobWords(asked[1]) : '';
+    return 'Workflow step ' + step[1] + (from && !/^PIPELINE HANDOFF/.test(from) ? ': ' + from : '');
+  }
+
   /** What a live run is about: the Commander's words in the conversation that owns it (its stream lists
       the run), else that conversation's title. '' when no conversation on this page owns the run. */
   function taskOfRun(runId, streams, streamId) {
@@ -433,11 +443,11 @@
         if (h[i] && h[i].role === 'user') {
           // a goal-loop step is not the Commander's words: the run's task is the GOAL it works toward (org P29-sys wiring)
           const step = (typeof GoalLoop !== 'undefined' && GoalLoop.stepOfTurn) ? GoalLoop.stepOfTurn(h[i]) : null;
-          const t = oneLine(step != null ? step : textOf(h[i].content), 200);
+          const t = oneLine(step != null ? step : jobWords(textOf(h[i].content)), 200);
           if (t) return { task: t, streamId: s.id || '' };
         }
       }
-      return { task: oneLine(s.title || '', 200), streamId: s.id || '' };
+      return { task: oneLine(jobWords(s.title), 200), streamId: s.id || '' };
     }
     return { task: '', streamId: '' };
   }
@@ -541,7 +551,7 @@
         asked: wk.runId ? askLineOf(feed, String(wk.runId), wk.agentId, nameOf, t, !running) : null,
         time: running ? (wk.startedAt ? fmtElapsed(t - wk.startedAt) : '') : (endAt ? fmtAgo(t - endAt) : ''),
         sortAt: running ? (wk.startedAt || t) : endAt,
-        task: oneLine(wk.prompt, 200) || 'Delegated work',
+        task: oneLine(jobWords(wk.prompt), 200) || 'Delegated work',
         result: readableText(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
         directions: arr(wk.steerHistory).map(s => (s && s.status === 'applied' ? 'Direction applied: ' : 'Direction queued: ') + ((s && s.text) || '')),
         canSteer: running && !!wk.canInterrupt, canStop: running && !!wk.canInterrupt,
@@ -584,7 +594,7 @@
         key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
         asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
-        task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
+        task: oneLine(jobWords(row.title || row.deliveryPrompt || row.sessionTitle), 200) || 'Task',
         result: readableText(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
         tools: uniq(arr(row.toolTrace).map(x => x && x.name && toolLabel(x.name)).filter(Boolean)),
         outputs: artifactNames(row.artifacts), directions: [],
@@ -611,7 +621,7 @@
         out.push({
           key: 'brief:' + (b.id || b.streamId), kind: 'done', runId: '', agentId: b.agentId || 'agent', name: w.name, color: w.color, running: false,
           state: FINISH.clarifying[0], status: FINISH.clarifying[1], time: at ? fmtAgo(t - at) : '', sortAt: at || t, asked: null,
-          task: oneLine(b.originalDirective, 200) || 'Task',
+          task: oneLine(jobWords(b.originalDirective), 200) || 'Task',
           result: [text].concat(arr(q.options).map(o => String(o == null ? '' : o).trim()).filter(Boolean).map(o => '- ' + o)).join('\n'),
           tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: b.streamId
         });
@@ -1467,7 +1477,7 @@
     active: () => S.active, currentView: () => S.view, pinned: () => S.pinned,
     // pure model — exported for tests
     createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed, onAskSettled, askGlance, askWords,
-    view: view, workItems, feedSummary, activityView, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
+    view: view, workItems, feedSummary, activityView, jobWords, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
     _feed: () => S.feed, _render: render, _poll: poll, _pollHistory: pollHistory
   };
 });
