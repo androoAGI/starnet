@@ -8968,7 +8968,7 @@ const World = (() => {
     const label = question ? 'AWAITING YOUR ANSWER' : 'AWAITING APPROVAL';
     ctx.save();
     ctx.font = AWAIT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const tw = ctx.measureText(label).width, pad = 3; let ty = y - 22; for (let i = 0; i < 5 && onSign(x - tw / 2 - pad, ty - 9, tw + pad * 2 + 2, 12); i++) ty -= 8; if (ty - 9 < -panY / scale) ty = y + 12;   // clear of the room's name sign: above it, or under the feet when the view ends there
+    const tw = ctx.measureText(label).width, pad = 3; let ty = y - 22; for (let i = 0; i < 5 && onSign(x - tw / 2 - pad, ty - 9, tw + pad * 2 + 2, 12); i++) ty -= 8; if (ty < y - 22 && ty - 9 < -panY / scale && !onSign(x - tw / 2 - pad, y + 3, tw + pad * 2 + 2, 12)) ty = y + 12;   // clear of the room's name sign: above it, or under the feet when the view ends there
     // a small dark plate behind the text so it stays legible over any floor
     ctx.globalAlpha = 0.72; ctx.fillStyle = '#160d02';
     ctx.fillRect(x - tw / 2 - pad, ty - 9, tw + pad * 2, 12);

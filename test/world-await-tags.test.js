@@ -41,7 +41,7 @@ const onSign = (/, (onSign=\(x,y,w,h\)=>\{.*?return false;\});/.exec(src) || [])
   const ctx = { save() {}, restore() {}, measureText: t => ({ width: t.length * 3 }), fillRect() {}, fillText() {} };
   const at = (px, py, panY = 0) => Function('ctx', 'RoomScope', 'panY', `const ${onSign},scale=1,AWAIT_FONT='test',awaitPrompt=null,agent=null,crewIsAwaiting=()=>true,bodyPosX=b=>b.px,bodyPosY=b=>b.py;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx, RoomScope, panY)(1000, { px, py, pendingApprovals: new Map([['q', { question: true }]]) });
   A.ok(over({ x: 70, y: 77, w: 60, h: 12 }) && [[100, 100], [70, 96], [140, 108], [100, 92]].every(p => !over(at(...p))), 'the waiting tag of an agent under a sign stands clear of it, wherever they stand');
-  A.eq([at(100, 200).y, at(100, 90, -65).y > 90], [200 - 31, true], 'away from a sign it stays right above the head, and where the view ends above the sign it goes under the feet');
+  A.eq([at(100, 200).y, at(100, 200, -195).y, at(100, 90, -65).y], [200 - 31, 200 - 31, 90 + 3], 'away from a sign it stays right above the head, also at the edge of the view; where the view ends above the sign it goes under the feet');
   const p = A.fnBody(src, 'function drawActivityPlates(');
   A.ok(/onSign\(x,y,w,H\) \|\| placed\.some/.test(p) && /step < 3 \? hits\(x, y\) : onSign\(x, y, w, H\)/.test(p) && /if \(onSign\(x, y, w, H\) \|\| b\.operatorPost/.test(p) && /!onSign\(sx, y \+ H - 1, 0\.6, stem\)/.test(p),
     'the working tag steps up past a sign, or beside its agent, and its stem never crosses the name');
