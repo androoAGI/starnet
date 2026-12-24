@@ -535,6 +535,23 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     eq(A.page(four,{key:'d',wsId:'d',slot:3},false).rows.map(r=>r.key).join(''),'abcd','a pinned chat you press does not jump up');
     eq(A.page([row('p','read',{pinned:true})],null,false),{rows:[row('p','read',{pinned:true})],cut:2,more:''},'one pinned chat alone: one row, nothing folded');
   }
+  // THE CHAT IN COMMS ALWAYS HAS ITS ROW (12-24): after a restart, or opened from the bell, its agent was lit with nothing under it
+  {
+    const C=load('crewactivity','CrewActivity',{App:{sessionDisplayName:w=>w.title},Workstreams:{get:()=>null}});
+    const chat={id:'x',title:'Prices',lastActiveAt:7}, rest=(items,anchor=null)=>C.rest(items,anchor,chat).map(r=>r.key+(r.reading?'*':'')).join();
+    eq([rest([]),rest(all),rest([row('x','new')]),rest([row('w','working'),row('x','failed')])],['chat:x*','q,w,c,chat:x*','x*','w,x*'],
+      'the open chat has one row under a folded agent, also with nothing new in it');
+    eq([rest([{...row('need:1','needs'),wsId:'x'}]),rest([{...row('work:1','working'),wsId:'x'}]),rest([{...row('p','read'),wsId:'x',pinned:true}])],['need:1*','work:1*','p*'],
+      'its question, its job or its pin is that row: never a second one beside it');
+    eq(C.rest([],null,chat)[0],{key:'chat:x',wsId:'x',title:'Prices',state:'read',detail:'',at:7,reading:true},'a chat with no news reads under its own name and age');
+    const busy=[row('a','needs'),row('b','working'),row('c','working')], page=(...a)=>{const p=C.page(...a);return [p.rows.map(r=>r.key).join(),p.more];};
+    eq(page(C.rest(busy,null,chat),null,false),['a,b,chat:x','1 more working'],'and it stands in sight however much the agent does');
+    eq(page(C.rest([{...row('work:1','working'),wsId:'x'}],{key:'chat:x',wsId:'x',slot:0},chat),{key:'chat:x',wsId:'x',slot:0},false),['work:1',''],'pressed in the list, then taken over by a job: one row still');
+    eq(C.inside(all,C.rest(all,null,{...chat,id:'n'})),['failed','1 failed, 1 new'],'the head counts only what is not on show');
+    ok(/if\(active && read!==active\.id\) \{if\(read\) came=active\.id;read=active\.id;\}/.test(railSource) &&
+      /if\(!open && shut\.has\(id\) && id===reader && reading && came===reading\.id\) items\.push\(CrewActivity\.rest\(work,null,reading\)\.find\(r=>r\.reading\)\);/.test(railSource) &&
+      /came='';\s*if\(current\(\)===id\) choose\(null\);/.test(railSource),'a card folded by hand lists nothing, until another of its chats is opened: then that one');
+  }
   // a pin holds the chat, whatever stands for it now: its question, its job or itself, and one row of them
   {
     const run=(w,needs,jobs)=>{

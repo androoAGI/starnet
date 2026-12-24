@@ -177,14 +177,10 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   W.hydrate('s23', saved);
   limit(null);
   A.eq(find('no-such-match'), none('No agents or chats found.'), 'with all rooms showing nothing limits the search, and the words stay as they were');
-  // A chosen agent limits the chats and never the agents.
+  // The agent whose row is open limits nothing (Andrew 12-24): the box searches every agent and all their chats, and says so when it finds none.
   limit(null, 'pilot');
-  A.eq([find('no-such-match'), find('Orchid')], [none('No agents or Orchid chats found.'), [false, true, []]], 'a chosen agent: the line says whose chats were searched');
-  limit(home, 'pilot');
-  A.eq(find('nebula-needle'), none('No agents or Orchid chats found in ' + station.rooms().find(r => r.id === home).name.toUpperCase() + '.'), 'a room and an agent in it limit the chats together');
-  // The Overseer's chats are searched on the whole station, whatever the room: the line must not say "in CODE LAB" about them.
-  limit(lab, 'agent');
-  A.eq([find('nebula-needle'), find('Orchid notes')], [[true, true, ['s23']], none('No agents in CODE LAB and no NOVA chats found.')], 'the room limits the agents, and only the agents, once the Overseer is chosen');
+  A.eq([find('no-such-match'), find('nebula-needle')], [none('No agents or chats found.'), [true, true, ['s23']]], 'with an agent open the chats of the others are found, and nothing found speaks for the whole crew');
+  A.eq(find('Orchid'), [false, true, ['s17']], 'an agent and the chats that name them are found together');
   rooms._reset(); ctx.railAgentFilter = null;
   delete ctx.RoomScope;
   A.eq(find('nebula-needle'), [true, true, ['s23']], 'loaded history completes the same search');

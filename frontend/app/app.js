@@ -43,7 +43,7 @@ const App = (() => {
       if (bridgeAuthorityObserver && bridgeObservedEmpty && !bridgeObservedEmpty.has(empty)) { bridgeObservedEmpty.add(empty); try { bridgeAuthorityObserver.observe(empty, { childList: true, characterData: true }); } catch (_) {} }
     }
     const sig = el('sig'), bars = sig && sig.querySelector('b');
-    if (sig && bars) { sig.classList.remove('down'); sig.classList.add('standby'); if (sig.childNodes[0].nodeValue !== 'CONNECTING ') sig.childNodes[0].nodeValue = 'CONNECTING '; if (bars.textContent !== '▃▃▃▃') bars.textContent = '▃▃▃▃'; }
+    if (sig && bars) { sig.classList.remove('down'); sig.classList.add('standby'); if (sig.childNodes[0].nodeValue !== 'UPLINK ') sig.childNodes[0].nodeValue = 'UPLINK '; if (bars.textContent !== '▃▃▃▃') bars.textContent = '▃▃▃▃'; }
     if (bridgeAuthorityObserver) bridgeAuthorityObserver.takeRecords();   // don't re-enter on our own corrective paint
   }
   function paintBridgeUnavailable() {
@@ -51,7 +51,7 @@ const App = (() => {
     if (chat) { chat.textContent = 'station unreachable'; chat.className = 'status-down'; }
     if (pill) { pill.textContent = 'LINK DOWN'; pill.className = 'down'; }
     if (empty) empty.textContent = 'COMMS unavailable — reconnecting to the station.';
-    if (sig && bars) { sig.classList.remove('standby'); sig.classList.add('down'); sig.childNodes[0].nodeValue = 'LINK DOWN '; bars.textContent = '▁▁▁▁'; }
+    if (sig && bars) { sig.classList.remove('standby'); sig.classList.add('down'); sig.childNodes[0].nodeValue = 'UPLINK '; bars.textContent = '▁▁▁▁'; }
   }
   function beginBridgeAuthorityGate() {
     if (bridgeAuthorityTimer) clearTimeout(bridgeAuthorityTimer);
@@ -4801,7 +4801,7 @@ const App = (() => {
     railAgentFilter = id;
     if (!keepChat && id === 'agent' && typeof RoomScope !== 'undefined' && RoomScope.activeRoomId()) openWorkstream(Workstreams.generalId());
     if (id && railView !== 'sessions') setRailView('sessions', { keepAgentFilter: true });
-    renderSessionSearch();   // a typed search re-scopes to (or back out of) the chosen agent
+    renderSessionSearch();   // a typed search draws again with the rail; it always covers every agent
     renderRail();
     if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     return railAgentFilter;
@@ -5343,7 +5343,7 @@ const App = (() => {
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     const agentHits = typeof StationUI !== 'undefined' && StationUI.filterCrew(q);
     if (!q) return;
-    const inScope = w => w && (!railAgentFilter || railHasAgent(w, railAgentFilter)) && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
+    const inScope = w => w && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
     const hits = Workstreams.search(q).filter(hit => inScope(Workstreams.get(hit.id)));
     for (const hit of hits) {
       const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
@@ -5359,7 +5359,7 @@ const App = (() => {
     const partial = Workstreams.searchIncomplete(inScope);
     if (partial || (!hits.length && !agentHits)) {
       const li = document.createElement('li'); li.className = 'ws-search-empty';
-      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.((agents.get(railAgentFilter) || {}).name || railAgentFilter)) || 'No agents or chats found.'; out.appendChild(li);
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.()) || 'No agents or chats found.'; out.appendChild(li);
     }
   }
   function wireRailSearch() {
@@ -5656,7 +5656,7 @@ const App = (() => {
     if (!n) { if (!railAgentFilter) railShowArchived = false; return; }
     const li = document.createElement('li');
     li.className = 'ws-arch-row' + (railShowArchived ? ' on' : '');
-    li.textContent = railShowArchived ? '▾ hide archived' : '▸ ' + n + ' archived';
+    li.textContent = railShowArchived ? 'hide archived' : n + ' archived';   // the arrow is drawn, as on "4 runs"
     li.title = railShowArchived ? 'hide archived chats' : 'show ' + n + ' archived chat' + (n === 1 ? '' : 's');
     li.onclick = toggleArchived;
     ul.appendChild(li);

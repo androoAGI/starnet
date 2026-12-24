@@ -19,11 +19,12 @@ const CrewRail = (() => {
   function closeCard(id) {
     expanded.delete(id);pins.delete(id);shut.add(id);keepShut();
     if(anchor?.id===id) anchor=null;
+    came='';
     if(current()===id) choose(null);
     sync();
   }
-  // The agent whose row you opened. The rail also marks the agent of the chat on screen, which nobody chose.
-  let chosen=null;
+  // The chat in COMMS, and the one opened since its agent was last folded by hand: a hand-folded card lists that one and nothing else.
+  let read, came='';
   // At the end of a long roster, browsers clamp scrollTop as soon as
   // content shrinks. Keep just the space below the pointer until the
   // user scrolls back, including while the active session list moves.
@@ -222,7 +223,7 @@ const CrewRail = (() => {
     if(aid!==current()) App.filterRailByAgent(aid,true);
     else sync();
   }
-  function pick(aid) {openCard(aid);chosen=aid;choose(aid);}
+  function pick(aid) {openCard(aid);choose(aid);}
   // A card pressed at the lower edge opened below it, and nothing seemed to happen: its first chats come into view.
   function unfoldInSight(id) {
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -255,16 +256,15 @@ const CrewRail = (() => {
     mode=''; waiting=false;
     const search=$('ws-search');
     if(search?.value) {search.value='';search.dispatchEvent(new Event('input'));}
-    App.setRailView('sessions',{keepAgentFilter:finding});
+    App.setRailView('sessions');
     if(go) reveal(go);
-    else if(finding && chosen && !current()) chosen=null;   // every chat, asked for while searching
     else if(p?.aid && RoomScope.showsAgent(p.aid)) choose(p.aid);
     App.refreshRail(); sync();
-    if(!quiet) requestAnimationFrame(()=>{
-      const row=go && $('workstreams').querySelector('.ws-row.sel');
-      (row || (p?.all ? $('ws-search') : access.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
+    requestAnimationFrame(()=>{
+      const row=!quiet && go && $('workstreams').querySelector('.ws-row.sel');
+      if(!quiet) (row || (p?.all ? $('ws-search') : access.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
       if(row) row.scrollIntoView({block:'nearest'});
-      else if(p) stack.scrollTop=p.scroll;
+      else if(p && !(quiet && go)) stack.scrollTop=p.scroll;   // an emptied search box gives the list back where it was
     });
   }
   // Another room: its cards start folded, except the ones pinned open.
@@ -295,13 +295,13 @@ const CrewRail = (() => {
     if(mode && w && Workstreams.activeId()===id) back(w);
   }
   // Looking for something is not a room choice. The selected room stays, and
-  // with it whatever is open in Work. So does the agent whose row is open.
+  // with it whatever is open in Work. The box searches every agent and all
+  // their chats, whoever's row is open (Andrew 12-24). That row is back after.
   function browse(which) {
     const aid=current(), find=which==='find';
-    if(aid!==chosen || !expanded.has(aid)) chosen=null;
     previous={aid,all:find,ws:Workstreams.activeId(),scroll:stack.scrollTop};
     mode=which; rooms.hidden=true; waiting=false;
-    App.setRailView(find?'sessions':'projects',{keepAgentFilter:find && !!chosen});
+    App.setRailView(find?'sessions':'projects');
     App.refreshRail(); sync();
     requestAnimationFrame(()=>{ if(which==='find') $('ws-search').focus(); });
   }
@@ -671,7 +671,7 @@ const CrewRail = (() => {
       const pin=b.querySelector('.ws-pin');
       if(pin && !r.pinned) pin.remove();
       else if(!pin && r.pinned) b.children[2].insertAdjacentHTML('afterend','<span class="ws-pin">'+RailIcons.svg('pin')+'</span>');
-      const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
+      const selected=!!(r.selected || r.reading) || (open && anchor?.id===group.id && anchor.key===r.key);
       // The fast beat belongs to an ask on a timer. A build waiting for its review keeps a steady lamp.
       const dot=({needs:r.urgent?(r.tag==='Approval'?'needsyou approval':'needsyou reply'):'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
       const cls='ws-row'+(selected?' sel':'')+(r.state==='needs'?' attn':'');
@@ -828,6 +828,11 @@ const CrewRail = (() => {
       agents:shown.map(r=>r.dataset.agentId),scope});
     updateSummary(activity);
     left.classList.toggle('cf-expanded',!!selected);
+    // The chat in COMMS keeps its row, however it was opened: at the start, from the bell, a search, Work or the small window.
+    if(active && read!==active.id) {if(read) came=active.id;read=active.id;}
+    const holds=id=>shown.some(r=>r.dataset.agentId===id), first=active && (active.agentId || 'agent');
+    const reader=!active || mode?'':holds(first)?first:shown.find(r=>App.railHasAgent(active,r.dataset.agentId))?.dataset.agentId;
+    const reading=reader && (!scope || reader==='agent' || RoomScope.strictlyInRoom(active))?active:null;
     shown.forEach((row,i)=>{
       const id=row.dataset.agentId, n=row.hasAttribute('data-rs-overseer')?0:i+1;
       const mine=(id==='agent'?list:filtered).filter(w=>App.railHasAgent(w,id));
@@ -864,7 +869,8 @@ const CrewRail = (() => {
         if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
         if(item.need) linked.set(item.wsId,item);
         return false;
-      }):shut.has(id)?[]:CrewActivity.rest(work,anchor?.id===id?anchor:null);
+      }):shut.has(id)?[]:CrewActivity.rest(work,anchor?.id===id?anchor:null,id===reader?reading:null);
+      if(!open && shut.has(id) && id===reader && reading && came===reading.id) items.push(CrewActivity.rest(work,null,reading).find(r=>r.reading));
       // What the folded card keeps to itself stands on its head as one lamp, and in its spoken name.
       const [lamp,told]=open?['','']:CrewActivity.inside(work,items);
       if((badge.dataset.lamp || '')!==lamp) {if(lamp) badge.dataset.lamp=lamp; else delete badge.dataset.lamp;}

@@ -88,20 +88,27 @@ const CrewActivity = (() => {
   }
   // Under a card nobody opened: live work, what waits on the Commander, the chats pinned to stay in sight, and the chat being read. Results that are only new, and
   // failures already in NEEDS YOU, stay folded: on a used station they held every card open with chats months old.
-  function rest(items, anchor) {
-    return items.filter(r => rank[r.state] < 2 || r.pinned || (anchor && (r.key === anchor.key || (!anchor.job && r.wsId === anchor.wsId))));
+  // `reading` is the chat in COMMS, however it was opened: whatever stands for it here (its question, its job, itself) is its row, else it gets one.
+  function rest(items, anchor, reading) {
+    const keep = r => rank[r.state] < 2 || r.pinned || (anchor && (r.key === anchor.key || (!anchor.job && r.wsId === anchor.wsId)));
+    if (!reading) return items.filter(keep);
+    const its = items.filter(r => r.wsId === reading.id), it = its.find(keep) || its[0];
+    const rows = items.filter(r => r === it || keep(r)).map(r => r === it ? {...r, reading:true} : r);
+    if (!it) rows.push({key:'chat:'+reading.id, wsId:reading.id, title:App.sessionDisplayName(reading), state:'read', detail:'', at:reading.lastActiveAt, reading:true});
+    return rows;
   }
   // What a folded card does not show, for the lamp on its head and in words.
   function inside(items, shown) {
-    const hidden = items.filter(r => !shown.includes(r)), n = test => hidden.filter(test).length;
+    const hidden = items.filter(r => !shown.some(s => s.key === r.key)), n = test => hidden.filter(test).length;
     const waiting = n(r => r.state === 'needs'), live = n(r => rank[r.state] === 1), failed = n(r => r.state === 'failed'), fresh = n(r => r.state === 'new' || r.state === 'ready');
     return [waiting ? 'needs' : live ? 'live' : failed ? 'failed' : fresh ? 'new' : '',
       [waiting && waiting + ' waiting for you', live && live + ' working', failed && failed + ' failed', fresh && fresh + ' new'].filter(Boolean).join(', ')];
   }
-  // The first two rows, then every pinned chat, then what is folded: a pin is in sight whatever else the agent does.
+  // The first two rows, then every pinned chat and the one being read, then what is folded: those are in sight whatever else the agent does.
+  const inSight=r=>!!(r.pinned || r.reading);
   function pinsInSight(list) {
     const tail=list.slice(limit);
-    return [...list.slice(0,limit),...tail.filter(r=>r.pinned),...tail.filter(r=>!r.pinned)];
+    return [...list.slice(0,limit),...tail.filter(inSight),...tail.filter(r=>!inSight(r))];
   }
   // Keep the row being read at its old index, even if it finishes or a new job arrives.
   function page(items, anchor, full) {
@@ -113,14 +120,16 @@ const CrewActivity = (() => {
       if (i<0 && !anchor.job && anchor.wsId) i=list.findIndex(r=>!r.job && !r.need && r.wsId===anchor.wsId);
       // The open chat itself asks: its question takes the slot. The chat stood there twice, once as "now" and once as "Approval".
       if (i<0 && !anchor.job && !anchor.need && anchor.wsId) i=list.findIndex(r=>r.need && !r.job && r.wsId===anchor.wsId);
+      // A job stands for the open chat: that is its one row.
+      if (i<0 && !anchor.job && anchor.wsId) i=list.findIndex(r=>r.reading && r.wsId===anchor.wsId);
       // held after its news was read: under the name the chat has now, not the one it had when it was pressed
       const w=i<0 && !anchor.job && anchor.wsId && Workstreams.get(anchor.wsId);
       const row=i<0 ? {...anchor, ...(w ? {title:App.sessionDisplayName(w)} : {}), state:'read', detail:'', need:null, label:''} : list.splice(i,1)[0];
       // a pinned one is in sight at any place, the others only in the first rows
-      list.splice(Math.min(list.length,full || row.pinned?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
+      list.splice(Math.min(list.length,full || inSight(row)?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
     }
     list=pinsInSight(list);
-    const cut=limit+list.slice(limit).filter(r=>r.pinned).length;
+    const cut=limit+list.slice(limit).filter(inSight).length;
     const rows=full?list:list.slice(0,cut);
     const rest=list.slice(cut), count=rest.length;
     const same=count && rest.every(r=>r.state===rest[0].state);
