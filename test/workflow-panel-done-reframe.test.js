@@ -67,7 +67,7 @@ function rig(G, cam) {
   const dock = { classList: classList(['refit-dock']), getBoundingClientRect: () => (dock.classList.contains('is-collapsed') ? G.dockMin : G.dockOpen) };
   const kitBtn = { textContent: '', setAttribute() {} };
   const wfPanel = { getBoundingClientRect: () => G.panel };
-  const root = { querySelector: s => s === '.refit-dock' ? dock : s === '.refit-top' ? { getBoundingClientRect: () => G.top } : s === '#refit-kit-toggle' ? kitBtn : s === '.wf-panel' ? (state.panelOpen ? wfPanel : null) : null,
+  const root = { classList: classList([]), querySelector: s => s === '.refit-dock' ? dock : s === '.refit-dock.is-collapsed' ? (dock.classList.contains('is-collapsed') ? dock : null) : s === '.refit-top' ? { getBoundingClientRect: () => G.top } : s === '#refit-kit-toggle' ? kitBtn : s === '.wf-panel' ? (state.panelOpen ? wfPanel : null) : null,
     querySelectorAll: () => [] };
   const cv = { width: G.W, height: G.H, getBoundingClientRect: () => rect(0, 0, G.W, G.H) };
   const station = { TILE: 24, propById: id => PROPS.find(p => p.id === id) || null, props: () => PROPS, projectGeometry: spy('projectGeometry') };
@@ -110,7 +110,7 @@ function rig(G, cam) {
   }
   const camNow = () => ({ zoom: ctx.zoom, panX: ctx.panX, panY: ctx.panY });
   const screen = id => { const p = PROPS.find(q => q.id === id), t = 24; return rect(p.x * t * ctx.zoom + ctx.panX, p.y * t * ctx.zoom + ctx.panY, (p.x + p.w) * t * ctx.zoom + ctx.panX, (p.y + p.h) * t * ctx.zoom + ctx.panY); };
-  return { ctx, H, api, n, state, dock, open, close, camNow, screen };
+  return { ctx, H, api, n, state, dock, root, open, close, camNow, screen };
 }
 const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
@@ -175,6 +175,17 @@ function reachable(r, G, ids, what) {
   r.close();
   reachable(r, NARROW, LINE.props, 'narrow DONE');
   noBake(r, 'narrow DONE');
+}
+
+/* ---------- 4b. the folded library keeps the card of the picked piece (2026-12-24): the piece is never left under its own card ---------- */
+for (const part of ['p32', 'p40']) {
+  const r = rig(DESK, { zoom: 1.07, panX: 15, panY: 60 });
+  r.root.classList.add('has-selection');
+  A.ok(meets(r.screen(part), DESK.dockMin), 'setup: ' + part + ' was clicked where its card will hang ' + fmt(r.screen(part)));
+  r.open(part);
+  A.ok(!meets(r.screen(part), DESK.dockMin) && !meets(r.screen(part), DESK.panel), part + ' moves out from under its card, clear of the panel too — it sits at ' + fmt(r.screen(part)));
+  const cam = r.camNow(); r.H.focusProp(part, true);
+  A.eq(r.camNow(), cam, '…once: a piece in the clear is left alone');
 }
 
 /* ---------- 5. what DONE must NOT move ---------- */

@@ -3004,11 +3004,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   const initiativeLabel = (id) => { const r = INITIATIVE_RUNGS.find(x => x.id === id); return r ? r.label : String(id || '').toUpperCase(); };
   const STATION_POSTURES = [
     { id: 'careful', label: 'CHECK WITH ME', approval: 'ask',
-      blurb: 'Ask before risky steps. Keep current reach. Autonomy stays unchanged.',
-      agentBlurb: 'Ask first · keep current reach' },
+      blurb: 'Asks before risky steps. Uses only what you placed on the station. Autonomy stays unchanged.',
+      agentBlurb: 'Asks first · only what you placed' },
     { id: 'balanced', label: 'LET IT WORK', approval: 'ask',
-      blurb: 'Turn off Full Access first. Review project access for local work. Autonomy stays unchanged.',
-      agentBlurb: 'Ask first · review project access' },
+      blurb: 'Asks before risky steps. Can work in your approved project folders. Autonomy stays unchanged.',
+      agentBlurb: 'Asks first · approved project folders' },
     { id: 'open', label: 'FULL ACCESS', approval: 'full',
       blurb: 'Skip routine approvals. Review each agent’s reach. Autonomy stays unchanged.',
       agentBlurb: 'Skip routine approvals · review reach' }
@@ -3017,7 +3017,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   const agentPostureOf = (a) => a && STATION_POSTURES.find(P => P.id === (a.approvalMode === 'full'
     ? 'open' : executionProfileId(a) === 'trusted-project' ? 'balanced' : 'careful'));
   async function saveApproval(a, mode) {
-    return savePosture(a, STATION_POSTURES[mode === 'full' ? 2 : 0]);
+    return savePosture(a, mode === 'full' ? STATION_POSTURES[2] : { ...STATION_POSTURES[0], approvalOnly: true });
   }
   // One agent uses the same sealed, reach-aware operation, scoped to its own identity.
   let postureRefusal = '';   // why the last one was not made: the station's reason, or that the person cancelled it

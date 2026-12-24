@@ -515,9 +515,10 @@
     if (!inbox || typeof World === 'undefined') return false;
     const room = st.roomAt(inbox.x, inbox.y);
     if (!room) return false;
-    if (rooms().length > 1) setRoom(room, { pan: true });
-    if (typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.stripOpen?.()) World.frameReviewRoom?.(room);
-    else if (rooms().length === 1 && World.frameReviewRoom) World.frameReviewRoom(room);
+    // Showing all rooms already shows this one: only the camera goes there. Narrowing Crew here hid the agents of every other room,
+    // and nothing widened it again (floorroutes.js frameRoom has the same rule).
+    if (activeRoom) setRoom(room, { pan: true });
+    if (!activeRoom || typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.stripOpen?.()) World.frameReviewRoom?.(room);
     if (watching && (line.steps.length > 1 || line.steps.some(s => s.workstation))) { locator = null; return true; }
     const ids = new Map([[inbox.id, 'INBOX']]);
     for (const s of line.steps) {

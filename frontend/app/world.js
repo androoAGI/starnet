@@ -1685,7 +1685,7 @@ const World = (() => {
       camLerp = null; camLock = null; camUserAt = performance.now();   // the user is driving the camera — stop any focus ease, release any follow-lock, reset the cinecam idle clock
       cameraMoved();
     }, { passive: false });
-    cv.addEventListener('mousedown', ev => { camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; });
+    cv.addEventListener('mousedown', ev => { camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; }); cv.addEventListener('contextmenu', ev => { const wp = toWorld(ev); if (wp && agentHit(wp)) ev.preventDefault(); });   // right button on an agent: its dossier, not the browser's own menu
     cv.addEventListener('mousemove', ev => {
       if (drag) {
         const c = toCanvas(ev);
@@ -1737,7 +1737,7 @@ const World = (() => {
       const hit = agentHit(wp);
       if (hit) {
         if (hit === agent && activity !== 'task') { agent.dir = 'south'; setGlance('south', 1000, performance.now()); curiositySay(SELF_GREET, 0.8, performance.now()); }   // eye contact for the Commander
-        if (onClick) onClick(hit.agentId || hit.id);
+        if (onClick) onClick(hit.agentId || hit.id, ev.button === 2);   // the right button asks for the dossier
         return;
       }
       if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;

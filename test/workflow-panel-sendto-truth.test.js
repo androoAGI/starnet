@@ -251,7 +251,7 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   const out = sr => strip(f.finOnwardHTML(Object.assign({ key, view, runs }, sr)));
   A.ok(/^SENT ON to LINE B — its crew works this result next, at its own cost$/.test(out({ sentTo: { line: lineB(), jobId: 'job-2', name: '' } })), 'the FINISH card says SENT ON from the job\'s record — ' + out({ sentTo: { line: lineB(), jobId: 'job-2' } }));
   A.ok(/^NOT SENT ON to LINE B — LINE B reached its \$1\.00 daily limit$/.test(out({ sentTo: { line: 'x', name: 'B', refused: 'LINE B reached its $1.00 daily limit' } })), '…NOT SENT ON with why');
-  A.ok(/^SEND TO this line sends its finished work on to LINE B — WORK › LAST JOBS shows that line’s job, or why it was not sent$/.test(out({ sentTo: null, onward: [{ lineId: lineB() }] })), '…and with no record yet, only that the line sends on');
+  A.ok(/^SEND TO this line sends its finished work on to LINE B\. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history\.$/.test(out({ sentTo: null, onward: [{ lineId: lineB() }] })), '…and with no record yet, only that the line sends on');
   A.eq(out({ sentTo: null, onward: [] }), '', 'a line that sends nowhere says nothing');
   A.eq(strip(f.finOnwardHTML({ key, view: { ok: false, stages: [], usd: 0 }, runs, sentTo: { line: 'x', name: 'B' } })), '', 'a job that did not finish cleanly is never said to be sent on');
   // the card wires both: the promise in ③'s tip and under it (before a result), the outcome beside RAN / COST / SAID

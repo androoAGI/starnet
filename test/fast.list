@@ -275,6 +275,7 @@ test/plugin-windows.test.js
 test/plugin-runtime.test.js
 test/plugin-author.test.js
 test/apps.test.js
+test/apps-list-focus.test.js
 test/app-schedule-truth.test.js
 test/app-workflow-delivery.test.js
 test/workflow-apps.test.js
@@ -1878,6 +1879,7 @@ test/conveyor-ease.test.js
 test/linefix.test.js
 test/line-hop-not-said.test.js
 test/linejobs.test.js
+test/line-desks.test.js
 test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js
@@ -1892,6 +1894,11 @@ test/work-unsaved-listed.test.js
 test/work-draft-restart.test.js
 test/work-draft-windows.test.js
 test/work-review-words.test.js
+test/work-run-again.test.js
+test/work-one-list.test.js
+test/work-archive.test.js
+test/work-page-words.test.js
+test/work-results-page.test.js
 test/full-storage-start.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js

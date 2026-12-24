@@ -435,6 +435,9 @@ const wkeyN = ruleN(' \\.term-head :is\\(\\.gd-window-button, \\.term-x\\)');
 A.ok(/width: 28px; min-width: 28px; height: 28px;/.test(wkeyN) && /background: var\(--vx-knob\);/.test(wkeyN) && /0 0 0 1px #050608, 0 2px 4px rgba\(0, 0, 0, \.7\)/.test(wkeyN),
   'minimise, maximise and close are the chrome dome of every other knob (28px, the CREW knobs’ size)');
 A.ok(/\.term-head :is\(\.gd-window-button, \.term-x\):is\(:hover, :focus-visible\) \{\s*background: var\(--vx-knob-hot\);/.test(cssN), 'a hovered or focused window key is the hot chrome');
+// 12-24: DOCK, on a window dragged loose, was the one key there without the metal: red letters on red metal in a red look
+const dockN = ruleN(' \\.term-head \\.gd-controls > button:not\\(\\.gd-window-button\\)');
+A.ok(/height: 28px;/.test(dockN) && /linear-gradient\(180deg, #f4f7fa 0/.test(dockN) && /color: var\(--vx-ink\);/.test(dockN), 'DOCK wears the metal of the keys beside it, with their dark letters');
 // the dossier and recruit tabs
 const seatN = ruleN(' :is\\(\\.con-toptabs, \\.mkt-recipe-detail-tabs\\)');
 A.ok(/border-radius: 21px !important;/.test(seatN) && /background: var\(--vx-seat\) !important; box-shadow: var\(--vx-seat-shadow\) !important;/.test(seatN),
@@ -565,7 +568,7 @@ A.ok(/linear-gradient\(45deg, transparent 50%, var\(--vx-core\) 50%\) right 14px
   && /padding-right: 26px;/.test(selI) && /box-shadow: var\(--vx-well-shadow\) !important;/.test(selI),
   'every select is a well that draws its own chevron in the station’s hue and keeps room for it (the OS arrow cannot be themed)');
 // switches
-const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree\\) input\\[type="checkbox"\\]';
+const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree, \\.ws-required\\) input\\[type="checkbox"\\]';
 const PERS = ' input\\[data-persona-toggle\\]';
 const swOff = (cssI.match(new RegExp(W + HOSTS + ',\\s*' + W + PERS + ',\\s*' + W + ' \\.sk-sw-track \\{[^}]*\\}')) || [''])[0];
 A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\)/.test(swOff) && /border-color: transparent !important;/.test(swOff),

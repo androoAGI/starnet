@@ -68,14 +68,14 @@ html body.vx:not(.hud-mode):not(.vx-b) {
   }
 
   /* Small keys can paint on a pseudo-element, so pass the resolved light to it. */
-  & :is(.bb-grp, .term-title, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
+  & :is(.bb-grp, .term-title, .gd-controls > button, .cam-cine, #comms-title, #left > h3, #chat-panel > h3) {
     --silver-point: -300px -300px;
     --silver-light: radial-gradient(ellipse 130px 90px at var(--silver-point), var(--silver-stops));
   }
   & #screen-game #bottombar#bottombar .bb-group[data-group]:not(.open):not(.has-active) > .bb-grp:not(:active),
   & #screen-game.active :is(#left, #chat-panel) > h3::after,
   & #screen-game.active #chat-panel > h3 #comms-title:not(:has(> .comms-session)),
-  & #screen-game.active #terms .term:not(.pw) .term-head .term-title {
+  & #screen-game.active #terms .term:not(.pw) .term-head :is(.term-title, .gd-controls > button:not(.gd-window-button)) {
     --key-face: var(--vx-keyg), var(--silver-light), var(--silver-button);
     background: var(--key-face);
     box-shadow: var(--silver-bevel);

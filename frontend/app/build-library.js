@@ -419,5 +419,27 @@ const BuildLibrary = (() => {
     return panel;
   }
 
-  return { searchRow, shelfHeader, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
+  // A card that floats over the floor rests where it covers no box of `avoid` (all in visual px): the first wanted spot that is
+  // clear, else the clear spot nearest to it. null = this size fits nowhere. A free spot, pushed left and up, always ends against
+  // the glass or a box, so only those edges are tried.
+  function clearSpot({ w, h, left, top, right, bottom, wanted, avoid }) {
+    const maxX = right - w, maxY = bottom - h;
+    if (maxX < left || maxY < top) return null;
+    const near = avoid.filter(m => m.r > left && m.l < right && m.b > top && m.t < bottom);
+    const clear = (x, y) => !near.some(m => x < m.r && x + w > m.l && y < m.b && y + h > m.t);
+    const spots = wanted.map(q => ({ x: Math.max(left, Math.min(q.x, maxX)), y: Math.max(top, Math.min(q.y, maxY)) }));
+    const liked = spots.find(q => clear(q.x, q.y));
+    if (liked) return liked;
+    const xs = [left, spots[0].x, maxX], ys = [top, spots[0].y, maxY];
+    for (const m of near) { xs.push(m.l - w, m.r); ys.push(m.t - h, m.b); }
+    let best = null, far = Infinity;
+    for (const x of xs) for (const y of ys) {
+      if (x < left || x > maxX || y < top || y > maxY) continue;
+      const away = Math.hypot(x - spots[0].x, y - spots[0].y);
+      if (away < far && clear(x, y)) { best = { x, y }; far = away; }
+    }
+    return best;
+  }
+
+  return { clearSpot, searchRow, shelfHeader, wireDrag, watchShelf, pageShelf, finder, decorate, heading, icon, card, savedProps };
 })();
