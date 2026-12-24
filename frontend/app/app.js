@@ -5620,7 +5620,7 @@ const App = (() => {
     titleSpan.replaceWith(input);
     input.focus(); input.select();
     let done = false;
-    const finish = async (save) => {
+    const finish = async (save, byKey) => {   // ended with a key: the keyboard stays on the chat it named
       if (done) return; done = true;
       if (stand) stand.replaceWith(card);
       let changed = false;
@@ -5635,12 +5635,12 @@ const App = (() => {
         SFX.click(); persist();
         if (id === Workstreams.activeId() && typeof Chat !== 'undefined' && Chat.load) { const a = Workstreams.active(); if (a) Chat.load(a); }   // refresh the COMMS header title
       }
-      renderRail();
+      renderRail(); if (byKey) { const at = card ? chatRow(id, card) || card : ul.querySelector('.ws-row[data-id="' + sel + '"]'); (at?.querySelector('.cb-face') || at)?.focus({ preventScroll: true }); }
     };
     input.addEventListener('click', e => e.stopPropagation());   // don't switch the stream while editing its name
     input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      if (e.key === 'Enter') { e.preventDefault(); finish(true, true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true); }   // it ends the naming, not the window behind it
     });
     input.addEventListener('blur', () => finish(true));
   }

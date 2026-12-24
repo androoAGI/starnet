@@ -35,6 +35,7 @@ const Authorize = require('../authorize.js');
 const ProjectTools = require('../capability/project-tools.js');
 const { resolveTools } = require('../capability/resolve.js');
 const { isOutside } = require('../agy/steps.js');
+const { runsAsCommand } = require('../routine-identity.js');
 const { crewedDocksOnLine } = require('./trigger-runner.js');
 const { DIRV, key, outLanes, splitLanes, loopLanes } = Pipeline._internals;
 
@@ -122,9 +123,9 @@ function makeLineDesks(d) {
     return { dock, step: String(prop.label || prop.role || '').trim(), who: String(d.nameOf(agentId) || agentId).toUpperCase() };
   }
   // provider: the job's own, when it names one for the step it starts at
-  function missing(agentId, dockId, provider) {
+  function missing(agentId, dockId, provider, free) {
     const plan = d.getPlan(), entry = plan ? Pipeline.dockOf(plan, agentId, dockId) : null;
-    return plan ? named(plan, blockedStep(plan, entry, (a, dock) => (dock === entry && isOutside(provider)) || able(a, dock))) : null;
+    return plan ? named(plan, blockedStep(plan, entry, (a, dock) => (dock === entry && (free || isOutside(provider))) || able(a, dock))) : null;
   }
   function missingOn(lineId) {
     const plan = d.getPlan(), found = plan ? crewedDocksOnLine(plan, lineId || null).map(dock => blockedStep(plan, dock, able)) : [];
@@ -132,7 +133,8 @@ function makeLineDesks(d) {
   }
   return {
     missing,
-    ofJob: job => (job && job.runsLine === true ? missing(job.agentId, job.dockId, job.provider) : null),
+    // a first step that only runs a script or a slash command asks no model and needs no desk; the steps after it do
+    ofJob: job => (job && job.runsLine === true ? missing(job.agentId, job.dockId, job.provider, job.noAgent === true || runsAsCommand(job.prompt, job.script)) : null),
     blocked: lineId => { const m = missingOn(lineId); return m && sentence(m); },
     refusal: (lineId, did, again) => { const m = missingOn(lineId); return m && whole(cannot(m, did, again)); },
     testRefusal(agentId, dockId, steps) { const m = missing(agentId, dockId); return m && (!steps || steps.some(s => s.dockId === m.dock)) ? whole(cannot(m)) : null; },

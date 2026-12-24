@@ -31,6 +31,8 @@ const CrewActivity = (() => {
     const home = id => id && Workstreams.homeOf(id);
     const current = new Map(sessions.map(w => [w.id, w]));
     const shown = new Set(agents);
+    // A pin keeps the chat in sight under whatever stands for it: its question, its job or itself. One row each, the first.
+    const named = new Set(), pinned = w => !!w?.pinned && !w.archived;
     const add = (aid, item) => {
       if (!shown.has(aid) || seen.has(item.key)) return;
       seen.add(item.key);
@@ -49,10 +51,10 @@ const CrewActivity = (() => {
       const label = NeedsYou.kindLabel(q);
       const title = w ? App.sessionDisplayName(w) : q.rail?.text || q.where || label;
       const detail = q.rail?.verb || q.what || label;
-      if (wsId) decisions.add(wsId);
       // "Review" beside a build's name is the whole message: "keep or discard" under each one only repeats it.
-      add(owner, {key:'need:'+q.key, need:q.key, wsId, title, detail, label, tag:tagOf(label), said:q.kind==='build', urgent:urgent.has(q.kind),
+      add(owner, {key:'need:'+q.key, need:q.key, wsId, title, detail, label, tag:tagOf(label), said:q.kind==='build', urgent:urgent.has(q.kind), pinned:pinned(w) && !named.has(wsId),
         state:/failed$/i.test(label) ? 'failed' : 'needs', at:q.since});
+      if (wsId) {decisions.add(wsId);named.add(wsId);}
     }
     const covered = new Set(decisions);
     for (const job of jobs) {
@@ -61,20 +63,23 @@ const CrewActivity = (() => {
       const w = wsId && current.get(wsId);
       if (wsId && decisions.has(wsId) && job.state==='working' && job.runId && Channels.runIdOf(wsId)===job.runId) continue;
       // A durable chat can host more than one run. Match the job to its own receipt.
-      if (w && (!job.runId || w.runIds?.at(-1) === job.runId || Channels.runIdOf(wsId) === job.runId || !Channels.isBusy(wsId) && !w.runIds?.length)) covered.add(wsId);
+      const own = w && (!job.runId || w.runIds?.at(-1) === job.runId || Channels.runIdOf(wsId) === job.runId || !Channels.isBusy(wsId) && !w.runIds?.length);
+      if (own) covered.add(wsId);
+      const held = own && pinned(w) && !named.has(wsId);
+      if (held) named.add(wsId);
       add(shown.has(job.agentId) ? job.agentId : 'agent',
-        {...job, key:'work:'+job.key, job:job.key, wsId, ...(job.state==='needs' ? {tag:tagOf(job.word || '')} : {})});
+        {...job, key:'work:'+job.key, job:job.key, wsId, pinned:held, ...(job.state==='needs' ? {tag:tagOf(job.word || '')} : {})});
     }
     for (const w of sessions) {
       if (covered.has(w.id)) continue;
-      const state = App.railRowState(w), kind = resultState(w, state) || (w.pinned && !w.archived ? 'read' : '');
+      const state = App.railRowState(w), kind = resultState(w, state) || (pinned(w) ? 'read' : '');
       if (!kind) continue;
       const aid = w.agentId || 'agent';
       // A group and its delegated workers share one visible conversation.
       const owner = shown.has(aid) ? aid : agents.find(id => App.railHasAgent(w,id));
       if (!owner) continue;
       const detail=ContextStrip.detail(w,needs);
-      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind, detail, at:w.lastActiveAt, pinned:!!w.pinned,
+      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind, detail, at:w.lastActiveAt, pinned:pinned(w),
         ...(kind==='needs' ? {tag:tagOf(state.meta || ''), said:detail===state.meta, urgent:true} : {})});
     }
     for (const rows of groups.values()) rows.sort((a,b)=>rank[a.state]-rank[b.state] ||
@@ -111,7 +116,8 @@ const CrewActivity = (() => {
       // held after its news was read: under the name the chat has now, not the one it had when it was pressed
       const w=i<0 && !anchor.job && anchor.wsId && Workstreams.get(anchor.wsId);
       const row=i<0 ? {...anchor, ...(w ? {title:App.sessionDisplayName(w)} : {}), state:'read', detail:'', need:null, label:''} : list.splice(i,1)[0];
-      list.splice(Math.min(list.length,full?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
+      // a pinned one is in sight at any place, the others only in the first rows
+      list.splice(Math.min(list.length,full || row.pinned?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
     }
     list=pinsInSight(list);
     const cut=limit+list.slice(limit).filter(r=>r.pinned).length;

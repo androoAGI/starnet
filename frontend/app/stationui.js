@@ -10521,7 +10521,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         store.notifs = store.notifs.filter(x => x.id !== id);
         save();
       },
-      onDismiss() { badges(); rerender('notifs'); sfx('click'); }
+      onDismiss(quiet) { badges(); rerender('notifs'); if (!quiet) sfx('click'); }
     });
   }
   // The bell counts what's worth looking at: everyone still waiting on you + anything new that finished or broke.

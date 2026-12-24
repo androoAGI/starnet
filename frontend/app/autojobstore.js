@@ -184,7 +184,7 @@ const AutoJobStore = (() => {
       ctl = null;
       // THE GROUNDING VETO runs here: a proposal whose GROUNDS shares nothing with `known` is dropped, so an
       // invented rationale can never become a cron job the station wakes to forever.
-      const finished = !!res && !res.error && (!res.outcome || res.outcome === 'succeeded');
+      const finished = !!(res && !res.error && (!res.outcome || res.outcome === 'succeeded'));
       const proposals = finished ? AutoJobs.parseProposals(res.text, { beliefs: known }) : [];   // only a reply whose run SUCCEEDED (review r7: Harness.chat's stamped outcome — a cut, limited or stopped reply's partial text is no complete answer)
       if (!proposals.length) {   // model hiccup / nothing groundable → the flag stays UNSET so a later run can retry
         await closeSaying(finished ? AutoJobs.noIdeaLine() : AutoJobs.failedLine(whyNot(res)));

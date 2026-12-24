@@ -347,6 +347,14 @@
     const r = row || {}, t = String(r.title || ''), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line/.exec(t);
     return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t || String(r.runId || 'run').slice(0, 12);
   }
+  // The same framing in a card that has room for the work: which step it is and what the workflow was asked. Any other words come back as they are.
+  function jobWords(text) {
+    const raw = String(text == null ? '' : text), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\s*/.exec(raw);
+    if (!step) return raw;
+    const asked = /^The original request was:\s*([\s\S]*?)(?=\s*(?:\n\n|The upstream stage \(|$))/.exec(raw.slice(step[0].length));
+    const from = asked && asked[1] ? jobWords(asked[1]) : '';
+    return 'Workflow step ' + step[1] + (from && !/^PIPELINE HANDOFF/.test(from) ? ': ' + from : '');
+  }
   // the goal a goal-loop step works toward, or null: the station sends each step under the user's role, and nobody typed it
   function goalOf(row) {
     if (!row || row.role !== 'user' || row.from || !GoalLoop || typeof GoalLoop.continuationGoal !== 'function') return null;
@@ -421,6 +429,6 @@
     QUOTES_MAX, SATURATED, quoteStamp, quotesForgotten, quoteEntriesOf, stationTime, clientTurnTime,
     KINDS, isKind, SYSTEM_KINDS, tag, tagOf, ofRun, messageKind,
     mediaKindOf, DELIVERABLE_MEDIA, DELIVERABLE_PATH_MAX, DELIVERABLE_ROOT_MAX, deliverablePathProblem, deliverableRootProblem, deliverableFields, artifactIdOf, sameDeliverable,
-    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
+    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, jobWords, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
   };
 });

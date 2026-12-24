@@ -328,7 +328,8 @@ const EasyPlay = (() => {
     const active = body.querySelector('.nf-full summary:focus')?.parentElement;
     const focused = active && detailKey(active);
     const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
-    const onKey = body.querySelector('.nf-key:focus')?.dataset?.nyPress;
+    const at = body.querySelector('.nf :is(.nf-key,.nf-open,.nf-x):focus'), atRow = at?.closest('.nf'), atKey = atRow && detailKey(at);
+    const atPlace = atRow ? Array.from(body.querySelectorAll('.nf')).indexOf(atRow) : -1;
     body.innerHTML = notifInbox({ view, live: NY ? live.map(liveRow) : waiting.map(row),
       rest: history.length, unread, history: rows.map(row) });
     body.querySelectorAll('.nf-full').forEach(el => {
@@ -337,8 +338,12 @@ const EasyPlay = (() => {
       // Reading a proposal must not follow its door or mark it read.
       el.addEventListener('click', ev => ev.stopPropagation());
     });
-    // The key that was pressed is locked while its answer is on the way: the keyboard stays on its row.
-    if (onKey) { const row = Array.from(body.querySelectorAll('.nf-live')).find(el => el.dataset.nyKey === onKey); (row?.querySelector('.nf-key:not([disabled])') || row?.querySelector('.nf-open'))?.focus({ preventScroll: true }); }
+    // The key that was pressed is locked while its answer is on the way: the keyboard stays on its row, and on the next one when the row is done.
+    if (atRow) {
+      const rows = Array.from(body.querySelectorAll('.nf')), same = rows.find(el => detailKey(el) === atKey);
+      const row = same || rows[Math.min(atPlace, rows.length - 1)], own = same && ['nf-key', 'nf-open', 'nf-x'].find(c => at.classList.contains(c));
+      (row ? (own && row.querySelector('.' + own + ':not([disabled])')) || row.querySelector('.nf-open') || row.querySelector('.nf-x') : body.querySelector('[data-nf-view="' + view + '"]'))?.focus({ preventScroll: true });
+    }
     if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.nfView;
@@ -364,7 +369,7 @@ const EasyPlay = (() => {
       const sent = NY?.press(b.dataset.nyPress);
       if (!sent) return;
       onDismiss();
-      Promise.resolve(sent).then(onDismiss);
+      Promise.resolve(sent).then(() => onDismiss(true));
     }));
     body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
       ev.stopPropagation();

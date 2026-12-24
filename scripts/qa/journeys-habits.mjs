@@ -1473,6 +1473,7 @@ async function habitCrewList(me) {
   ], patch: doc => { for (const w of doc.workstreams) {
     if (/^ws_(new|bad)/.test(w.id)) { w.lastActiveAt = Date.now() - 6e5; w.lastReadAt = Date.now() - 6e6; }
     if (/^ws_bad/.test(w.id)) { w.lastRunOk = false; w.lastRunReason = 'error'; }
+    if (w.id === 'ws_bad2') w.pinned = true;
   } } }) });
   await me.open();
   const head = agent => me.click('#crew .crew-row .crew-nm', agent);
@@ -1481,6 +1482,13 @@ async function habitCrewList(me) {
   const under = agent => me.js(`(() => { const t = document.querySelector('.cf-drawer[data-owner="${agent}"]'); return t && t.checkVisibility() ? [...t.querySelectorAll('.ws-row')].filter(r => r.checkVisibility()).map(r => r.querySelector('.ws-title')?.textContent || '') : []; })()`);
   const MENU = '.ws-menu:not(#cf-tools)', menu = () => me.js(`[...document.querySelectorAll('${MENU} .ws-menu-item')].map(b => b.textContent.trim())`);
   const WANT = ['Rename', 'Pin to top', 'Export .md', 'Export .json', 'Archive', 'Delete'];
+
+  const PINNED = 'A pinned chat is in sight under a folded agent, also when its run failed';
+  await me.part([['S2', PINNED]], async () => {
+    const held = await me.untilThat(async () => { const u = await under('rhea'); return u.length && u; }, 6000) || [];
+    await me.check('S2', PINNED, J(held) === '["Price list"]', 'under RHEA, not opened yet: ' + J(held));
+    await me.unfold('RHEA'); await me.rightClick('#cf-stack .ws-row', 'Price list'); await me.click(MENU + ' .ws-menu-item', 'Unpin'); await sleep(400);
+  });
 
   const REST = 'A closed agent shows none of its chats, however many are new or failed';
   const LAMP = 'What a closed agent keeps to itself still shows as one lamp on it';
@@ -1511,11 +1519,16 @@ async function habitCrewList(me) {
     n = await me.js(ROWS + '.length');
     if (n < (both ? 6 : 3)) throw new CannotDo('only ' + n + ' chats are on the screen');
     for (let i = 0; i < n; i++) {
-      const name = await me.js(`(() => { const all = ${ROWS}, r = all[${i}]; for (const x of all) x.removeAttribute('data-h8'); r?.setAttribute('data-h8', ''); return r?.querySelector('.ws-title')?.textContent; })()`);
+      const mark = () => me.js(`(() => { const all = ${ROWS}, r = all[${i}]; for (const x of all) x.removeAttribute('data-h8'); r?.setAttribute('data-h8', ''); return r?.querySelector('.ws-title')?.textContent; })()`);
+      const name = await mark();
       if (!name) continue;
       looked.push((both ? '' : 'closed: ') + name);
-      await me.hover('[data-h8]');
-      if (!(await me.js(`(() => { const k = document.querySelector('[data-h8] .ws-kebab'); return !!k && k.checkVisibility({ opacityProperty: true, visibilityProperty: true }); })()`))) { without.push(name); other.push(name + ' nothing'); continue; }
+      const marked = () => me.js("!!document.querySelector('[data-h8]')");
+      const shows = async () => { await me.hover('[data-h8]'); return me.js(`(() => { const k = document.querySelector('[data-h8] .ws-kebab'); return !!k && k.checkVisibility({ opacityProperty: true, visibilityProperty: true }); })()`); };
+      let has1 = await shows();
+      if (!has1 && !(await marked())) { await mark(); has1 = await shows(); }   // the list was drawn again meanwhile and took our mark along: pointed at once more
+      if (!has1) { without.push(name); other.push(name + ' nothing'); continue; }
+      if (!(await marked())) await mark();
       await me.rightClick('[data-h8]');
       // General is the station's own chat: it is never archived or deleted
       const has = await menu(); if (J(has) !== J(name === 'General' ? WANT.slice(0, 4) : WANT)) other.push(name + ' ' + J(has));
@@ -1530,9 +1543,10 @@ async function habitCrewList(me) {
   });
 
   const NAMED = 'A chat is renamed where it stands';
+  const STAYS = 'After a new name is typed the keyboard stands on that chat';
   const ASKS = 'Delete asks once more before a chat is gone';
   const GONE = 'Deleting a chat takes that chat and no other';
-  await me.part([['S1', NAMED], ['S1', ASKS], ['S1', GONE]], async () => {
+  await me.part([['S1', NAMED], ['S4', STAYS], ['S1', ASKS], ['S1', GONE]], async () => {
     await me.openChat('Harbor report', 'NOVA');   // so RHEA's chats are the short rows beside the open ones
     await me.unfold('RHEA'); await me.openChat('Harbor report', 'NOVA');
     const row = (title) => ['#cf-stack .ws-row', title];
@@ -1540,6 +1554,8 @@ async function habitCrewList(me) {
     await me.press('a', { ctrl: true }); await me.type('Door hours'); await me.press('Enter');
     const named = await me.until(`Workstreams.titleOf(Workstreams.get('ws_new3')) === 'Door hours'`, 3000);
     await me.check('S1', NAMED, !!named && await me.sees(...row('Door hours')), 'the chat is called ' + J(await me.js(`Workstreams.titleOf(Workstreams.get('ws_new3'))`)));
+    const on = () => me.js(`document.activeElement.closest('[data-session],.ws-row')?.querySelector('.ws-title,.cb-face > strong')?.textContent || document.activeElement.tagName`);
+    await me.check('S4', STAYS, !!await me.untilThat(async () => (await on()) === 'Door hours', 2000), 'the keyboard stands on ' + J(await on()));
     const all = await me.js('Workstreams.list().length');
     await me.rightClick(...row('Door hours')); await me.click(MENU + ' .ws-menu-item', 'Delete');
     const still = await me.js(`!!Workstreams.get('ws_new3')`);
@@ -1548,6 +1564,20 @@ async function habitCrewList(me) {
     await me.until(`!Workstreams.get('ws_new3')`, 3000);
     const now = await me.js(`[!!Workstreams.get('ws_new3'), Workstreams.list().length]`);
     await me.check('S1', GONE, !now[0] && now[1] === all - 1, `${all} chats before, ${now[1]} after`);
+  });
+
+  const BACK = 'Escape ends the naming of a chat in Session Overview, and the window stays';
+  await me.part([['S1', BACK]], async () => {
+    await me.js("[...document.querySelectorAll('button')].find(b => /session overview/i.test(b.getAttribute('aria-label') || b.title || b.textContent)).focus()"); await me.press('Enter');
+    // the first tile a person can really point at
+    const tile = () => me.js("(() => { const t = [...document.querySelectorAll('.cb-tile[data-session]')].find(x => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }); t?.setAttribute('data-h8t', ''); return t?.querySelector('.cb-face > strong')?.textContent; })()");
+    const name = await me.untilThat(tile, 8000);
+    if (!name) throw new CannotDo('Session Overview never opened');
+    await sleep(600); await me.rightClick('[data-h8t]'); await me.click(MENU + ' .ws-menu-item', 'Rename');
+    await me.type('Half a na'); await me.press('Escape'); await sleep(500);
+    const now = await me.js("[!!document.querySelector('.cb-tile[data-session]')?.checkVisibility(), document.activeElement.closest('.cb-tile')?.querySelector('.cb-face > strong')?.textContent || '']");
+    await me.check('S1', BACK, now[0] && now[1] === name, (now[0] ? 'the window is open' : 'the window closed') + ', the keyboard stands on ' + J(now[1]) + ', the chat is still ' + J(name));
+    await me.press('Escape');
   });
 
   const LONG = 'A long list of chats stays folded to its newest while you look at it';
