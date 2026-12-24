@@ -30,6 +30,16 @@ async function until(pred, ms) {
     A.eq(hygiene.cleanTranscript('Subtitles by the Amara.org community'), '', 'filters subtitle attribution hallucination');
     A.eq(hygiene.cleanTranscript('you you you you'), '', 'filters single-word repetition loop');
     A.eq(hygiene.cleanTranscript('thank you thank you thank you'), '', 'filters two-word repetition loop');
+    // A person who repeats a word is heard: 0.17's loop filter threw "Stop, stop, stop, stop!" away and the agent worked on
+    for (const said of ['Stop, stop, stop, stop!', 'Stop it! Stop it! Stop it!', 'Wait wait wait wait', 'Hold on, hold on, hold on!', 'Cancel. Cancel. Cancel. Cancel.',
+      'Never mind, never mind, never mind.', 'No, no, no, no.', 'Go go go go!', 'Yes yes yes yes', 'Zero zero zero zero', '7 7 7 7', 'Okay okay okay okay', 'stop '.repeat(40).trim()]) {
+      A.eq(hygiene.cleanTranscript(said), said, 'a word repeated on purpose passes: ' + said.slice(0, 40));
+      A.eq(hygiene.cleanTranscript(said, { rms: 0.004 }), said, 'also when it is said softly: ' + said.slice(0, 40));
+    }
+    for (const loop of ['the the the the the', 'Um um um um', 'mm mm mm mm', 'thank you '.repeat(30), 'so '.repeat(60), 'and then '.repeat(20)]) {
+      A.eq(hygiene.cleanTranscript(loop, { rms: 0.04 }), '', 'a loop of the speech model is still noise: ' + loop.slice(0, 40));
+    }
+    for (const soft of ['Okay.', 'OK', 'Thanks.', 'Bye.']) A.eq(hygiene.cleanTranscript(soft, { rms: 0.004 }), soft, 'a soft answer is still an answer: ' + soft);
     A.eq(hygiene.cleanTranscript('... --- !!!'), '', 'filters punctuation-only output');
     A.eq(hygiene.cleanTranscript('thank you', { rms: 0.004 }), '', 'filters quiet-PCM phantom phrase');
     A.eq(hygiene.cleanTranscript('thank you', { rms: 0.04 }), 'thank you', 'preserves spoken thank you at normal energy');
