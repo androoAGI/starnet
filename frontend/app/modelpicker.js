@@ -92,7 +92,10 @@ const ModelPicker = (() => {
   async function populate(root, opts) {
     opts = opts || {};
     const M = md(); const sel = modelSel(root); if (!sel) return [];
-    const current = opts.current || {};
+    const current = opts.current || {}, es = effortSel(root);
+    // its level is known before the list is: a save made while the list still loads keeps it too
+    const own = item => (current.effort && M ? M.efforts.chosen(M.normalizeEffort(current.effort), current.choice, item) || 'medium' : current.choice) || '';
+    root._mpWant = null; root._mpKeeps = 'choice' in current; root._mpEffort = own({ id: current.model, provider: current.provider });
     let list = [];
     try { list = M ? await M.catalog({ force: !!opts.force, ensure: current.model ? { id: current.model, provider: current.provider } : null }) : []; }
     catch (_) { list = []; }
@@ -112,8 +115,8 @@ const ModelPicker = (() => {
     const curKey = current.model ? (norm(current.provider) + SEP + current.model) : '';
     if (curKey) { sel.value = curKey; if (sel.value !== curKey) sel.value = ''; }
 
-    const es = effortSel(root);
-    if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); root._mpEffort = (current.effort && M ? M.efforts.chosen(M.normalizeEffort(current.effort), current.choice, item) || 'medium' : current.choice) || ''; root._mpKeeps = 'choice' in current; fillEfforts(es, item, current.effort); }
+    if (root._mpWant) choose(root, root._mpWant);   // typed or picked while the list was loading: the newer choice
+    else if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); root._mpEffort = own(item); fillEfforts(es, item, current.effort); }
     // the credits door is decided after the list is filled: a newer populate of the same picker wins the race
     const gen = root._mpGen = (root._mpGen || 0) + 1;
     try { await syncCreditsDoor(root, sel, gen); } catch (_) {}
@@ -219,18 +222,36 @@ const ModelPicker = (() => {
     return out;
   }
 
-  // Wire change events. When the model changes, the effort options re-fit the new model; cb gets the fresh read().
+  // Pick `item` ({ id, provider }; no id = the inherit row) as if it had been picked in the list, with a row of its own when the list
+  // has none: a model typed by hand. The list, the level and read() then name one model, also when the list arrives after the typing.
+  function choose(root, item) {
+    const sel = modelSel(root), es = effortSel(root); if (!sel) return;
+    root._mpWant = item;
+    if (root._mpRow) { root._mpRow.remove(); root._mpRow = null; }
+    const val = item.id ? optValue(item) : '';
+    sel.value = val;
+    if (sel.value !== val) {
+      const row = root._mpRow = document.createElement('option');
+      row.value = val; row.textContent = item.id + '  ·  ' + (norm(item.provider) || item.provider) + '  ·  (typed)';
+      sel.appendChild(row); sel.value = val;
+    }
+    if (es) refit(root, sel, es);
+  }
+  function refit(root, sel, es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, root._mpEffort || es.value, true); }   // a model without levels empties the select, never the level wanted for the next one
+
+  // Wire change events. When the model changes, the effort options re-fit the new model; cb gets the fresh read() (and 'level' when only that changed).
   function onChange(root, cb) {
     const sel = modelSel(root); const es = effortSel(root);
     if (sel) sel.addEventListener('change', () => {
-      if (es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, root._mpEffort || es.value, true); }   // a model without levels empties the select, never the level wanted for the next one
+      root._mpWant = itemFromValue(sel.value);
+      if (es) refit(root, sel, es);
       if (cb) cb(read(root));
     });
-    if (es) es.addEventListener('change', () => { root._mpEffort = es.value; root._mpKeeps = false; if (cb) cb(read(root)); });
+    if (es) es.addEventListener('change', () => { root._mpEffort = es.value; root._mpKeeps = false; if (cb) cb(read(root), 'level'); });
   }
   function itemFromValue(val) { if (!val || val === '__loading' || val === '__none' || val === '__link') return {}; const i = val.indexOf(SEP); return (i >= 0) ? { id: val.slice(i + 1), provider: val.slice(0, i) } : { id: val }; }
 
-  return { shellHTML, populate, read, onChange, fillEfforts, fillOptions, optionValue: optValue, parseValue };
+  return { shellHTML, populate, read, choose, onChange, fillEfforts, fillOptions, optionValue: optValue, parseValue };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ModelPicker;

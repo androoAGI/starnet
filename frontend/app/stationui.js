@@ -3200,19 +3200,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const mMsg = body.querySelector('#ag-model-msg');
     const setMMsg = (t, ok) => { if (mMsg) { mMsg.textContent = t || ''; mMsg.className = 'msg' + (ok ? ' ok' : ''); } };
     // fill + preselect the picker from the agent's current pin (async — the catalog is fetched on open)
-    const pickWrap = body.querySelector('#ag-model-pick');
+    const pickWrap = body.querySelector('#ag-model-pick'), modelIn = body.querySelector('#ag-model-in'), provIn = body.querySelector('#ag-prov-in');
     if (pickWrap && typeof ModelPicker !== 'undefined') {
       ModelPicker.populate(pickWrap, { current: { model: (a && a.model) || '', provider: (a && a.provider) || '', effort: (a && a.reasoningEffort) || '', choice: (a && a.effortChoice) || '' } }).catch(() => {});
       // re-fit the effort <select> to the newly-chosen model on every model change (clamps/clears an effort the
       // new model can't do) — without this the effort could stay 'high' on a non-reasoning model and be persisted.
-      ModelPicker.onChange(pickWrap, pick => {
-        // Keep the advanced fallback aligned with a deliberate picker change. In particular,
-        // an empty selection must clear the old pin, not resurrect its model/provider on SAVE.
-        const modelInput = body.querySelector('#ag-model-in');
-        const providerInput = body.querySelector('#ag-prov-in');
-        if (modelInput) modelInput.value = pick.model || '';
-        if (providerInput) providerInput.value = pick.provider || '';
+      // The list and the two typed fields name ONE model: whichever was edited last writes the other, so SAVE never falls back to an
+      // older one (an empty selection clears the fields too), and the line below SAVE says what a typed one will be saved as.
+      ModelPicker.onChange(pickWrap, (pick, level) => {
+        if (level) return;
+        if (modelIn) modelIn.value = pick.model || '';
+        if (provIn) provIn.value = pick.provider || '';
+        setMMsg('');
       });
+      const typed = () => {
+        const id = modelIn.value.trim(), provider = provIn.value.trim() || (present.find(x => x.id === 'agent') || {}).provider || Harness.getProv();
+        ModelPicker.choose(pickWrap, { id, provider });
+        setMMsg(id ? 'Not saved yet: ' + id + ' via ' + provider + '. Choose SAVE MODEL to use it.' : '', true);
+      };
+      if (modelIn && provIn) {
+        for (const input of [modelIn, provIn]) input.addEventListener('input', typed);
+        // a repaint in the background puts the unsaved words back into the fields once this build is done (restoreForms): the list follows them
+        Promise.resolve().then(() => { if (modelIn.value.trim() !== ((a && a.model) || '') || provIn.value.trim() !== ((a && a.provider) || '')) typed(); });
+      }
     }
     const applyModel = (model, provider, effort, own, keeps) => {   // own: a station follower's own level; keeps: no level was picked, so the agent's choice comes along (the save below)
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
@@ -3221,15 +3231,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       sfx('click'); rerender('agents');
     };
     if (mSave) mSave.addEventListener('click', () => {
-      // picker is primary; the advanced free-text is the escape hatch for a model id not in the catalog.
       const pick = (pickWrap && typeof ModelPicker !== 'undefined') ? ModelPicker.read(pickWrap) : { model: '', provider: '', effort: '' };
-      const advModel = ((body.querySelector('#ag-model-in') || {}).value || '').trim();
-      const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
+      const advModel = ((modelIn || {}).value || '').trim(), advProv = ((provIn || {}).value || '').trim();   // read alone only without a list, or before it arrived
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
       if (a && a.id === 'agent' && a.model && !model) { setMMsg('Choose a model: this is the station default.'); sfx('bad'); return; }
-      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
-      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '', !!pick.model && pick.keepsChoice);
+      const wrong = !model && advProv ? 'Type a model id too, or pick a model in the list.' : advProv && typeof ModelDock !== 'undefined' && !ModelDock.labels.normProvider(advProv) ? 'StarNet knows no provider called “' + advProv + '”.' : '';
+      if (wrong) { setMMsg(wrong); sfx('bad'); return; }
+      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only (the list fits it to that model, a typed one too), never to a cleared pin.
+      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '', !!model && pick.keepsChoice);
     });
     const mClear = body.querySelector('#ag-model-clear');
     if (mClear) mClear.addEventListener('click', () => applyModel('', '', ''));
