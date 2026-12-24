@@ -128,12 +128,19 @@ const textReply = (status, text) => async () => ({ ok: status === 200, status, t
   {
     const m = mountTopbar({ desktop: true, engine: { state: 'degraded', reason: DEGRADED } });
     m.T._paintSig();
-    A.eq(m.sig.childNodes[0].nodeValue, 'LINK DOWN ', 'a fresh drop paints the plain LINK DOWN');
+    // SAID ONCE (12-24): the value beside it reads LINK DOWN, so the label stays the label. It read "LINK DOWN ● LINK DOWN"
+    A.eq([m.sig.childNodes[0].nodeValue, m.sig.title.length > 0], ['UPLINK ', true], 'a fresh drop keeps the label; the value beside it says LINK DOWN');
+    m.setLink({ bridged: true, down: false, paused: false }); m.T._paintSig();
+    A.eq(m.sig.childNodes[0].nodeValue, 'UPLINK ', 'and back again nothing has to change: never "LINK DOWN ● ONLINE"');
+    m.setLink({ bridged: false }); m.T._paintSig();
+    A.eq(m.sig.childNodes[0].nodeValue, 'UPLINK ', 'nor "STANDBY ● STANDBY" before the first answer');
+    m.setLink({ bridged: true, down: true, paused: false }); m.T._paintSig();
+    A.ok(!/sig\.childNodes\[0\]\.nodeValue = '(?!UPLINK ')/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8')), 'the start of the station (app.js) writes no state into the label either');
     A.ok(!m.cls.has('recoverable'), 'no restart door before the link has stayed down');
     m.advance(15000); m.T._paintSig(); await m.settle(); await m.settle();
     A.ok(m.sig.title.indexOf(DEGRADED) === 0, 'after 15s the tip carries the service\'s own reason verbatim: ' + m.sig.title);
     A.ok(/click to restart the station service/.test(m.sig.title), 'and, on the desktop, the way out');
-    A.eq(m.sig.childNodes[0].nodeValue, 'LINK DOWN · RESTART ', 'the label itself shows the door (a tip alone is undiscoverable)');
+    A.eq(m.sig.childNodes[0].nodeValue, 'UPLINK · RESTART ', 'the label itself shows the door (a tip alone is undiscoverable)');
     A.ok(m.cls.has('recoverable') && m.attrs.role === 'button', 'the connection box becomes a keyboard-reachable button');
     m.listeners.click[0](); m.listeners.click[0]();
     await m.settle(); await m.settle(); await m.settle();
@@ -176,7 +183,7 @@ const textReply = (status, text) => async () => ({ ok: status === 200, status, t
     const m = mountTopbar({ desktop: true, engine: { state: 'down', reason: '' } });
     m.setLink({ bridged: true, down: true, paused: true });
     m.T._paintSig(); m.advance(20000); m.T._paintSig(); await m.settle();
-    A.ok(!m.cls.has('recoverable') && m.sig.childNodes[0].nodeValue === 'STANDBY ', 'paused reads STANDBY with no door');
+    A.ok(!m.cls.has('recoverable') && m.sig.childNodes[0].nodeValue === 'UPLINK ', 'paused keeps the label (the value beside it says STANDBY) with no door');
   }
 
   /* ---- COMMS names a degraded reason once instead of polling silently; the boot screen shares the door ---- */
