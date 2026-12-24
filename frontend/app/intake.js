@@ -29,6 +29,8 @@ const Intake = (() => {
     if (typeof Onboarding !== 'undefined' && Onboarding.isRunning && Onboarding.isRunning()) return false;   // never hijack the awakening's COMMS input handler (defense-in-depth; the panel guards too)
     questions = (typeof Interview !== 'undefined') ? Interview.plan({ skip: opts.skip || [] }) : [];
     if (!questions.length) { if (opts.onEmpty) { try { opts.onEmpty(); } catch (_) {} } return false; }
+    // A group shows its own transcript, so the questions would be written where nobody sees them: they are asked in the lead's own chat.
+    if (typeof Workstreams !== 'undefined' && Workstreams.active?.()?.conversationMode === 'group' && typeof App !== 'undefined') App.selectAgent?.('agent');
     onCommit = opts.onCommit || null;
     onDone = opts.onDone || null;
     onLeave = opts.onLeave || null;

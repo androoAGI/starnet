@@ -48,4 +48,15 @@ A.ok(asked.length > 0, 'the first question was typed');
 A.ok(asked.indexOf(first.pre + ' ' + first.ask) >= 0, 'the lead-in and the ask are separated by a space: ' + asked);
 A.ok(!/[—.,]\S/.test(asked.replace(/^\[\d+\/\d+\]\s*/, '').replace(/\b[a-z]\.[a-z]\b/gi, '')), 'no punctuation is glued to the next word: ' + asked);
 
+/* ---------- 3. started from a group chat, the questions stand in the lead's own chat: a group shows its own transcript only ---------- */
+for (const mode of ['group', 'chat']) {
+  const order = [];
+  const c = { console, Interview: I, setTimeout: () => 0, document: { addEventListener() {}, removeEventListener() {} },
+    Workstreams: { active: () => ({ id: 'w', conversationMode: mode }) }, App: { selectAgent: id => { order.push('open ' + id); } },
+    Chat: { beginInterview() { order.push('ask'); }, typeLine: () => () => {} } };
+  vm.createContext(c); vm.runInContext(src + '\nthis.Intake = Intake;', c);
+  A.ok(c.Intake.start({}), 'the interview starts from a ' + mode);
+  A.eq(order.join(', '), mode === 'group' ? 'open agent, ask' : 'ask', 'from a ' + mode + ': ' + order.join(', '));
+}
+
 A.report('intake-plain-questions.test');
