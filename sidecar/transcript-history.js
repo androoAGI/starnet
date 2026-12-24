@@ -37,6 +37,7 @@ const LEASE_FILE = 'rowid-lease.json';   // { v: 1, next }: the durable rowId hi
 const ROWID_LEASE = 1024;                // ids leased per lease write: one small fsync'd write per boot and per 1024 rows
 const REPROBE_MS = 30 * 1000;            // unsafe mode re-runs its proof at most this often (on an append)
 const AUDIT_MAX = 50;                    // idCollisions kept for status()
+const SETTLE_MS = 100;                   // a parse vouches for its file only when the file's stamp was already this old (fileStamp)
 // the default clock of the re-probe when none is injected: monotonic, so a wall-clock step never delays it
 function monotonicMs() { return Number(process.hrtime.bigint() / 1000000n); }
 const CJK_CHAR = /^(?:\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul})$/u;
@@ -179,6 +180,9 @@ function makeSegmentedTranscriptIo(opts) {
   let collisionRanges = [];      // authority uses every audit range, never the 50-entry diagnostic sample
   let resized = [];              // closed segments this boot found at a size their persisted meta does not record
   const staleIndexes = new Set();   // segments whose index this process built from an unreadable file
+  const stamps = new Map();      // n -> { stamp, since }: the file's stamp and when this process first saw it (fileStamp)
+  const runSlices = new Map();   // closed segment -> Map(stream + run -> that run's rows): what runRows was last asked for
+  const idSlices = new Map();    // closed segment -> the rows the last owner proof asked it for (provenRowsIn)
   const scans = new Map();       // n -> what a parse of segment n proved about its rowIds (noteScan)
   const setAside = [];           // { file, segment, offset, bytes, streamId }: torn last lines this process set aside
 
@@ -404,41 +408,58 @@ function makeSegmentedTranscriptIo(opts) {
     cache.bytes += entry.bytes;
   }
   function rememberClosed(n, seg) {
-    cacheNewest(closedRows, n, { order: n, rows: seg.rows, bad: seg.bad, bytes: seg.bytes });
-    lastClosed = seg.bytes <= closedRows.budget ? { n, rows: seg.rows, bad: seg.bad, bytes: seg.bytes } : null;
+    const kept = { n, order: n, rows: seg.rows, bad: seg.bad, bytes: seg.bytes, stamp: seg.stamp, settled: seg.settled };
+    cacheNewest(closedRows, n, kept);
+    lastClosed = seg.bytes <= closedRows.budget ? kept : null;
   }
   function forgetIndex(n) { uncache(closedIndexes, n); verifiedIndex.delete(n); }
   function rememberIndex(n, index, bytes) { forgetIndex(n); cacheNewest(closedIndexes, n, { order: n, index, bytes }); }
   function forgetCaches() {
-    activeRows = null; tail = null; lastClosed = null;
+    activeRows = null; tail = null; lastClosed = null; idSlices.clear(); runSlices.clear();
     for (const cache of [closedRows, closedIndexes, streamSlices]) { cache.map.clear(); cache.bytes = 0; }
     verifiedIndex.clear();
   }
+  /* THE SAME BYTES ARE NOT READ TWICE (12-24). A strict read opened, read and parsed its whole segment every time, and every
+     projection makes one (the retract context), so the evidence of ONE look at the away focus, or of one message sent, parsed the
+     same 4 MB about sixty times: on a station with a long history nobody got an answer for 4 to 40 seconds. A strict read still
+     asks the disk first, but it asks for the file's stamp (volume, file id, size, write and change time in nanoseconds): any
+     write by anyone moves it, and only a parse of exactly the stamped bytes is used again. File clocks tick coarsely (up to 16 ms on
+     Windows), so two writes can share one stamp: a parse counts only when its stamp was already SETTLE_MS old as it was read. */
+  function stampOf(st) { return typeof st.ctimeNs === 'bigint' ? [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(':') : ''; }
+  function fileStamp(n) {
+    const st = fs.statSync(segFile(n), { bigint: true }), stamp = stampOf(st);
+    let held = stamps.get(n);
+    if (!held || held.stamp !== stamp) stamps.set(n, held = { stamp, since: now() });
+    return { size: Number(st.size), stamp, settled: !!stamp && now() - held.since >= SETTLE_MS };
+  }
   // The parsed rows of segment n, as { seg, fresh } (fresh: read from disk by this call). The append-active segment
   // answers from its parse while the file still has exactly the bytes that parse covers (one stat, no read); a closed
-  // segment is immutable, so its parse is reused from the cache. A strict read always re-reads disk, active included.
-  function segmentRows(n, strict) {
+  // segment is immutable, so its parse is reused from the cache. A strict read reuses only what fileStamp vouches for;
+  // known (a view's retract context): a parse of the stamp the file has now, our own proven appends included.
+  function segmentRows(n, strict, known) {
+    const at = strict || known || (manifest && n === manifest.activeSegment) ? fileStamp(n) : null;
+    const same = seg => (!strict && !known) || (!!at.stamp && seg.stamp === at.stamp && (known || seg.settled === true));
     if (manifest && n === manifest.activeSegment) {
-      const size = fs.statSync(segFile(n)).size;
-      if (!strict && activeRows && activeRows.n === n && activeRows.size === size) return { seg: activeRows, fresh: false };
+      if (activeRows && activeRows.n === n && activeRows.size === at.size && same(activeRows)) return { seg: activeRows, fresh: false };
       let seg = readSegmentFile(n);
       // a torn last line found while running (a failed append whose rollback failed too) is set aside before it is read as damage
       if (seg.torn && !degraded && !unvouched && setAsideTornTail(n, 'found by a read')) seg = readSegmentFile(n);
-      activeRows = { n, size: seg.bytes, rows: seg.rows, bad: seg.bad };
+      activeRows = { n, size: seg.bytes, rows: seg.rows, bad: seg.bad, stamp: at.stamp, settled: at.settled };
       return { seg: activeRows, fresh: true };
     }
-    const hit = strict ? null : (closedRows.map.get(n) || (lastClosed && lastClosed.n === n ? lastClosed : null));
-    if (hit) return { seg: hit, fresh: false };
+    const hit = closedRows.map.get(n) || (lastClosed && lastClosed.n === n ? lastClosed : null);
+    if (hit && same(hit)) return { seg: hit, fresh: false };
     const seg = readSegmentFile(n);
+    if (at) { seg.stamp = at.stamp; seg.settled = at.settled; }
     rememberClosed(n, seg);
     return { seg, fresh: true };
   }
   // strict: true fails the read on ANY unreadable line; a function fails it only on a bad line the caller
   // claims (strict(line) === true). An unreadable file always fails a strict read.
   // The returned array is the cached parse itself: callers read it, never mutate it, and copy rows they hand out.
-  function readRows(n, strict) {
+  function readRows(n, strict, known) {
     let got;
-    try { got = segmentRows(n, !!strict); }
+    try { got = segmentRows(n, !!strict && !known, known); }
     catch (e) { if (strict) throw e; warning('segment ' + n + ' unreadable: ' + ((e && e.message) || e)); return UNREADABLE; }
     const seg = got.seg, bad = seg.bad.length;
     if (bad) {
@@ -465,9 +486,9 @@ function makeSegmentedTranscriptIo(opts) {
   }
   function buildIndex(n) {
     const index = emptyIndex(n);
-    let bytes = 0;
-    try { bytes = fs.statSync(segFile(n)).size; } catch (_) { return index; }
-    index.bytes = bytes;
+    let at;
+    try { at = fileStamp(n); } catch (_) { return index; }
+    const bytes = index.bytes = at.size;
     let seg;
     try { seg = readSegmentFile(n); }
     catch (e) {
@@ -485,8 +506,8 @@ function makeSegmentedTranscriptIo(opts) {
     // this parse is exact for these bytes: the next read of the segment is free (only once the manifest says which
     // segment is append-active, so a closed parse is never cached for a segment that will still grow)
     if (manifest) {
-      if (n === manifest.activeSegment) activeRows = { n, size: seg.bytes, rows: seg.rows, bad: seg.bad };
-      else rememberClosed(n, seg);
+      if (n === manifest.activeSegment) activeRows = { n, size: seg.bytes, rows: seg.rows, bad: seg.bad, stamp: at.stamp, settled: at.settled };
+      else rememberClosed(n, Object.assign(seg, { stamp: at.stamp, settled: at.settled }));
     }
     return index;
   }
@@ -912,7 +933,9 @@ function makeSegmentedTranscriptIo(opts) {
         unvouched = true;
         fd = appendHandle(n);
       }
-      offset = fs.fstatSync(fd).size;
+      const before = fs.fstatSync(fd, { bigint: true });
+      offset = Number(before.size);
+      if (activeRows && activeRows.n === n && activeRows.stamp !== stampOf(before)) activeRows = null;   // not the bytes that parse read
       let last = tailByte(fd, n, offset);
       // a torn last line is set aside first (setAsideTornTail), so this row starts a clean line and the fragment never becomes
       // a damaged line in the middle; a final fragment that is not torn (it parses) or cannot be set aside is isolated as before
@@ -958,7 +981,7 @@ function makeSegmentedTranscriptIo(opts) {
     // the active parse stays exact: a torn fragment before this row (sep) was already one of its unreadable lines,
     // and a segment this append created starts as the empty parse
     if (offset === 0 && !(activeRows && activeRows.n === n)) activeRows = { n, size: 0, rows: [], bad: [] };
-    if (activeRows && activeRows.n === n && activeRows.size === offset) { activeRows.rows.push(row); activeRows.size = tail.size; }
+    if (activeRows && activeRows.n === n && activeRows.size === offset) { activeRows.rows.push(row); activeRows.size = tail.size; activeRows.settled = false; activeRows.stamp = stampOf(fs.fstatSync(fd, { bigint: true })); }
     else activeRows = null;
 
     activeIndex.bytes += bytes.length;
@@ -1152,6 +1175,23 @@ function makeSegmentedTranscriptIo(opts) {
       if (out.length >= limit) break;
     }
     return out.reverse().map(publicRow);
+  }
+  /* THE ROWS OF NAMED RUNS, EACH SEGMENT READ ONCE (12-24). list: [{ streamId, runId }]. Answers what history(streamId, { sourceRunId })
+     gives for each of them in turn, without the agent's own turns and tool results (they can never prove an owner's words, and they
+     are most of the bytes). A closed segment cannot change, so what it holds of the runs asked for is kept until the list changes:
+     sixty old requests used to read sixty times on every message sent. */
+  const runKey = x => JSON.stringify([x.streamId, x.runId]);
+  function runSlice(meta, here) {
+    const closed = meta.number !== manifest.activeSegment, held = closed && runSlices.get(meta.number);
+    if (held && here.every(x => held.has(runKey(x)))) return held;
+    const slice = new Map(here.map(x => [runKey(x), []])), rows = readRows(meta.number);
+    for (const row of rows) if (row.role !== 'assistant' && row.role !== 'tool' && row.sourceRunId) { const own = slice.get(runKey({ streamId: row.streamId, runId: row.sourceRunId })); if (own) own.push(row); }
+    if (closed && rows !== UNREADABLE) runSlices.set(meta.number, slice);
+    return slice;
+  }
+  function runRows(list) {
+    const parts = manifest.segments.map(meta => ({ meta, here: list.filter(x => hasOwn(meta.streams, x.streamId)) })).filter(p => p.here.length).map(p => runSlice(p.meta, p.here));
+    return list.flatMap(x => parts.flatMap(slice => slice.get(runKey(x)) || [])).map(publicRow);
   }
   /* A CURSOR READ (save-history-by-reference). history() answers "the newest N rows of a stream"; this answers "what came
      after the row I already hold": the rows of ONE stream with a rowId past `afterRowId`, OLDEST first, at most `limit`
@@ -1363,6 +1403,20 @@ function makeSegmentedTranscriptIo(opts) {
       catch (error) { warning('retract summaries kept in memory only (manifest write failed): ' + ((error && error.message) || error)); }
     }
   }
+  // What an old segment holds of the rows a proof asks for, and its retracts: kept while fileStamp vouches for the file, because the
+  // same few hundred requests are proven again with every message sent (options.keep: the owner proof asks so), and only the newest
+  // segments' parses stay in RAM.
+  function provenRowsIn(n, wanted) {
+    const at = fileStamp(n), held = idSlices.get(n);
+    if (held && held.settled && held.stamp === at.stamp && [...wanted].every(id => id < held.lo || id > held.hi || held.ids.has(id))) return held.rows;
+    const slice = { stamp: at.stamp, settled: at.settled, ids: new Set(wanted), lo: Infinity, hi: 0, rows: [] };
+    for (const row of readRows(n, true)) {
+      slice.lo = Math.min(slice.lo, num(row.rowId)); slice.hi = Math.max(slice.hi, num(row.rowId));
+      if (wanted.has(row.rowId) || row.kind === 'retract') slice.rows.push(row);
+    }
+    idSlices.set(n, slice);
+    return slice.rows;
+  }
   // Owner-evidence proofs read each requested segment at most once and never substitute the RAM mirror.
   // An assembly may touch at most eight segments; missing, corrupt, collided or excess proofs stay absent.
   function readByIds(rowIds, options) {
@@ -1387,13 +1441,15 @@ function makeSegmentedTranscriptIo(opts) {
       if (parsed.has(number)) return parsed.get(number);
       if (parsed.size >= 8) return null;
       let rows;
-      try { rows = readRows(number, true); }
+      const active = number === manifest.activeSegment;
+      try { rows = options && options.keep && !active ? provenRowsIn(number, wanted) : readRows(number, true, contextOnly && active); }
       catch (error) { warning('owner proof segment ' + number + ' unreadable: ' + ((error && error.message) || error)); rows = null; }
       parsed.set(number, rows);
       return rows;
     };
-    // The active segment may hold a new retract even when none of its rows were requested. Its fresh read
-    // consumes one of the same eight slots, never a ninth hidden behind the proof budget.
+    // The active segment may hold a new retract even when none of its rows were requested. Its read (for a view's
+    // context the parse of the bytes the file has now, see fileStamp) consumes one of the same eight slots, never a
+    // ninth hidden behind the proof budget.
     if (manifest.segments.some(meta => meta.number === manifest.activeSegment)) read(manifest.activeSegment);
     if (!contextOnly) for (const number of groups.keys()) read(number);
     const add = (id, reason) => { if (wanted.has(id) && (!targets.has(id) || reason === 'undo')) targets.set(id, reason); };
@@ -1486,6 +1542,7 @@ function makeSegmentedTranscriptIo(opts) {
     readAll: readRecent,
     readRecent,
     history,
+    runRows,
     pageAfter,
     preview(streamId, options) { return history(streamId, { limit: Math.min(200, Math.max(1, num(options && options.limit) || 200)), previewBudget: options && options.budget || { remaining: 0 } }); },
     search,

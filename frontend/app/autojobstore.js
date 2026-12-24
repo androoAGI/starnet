@@ -134,6 +134,13 @@ const AutoJobStore = (() => {
      this session (asideThisSession), so it costs at most one model call per session until it is answered. And the honest
      done-line still reaches the Commander: Esc consumes only its own "not now" (the line after it is read like any other), and a
      step-aside with routines already scheduled leaves that line in the transcript (Chat.localLine) instead of saying nothing. */
+  // why the model gave no answer, in the app's own words: only the clause that says what is wrong
+  function whyNot(res) {
+    try {
+      const said = res && res.error ? Friendly.friendlyError(res.error, null, { engineAlive: true, code: res.errorCode, provider: res.errorProvider }) : null;
+      return said && said.kind !== 'unknown' ? said.userMessage.split(' — ')[0].replace(/\.\s[\s\S]*$/, '').replace(/[.\s]+$/, '') : '';
+    } catch (_) { return ''; }
+  }
   const JOBS_ASIDE = { aside: true }, JOBS_NOT_NOW = { notNow: true };
   let asideThisSession = false;
   async function propose(opts) {
@@ -151,6 +158,11 @@ const AutoJobStore = (() => {
     const leaveDoneLine = async () => {
       if (scheduled <= 0 || typeof Chat === 'undefined' || !Chat.localLine) return;
       try { Chat.localLine(AutoJobs.doneLine(scheduled, await schedulerArmed())); } catch (_) {}
+    };
+    // an explicit ask never ends without a word; the offer nobody asked for stays as quiet as it was
+    const closeSaying = async line => {
+      if (!opts.proactive && Dialogue.isOpen()) await until(Dialogue.say(line));
+      if (Dialogue.isOpen()) Dialogue.close();
     };
     try {
       let existing = [];
@@ -172,9 +184,10 @@ const AutoJobStore = (() => {
       ctl = null;
       // THE GROUNDING VETO runs here: a proposal whose GROUNDS shares nothing with `known` is dropped, so an
       // invented rationale can never become a cron job the station wakes to forever.
-      const proposals = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? AutoJobs.parseProposals(res.text, { beliefs: known }) : [];   // only a reply whose run SUCCEEDED (review r7: Harness.chat's stamped outcome — a cut, limited or stopped reply's partial text is no complete answer)
-      if (!proposals.length) {   // model hiccup / nothing groundable → say nothing useful, leave the flag UNSET so a later run can retry
-        if (Dialogue.isOpen()) Dialogue.close();
+      const finished = !!res && !res.error && (!res.outcome || res.outcome === 'succeeded');
+      const proposals = finished ? AutoJobs.parseProposals(res.text, { beliefs: known }) : [];   // only a reply whose run SUCCEEDED (review r7: Harness.chat's stamped outcome — a cut, limited or stopped reply's partial text is no complete answer)
+      if (!proposals.length) {   // model hiccup / nothing groundable → the flag stays UNSET so a later run can retry
+        await closeSaying(finished ? AutoJobs.noIdeaLine() : AutoJobs.failedLine(whyNot(res)));
         return { scheduled: 0 };
       }
 
@@ -183,10 +196,11 @@ const AutoJobStore = (() => {
       // Dialogue approval — the Commander decides at the board / quest log (approve → the real cron POST). The
       // fire-once flag is still spent (the offer was delivered — it now lives on the board, not in a settings toggle).
       if (boardPlaced()) {
-        if (Dialogue.isOpen()) Dialogue.close();
         const added = pinProposals(proposals);
+        if (added && Dialogue.isOpen()) Dialogue.close();
         if (opts.proactive) { state.proposed = true; }
         save();
+        if (!added) await closeSaying(AutoJobs.pinnedLine());   // nothing new walks to the board: say where they are
         return { scheduled: 0, pinned: added };
       }
 
@@ -236,7 +250,7 @@ const AutoJobStore = (() => {
       }
       if (opts.proactive) { state.proposed = true; save(); }   // the one-time proactive offer is spent (delivered)
     } catch (_) {
-      try { if (Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
+      try { await closeSaying(scheduled > 0 ? AutoJobs.doneLine(scheduled) : AutoJobs.failedLine('')); } catch (__) {}
     } finally {
       firing = false;
     }

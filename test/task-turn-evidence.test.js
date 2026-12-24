@@ -67,7 +67,7 @@ function host(saveImpl) {
     },
     taskBriefStore: { list: opts => h.briefs.slice(0, (opts && opts.limit) || 500) },
     transcriptStore: {
-      view: (name, streamId, options) => { if (streamId == null) c.transcriptRecent++; else c.legacyProofs++; return transcript.view(name, streamId, options); },
+      view: (name, streamId, options) => { if (options && options.runs) c.legacyProofs += options.runs.length; else if (streamId == null) c.transcriptRecent++; else c.legacyProofs++; return transcript.view(name, streamId, options); },
       ownerProof: ids => { c.ownerProofs++; return transcript.ownerProof(ids); }
     },
     runView: (name, r) => r,   // the host's run-title filter: this fixture deletes no session

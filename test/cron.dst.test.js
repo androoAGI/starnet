@@ -166,4 +166,21 @@ function localHM(ms, tz) {
   A.eq(cron.nextFireAt(owned, null, anchor, { defaultTz: NY }), U(2026, 3, 8, 9, 0), "a schedule's own tz:UTC overrides the injected defaultTz (matches on UTC, not NY)");
 }
 
+// ---- THE SCAN ASKS THE CALENDAR ONCE PER HOUR, NOT PER MINUTE (12-24): one look at SCHEDULES stopped the station while it computed ----
+{
+  const { localFieldsOf, minuteReader } = cron._internals, MIN = 60000;
+  // every minute of the three days around real changes: a gap at night, a gap over midnight, half an hour, a zone at :45, and none
+  for (const [zone, y, mo, d] of [[NY, 2026, 3, 8], [NY, 2026, 11, 1], ['America/Havana', 2026, 3, 8], ['America/Santiago', 2026, 9, 6],
+    ['Australia/Lord_Howe', 2026, 4, 5], ['Australia/Lord_Howe', 2026, 10, 4], ['Asia/Kathmandu', 2026, 12, 31], ['America/St_Johns', 2010, 11, 7], ['UTC', 2026, 12, 31]]) {
+    const at = minuteReader(zone); let wrong = 0;
+    for (let t = U(y, mo, d - 1, 0, 0); t < U(y, mo, d + 2, 0, 0); t += MIN) if (JSON.stringify(at(t)) !== JSON.stringify(localFieldsOf(t, zone))) wrong++;
+    A.eq(wrong, 0, zone + ' ' + [y, mo, d].join('-') + ': the hourly reading gives every minute exactly what asking each minute gives');
+  }
+  const sched = cron.parseSchedule('0 9 1 * *', U(2026, 12, 24, 9, 3), { tz: NY }), real = Intl.DateTimeFormat.prototype.formatToParts;
+  let asked = 0; Intl.DateTimeFormat.prototype.formatToParts = function (...args) { asked++; return real.apply(this, args); };
+  try { A.eq(cron.nextFireAt(sched, null, U(2026, 12, 24, 9, 3), {}), U(2027, 1, 1, 14, 0), 'the first of the month at nine, New York'); }
+  finally { Intl.DateTimeFormat.prototype.formatToParts = real; }
+  A.ok(asked < 400, 'and it takes a few hundred calendar questions, not thousands (' + asked + ')');
+}
+
 A.report('cron.dst');
