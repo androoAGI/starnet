@@ -700,10 +700,14 @@ A.ok(selsL.length > 100, 'the rest is its own section (' + selsL.length + ' sele
 A.eq(selsL.filter(x => x !== LPFX && !x.startsWith(LPFX + ' ')).join(' | '), '', 'every selector in the last pass opens with the VECTOR gate: VECTOR only, never variation B');
 A.eq(stray(cssL, ':not(.vx-b)').join(' | '), '', 'no selector in the last pass slips its scope inside a one-line list');
 const ROOTS = ['#model-dock', '#chat-slash', '#gd-agent-menu', '.ws-menu', '.wg-pop.wg-library', '#toast-stack', '#screen-game #left #ws-agent-filter',
+  ':is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions)', ':is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head)',
+  ':is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention)',
+  ':is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"])',
+  ':is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"])',
   '#screen-game #terms .term:not(.pw) .q-star-map', '#screen-game #terms .term:not(.pw) .q-star:not(.q-sys-off)', '#wr-cine-hint',
   ':is(#screen-boot, #screen-splash)', '#screen-boot', '#screen-splash', '.refit-overlay'];
 A.eq(selsL.map(x => x.slice(LPFX.length).trim()).filter(x => x && !ROOTS.some(r => x === r || x.startsWith(r + ' ') || x.startsWith(r + ':'))).join(' | '), '',
-  'the last pass reaches only the surfaces it was asked to restyle: the five pop-up lists, the toasts, the crew filter, the quest tiles, the cinema hint, the boot + title screens and Build Mode');
+  'the last pass reaches only the surfaces it was asked to restyle: the pop-up lists including group replies and mentions, the toasts, the crew filter, the quest tiles, the cinema hint, the boot + title screens and Build Mode');
 A.eq(selsL.filter(x => x === LPFX).length, 1, 'the bare gate is used once, for the materials');
 A.ok(!/\.cmsg|#chat-log|#chat-panel|\.dg-line|presence|\.nudge|\.consent/.test(cssL), 'the last pass names nothing inside the conversation: speech, the nudge and the cards keep the design they have');
 A.ok(!/\.tb-status|\.tb-xp|#ctx-gauge|\.ctx-cells|#screen-connect|\.cc-tb-tag|\.ov-wordmark|\.ov-journey|\.ov-actions/.test(cssL),
@@ -719,14 +723,14 @@ A.eq((cssL.match(/--vx-[a-z-]+:/g) || []).length, 8, 'the last pass defines no m
 // the pop-up lists
 const BAY = 'border-color: transparent; border-radius: 16px; background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px) border-box, linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) border-box; box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7); -webkit-backdrop-filter: none; backdrop-filter: none;';
 const HEAD_LIP = 'inset 0 -3px 0 var(--vx-veilc), inset 0 -1px 0 #2a3037, inset 0 -2px 0 #eef2f6, inset 0 -3px 0 #c4ccd5, inset 0 -4px 0 #000';
-A.eq(ruleL('#model-dock, #chat-slash, #gd-agent-menu, .ws-menu, .wg-pop.wg-library'), BAY,
-  'the five pop-up lists share one shell: a black bay in the chrome lip, no blur. Shell only: what opens and closes them is not touched');
-A.eq(ruleL('#model-dock .model-dock-head, #chat-slash .slash-head, .wg-pop.wg-library .wg-library-header'),
+A.eq(ruleL(':is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions), .ws-menu, .wg-pop.wg-library'), BAY,
+  'the COMMS, group, session and library menus share one shell: a black bay in the chrome lip, no blur. Shell only: what opens and closes them is not touched');
+A.eq(ruleL('#model-dock .model-dock-head, :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head), .wg-pop.wg-library .wg-library-header'),
   'border-color: transparent; border-radius: 0; background: linear-gradient(180deg, #05070a 0, #0d1116 100%); box-shadow: ' + HEAD_LIP + ';',
   'a pop-up’s head is the bay’s own top with the chrome lip under it, as a window’s head has');
-const ROW = '#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, .ws-menu .ws-menu-item:not(.armed), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card)';
-const ROW_HOT = '#model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel), #chat-slash .slash-item:hover:not(.sel), #gd-agent-menu .gd-agent-option:is(:hover, :focus-visible):not([aria-selected="true"]), .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within)';
-const ROW_PICK = '#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"]';
+const ROW = ':is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention), .ws-menu .ws-menu-item:not(.armed), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card)';
+const ROW_HOT = '#model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel), #chat-slash .slash-item:hover:not(.sel), :is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"]), .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within)';
+const ROW_PICK = ':is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"])';
 A.eq(ruleL(ROW), 'border-color: transparent; border-radius: 8px; background: var(--vx-tile) border-box; box-shadow: var(--vx-tile-shadow);', 'a row in a pop-up list is a glass tile');
 A.eq(ruleL(ROW_HOT), 'border-color: transparent; background: var(--vx-tile-hot) border-box; box-shadow: var(--vx-tile-shadow);', 'the row under the pointer or the keyboard lifts; the chosen row does not answer');
 A.eq(ruleL(ROW_PICK), 'border-color: transparent; background: var(--vx-pick) border-box; box-shadow: var(--vx-pick-shadow);',

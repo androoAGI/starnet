@@ -1432,7 +1432,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -11554,7 +11554,7 @@ const Chat = (() => {
   }
   function closeSlash() {
     const pop = el('chat-slash'); if (pop) pop.hidden = true; slashItems = []; slashSel = 0; slashValueMode = null;
-    if (input) { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
+    if (input && input.getAttribute?.('aria-controls') !== 'gc-mentions') { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
   }
   function moveSlash(d) { if (!slashItems.length) return; slashSel = (slashSel + d + slashItems.length) % slashItems.length; renderSlash(); }
   const SLASH_OPT_ID = i => 'slash-opt-' + i;   // stable per-position option id for aria-activedescendant

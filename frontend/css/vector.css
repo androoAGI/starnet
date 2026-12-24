@@ -1466,7 +1466,7 @@ html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-at
   color: var(--vx-core) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-attach, #voice-toggle, #voice-live, #chat-mic):is(:hover, :focus-visible) { background: var(--vx-cap-hot) !important; }
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow #model-dock-toggle {
+html body.vx:not(.hud-mode) #screen-game #chat-panel :is(#chat-inputrow #model-dock-toggle, #comms-idbar #gc-audience) {
   border: 0 !important; border-radius: 999px !important; background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important;
 }
 /* send is the deck's big lit key */
@@ -2822,10 +2822,12 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gx-tr
 /* ---- tiles: anything you press to choose is a glass slot that brightens under the pointer or the keyboard; the chosen one
    wears a hard ring of the hue and a lit leading edge (the edge is the FIRST shadow, so it paints on top), so a pick never
    reads as a hover and never dims its own words. A chosen or disabled tile does not answer the pointer ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd) {
   background: var(--vx-tile);
   box-shadow: var(--vx-tile-shadow);
 }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row:has(button:enabled):is(:hover, :focus-within),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd):is(:hover, :focus-visible):not(:is(.sel, .selected, .on, [aria-pressed="true"], [disabled])) {
   background: var(--vx-tile-hot);
 }
@@ -3092,9 +3094,7 @@ html body.vx:not(.hud-mode):not(.vx-b) {
 }
 
 /* --- THE POP-UP LISTS: the dock menu's shell — a black bay in a chrome lip — with rows as tiles --- */
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu,
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library {
   border-color: transparent;
@@ -3107,7 +3107,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library {
 }
 /* a pop-up's head: the bay's own top with the chrome lip under it, as a window's head has */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-head,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-head,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-library-header {
   border-color: transparent;
   border-radius: 0;
@@ -3116,7 +3116,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-library-header {
 }
 /* the model list's head is its readout: the model in use, on dark glass */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-head { background: var(--vx-lcd); padding-bottom: 14px; }
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-head { margin: -5px -5px 5px; padding: 9px 13px 12px; }
+html body.vx:not(.hud-mode):not(.vx-b) :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head) { margin: -5px -5px 5px; padding: 9px 13px 12px; }
 
 /* the fields: wells */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock #model-dock-search,
@@ -3140,9 +3140,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-library-search
 
 /* the rows: tiles; the row under the pointer lifts; the chosen row takes the ring and the lit edge */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-list { border-color: transparent; padding-inline: 3px; }
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item:not(.armed),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-library-card) {
   border-color: transparent;
@@ -3155,7 +3153,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option + .gd-age
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu { gap: 4px; }
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel),
 html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item:hover:not(.sel),
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option:is(:hover, :focus-visible):not([aria-selected="true"]),
+html body.vx:not(.hud-mode):not(.vx-b) :is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"]),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within) {
   border-color: transparent;
@@ -3165,9 +3163,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-l
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item.danger:not(.armed):is(:hover, :focus-visible) {
   background: linear-gradient(180deg, rgba(255, 92, 77, .26), rgba(255, 92, 77, .1)) border-box, rgba(0, 3, 1, .5) border-box;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row.sel,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item.sel,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option[aria-selected="true"] {
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"]) {
   border-color: transparent;
   background: var(--vx-pick) border-box;
   box-shadow: var(--vx-pick-shadow);

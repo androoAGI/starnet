@@ -71,6 +71,12 @@
       const over=room<FIT_FLOOR;
       const ceiling=document.querySelector('#topbar')?.getBoundingClientRect().bottom||0;   // never over the top bar
       if(over)room=(drops?fitPanel.getBoundingClientRect().bottom-start:end-ceiling-6)*scale;
+      // The phone station clips to the metal frame. Keep every group choice inside it,
+      // even if a short panel needs the list to scroll over the header.
+      if(popup.classList.contains('gc-popup')) {
+        const frame=fitPanel.getBoundingClientRect();
+        room=Math.min(room,((drops?frame.bottom-start:end-frame.top)-12)*scale);
+      }
       popup.toggleAttribute('data-fit-over',over&&!drops);
       popup.style.setProperty('--comms-fit',Math.max(0,Math.floor(room-6))+'px');
     }
@@ -91,6 +97,18 @@
     new MutationObserver(sync).observe(popup,{attributes:true,attributeFilter:['hidden']});sync();
     watchFit(popup);
   });
+  // Group controls mount together when the first chat binds, which can be after glass starts.
+  function groupPopups() {
+    const audience=document.querySelector('#gc-audience'),mentions=document.querySelector('#gc-mentions');
+    if(!audience||!mentions)return false;
+    audience.append(icon('chevron'));
+    watchFit(document.querySelector('#gc-modes'));watchFit(mentions);
+    return true;
+  }
+  if(fitRow&&!groupPopups()) {
+    const pending=new MutationObserver(()=>{if(groupPopups())pending.disconnect();});
+    pending.observe(fitRow,{childList:true});
+  }
   // Return keyboard focus before the original Escape handler hides the model picker.
   document.querySelector('#model-dock')?.addEventListener('keydown', e => {
     if(e.key==='Escape') document.querySelector('#model-dock-toggle')?.focus();

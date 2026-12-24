@@ -121,11 +121,15 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     const p = page(base()); p.G.bind(p.ws); await p.settle();
     const bar = p.el('gc-modes'), info = p.el('gc-mode-info');
     const lead = p.el('gc-mode-lead'), discussion = p.el('gc-mode-discussion'), independent = p.el('gc-mode-independent');
-    A.eq([info.attrs.role, info.hidden, info.textContent], ['status', false, 'NOVA replies'], 'the visible status names the default lead');
+    const trigger = p.el('gc-audience');
+    A.eq([info.attrs.role, trigger.hidden, info.textContent], ['status', false, 'NOVA replies'], 'the visible control names the default responder');
+    A.ok(bar.hidden && trigger.attrs['aria-expanded'] === 'false', 'the reply choices start collapsed');
+    A.ok(!p.text('gc-log').includes('GROUP CHAT') && !p.text('gc-log').includes('leads ·'), 'no duplicate roster or stale mode in history');
+    trigger.events.click[0]();
+    A.eq([bar.hidden, trigger.attrs['aria-expanded']], [false, 'true'], 'the control opens the reply choices');
     let focused = lead;
-    for (const [button, meaning] of [[lead, /lead.*@name/i], [discussion, /in order.*earlier replies/i], [independent, /separately.*lead compares.*extra turn/i]]) {
-      const explanation = button.attrs['aria-description'];
-      A.ok(meaning.test(explanation) && explanation === button.attrs['data-tip'], button.textContent + ' has the same accessible and hover explanation');
+    for (const [button, meaning] of [[lead, /NOVA only.*@name/i], [discussion, /in order.*earlier replies/i], [independent, /separately.*NOVA compares.*extra turn/i]]) {
+      A.ok(meaning.test(button.textContent), button.id + ' explains the result directly in the menu');
       button.focus = () => { focused = button; };
     }
     const move = (key, expected, mods = {}, handled = true) => {
@@ -135,15 +139,22 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
       A.eq([focused.id, prevented, stopped], [expected.id, handled, handled], key + ' moves focus only for unmodified navigation keys');
     };
     move('ArrowLeft', independent); move('ArrowRight', lead); move('ArrowRight', discussion);
+    move('ArrowUp', lead); move('ArrowDown', discussion);
     move('End', independent); move('Home', lead); move('ArrowRight', lead, { ctrlKey: true }, false); move('Tab', lead, {}, false);
     const pressed = () => bar.children.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.id);
     A.eq([pressed(), info.textContent, p.posts.length], [[lead.id], 'NOVA replies', 0], 'navigation alone neither changes mode nor sends anything');
     discussion.events.click[0]();
-    A.eq([pressed(), info.textContent], [[discussion.id], '2 agents take turns'], 'discussion counts the participants');
+    A.eq([pressed(), info.textContent, bar.hidden], [[discussion.id], 'All in order', true], 'choosing closes the menu and changes who replies');
+    A.ok(/in order/.test(p.el('chat-input').placeholder), 'the input follows the discussion setting');
+    trigger.events.click[0]();
     independent.events.click[0]();
-    A.eq([pressed(), info.textContent], [[independent.id], '2 separate replies + comparison'], 'independent names the extra comparison');
+    A.eq([pressed(), info.textContent], [[independent.id], 'Separate replies'], 'the separate answer choice changes the label');
+    A.ok(/separate/.test(p.el('chat-input').placeholder), 'the separate answer choice changes the input hint');
+    trigger.focus = () => { focused = trigger; };
+    trigger.events.click[0](); move('Escape', trigger);
+    A.ok(bar.hidden && trigger.attrs['aria-expanded'] === 'false', 'Escape dismisses the chooser');
     const solo = page(base({ members: ['agent'], messages: [], turns: [] })); solo.G.bind(solo.ws); await solo.settle();
-    solo.el('gc-mode-independent').events.click[0]();
+    A.ok(solo.el('gc-audience').hidden, 'hide the choice when only one participant remains');
     A.eq(solo.text('gc-mode-info'), 'NOVA replies', 'one remaining participant cannot produce a comparison');
   }
 
@@ -174,10 +185,10 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     const select = () => p.log().find(e => e.attrs['aria-label'] === 'Reply to COPY').events.click[0]();
     const send = async () => { A.ok(await p.G.sendText(box.value), 'message sent'); return p.posts.at(-1); };
     type('Keep the draft'); select();
-    A.ok(p.el('gc-mode-info').hidden && p.el('gc-modes').classList.contains('gc-override'), 'a clicked recipient replaces the mode explanation');
+    A.eq(p.text('gc-mode-info'), 'To COPY', 'a clicked recipient replaces the mode explanation');
     p.el('gc-mode-lead').events.click[0]();
-    A.eq([box.value, p.text('gc-recipients'), p.text('gc-mode-info'), p.el('gc-modes').classList.contains('gc-override')],
-      ['Keep the draft', '', 'NOVA replies', false], 'reselecting the current mode clears the target and preserves the draft');
+    A.eq([box.value, p.text('gc-recipients'), p.text('gc-mode-info')],
+      ['Keep the draft', '', 'NOVA replies'], 'reselecting the current mode clears the target and preserves the draft');
     const plain = await send();
     A.eq([plain.recipients, plain.replyTo, !!plain.all], [[], null, false], 'neither the target nor its reply reference leaks into the next send');
     select();
@@ -200,7 +211,7 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     for (const mention of ['@NOVA please review', '@all please review']) {
       type(''); select(); type(mention);
       A.eq(p.text('gc-recipients'), '', mention + ' hides the fallback recipient');
-      A.eq([p.text('gc-mode-info'), p.el('gc-mode-lead').attrs['aria-pressed']], [mention.startsWith('@all') ? '2 agents take turns' : 'Mentioned agents only', 'true'], 'a typed address explains this turn without changing the selected mode');
+      A.eq([p.text('gc-mode-info'), p.el('gc-mode-lead').attrs['aria-pressed']], [mention.startsWith('@all') ? 'All in order' : '@NOVA', 'true'], 'a typed address explains this turn without changing the selected mode');
       const sent = await send();
       A.eq([sent.text, sent.recipients, sent.replyTo], [mention, [], null], 'only the typed address determines who receives this message');
     }
@@ -209,8 +220,8 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     const p = page(base({ questions: [{ id: 'q1', agentId: 'agent', state: 'pending', question: 'What was the example?' }] }));
     p.G.bind(p.ws); await p.settle();
     A.eq(p.text('gc-mode-info'), 'Answering NOVA', 'a waiting question takes precedence over the selected mode');
-    p.ctx.Composer = { hasAttachments: () => true }; p.G.refreshRecipients();
-    A.ok(/New request/.test(p.text('gc-mode-info')) && !p.el('chat-input').placeholder.startsWith('Answer '), 'a staged file cannot be an answer to a pending question');
+    p.ctx.Composer = { touched() {}, hasAttachments: () => true }; p.G.refreshRecipients();
+    A.ok(/New request/.test(p.el('gc-audience').attrs.title) && !p.el('chat-input').placeholder.startsWith('Answer '), 'a staged file cannot be an answer to a pending question');
     p.ctx.Composer.hasAttachments = () => false; p.G.refreshRecipients();
     p.log().find(e => e.attrs['aria-label'] === 'Reply to NOVA').events.click[0]();
     await p.G.sendText('> @COPY was the example');
@@ -220,7 +231,7 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
   {
     const p = page(base()); p.crew[1].name = 'All'; p.G.bind(p.ws); await p.settle();
     const box = p.el('chat-input'); box.value = '@Al'; for (const fn of box.events.input) fn();
-    const choices = p.el('gc-mentions').children;
+    const choices = all(p.el('gc-mentions')).filter(e => e.attrs.role === 'option');
     A.eq(choices.length, 2, 'both the broadcast and a person named All can be selected');
     await choices[1].events.click[0](); await p.settle();
     A.eq(box.value, '@copy ', 'choosing a person named All uses a stable, non-broadcast address');
