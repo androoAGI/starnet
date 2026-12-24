@@ -742,8 +742,8 @@ function stopRig(opts) {
     const ctx = vm.createContext({ document: doc, el: id => id === 'chat-queued' ? strip : null, log, heldCard: null, activeWs: { id: 'ws1' },
       queued: new Map([['ws1', ['also make one of them funny']]]),
       nearBottom: () => log.scrollHeight - log.scrollTop - log.clientHeight < 40,
-      topInLog: () => 0 });
-    vm.runInContext(rq + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;renderQueued();', ctx);
+      topInLog: () => 0, isBusy: () => true, autoSteerFull: new Set(), autoSteerWait: new Map(), Channels: { runIdOf: () => 'r1' } });
+    vm.runInContext(rq + '\n' + A.fnBody(src, 'function queuedWhen') + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;renderQueued();', ctx);
     A.eq(log.scrollTop, 630, 'the log follows its end up by the strip\'s height, so the presence line under the card is not cut off');
     log.scrollTop = 100; strip.offsetHeight = 0; strip.children = [];
     vm.runInContext('renderQueued();', ctx);

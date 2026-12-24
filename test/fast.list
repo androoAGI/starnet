@@ -996,6 +996,7 @@ test/composer-new-chat.test.js
 test/slash-new-chat-race.test.js
 test/chat-drawn-again.test.js
 test/comms-link-lost-head.test.js
+test/comms-small-print.test.js
 test/composer-recall.test.js
 test/composer-drafts.test.js
 test/group-reply-target.test.js

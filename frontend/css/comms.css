@@ -458,7 +458,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   position: absolute; left: 50%; bottom: 74px; z-index: 3;   /* over the log, under the message bar: its lists, dock and tip open over this key. bottom is overwritten inline by chat.js */
   transform: translate(-50%, 6px);
   display: inline-flex; align-items: center; gap: 7px;
-  font: inherit; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer;
+  font: inherit; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
   color: var(--ph); background: linear-gradient(180deg, color-mix(in srgb, var(--ph) 9%, var(--panel2)), var(--panel2));
   border: 1px solid var(--ph-dim); border-radius: 999px;
   padding: 5px 15px; line-height: 1.3;

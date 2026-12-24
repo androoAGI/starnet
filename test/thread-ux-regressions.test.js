@@ -378,7 +378,8 @@ test('a worker question is ONE hop away: revealAsk lands on its question card, r
   cards.push(mkCard('q-other'));   // another question's card is already showing: it is never the one revealed
   const log = { querySelectorAll: () => cards };
   const pend = [{ promptId: 'q1', tool: 'brief.ask', workerAgentId: 'MIRA' }, { promptId: 'p2', tool: 'fs.write' }];
-  const c = ctx(part(chat, '  function revealAsk(promptId) {', '  function pinLoadedHistoryAfterLayout('), {
+  const c = ctx(part(chat, '  function drawAskAgain(p) {', '  // one delegated toggle handler') + part(chat, '  function revealAsk(promptId) {', '  function pinLoadedHistoryAfterLayout('), {
+    holdAskedChip() {}, consentDeadline() {},
     log, activeWs: { id: 'ws1' }, Channels: { pendingAllOf: () => pend }, noteAskLanding() {},
     permissionRow: (p) => { drawn.push(p.promptId); cards.push(mkCard(String(p.promptId))); }, revealHistory: el => revealed.push(el.dataset.clarifyPrompt) });
   assert.equal(c.revealAsk('q1'), true, 'a missing card is drawn again from the open ask'); assert.deepEqual(drawn, ['q1']); assert.deepEqual(revealed, ['q1']);

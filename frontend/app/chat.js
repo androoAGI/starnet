@@ -2425,7 +2425,8 @@ const Chat = (() => {
     paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
-    if (prevWs && nextWs && prevWs.id !== nextWs.id) { stepOfferAside('session'); const back = el('comms-workpath'); if (back) back.hidden = true; }   // "‹ BACK TO …" belongs to the chat it opened: whoever opens one puts it back after this
+    if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
+    const back = el('comms-workpath'); if (back && prevWs && nextWs && prevWs.id !== nextWs.id) back.hidden = true;   // "‹ BACK TO …" belongs to the chat it opened: whoever opens one puts it back after this
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
     if (typeof steady !== 'undefined' && steady) steady.drop();   // STEADY VIEW: the transcript is drawn again, and history draws every finished run compact
@@ -8835,9 +8836,9 @@ const Chat = (() => {
     renderingHistory = true;   // suppress the per-row entrance animation across this bulk replay (restored below)
     const delivs = onlyTurns ? [] : replayableDeliverables(activeWs);
     const delivAgent = (activeWs && activeWs.agentId) || 'agent';
-    let di = 0, above = null; const ends = new Map(); for (const m of h) if (m && m.sourceRunId && m.kind !== 'deliverable' && (m.role === 'assistant' || m.role === 'tool')) ends.set(m.sourceRunId, m);   // the last thing each run wrote down: words when it finished, a tool's answer when it was stopped there
-    const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // runs that did not finish: no part of one is offered as an example
-    if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // a station file row teaches the ledger's copy of its file the workspace, root and id, before any chip is drawn
+    let di = 0; const ends = new Map(h.filter(m => m && m.sourceRunId && m.kind !== 'deliverable' && m.role !== 'user').map(m => [m.sourceRunId, m]));   // the last thing each run wrote
+    const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // unfinished runs: never an example
+    if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // first: a file row teaches the ledger's copy its workspace, root and id
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
     try {
@@ -8846,7 +8847,7 @@ const Chat = (() => {
         if ((m.content || '').trim()) trimMarkerLine(m.content);
         continue;
       }
-      if (m && m.kind === 'deliverable') { replayFileRow(activeWs, m, delivAgent); continue; }   // the station's own row for a file a run wrote (a reload, a wiped cache, another device)
+      if (m && m.kind === 'deliverable') { replayFileRow(activeWs, m, delivAgent); continue; }   // the station's own row for a file a run wrote
       // TIMESTAMP TRUTH (P0): pass the turn's STORED real time (m.ts), or `false` when a legacy turn carries none —
       // never `true` here (that would re-stamp replayed history with the current clock, the fabrication we're killing).
       const stamp = (m && m.ts != null) ? m.ts : false;
@@ -8855,7 +8856,7 @@ const Chat = (() => {
       if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
-        const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // the station sent it under this role: never the Commander's words
+        const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // sent by the station: never the Commander's words
         if (sent) { if (sent.step) { const r = row('system'); r.d.classList.add('goal-step'); r.body.textContent = 'Step ' + sent.step + ' of the workflow'; lastReal = null; } continue; }
         const step = m.from ? null : goalStepOf(shownUser);   // a goal-loop continuation replays as the station's line, not the Commander's
         if (step != null) goalStepLine(step); else addUser(shownUser, m.attachments, stamp, m.from);
@@ -8868,7 +8869,7 @@ const Chat = (() => {
       if (m && m.sys && m.steerEcho) { steerRow(m.content, stamp); continue; }
       if (m && m.sys) { if ((m.content || '').trim()) sysLine(m.content, !!m.error, m.tone); if (m.closed) lastReal = { closed: 1 }; continue; }
       if (m.role !== 'assistant') continue;   // only dialogue turns render (a stray system marker never shows as an agent reply)
-      if (!(m.content || '').trim()) { if (m.stopped) { lastReal = m; if (m.stopNote) endLogLine(m.stopNote, m.stopWord); } continue; }   // zero-token stop: durable recovery truth, never a blank speech row (its reason line survives the reload)
+      if (!(m.content || '').trim()) { if (m.stopped) { lastReal = m; if (m.stopNote) endLogLine(m.stopNote, m.stopWord); } continue; }   // zero-token stop: its reason, never a blank row
       // rows re-synced from the server transcript still carry their FORK:/TASK_QUESTION: machine lines — they are
       // chip data, never speech (a reload used to print them raw, first-hour walk 2026-09-28)
       const taskText = (typeof TaskIntent !== 'undefined' && TaskIntent.strip) ? TaskIntent.strip(m.content) : m.content;
@@ -8885,15 +8886,14 @@ const Chat = (() => {
       for (let pi = 0; pi < parts.length; pi++) {
         if (pi % 2 === 1) { steerRow(parts[pi], stamp); continue; }
         if (!parts[pi].trim()) continue;
-        const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
-        if (m.sourceRunId && above && above.run === m.sourceRunId && r.d.previousElementSibling === above.d) r.d.classList.add('ts-repeat');   // one answer, written in steps, reads as one text whatever the minute
-        above = { run: m.sourceRunId, d: r.d };
+        const r = row('agent', { stamp: stamp, who: spoke });   // past turns are plain GROUPED messages
+        const run = r.d.__run = m.sourceRunId; if (run && r.d.previousElementSibling?.__run === run) r.d.classList.add('ts-repeat');   // one answer in steps reads as one text
         if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
         else if (pi === parts.length - 1 && ends.get(m.sourceRunId) === m && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
-      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
+      if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped (review 9.3); ended: turnmerge.js
       if (m.error && !onlyTurns && typeof keptDoor === 'function') keptDoor(m);
       lastReal = m.ended ? { role: 'assistant', stopped: true } : m;
     }
@@ -10407,7 +10407,7 @@ const Chat = (() => {
     localLine('Renamed this chat to ' + streamLabel(activeWs) + '.');
   }
   function resumeCommand(args) {
-    if (typeof Workstreams === 'undefined' || !Workstreams.switch) return localLine('Workstreams are not available yet.');
+    if (typeof Workstreams === 'undefined' || !Workstreams.switch) return localLine('Chats are not available yet.');
     const target = findWorkstreamRef(args);
     if (!String(args || '').trim()) return localLine(summarizeStreams());
     if (!target) return sayHere('No chat matched "' + String(args || '').trim() + '". ' + summarizeStreams());
@@ -10438,7 +10438,7 @@ const Chat = (() => {
   function backgroundCommand(args) {
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /background <prompt>');
-    if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Workstreams are not available yet.');
+    if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Chats are not available yet.');
     const prev = activeWs;
     const title = Workstreams.deriveTitle ? (Workstreams.deriveTitle(text) || 'Background task') : 'Background task';
     const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', kind: 'task' });   // /background is a directive → a board task
@@ -10608,7 +10608,7 @@ const Chat = (() => {
     if (d.shouldContinue) kickGoal(ws);          // fire the next continuation (guards for busy/blocked inside)
   }
   function newWorkstreamCommand(args) {
-    if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Workstreams are not available yet.');
+    if (typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('Chats are not available yet.');
     const title = String(args || '').trim() || null;
     const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', projectRoot: activeWs && activeWs.projectRoot });   // a chat of a project opens the next one in it: its runs keep the project's folder
     load(ws); refreshWorkflowViews();
