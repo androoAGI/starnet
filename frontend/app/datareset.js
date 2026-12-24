@@ -187,11 +187,11 @@
     const wrap = el('div', 'set-erase');
     wrap.appendChild(el('h4', 'ms-h', 'ERASE EVERYTHING'));
     const about = el('p', 'set-about');
-    about.innerHTML = 'Deletes everything StarNet keeps on this computer and starts over at first run: your station, agents, chats, memory, routines and settings, saved browser sign-ins, files agents saved inside StarNet, logs, the voice-model download, StarNet\'s saved keys and tokens in the system keychain, and this window\'s stored data. <b>This cannot be undone.</b> Export a backup first if you might want it.';
+    about.innerHTML = 'Deletes everything StarNet keeps on this computer and starts over at first run: your station, agents, chats, memory, schedules and settings, saved browser sign-ins, files agents saved inside StarNet, logs, the voice-model download, StarNet\'s saved keys and tokens in the system keychain, and this window\'s stored data. <b>This cannot be undone.</b> Export a backup first if you might want it.';
     wrap.appendChild(about);
     wrap.appendChild(el('p', 'set-about dim', 'Not touched: project folders you let agents work in, files exported to "StarNet deliverables", your Downloads folder, your StarNet account and its credits (this computer is unlinked from it), and the StarNet app itself (uninstall it separately).'));
     if (!core) {
-      wrap.appendChild(el('p', 'set-about dim', 'ERASE EVERYTHING runs in the StarNet desktop app. Running StarNet from source? Stop it, then delete the workspaces folder it was started with (the repo\'s workspaces/ folder, or the path in SKYNET_WORKSPACES).'));
+      wrap.appendChild(el('p', 'set-about dim', 'ERASE EVERYTHING runs in the StarNet desktop app. Running StarNet from source? Stop it, then delete the workspaces folder it was started with (the repo\'s workspaces/ folder, or the path in STARNET_WORKSPACES).'));
       host.appendChild(wrap);
       return;
     }

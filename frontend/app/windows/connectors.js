@@ -880,7 +880,7 @@
         const list = (j && j.toolsets) || [];
         tsScope = j.scope || null;
         list.forEach(t => { if (t && t.id) tsLabels[t.id] = t.label || t.id; });   // the toast names the ability, not its id
-        tsListEl.innerHTML = '<div class="ability-readout" aria-label="Selected agent toolset availability" data-tip="A task or a service can still restrict an available tool.">' +
+        tsListEl.innerHTML = '<div class="ability-readout" aria-label="What this agent can use" data-tip="A task or a service can still restrict an available tool.">' +
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +
           '<div><b>' + list.filter(t => tsAvailability(t) === 'NEEDS PROP').length + '</b><span>NEED A PROP</span></div>' +
           '<div><b>' + list.filter(t => !t.available && tsAvailability(t) !== 'NEEDS PROP').length + '</b><span>UNAVAILABLE</span></div></div>' +
