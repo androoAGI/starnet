@@ -421,7 +421,7 @@ function makeSegmentedTranscriptIo(opts) {
   }
   /* THE SAME BYTES ARE NOT READ TWICE (12-24). A strict read opened, read and parsed its whole segment every time, and every
      projection makes one (the retract context), so the evidence of ONE look at the away focus, or of one message sent, parsed the
-     same 4 MB about sixty times: on a station with a long history nobody got an answer for 4 to 40 seconds. A strict read still
+     same 4 MB about sixty times: on a station with a long history nobody got an answer for 4 to 40 seconds. A proof by row id still
      asks the disk first, but it asks for the file's stamp (volume, file id, size, write and change time in nanoseconds): any
      write by anyone moves it, and only a parse of exactly the stamped bytes is used again. File clocks tick coarsely (up to 16 ms on
      Windows), so two writes can share one stamp: a parse counts only when its stamp was already SETTLE_MS old as it was read. */
@@ -434,11 +434,12 @@ function makeSegmentedTranscriptIo(opts) {
   }
   // The parsed rows of segment n, as { seg, fresh } (fresh: read from disk by this call). The append-active segment
   // answers from its parse while the file still has exactly the bytes that parse covers (one stat, no read); a closed
-  // segment is immutable, so its parse is reused from the cache. A strict read reuses only what fileStamp vouches for;
-  // known (a view's retract context): a parse of the stamp the file has now, our own proven appends included.
+  // segment is immutable, so its parse is reused from the cache. A strict read (the window a model is sent) always reads the
+  // disk. The proofs by row id say what they accept: known 'settled' = a parse fileStamp vouches for; 'now' (a view's retract
+  // context) = a parse of the stamp the file has now, our own proven appends included.
   function segmentRows(n, strict, known) {
     const at = strict || known || (manifest && n === manifest.activeSegment) ? fileStamp(n) : null;
-    const same = seg => (!strict && !known) || (!!at.stamp && seg.stamp === at.stamp && (known || seg.settled === true));
+    const same = seg => known ? !!at.stamp && seg.stamp === at.stamp && (known === 'now' || seg.settled === true) : !strict;
     if (manifest && n === manifest.activeSegment) {
       if (activeRows && activeRows.n === n && activeRows.size === at.size && same(activeRows)) return { seg: activeRows, fresh: false };
       let seg = readSegmentFile(n);
@@ -1410,7 +1411,7 @@ function makeSegmentedTranscriptIo(opts) {
     const at = fileStamp(n), held = idSlices.get(n);
     if (held && held.settled && held.stamp === at.stamp && [...wanted].every(id => id < held.lo || id > held.hi || held.ids.has(id))) return held.rows;
     const slice = { stamp: at.stamp, settled: at.settled, ids: new Set(wanted), lo: Infinity, hi: 0, rows: [] };
-    for (const row of readRows(n, true)) {
+    for (const row of readRows(n, true, 'settled')) {
       slice.lo = Math.min(slice.lo, num(row.rowId)); slice.hi = Math.max(slice.hi, num(row.rowId));
       if (wanted.has(row.rowId) || row.kind === 'retract') slice.rows.push(row);
     }
@@ -1442,7 +1443,7 @@ function makeSegmentedTranscriptIo(opts) {
       if (parsed.size >= 8) return null;
       let rows;
       const active = number === manifest.activeSegment;
-      try { rows = options && options.keep && !active ? provenRowsIn(number, wanted) : readRows(number, true, contextOnly && active); }
+      try { rows = options && options.keep && !active ? provenRowsIn(number, wanted) : readRows(number, true, contextOnly && active ? 'now' : 'settled'); }
       catch (error) { warning('owner proof segment ' + number + ' unreadable: ' + ((error && error.message) || error)); rows = null; }
       parsed.set(number, rows);
       return rows;
