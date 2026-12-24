@@ -492,7 +492,7 @@ const WorldModel = (() => {
   const rectsHit = (a, b) => a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2; // inclusive: shares a tile
   const inRect = (r, x, y) => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2;
   const clone = o => JSON.parse(JSON.stringify(o));
-  const pad2 = n => String(n).padStart(2, '0');
+  const pad2 = n => String(n).padStart(2, '0'); const freePlaces = (d, id) => { const freed = new Set((d.props || []).filter(p => p.agentId === id).map(p => p.id)); if (freed.size) for (const p of d.props) { if (freed.has(p.id)) { delete p.agentId; delete p.homeBay; } if (freed.has(p.id) || freed.has(p.deskId)) delete p.deskId; } };   // nothing in this layout belongs to that agent any more
 
   /* STATION IDENTITY (2026-08-07 conveyor audit). `meta.createdAt` is the station's DURABLE ID: the
      REFIT one-shots (first ride, ORDERS, the finish-the-line registry) namespace their localStorage
@@ -501,7 +501,7 @@ const WorldModel = (() => {
      string 'default' and every "per-station" latch global. Stamped once at creation, backfilled once
      on migrate for docs saved before this existed, and never touched again. Injectable so tests and
      any future importer stay deterministic. */
-  function stationId() { return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 1; }
+  function stationId() { return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 1; }   let idStart = { of: 0, from: 0 };   // where THIS WINDOW's new ids start (startHistory), kept by station and not by copy: whatever is planned on a copy of the floor and then done on the floor itself gets the same ids
   /* SAVE VERSION. 2 (2026-09-28, the conveyor-links plan): the doc carries `links` — the explicit machine-to-machine
      connections its belts make (Pipeline.deriveLinks). Belts stay in the save, so an older build that opens a v2 save
      still routes by tiles; this build re-derives the links from the belts on load, so a save an older build edited
@@ -1065,7 +1065,7 @@ const WorldModel = (() => {
     migrate(doc);
     let seq = 0;
     const subs = [];
-    const undoStack = [], redoStack = []; let idFrom = 0;   // where this window's new ids start (startHistory); 0 = right after the last one
+    const undoStack = [], redoStack = []; const idFrom = () => (idStart.of === doc.meta.createdAt ? idStart.from : 0), newNid = () => { doc._nid = Math.max(doc._nid, idFrom()); return doc._nid++; };   // a new thing's number: right after the last one, never before this window's start
 
     /* ---------- LINKS (the conveyor-links plan, phase A, 2026-09-28) ----------
        doc.links = the floor's explicit machine-to-machine connections (Pipeline.deriveLinks), in world tiles. Until the
@@ -1099,7 +1099,7 @@ const WorldModel = (() => {
       if (Array.isArray(doc.links) && typeof P.reconcileLinks === 'function') {
         // PHASE B: the floor's links are what the Commander built — keep every one the floor still stands behind, drop
         // what an edit broke (its belt stays, loose), and link each loose run that joins two machines
-        try { links = P.reconcileLinks({ props, belts, links: doc.links }).links; } catch (e) { links = doc.links; }
+        try { links = P.reconcileLinks({ props, belts, links: doc.links, idFrom: idFrom() }).links; } catch (e) { links = doc.links; }
       } else try {
         // a floor that never had links (a v1 save, or one this build could not adopt): today's ring rule, written down
         const derived = P.deriveLinks({ props, belts });
@@ -1303,7 +1303,7 @@ const WorldModel = (() => {
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
       return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
     }
-    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; if (doc._nid < idFrom) doc._nid = idFrom; }
+    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
     // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
@@ -1374,7 +1374,7 @@ const WorldModel = (() => {
       const v = checkRects(rects, kind);
       if (!v.ok) return v;
       snapshot();
-      const id = 'r' + (doc._nid++);
+      const id = 'r' + newNid();
       const floorStyle = FLOOR_STYLES[opts.floorStyle] ? opts.floorStyle : ROOM_KINDS[kind].floor;
       // null = "inherit the kind default" — never write the default out, so a room built today
       // and a room built before the material axis existed serialize (and render) identically.
@@ -1785,7 +1785,7 @@ const WorldModel = (() => {
       const screen = screenWidth(t);
       if (screen && (opts.appId != null || opts.appCreatedAt != null) && !validApp(opts.appId, opts.appCreatedAt)) return fail('BAD_APP', 'choose an app from Apps');
       snapshot();
-      const id = 'p' + (doc._nid++);
+      const id = 'p' + newNid();
       // block defaults true; the caller (builder) passes the catalog's blocks flag. Wall murals /
       // floor rugs pass block:false so agents walk over/along them (they're flat decor, not obstacles).
       const prop = { id, t, x, y, w, h };
@@ -2403,7 +2403,7 @@ const WorldModel = (() => {
           let p = propById(n.id);
           if (!p) {
             if (!LINK_MACHINES[n.t]) return fail('NOT_CONNECTABLE', 'a line is made of workflow machines');
-            p = { id: 'p' + (doc._nid++), t: n.t, x: at.x | 0, y: at.y | 0, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
+            p = { id: 'p' + newNid(), t: n.t, x: at.x | 0, y: at.y | 0, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
             if (n.block === false) p.block = false;
             if (n.role && BAY_ROLES[n.role]) p.role = n.role;
             if (typeof n.agentId === 'string' && n.agentId) p.agentId = n.agentId;
@@ -2863,7 +2863,7 @@ const WorldModel = (() => {
     }
     // the next free link id (l1, l2, …) — ids are never reused while a link still holds one
     function nextLinkId(links) {
-      let n = idFrom;
+      let n = idFrom();
       for (const l of (links || [])) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) n = Math.max(n, +m[1]); }
       return 'l' + (n + 1);
     }
@@ -3739,7 +3739,7 @@ const WorldModel = (() => {
     }
     // lay one clip node down (no snapshot, no emit): its id, everything it carries, sanitized the way every setter sanitizes it
     function clipProp(n, ax, ay, o, newLabels) {
-      const p = { id: 'p' + (doc._nid++), t: n.t, x: (ax | 0) + n.x, y: (ay | 0) + n.y, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
+      const p = { id: 'p' + newNid(), t: n.t, x: (ax | 0) + n.x, y: (ay | 0) + n.y, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
       clipExtras(p, n, o, newLabels);
       return p;
     }
@@ -3979,7 +3979,7 @@ const WorldModel = (() => {
       snapshot();   // ONE undo slot for the whole line
       const ids = [], dirty = [];
       for (const s of bp.props) {
-        const prop = { id: 'p' + (doc._nid++), t: s.t, x: tx + s.x, y: ty + s.y, w: s.w, h: s.h };
+        const prop = { id: 'p' + newNid(), t: s.t, x: tx + s.x, y: ty + s.y, w: s.w, h: s.h };
         if (s.block === false) prop.block = false;
         if (s.role && BAY_ROLES[s.role]) prop.role = s.role;   // guided workflows: the dock stamps carrying its ROLE (see BAY_ROLES)
         /* an INBOX may stamp pre-labeled and pre-budgeted (ALLOWANCE DESK, 2026-08-30) — through the
@@ -4036,12 +4036,12 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    const startHistory = (skip) => { undoStack.length = redoStack.length = 0; if (skip > 0) idFrom = doc._nid + Math.floor(skip); };   // UNDO starts here: what setup placed is not the person's edit. skip: a number of this window's own, so that two windows open on one station never give two new things the same id (the later save would put one in the place of the other)
+    const startHistory = (skip) => { undoStack.length = redoStack.length = 0; if (skip > 0) idStart = { of: doc.meta.createdAt, from: doc._nid + Math.floor(skip) }; };   // UNDO starts here: what setup placed is not the person's edit. skip: a number of this window's own, so that two windows open on one station never give two new things the same id (the later save would put one in the place of the other)
     const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
     // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
-    function replaceLayout(layout, setup) {
+    function replaceLayout(layout, setup, crew) {   // crew: who is on the station now. A kept layout still names an agent deleted since: their places come back free
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
-      const candidate = migrate(clone(layout));
+      const candidate = migrate(clone(layout)); if (Array.isArray(crew)) for (const id of new Set(candidate.props.map(p => p.agentId))) if (id && !crew.includes(id)) freePlaces(candidate, id);
       if (!candidate.order.length || new Set(candidate.props.map(p => p.id)).size !== candidate.props.length) return fail('BAD_LAYOUT');
       const probe = makeStation(clone(candidate));
       for (const rid of candidate.order) {
@@ -5052,7 +5052,7 @@ const WorldModel = (() => {
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
       // agent-bay binding queries. releaseAgent: a deleted agent has no place here any more, in the UNDO steps too (UNDO never brings it back); no step of its own
-      releaseAgent(id) { const mine = doc.props.filter(p => p.agentId === id); for (const s of [doc, ...undoStack, ...redoStack]) { const freed = new Set((s.props || []).filter(p => p.agentId === id).map(p => p.id)); if (freed.size) for (const p of s.props) { if (freed.has(p.id)) { delete p.agentId; delete p.homeBay; } if (freed.has(p.id) || freed.has(p.deskId)) delete p.deskId; } } if (mine.length) emit(mine.map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), { staticBakeUnchanged: true }); return { ok: true, freed: mine.length }; },
+      releaseAgent(id) { const mine = doc.props.filter(p => p.agentId === id); for (const s of [doc, ...undoStack, ...redoStack]) freePlaces(s, id); if (mine.length) emit(mine.map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), { staticBakeUnchanged: true }); return { ok: true, freed: mine.length }; },
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
       undo, redo, canUndo, canRedo, startHistory, replaceLayout,   // and projection + io:
