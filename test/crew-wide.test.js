@@ -529,6 +529,10 @@ A.ok(HTML.indexOf('css/crew-metal.css') > 0 && HTML.indexOf('css/crew-wide.css')
   A.eq([open('lab'), open('')], [['nova'], []], 'only another room folds them');
   A.ok(/^\s*left=\$\('left'\);\s*scope=RoomScope\.activeRoomId\(\)\|\|'';/m.test(mount), 'the room it opens in is known from the start');
 }
+{ // the archived line: never under StarNet's smallest type, the same at the names and at the replies, and lit while it is open
+  const rule = /#left#left\.cf-on:not\(\.cf-browse\) #cf-stack #workstreams > \.ws-arch-row \{([\s\S]*?)\n\}/.exec(read('css/crew-wide.css'))[1];
+  A.ok(+/font: (\d+)px/.exec(rule)[1] >= 16 && /&\.on \{ color: var\(--ph\); \}/.test(rule), 'the archived line is as legible as the foot under it');
+}
 { // the seam: its tip and its grip
   const SEAM = read('app/leftrail.js');
   A.ok(/id="crew-resizer"[\s\S]{0,400}?col-resizer-grip[^>]*data-tip-host/.test(read('index.html')), 'the tip of the seam stands at its grip');

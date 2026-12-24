@@ -75,8 +75,9 @@ html body #screen-game #left#left.cf-on:is(.cf-mid,.cf-wide):not(.cf-browse) #cf
   & > .cf-pic { grid-area: pic; object-fit: cover; object-position: center; box-shadow: 0 0 0 1px #000; background: #05070a; }
 }
 
-/* The line that shows an agent's archived chats is printed like the foot below it. It was 11px beside 17px of reply. */
-html body #screen-game #left#left.cf-on.cf-mid:not(.cf-browse) #cf-stack #workstreams > .ws-arch-row {
+/* The line that shows an agent's archived chats is printed like the foot below it, at every width. It was 11px, under the
+   smallest type StarNet has, and beside 17px of reply. */
+html body #screen-game #left#left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-arch-row {
   padding: 5px var(--cf-edge,8px) 5px var(--cf-lamp-x,22px); border: 0; font: 16px/1.2 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase; color: var(--cf-quiet,var(--ph-dim));
   &.on { color: var(--ph); }
   &:hover { color: #fff; background: rgba(var(--ph-rgb),.12); }
