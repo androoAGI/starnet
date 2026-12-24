@@ -993,6 +993,7 @@ test/composer-files.test.js
 test/composer-refused.test.js
 test/send-is-what-you-sent.test.js
 test/message-never-left.test.js
+test/second-window-reply.test.js
 test/group-takes-whole-chat.test.js
 test/group-name-and-news.test.js
 test/composer-dictation.test.js

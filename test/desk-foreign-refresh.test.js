@@ -59,7 +59,7 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
     const consts = /\n  const FOREIGN_REFRESH_MS = [^\n]+\n  const foreignRefresh = new Map\(\);[^\n]*\n/.exec(chat);
     A.ok(!!consts, tree + ': the refresh timings and its per-session table are in chat.js');
     if (!consts) continue;
-    const src = consts[0] + ['function refreshFromStation(', 'function foreignRefreshBlocked(', 'function foreignRefreshNow(', 'function holdReader('].map(h => A.fnBody(chat, h)).join('\n')
+    const src = consts[0] + ['function refreshFromStation(', 'function deskChips(', 'function foreignRefreshBlocked(', 'function foreignRefreshNow(', 'function holdReader('].map(h => A.fnBody(chat, h)).join('\n')
       + '\nthis.api = { refreshFromStation, holdReader, FOREIGN_REFRESH_MS, FOREIGN_RETRY_MS, FOREIGN_WAIT_MS };';
 
     // a virtual clock
@@ -146,6 +146,11 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
       clear(); advance(R.FOREIGN_RETRY_MS);
       A.eq(loads.length, 1, tree + ': then reads, once');
     }
+
+    // the step a deskless agent owes is no question: it is put back after the read (test/second-window-reply.test.js)
+    loads.length = 0; ctx.activeChoiceRows.add({ classList: { contains: c => c === 'comms-desk-prompt' } });
+    R.refreshFromStation(ws); advance(R.FOREIGN_REFRESH_MS); ctx.activeChoiceRows.clear();
+    A.eq(loads.length, 1, tree + ': PLACE ITS DESK does not hold the reply back');
 
     // gives up after its bound (the next open merges it)
     loads.length = 0; busy = true;

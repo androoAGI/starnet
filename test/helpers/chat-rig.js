@@ -8,7 +8,7 @@
        station.refuse says no there ('/api/groups send' is one operation of a route). A chat's rows are kept by the real
        transcript store and answered with the identity the real station gives them (transcriptstore.js, turn-dual.js);
      - localStorage is `disk`; the microphone is a recognizer the test speaks through (page.mic()).
-   A second open({ disk, station }) is the same person closing StarNet and opening it again.
+   A second open({ disk, station }) is the same person closing StarNet and opening it again; with beside: true it is a second window.
 
    A slash command goes through the station's own registry (sidecar/slash.js, with station.skills installed).
    Drivers: chat(title, agent) makes a chat with a past, go(chat) opens it from the rail, type / press / send / attach work
@@ -29,7 +29,7 @@ const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const PAGE = read('frontend/index.html');
 const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-readiness', 'apiticket', 'harness', 'updatecore', 'fork', 'goalloop', 'classify', 'friendlyerror',
   'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords', 'pipeline',
-  'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'speech-split', 'voice-state', 'voice', 'save']);
+  'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'remotesessions', 'speech-split', 'voice-state', 'voice', 'save']);
 const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
 const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
 const APP = read('frontend/app/app.js');
@@ -156,7 +156,7 @@ async function open(opts) {
   const o = opts || {}, disk = o.disk || new Map(), station = o.station || makeStation(), mics = [];
   const crew = o.crew || [{ id: 'agent', name: 'NOVA', color: '#ffd34a' }, { id: 'mira', name: 'MIRA', color: '#8fd3ff' }, { id: 'finn', name: 'FINN', color: '#b0ffa0' }];
   const { window, document } = Dom.page('<ul id="workstreams"></ul>' + PANEL);
-  station.crew = crew; station.cut();
+  station.crew = crew; if (!o.beside) station.cut();   // beside: a second window of a StarNet that is open already
   const page = { saves: 0, focused: '', toasts: [], windows: [], station, disk, document, gone: false };   // gone: the window is closed, so it writes and asks nothing more
   const store = { getItem: k => disk.has(k) ? disk.get(k) : null, setItem: (k, v) => { if (!page.gone) disk.set(k, String(v)); }, removeItem: k => { if (!page.gone) disk.delete(k); }, key: i => [...disk.keys()][i] ?? null, get length() { return disk.size; } };
   const Recognizer = makeMic(mics), errors = [], slow = new Map();
@@ -185,7 +185,7 @@ async function open(opts) {
   Harness.setProv('ollama'); Harness.setModel('m');
   // what app.js does with a save on the way in: the chats, then the open one on screen, then the first save
   const saved = Save.load(); Workstreams.init(saved || {});
-  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active(), onTurn: App.persist }); App.persist();
+  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active(), onTurn: App.persist }); App.persist(); get('RemoteSessions').init();
   const input = document.getElementById('chat-input'), fire = (target, type, fields) => target.dispatchEvent(Dom.event(type, fields));
   Object.assign(page, {
     ctx, get, errors, Workstreams, Chat, GroupChat, Harness, App, Voice, Channels, input, settle, sleep,

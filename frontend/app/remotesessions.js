@@ -101,6 +101,28 @@ const RemoteSessions = (() => {
     return true;
   }
 
+  /* ANOTHER WINDOW'S RUN IN THE CHAT ON SCREEN. A run's events go to the window that sent it, and the list above names a phone's runs
+     only: a second window stood at the question and never showed the reply. The station's live runs tell (GET /api/state/snapshot, which
+     the station link reads every 30 s and an opened chat asks for at once): a run in this chat whose start this page never heard is looked
+     at every 4 s, and once the station lists it no more its reply is read in quietly, as a phone's is. */
+  const heard = new Set();        // runIds whose start reached this page: it follows those itself
+  let abroad = null, looking = null, opened = '';
+  function seen(snap) {
+    const id = hasWS() && Workstreams.activeId ? Workstreams.activeId() : null, ws = id && Workstreams.get(id);
+    if (!ws || ws.conversationMode === 'group' || !snap || !Array.isArray(snap.runs) || !hasChat() || !Chat.refreshFromStation) return;
+    const was = abroad && abroad.id === id ? abroad.runs.filter(r => !heard.has(r)) : [], last = (ws.history || [])[(ws.history || []).length - 1];
+    const runs = snap.runs.filter(r => r && r.runId && r.streamId === id && !r.internal && !heard.has(r.runId)).map(r => r.runId);
+    // (a chat opened on a question without a reply, and no run: it ended between the two reads)
+    const over = was.some(r => !runs.includes(r)) || (opened === id && !runs.length && !!last && last.role === 'user' && !(hasCh() && Channels.isBusy(id)));
+    abroad = runs.length ? { id: id, runs: runs } : null; opened = '';
+    if (over) Chat.refreshFromStation(ws);
+    if (runs.length && !looking) looking = setTimeout(() => { looking = null; look(); }, 4000);
+  }
+  async function look(ws) {
+    if (ws) opened = ws.id;
+    seen(await getJson('/api/state/snapshot'));   // no answer: the link's next read tells
+  }
+
   async function sync(withBackfill) {
     if (!hasWS()) return;
     if (syncing) { again = true; return; }
@@ -140,14 +162,14 @@ const RemoteSessions = (() => {
   function init() {
     if (!wired && hasU()) {
       wired = true;
-      U.bus.on('agent.run.start', () => schedule(250));
+      U.bus.on('agent.run.start', p => { if (p && p.runId) heard.add(p.runId); schedule(250); });
       U.bus.on('agent.run.end', () => schedule(250));
     }
     setTimeout(() => { sync(true); }, 1800);   // after the save load + rail settle (autosessions runs at 1400)
   }
-  function reset() { if (timer) { clearTimeout(timer); timer = null; } busyMine.clear(); settled.clear(); }
+  function reset() { if (timer) { clearTimeout(timer); timer = null; } if (looking) { clearTimeout(looking); looking = null; } abroad = null; opened = ''; busyMine.clear(); settled.clear(); }
 
-  return { init, reset, _internals: { applyRun, sync, titleOf } };
+  return { init, reset, look, seen, _internals: { applyRun, sync, titleOf } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { RemoteSessions };
