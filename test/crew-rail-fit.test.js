@@ -226,4 +226,22 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   A.eq(ul.style.getPropertyValue('--crew-cap'), '134px', 'a last row ending at 133.427px gets a 134px window, never the 133px offsetHeight rounds to');
 }
 
+/* ---- 7. HIDE AND SHOW BY KEYBOARD (12-24): the pressed key goes away with the press, so the key that undoes it has the keyboard ---- */
+{
+  let has = null;
+  const key = name => ({ hidden: false, on: {}, style: {}, setAttribute() {}, classList: { toggle() {} }, addEventListener(t, f) { this.on[t] = f; }, focus() { has = name; } });
+  const hide = key('hide'), show = key('show');
+  require('vm').runInNewContext(js, {
+    document: { getElementById: id => ({ 'crew-hide': hide, 'crew-show': show })[id] || null, body: key('body') },
+    requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
+    window: { addEventListener() {} }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }
+  });
+  hide.on.click({ detail: 0 });
+  A.ok(show.hidden === false && has === 'show', 'CREW hidden from the keyboard: the way back has the keyboard');
+  show.on.click({ detail: 0 });
+  A.ok(show.hidden === true && has === 'hide', 'CREW brought back from the keyboard: its hide key has the keyboard');
+  has = null; hide.on.click({ detail: 1 }); show.on.click({ detail: 1 });
+  A.eq(has, null, 'a mouse press moves no keyboard focus');
+}
+
 A.report('crew-rail-fit');
