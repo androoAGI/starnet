@@ -243,9 +243,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return blank();
   }
   let store = load();
+  let synced = JSON.stringify(store);   // the store as this window last read or wrote it
+  // A setting this window did not change itself is taken from the storage: another window may have changed it since.
+  function takeNewer(mine, was, now) {
+    const group = v => !!v && typeof v === 'object' && !Array.isArray(v);
+    for (const k of Object.keys(now)) {
+      if (group(mine[k]) && group(was[k]) && group(now[k])) takeNewer(mine[k], was[k], now[k]);
+      else if (JSON.stringify(mine[k]) === JSON.stringify(was[k])) mine[k] = now[k];
+    }
+  }
   let lastSaveOk = true;
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); lastSaveOk = true; return true; }
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw && raw !== synced && JSON.parse(raw).v === 1) takeNewer(store.settings, JSON.parse(synced).settings, load().settings);
+    } catch (_) {}   // an unreadable store is replaced
+    try { const next = JSON.stringify(store); localStorage.setItem(KEY, next); synced = next; lastSaveOk = true; return true; }
     catch (_) {
       const wasSaved = lastSaveOk; lastSaveOk = false;
       if (wasSaved) try { notify('Could not save local settings. Changes may be lost when you restart.', 'warn', undefined, { kind: 'alert', key: 'settings-save-failed' }); } catch (_) {}
