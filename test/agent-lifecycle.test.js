@@ -127,11 +127,12 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
   }
 
   const accepted = deletionHarness(() => deletionResponse(true, { ok: true }));
-  A.eq(await accepted.remove('scout'), { schedules: 0, files: false }, 'accepted deletion says what went with the agent: nothing here');
+  A.eq(await accepted.remove('scout'), { schedules: 0, files: false, stayed: false }, 'accepted deletion says what went with the agent: nothing here');
   A.ok(!accepted.agents.has('scout'), 'accepted deletion removes the specialist');
   // the station deletes the agent's schedules with it (cronRemoved), so the page is told how many
-  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 2, archived: ['scout'] })).remove('scout'), { schedules: 2, files: true }, 'accepted deletion returns how many schedules went with the agent, and that files were moved');
-  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 0, archived: [] })).remove('scout'), { schedules: 0, files: false }, '…and that nothing was moved when the station moved nothing');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 2, archived: ['scout'] })).remove('scout'), { schedules: 2, files: true, stayed: false }, 'accepted deletion returns how many schedules went with the agent, and that files were moved');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 0, archived: [] })).remove('scout'), { schedules: 0, files: false, stayed: false }, '…and that nothing was moved when the station moved nothing');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, archived: ['scout.notebook.json'], unmoved: ['scout'] })).remove('scout'), { schedules: 0, files: true, stayed: true }, 'a folder a program still holds is told apart');
   A.ok(accepted.events.indexOf('fetch') < accepted.events.indexOf('agents.delete:scout'), 'fetch completes before local removal');
   A.ok(accepted.events.includes('focus:agent'), 'focused deletion hands COMMS to the hero');
   A.ok(accepted.events.includes('despawn:scout'), 'accepted deletion removes the floor body');
