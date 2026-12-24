@@ -37,14 +37,14 @@ const tests = {
     const w = await start(), row = JSON.stringify(w.row());
     await w.press('[data-strip="archived"]'); await w.press('Delete');
     assert.ok(w.row(), 'the first press deletes nothing');
-    assert.ok(w.keys().includes('Delete “Weekly digest”?'), w.keys().join(' | '));
-    await w.press('Delete “Weekly digest”?');
+    assert.ok(w.keys().includes('Sure? Delete'), w.keys().join(' | '));
+    await w.press('Sure? Delete');
     assert.equal(w.row(), undefined); assert.ok(w.row(w.other), 'only this one');
     assert.match(w.text(), /Deleted “Weekly digest”\. Its results are still in Work\./);
     await w.press('Undo');
     assert.equal(JSON.stringify(w.row()), row, 'the same workflow, still archived');
     assert.equal(w.line(), '▾ hide archived');
-    await w.press('Delete'); await w.press('Delete “Weekly digest”?');
+    await w.press('Delete'); await w.press('Sure? Delete');
     assert.ok(w.st.undo().ok !== false && w.row(), 'Undo in Build knows it too');
   },
   async 'a workflow with a schedule or an unfinished job is not deleted, and the page says why'() {
@@ -57,7 +57,7 @@ const tests = {
       const cron = JSON.parse(JSON.stringify(reply).replace('KEY', w.key));
       w.reply = url => url.includes('/api/cron') ? cron : null;
       w.win.openHome(); await w.settle();
-      await w.press('[data-strip="archived"]'); await w.press('Delete'); await w.press('Delete “Weekly digest”?');
+      await w.press('[data-strip="archived"]'); await w.press('Delete'); await w.press('Sure? Delete');
       assert.ok(w.row(), 'still there'); assert.match(w.text(), says);
       assert.ok(w.keys().includes('Bring back'));
     }

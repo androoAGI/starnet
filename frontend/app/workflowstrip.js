@@ -720,10 +720,10 @@ const WorkflowStrip = (() => {
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
           (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+
         (old.length?'<button type="button" class="ws-shelf" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
-          (shelf.open?old.map(l=>{ const sure=shelf.sure?.id===l.key && shelf.sure.row===JSON.stringify(l.route.row), busy=shelf.op?.id===l.key; return '<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
+          (shelf.open?old.map(l=>{ const sure=shelf.sure?.id===l.key && shelf.sure.row===JSON.stringify(oldRow(l.key)), busy=shelf.op?.id===l.key; return '<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
             '<span class="ws-old-keys"><button type="button" class="bb sm" data-bring="'+esc(l.key)+'">Bring back</button>'+
-            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+'>'+
-              (busy?'Checking…':sure?'Delete “'+esc(title(l))+'”?':'Delete')+'</button></span></div>'; }).join(''):''):'')+'</div>'+foot;
+            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+(sure?' aria-label="Sure? Delete “'+esc(title(l))+'”"':'')+'>'+
+              (busy?'Checking…':sure?'Sure? Delete':'Delete')+'</button></span></div>'; }).join(''):''):'')+'</div>'+foot;
     }
     /* An archived workflow stays in the station until it is brought back or deleted. Deleting takes it away as Build takes a whole
        line away: its results stay, and Undo puts it back. */
@@ -1695,7 +1695,7 @@ const WorkflowStrip = (() => {
         }
         if (a==='undo-archive' && undoKey) { const id=undoKey; undoKey=''; return bringBack(id); }
         if (a==='undo-delete') return undelete();
-        if (a==='archived') { shelf.open=!shelf.open; shelfSay(''); paint(); return ui.focus('[data-strip="archived"]'); }
+        if (a==='archived') { shelf.open=!shelf.open; shelfSay(''); paint(); if(shelf.open) shown?.querySelector('.ws-old')?.scrollIntoView?.({block:'nearest'}); return ui.focus('[data-strip="archived"]'); }
         if (b.hasAttribute('data-bring')) { undoKey=''; shelfSay(''); shelf.gone=null; return bringBack(b.dataset.bring); }
         if (b.hasAttribute('data-doom')) return deleteOld(b.dataset.doom);
         if (b.hasAttribute('data-route')) {
