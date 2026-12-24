@@ -44,6 +44,7 @@
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // the line's stop codes and outcomes (LINE_STOPS / LINE_OUTCOMES)
 const Continuation = require('./line-continuation.js');
 const Accounting = require('./line-accounting.js');
+const Verdict = require('./verdict.js');
 const owns = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const PRESERVED_SOURCE = Symbol('line-jobs original non-rewriteable rows');
 
@@ -768,17 +769,49 @@ function recordAppDelivery(state, id, attempt) {
   return { state: withJobs(state, jobs), job };
 }
 /* THE WHOLE RESULT (12-24). A record keeps the first MAX_OUTPUT characters of what the line delivered: the store is one file, written again at
-   every step. A longer result is read back from the reply it was, the last step's own row in the logbook, whenever a job leaves for a page or an
-   app; when that is not there any more, or is over `max`, the text says that it is cut. Cut in the middle of a word it used to say nothing.
+   every step. A longer result is read back from the reply it was, in the logbook, whenever a job leaves for a page or an app; when that is not
+   found, the text says that it is cut. Cut in the middle of a word it used to say nothing.
+   WHOSE REPLY (chain.js): not always the last step's. A reviewer who only approves hands on the work it was handed; a review loop out of passes
+   puts its own line above the reply; a merge puts one above each branch. So the steps are read newest first, and past those lines.
    rowsOf(streamId, runId) -> the run's display rows; left out (a list of many jobs), nothing is read and the text says where the rest is. */
-function whole(job, rowsOf, max) {
+const STATION_LINE = /(?:^|\n)(?:\[LOOP — [^\n]*\]|=== BRANCH (\d+) of (\d+) — [^\n]* ===)\n/g;
+function replyOf(job, rowsOf) {
+  const head = job.output.trim(), found = [];
+  let at = 0, branch = null, unread = false;
+  for (const m of head.matchAll(STATION_LINE)) { at = m.index + m[0].length; if (m[1]) branch = { last: m[1] === m[2] }; }
+  const tail = head.slice(at).trimStart();
+  for (const run of job.runs || []) {
+    // (the VERDICT line that let the work out is no part of it: chain.js R1)
+    const said = (rowsOf(job.streamId, run.runId) || []).filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim())
+      .map(m => (Verdict.parseVerdict(m.content) === 'approved' ? Verdict.stripVerdict(m.content) : m.content).trim()).reverse();
+    if (!said.length) unread = true;
+    const all = said.find(t => t.startsWith(head)), rest = said.find(t => t.startsWith(tail));
+    if (all) return { text: all };
+    if (rest && !branch) return { text: head.slice(0, at) + rest };
+    if (rest) found.push({ dock: run.dockId, text: rest });
+  }
+  // a merge: only its last branch can be finished from one reply, and only when no other step's reply begins the same way
+  if (branch && branch.last && found.length && found.every(x => x.dock === found[0].dock || x.text === found[0].text)) return { text: head.slice(0, at) + found[0].text };
+  return { text: '', inSteps: !!branch && !unread };
+}
+// the first `max` characters, and one sentence that says so and where the rest is
+const cutTo = (text, max, rest) => text.slice(0, max) + '\n\n[This is the first ' + max.toLocaleString('en-US') + ' characters. ' + rest + ']';
+const IN_WORK = 'Open this workflow result in Work to read all of it.';
+function whole(job, rowsOf) {
   if (!job || typeof job.output !== 'string' || job.output.length < MAX_OUTPUT) return job;
-  const head = job.output.trim(), last = (job.runs || [])[0];
-  let text = '';
-  if (rowsOf && last) for (const m of rowsOf(job.streamId, last.runId) || []) if (m.role === 'assistant' && typeof m.content === 'string' && m.content.trim().startsWith(head)) text = m.content;
-  if (text && !(max && text.length > max)) return Object.assign({}, job, { output: text });
-  const rest = rowsOf && !text ? 'The rest is no longer in the logbook.' : 'Open this workflow result in Work to read all of it.';
-  return Object.assign({}, job, { output: job.output + '\n\n[This is the first 12,000 characters. ' + rest + ']' });
+  const { text, inSteps } = rowsOf ? replyOf(job, rowsOf) : {};
+  return Object.assign({}, job, { output: text || cutTo(job.output, MAX_OUTPUT, !rowsOf ? IN_WORK
+    : inSteps ? 'Open the steps of this job in Work to read the rest.' : 'The rest was not found in the logbook.') });
+}
+/* fitted(items, fits) -> an app's results (newest first), made to fit. Whole results are long (12-24): the older ones go back to the MAX_OUTPUT
+   characters they always had, oldest first, then the newest is shortened, and each says so. One is left out only when all that is not enough. */
+function fitted(items, fits) {
+  const out = items.slice();
+  const shorten = (i, max) => { if (out[i].output.length > max + 200) out[i] = { ...out[i], output: cutTo(out[i].output, max, 'The app has no room for the rest. ' + IN_WORK) }; };
+  for (let i = out.length - 1; i > 0 && !fits(out); i--) shorten(i, MAX_OUTPUT);
+  for (const max of [50000, 25000, MAX_OUTPUT]) if (!fits(out)) shorten(0, max);
+  while (out.length > 1 && !fits(out)) out.pop();
+  return out;
 }
 // a job's answer on one row: whole words, and three dots when there is more
 function glance(text, max) {
@@ -787,6 +820,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

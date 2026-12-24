@@ -22,6 +22,7 @@ const SchedulerState = require('./scheduler-state.js');
 const { note } = require('./failopen.js');
 const { writeAtomicAsync } = require('./persist/write-async.js');
 const { isTemp } = require('./persist/names.js');
+const LineJobs = require('./routing/linejobs.js');
 
 const ID_RX = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const MAX_FILE = 512 * 1024, MAX_FILES = 48, MAX_TOTAL = 6 * 1024 * 1024;
@@ -297,17 +298,17 @@ function makeApps(deps) {
         if (!keys.ok || feed != null || keys.value.includes(RESULTS_KEY))
           refuse('This app already uses the workflow data key. Choose a different app.');
       }
-      const items = feed ? feed.items.slice(0, 12) : [];
+      let items = feed ? feed.items.slice(0, 12) : [];
       const existing = items.find(x => x.jobId === job.id);
       if (existing) {
-        if (existing.line !== job.line || existing.at !== job.endedAt || existing.output !== job.output)
+        // (its beginning says it: the app may hold it shortened)
+        if (existing.line !== job.line || existing.at !== job.endedAt || existing.output.slice(0, LineJobs.MAX_OUTPUT) !== job.output.slice(0, LineJobs.MAX_OUTPUT))
           refuse('The saved result has a different source. Check Results.');
         return;
       }
-      const latest = { jobId: job.id, line: job.line, name: job.name, at: job.endedAt, output: job.output };
-      items.unshift(latest);
-      const value = { source: RESULTS_KEY, appCreatedAt, updatedAt: now(), latest, items };
-      while (items.length > 12 || (items.length > 1 && JSON.stringify(value).length > 256 * 1024)) items.pop();
+      const at = now(), valueOf = list => ({ source: RESULTS_KEY, appCreatedAt, updatedAt: at, latest: list[0], items: list });
+      items = [{ jobId: job.id, line: job.line, name: job.name, at: job.endedAt, output: job.output }, ...items].slice(0, 12);
+      const value = valueOf(LineJobs.fitted(items, list => JSON.stringify(valueOf(list)).length <= 256 * 1024));
       const saved = await store.op(id, 'set', RESULTS_KEY, value);
       if (!saved.ok) refuse('The app could not store this result. Check its storage and retry.');
       const check = await store.op(id, 'get', RESULTS_KEY);

@@ -7897,7 +7897,7 @@ function lineHopRun(o) {
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
 const lineReplyRows = (streamId, run) => streamId ? transcriptStore.view('display', streamId, { run, limit: 600 }) : []; const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
-  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows, 100000), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
+  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
