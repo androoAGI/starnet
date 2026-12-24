@@ -107,7 +107,7 @@ const Intake = (() => {
     detachEsc();
     if (Chat.endInterview) Chat.endInterview();
     sfx('close');
-    type([{ text: 'no problem — we’ll leave it there. i kept whatever you did tell me; refine any of it in the COMMANDER dossier whenever.', cps: 48 }], () => {});
+    type([{ text: 'no problem — we’ll leave it there. i kept whatever you did tell me; change any of it in CREW › YOU whenever.', cps: 48 }], () => {});
     if (onLeave) { try { onLeave(); } catch (_) {} }
   }
 
@@ -118,7 +118,7 @@ const Intake = (() => {
     if (Chat.endInterview) Chat.endInterview();
     // CLOSING SIGNAL: name the end explicitly and hand the COMMS input back — the interview hijacked it, so
     // "talk to me normally now" tells the Commander the field is theirs again (the exit signal the audit flagged).
-    type([{ text: 'that’s everything — talk to me normally now. i know you a little better, and so does every agent on the station. refine any of it in the COMMANDER dossier whenever.', cps: 48 }], () => {});
+    type([{ text: 'that’s everything — talk to me normally now. i know you a little better, and so does every agent on the station. change any of it in CREW › YOU whenever.', cps: 48 }], () => {});
     if (onDone) { try { onDone(); } catch (_) {} }
   }
 

@@ -1286,9 +1286,9 @@ const WorkflowStrip = (() => {
       if (page==='templates' && !live) return choices('Start from a template',[
         ...(demo()?[['sample','Welcome email','Write a short email for a new customer.']]:[]),
         ...(ui.readyMade?.() || []).map(x=>['ready:'+x.id,x.name,countSteps(x.steps.length),x.tip]),
-        ...(ui.moreReadyMade?[['more-ready','More ready-made workflows in Build','With reviews, side branches or a spending limit. Opens the library in Build.']]:[]),
         ['brief','Daily news brief','Research a topic and summarize the sources.'],
         ['design','Research → design','Find Etsy trends and turn them into three designs.'],
+        ...(ui.moreReadyMade?[['more-ready','More ready-made workflows in Build','With reviews, side branches or a spending limit. Opens the library in Build.']]:[]),
         ['recipes','Task library','Browse ready-made jobs to run or schedule.']
       ]);
       const plan=!R && !!d.pendingId && !d.dirty;
