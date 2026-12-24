@@ -109,8 +109,8 @@ const cannot = (m, did, again) => sentence(m) + ', so this line cannot run. Noth
 const whole = text => text.charAt(0).toUpperCase() + text.slice(1) + '.';
 
 function makeLineDesks(d) {
-  function able(agentId, dockId) {
-    if (isOutside(d.providerOf(agentId))) return true;   // it works in an app of its own, which asks for no desk
+  function able(agentId, dockId, provider) {
+    if (isOutside(provider || d.providerOf(agentId))) return true;   // it works in an app of its own, which asks for no desk
     const policy = Authorize.createRunPolicy(Object.assign({ agentId, hostPowerWithheld: false, environment: null }, d.access));
     const { station } = ProjectTools.projectStation({ id: agentId }, { surface: 'autonomous', floorless: true, station: d.stationFor(agentId, dockId) || undefined }, { lead: false },
       { connectorIds: [], fullPower: policy.fullPowerNow() && !policy.remoteMachineNow(), unrestrictedHost: policy.unrestrictedHostNow(), executionProfile: policy.executionProfile });
@@ -125,7 +125,7 @@ function makeLineDesks(d) {
   // provider: the job's own, when it names one for the step it starts at
   function missing(agentId, dockId, provider, free) {
     const plan = d.getPlan(), entry = plan ? Pipeline.dockOf(plan, agentId, dockId) : null;
-    return plan ? named(plan, blockedStep(plan, entry, (a, dock) => (dock === entry && (free || isOutside(provider))) || able(a, dock))) : null;
+    return plan ? named(plan, blockedStep(plan, entry, (a, dock) => (dock === entry ? free || able(a, dock, provider) : able(a, dock)))) : null;
   }
   function missingOn(lineId) {
     const plan = d.getPlan(), found = plan ? crewedDocksOnLine(plan, lineId || null).map(dock => blockedStep(plan, dock, able)) : [];
