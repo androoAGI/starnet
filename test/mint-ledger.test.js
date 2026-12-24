@@ -144,6 +144,14 @@ const M = require('../sidecar/mint-ledger.js');
   const live = [job('b')], ask = over => M.dupOf('Write the daily sales report for Paris', live, Object.assign({ schedule: at('30 8 * * *'), dockId: 'berlin', runsLine: true }, over));
   A.eq(ask({}).id, 'b', 'near-same words at the same time, bay and workflow: an agent is handed the one it has');
   A.eq([ask({ schedule: at('45 8 * * *') }), ask({ schedule: at('30 8 * * *', 'Asia/Tokyo') }), ask({ schedule: at('every 30m') }), ask({ dockId: 'paris' }), ask({ runsLine: false })], [null, null, null, null, null], 'another time, zone, bay or workflow is another schedule');
+  // a one-time schedule set twice ran twice: its date is a number, and "in 2h" asked for again moves with the clock
+  const once = (text, ms, over) => store.makeJob(Object.assign({ name: 'Call Kim', prompt: 'Remind me to call Kim', agentId: 'rhea', schedule: cron.parseSchedule(text, T0 + ms, { defaultTz: 'UTC' }), origin: { sessionId: 's1' } }, over), { id: 'o', now: T0 + ms, defaultTz: 'UTC' });
+  const again = (had, text, ms, over) => { const o = Object.assign({ name: 'Call Kim', prompt: 'Remind me to call Kim', origin: { sessionId: 's1' } }, over); return !!M.dupOf(o.name, [had], Object.assign(o, { schedule: cron.parseSchedule(text, T0 + ms, { defaultTz: 'UTC' }), hostTz: 'UTC' })); };
+  const nine = once('tomorrow at 9am', 0), text = Object.assign({}, nine, { schedule: { kind: 'once', runAt: new Date(nine.schedule.runAt).toISOString() } }), inTwo = once('in 2h', 0);
+  A.eq([again(nine, 'tomorrow at 9am', 40000), again(text, 'tomorrow at 9am', 40000), again(nine, 'tomorrow at 9am', 36e5, { origin: null, prompt: 'Call Kim now' })], [true, true, true], 'the same one-time schedule again is the one it has, its date kept as a number or as text');
+  A.eq([again(inTwo, 'in 2h', 5000), again(inTwo, 'in 2h', 70000), again(inTwo, 'in 2 hours', 240000)], [true, true, true], '"in 2h" again within minutes is a repeat, though its time moved');
+  A.eq([again(nine, 'tomorrow at 9:30am', 40000), again(nine, 'tomorrow at 9:05am', 1000), again(inTwo, 'in 2h', 70000, { name: 'Call Tom' }), again(inTwo, 'in 2h', 70000, { prompt: 'Remind me to call Tom' }), again(inTwo, 'in 2h', 70000, { origin: { sessionId: 's2' } })], [false, false, false, false, false], 'another time, name, words or chat is another reminder');
+  A.eq([again(Object.assign({}, once('in 1m', 0), { lastRunAt: new Date(T0 + 60000).toISOString(), enabled: false }), 'in 1m', 120000), again(once('every 2h', 0), 'in 2h', 5000)], [false, false], 'nor does one that ran, or a repeating one, stand for it');
   A.ok(M.twinOf(job('x', {}, 5000), live) && !M.twinOf(job('x', {}, 120000), live) && !M.twinOf(job('x', { name: 'Daily sales report for Paris' }, 5000), live), 'the same press twice is one; the same words later, or other words, are another');
 }
 
