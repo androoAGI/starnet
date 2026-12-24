@@ -7847,7 +7847,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         else if (measured && measured.unpricedCalls > 0) what.appendChild(document.createTextNode(' · NO PRICE KNOWN FOR ITS ' + callCount(measured.unpricedCalls, 'CALL').toUpperCase()));
         const usd = document.createElement('input');
         usd.className = 'key-input bg-cap bg-un-usd';
-        usd.type = 'number'; usd.min = '0'; usd.step = '0.01'; usd.placeholder = '$ charged';
+        usd.setAttribute('type', 'decimal'); usd.placeholder = '$ charged';
         usd.setAttribute('inputmode', 'decimal'); usd.setAttribute('autocomplete', 'off');
         usd.setAttribute('aria-label', chargedBy + ' for this run, in USD');
         const btn = document.createElement('button');
@@ -7871,9 +7871,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           btns.push(capBtn);
         }
         btn.addEventListener('click', () => {
-          const raw = String(usd.value).trim();
-          const n = raw === '' ? NaN : Number(raw);
-          if (!Number.isFinite(n) || n < 0) { setActMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
+          const typed = U.money(usd);
+          const n = typed.n;
+          if (typed.empty || typed.why) { setActMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
           settleRun(r, { usd: n }, btns);
         });
         if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: offerMeasured ? 'measured' : countAs ? 'bound' : 'limit' }, btns));
@@ -7941,9 +7941,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const payload = {};
       for (const k of BG_KEYS) {
         const el = inputOf(k); if (!el) continue;
-        const raw = String(el.value).trim(), odd = !!(el.validity && el.validity.badInput);   // "5-10", "1e": the field gives '' for what it cannot read, and '' is "no cap"
-        const n = raw === '' ? 0 : Number(raw);   // blank -> "no cap" (0), matching the placeholder semantics
-        if (odd || !isFinite(n) || n < 0) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + (odd ? ': that is not a number. Nothing was saved. Enter' : ': enter') + ' a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus({ preventScroll: true }); if (msgEl && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); return; }   // the sentence stands under SAVE: it is brought into view
+        const typed = U.money(el);
+        const n = typed.n;   // blank -> "no cap" (0), matching the placeholder semantics
+        if (typed.why) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + ': ' + typed.why + '. Nothing was saved (leave blank or 0 for no cap).'); sfx('bad'); el.focus({ preventScroll: true }); if (msgEl && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); return; }   // the sentence stands under SAVE: it is brought into view
         const was = painted[k];
         // Only a value the Commander CHANGED is a choice. Saving an untouched field turned the shipped soft day rail
         // into a strict saved cap (fail-closed whenever spend history is uncertain — DECISIONS.md "Strict vs soft").
@@ -8634,11 +8634,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // the SPENDING LIMITS card (closed until asked for), where a refusal of a button up here was never seen.
       '<div id="budget-act-msg" class="msg"></div>' +
       '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4><div class="mc-form" id="budget-form">' +
-        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status
-        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
         '<div class="mc-hint" id="bg-zero-hint">Blank or 0 = no cap. StarNet credit limits still apply.</div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="bg-save">SAVE LIMITS</button>' +
@@ -9983,8 +9983,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
         crewList.querySelectorAll('[data-ssh-save]').forEach(button => button.addEventListener('click', () => {
-          const box = button.closest('[data-exec-agent]'); if (!box) return;
-          button.disabled = true;
+          const box = button.closest('[data-exec-agent]'), port = box && box.querySelector('[data-ssh-port]'); if (!box) return;
+          if (port && port.validity && port.validity.badInput) { notify('SSH port: that is not a number. Enter 1 to 65535; nothing was saved.', 'bad'); port.focus(); return; }   button.disabled = true;
           const payload = { agentId: box.getAttribute('data-exec-agent'), host: (box.querySelector('[data-ssh-host]') || {}).value || '', user: (box.querySelector('[data-ssh-user]') || {}).value || '', port: Number((box.querySelector('[data-ssh-port]') || {}).value || 22), remoteRoot: (box.querySelector('[data-ssh-root]') || {}).value || '/workspace' };
           Harness.api.post('/api/execution/ssh', payload).then(r => {
             const j = r.j, ready = r.ok && j && j.ok === true && j.ready === true;
