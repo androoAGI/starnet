@@ -267,12 +267,22 @@ const CrewRail = (() => {
       else if(p) stack.scrollTop=p.scroll;
     });
   }
+  // Another room: its cards start folded, except the ones pinned open.
+  function rescope() {
+    const next=RoomScope.activeRoomId()||'';
+    if(next===scope) return;
+    anchor=null;
+    for(const d of drawers.values()) d.extra=false;
+    tail=0;stack.style.removeProperty('--cf-tail');
+    for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
+    scope=next;
+  }
   // Open the very same stream, including shares and delegated results.
   function reveal(w,aid=w.agentId || 'agent') {
     if(mode) back(w,true);
-    if(!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
+    // The room changes first: it folds every card, also the one opened here.
+    if(!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) {RoomScope.setRoom(null,{pan:false});rescope();}
     openCard(aid);choose(aid);
-    if(!RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
   }
   // A new agent joins at the end of the list, below what a full crew shows: its card is opened and brought into view.
   function arrived(w,aid) {
@@ -802,14 +812,7 @@ const CrewRail = (() => {
     const only=$('ws-agent-filter'), chats=$('ws-search-results');
     if(only && only.nextElementSibling!==chats) chats.before(only);
     paintRooms();
-    const nextScope=RoomScope.activeRoomId()||'';
-    if(!mode && nextScope!==scope) {
-      anchor=null;
-      for(const d of drawers.values()) d.extra=false;
-      tail=0;stack.style.removeProperty('--cf-tail');
-      for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
-      scope=nextScope;
-    }
+    if(!mode) rescope();
     // An archived chat that waits for an answer stays listed until it has one, as in the agent's own list.
     const asking=App.railPendingIds();
     const group=new Map(), list=Workstreams.list({includeArchived:true}).filter(w=>!w.archived || asking.has(w.id)), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));

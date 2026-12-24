@@ -697,7 +697,7 @@ const Build = (() => {
     // the compact row opens when there is something the Commander must see (a running or resumed job, a preview, a
     // message, a draft): the mount decided before these could arrive
     const panel = el.closest('.refit-makeprop');
-    if (panel && panel.classList.contains('is-compact') && (makeBusy || makeMsg || makePreview || (makeDraft && makeDraft.trim()) || (makeJob && makeJob.status !== 'done' && makeJob.status !== 'failed'))) {
+    if (panel && panel.classList.contains('is-compact') && (makeBusy || (propSection === 'decoration' && (makeMsg || makePreview || (makeDraft && makeDraft.trim()))) || (makeJob && makeJob.status !== 'done' && makeJob.status !== 'failed'))) {
       panel.classList.remove('is-compact');
       const head = panel.querySelector('.refit-makeprop-head');
       if (head) head.setAttribute('aria-expanded', 'true');
@@ -770,6 +770,7 @@ const Build = (() => {
       if (j.status === 'done' && j.kind === 'side') { if (root) { renderPalette(); renderSelection(); } }
       else if (j.status === 'done' && j.propId && typeof PropSprites !== 'undefined' && PropSprites.spec(j.propId)) {
         makeJob.label = PropSprites.spec(j.propId).label;
+        if (makeDraft.trim() === String(j.noun || '').trim()) makeDraft = '';   // its words are a prop now; newer ones stay
         // arm it only where the player still is (FURNITURE shelf, props tools); elsewhere say where it went
         const onShelf = buildGroup === 'props' && propSection === 'decoration' && (tool === 'prop' || tool === 'select');
         if (onShelf) {

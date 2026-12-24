@@ -184,7 +184,7 @@ const NY = require('../frontend/app/needsyou.js');
   const from = su.indexOf('  let notifView = \'all\';'), to = su.indexOf('  /* ============== periodic + save dot');
   A.ok(from > 0 && to > from, 'fixture: the NOTIFICATIONS window + bell');
   const badge = { textContent: '', style: { display: '' } };
-  const body = { innerHTML: '', querySelectorAll: () => [], querySelector: () => ({ addEventListener() {} }) };
+  const body = { innerHTML: '', querySelectorAll: () => [], querySelector: sel => (/:focus/.test(sel) ? null : { addEventListener() {} }) };
   const ctx = {
     NeedsYou: NY, EasyPlay: require('../frontend/app/easy-play.js'), consoleSection: {}, store: { notifs: [
       // covered by a live row: the bell's stored entries for an approval (prompt), STEP-IN, extensions, loop reviews
