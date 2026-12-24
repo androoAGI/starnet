@@ -8817,7 +8817,7 @@ const World = (() => {
     for (let i = 0; i < 3; i++) { ctx.globalAlpha = a0 * (0.62 - i * 0.22); ctx.fillText(t.charAt(keep.length + i), x + (keep.length + i) * cw, y); }
     ctx.globalAlpha = a0;
   }
-  const labelledBodies=new Set();
+  const labelledBodies=new Set(), onSign=(x,y,w,h)=>{const n=Math.ceil(w/12),m=Math.ceil(h/12)||1;for(let i=0;i<=n;i++)for(let j=0;j<=m;j++)if(typeof RoomScope!=='undefined'&&RoomScope.signAt?.({x:x+w*i/n,y:y+h*j/m}))return true;return false;};   // does this box lie on a room's name sign? A tag never does (12-24): both texts ran through each other. (Probed closer than any sign is wide or high.)
   function drawActivityPlates(now) {
     labelledBodies.clear();
     if (!plateByAgent.size) return;
@@ -8863,15 +8863,15 @@ const World = (() => {
       if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
       if (hx < -panX / scale - 6 || hx > (cv.width - panX) / scale + 6 || top > (cv.height - panY) / scale || bodyPosY(b) < -panY / scale) continue;  /* its agent is out of view: no tag stuck to the edge */  const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
-      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
+      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || onSign(x,y,w,H) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
       // RIGHT ABOVE THE HEAD (Andrew 10-26): centred over the agent; when a neighbour's tag is already there it steps up
       // one row (twice at most), never sideways — so every tag stays over its own agent.
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
-      for (let step = 0; step < 3 && hits(x, y); step++) y -= H + 1;
+      for (let step = 0; step < 9 && (step < 3 ? hits(x, y) : onSign(x, y, w, H)); step++) y -= H + 1;   // a sign is higher than two tags: on until it is clear
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
-      // A second row can be immediately above this one. Keep its screen
-      // readable by tucking the readout beside the standing operator.
-      if (b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
+      // A second row can be immediately above this one. Keep its screen readable by tucking the readout
+      // beside the standing operator. So too when the view ends before a room's sign does.
+      if (onSign(x, y, w, H) || b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
           x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
         const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
         for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
@@ -8892,7 +8892,7 @@ const World = (() => {
       const suit = b.color || ink.ph;
       ctx.shadowBlur = 0; ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;   // (the last tag's glow bled into this plate)
       const sx = Math.round(Math.max(x + 2, Math.min(x + w - 2, hx)));
-      ctx.fillRect(sx, y + H - 1, 0.6, Math.max(0, top + 2 - (y + H - 1)));   // a stem down to its own head
+      const stem = Math.max(0, top + 2 - (y + H - 1)); if (!stem || !onSign(sx, y + H - 1, 0.6, stem)) ctx.fillRect(sx, y + H - 1, 0.6, stem);   // a stem down to its own head, never through a sign's name
       // IDENTITY: a dark, slightly see-through plate (the deck shows through), the suit colour as its edge and its name
       ctx.globalAlpha = a0 * (full ? 0.78 : 0.66); ctx.fillStyle = '#04070b'; ctx.fillRect(x - 1, y - 1, w + 2, H);
       ctx.globalAlpha = a0 * 0.9; ctx.fillStyle = suit; ctx.fillRect(x - 1, y - 1, 0.75, H);
@@ -8968,7 +8968,7 @@ const World = (() => {
     const label = question ? 'AWAITING YOUR ANSWER' : 'AWAITING APPROVAL';
     ctx.save();
     ctx.font = AWAIT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const tw = ctx.measureText(label).width, ty = y - 22, pad = 3;
+    const tw = ctx.measureText(label).width, pad = 3; let ty = y - 22; for (let i = 0; i < 5 && onSign(x - tw / 2 - pad, ty - 9, tw + pad * 2 + 2, 12); i++) ty -= 8; if (ty < y - 22 && ty - 9 < -panY / scale && !onSign(x - tw / 2 - pad, y + 3, tw + pad * 2 + 2, 12)) ty = y + 12;   // clear of the room's name sign: above it, or under the feet when the view ends there
     // a small dark plate behind the text so it stays legible over any floor
     ctx.globalAlpha = 0.72; ctx.fillStyle = '#160d02';
     ctx.fillRect(x - tw / 2 - pad, ty - 9, tw + pad * 2, 12);

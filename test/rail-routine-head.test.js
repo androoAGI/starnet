@@ -43,6 +43,18 @@ A.eq(ids(listed), 'run-old run-new run-mid', '(Workstreams.list puts the pinned 
   A.eq(ids(railRunRows([run('only', 9)])), 'only', 'a single run is its own head');
 }
 
+// FAILED RUNS FOLD LIKE THE REST (12-24): four failures of one schedule stood as four rows of the same name, and "4 runs" folded nothing
+{
+  const bad = (id, at, extra) => run(id, at, { lastRunOk: false, ...extra }), four = [bad('f1', 1), bad('f2', 2), bad('f3', 3), bad('f4', 4)];
+  const seen = (rows, opts) => { const [g] = W.railGroups(rows, { view: 'all', ...opts }); return [ids(railRunRows(g.visible)), g.rows.length]; };
+  const key = W.railGroups(four, { view: 'all' })[0].key;
+  A.eq([seen(four), seen(four, { expanded: [key] })], [['f4', 4], ['f4 f1 f2 f3', 4]], 'folded: the newest failure with the count of all; open: every one of them');
+  A.eq(seen([...four, run('good', 9)]), ['good f4', 5], 'a good run since then heads the row, and the newest failure stays in sight');
+  A.eq(seen(four, { activeId: 'f1', urgent: ['f2'] }), ['f4 f1 f2', 4], 'the one being read and the one that waits are never folded away');
+  A.eq(seen([bad('f1', 1, { pinned: true }), bad('f2', 2)]), ['f2 f1', 2], 'nor is a pinned one');
+  A.eq(W.railGroups(four, { view: 'conversations' }).length, 1, 'the chat view still finds the failure');
+}
+
 // renderRail hangs the runs key on that head and marks the rest older — never on whichever run the list put first
 const render = A.fnBody(app, 'function renderRail()');
 A.ok(render.length > 400 && render.length < 20000, 'app.js has one bounded renderRail()');

@@ -127,11 +127,14 @@ const Topbar = (() => {
     const setTip = t => { if (t !== lastSigTip) { lastSigTip = t; el.title = t; } };
     const setNode = (n, v) => { if (n.nodeValue !== v) n.nodeValue = v; };
     const setText = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+    // The label names the instrument and stays put; the state is the value beside it (#status-pill). Both said the state, so the bar read
+    // "LINK DOWN ● LINK DOWN", and "LINK DOWN ● ONLINE" for the seconds after the link was back (12-24)
+    const label = sampleStation() ? 'LOCAL ' : 'UPLINK ';
     if (!ls || !ls.bridged || ls.paused || !ls.down) { downSince = 0; engine = null; setRecoverable(el, false); }
     if (!ls || !ls.bridged || ls.paused) {
       el.classList.remove('down');
       el.classList.add('standby');
-      setNode(el.childNodes[0], 'STANDBY ');
+      setNode(el.childNodes[0], label);
       setText(bars, SIG_STANDBY);
       setTip(ls && ls.paused ? 'connection to the background service is paused (disconnected)' : 'connection to StarNet’s background service — standby (not connected yet)');
       return;
@@ -147,11 +150,11 @@ const Topbar = (() => {
       const capturing = typeof Backup !== 'undefined' && Backup && typeof Backup.isCapturing === 'function' && Backup.isCapturing();
       const door = held && !capturing && canRestart() && !!engine && engine.state !== 'ok';
       setRecoverable(el, door || restarting);
-      setNode(el.childNodes[0], restarting ? 'RESTARTING… ' : door ? 'LINK DOWN · RESTART ' : 'LINK DOWN ');
+      setNode(el.childNodes[0], restarting ? 'RESTARTING… ' : door ? 'UPLINK · RESTART ' : label);
       setTip(capturing ? 'StarNet is writing a recovery bundle and will answer when it finishes' : held ? downTip(canRestart()) : DOWN_TIP);
     } else {
       el.classList.remove('down', 'standby');
-      setNode(el.childNodes[0], sampleStation() ? 'LOCAL ' : 'UPLINK ');
+      setNode(el.childNodes[0], label);
       setText(bars, SIG_UP);
       setTip(sampleStation() ? 'Offline preview · The local service runs scripted samples only.' : 'connected to StarNet’s background service — everything on screen is live');
     }
@@ -193,7 +196,7 @@ const Topbar = (() => {
 
     const every = (fn, ms) => (typeof PollGate !== 'undefined' && PollGate.every) ? PollGate.every(fn, { ms, immediate: false }) : setInterval(fn, ms);
     every(paintXp, 30000);
-    every(paintSig, 3000);
+    every(paintSig, 1000);   // the beat of the value beside it (stationui.js): the two change together
   }
 
   // start once the DOM + app globals exist (this script loads after app.js)

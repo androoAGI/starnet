@@ -432,13 +432,12 @@ const Chat = (() => {
     const tool = card.querySelector('.cp-tool');
     if (tool) {
       if (paused) {
-        // e.g. "paused — waiting for your approval to change notes.md" (the card's own words, never a raw tool id like
-        // fs.write — 2026-10-13); a clarify question is an ANSWER, not a grant
-        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'see the card above';   // SAID ONCE: the card names the action
-        if (tool.textContent !== t) tool.textContent = t;
-        tool.classList.add('has'); tool.classList.add('paused-note'); tool.classList.remove('wait-note');
+        // SAID ONCE: the verb says what it waits for (a clarify question is an ANSWER, never a grant) and the card right above
+        // names the action, in its own words and never by a raw tool id like fs.write (2026-10-13). "see the question above" stood
+        // here too: at COMMS' own width it never fitted beside the verb and was always cut, "· see t…" (12-24).
+        if (tool.textContent) tool.textContent = '';
+        tool.classList.remove('has', 'wait-note');
       } else {
-        tool.classList.remove('paused-note');
         // the running tool wins; with none, the sidecar's own word on a slow/retrying model call (LIVE WAIT LINE)
         const t = presenceCurTool ? toolSaid(presenceCurTool, presenceCurArgs, 'live') : waitNoteText(presenceWaitNote());
         if (tool.textContent !== t) paintToolLine(tool, t, presenceCurTool ? null : presenceWaitNote());
@@ -3663,23 +3662,23 @@ const Chat = (() => {
     const text = (c, sel) => { const n = c.querySelector(sel); return n ? n.textContent : ''; };
     const live = chips.filter(c => c.classList.contains('pending')).pop();
     const errs = chips.filter(c => c.classList.contains('err')).length;
-    const missing = chips.filter(c => c.classList.contains('unconfirmed')).length;
-    // a burst where SOME steps failed finished all the same: a plain check, and the stat says how many failed. Only a burst
-    // where every step failed wears the red ✗ (an agent probing for a missing file is ordinary work, not an alarm)
+    const missing = chips.filter(c => c.classList.contains('unconfirmed')).length, all = n => (n === chips.length ? '' : n + ' '), oks = chips.filter(c => c.classList.contains('ok'));   // NEVER A TICK OVER WORK NOT DONE (12-24): a held or denied call did not run. One made again further down is that later call's
+    const held = chips.filter((c, i) => c.classList.contains('held') && !oks.some(o => chips.indexOf(o) > i && o.dataset.tool === c.dataset.tool && text(o, '.tc-args') === text(c, '.tc-args'))).length, denied = chips.filter(c => c.classList.contains('denied')).length;
+    // SOME steps failed: a plain check, and the stat says how many. Only a burst where every step failed wears the red ✗ (probing for a missing file is ordinary work)
     const allFailed = !live && errs === chips.length;
     sum.classList.toggle('pending', !!live); sum.classList.toggle('err', allFailed); sum.classList.toggle('mixed', !live && errs > 0 && !allFailed);
-    sum.classList.toggle('ok', !live && !errs && !missing);
-    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : missing ? '–' : '✓';
+    sum.classList.toggle('ok', !live && !errs && !missing && !held && !denied);
+    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : missing || !oks.length ? '–' : '✓';
     let names = '', stat = '', count = chips.length + ' steps';
     if (live) {
       names = text(live, '.tc-name') + (text(live, '.tc-args') ? ' ' + text(live, '.tc-args') : '');
       stat = text(live, '.tc-stat');   // a browser call's "Waiting for browser session…" still shows while the rail is folded
     } else {
-      const seen = [], ran = typeof ToolWords !== 'undefined' ? ToolWords.tally(chips.filter(c => c.classList.contains('ok')).map(c => c.dataset.tool || '')) : '';
+      const seen = [], ran = typeof ToolWords !== 'undefined' ? ToolWords.tally(oks.map(c => c.dataset.tool || '')) : '';
       for (const c of chips) { const n = text(c, '.tc-name'); if (n && seen.indexOf(n) < 0) seen.push(n); }
       names = ran || seen.join(', '); if (ran) count = '';   // "Read 2 files, listed 1 folder" says its own count
       const ms = chips.reduce((t, c) => t + (Number(c.dataset && c.dataset.ms) || 0), 0);
-      stat = [errs && errs + ' failed', missing && missing + ' unconfirmed'].filter(Boolean).join(' · ') || (ms ? fmtMs(ms) : '');
+      stat = [errs && errs + ' failed', held && all(held) + 'not run yet', denied && all(denied) + 'denied', missing && missing + ' unconfirmed'].filter(Boolean).join(' · ') || (ms ? fmtMs(ms) : '');
     }
     sum.querySelector('.tr-count').textContent = count;
     sum.querySelector('.tr-names').textContent = names;
@@ -4216,7 +4215,7 @@ const Chat = (() => {
     const head = document.createElement('div'); head.className = 'recap-line recap-head';
     // a 'done' row that did not SUCCEED is worded by its outcome ("◈ ended: the reply was cut short"), never "◈ ended: done"
     const fileNote = done && realArts.length ? (' · ' + realArts.length + (realArts.length === 1 ? ' file' : ' files')) : (entry.title ? ' — ' + brief(entry.title) : '');
-    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason)) + fileNote;
+    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason === 'cancelled' ? 'stopped' : entry.reason)) + fileNote;
     r.body.appendChild(head);
     for (const a of primary.slice(0, RECAP_MAX_ROWS)) r.body.appendChild(recapArtifactLine(a, agentId, runId));
     if (primary.length > RECAP_MAX_ROWS) { const more = document.createElement('div'); more.className = 'recap-line'; more.textContent = '… +' + (primary.length - RECAP_MAX_ROWS) + ' more'; r.body.appendChild(more); }
@@ -4325,7 +4324,7 @@ const Chat = (() => {
       const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(entry) : null;
       hydrateRunTelemetry(ws, entry, runId);                            // clean runs still expose persisted lead + worker facts
       const arts = Array.isArray(entry.artifacts) ? entry.artifacts : [];   // a legacy row fails open to []
-      if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked') : entry.reason === 'done')) return;
+      if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked' || oc.outcome === 'stopped') : entry.reason === 'done')) return;   // a stop with no files: the run's own footer said it, with TRY AGAIN (12-24: said four times)
       if (!isActiveWs(ws)) return;   // the work-log register renders on the on-screen stream only, same as tool lines
       if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return;   // ONE FILE: its row above says it
       // POST-RUN DEDUPE: the recap card is the run's ledger; the line above keeps its label (■ RUN COMPLETE)
@@ -12239,7 +12238,7 @@ const Chat = (() => {
           // other unfinished end "did not finish" (a refusal or an end-only failure read "run stopped"). Review 9.1: the line and the verb read the
           // END word, as the card does — an end-only refusal (reason 'error', stamped 'refused') toasted "run failed: it stopped on an error"
           const endVerb = endReason === 'cancelled' ? 'stopped' : (typeof RunOutcome !== 'undefined' && RunOutcome.ofWord(endWord).outcome === 'failed') ? 'failed' : 'did not finish';
-          if (typeof StationUI !== 'undefined') StationUI.notify(isActiveWs(ws) ? (stoppedBy ? 'stopped by you' : 'run ' + endVerb + ': ' + brief(stopLine || endReason))
+          if (typeof StationUI !== 'undefined' && !(stoppedBy && isActiveWs(ws))) StationUI.notify(isActiveWs(ws) ? 'run ' + endVerb + ': ' + brief(stopLine || endReason)   // your own stop of the chat you read: its card says STOPPED BY YOU
             : whoOf(ws) + ' ' + endVerb + sessionNote(ws) + ' — ' + (endReason === 'budget' ? (unpriced ? 'hit the token ceiling for a model with no price' : subscription ? stopLine : budgetProjected === true ? (budgetCapIsBalance === true ? 'stopped before it would spend the rest of your StarNet balance' : 'stopped before it would pass a spending limit') : budgetCapIsBalance === true ? 'used the rest of your StarNet balance' : 'hit a spending limit') : endReason === 'max_iters' ? 'reached the step limit; say "continue" to keep going' : brief(stopLine || endReason)),
             endReason === 'cancelled' ? '' : 'warn', undefined, isActiveWs(ws) || endReason === 'cancelled' ? undefined : { kind: 'alert', go: { ws: ws.id } });
         // review 9: the run's OUTCOME picks the branch — a question or a limit whose reply the provider also cut says itself (a cut reply is

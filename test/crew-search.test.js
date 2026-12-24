@@ -1,6 +1,6 @@
 'use strict';
-/* node test/crew-search.test.js — SEARCHING THE CREW leaves the room, the open window and its work alone, and looks
-   only where you pointed: the selected room, and the agent whose row you opened.
+/* node test/crew-search.test.js — SEARCHING THE CREW leaves the room, the open window and its work alone. It looks through
+   every agent and all their chats, whoever's row is open, and in the selected room when there is one.
 
    The real room filter (roomscope.js) on a two-room station, with the rail's own way in and out of search
    (browse and back in crewrail.js). What Work does when a room does change is in workflow-strip.test.js. */
@@ -31,7 +31,7 @@ const page={
   Workstreams:{activeId:()=>'w1',active:()=>({id:'w1',agentId:'finn'})},
   App:{setRailView(){},refreshRail(){},railAgentFilter:()=>null,filterRailByAgent(){}},
   $:id=>nodes[id],requestAnimationFrame:f=>f(),sync(){},access:element(),
-  mode:'',waiting:false,previous:null,chosen:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),shut:new Set()
+  mode:'',waiting:false,previous:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),shut:new Set()
 };
 vm.createContext(page);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/app/roomscope.js'),'utf8'),page);
@@ -63,8 +63,9 @@ eq([press('term console-win wfw-win ws-docked'),moves],[lab,[]],'Escape beside a
 eq(press('term console-win wfw-win term-suspended'),null,'a window that is put away does not count');
 eq(press(),null,'with nothing open Escape still returns to All rooms');
 
-/* The agent whose row you opened limits the search too (2026-12-21, review C8). The release note promised it and
-   renderSessionSearch honoured it, but going into search dropped the agent first. The real functions of all three owners. */
+/* THE BOX ABOVE THE WHOLE CREW SEARCHES THE WHOLE CREW (Andrew 12-24, ending review C8 of 12-21). It read "Search agents & chats" and
+   looked through the open agent alone: with NOVA open, "coffee" answered "No agents or NOVA chats found" beside two agents who had
+   such chats. The real functions of all three owners. */
 {
   const app=readFrontendFile('app/app.js'), ui=readFrontendFile('app/stationui.js'), rail=readFrontendFile('app/crewrail.js');
   const W=require('../frontend/app/workstreams.js'), crew=[['agent','NOVA'],['mira','MIRA'],['finn','FINN']].map(([id,name])=>({id,name}));
@@ -79,7 +80,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
     Workstreams:W,GroupChat:{membersOf:()=>[]},agents:new Map(crew.map(a=>[a.id,a])),railAgentFilter:null,railView:'sessions',
     MutationObserver:class {constructor(f){c.crewChanged=f;} observe(){}},present:crew,runningAgents:new Map(),crewQuery:'',activity:()=>'',agentLive:()=>false,
     requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
-    mode:'',waiting:false,previous:null,chosen:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),pins:new Set(),shut:new Set(),anchor:null,CHAT:'.cf-page > button.ws-row[data-session]'
+    mode:'',waiting:false,previous:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),pins:new Set(),shut:new Set(),anchor:null,CHAT:'.cf-page > button.ws-row[data-session]'
   });
   const rowClick=/left\.addEventListener\('click',(event=>\{\s*const row=event\.target\.closest\('#crew \.crew-row'\);[\s\S]*?\n    \}),true\);/.exec(rail)[1];
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/app/roomscope.js'),'utf8'),c);
@@ -103,16 +104,22 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   eq([search('budget').sort(),only()],[all,''],'the agent of the chat on screen is no choice: the search covers everyone');
   eq(leave(),'agent','and that agent is marked again afterwards');
 
-  c.open(row('mira'));
-  eq([search('budget'),only()],[['m1'],'MIRA'],'with a row open only that agent’s chats appear, and the list says whose they are');
-  id('ws-agent-filter').focus();c.click({target:id('ws-agent-filter')});id('ws-agent-filter').onclick();
-  eq([chats().sort(),only(),doc.activeElement.id],[all,'','ws-search'],'the key with the name brings every chat back, and you can go on typing');
-  eq([leave(),search('budget').sort()],[null,all],'and it stays that way after the search');
-  leave();
+  c.open(row('mira'));c.stack.scrollTop=240;
+  eq([search('budget').sort(),only()],[all,''],'with a row open every agent’s chats are found all the same');
+  eq(search('no such words'),['No agents or chats found.'],'and nothing found is said about the whole crew, not about the open agent');
+  search('budget');c.stack.scrollTop=0;
+  eq([leave(),c.expanded.has('mira'),c.stack.scrollTop],['mira',true,240],'the emptied box gives the list back: the same agent open, the same place');
 
   c.open(row('finn'),'ArrowRight');
-  eq(search('budget'),['f1'],'a row opened from the keyboard counts too');
-  eq([leave(),search('budget')],['finn',['f1']],'leaving search keeps the open row, and so the next search');
+  eq([search('budget').sort(),leave(),search('budget').sort()],[all,'finn',all],'so it is for a row opened from the keyboard, and for the next search');
+  // A result opens its own chat: the agent it belongs to unfolds, whoever was open before
+  {
+    const active=c.Workstreams.active;c.Workstreams.active=()=>({id:'m1',agentId:'mira'});c.Workstreams.activeId=()=>'m1';
+    c.expanded.clear();c.found('m1');
+    eq([c.mode,c.railAgentFilter,[...c.expanded]],['','mira',['mira']],'a chat of another agent opened from the results unfolds that agent');
+    c.Workstreams.active=active;c.Workstreams.activeId=()=>'n1';
+    c.expanded.clear();c.choose('finn');c.browse('find');
+  }
   eq([search('mira'),names()],[[],['MIRA']],'another agent is still found by name');
   c.renderRail();
   eq(names(),['MIRA'],'and a redraw of the rail leaves the names that do not match out');
@@ -120,7 +127,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   eq(names(),['MIRA'],'so does a change in the crew while a room is selected');
   c.RoomScope.setRoom(null,{pan:false});
   c.open(row('mira'));
-  eq([c.mode,c.railAgentFilter,search('budget')],['','mira',['m1']],'picking the agent found opens that row');
+  eq([c.mode,c.railAgentFilter,search('budget')],['','mira',['n1','m1','f1']],'picking the agent found opens that row');
 
   // THE GOLD CARD (12-24): "needs your OK" lands on the question, as in 0.16.0; it only unfolded the agent and the question needed a second press
   {
@@ -140,14 +147,6 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   eq(id('ws-search-results').getAttribute('data-room'),'','a search of all rooms names none');
   eq([chats().sort(),leave()],[all,null],'and All rooms shows every chat');
 
-  c.expanded.clear();c.open(row('agent'));c.open(row('finn'));c.choose('agent');
-  eq(search('budget').sort(),all,'a chat of someone else opened since then ends the choice');
-  leave();c.expanded.clear();c.open(row('finn'));c.open(row('finn'));
-  eq(search('budget').sort(),all,'so does closing the row');
-  leave();c.open(row('finn'));c.expanded.clear();
-  eq(search('budget').sort(),all,'and so does a room change that folds the rows');
-  leave();
-
   c.RoomScope.setRoom(lab,{pan:false});
   eq(names(),['NOVA','MIRA'],'a selected room lists its own crew and the Overseer');
   station.assignDesk(station.addProp({t:'desk',x:28,y:2}).id,'finn');c.RoomScope.sync();
@@ -159,5 +158,4 @@ const css=readFrontendFile('css/crew-rail.css');
 const hidden=[...css.matchAll(/([^{}]+)\{display:none!important;\}/g)].map(m=>m[1]).join(',');
 ok(/#left\.cf-browse \[data-cf=projects\]/.test(hidden) && !/cf-browse[^,]*(?:data-cf=rooms|cf-rooms)/.test(hidden),
   'search hides the Projects key and nothing about rooms');
-ok(!hidden.replace('#left.cf-on:not(.cf-browse) #ws-agent-filter','').includes('#ws-agent-filter'),'and the key that names the agent shows while you search');
 report('crew-search');
