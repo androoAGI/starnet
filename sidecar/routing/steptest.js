@@ -543,7 +543,7 @@ function makeStepTest(o) {
       if (!agentId) return refuse('line "' + line + '" routes this job to no dock — crew a bay on that line (bind an agent to it) and try again.');
     }
     if (through && (through[0].agentId !== agentId || through[0].dockId !== dockId)) return refuse(changedTest);
-    const pre = call(preflight, agentId);
+    const pre = call(preflight, agentId, dockId, single ? [] : through || null);
     if (pre) return refuse(String(pre));
     // A bounded test can have a client correlation ID, so a lost start reply
     // is resolved by GET/stop on that exact ID, never a second POST or "latest".
