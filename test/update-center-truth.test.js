@@ -43,7 +43,7 @@ function launch(store, opts) {
   };
   const context = {
     UpdateCore,
-    window: { __TAURI__: { core: { invoke, Channel: class {} } }, open() {} },
+    window: o.browser ? { open() {} } : { __TAURI__: { core: { invoke, Channel: class {} } }, open() {} },
     document: { getElementById: id => (id === 'up-badge' ? badge : null) },
     localStorage: {
       get length() { return store.size; }, key(i) { return Array.from(store.keys())[i] || null; },
@@ -298,6 +298,32 @@ function launch(store, opts) {
     full.on = false;
     body.click('#up-remind'); await tick();
     A.eq(JSON.parse(store.get('starnet.updates.v1')).autoCheck, false, 'the next change that saves takes the owed one with it');
+  }
+  // ---- 12-24: an update that is being installed cannot be put off or skipped (the two keys stayed live beside a greyed INSTALL UPDATE) ----
+  {
+    const store = new Map(), s = launch(store, { current: '0.13.2', latest: '0.13.3' });
+    await s.init(); await tick();
+    const body = s.open(); await tick();
+    const greyed = id => new RegExp('id="' + id + '" disabled').test(body.innerHTML);
+    A.eq(['up-install', 'up-remind', 'up-ignore'].map(greyed), [false, false, false], 'an update that waits: all three keys can be pressed');
+    s.context.CloudSave = { flushForUpdate: () => new Promise(() => {}), health: () => null };   // the install is under way and stays there
+    s.updates.install(); await tick();
+    A.eq(s.updates.phase(), 'preparing', 'the install is under way');
+    A.eq(['up-check', 'up-install', 'up-remind', 'up-ignore'].map(greyed), [true, true, true, true], '…and REMIND TOMORROW and SKIP VERSION are greyed out with the others');
+    const before = store.get('starnet.updates.v1'), said = s.toasts.length;
+    body.click('#up-remind'); body.click('#up-ignore'); await tick();
+    A.eq([s.updates.phase(), store.get('starnet.updates.v1') === before, s.toasts.length], ['preparing', true, said], '…and do nothing when they are reached all the same');
+  }
+  // ---- 12-24: outside the desktop app the row in SETTINGS says where updates are installed, never "current vunknown" ----
+  {
+    const s = launch(new Map(), { browser: true });
+    await s.init(); await tick();
+    const html = s.updates.settingsHtml();
+    A.ok(/Updates are installed in the desktop app\./.test(html) && !/current v|unknown|last check/.test(html), 'a browser window: ' + html.replace(/<[^>]+>/g, ' ').trim());
+    const d = launch(new Map());
+    A.ok(!/vunknown/.test(d.updates.settingsHtml()) && /version not read yet/.test(d.updates.settingsHtml()), 'the desktop app before its version is read says so');
+    await d.init(); await tick();
+    A.ok(/current v0\.13\.1 - last check /.test(d.updates.settingsHtml()), 'and then names it');
   }
   // ---- AGY-14: the key in SETTINGS goes to the UPDATES tab of the window it stands in ----
   {

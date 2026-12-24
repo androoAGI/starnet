@@ -6260,7 +6260,7 @@ const App = (() => {
             else if (msg) msg.textContent = 'this build cannot check for updates — download the latest StarNet from starnetos.com, then reopen.';
           } catch (_) { if (msg) msg.textContent = 'update check failed — try again in a moment.'; }
         } else if (msg) {
-          msg.textContent = 'Update StarNet to the latest version (in the desktop app: Update Center), then reopen.';
+          msg.textContent = 'Update StarNet to the latest version (in the desktop app: SYSTEM › UPDATES), then reopen.';
         }
       };
     }

@@ -1,5 +1,5 @@
 /* STARNET updates.js
-   Desktop Update Center: autonomous check loop + native Tauri updater bridge. */
+   Desktop updates (SYSTEM › UPDATES): autonomous check loop + native Tauri updater bridge. */
 'use strict';
 
 const Updates = (() => {
@@ -726,7 +726,7 @@ const Updates = (() => {
     emit();
   }
   function remindLater() {
-    if (!state.update) return;
+    if (!state.update || busy) return;   // an install under way is not put off or skipped
     // REMIND TOMORROW on the version the Commander skipped (CHECK NOW brought it back) is the newer choice: cancel the
     // skip, or the automatic check a day later would find it still skipped and the promised reminder never arrives.
     const version = String(state.update.version);
@@ -735,7 +735,7 @@ const Updates = (() => {
     emit();
   }
   function ignoreVersion() {
-    if (!state.update) return;
+    if (!state.update || busy) return;
     const version = String(state.update.version);
     chosen(p => CORE.ignoreVersion(p, version), 'StarNet v' + version + ' will be skipped', 'warn');
     state.update = null;
@@ -760,11 +760,12 @@ const Updates = (() => {
     return state.lastCheckedAt ? 'not checked this launch' : 'never checked';
   }
 
+  const versionWords = () => state.currentVersion ? 'current v' + state.currentVersion : 'version not read yet';
   function settingsHtml() {
     const auto = prefs.autoCheck !== false;
     return '<h4 class="ms-h">UPDATES</h4>' +
       '<div class="up-mini">' +
-      '<div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>current v' + esc(state.currentVersion || 'unknown') + ' - last check ' + esc(fmtTime(state.lastCheckedAt)) + '</span></div>' +
+      '<div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>' + (state.desktop ? esc(versionWords()) + ' - last check ' + esc(fmtTime(state.lastCheckedAt)) : 'Updates are installed in the desktop app.') + '</span></div>' +
       '<button class="bb sm" id="set-updates-open">OPEN UPDATES</button>' +
       '</div>' +
       '<label class="set-row"><input type="checkbox" id="set-updates-auto" ' + (auto ? 'checked' : '') + '> AUTO-CHECK FOR UPDATES</label>';
@@ -808,7 +809,7 @@ const Updates = (() => {
     const notes = update ? shortNotes(update.body) : '';
     const auto = prefs.autoCheck !== false;
     let out = '<div class="up-center">' +
-      '<div class="up-head"><div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>current v' + esc(state.currentVersion || 'unknown') + (state.target ? ' - ' + esc(state.target) : '') + '</span></div>' +
+      '<div class="up-head"><div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>' + esc(versionWords()) + (state.target ? ' - ' + esc(state.target) : '') + '</span></div>' +
       '<button class="bb sm" id="up-check" ' + (busy ? 'disabled' : '') + '>CHECK NOW</button></div>' +
       '<label class="set-row up-auto"><input type="checkbox" id="up-auto" ' + (auto ? 'checked' : '') + '><span>CHECK AUTOMATICALLY</span></label>';
     // how it goes, and what went wrong, stand under the state they belong to: below the release notes they were out of view
@@ -844,8 +845,8 @@ const Updates = (() => {
           '</div></div>';
       } else {
         out += '<div class="up-actions"><button class="bb sm refit-primary" id="up-install" ' + (busy ? 'disabled' : '') + '>INSTALL UPDATE</button>' +
-          '<button class="bb sm" id="up-remind">REMIND TOMORROW</button>' +
-          (update.critical ? '' : '<button class="bb sm danger" id="up-ignore">SKIP VERSION</button>') + '</div></div>';
+          '<button class="bb sm" id="up-remind" ' + (busy ? 'disabled' : '') + '>REMIND TOMORROW</button>' +
+          (update.critical ? '' : '<button class="bb sm danger" id="up-ignore" ' + (busy ? 'disabled' : '') + '>SKIP VERSION</button>') + '</div></div>';
       }
     } else if (state.phase === 'current') {
       out += '<div class="up-empty">You have the latest StarNet (checked ' + esc(fmtTime(state.lastCheckedAt)) + ').</div>';

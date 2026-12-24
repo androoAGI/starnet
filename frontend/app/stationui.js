@@ -10445,7 +10445,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   function buildUpdates(body) {
     if (typeof Updates !== 'undefined' && Updates.render) Updates.render(body);
-    else body.innerHTML = '<div class="fb-empty">UPDATE CENTER UNAVAILABLE.<br><span>Restart the desktop app and try again.</span></div>';
+    else body.innerHTML = '<div class="fb-empty">UPDATES UNAVAILABLE.<br><span>Restart the desktop app and try again.</span></div>';
   }
   let notifView = 'all';
   // Entries from before 10-02 carry no kind: they were the toast-shaped confirmations the bell no longer keeps.
@@ -12905,7 +12905,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // capabilities live in the dossier's SKILLS tab. openTerm keeps the old keys alive as aliases
     // (TERM_ALIAS). UPDATES stays its own SYSTEM-dock window (Andrew's call — an update is a
     // check-it-now surface, not a setting).
-    updates:  ['UPDATE CENTER',          buildUpdates,   {}],
+    updates:  ['UPDATES',                buildUpdates,   {}],
     tasks:    ['TASKS',                  buildTasks,     { console: true, className: 'tasks-win' }],   // three kanban lanes side by side
     // DELIVERABLES is console-WIDE (a project rail beside the cards needs the room) and holds a STEADY height for
     // the same reason the dossier does: a never-moved window is CSS-centred, so a content-fit box would re-centre
