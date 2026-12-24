@@ -293,7 +293,7 @@ const EasyPlay = (() => {
 
   function mountNotifInbox(body, options) {
     const { view, NY, live, waiting, history, severityOf, stamp, sfx, notifsMarkRead,
-      selectView, onConversation, openSaved, dismissSaved, onDismiss } = options;
+      selectView, onConversation, onWindow, openSaved, dismissSaved, onDismiss } = options;
     // NEEDS YOU stays first until answered. Every entry with a destination is a door.
     const unread = history.filter(n => !n.read).length;
     const rows = history.slice().reverse().filter(n => view !== 'unread' || !n.read);
@@ -351,10 +351,11 @@ const EasyPlay = (() => {
     body.querySelectorAll('.nf.nf-live.nf-door').forEach(el => {
       // a session door (a conversation, or a build's own keep/discard session) steps NOTIFICATIONS aside with a way back (as a
       // stored entry's go.ws does); a window door (STEP-IN, EXTENSIONS, QUESTS, GOAL LOOPS, and DELIVERABLES for a build whose
-      // session cannot be had) only opens its window and keeps the focus there (as go.term does)
+      // session cannot be had) opens its window and closes the bell, which would lie over it (as go.term does)
       const go = () => {
         sfx('click');
-        if (NY?.openKey(el.dataset.nyKey)?.conversation) onConversation();
+        const opened = NY?.openKey(el.dataset.nyKey);
+        if (opened?.conversation) onConversation(); else if (opened) onWindow?.();
       };
       el.addEventListener('click', go);
     });
