@@ -75,7 +75,7 @@
    switch, or the browser paints its own white box (sweep/world 2026-10-20; the control floor only tints a CHECKED tick). */
 .agent-dossier input[data-persona-toggle] { appearance: none; -webkit-appearance: none; position: relative; display: inline-block; vertical-align: middle; width: 34px; height: 20px; border-radius: 20px; border: 1px solid rgba(var(--ph-rgb),.4); background: rgba(var(--ph-rgb),.07); margin: 0 8px 0 0; cursor: pointer; }
 .agent-dossier input[data-persona-toggle]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--ph-dim); }
-.agent-dossier input[data-persona-toggle]:checked::after { left: 17px; background: var(--ph-bright); }
+.agent-dossier input[data-persona-toggle]:checked::after { left: 17px; transform: none; background: var(--ph-bright); }
 .agent-dossier label:has(> input[data-persona-toggle]) { display: inline-flex; align-items: center; margin: 8px 22px 8px 0; cursor: pointer; }
 /* Progression and achievement shelf: earned state comes entirely from Xp. */
 .agent-dossier .ag-growth-hero { display: flex; align-items: center; gap: 24px; padding: 24px; margin-bottom: 18px; border: 1px solid rgba(var(--ph-rgb),.35); border-radius: 14px; background: radial-gradient(ellipse at 0% 50%,rgba(var(--ph-rgb),.19),transparent 65%),var(--menu-glass); }
@@ -167,7 +167,7 @@
 .sk-lib .skm-agree input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: 0 0 34px; width: 34px; height: 20px; border: 1px solid rgba(var(--ph-rgb), .35); border-radius: 20px; background: rgba(var(--ph-rgb), .05); position: relative; margin: 0; cursor: pointer; }
 .sk-lib .skm-agree input[type="checkbox"]::after { content: ''; position: absolute; width: 12px; height: 12px; top: 3px; left: 3px; border-radius: 50%; background: var(--ph-dim); }
 .sk-lib .skm-agree input[type="checkbox"]:checked { background: rgba(var(--ph-rgb), .18); border-color: var(--ph); }
-.sk-lib .skm-agree input[type="checkbox"]:checked::after { left: 17px; background: var(--ph-bright); }
+.sk-lib .skm-agree input[type="checkbox"]:checked::after { left: 17px; transform: none; background: var(--ph-bright); }
 .sk-lib .skm-result:empty { display: none; }
 .sk-lib .skm-agree input[type="checkbox"]:focus-visible { outline: 2px solid var(--ph); outline-offset: 3px; }
 /* the five tabs on ONE row (the sweep 10-25 caught CONFIG wrapped alone onto a second row in a laptop-sized window):
