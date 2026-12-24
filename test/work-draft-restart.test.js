@@ -92,6 +92,18 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   await e.press('.ws-last');
   assert.match(e.text(), /Answer job-new/, 'and it opens that run');
 
+  // the first job "Set it up for me" wrote (paid for) is as unsent as typed words: it was gone after a restart. Undo takes it away
+  store.clear();
+  const DRAFT = { ok: true, starter: 'research_line', name: 'AI digest', briefs: { RESEARCHER: 'Find the news.', WRITER: 'Write the digest.' }, job: 'This week in AI.', usd: .002, model: 'pretend-1' };
+  const g = await open(w => { w.reply = url => url.endsWith('/api/routing/line-draft') ? Promise.resolve(DRAFT) : null; });
+  await g.press('+ New workflow'); await g.type('#ws-wish', 'a weekly digest of AI news'); await g.press('Set it up for me');
+  assert.equal(g.$('#ws-name').value, 'AI digest'); await wait(600);
+  const h = await open(), row = [...h.$('.ws-list').querySelectorAll('[data-resume]')].find(b => /AI digest/.test(b.textContent));
+  await h.press('[data-resume="' + row.dataset.resume + '"]'); await h.press('Inbox');
+  assert.equal(h.$('#ws-run-input').value, 'This week in AI.'); h.close();
+  await g.press('[data-strip="undo-set-up"]'); await wait(600);
+  assert.doesNotMatch(store.get('starnet.workflow-inbox.v1') || '', /This week in AI/);
+
   // a step whose model failed says why in the chat's words; a reason Friendly cannot name stays as the station said it
   const friendly = require('../frontend/app/friendlyerror.js');
   global.Friendly = friendly.Friendly || friendly;

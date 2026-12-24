@@ -5,6 +5,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const workWindow = require('./helpers/work-window');
 
 const TASKS = [{ aid: 'orion', text: 'Summarize the notes.' }, { aid: 'luna', text: 'Polish the summary.' }];
+const BUILD = fs.readFileSync(path.join(__dirname, '../frontend/app/build.js'), 'utf8');
 globalThis.Friendly = require('../frontend/app/friendlyerror.js');   // the page's words for a provider's error
 async function start({ kind = 'save', tasks = TASKS, ...opts } = {}) {
   const w = workWindow(opts);
@@ -27,6 +28,17 @@ async function start({ kind = 'save', tasks = TASKS, ...opts } = {}) {
   return w;
 }
 
+const ONE = 'a weekly digest of AI news', TWO = 'a poem for Monday';
+const MADE = { ok: true, starter: 'research_line', name: 'AI digest', briefs: { RESEARCHER: 'Find the news.', WRITER: 'Write the digest.' }, job: 'This week in AI.', usd: .0021, model: 'pretend-1' };
+// a window whose station holds the answer of "Set it up for me" back until the test gives it
+async function wishes(opts) {
+  const w = await start(opts); let done;
+  w.reply = url => url.endsWith('/api/routing/line-draft') ? new Promise(go => { done = go; }) : null;
+  w.answer = a => { done(a); return w.settle(); };
+  return { w, ask: () => w.press('[data-strip="set-up"]'), key: () => w.$('[data-strip="set-up"]'), box: () => w.$('#ws-wish').value || w.$('#ws-wish').textContent,
+    asked: () => w.posts.filter(p => p.url.endsWith('/api/routing/line-draft')).map(p => p.body.want),
+    begin: async () => { w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); } };
+}
 const tests = {
   // W8: any warning took the whole last line of the page away, with the keys in it
   async 'a warning leaves the keys at the foot of the page'() {
@@ -191,7 +203,7 @@ const tests = {
     await w.type('#ws-wish', WANT); assert.equal(asked().length, 0, 'typing asks nobody');
     await w.press('[data-strip="set-up"]'); assert.ok(w.$('[data-strip="set-up"]').disabled, 'and one press asks once');
     assert.equal(asked().length, 1, 'one call'); assert.equal(asked()[0].want, WANT);
-    assert.deepEqual(asked()[0].starters.map(s => s.id).sort(), ['allowance_desk', 'assembly_line', 'front_desk', 'research_line'], 'only steps that follow each other: this page draws no loop');
+    assert.deepEqual(asked()[0].starters.map(s => s.id).sort(), ['assembly_line', 'front_desk', 'research_line'], 'only steps that follow each other and promise no limit: this page draws no loop and keeps no limit');
     // refused: said in plain words, the words stay
     answer({ ok: false, error: 'the station\'s model did not answer with a line — try again, or pick one below' }); await w.settle();
     assert.match(w.text(), /Couldn’t set it up: the station's model did not answer with a line\. Try again, or write the steps yourself\./);
@@ -211,6 +223,88 @@ const tests = {
     assert.match(w.foot(), /“Second digest” is set up\. It waits in Work as an unsaved workflow\./);
     // a saved workflow, a second step or a draft never shows the question
     await w.open(); assert.equal(w.$('#ws-wish'), null);
+  },
+  // F1, F3, F5, F6 of the review: one call at a time, no sentence lost, and its answer is said where the person is
+  async 'setting up from words asks once, and clears only the sentence it sent'() {
+    const { w, ask, asked, key, box, begin } = await wishes();
+    await begin(); await w.type('#ws-wish', ONE); await ask();
+    await begin(); assert.ok(key().disabled, 'a second page cannot ask again'); assert.equal(key().textContent, 'Setting it up…');
+    await w.type('#ws-wish', TWO); assert.ok(key().disabled, 'nor with other words'); assert.deepEqual(asked(), [ONE]);
+    await w.answer(MADE);
+    assert.equal(box(), TWO, 'only the sentence that was sent is cleared'); assert.ok(!key().disabled); assert.equal(key().textContent, 'Set it up for me');
+    assert.match(w.foot(), /“AI digest” is set up\. It waits in Work as an unsaved workflow\./, 'said where the person is');
+  },
+  async 'Undo of a set-up never replaces a sentence written since'() {
+    const { w, ask, box, begin } = await wishes();
+    await begin(); await w.type('#ws-wish', ONE); await ask(); await w.answer(MADE); assert.equal(w.$('#ws-name').value, 'AI digest');
+    await begin(); await w.type('#ws-wish', TWO); w.win.openHome(); await w.settle(); await w.press('[data-resume]');
+    await w.press('[data-strip="undo-set-up"]'); assert.equal(box(), TWO);
+  },
+  async 'a set-up that failed says why and what it cost, where the person is'() {
+    const failed = { __status: 502, ok: false, error: 'the reply was not a line', usd: .0013, model: 'pretend-1' }, SAYS = /Couldn’t set it up: the reply was not a line\. The call cost \$0\.0013\. Try again, or write the steps yourself\./;
+    const { w, ask, box, begin } = await wishes(), go = async () => { await begin(); if (!box()) await w.type('#ws-wish', ONE); await ask(); };
+    await go(); await w.answer(failed); assert.match(w.$('.ws-wish').textContent, SAYS, 'on its own page'); assert.equal(box(), ONE);
+    await go(); w.win.openHome(); await w.settle(); await w.answer(failed); assert.match(w.alert(), SAYS, 'in the list');
+    await go(); await w.open(); await w.answer(failed); assert.match(w.text(), SAYS, 'on another workflow');
+    await go(); w.close(); await w.answer(failed); assert.match(w.notes.join(' '), SAYS, 'with Work closed');
+    await go(); w.close(); await w.answer(MADE); assert.match(w.notes.join(' '), /“AI digest” is set up\. It waits in Work/);
+  },
+  async 'a page that ran never says again that nothing has run'() {
+    const { w, ask, begin } = await wishes(), runs = [];
+    await begin(); await w.type('#ws-wish', ONE); await ask(); await w.answer({ ...MADE, job: '' }); assert.match(w.foot(), /Nothing has run\./);
+    w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(go => runs.push(go)) : null;
+    await w.press('[data-strip="run"]'); assert.equal(runs.length, 1); runs[0]({ __status: 409, ok: false, error: '' }); await w.settle();
+    assert.ok(!w.$('[data-strip="undo-set-up"]'), 'no Undo of the set-up'); assert.doesNotMatch(w.text(), /Nothing has run/);
+  },
+  // F8: on the offline station a workflow with a review opened "How should it repeat?" with only a way back
+  async 'Repeat stands only where it leads somewhere'() {
+    const w = await start({ globals: { Topbar: { sampleStation: () => true } } }); w.key = w.shelf('build_test', ['orion', 'luna']); await w.open();
+    assert.ok(w.$('#ws-name'), w.text().slice(0, 200)); assert.ok(!w.$('[data-strip="repeat"]'), 'no key to an empty page');
+    const real = await start(); real.key = real.shelf('build_test', ['orion', 'luna']); await real.open();
+    await real.press('[data-strip="repeat"]'); assert.ok(real.$('.ws-choices').querySelectorAll('button').length > 0);
+  },
+  // 0.16.0's new-workflow page showed the ready-made workflows; 0.17.0's Templates had two examples and the task library
+  async 'Templates has the ready-made workflows this page can draw, filled in without a model, and the road to the rest'() {
+    const w = await start(), B = w.ctx.Build, went = []; let open = false;
+    B.lineWords = () => ({ plain: { research_line: 'Research + write' }, purpose: { research_line: 'one agent digs up sources, the next writes the answer' } });
+    // Build as it stands when it was left with its library folded away, on another tab, on MACHINES
+    B.open = () => { open = true; went.push('open'); }; B.isOpen = () => open;
+    const doc = w.ctx.document, find = doc.querySelector, all = doc.querySelectorAll, key = n => ({ click: () => went.push(n), scrollIntoView: () => went.push('seen') });
+    doc.querySelector = q => !q.startsWith('.refit-overlay ') ? find.call(doc, q) : open ? key(q.slice(15)) : null;
+    doc.querySelectorAll = q => q.startsWith('.refit-overlay ') ? open ? [key('')] : [] : all.call(doc, q);
+    const begin = async () => { w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); }, value = q => w.$(q).value || w.$(q).textContent;
+    await begin(); await w.press('[data-strip="templates"]');
+    const rows = w.$('.ws-choices').querySelectorAll('button'), ids = rows.map(b => b.dataset.strip);
+    assert.deepEqual(ids.filter(i => i.startsWith('ready:')).sort(), ['ready:assembly_line', 'ready:front_desk', 'ready:research_line'], 'no loop, no side branch, no limit this page would drop');
+    assert.ok(ids.indexOf('more-ready') > ids.lastIndexOf('ready:assembly_line') && ids.includes('recipes'), 'the rest of the menu is still there');
+    const row = w.$('[data-strip="ready:research_line"]');
+    assert.equal(row.textContent, 'Research + write2 steps'); assert.equal(row.title || row.getAttribute('title'), 'One agent digs up sources, the next writes the answer.');
+    assert.match(w.$('[data-strip="ready:front_desk"]').textContent, /1 step$/);
+    // one press fills the page: nobody is asked, nothing runs, nothing is saved
+    const before = w.posts.length; await w.press('[data-strip="ready:research_line"]'); await w.settle();
+    assert.equal(w.posts.length, before); assert.equal(w.$('#ws-wish'), null);
+    assert.match(value('#ws-purpose'), /^Find credible, recent sources/); assert.match(w.foot(), /✓ “Research \+ write” is filled in\. Nothing has run\./);
+    await w.press('.ws-tile[data-pos="1"]'); assert.match(value('#ws-purpose'), /^Write up what you receive/); assert.equal(w.$('.ws-tile[data-pos="2"]'), null);
+    // and one press gives the empty page back, with its menu
+    await w.press('[data-strip="undo-set-up"]'); assert.equal(w.$('.ws-tile[data-pos="1"]'), null); assert.equal(value('#ws-purpose'), ''); assert.equal(w.$('#ws-name').value, '');
+    await w.press('[data-strip="templates"]'); await w.press('[data-strip="more-ready"]');
+    assert.deepEqual(went, ['open', '#refit-kit-toggle', '[data-build-group="workflow"]', '[data-conv-section="lines"]', 'seen'], 'the library stands open on its lines');
+    for (const k of ['conv-section', 'build-group']) assert.match(BUILD, new RegExp('dataset\\.' + k.replace(/-(.)/, (_, c) => c.toUpperCase()) + ' = id'), 'Build still has the key ' + k);
+    assert.match(BUILD, /refit-kit-toggle/); assert.match(BUILD, /'refit-linetile/); open = false;
+    // a page that is already begun stays in Work, and + New workflow always offers the menu again
+    await begin(); await w.type('#ws-purpose', 'My own step.'); await begin(); await w.press('[data-strip="templates"]'); await w.press('[data-strip="ready:front_desk"]'); await w.settle();
+    assert.match(value('#ws-purpose'), /^Do what the task asks/); w.win.openHome(); await w.settle(); assert.match(w.$('.ws-list').textContent, /My own step/);
+  },
+  // the hint of "+ Add step" said "Add step" and lay over the key beside it
+  async 'a hover hint never repeats a name or a label that can be read'() {
+    const w = await start(); await w.open(); const hover = (q, wide) => {
+      const el = w.$(q), text = el.querySelector('b') || el.querySelector('span') || el;
+      Object.assign(text, wide); w.$('.ws-strip').onpointerover({ target: el }); return el.getAttribute('title') || '';
+    };
+    const seen = { offsetWidth: 60, clientWidth: 60, scrollWidth: 60 }, cut = { ...seen, scrollWidth: 90 }, hidden = { offsetWidth: 0, clientWidth: 0, scrollWidth: 0 };
+    assert.doesNotMatch(w.$('.ws-strip').innerHTML || '', /title="Add step"/);
+    assert.equal(hover('[data-strip="add"]', seen), ''); assert.equal(hover('[data-strip="add"]', hidden), 'Add step', 'narrow, the key is a bare +'); assert.equal(hover('[data-strip="add"]', seen), '');
+    assert.equal(hover('#ws-name', seen), ''); assert.equal(hover('#ws-name', cut), w.$('#ws-name').value);
   },
   // W22: the press on the floor kept the keyboard, so Escape did nothing until the window was clicked
   async 'another machine pressed on the floor hands the keyboard back to the open window'() {

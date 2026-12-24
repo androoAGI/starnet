@@ -62,6 +62,20 @@ const tests = {
       assert.ok(w.keys().includes('Bring back'));
     }
   },
+  // F7: the page was drawn anew and nobody had the keyboard
+  async 'the keyboard stays in the archived list'() {
+    const at = w => { const n = w.doc.activeElement; return !n ? 'nobody' : n.dataset.doom || n.dataset.strip || n.tagName; };
+    const w = await start(); let due = { jobs: [] }; w.reply = url => url.includes('/api/cron') ? due : null;
+    await w.press('[data-strip="archived"]'); const del = async () => { for (let i = 0; i < 2; i++) { w.$('[data-doom]').focus(); await w.press('[data-doom]'); } };
+    await del(); assert.equal(at(w), 'undo-delete'); await w.press('Undo'); assert.equal(at(w), w.key, 'after Undo');
+    due = { __status: 500 }; await del(); assert.match(w.text(), /Couldn’t check schedules/); assert.equal(at(w), w.key, 'after a refusal');
+    // the question runs out: only whoever still stood on that key gets it back
+    const timers = []; w.ctx.setTimeout = (f, ms, ...a) => ms === 5000 ? timers.push(f) : setTimeout(f, ms > 50 ? ms : 0, ...a); w.ctx.clearTimeout = clearTimeout;
+    await w.press('[data-doom]'); assert.ok(w.keys().includes('Sure? Delete')); timers.pop()(); await w.settle(); await new Promise(r => setTimeout(r, 5)); await w.settle();
+    assert.ok(!w.keys().includes('Sure? Delete')); assert.equal(at(w), w.key, 'when the question runs out');
+    await w.press('[data-doom]'); w.$('[data-strip="new"]').focus(); timers.pop()(); await w.settle(); await new Promise(r => setTimeout(r, 5)); await w.settle();
+    assert.notEqual(at(w), w.key, 'whoever is elsewhere stays there');
+  },
   // W23: the yes was for a name on a key, so a workflow changed, or started, since then went with it
   async 'the second press deletes only the workflow that was shown, as it was shown, after fresh checks'() {
     const change = (w, mode, more = {}) => {
