@@ -122,6 +122,8 @@ async function open(over = {}, more = [], globals) {
     await w.press('Save changes');
     A.eq(w.$('#ws-request-0')?.value, 'Include sales for Boston.', 'the typed request survives a restart');
     await w.press('Apply changes'); await rest();
+    A.ok(/typed earlier and is not saved yet/.test(s.asked()) && s.jobs[0].prompt === OWN, 'words from before the restart are chosen, never saved along: ' + s.asked());
+    await w.press('Keep the typed text'); await w.press('Apply changes'); await rest();
     A.eq(s.jobs[0].prompt, 'Include sales for Boston.', 'saved');
     A.ok(![...store.values()].some(v => /Boston/.test(v)), 'and nothing of it is left behind');
   }

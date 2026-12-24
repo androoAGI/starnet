@@ -220,7 +220,7 @@ const ImproveCommit=(()=>{
       }
       return true;
     }
-    const wire=strip=>pending?.edit?.wire(strip), holds=id=>!!pending?.edit?.holds(id);
+    const wire=strip=>pending?.edit?.wire(strip), holds=(id,shown)=>pending?.target.view===shown && !!pending.edit?.holds(id);
     function reset() {pending=null;last=null;}
     return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset,holds};
   }

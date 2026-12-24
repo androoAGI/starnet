@@ -100,7 +100,11 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     a.close(); a = await open(w => { scheduled(w); w.changed('Summarize only the Denver notes.'); }); await row(a); await a.press('Review steps');
     assert.match(a.text(), /Summarize only the Denver notes\./); assert.doesNotMatch(a.text(), /only the Boston notes/);
     assert.equal(box(a), 'Include sales for Boston.');
+    assert.match(a.text(), /Typed earlier for your schedule, not saved yet:.*Saved nowInclude sales for New York\.Use this text/, 'named as what it is, with the saved request beside it');
     await a.press('Apply changes'); await a.settle(); await wait(600);
+    assert.match(a.text(), /This request was typed earlier and is not saved yet\. Choose what runs ask for\./);
+    assert.equal(jobs[0].prompt, 'Include sales for New York.', 'words from before a restart are never saved without a choice');
+    await a.press('Keep the typed text'); await a.press('Apply changes'); await a.settle(); await wait(600);
     assert.equal(jobs[0].prompt, 'Include sales for Boston.', 'applied: the schedule asks for it');
     assert.deepEqual([kept('requests'), kept('drafts')], [[], []], 'and nothing is left waiting');
     // another window that only shows the workflow never brings a draft about
@@ -125,7 +129,7 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     await row(b); await b.press('Review steps'); await wait(600);
     assert.equal(box(a), typed, 'opening the review in a second window leaves the words in the first');
     assert.equal(box(b), 'Fetch sales with api_key=' + Workstreams.KEY_GONE + ' for Boston.', 'which are there too, without the key');
-    await b.press('Keep this request'); await b.press('Apply changes'); await b.settle();
+    await b.press('Keep the typed text'); await b.press('Apply changes'); await b.settle();
     assert.match(b.text(), /A key is missing in this request\. Paste it again\./); assert.match(jobs[0].prompt, /New York/, 'a request without its key is not saved');
     for (const w of [b, a]) { w.close(); await wait(50); }
     a = await open(keyed); await row(a); await a.press('Review steps');
@@ -170,11 +174,11 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     await wait(600);   // from here on neither looks at the storage by itself
     await a.type('#ws-request-0', 'Include sales for Boston.'); await wait(600); await b.type('#ws-request-0', 'Include sales for Denver.'); await wait(600);
     assert.equal(box(b), 'Include sales for Denver.');
-    assert.match(b.text(), /Also typed in another windowInclude sales for Boston\.Use this text/, 'both texts are there to read');
+    assert.match(b.text(), /Also typed, not saved yetInclude sales for Boston\.Use this text/, 'both texts are there to read');
     await b.press('Apply changes');
     assert.match(b.text(), /Choose what runs ask for first\./); assert.equal(jobs[0].prompt, 'Include sales for New York.', 'and nothing is saved before a person chose');
     await b.press('Use this text');
-    assert.equal(box(b), 'Include sales for Boston.'); assert.match(b.text(), /Also typed in another windowInclude sales for Denver\./, 'the two trade places');
+    assert.equal(box(b), 'Include sales for Boston.'); assert.match(b.text(), /Also typed, not saved yetInclude sales for Denver\./, 'the two trade places');
     await b.press('Apply changes'); await b.settle(); await wait(600);   // "Use this text" is the choice
     assert.deepEqual([jobs[0].prompt, kept('requests')], ['Include sales for Boston.', []], 'the chosen one is saved');
 
@@ -267,6 +271,42 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     await s.type('#ws-purpose', 'A stray edit.'); await wait(600); await s.press('•••'); await s.press('Undo changes'); await wait(600);
     assert.deepEqual(kept('requests').map(r => r.text), ['Include sales for Boston.']);
     await s.press('Review steps'); assert.equal(box(s), 'Include sales for Boston.');
+  }
+
+  /* ---- words of an undone change never pass for the schedule's own request (fifth read, R12-56) ---- */
+  {
+    const second = async (w, text) => { w.win.openHome(); await w.settle(); await row(w); await w.press('2LUNA'); if (!w.$('#ws-purpose')) await w.press('[data-strip="instructions"]'); await w.type('#ws-purpose', text); };
+    // one window: typed, closed, opened again, undone; later only step 2 changes
+    fresh();
+    let a = await open(scheduled); await editStep(a, 'Collect Boston.'); await a.press('Save changes'); await a.type('#ws-request-0', 'Only Boston, for Friday.'); await wait(600); a.close();
+    a = await open(scheduled); await row(a); await a.press('•••'); await a.press('Undo changes'); await wait(600);
+    await second(a, 'Polish it twice.'); await a.press('Save changes');
+    assert.doesNotMatch(a.text(), /also sends its own request:Only Boston/); assert.match(a.text(), /not saved yet:.*Saved nowInclude sales for New York\./);
+    await a.press('Apply changes'); await a.settle(); assert.equal(jobs[0].prompt, 'Include sales for New York.', 'nothing goes along that nobody chose');
+    await a.press('Use this text'); assert.equal(box(a), 'Include sales for New York.', 'back to the saved request in one press');
+    await a.press('Apply changes'); await a.settle(); await wait(600);
+    assert.deepEqual([jobs[0].prompt, a.line(a.key).steps[1].brief, kept('requests')], ['Include sales for New York.', 'Polish it twice.', []]);
+
+    // two windows: typed in one, undone in the other, which never saw the words
+    fresh(); tell = true;
+    const b = await open(scheduled); await editStep(b, 'Collect Boston.'); await wait(600); const c = await open(scheduled); await row(c);
+    await b.press('Save changes'); await b.type('#ws-request-0', 'Typed in the other window.'); await b.press('‹ Back'); await wait(700);
+    await c.press('•••'); await c.press('Undo changes'); await wait(900);
+    await second(c, 'Polish it twice.'); await c.press('Save changes'); await c.press('Apply changes'); await c.settle();
+    assert.equal(jobs[0].prompt, 'Include sales for New York.');
+
+    // a review that was left without Back holds nothing: words the other window saw and undid stay undone
+    fresh(); tell = true;
+    const d = await open(scheduled); await editStep(d, 'Collect Boston.'); await wait(600); const e = await open(scheduled); await row(e);
+    await d.press('Save changes'); await d.type('#ws-request-0', 'Boston market.'); d.win.openHome(); await d.settle(); await wait(700);
+    await e.press('Save changes'); assert.equal(box(e), 'Boston market.'); await e.press('‹ Back'); await e.press('•••'); await e.press('Undo changes'); await wait(1500);
+    assert.deepEqual(kept('requests'), []);
+
+    // steps that changed and changed back: the review says nothing old
+    fresh(); tell = true;
+    const f = await open(scheduled); await editStep(f, 'Collect Boston.'); await wait(600); const g = await open(scheduled); await row(g); await g.press('Save changes');
+    await f.type('#ws-purpose', 'Collect Chicago.'); await wait(900); assert.match(g.text(), /The steps changed in another window/);
+    await f.type('#ws-purpose', 'Collect Boston.'); await wait(900); assert.doesNotMatch(g.text(), /changed in another window/); assert.ok(g.$('[data-strip="edit-apply"]'));
   }
 
   /* ---- the Inbox choice ---- */

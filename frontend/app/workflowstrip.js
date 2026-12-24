@@ -79,7 +79,7 @@ const WorkflowStrip = (() => {
         if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
       }
       const typed=shelves.asks.sync([...(asks?.all.values()||[])],closing);
-      for (const v of typed.gone) if (edits?.holds?.(v.slot) || commit?.holds?.(v.slot)) soon(); else asks.all.delete(v.slot);
+      for (const v of typed.gone) if (edits?.holds?.(v.slot,d) || commit?.holds?.(v.slot,d)) soon(); else asks.all.delete(v.slot);
       for (const row of typed.add) asks?.all.set(row.slot,shelves.asks.take(asks.all.get(row.slot) || {slot:row.slot},row));
       if (typed.replace.length || typed.gone.length || typed.add.length) moved=true;
       const before=unkept;
