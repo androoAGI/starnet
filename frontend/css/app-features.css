@@ -1106,11 +1106,13 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
    INBOX). Scoping to #workstreams makes this (1,1,0) so the intended metrics actually apply.
    Fixed HERE rather than in the foundation on purpose — the foundation and the control floor below
    it are shared safety nets, and this is one surface's skin, which is where material belongs. */
-#workstreams .ws-rename {
+:is(#workstreams, #cf-stack) .ws-rename {
   flex: 1; min-width: 0; width: auto; font-family: inherit; font-size: 14px; color: var(--ph-bright);
   background: var(--panel2); border: 1px solid var(--ph); outline: none; padding: 1px 4px; border-radius: 3px;
   box-shadow: none; text-shadow: none;
 }
+/* in the crew list the field is a line of the list: its own type size, its dark screen */
+#cf-stack .ws-row .ws-rename { font-size: 17.5px; line-height: 22px; padding: 1px 6px; background: rgba(0,0,0,.45); border-color: rgba(var(--ph-rgb),.55); }
 
 /* ---- the floating actions menu (phosphor chrome, never the native context menu) ---- */
 .ws-menu {

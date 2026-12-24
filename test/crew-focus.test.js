@@ -233,7 +233,12 @@ const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
   row.dataset.agentId='agent';mark(row);mark(row);
   crowns.push(...wraps.flatMap(w=>w.kids.filter(k=>k!==label)));
   ok(wraps.length===1 && wraps[0].kids[0]===label && crowns.length===1 && crowns[0].innerHTML.includes('<path') && crowns[0]['aria-hidden']==='true','one decorative crown beside the name');
-  ok(/Overseer/.test(crowns[0].dataset.tip) && /every room/.test(row['aria-description']),'the role is explained on hover and to screen readers');
+  const describe=vm.runInNewContext(functionSourceIn(railSource,'describe')+'\ndescribe',{}), said=[];
+  const spoken=id=>{const a={}, r={dataset:{agentId:id},getAttribute:k=>a[k]??null,setAttribute(k,v){said.push(v);a[k]=v;},removeAttribute(k){delete a[k];}};return [r,a];};
+  const [lead,leadHas]=spoken('agent');describe(lead,'2 waiting for you');describe(lead,'2 waiting for you');
+  ok(/Overseer/.test(crowns[0].dataset.tip) && leadHas['aria-description']==='Station Overseer. Available in every room. 2 waiting for you' && said.length===1,'the role is explained on hover and to screen readers, with what the folded card keeps, written once');
+  const [plain,plainHas]=spoken('nova');describe(plain,'3 new');describe(plain,'');
+  ok(!('aria-description' in plainHas),'an agent with nothing inside says nothing extra');
 }
 // Session Overview stays distinguishable from the compact room filter.
 const icons=require('../frontend/app/railicons.js');
@@ -317,6 +322,21 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   group.tags=new Map([['c9','Review']]);rail.fold(group);
   eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'a quiet one still is');
 }
+{ // the keyboard: Tab never lands on a folded chat, and walking into the folded part shows it before the focus moves (Codex OV3)
+  const make=i=>({tabIndex:i===8?0:-1,dataset:{id:'k'+i},matches:()=>false,querySelector:()=>null,closest:()=>({dataset:{owner:'sage'}}),
+    classList:{toggle(k,flag){this[k]=flag;},contains(k){return !!this[k];}}});
+  const long=Array.from({length:10},(_,i)=>make(i));
+  const d={page:{querySelectorAll:()=>long},more:{setAttribute(){}}};
+  const walk=vm.runInNewContext(['setText','fold','reach'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\n({fold,reach})',{drawers:new Map([['sage',d]])});
+  walk.fold(d);
+  eq([long.findIndex(r=>r.tabIndex===0),long.filter(r=>r.classList['cf-older']).length],[0,7],'the one row Tab enters by is a row on the screen');
+  walk.reach(long[1]);eq(!!d.full,false,'a row on the screen unfolds nothing');
+  walk.reach(long[9]);eq([d.full,long.some(r=>r.classList['cf-older'])],[true,false],'a folded row is shown before it takes the focus');
+  const app=readFrontendFile('app/app.js');
+  ok(/CrewRail\.reach\(target\);[^\n]*\n\s*target\.focus\(\);/.test(app),'the list walk asks for that first');
+  // the one-second beat rewrites a row's classes: it must not unfold sixty chats and fold them again every second
+  ok(/li\.classList\.contains\('cf-older'\) \? ' cf-older' : ''\); if \(li\.className !== cls\)/.test(app),'the beat keeps a folded row folded');
+}
 ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot:is\(\.working,\.connecting\) ~ \.cf-state \{ display: none !important; \}/.test(require('fs').readFileSync(require('path').join(__dirname,'../frontend/css/crew-metal.css'),'utf8')),
   'a working chat shows its clock alone: its word and its clock share one place');
 {
@@ -393,6 +413,8 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     remove(){if(this.parent){const p=this.parent;p.children.splice(p.children.indexOf(this),1);this.parent=null;}}
     insertBefore(n,ref){n.remove();this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,n);n.parent=this;}
     focus(){doc.activeElement=this;}
+    querySelector(s){return this.children.find(c=>'.'+c.className===s) || null;}
+    insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;for(const c of n.children) {c.parent=this;this.children.push(c);}}
   }
   const doc={activeElement:null,createElement:()=>new El()};
   const page=load('crewactivity','CrewActivity',{});
@@ -418,6 +440,16 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     clock='';paint(e,{id:'luna',items:[{...asks[0],tag:'Question',label:'Reply needed'},asks[1]],open:false});
     eq([row()[0],/needsyou reply$/.test(e.feed.children[0].firstChild.className)],['Live',true],'no clock yet: the word stands in for it, and a question has its own mark');
   }
+  /* EVERY ROW THAT IS A CHAT HAS THE CHAT'S OPTIONS (Andrew 12-24: "I can no longer seem to hover over a session and delete it or access
+     any options"). The short rows under a card had none: on his station that was every chat on the screen. */
+  {
+    const e={root:new El(),page:new El(),more:new El(),bench:new El(),feed:new El(),rest:new El(),items:[],extra:false};
+    const has=()=>e.feed.children.map(b=>[b.dataset.activity,b.dataset.session || '',!!b.querySelector('.ws-kebab')]);
+    paint(e,{id:'luna',items:[{key:'z',state:'working',title:'Prices',wsId:'live'},{key:'n',state:'needs',title:'Station',tag:'Review'}],open:false});
+    eq(has(),[['z','live',true],['n','',false]],'a chat shows its options key, a wait that is no chat has none');
+    paint(e,{id:'luna',items:[{key:'z',state:'working',title:'Prices',wsId:'gone'}],open:false});
+    eq(has(),[['z','',false]],'a deleted chat takes the key with it');
+  }
   d.extra=true;paint(d,{id:'luna',items,open:false});
   eq([see(d.feed).map(r=>r[0]),see(d.rest),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[['q','l'],[['a','4m',''],['b','9m','']],false,'2 new','true'],
     'open: the first rows and the key stay where they were, the rest unfolds under it with its age');
@@ -427,6 +459,40 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   paint(d,{id:'luna',items,open:true});
   eq([d.feed.children.length,d.rest.children.length,d.rest.hidden],[4,0,true],'with the agent open every separate row stands above its chats');
   ok(/more\.after\(rest\)/.test(railSource) && /page\.before\(feed\)/.test(railSource),'the tray reads rows, disclosure, then what it opened');
+}
+
+/* CLOSED IS CLOSED (Andrew 12-24: "Agent sessions also dont ever seem to collapse"). A closed card kept two chats and a "94 more" key
+   under its head for as long as anything in it was unread or failed, which on a used station is always. */
+{
+  const {fnBody}=require('./_assert.js');
+  const A=load('crewactivity','CrewActivity',{});
+  const row=(key,state,more)=>({key,state,wsId:key,...more});
+  const all=[row('q','needs'),row('w','working'),row('c','connecting'),row('f','failed'),row('r','ready'),row('n','new')];
+  eq(A.rest(all,null).map(r=>r.key),['q','w','c'],'a card nobody touched shows live work and what waits, never results that are only new');
+  eq(A.rest(all,{key:'n',wsId:'n'}).map(r=>r.key),['q','w','c','n'],'the chat being read keeps its place');
+  eq([A.inside(all,all.slice(0,3)),A.inside(all,[]),A.inside([row('n','new'),row('r','ready')],[]),A.inside([],[])],
+    [['failed','1 failed, 2 new'],['needs','1 waiting for you, 2 working, 1 failed, 2 new'],['new','2 new'],['','']],'its head says what it keeps to itself, the most pressing first');
+  // the real close and open, over a real store: closing holds through a restart, opening ends it
+  const kept={}, names=['keepShut','openCard','closeCard'].map(n=>functionSourceIn(railSource,n)).join('\n');
+  const start=()=>vm.runInNewContext('const SHUT="starnet.crewrail.shut", shut=new Set();'+/try \{for\(const id of JSON\.parse\(localStorage\.getItem\(SHUT\)[^\n]*/.exec(railSource)[0]+
+    '\nconst expanded=new Set(), pins=new Set();let anchor={id:"nova"};'+names+';({openCard,closeCard,shut,expanded,pins,anchor:()=>anchor})',
+    {localStorage:{getItem:k=>kept[k] ?? null,setItem:(k,v)=>{kept[k]=v;}},current:()=>'nova',choose(){},sync(){}});
+  const one=start();one.openCard('nova');one.pins.add('nova');one.closeCard('nova');
+  eq([[...one.shut],one.expanded.size,one.pins.size,one.anchor()],[['nova'],0,0,null],'closing lets go of the card, its pin and the chat it held');
+  const two=start();eq([...two.shut],['nova'],'and holds after StarNet was closed');
+  two.openCard('nova');eq([two.shut.size,start().shut.size],[0,0],'opening it ends that');
+  kept['starnet.crewrail.shut']='{broken';eq(start().shut.size,0,'a damaged note is no reason to stop');
+  ok(/shut\.has\(id\)\?\[\]:CrewActivity\.rest\(work/.test(railSource) && /if\(expanded\.has\(id\)\) closeCard\(id\);\s*else pick\(id\);/.test(railSource),'the head opens and closes, and a closed card lists nothing');
+  // three ways to a chat's options: its key, the other mouse button, the keyboard
+  const asked=[], b={dataset:{cf:'activity',session:'s'}}, CHAT='.cf-page > button.ws-row[data-session]';
+  const kebab={closest:s=>s==='.ws-kebab'?{}:s==='button[data-cf]'?b:null};
+  vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{historyDecision:()=>false,tools:{contains:()=>false},current:()=>'x',chatMenu:x=>asked.push(x.dataset.session),openActivity:()=>asked.push('opened')})({target:kebab});
+  const key=vm.runInNewContext(functionSourceIn(railSource,'key')+'\nkey',{CHAT,chatMenu:x=>asked.push(x.dataset.session),activityKey:()=>asked.push('walked')});
+  for(const e of [{key:'F10',shiftKey:true},{key:'ContextMenu'}]) key({...e,target:{closest:s=>s===CHAT?b:null},preventDefault(){}});
+  eq(asked,['s','s','s'],'dots, Shift+F10 and the menu key open the same options, and the chat stays where it is');
+  ok(/addEventListener\('contextmenu',e=>\{\s*const row=e\.target\.closest\(CHAT\);\s*if\(row\) \{e\.preventDefault\(\);chatMenu\(row,e\);\}/.test(railSource),'and so does the other mouse button');
+  const app=readFrontendFile('app/app.js');
+  ok(/sessionMenu: openWsMenu/.test(app) && /App\.sessionMenu\(b\.dataset\.session/.test(railSource),'they are the options every chat has: rename, pin, export, archive, delete');
 }
 
 /* ESCAPE CLOSES THE THING ON TOP (0.17 sweep B3). The crew panel reads the key first (capture), so with a project, the room list or

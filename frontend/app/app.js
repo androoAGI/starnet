@@ -5197,6 +5197,7 @@ const App = (() => {
           const target = items[next];
           if (target && target !== li) {
             li.tabIndex = -1; target.tabIndex = 0; railFocusId = target.dataset.id;
+            if (typeof CrewRail !== 'undefined') CrewRail.reach(target);   // a folded row takes no focus: unfold first
             target.focus(); if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
           }
           return;
@@ -5246,7 +5247,7 @@ const App = (() => {
       // Refresh the latest visible message without rebuilding the row or disturbing focus/scroll.
       const rec = li.querySelector('.ws-receipt');
       if (rec) { const next = railReceipt(w); if (rec.textContent !== next) rec.textContent = next; }
-      const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : ''); if (li.className !== cls) li.className = cls;
+      const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : '') + (li.classList.contains('cf-older') ? ' cf-older' : ''); if (li.className !== cls) li.className = cls;   // CrewRail folds: this beat never unfolds a long list
       const label = railRowLabel(w, st, project); if (li.getAttribute('aria-label') !== label) li.setAttribute('aria-label', label);
       // CrewRail.sync owns the nested preview, including the open tooltip. Keep updating project and browse rows here.
       if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return;
@@ -5419,7 +5420,7 @@ const App = (() => {
     document.removeEventListener('keydown', onWsMenuKey, true);
     window.removeEventListener('blur', closeWsMenu);
     window.removeEventListener('resize', closeWsMenu);
-    const ul = el('workstreams'); if (ul) ul.removeEventListener('scroll', closeWsMenu, true);
+    const rail = el('left'); if (rail) rail.removeEventListener('scroll', closeWsMenu, true);
     if (restoreFocus === true && returnEl && returnEl.isConnected && returnEl.focus) returnEl.focus();
   }
   function onWsMenuOutside(e) { if (wsMenuEl && !wsMenuEl.contains(e.target)) closeWsMenu(); }
@@ -5476,20 +5477,20 @@ const App = (() => {
           setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.innerHTML = rowMenuIcon('delete') + 'Delete'; } }, 4000);
         });
       } else {
-        btn.addEventListener('click', () => { closeWsMenu(); wsMenuAction(act, id); });
+        btn.addEventListener('click', () => { closeWsMenu(); wsMenuAction(act, id, returnEl); });
       }
     });
     document.addEventListener('pointerdown', onWsMenuOutside, true);
     document.addEventListener('keydown', onWsMenuKey, true);
     window.addEventListener('blur', closeWsMenu);
     window.addEventListener('resize', closeWsMenu);
-    const ul = el('workstreams'); if (ul) ul.addEventListener('scroll', closeWsMenu, true);
+    const rail = el('left'); if (rail) rail.addEventListener('scroll', closeWsMenu, true);
     menu.querySelector('.ws-menu-item').focus();
     SFX.click();
   }
-  async function wsMenuAction(act, id) {
+  async function wsMenuAction(act, id, from) {
     const w = Workstreams.get(id); if (!w) return;
-    if (act === 'rename') { beginRenameRow(id); return; }
+    if (act === 'rename') { beginRenameRow(id, from); return; }
     if (act === 'pin') { Workstreams.pin(id, !w.pinned); SFX.click(); renderRail(); persist(); return; }
     if (act === 'export-md') { exportSession(id, 'markdown'); return; }
     if (act === 'export-json') { exportSession(id, 'json'); return; }
@@ -5585,12 +5586,16 @@ const App = (() => {
   // RENAME in place: the row title becomes an input. Enter / blur commits, Esc cancels. An empty commit
   // on a normal stream is treated as cancel (so it can never collapse into a stray second "General"); the
   // real General stays title=null. rename() locks titleAuto so the one-shot auto-title can't later stomp it.
-  function beginRenameRow(id) {
-    const ul = el('workstreams'); if (!ul) return;
+  function beginRenameRow(id, from) {
+    const ul = el('workstreams'), w = Workstreams.get(id); if (!ul || !w) return;
     const sel = (window.CSS && CSS.escape) ? CSS.escape(id) : id;
-    const li = ul.querySelector('.ws-row[data-id="' + sel + '"]'); if (!li) return;
+    // under another agent's card the chat is one button, which cannot hold a text field: a stand-in keeps its place while the name is typed
+    const cards = '#cf-stack .cf-page > button.ws-row[data-session="' + sel + '"]';
+    const card = from && from.matches('[data-session]') && ((from.isConnected && from) || document.querySelector(cards));
+    const stand = card && Object.assign(document.createElement('div'), { className: card.className + ' cf-naming', innerHTML: card.innerHTML });
+    if (stand) card.replaceWith(stand);
+    const li = stand || ul.querySelector('.ws-row[data-id="' + sel + '"]'); if (!li) return;
     const titleSpan = li.querySelector('.ws-title'); if (!titleSpan || li.querySelector('.ws-rename')) return;
-    const w = Workstreams.get(id); if (!w) return;
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'ws-rename'; input.maxLength = 80;
     input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
@@ -5600,6 +5605,7 @@ const App = (() => {
     let done = false;
     const finish = async (save) => {
       if (done) return; done = true;
+      if (stand) stand.replaceWith(card);
       let changed = false;
       if (save) {
         const v = input.value.trim();
@@ -6937,7 +6943,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, railHasAgent, railReceipt, railRelTime, setRailView,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railReceipt, railRelTime, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

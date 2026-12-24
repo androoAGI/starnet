@@ -8,6 +8,18 @@ const CrewRail = (() => {
   const pins=new Set(), expanded=new Set(), drawers=new Map();
   let left, stack, menu, rooms, tools, access, mode='', waiting=false, queued=false, roomKey, previous, initialized=false;
   let focused, scope, menuAgent, held, tail=0;
+  // An agent the Commander closed stays closed, also after a restart: its card is its head alone until it is opened again.
+  // One nobody touched rests: live work and what waits on the Commander still stand under it.
+  const SHUT='starnet.crewrail.shut', shut=new Set();
+  try {for(const id of JSON.parse(localStorage.getItem(SHUT) || '[]')) if(typeof id==='string') shut.add(id);} catch(_) {}
+  function keepShut() {try {localStorage.setItem(SHUT,JSON.stringify([...shut].slice(-200)));} catch(_) {}}
+  function openCard(id) {expanded.add(id);if(shut.delete(id)) keepShut();}
+  function closeCard(id) {
+    expanded.delete(id);pins.delete(id);shut.add(id);keepShut();
+    if(anchor?.id===id) anchor=null;
+    if(current()===id) choose(null);
+    sync();
+  }
   // The agent whose row you opened. The rail also marks the agent of the chat on screen, which nobody chose.
   let chosen=null;
   // At the end of a long roster, browsers clamp scrollTop as soon as
@@ -144,8 +156,8 @@ const CrewRail = (() => {
       if(tail && e.propertyName==='grid-template-rows') reserveEnd();
     });
     stack.addEventListener('contextmenu',e=>{
-      const option=e.target.closest('[data-cf=pinned]');
-      if(option) {e.preventDefault();activatePreview(option,true);}
+      const row=e.target.closest(CHAT);
+      if(row) {e.preventDefault();chatMenu(row,e);}
     });
     menu.after($('ws-needs'));
     left.addEventListener('click',click,true);
@@ -172,12 +184,8 @@ const CrewRail = (() => {
       }
       holdRow(id);sync();
       event.stopPropagation();
-      if(expanded.has(id)) {
-        expanded.delete(id);pins.delete(id);
-        if(current()===id) choose(null);
-        sync();return;
-      }
-      pick(id);
+      if(expanded.has(id)) closeCard(id);
+      else pick(id);
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
@@ -208,7 +216,7 @@ const CrewRail = (() => {
     if(aid!==current()) App.filterRailByAgent(aid,true);
     else sync();
   }
-  function pick(aid) {expanded.add(aid);chosen=aid;choose(aid);}
+  function pick(aid) {openCard(aid);chosen=aid;choose(aid);}
   function talk(aid) {
     if(!left?.classList.contains('cf-on')) return false;
     if(mode) back(null,true);
@@ -248,7 +256,7 @@ const CrewRail = (() => {
   function reveal(w,aid=w.agentId || 'agent') {
     if(mode) back(w,true);
     if(!RoomScope.showsAgent(aid) || !RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
-    expanded.add(aid);choose(aid);
+    openCard(aid);choose(aid);
     if(!RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
   }
   function found(id) {
@@ -269,7 +277,7 @@ const CrewRail = (() => {
   function start(aid) {
     if(mode) back(null,true);
     if(aid && !RoomScope.showsAgent(aid)) RoomScope.setRoom(RoomScope.roomOfAgent(aid),{pan:true});
-    if(aid) {expanded.add(aid);choose(aid);}
+    if(aid) {openCard(aid);choose(aid);}
     $('ws-new').click(); $('chat-input')?.focus();
   }
   // The existing history row takes the first decision. Any additional questions
@@ -326,7 +334,7 @@ const CrewRail = (() => {
     if(tools.contains(b)) closeActions(action==='pin');
     // Let the original session owner create it, then leave the keyboard
     // in COMMS so the next keystroke goes into the new conversation.
-    if(b.id==='ws-new') {if(a) expanded.add(a);requestAnimationFrame(()=>$('chat-input')?.focus());}
+    if(b.id==='ws-new') {if(a) openCard(a);requestAnimationFrame(()=>$('chat-input')?.focus());}
     if(action==='rooms') rooms.hidden=!rooms.hidden;
     if(action==='rename-room') { RoomScope.editRoom(b.dataset.room); return; }
     if(action==='room') {
@@ -336,12 +344,13 @@ const CrewRail = (() => {
     }
     if(action==='projects') browse(action);
     if(action==='back') back();
+    if((action==='activity' || action==='pinned') && e.target.closest('.ws-kebab')) {chatMenu(b);return;}
     if(action==='activity') {openActivity(b);return;}
     if(action==='pin' && a) {
       if(pins.has(a)) pins.delete(a);
-      else {pins.add(a);expanded.add(a);}
+      else {pins.add(a);openCard(a);}
     }
-    if(action==='pinned') activatePreview(b,!!e.target.closest('.ws-kebab'));
+    if(action==='pinned') activatePreview(b);
     if(action==='older') {
       const d=drawers.get(b.closest('.cf-drawer').dataset.owner);
       if(d.root.classList.contains('cf-peek')) { d.extra=!d.extra;sync();return; }
@@ -361,19 +370,10 @@ const CrewRail = (() => {
     target.scrollIntoView({block:'nearest'});
   }
   function key(e) {
+    const chat=e.target.closest(CHAT);
+    if(chat && ((e.shiftKey && e.key==='F10') || e.key==='ContextMenu')) {e.preventDefault();chatMenu(chat);return;}
     const activity=e.target.closest('[data-cf=activity],.cf-peek [data-cf=older]');
     if(activity) {activityKey(e,activity);return;}
-    const group=e.target.closest('.cf-drawer');
-    if(group && ['ArrowDown','End','ArrowUp'].includes(e.key) && e.target.matches('.ws-row')) {
-      const d=drawers.get(group.dataset.owner);
-      if(d && !d.full && !d.more.hidden) {
-        d.full=true;fold(d);
-      }
-    }
-    const option=e.target.closest('[data-cf=pinned]');
-    if(option && ((e.shiftKey && e.key==='F10') || e.key==='ContextMenu')) {
-      e.preventDefault();activatePreview(option,true);return;
-    }
     const row=e.target.closest('#crew .crew-row');
     if(!row && !(e.key==='ArrowLeft' && e.target.closest('#workstreams .ws-row') && !e.target.closest('input'))) return;
     if(mode || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -381,12 +381,7 @@ const CrewRail = (() => {
       pick(row.dataset.agentId);
       requestAnimationFrame(focusSessions);
     } else if(e.key==='ArrowLeft') {
-      if(row && expanded.has(row.dataset.agentId)) {
-        const id=row.dataset.agentId;
-        expanded.delete(id);pins.delete(id);
-        if(id===current()) choose(null);
-        sync();
-      }
+      if(row && expanded.has(row.dataset.agentId)) closeCard(row.dataset.agentId);
       else rowFor(current())?.focus();
     } else return;
     e.preventDefault();
@@ -413,15 +408,17 @@ const CrewRail = (() => {
         '" aria-label="Room settings for '+esc(r.name)+'" data-tip="Room settings">'+pencil+'</button></div>';
     }).join('');
   }
-  function activatePreview(b,actions=false) {
+  function activatePreview(b) {
     const w=Workstreams.get(b.dataset.session);
     if(!w) return;
     choose(b.closest('.cf-drawer').dataset.owner);
-    if(!actions) {App.openWorkstream(w.id);return;}
-    requestAnimationFrame(()=>{
-      const row=Array.from($('workstreams').querySelectorAll('.ws-row')).find(r=>r.dataset.id===w.id);
-      row?.querySelector('.ws-kebab')?.click();
-    });
+    App.openWorkstream(w.id);
+  }
+  // Every row that is a chat has the chat's own actions, wherever it stands: rename, pin, export, archive, delete.
+  const CHAT='.cf-page > button.ws-row[data-session]';
+  function chatMenu(b,at) {
+    const key=b.querySelector('.ws-kebab'), r=(key || b).getBoundingClientRect();
+    App.sessionMenu(b.dataset.session,at?at.clientX:r.left,at?at.clientY:r.bottom+2,b);
   }
   let trayCount=0;
   function drawer(id) {
@@ -458,11 +455,19 @@ const CrewRail = (() => {
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
     const folded=new Set(d.full?[]:older);
     for(const row of items) row.classList.toggle('cf-older',folded.has(row));
+    // Tab enters the list at one row. It is never one that is folded away.
+    const stop=items.find(row=>row.tabIndex===0 && row.dataset.id), first=items.find(row=>!folded.has(row));
+    if(stop && first && folded.has(stop)) {stop.tabIndex=-1;first.tabIndex=0;}
     d.more.hidden=!older.length;
     if(older.length) {
       setText(d.more,d.full?'Show fewer':'Show '+older.length+' more');
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
+  }
+  // The keyboard walks into the folded part: show it before the focus moves there.
+  function reach(row) {
+    const d=row.classList.contains('cf-older') && drawers.get(row.closest('.cf-drawer')?.dataset.owner);
+    if(d) {d.full=true;fold(d);}
   }
   function chatTip(title,text) { return text ? title+' — '+text : title; }
   function setChatTip(row,title,text) {
@@ -583,6 +588,12 @@ const CrewRail = (() => {
         b.innerHTML='<span class="ws-dot" aria-hidden="true"></span><span class="ws-title"></span><span class="cf-state"></span><span class="cf-detail"></span>';
       }
       old.delete(r.key);
+      const chat=r.wsId && Workstreams.get(r.wsId)?r.wsId:'';
+      if((b.dataset.session || '')!==chat) {
+        if(chat) b.dataset.session=chat; else delete b.dataset.session;
+        b.querySelector('.ws-kebab')?.remove();
+        if(chat) b.insertAdjacentHTML('beforeend','<span class="ws-kebab" title="Session actions"></span>');
+      }
       const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
       // The fast beat belongs to an ask on a timer. A build waiting for its review keeps a steady lamp.
       const dot=({needs:r.urgent?(r.tag==='Approval'?'needsyou approval':'needsyou reply'):'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
@@ -655,6 +666,12 @@ const CrewRail = (() => {
     }
     for(const [id,group] of groups) drawers.get(id).last=group.mine;
   }
+  // Spoken after an agent's name: the Overseer's role, and what its folded card keeps to itself.
+  function describe(row,told) {
+    const text=[row.dataset.agentId==='agent'?'Station Overseer. Available in every room.':'',told].filter(Boolean).join(' ');
+    if((row.getAttribute('aria-description') || '')===text) return;
+    if(text) row.setAttribute('aria-description',text); else row.removeAttribute('aria-description');
+  }
   function markOverseer(row) {
     if(row.dataset.agentId!=='agent' || row.querySelector('.cf-crown')) return;
     const label=row.querySelector('.crew-nm');
@@ -669,7 +686,6 @@ const CrewRail = (() => {
     who.className='cf-who';
     label.before(who);
     who.append(label,crown);
-    row.setAttribute('aria-description','Station Overseer. Available in every room.');
   }
   let summary='';
   function updateSummary(activity) {
@@ -690,6 +706,7 @@ const CrewRail = (() => {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
     if(menuTrigger && !menuTrigger.isConnected) closeActions();
+    if(stack.querySelector('.cf-page > .ws-row.cf-naming')) return;   // a chat's name is being typed: its row stays put until it is done
     const active=Workstreams.active(), aid=current();
     const searching=mode==='find' && !!$('ws-search').value.trim();
     if(!initialized && !rows().length) return;
@@ -766,8 +783,12 @@ const CrewRail = (() => {
         if(item.job || !mine.some(w=>w.id===item.wsId) || linked.has(item.wsId)) return true;
         if(item.need) linked.set(item.wsId,item);
         return false;
-      }):work;
-      if(!anchor && !mode && active && !open) {
+      }):shut.has(id)?[]:CrewActivity.rest(work,anchor?.id===id?anchor:null);
+      // What the folded card keeps to itself stands on its head as one lamp, and in its spoken name.
+      const [lamp,told]=open?['','']:CrewActivity.inside(work,items);
+      if((badge.dataset.lamp || '')!==lamp) {if(lamp) badge.dataset.lamp=lamp; else delete badge.dataset.lamp;}
+      describe(row,told);
+      if(!anchor && !mode && active && !open && !shut.has(id)) {
         const slot=items.findIndex(item=>!item.job && !item.need && item.wsId===active.id && item.state==='working');
         if(slot>=0 && slot<2) anchor={...items[slot],id,slot};
       }
@@ -818,5 +839,5 @@ const CrewRail = (() => {
     if(held) {held.style.removeProperty('height');held=null;}
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
-  return {sync,talk,attention,start,choose,found,reveal,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
+  return {sync,reach,talk,attention,start,choose,found,reveal,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
 })();

@@ -241,6 +241,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         top: auto; bottom: 13px; right: 13px; transform: none;
         /* It counts every chat, so it never takes the waiting colour: the chats that wait wear it themselves. */
         font-size: 15px; color: var(--deck-muted) !important; text-align: right;
+        /* The lamp of what the folded card keeps to itself: the square its chats wear. */
+        &[data-lamp]::before {
+          content: ''; width: 7px; height: 7px; background: var(--lamp); box-shadow: 0 0 7px color-mix(in srgb,var(--lamp) 50%,transparent);
+        }
+        &[data-lamp=new] { --lamp: var(--cf-fresh); }
+        &[data-lamp=needs] { --lamp: var(--cf-gold); }
+        &[data-lamp=live] { --lamp: var(--good,#91dfb6); }
+        &[data-lamp=failed] { --lamp: var(--bad,#ff9a88); }
       }
     }
     /* One lit card: while the rail is on one agent, the agent of the chat in COMMS rests. */
@@ -306,10 +314,10 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         background: var(--lamp) !important; box-shadow: 0 0 7px color-mix(in srgb,var(--lamp) 50%,transparent) !important;
       }
       /* The actions key takes the word's place under the pointer, as it takes the age's. */
-      &:is([data-id],[data-cf=pinned]):is(:hover,:focus-visible) > .cf-state { visibility: hidden; }
+      &:is([data-id],[data-session]):is(:hover,:focus-visible) > .cf-state { visibility: hidden; }
       /* A touch screen always shows that key, so the word stands beside it, where a pin would be. */
       @media (hover: none) {
-        &:is([data-id],[data-cf=pinned]) > .cf-state { grid-area: pin; visibility: visible !important; padding-right: 8px; }
+        &:is([data-id],[data-session]) > .cf-state { grid-area: pin; visibility: visible !important; padding-right: 8px; }
         & > .cf-state:not(:empty) ~ .ws-pin { display: none; }
       }
     }

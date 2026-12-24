@@ -81,6 +81,18 @@ const CrewActivity = (() => {
       (a.state==='needs' ? 0 : (b.at||0)-(a.at||0)));
     return groups;
   }
+  // Under a card nobody opened: live work, what waits on the Commander, and the chat being read. Results that are only new, and
+  // failures already in NEEDS YOU, stay folded: on a used station they held every card open with chats months old.
+  function rest(items, anchor) {
+    return items.filter(r => rank[r.state] < 2 || (anchor && (r.key === anchor.key || (!anchor.job && r.wsId === anchor.wsId))));
+  }
+  // What a folded card does not show, for the lamp on its head and in words.
+  function inside(items, shown) {
+    const hidden = items.filter(r => !shown.includes(r)), n = test => hidden.filter(test).length;
+    const waiting = n(r => r.state === 'needs'), live = n(r => rank[r.state] === 1), failed = n(r => r.state === 'failed'), fresh = n(r => r.state === 'new' || r.state === 'ready');
+    return [waiting ? 'needs' : live ? 'live' : failed ? 'failed' : fresh ? 'new' : '',
+      [waiting && waiting + ' waiting for you', live && live + ' working', failed && failed + ' failed', fresh && fresh + ' new'].filter(Boolean).join(', ')];
+  }
   // Keep the row being read at its old index, even if it finishes or a new job arrives.
   function page(items, anchor, full) {
     const list=items.slice();
@@ -102,5 +114,5 @@ const CrewActivity = (() => {
     const beside=label && list.slice(0,limit).some(r=>r.state===rest[0].state);
     return {rows, more:!count ? '' : count+(label && !beside ? '' : ' more')+(label || '')};
   }
-  return {collect, page, resultState, limit};
+  return {collect, page, rest, inside, resultState, limit};
 })();
