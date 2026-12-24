@@ -778,9 +778,18 @@ const Updates = (() => {
     if (open && typeof StationUI !== 'undefined' && StationUI.showTerm) open.addEventListener('click', () => StationUI.showTerm('updates'));
   }
 
+  let brought = '';   // the answer to a press (a failure, a question, the progress) comes into view once, when it is new
+  function bringUp(body) {
+    const at = state.error ? '.up-error' : (state.confirmRuns > 0 || state.confirmLost || state.phase === 'draining') ? '.up-actions' : /^(preparing|downloading|installing|restarting)$/.test(state.phase) ? '.up-progress' : '';
+    const now = at + state.error;
+    if (now !== brought && at) { const el = body.querySelector(at); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    brought = now;
+  }
+
   function render(body) {
     body.innerHTML = html();
     wire(body);
+    bringUp(body);
     // The window is the "check it now" place: opening it checks unless this launch already checked recently.
     // Deferred out of this render's stack; check() stamps sessionCheckAt and busy first, so its rerenders never re-enter. AUTO-CHECK off means
     // no request the Commander didn't click (PRIVACY.md §6) — CHECK NOW stays the manual path.
@@ -802,6 +811,18 @@ const Updates = (() => {
       '<div class="up-head"><div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>current v' + esc(state.currentVersion || 'unknown') + (state.target ? ' - ' + esc(state.target) : '') + '</span></div>' +
       '<button class="bb sm" id="up-check" ' + (busy ? 'disabled' : '') + '>CHECK NOW</button></div>' +
       '<label class="set-row up-auto"><input type="checkbox" id="up-auto" ' + (auto ? 'checked' : '') + '><span>CHECK AUTOMATICALLY</span></label>';
+    // how it goes, and what went wrong, stand under the state they belong to: below the release notes they were out of view
+    if (state.phase === 'preparing' || state.phase === 'downloading' || state.phase === 'installing' || state.phase === 'restarting') {
+      out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
+        '<div class="up-meta">' + (state.contentLength ? (pct + '% downloaded') : phaseLabel()) + '</div>';
+    }
+    if (state.error) {
+      // Auto-update failed — never leave the user stuck. Surface the manual path explicitly:
+      // reinstalling the latest build keeps all data (see RELEASES_PAGE note).
+      out += '<div class="up-error">' + esc(state.error) +
+        '<br><button class="bb sm up-manual" id="up-manual-err">DOWNLOAD LATEST MANUALLY</button>' +
+        '<span class="up-meta up-manual-note">Reinstalling over the top keeps your station and settings.</span></div>';
+    }
     if (update) {
       const guardN = state.confirmRuns | 0;
       out += '<div class="up-card ' + (update.critical ? 'critical' : '') + '">' +
@@ -846,18 +867,7 @@ const Updates = (() => {
         : (state.lastCheckedAt ? 'Not checked since ' + esc(fmtTime(state.lastCheckedAt)) + '.' : 'Never checked for updates.') +
           ' Press CHECK NOW to look for a newer StarNet.') + '</div>';
     }
-    if (state.phase === 'preparing' || state.phase === 'downloading' || state.phase === 'installing' || state.phase === 'restarting') {
-      out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
-        '<div class="up-meta">' + (state.contentLength ? (pct + '% downloaded') : phaseLabel()) + '</div>';
-    }
     out += leftOutHtml(state.preparationReceipt);
-    if (state.error) {
-      // Auto-update failed — never leave the user stuck. Surface the manual path explicitly:
-      // reinstalling the latest build keeps all data (see RELEASES_PAGE note).
-      out += '<div class="up-error">' + esc(state.error) +
-        '<br><button class="bb sm up-manual" id="up-manual-err">DOWNLOAD LATEST MANUALLY</button>' +
-        '<span class="up-meta up-manual-note">Reinstalling over the top keeps your station and settings.</span></div>';
-    }
     out += '<div class="up-foot">Last checked: ' + esc(fmtTime(state.lastCheckedAt)) +
       ' · <a href="#" id="up-manual-foot" class="up-manual-link">download manually</a></div></div>';
     return out;

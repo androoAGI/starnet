@@ -309,6 +309,19 @@ function launch(store, opts) {
     A.eq(went, [['shown', 'updates']], 'SETTINGS › OPEN UPDATES shows the UPDATES tab, never a second SYSTEM window over the first');
   }
 
+  // ---- a failure stands under the state it belongs to, above the release notes, and comes into view when it is new ----
+  {
+    const s = launch(new Map(), { current: '0.13.2', latest: '0.13.3' });
+    await s.init(); await tick();
+    const shown = [];
+    const body = { innerHTML: '', querySelector: sel => ({ addEventListener() {}, scrollIntoView() { shown.push(sel); } }) };
+    s.updates.render(body);
+    await s.updates.install(); await tick();
+    s.updates.render(body); s.updates.render(body);
+    A.ok(body.innerHTML.indexOf('class="up-error"') > 0 && body.innerHTML.indexOf('class="up-error"') < body.innerHTML.indexOf('class="up-card'), 'a failed install says so above the release notes');
+    A.eq(shown, ['.up-error'], '…and is brought into view once');
+  }
+
   // ---- AGY-19: the page is written at the size of its neighbours in SYSTEM, in the theme's own colours, matte ----
   {
     const css = require('fs').readFileSync(require('path').join(__dirname, '../frontend/css/style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
