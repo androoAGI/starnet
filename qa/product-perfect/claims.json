@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "58c73ff16d84421d7b59a5e9a057aa6225cc6918",
+    "sourceCommit": "a748a9a62a9fff09fddaf6591e7dca1e128753cd",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2245,8 +2245,8 @@
       },
       {
         "path": "frontend/app/build.js",
-        "bytes": 754743,
-        "sha256": "65ede7ead92a0cc35813a1d9f932aa4d03c3fac2426e7a0cbd98b45ed0c1bce0"
+        "bytes": 755605,
+        "sha256": "a376b383761d5fc6a14f3df48a1b28facf5d17eca1a677d0da437681ac6c4898"
       },
       {
         "path": "frontend/app/buildshare.js",
@@ -3700,8 +3700,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 204393,
-        "sha256": "0cdbe8b341ab1345f9ec5ef67a3a16a0c5da81e080df6284e5a286c49873a452"
+        "bytes": 204643,
+        "sha256": "8e71856ad30588f0ee0b3a771f0015d167a3b3dd573d604d764ba1aac8ecd271"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3730,8 +3730,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 247131,
-        "sha256": "633ac2659ba94459b6361d5f3ba38416f3fc8718e0387e4e80a38acd94a10145"
+        "bytes": 247387,
+        "sha256": "54530cb07d7542d48a2c8a2a824228717b44bf12b376a672bf13f3dd968b37c3"
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
