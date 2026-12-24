@@ -92,11 +92,11 @@
    framed like a mini terminal so the paid run's output is unmissable (never streamed into the hidden CREATE pane). */
 .rt-out { margin: 2px 0 8px; border: 1px solid var(--ph-dim); border-left: 2px solid var(--ph);
   border-radius: var(--r-sm); background: rgba(0,0,0,.4); box-shadow: var(--raise); padding: 7px 10px; }
-.rt-out-h { display: flex; align-items: center; gap: 6px; font-size: var(--fs-0);
+.rt-out-h { display: flex; align-items: center; gap: 6px; font-size: 14px;
   color: var(--ph-dim); letter-spacing: var(--ls-2); margin-bottom: 5px; }
 .rt-out-h b { color: var(--ph-bright); font-weight: normal; }
 .rt-out-x { margin-left: auto; }
-.rt-out-b { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: var(--fs-1); color: var(--text); }
+.rt-out-b { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 16px; color: var(--text); }
 /* per-connector ENABLE pill lives inline in the row header; align it to the title baseline row */
 .mc-top { align-items: center; }
 .mc-enable { flex: 0 0 auto; margin: 0; }
