@@ -565,7 +565,7 @@ A.ok(/linear-gradient\(45deg, transparent 50%, var\(--vx-core\) 50%\) right 14px
   && /padding-right: 26px;/.test(selI) && /box-shadow: var\(--vx-well-shadow\) !important;/.test(selI),
   'every select is a well that draws its own chevron in the station’s hue and keeps room for it (the OS arrow cannot be themed)');
 // switches
-const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree\\) input\\[type="checkbox"\\]';
+const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree, \\.ws-required\\) input\\[type="checkbox"\\]';
 const PERS = ' input\\[data-persona-toggle\\]';
 const swOff = (cssI.match(new RegExp(W + HOSTS + ',\\s*' + W + PERS + ',\\s*' + W + ' \\.sk-sw-track \\{[^}]*\\}')) || [''])[0];
 A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\)/.test(swOff) && /border-color: transparent !important;/.test(swOff),
