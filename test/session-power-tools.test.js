@@ -143,12 +143,12 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   const ctx = vm.createContext({
     present: [{ id: 'pilot', name: 'Orchid' }], runningAgents: new Map(), crewQuery: '',
     activity: () => '', agentLive: () => false, $: sel => sel === '#cs-pilot' ? status : null,
-    railView: 'sessions', railAgentFilter: null, Workstreams: W, agents: new Map([['agent', { name: 'NOVA' }], ['pilot', { name: 'Orchid' }]]),
+    railView: 'sessions', railAgentFilter: null, Workstreams: W, U: { esc: String }, agents: new Map([['agent', { name: 'NOVA' }], ['pilot', { name: 'Orchid' }]]),
     el: id => ({ 'ws-search': input, 'workstreams': sessions, 'ws-search-results': results })[id],
     document: { createElement: () => ({ dataset: {}, append() {} }) }
   });
   vm.runInContext(A.fnBody(sui, 'function crewTick()') + '\n' + A.fnBody(sui, 'function filterCrew(') +
-    '\nconst StationUI = { filterCrew };\n' + A.fnBody(app, 'function railHasAgent(') + '\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+    '\nconst StationUI = { filterCrew };\n' + ['railHasAgent(', 'railAgentName(', 'railAgentLine(', 'railAgentColorAttr(', 'renderSessionSearch()'].map(n => A.fnBody(app, 'function ' + n)).join('\n'), ctx);
   const find = value => {
     input.value = value;
     vm.runInContext('renderSessionSearch()', ctx);

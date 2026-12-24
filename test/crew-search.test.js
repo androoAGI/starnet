@@ -84,7 +84,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   });
   const rowClick=/left\.addEventListener\('click',(event=>\{\s*const row=event\.target\.closest\('#crew \.crew-row'\);[\s\S]*?\n    \}),true\);/.exec(rail)[1];
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/app/roomscope.js'),'utf8'),c);
-  vm.runInContext([...['railHasAgent','setRailAgentFilter','syncRailAgentChip','setRailView','renderSessionSearch'].map(n=>functionSourceIn(app,n)),
+  vm.runInContext([...['railHasAgent','railAgentName','railAgentLine','railAgentColorAttr','setRailAgentFilter','syncRailAgentChip','setRailView','renderSessionSearch'].map(n=>functionSourceIn(app,n)),
     ...['crewTick','filterCrew'].map(n=>functionSourceIn(ui,n)),
     ...['keepShut','openCard','closeCard','current','choose','pick','back','reveal','found','browse','key','click','historyDecision'].map(n=>functionSourceIn(rail,n)),
     'function renderRail() { RoomScope.sync(); syncRailAgentChip(Workstreams.list().filter(w=>RoomScope.belongsToRoom(w) && (!railAgentFilter || railHasAgent(w,railAgentFilter))).length); }',
@@ -151,6 +151,30 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   eq(names(),['NOVA','MIRA'],'a selected room lists its own crew and the Overseer');
   station.assignDesk(station.addProp({t:'desk',x:28,y:2}).id,'finn');c.RoomScope.sync();
   eq(names(),['NOVA','MIRA','FINN'],'and who moves in shows at once');
+
+  // WHOSE CHAT IT IS (12-24): the box covers everyone, and a hit said only "title match". The small line names it as the chat's own row does.
+  c.RoomScope.setRoom(null,{pan:false});
+  c.agents.get('mira').color='#6fb3bf';
+  W.init({generalId:'n1',activeId:'n1',workstreams:[['n1','agent',null,'we need cocoa'],['m1','mira','Cocoa prices',''],['f1','finn','Shopping','buy <cocoa> today'],['g1','agent','Cocoa club',''],['g2','finn','Cocoa for two','']]
+    .map(([id,agentId,title,said])=>({id,agentId,title,kind:'chat',conversationMode:id[0]==='g'?'group':undefined,history:said?[{role:'user',content:said}]:[]}))});
+  c.GroupChat.membersOf=id=>({g1:['agent','finn','mira'],g2:['mira','finn']}[id] || []);
+  c.U.esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  search('cocoa');
+  const line=x=>id('ws-search-results').children.find(n=>n.dataset.id===x).querySelector('small');
+  eq(['m1','f1','g1','g2','n1'].map(x=>line(x).textContent),
+    ['MIRA · in the title','FINN · buy <cocoa> today','NOVA, MIRA+1 · in the title','FINN, MIRA · in the title','General · we need cocoa'],
+    'every chat found says whose it is: the agent, the members of a group as in its row, or General');
+  eq([/#6fb3bf/.test(line('m1').querySelector('span').getAttribute('style')||''),line('f1').querySelector('span').getAttribute('style')||'',line('n1').querySelector('span')],[true,'',null],
+    'the name has the agent’s own colour, and none where there is no colour or no agent');
+  c.agents.delete('finn');search('cocoa');
+  eq(line('f1').textContent,'finn · buy <cocoa> today','an agent who has left is named as the row names it');
+}
+
+// The name shares the line with the words, so no row grows: one line for a title, three at most for the text (it could take four).
+{
+  const rail=readFrontendFile('css/crew-rail.css'), metal=readFrontendFile('css/crew-metal.css');
+  ok(/\.cf-searching #cf-stack \.ws-search-hit:not\(\[data-match=title\]\) small \{\s*display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;/.test(rail)
+    && !/\.ws-search-hit small \{[^}]*white-space:normal/.test(rail) && !/& b, & small \{ display: block/.test(metal),'what does not fit ends in an ellipsis');
 }
 
 // The room key stays in reach while you search, so the room that limits the list can be seen and changed.

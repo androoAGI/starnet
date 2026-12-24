@@ -5345,10 +5345,10 @@ const App = (() => {
     const inScope = w => w && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
     const hits = Workstreams.search(q).filter(hit => inScope(Workstreams.get(hit.id)));
     for (const hit of hits) {
-      const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
+      const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id; li.dataset.match = hit.match;
       const worker = hit.match === 'delegated' && hit.workerId ? Workstreams.get(hit.workerId) : null;
       const title = document.createElement('b'); title.textContent = hit.title + (worker ? ' · ' + (((agents.get(worker.agentId) || {}).name) || worker.agentId) + '\'s work' : '');
-      const snippet = document.createElement('small'); snippet.textContent = hit.snippet;
+      const snippet = document.createElement('small'), w = Workstreams.get(hit.id); snippet.innerHTML = (hit.id === Workstreams.generalId() ? 'General' : '<span' + railAgentColorAttr(w) + '>' + railAgentLine(w) + '</span>') + ' · ' + U.esc(hit.snippet);   // whose chat it is, named as its row names it: the box searches the whole crew
       li.append(title, snippet);
       const open = () => { switchWorkstream(hit.id); if (worker && typeof Delegated !== 'undefined' && Delegated.reveal) Delegated.reveal(worker.id); input.value = ''; renderSessionSearch(); if (typeof CrewRail !== 'undefined') CrewRail.found(hit.id); };
       li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
