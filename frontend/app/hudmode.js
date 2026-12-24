@@ -423,15 +423,9 @@
     .filter(Boolean).map(p => String(p).split(/[\\/]/).pop());
   const uniq = list => Array.from(new Set(list));
 
-  /** A later workflow step is sent the station's own framing ("PIPELINE HANDOFF — you are stage 2 of a work line…"). Its card says
-      which step it is and what the workflow was asked, never the framing. Any other words come back as they are. */
-  function jobWords(text) {
-    const raw = String(text == null ? '' : text), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\s*/.exec(raw);
-    if (!step) return raw;
-    const asked = /^The original request was:\s*([\s\S]*?)(?=\s*(?:\n\n|The upstream stage \(|$))/.exec(raw.slice(step[0].length));
-    const from = asked && asked[1] ? jobWords(asked[1]) : '';
-    return 'Workflow step ' + step[1] + (from && !/^PIPELINE HANDOFF/.test(from) ? ': ' + from : '');
-  }
+  /** What a card says a piece of work is: a later workflow step by its number and the workflow's request, never the station's framing. */
+  const jobWords = text => kinds().jobWords(text);
+  const kinds = () => (typeof TurnKinds !== 'undefined' ? TurnKinds : require('./turnkinds.js'));
 
   /** What a live run is about: the Commander's words in the conversation that owns it (its stream lists
       the run), else that conversation's title. '' when no conversation on this page owns the run. */

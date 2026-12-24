@@ -240,8 +240,8 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
 
   // OV10. Exercise the real composer's draft lifecycle. The coordinator records a send once per key,
   // before the page receives its acknowledgment, even if the response is lost on the way back.
-  async function replyPage(firstAck) {
-    const p = page(base()), input = p.el('chat-input'), other = { id: 'other', agentId: 'agent', history: [] };
+  async function replyPage(firstAck, group = base()) {
+    const p = page(group), input = p.el('chat-input'), other = { id: 'other', agentId: 'agent', history: [] };
     p.ctx.Workstreams.all = () => [p.ws, other];
     p.ctx.Workstreams.watchUnsent = () => {};
     vm.runInContext(read('frontend/app/composer.js') + '\nglobalThis.Composer = Composer;', p.ctx);
@@ -302,6 +302,35 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     t.type(original[0]); t.select(changed ? 'NOVA' : 'COPY');
     A.ok(await t.send(), scenario + ': an intentional repeat after confirmation succeeds');
     A.eq(t.deliveries(), [...expected, expected.at(-1)], scenario + ': the repeat creates one fresh delivery');
+  }
+
+  // A message whose answer got lost is remembered for its retry, never for longer: the same words typed later are a new message.
+  {
+    const t = await replyPage(() => { throw new Error('Response lost after commit'); });
+    t.type('ok'); await t.send();
+    t.type(''); t.type('ok');
+    A.ok(await t.send(), 'the same words after the box was emptied');
+    A.eq(t.p.posts.map(p => p.text).join() + (t.p.posts[0].key !== t.p.posts[1].key), 'ok,oktrue', 'go as a second message');
+  }
+  {
+    const g = base(), t = await replyPage(() => { throw new Error('Response lost after commit'); }, g);
+    t.type('ok'); await t.send();
+    t.type('okay'); t.type('ok'); await t.send();
+    A.eq(t.p.posts[1].key, t.p.posts[0].key, 'while nobody knows whether it arrived, words typed over and back are its retry');
+    const u = await replyPage(() => { throw new Error('Response lost after commit'); }, g);
+    u.type('ok'); await u.send();
+    g.messages.push({ id: 'm9', seq: g.messages.length + 1, author: 'user', content: 'ok', at: 9, key: u.p.posts[0].key }); g.revision++;
+    await u.roundTrip();
+    u.type('o'); u.type('ok'); await u.send();
+    A.ok(u.p.posts[1].key !== u.p.posts[0].key, 'seen in the chat, it is done: typed again it is a new message');
+  }
+  {
+    const t = await replyPage(() => {}), through = t.p.ctx.fetch;
+    let no = true;
+    t.p.ctx.fetch = async (url, opts) => { const r = await through(url, opts); return opts?.body && no ? { status: 409, ok: false, json: async () => ({ ok: false, error: 'Finish pending replies first' }) } : r; };
+    t.type('ok'); A.eq(await t.send(), false, 'the station refuses');
+    no = false; A.ok(await t.send(), 'and takes it at the next press');
+    A.ok(t.p.posts[1].key !== t.p.posts[0].key, 'which asks anew: nothing of the refused one is under way');
   }
 
   /* ---- 3. B1 ---- */

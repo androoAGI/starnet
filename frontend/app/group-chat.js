@@ -212,7 +212,7 @@ const GroupChat = (() => {
       if (r.status === 404 && !body && !query) throw new Error('Group chat is unavailable on this server. Run the current StarNet backend, then try again.');
       let out;
       try { out = await r.json(); } catch (_) { if (deadline && deadline.signal.aborted) throw timedOut(); throw new Error('The server could not load group chat. Try again.'); }
-      if (!r.ok || !out?.ok) throw new Error(out?.error || 'Group request failed'); return out.result;
+      if (!r.ok || !out?.ok) throw Object.assign(new Error(out?.error || 'Group request failed'), { refused: r.status >= 400 && r.status < 500 }); return out.result;
     } finally { if (deadlineTimer) clearTimeout(deadlineTimer); }
   }
   function save() { if (typeof App !== 'undefined') { App.persist(); App.refreshRail(); } }
@@ -545,7 +545,7 @@ const GroupChat = (() => {
     // the @ menu is the COMPOSER's, not the group's: it sits over the message box in a direct chat too, so
     // "@finn" works from any chat (a direct chat becomes a group the moment a second agent is picked)
     const mentions = h('div', { id: 'gc-mentions', class: 'gc-popup', hidden: '', role: 'listbox', 'aria-label': 'Mention an agent' });
-    $('chat-input').addEventListener('input', () => { autocomplete(); if (active?.conversationMode === 'group') recipientLabel(); for (const c of questionCards.values()) syncPicks(c); });
+    $('chat-input').addEventListener('input', () => { autocomplete(); leaveAttempt($('chat-input').value); if (active?.conversationMode === 'group') recipientLabel(); for (const c of questionCards.values()) syncPicks(c); });
     $('chat-input').addEventListener('selectionchange', () => {
       if (mentionCtx && !mentionBusy && !sameMention()) closeMentions();
     });
@@ -1819,6 +1819,16 @@ const GroupChat = (() => {
     recipientLabel();
   }
 
+  // The words in the box are no longer the ones whose answer got lost: typed again, they are a new message. While nobody knows whether the
+  // first one arrived, only an emptied box says so.
+  function leaveAttempt(value) {
+    const now = String(value || '').trim(), attempt = active && unconfirmed.get(active.id);
+    if (!attempt || busy || now === attempt.text) return;
+    const here = group?.id === active.id ? group : null, arrived = attempt.questionId
+      ? here?.questions?.some(q => q.id === attempt.questionId && q.state !== 'pending') : here?.messages?.some(m => m.key === attempt.key);
+    if (!now || arrived) unconfirmed.delete(active.id);
+  }
+
   async function sendText(value, options = {}) {
     if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
     const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
@@ -1837,7 +1847,7 @@ const GroupChat = (() => {
       const question = group?.questions?.find(q => q.state === 'pending');
       const answering = question && !addressed && !options.attachments?.length &&
         (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId));
-      attempt = { action, key: uid(), questionId: answering ? question.id : null };
+      attempt = { action, text, key: uid(), questionId: answering ? question.id : null };
     }
     busy = true;
     try {
@@ -1873,6 +1883,7 @@ const GroupChat = (() => {
       if (active?.id === id && !(group?.revision > result.revision)) { group = result; paint(); }
       return true;
     } catch (e) {
+      if (e.refused) unconfirmed.delete(id);   // the station said no: nothing of it is under way, the next press asks anew
       if (active?.id === id) showError(e);
       else if (typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
       return false;

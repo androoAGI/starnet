@@ -39,6 +39,12 @@ const mount = fn('makePropMount');
 A.ok(/const box = makePropPanel\(\);/.test(mount), '…which wraps the props lane\'s own panel, untouched');
 A.ok(/makeJob && makeJob\.status !== 'done' && makeJob\.status !== 'failed'\) \|\| !!makePreview \|\| !!makeMsg/.test(mount) && /const open = makeOpen \|\| busy;/.test(mount),
   '…held OPEN while a paid job runs, a preview or a message waits (a job the Commander paid for is never hidden behind a key)');
+{
+  // on the other shelves the row is only the door to FURNITURE: an old message, preview or typed word leaves it folded, a paid job opens it
+  const open = /is-compact'\) && (\(makeBusy[^\n]*)\) \{\n/.exec(build)[1], on = (propSection, more) => !!new Function('propSection', 'makeBusy', 'makeMsg', 'makePreview', 'makeDraft', 'makeJob', 'return ' + open)(propSection, ...['makeBusy', 'makeMsg', 'makePreview', 'makeDraft', 'makeJob'].map(k => more[k]));
+  const rows = [{ makeMsg: { text: 'size 120%' } }, { makePreview: {} }, { makeDraft: 'a clock' }, { makeJob: { status: 'drawing' } }, { makeBusy: true }, { makeJob: { status: 'failed' } }];
+  A.eq([rows.map(r => +on('decoration', r)).join(''), rows.map(r => +on('ability', r)).join('')], ['111110', '000110'], 'MAKE A PROP unfolds by itself on its own shelf, elsewhere only for a job that runs');
+}
 A.ok(/inp\.addEventListener\('focus', \(\) => \{ makeOpen = true;/.test(mount) && /door\.onclick = \(\) => \{ makeOpen = true; chooseLibrarySection\('decoration'\);/.test(build),
   '…and opens when its field takes the focus, or the EQUIPMENT/ABILITIES door sends the Commander to it');
 A.ok(/\.refit-makeprop\.is-compact > :not\(\.refit-makeprop-head\):not\(\.refit-makeprop-cta\) \{ display: none !important; \}/.test(easy) && /\.is-compact \.refit-makeprop-cta \.bb \{/.test(easy),
