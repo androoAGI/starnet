@@ -5051,11 +5051,11 @@ const WorldModel = (() => {
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
-      // agent-bay binding queries
+      // agent-bay binding queries. releaseAgent: a deleted agent has no place here any more, in the UNDO steps too (UNDO never brings it back); no step of its own
+      releaseAgent(id) { const mine = doc.props.filter(p => p.agentId === id); for (const s of [doc, ...undoStack, ...redoStack]) { const freed = new Set((s.props || []).filter(p => p.agentId === id).map(p => p.id)); if (freed.size) for (const p of s.props) { if (freed.has(p.id)) { delete p.agentId; delete p.homeBay; } if (freed.has(p.id) || freed.has(p.deskId)) delete p.deskId; } } if (mine.length) emit(mine.map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), { staticBakeUnchanged: true }); return { ok: true, freed: mine.length }; },
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
-      undo, redo, canUndo, canRedo, startHistory, replaceLayout,
-      // projection + io
+      undo, redo, canUndo, canRedo, startHistory, replaceLayout,   // and projection + io:
       projectGeometry, serialize, onChange,
       // the floor's explicit connections (world tiles), or null when not adopted — see LINKS above
       links: () => { const l = currentLinks(); return l ? clone(l) : null; },
