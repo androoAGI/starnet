@@ -31,7 +31,7 @@ try {
   let originalReads = 0;
   const legacyBriefs = Array.from({ length: 80 }, (_, i) => ({ id: 'tb_legacy-' + i, originalRunId: 'legacy-' + i, agentId: 'agent', streamId: 's', originalDirective: 'old' }));
   sandbox.taskBriefStore = { list: () => legacyBriefs };
-  sandbox.transcriptStore = { ownerProof: () => new Map(), view(name, sid, opts) { if (opts.sourceRunId) originalReads++; return []; } };
+  sandbox.transcriptStore = { ownerProof: () => new Map(), view(name, sid, opts) { if (opts.runs) originalReads += opts.runs.length; return []; } };
   sandbox.evidenceRows({});
   A.eq(originalReads, 60, 'one host assembly bounds legacy original-run reads to sixty');
 } finally { io.close(); fs.rmSync(root, { recursive: true, force: true }); }
