@@ -3164,11 +3164,11 @@ function jobsForAgent(agentId) {
   return (cronJobs || []).filter(j => j && j.agentId === id);
 }
 /* mintGate — the single choke-point check both create paths funnel through. Returns { dup } where dup is an
-   EXISTING live job (exact/near name match for this agent) that the caller returns instead of minting a second,
+   EXISTING live job (exact/near name for this agent, same time, bay and workflow) that the caller returns instead of minting a second,
    or null when the name is free to mint. Also blocks a name the agent already DECLINED (deleted) from re-minting
    even if no live job carries it — a declined creation must never be resurrected. */
-function mintGate(agentId, name) {
-  const dup = mintLedger.dupOf(name, jobsForAgent(agentId));
+function mintGate(agentId, name, start) {
+  const dup = mintLedger.dupOf(name, jobsForAgent(agentId), start && Object.assign({ hostTz: CRON_HOST_TZ }, start));
   if (dup) return { dup: dup, reason: 'duplicate' };
   if (mintLedger.isDeclined(mintLedgerFor(agentId), name)) return { dup: null, reason: 'declined' };
   return { dup: null, reason: null };
@@ -8973,10 +8973,10 @@ if (cronWiresPairedOnLoad && !cronToolsetsRepairedOnLoad) {
   try { saveCronJobs(); console.warn('[run-wire] saved the cleared provider-only {provider, model} of ' + cronWiresPairedOnLoad + ' routine(s)'); }
   catch (e) { failNote('run-wire.routinePair.persist', e); }   // re-applied on every load until a write lands
 }
-/* W6 ONE-TIME SWEEP — on boot, collapse any accidental double-mints (jobs identical in agentId + normalized name
-   + prompt), keeping the OLDEST, logging each removal plainly. This cleans up the pre-fix duplicate "ULTRON daily
-   operating loop" pair the mint gate now prevents going forward. Only ever removes a true exact-triple dup, never
-   two deliberately-distinct routines. Persists through the SAME durable saveCronJobs so the cleanup survives. */
+/* W6 SWEEP — on boot, collapse an accidental double save (jobs identical in everything a person can choose and saved
+   within a minute of each other: mint-ledger.js sweepDuplicates), keeping the OLDEST, logging each removal plainly.
+   A schedule that differs in anything (its time, its day, its zone, its bay, its access) is somebody's own and stays.
+   Persists through the SAME durable saveCronJobs so the cleanup survives. */
 (function sweepCronDuplicatesOnBoot() {
   try {
     const { jobs: kept, removed } = mintLedger.sweepDuplicates(cronJobs);
@@ -19061,28 +19061,28 @@ async function createCronJobFromSpec(body, opts) {
     if (mode.indexOf('targets:') === 0) for (const target of mode.slice(8).split(',').map(s => s.trim()).filter(Boolean)) if (!channelStore.getChatRecord(target)) throw new Error('unknown chat target ' + target);
     if (mode === 'all') { const map = channelStore.loadChatMap(); body.deliver = 'targets:' + Object.keys((map && map.chats) || {}).slice(0, 16).join(','); }
   } catch (e) { return out(400, { error: (e && e.message) || String(e) }); }
-  // W6 MINT GATE — server is the authority. If this agent already has a routine with the same (or near-same)
-  // name, return the EXISTING job with a plain anti-retry message instead of minting a second one. Same guard
-  // as routine.create so every create path funnels through it.
+  // W6 MINT GATE, for what an AGENT makes (station.start_line): a routine of the same (or near-same) name at the same
+  // time, bay and workflow is returned instead of minting a second one. A schedule a PERSON saves is never refused for
+  // its words (12-24: "sales report for Paris" read as "sales report for Berlin"): only the same press twice is one.
   // An APP's refresh routine is exempt: the app owns exactly one (sidecar/apps.js replaces it itself), and the
   // near-name match would hand "App: Tech News" the routine of "App: News" — then deleting one app deletes the other's.
-  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name);
-  if (gate.dup) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
+  const id = (opts && opts.commander === true && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(body.requestId || ''))) ? String(body.requestId) : crypto.randomUUID();   // the form's own id for THIS save: pressed again after a lost answer, it finds the schedule it already made
+  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name, { schedule, dockId: body.dockId, runsLine: body.runsLine });
+  if (gate.dup && !(opts && (opts.commander === true || opts.person === true))) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
   /* A DELETED NAME IS THE AGENT'S TO LEAVE ALONE, NOT THE COMMANDER'S (routine-deps, 2026-11-30): the declined mark stops the
      agent that made a routine re-minting the one the Commander deleted. It also refused the Commander's own replacement
      under that name, from the very form they deleted it in. POST /api/cron says commander:true; every other caller of this
      path (an app's refresh routine, /routine add, a line's schedule) keeps the refusal. */
   if (gate.reason === 'declined' && !(opts && opts.commander === true)) return out(200, { ok: false, declined: true, message: mintLedger.ANTI_RETRY });
-  const id = crypto.randomUUID();
   let takeoverDuplicate = null;
   try {
     // G4.3: re-read-modify-write UNDER the cron lock so a concurrent advance/CRUD save is not clobbered.
     await withCronWrite(jobs => {
       if (widgetId && (widgetsDeleting.has(widgetId) || !widgetTools.list().some(w => w.id === widgetId && w.config))) throw new Error('Widget was removed before scheduling completed.');
       if (widgetId) { const existing = jobs.find(j => j.meta?.widgetId === widgetId); if (existing) { takeoverDuplicate = existing; return jobs; } }
-      takeoverDuplicate = takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId);
+      takeoverDuplicate = jobs.find(j => j.id === id) || (takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId));
       if (takeoverDuplicate) return jobs;
-      return cronStore.createJob(jobs, {
+      const next = cronStore.createJob(jobs, {
       id: id, name: body.name, prompt: body.prompt, schedule: schedule,
       agentId: agentId, model: body.model, provider: provider, deliver: body.deliver,
       enabled: body.enabled, repeat: body.repeat,
@@ -19111,7 +19111,7 @@ async function createCronJobFromSpec(body, opts) {
       // R3: pass through the caller-supplied provenance bag ({ recipeId } from MAKE ROUTINE). cron-store normMeta
       // keeps only a plain object; absent → null. Additive — no existing caller sends it and old jobs load fine.
       meta: body.meta
-    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ });
+    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ }); takeoverDuplicate = mintLedger.twinOf(cronStore.getJob(next, id), jobs); return takeoverDuplicate ? jobs : next;
     });
   } catch (e) { return out(500, { error: 'could not save the schedule: ' + ((e && e.message) || e) }); }
   if (takeoverDuplicate) return out(200, { ok: true, duplicate: true, job: takeoverDuplicate });
@@ -21208,7 +21208,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     scheduler: () => schedulerState(),
     preview: (str) => cronPreviewOf(str, null),
     create: async (spec) => {
-      const r = await createCronJobFromSpec(spec);
+      const r = await createCronJobFromSpec(spec, { person: true });
       const b = r.body || {};
       if (r.status !== 200) return { ok: false, error: b.error || 'the station refused that schedule' };
       /* ONE ARM RULE (org wire AUTO-P16-1): /routine add is a save like the SCHEDULES form's — a switch nobody ever set is
@@ -23575,11 +23575,11 @@ async function runOnceCore(o) {
       }
       // W6 MINT GATE (server authority): the target agent already runs this (or a near-identical) routine → do NOT
       // mint a second. Return the EXISTING job flagged `_duplicate` so the tool answers with the anti-retry line.
-      const gate = mintGate(spec.agentId, spec.name);
+      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
+      const gate = mintGate(spec.agentId, spec.name, { schedule });
       if (gate.dup) return Object.assign({}, gate.dup, { _duplicate: true });
       if (gate.reason === 'declined') return { _declined: true, name: spec.name };
       const id = crypto.randomUUID();
-      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
       if (String(spec.deliver || 'local').trim() === 'local' && spec.attachToSession && !(spec.origin && (spec.origin.sessionId || spec.origin.streamId))) throw new Error('follow-up needs a captured session origin');
       const skillRefs = cronStringList(spec.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
       for (const ref of skillRefs) if (!skillStore.view(spec.agentId, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '" for ' + spec.agentId);

@@ -8,11 +8,12 @@
    Two responsibilities, both pure (no Date.now / fs / rng — the host injects `now`; persistence is the
    memory-store `minted:<agentId>` key, ambient in index.js exactly like notebook:/todo:/declined:):
 
-     1) THE GATE — `dupOf(candidate, liveJobs)` : does an agent already have this routine?
+     1) THE GATE — `dupOf(candidate, liveJobs, start)` : does an agent already have this routine?
         A live job for the SAME agent whose normalized name is an EXACT match (fingerprint), OR is a
-        NEAR-dup by Jaccard >= 0.6 (reused from reflect), counts as a duplicate. The choke points
-        (routine.create tool + POST /api/cron) call this BEFORE creating and, on a hit, return the
-        EXISTING job with a plain anti-retry message instead of minting a second one.
+        NEAR-dup by Jaccard >= 0.6 (reused from reflect), at the same time, bay and workflow, counts as a duplicate.
+        What an AGENT mints (routine.create, station.start_line) asks this BEFORE creating and, on a hit, gets the
+        EXISTING job with a plain anti-retry message instead of minting a second one. What a PERSON saves is never
+        refused for its words: only the same press twice (twinOf, or the form's own request id) is one schedule.
 
      2) THE LEDGER — a per-agent FIFO list of every agent-initiated creation
         `{ fp, kind, title, status:'created'|'declined', at }`. `declined` entries never re-mint (deleting
@@ -37,12 +38,15 @@
   // "every", "each") — passed to the one similarity function as this ledger's own stoplist.
   const SIM_STOP = new Set(MemTruth.SIM_STOP_WORDS.split(/\s+/).concat(['daily', 'every', 'each']));
 
-  // normalize a routine/quest NAME to a stable exact-match fingerprint: lowercase, strip non-alphanumerics to
-  // single spaces, collapse+trim whitespace. "ULTRON daily operating loop" and "  Ultron  Daily Operating Loop "
-  // fingerprint identically, so the exact-match arm of the gate catches the trivial-restatement dup.
+  // normalize a routine/quest NAME to a stable exact-match fingerprint: lowercase, strip everything but letters and
+  // digits (of ANY script) to single spaces, trim. "ULTRON daily operating loop" and "  Ultron  Daily Operating Loop "
+  // fingerprint identically, so the exact-match arm of the gate catches the trivial-restatement dup. It used to keep
+  // a-z and 0-9 alone: every Chinese name read as the same empty text, and "AI 每日摘要" as "AI 每周规划".
   function normName(s) {
-    return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return String(s == null ? '' : s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   }
+  // a name with a letter outside the Latin script is compared whole: the near-dup arm only sees its Latin words
+  const OTHER_SCRIPT = /[^\P{L}\p{Script=Latin}]/u;
 
   // the Jaccard near-dup arm (>= 3-char tokens of the normalized name, this ledger's stoplist dropped) — the ONE
   // similarity function memory dedup uses too (frontend/app/memtruth.js), with the stoplist as a parameter.
@@ -54,17 +58,25 @@
     const a = normName(name), b = normName(otherName);
     if (!a || !b) return false;
     if (a === b) return true;
-    return jaccard(name, otherName) >= SIM_THRESHOLD;
+    return !OTHER_SCRIPT.test(a + b) && jaccard(name, otherName) >= SIM_THRESHOLD;
   }
 
-  /* dupOf(name, liveJobs) — the GATE. `liveJobs` is the agent's OWN live jobs ([{ name, ... }], already
-     filtered to the target agentId by the caller). Returns the FIRST existing job that duplicates `name`
-     (exact or near), or null. The caller returns that job + the anti-retry message instead of minting. */
-  function dupOf(name, liveJobs) {
+  /* dupOf(name, liveJobs, start) — the GATE for what an AGENT mints. `liveJobs` is the agent's OWN live jobs
+     ([{ name, ... }], already filtered to the target agentId by the caller). Returns the FIRST existing job that
+     duplicates `name` (exact or near) AND starts the same way: `start` = { schedule, dockId, runsLine, hostTz }, so the same
+     words at another time, at another bay or down another workflow are another schedule (12-24). No `start`: the name
+     alone. The caller returns that job + the anti-retry message instead of minting. A PERSON's save never asks here. */
+  const minuteOf = t => Math.floor(Date.parse(t) / 60000);
+  function sameTime(a, b, hostTz) {   // a schedule with no zone of its own runs in the station's (hostTz)
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.kind === 'once') return minuteOf(a.runAt) === minuteOf(b.runAt);
+    return a.expr === b.expr && a.minutes === b.minutes && (a.tz || hostTz || '') === (b.tz || hostTz || '');
+  }
+  function dupOf(name, liveJobs, start) {
     const list = Array.isArray(liveJobs) ? liveJobs : [];
     for (const j of list) {
-      if (!j) continue;
-      if (isDup(name, j.name)) return j;
+      if (!j || !isDup(name, j.name)) continue;
+      if (!start || (sameTime(start.schedule, j.schedule, start.hostTz) && String(start.dockId || '') === String(j.dockId || '') && (start.runsLine === true) === (j.runsLine === true))) return j;
     }
     return null;
   }
@@ -77,7 +89,7 @@
 
   function normEntry(e) {
     if (!e || typeof e !== 'object') return null;
-    const fp = normName(e.fp != null ? e.fp : e.title);
+    const fp = normName(e.title) || normName(e.fp);   // the title first: a stored fp may be the old Latin-only one
     if (!fp) return null;
     const status = e.status === 'declined' ? 'declined' : 'created';
     return {
@@ -164,29 +176,37 @@
     return 'You already maintain these routines — do not recreate them: ' + titles.join('; ') + '.';
   }
 
-  /* sweepDuplicates(jobs) — the one-time boot cleanup. Collapse jobs that are IDENTICAL in
-     (agentId, normalized name, prompt), keeping the OLDEST (earliest createdAt; ties keep the earliest in array
-     order). This is the exact-triple collapse the plan specifies — NOT the fuzzy gate — so it only ever removes
-     a true accidental double-mint (same agent, same name, same instruction), never two deliberately-distinct
-     routines. Returns { jobs: keptJobs, removed: [job,…] } (input never mutated). The host logs each removal
-     plainly and persists the kept set. This is what cleans Andrew's existing "ULTRON daily operating loop" pair. */
+  /* sweepDuplicates(jobs) — the boot cleanup. It only takes a true accident: a job identical to another in EVERYTHING a
+     person can choose (agent, name, task, time and zone, bay, workflow, access, delivery, on or off ...) AND saved within
+     a minute of it, keeping the OLDEST (earliest createdAt; ties keep the earliest in array order). It used to compare
+     agent, name and task alone, so the same task saved for 08:00 and 16:00 lost its 16:00 at the next start (12-24).
+     Whatever is not a record the station keeps about its runs (RECORD) counts as a choice: a doubt keeps both.
+     Returns { jobs: keptJobs, removed: [job,…] } (input never mutated); the host logs each removal and persists the rest. */
+  const TWIN_MS = 60000;
+  const RECORD = /^(?:last[A-Z]\w*|id|createdAt|nextRunAt|retryCount|finalization|fireClaim|heartbeatAt|monitorHash|monitorLastCheckedAt|blockedConfig|notepad|notepadUpdatedAt)$/;
+  const chosen = v => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).sort().filter(k => v[k] != null).map(k => [k, chosen(v[k])]) : Array.isArray(v) ? v.map(chosen) : v;
+  const keyOf = (j) => JSON.stringify(chosen(j).filter(x => !RECORD.test(x[0])));
+  const bornAt = (j) => Date.parse(j.createdAt);
+  // the job in `jobs` that a save just made would repeat (the same press twice), or null: the one repeat a person's save folds into
+  function twinOf(job, jobs) {
+    return (jobs || []).find(j => j && j.id !== job.id && Math.abs(bornAt(job) - bornAt(j)) <= TWIN_MS && keyOf(j) === keyOf(job)) || null;
+  }
   function sweepDuplicates(jobs) {
     const list = Array.isArray(jobs) ? jobs.slice() : [];
-    const keyOf = (j) => normName(j.agentId) + '\u0000' + normName(j.name) + '\u0000' + normName(j.prompt);
     // stable order by createdAt (oldest first), preserving original index for ties so "keep the oldest" is deterministic.
     const indexed = list.map((j, i) => ({ j: j, i: i }));
     indexed.sort((a, b) => {
       const ta = Date.parse(a.j && a.j.createdAt) || 0, tb = Date.parse(b.j && b.j.createdAt) || 0;
       return ta !== tb ? ta - tb : a.i - b.i;
     });
-    const seen = new Set();
+    const seen = new Map();   // what was chosen -> when the kept one was saved
     const keepIdx = new Set();
     const removed = [];
     for (const { j, i } of indexed) {
       if (!j) { keepIdx.add(i); continue; }
       const k = keyOf(j);
-      if (seen.has(k)) { removed.push(j); continue; }   // a later (newer) identical triple — drop it
-      seen.add(k); keepIdx.add(i);
+      if (bornAt(j) - seen.get(k) <= TWIN_MS) { removed.push(j); continue; }   // saved twice by accident (an unknown time never is)
+      seen.set(k, bornAt(j)); keepIdx.add(i);
     }
     // rebuild in ORIGINAL array order, dropping the removed ones (kept set stays stable for the store).
     const kept = list.filter((_, i) => keepIdx.has(i));
@@ -198,6 +218,7 @@
     jaccard: jaccard,
     isDup: isDup,
     dupOf: dupOf,
+    twinOf: twinOf,
     sweepDuplicates: sweepDuplicates,
     ANTI_RETRY: ANTI_RETRY,
     load: load,
