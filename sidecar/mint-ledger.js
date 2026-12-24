@@ -183,7 +183,7 @@
      Whatever is not a record the station keeps about its runs (RECORD) counts as a choice: a doubt keeps both.
      Returns { jobs: keptJobs, removed: [job,…] } (input never mutated); the host logs each removal and persists the rest. */
   const TWIN_MS = 60000;
-  const RECORD = /^(?:last[A-Z]\w*|id|createdAt|nextRunAt|retryCount|finalization|fireClaim|heartbeatAt|monitorHash|monitorLastCheckedAt|blockedConfig|notepad|notepadUpdatedAt)$/;
+  const RECORD = /^(?:last[A-Z]\w*|id|intakeBinding|workflowBinding|createdAt|nextRunAt|retryCount|finalization|fireClaim|heartbeatAt|monitorHash|monitorLastCheckedAt|blockedConfig|notepad|notepadUpdatedAt)$/;
   const chosen = v => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).sort().filter(k => v[k] != null).map(k => [k, chosen(v[k])]) : Array.isArray(v) ? v.map(chosen) : v;
   const keyOf = (j) => JSON.stringify(chosen(j).filter(x => !RECORD.test(x[0])));
   const bornAt = (j) => Date.parse(j.createdAt);

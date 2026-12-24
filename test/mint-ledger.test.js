@@ -87,7 +87,7 @@ const M = require('../sidecar/mint-ledger.js');
 {
   const jobs = [
     { id: 'old', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:00:00.000Z' },
-    { id: 'new', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:00:05.000Z' },
+    { id: 'new', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'agent', createdAt: '2026-07-03T10:00:05.000Z', intakeBinding: { mode: 'direct' } },
     { id: 'diff-prompt', name: 'ULTRON daily operating loop', prompt: 'a DIFFERENT instruction', agentId: 'agent', createdAt: '2026-07-03T10:00:06.000Z' },
     { id: 'diff-agent', name: 'ULTRON daily operating loop', prompt: 'run the loop', agentId: 'scout', createdAt: '2026-07-03T10:00:07.000Z' }
   ];

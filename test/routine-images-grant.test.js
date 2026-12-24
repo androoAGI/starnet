@@ -149,7 +149,7 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
   A.ok(/Let this schedule make <b>images<\/b>/.test(panel), 'in plain language');
   A.ok(/can cost money and counts toward your spend caps/.test(panel), 'and it says the spend is real and capped');
   A.ok(/if \(\(body\.querySelector\('#rt-img'\) \|\| \{\}\)\.checked\) grants\.push\('studio'\);/.test(panel), 'a ticked box sends studio');
-  A.ok(/\['#rt-term', '#rt-conn', '#rt-img'\]\.forEach/.test(panel), 'the images tick is never sticky across creates');
+  A.ok(/\['#rt-img', 'studio'\]\]\.forEach\(.*el\.checked = false/.test(panel), 'the images tick is never sticky across creates');
   A.ok(/data-act="allow-images"/.test(panel), 'the row key exists');
   const row = new Function('esc', 'human', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine',
     A.fnBody(panel, 'function row(j)') + '\nreturn row;')(String, String, ...Array(5).fill(() => ''));
