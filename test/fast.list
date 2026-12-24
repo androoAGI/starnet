@@ -1876,6 +1876,7 @@ test/conveyor-ease.test.js
 test/linefix.test.js
 test/line-hop-not-said.test.js
 test/linejobs.test.js
+test/line-desks.test.js
 test/line-job-reader-identity.test.js
 test/linedraft.test.js
 test/workflows-window.test.js

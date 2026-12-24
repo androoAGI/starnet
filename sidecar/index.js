@@ -80,7 +80,7 @@ const { makeConsentWait } = require('./consentwait.js');   // EL-11: fail-closed
 const { killAll, markFaulted } = require('./halt.js');
 const StationReader = require('./station-reader.js');   // GH #204: what a scheduled routine reads of the station, from the saved station
 const RunTable = require('./run-table.js');   // the one registry of every live run, and each run's stop (run-table lane)
-const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName)(job) || spendWait.waits(job);   // one authority for whether a stored routine time may fire, and what a schedule waits for a person to do (routineWaits)
+const SchedulerState = require('./scheduler-state.js'), stepName = id => (id === 'agent' || !agentRoster.size || agentRoster.has(id) ? remoteAgentName(id) : ''), routineWaits = job => require('./workflow-edit.js').waitsFor(() => admit.getPlan(), () => admit.getStation(), stepName, job => lineDesks.ofJob(job))(job) || spendWait.waits(job);   // one authority for whether a stored routine time may fire, and what a schedule waits for a person to do (routineWaits)
 const { makeReplyAssembler } = require('./reply-assembler.js');   // one run's reply assembled consistently across sinks
 const { makeRegistry, outputBudgetFor, outputWindowFor, attachResultScrub } = require('./tools/registry.js');
 const { makeOutputArtifacts, isParkedOutputPath } = require('./output-artifacts.js');
@@ -7787,7 +7787,7 @@ const { admit, observe, hold: routingHold } = makeRouterSeams({ router, authorit
     if (routingHoldSaid.has(held.status)) return;
     routingHoldSaid.add(held.status);
     console.warn('[routing] ' + held.why + ' (' + reader + ' answers as if no floor were saved)');
-  } });
+  } }), lineDesks = require('./routing/line-desks.js').makeLineDesks({ getPlan: () => admit.getPlan(), getStation: () => admit.getStation(), stationFor: (a, d) => admit.stationFor(a, d), nameOf: id => stepName(id), providerOf: id => runWireFor(id).provider, access: { agentRoster, executionEnvironment, FULL_ACCESS, masterBypassOn } });   // a step whose agent has no desk is said at every door, before anything is paid for
 /* THE WORK LINE (agentic graphs, 2026-07-27). resolveTarget names the dock that runs a message; `chainRunner`
    runs everything the Commander drew DOWNSTREAM of that dock — bay -> bay, until the line ships out. One
    instance, bound to the floor's edge function; each caller hands it its own way to execute a hop. Emits its
@@ -9385,7 +9385,7 @@ function settleCronWorkitem(runId, reason, facts) {
 // the autonomous tick driver — pure orchestration with every ambient dep injected here
 // (timer/now/id/fs/provider credentials).
 function cronContextFor(job, jobs) {
-  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => { const r = saveStore.loadPrimaryState('agent'); return { status: r.status, doc: r.wrapper && r.wrapper.doc }; }, Date.now(), stepName, () => admit.getPlan());
+  if (job && job.runsLine) require('./workflow-edit.js').assertReady(job, () => { const r = saveStore.loadPrimaryState('agent'); return { status: r.status, doc: r.wrapper && r.wrapper.doc }; }, Date.now(), stepName, () => admit.getPlan(), job => lineDesks.ofJob(job));
   const refs = cronStringList(job && job.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
   if (!refs.length) return '';
   const blocks = [], seen = new Set(); let budget = 24000;
@@ -12974,7 +12974,7 @@ function makeHubDeps(kind, overrides) {
     resolveAgent: (ctx) => admit.resolveDock(ctx),
     lineRunner: lineRunner,
     intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
-    lineOriginFor: (agentId, dockId) => admit.lineOriginFor(agentId, dockId),
+    lineOriginFor: (agentId, dockId) => lineDesks.pass(admit.lineOriginFor(agentId, dockId), agentId, dockId),
     getTag: (text) => (Classify.getTag ? Classify.getTag(text) : undefined),
     resolveStation: (agentId, dockId) => admit.stationFor(agentId, dockId),
     stageBriefFor: (agentId, dockId) => admit.stageBrief(agentId, dockId),
@@ -15793,7 +15793,7 @@ async function runSampleJob(readArgs) {
     if (!plan) {
       return json(409, { ok: false, error: 'no work line is armed — draw a complete line (INBOX → belts → a crewed dock) and it arms itself.' });
     }
-    const conflict = require('./workflow-edit.js').manualConflict(line, plan, body.expectedSteps, Date.now());
+    const conflict = require('./workflow-edit.js').manualConflict(line, plan, body.expectedSteps, Date.now()) || lineDesks.refusal(line);
     if (conflict) return json(409, { ok: false, error: conflict });
     if (body.expectedApp !== undefined && !workflowDelivery.matches(plan, line, body.expectedApp))
       return json(409, { ok: false, error: 'The workflow app changed. Reopen the workflow and check where results go.' });
@@ -16032,7 +16032,7 @@ const triggerRunner = makeTriggerRunner({
   save: (value) => { triggerStore.save(value); },
   seen: { load: () => triggerSeenStore.load().value, save: (value) => { triggerSeenStore.save(value); } },
   makeHub: makeTriggerHub,
-  plan: () => admit.getPlan(),
+  plan: () => admit.getPlan(), noDesk: lineId => lineDesks.blocked(lineId),
   held: () => { const held = routingHold(); return held ? held.why : null; },   // a held saved floor fires nothing; the trigger's lastError says why
   dayCap: (lineId) => {
     const lim = chainEffectiveLimits(observe.lineLimits(lineId), {}, (typeof effectiveCaps.global === 'number' && effectiveCaps.global > 0) ? effectiveCaps.global : null);
@@ -16067,7 +16067,7 @@ handoffRunner = makeHandoffRunner({
   handoffFiles: lineHandoffFiles,
   lineRunner,
   makeHub: (hooks) => makeTriggerHub(Object.assign({}, hooks, { persona: HANDOFF_PERSONA, entryTaint: 'upstream line output' })),
-  plan: () => admit.getPlan(),
+  plan: () => admit.getPlan(), noDesk: lineId => lineDesks.blocked(lineId),
   held: () => { const held = routingHold(); return held ? held.why : null; },   // nothing is handed on from a floor that cannot be proved
   dayCap: (lineId) => {
     const lim = chainEffectiveLimits(observe.lineLimits(lineId), {}, (typeof effectiveCaps.global === 'number' && effectiveCaps.global > 0) ? effectiveCaps.global : null);
@@ -16171,7 +16171,7 @@ async function startLineFor(spec) {
     const r = triggerRunner.update(cur.id, { enabled: false }, {});
     return r.ok ? { ok: true, kind: 'off', id: cur.id, was: cur.kind } : { ok: false, error: r.error };
   }
-  if (!job) return { ok: false, error: 'a start needs the job it sends down the line each time' };
+  if (!job || lineDesks.blocked(lineId)) return { ok: false, error: job ? lineDesks.refusal(lineId, 'set', 'set') : 'a start needs the job it sends down the line each time' };
   // the routine tripwire, for EVERY start (a schedule meets it again in createCronJobFromSpec; a trigger's task is the same
   // standing words): an override or exfil payload is refused before anything is saved
   { const scan = cronGuard.scanRoutinePrompt(job); if (!scan.ok) return { ok: false, error: scan.error }; }
@@ -16530,11 +16530,11 @@ function getStepTest() {
       lineLimits: (l) => observe.lineLimits(l),
       shipsToOutbox: (a, d) => admit.chainShipsToOutbox(a, d)
     },
-    preflight: (agentId) => {
+    preflight: (agentId, dockId, steps) => {
       const c = sampleRunConfigFor(agentId);
       if (!c || c.ok === false) return (c && c.error) || ('target agent ' + agentId + ' is not configured');
       if (!c.model || (!c.configured && !c.key)) return 'no provider/model is configured for headless runs — connect a provider and set a default model first.';
-      return null;
+      return lineDesks.testRefusal(agentId, dockId, steps);
     },
     poolCap: () => (typeof effectiveCaps.global === 'number' && effectiveCaps.global > 0) ? effectiveCaps.global : null,
     daySpend: lineSpend,   // test spend is real line spend: it lands in the same per-line day ledger the executor reads

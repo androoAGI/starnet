@@ -18,6 +18,7 @@
      deps.makeHub(hooks) -> hub               a channel hub wired to the hooks (see index.js makeTriggerHub)
      deps.plan() -> the armed routing plan | null
      deps.held() -> the sentence that says the saved floor is held right now, or null  (a held floor fires nothing: the trigger's lastError says why)
+     deps.noDesk(lineId) -> 'the … step (…) has no desk in its room' when every way through the line has to pass it, or null (line-desks.js)
      deps.lineRunner -> the shared line-job book (open/settle/deliverCrate); the walk's actual OUTBOX receipt decides delivery
      deps.dayCap(lineId) -> { cap:number|null, spent:number }
      deps.halted() -> bool                    the durable automation E-STOP (cron halt)
@@ -77,6 +78,7 @@ function makeTriggerRunner(deps) {
   const warn = typeof d.warn === 'function' ? d.warn : function () {};
   const emit = typeof d.emit === 'function' ? d.emit : function () {};
   const lineRunner = d.lineRunner || makeLineRunner({ runOnce: async () => {}, now, newId, emit, label: d.label });
+  const noDesk = typeof d.noDesk === 'function' ? d.noDesk : function () { return null; };
   const bumpQueue = typeof d.bumpQueue === 'function' ? d.bumpQueue : function () { return 0; };
   const halted = typeof d.halted === 'function' ? d.halted : function () { return false; };
   // the station is shutting down (a quit is no E-STOP, so halted() stays false): the fire in flight is being stopped, and the
@@ -176,6 +178,8 @@ function makeTriggerRunner(deps) {
     if (!plan) return 'no work line is armed — the floor has no complete line to run';
     if (!(Array.isArray(plan.lines) ? plan.lines : []).some(l => l && String(l.lineId) === t.lineId)) return 'its line is no longer on the floor (the line changed or was removed) — delete this trigger or re-create it on the line';
     if (!crewedDocksOnLine(plan, t.lineId).length) return 'its line routes work to no crewed dock — assign an agent to the first step';
+    const bare = noDesk(t.lineId);
+    if (bare) return bare + ', so its line cannot run — add the desk in Build Mode';
     // a folder that is (now) inside a line's working folder would feed that line its own output — re-asked every fire,
     // because a line's project can change after the trigger was created
     if (t.kind === 'folder' && typeof d.folderConflict === 'function') {
