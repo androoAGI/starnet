@@ -560,13 +560,20 @@ html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb-i {
   border-radius: 0; background: var(--vx-well); border: 1px solid var(--vx-line-mid); box-shadow: inset 0 0 8px rgba(0, 0, 0, .9);
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) .bb-i { border-color: var(--vx-line); color: var(--vx-node); }
-/* the station's tooltip and the dock's tip: a readout card — black, a lit hairline, a node on its lead corner */
-html body.vx:not(.hud-mode) .station-tip,
+/* the station's tooltip and the dock's tip: the row menu's dark plate (crew-metal.css) at a glance's size. Opaque, one thin metal
+   edge, no glow, no node in the corner. Build's tiles keep their own glass tip (app.css .glass-tip) */
+html body.vx:not(.hud-mode) .station-tip:not(.glass-tip),
 html body.vx:not(.hud-mode) > .hint-bubble.dock-tip {
-  border-radius: 0; border: 1px solid var(--vx-line); color: var(--vx-core);
-  background: linear-gradient(var(--vx-node), var(--vx-node)) 0 0 / 4px 4px no-repeat, var(--vx-black);
-  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--vx-hair), 0 0 10px rgba(var(--ph-rgb), .3), 0 6px 18px rgba(0, 0, 0, .7);
+  padding: 7px 11px; border: 1px solid #858e9a; border-radius: 8px; color: #e1e6ec; font-size: 16px; line-height: 1.3;
+  background: linear-gradient(180deg, #363e49, #151a21 10px, #0b0f14);
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 18px rgba(0, 0, 0, .7);
 }
+/* the arrow is a corner of the same plate */
+html body.vx:not(.hud-mode) .station-tip:not(.glass-tip)::after {
+  top: calc(100% - 4px); width: 9px; height: 9px; margin-left: -5px; box-sizing: border-box; background: #0b0f14;
+  border: solid #858e9a; border-width: 0 1px 1px 0; transform: rotate(45deg);
+}
+html body.vx:not(.hud-mode) .station-tip.below:not(.glass-tip)::after { top: auto; bottom: calc(100% - 4px); background: #363e49; transform: rotate(225deg); }
 
 /* ============================================================
    11 · THE GLASS TOKENS — closed once. The dashboard's sheets paint their faces, cards, keys and lit tabs through a
@@ -2621,6 +2628,20 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 .crew-hide {
   box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 .crew-hide:is(:hover, :focus-visible) { background: var(--vx-knob-hot); color: var(--vx-ink-hot); }
+/* the way back to a hidden CREW rail is the same knob with its fold turned round, on the glass and clear of the frame, as big as the
+   Cinema key. Its words stay for a screen reader and the hover note says them. They are clear as well as size 0: at TEXT SIZE 145
+   the browser paints size-0 words all the same */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:not([hidden]) {
+  left: 24px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: 50%; writing-mode: horizontal-tb; overflow: hidden; font-size: 0; text-shadow: none;
+  background: var(--vx-knob); color: transparent; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show::before {
+  content: ''; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; background: var(--vx-ink); transform: scaleX(-1);
+  -webkit-mask: var(--pip-ico-fold) 0 0 / 14px 14px no-repeat; mask: var(--pip-ico-fold) 0 0 / 14px 14px no-repeat;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:is(:hover, :focus-visible) { background: var(--vx-knob-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:is(:hover, :focus-visible)::before { background: var(--vx-ink-hot); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 #crew-search-toggle[aria-expanded="true"] {
   background: radial-gradient(circle at 38% 30%, #fff 0, color-mix(in srgb, var(--vx-core) 70%, #fff) 25%, var(--ph) 60%, color-mix(in srgb, var(--ph) 55%, #000) 100%);
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, .45), 0 0 0 1px #050608, 0 0 10px 2px rgba(var(--ph-rgb), .55);
@@ -4679,9 +4700,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload
 /* --- THE GLOSSARY BUBBLE AWAY FROM THE DOCK (hint.js: RECRUIT's "session", SETTINGS' DAILY LIMIT …): the readout card it already
    is on the dock and the station's tooltip is (section 10); only its dock form was ever named --- */
 html body.vx:not(.hud-mode):not(.vx-b) > .hint-bubble:not(.dock-tip) {
-  border-radius: 0; border: 1px solid var(--vx-line); color: var(--vx-core);
-  background: linear-gradient(var(--vx-node), var(--vx-node)) 0 0 / 4px 4px no-repeat, var(--vx-black);
-  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--vx-hair), 0 0 10px rgba(var(--ph-rgb), .3), 0 6px 18px rgba(0, 0, 0, .7);
+  padding: 7px 11px; border: 1px solid #858e9a; border-radius: 8px; color: #e1e6ec; font-size: 16px; line-height: 1.3;
+  background: linear-gradient(180deg, #363e49, #151a21 10px, #0b0f14);
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 18px rgba(0, 0, 0, .7);
   text-shadow: none;
 }
 
