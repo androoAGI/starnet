@@ -1065,7 +1065,7 @@ const WorldModel = (() => {
     migrate(doc);
     let seq = 0;
     const subs = [];
-    const undoStack = [], redoStack = [];
+    const undoStack = [], redoStack = []; let idFrom = 0;   // where this window's new ids start (startHistory); 0 = right after the last one
 
     /* ---------- LINKS (the conveyor-links plan, phase A, 2026-09-28) ----------
        doc.links = the floor's explicit machine-to-machine connections (Pipeline.deriveLinks), in world tiles. Until the
@@ -1303,7 +1303,7 @@ const WorldModel = (() => {
       const kept=(Array.isArray(meta.workflows)?meta.workflows:[]).filter(Boolean).map(w=>w.mode==='once' && byId.has(w.id)?byId.get(w.id):w);
       return {...meta,workflows:kept.concat(runs.filter(w=>!kept.some(v=>v.id===w.id)))};
     }
-    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; }
+    function snapshot(label) { dropRoomIdx(); if (batchDepth) return; equipment?.prune(); const s = snap(); if (label) s._label = String(label).slice(0, 32); undoStack.push(s); if (undoStack.length > 120) undoStack.shift(); redoStack.length = 0; if (doc._nid < idFrom) doc._nid = idFrom; }
     // One transaction = one undo slot. Failed batches restore the pre-edit station.
     let batchDepth = 0;
     function transact(fn, label) {
@@ -1379,9 +1379,9 @@ const WorldModel = (() => {
       // null = "inherit the kind default" — never write the default out, so a room built today
       // and a room built before the material axis existed serialize (and render) identically.
       const floorMat = FLOOR_MATERIALS[opts.floorMat] ? opts.floorMat : null;
-      const label = ROOM_KINDS[kind].label;
+      const label = ROOM_KINDS[kind].label, autoName = (n) => { const name = label + '-' + pad2(n); return Object.values(doc.rooms).some(r => r.name === name) ? autoName(n + 1) : name; };
       doc.rooms[id] = {
-        id, kind, name: opts.name || (label + '-' + pad2(doc._nid - 1)),
+        id, kind, name: opts.name || autoName(doc.order.length + 1),
         rects, floorStyle, floorMat, wallStyle: null, wallMat: null, hullStyle: null, hullMat: null, tier: 0, floorPaint: {}
       };
       doc.order.push(id);
@@ -2863,7 +2863,7 @@ const WorldModel = (() => {
     }
     // the next free link id (l1, l2, …) — ids are never reused while a link still holds one
     function nextLinkId(links) {
-      let n = 0;
+      let n = idFrom;
       for (const l of (links || [])) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) n = Math.max(n, +m[1]); }
       return 'l' + (n + 1);
     }
@@ -4036,7 +4036,7 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
+    const startHistory = (skip) => { undoStack.length = redoStack.length = 0; if (skip > 0) idFrom = doc._nid + Math.floor(skip); };   // UNDO starts here: what setup placed is not the person's edit. skip: a number of this window's own, so that two windows open on one station never give two new things the same id (the later save would put one in the place of the other)
     const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
     // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
     function replaceLayout(layout, setup) {

@@ -4190,7 +4190,7 @@ const App = (() => {
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
       const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
-      station.startHistory?.();   // the desk came with the station: BUILD MODE's UNDO starts after it
+      station.startHistory?.(1 + Math.random() * 1e6);   // the desk came with the station: BUILD MODE's UNDO starts after it. The number: this window's own new ids (two windows)
       // a real floor change, OR a save that just received its station id: the doc on disk is now behind, and the id MUST be durable (see hadStationId)
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();
     }

@@ -69,14 +69,17 @@ function merge3(b, m, s, path, ctx) {
   if (deepEq(m, s)) return m;
   if (typeof m === 'number' && typeof s === 'number') {
     if (typeof b === 'number' && isCounter(path)) return s + (m - b);
-    if (isStamp(path)) return Math.max(m, s);
+    if (isStamp(path) || path[path.length - 1] === '_nid') return Math.max(m, s);   // _nid: the floor's next free id
   }
   if (isObj(m) && isObj(s) && (b === undefined || isObj(b))) {
     const out = {}, bb = b || {};
+    const order = path.join() === 'station' && Array.isArray(m.order) && Array.isArray(s.order);
     for (const k of Object.keys(s).concat(Object.keys(m).filter(k => !has(s, k)))) {
+      if (order && k === 'order') continue;
       const v = merge3(bb[k], m[k], s[k], path.concat(k), ctx);
       if (v !== undefined) out[k] = v;
     }
+    if (order) out.order = roomOrder(deepEq(s.order, bb.order) ? [m.order, s.order] : [s.order, m.order], out.rooms);
     return out;
   }
   const km = keyed(m), ks = keyed(s), kb = b === undefined ? new Map() : keyed(b);
@@ -84,6 +87,8 @@ function merge3(b, m, s, path, ctx) {
   ctx.overrode.push(path.join('.'));   // both changed it: this window's change is the one being saved now — the newest
   return m;
 }
+// the floor's list of rooms names every room of the merged floor: a room both windows' lists do not share was in the save and on no screen
+function roomOrder([first, rest], rooms) { return first.concat(rest.filter(id => !first.includes(id))).filter(id => !isObj(rooms) || has(rooms, id)); }
 function mergeRows(kb, m, km, s, ks, path, ctx) {
   const out = [];
   for (const row of s) {
