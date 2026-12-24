@@ -28,7 +28,7 @@ const WorkflowEdit=(()=>{
       },
       use(line,j,i) {   // the two texts trade places. 'saved': back to the request that is saved
         const rest=others(j), text=i==='saved'?j.request:rest[i];
-        if(text!=null) put(line,j,text,[of(j)?.text||'',...rest.filter((_,n)=>n!==i)].filter(s=>s.trim()));
+        if(text!=null) put(line,j,text,[of(j)?.text||'',...rest.filter((_,n)=>n!==i)].filter(s=>s.trim() && lines(s)!==lines(j.request)));
       },
       forget(line) {for(const t of [...all.values()]) if(t.line===line && saw.get(t.slot)===stand(t)) drop(t.slot);},   // Undo changes
       done(sent) {for(const [id,was] of sent) if(was && stand(all.get(id))===was) drop(id);},   // not what another window typed meanwhile
@@ -174,15 +174,17 @@ const WorkflowEdit=(()=>{
     function requestHTML(r,over) {
       const all=own(r);
       return all.map((j,i)=>{
-        const step=picked(r,j)==='step', id='ws-request-'+i, others=step?[]:typed.others(j), early=r.early.has(j.id) && lines(wordsFor(j))!==lines(j.request);
+        const step=picked(r,j)==='step', id='ws-request-'+i, others=step?[]:typed.others(j);
+        // the box holds words that are not saved: from before, or typed in another window (also while this review stands open)
+        const early=(r.early.has(j.id) || typed.of(j)?.mine===false) && lines(wordsFor(j))!==lines(j.request);
         if(!step) typed.saws(j);
         const alone=r.receipt.summary.length===1, who=alone?'Your schedule':'“'+j.name+'”';
         const other=(say,s,n)=>(say?'<b>'+say+'</b>':'')+'<div class="ws-own-other" tabindex="0">'+esc(s)+'</div>'+
           (over?'':'<div class="ws-own-choice">'+btn('edit-use:'+i+':'+n,'Use this text')+'</div>');
         return '<div class="ws-own-request">'+(step?'<div>'+esc(who+' asks for step 1 only.')+'</div>':
-          '<label for="'+id+'">'+esc(early?'Typed earlier for '+(alone?'your schedule':who)+', not saved yet:':who+(j.earlier?' also asks for:':' also sends its own request:'))+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
+          '<label for="'+id+'">'+esc(early?'Typed for '+(alone?'your schedule':who)+', not saved yet:':who+(j.earlier?' also asks for:':' also sends its own request:'))+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
           '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(j))+'</textarea>'+
-          (early?other('Saved now',j.request,'saved'):'')+
+          (early && !over?other('Saved now',j.request,'saved'):'')+
           others.map((s,n)=>other(n?'':typed.of(j)?'Also typed, not saved yet':'Typed before this request changed',s,n)).join(''))+
           (over?'':'<div class="ws-own-choice">'+toggle('edit-own:'+i,early?'Keep the typed text':others.length?'Keep the text above':'Keep this request',picked(r,j)==='own')+
           toggle('edit-step:'+i,'Use step 1 only',step)+'</div>')+'</div>';
@@ -223,7 +225,7 @@ const WorkflowEdit=(()=>{
       const pick=!review?.busy && /^edit-(own|step):(\d+)$/.exec(action), job=pick && own(review)[pick[2]];
       const swap=!review?.busy && /^edit-use:(\d+):(\d+|saved)$/.exec(action), into=swap && own(review)[swap[1]];
       if(into) {
-        readTyped(review); typed.use(review.view.key,into,swap[2]==='saved'?'saved':+swap[2]); review.met.set(into.id,typed.seen(into)); review.pick.set(into.id,'own'); review.say='';
+        readTyped(review); typed.use(review.view.key,into,swap[2]==='saved'?'saved':+swap[2]); review.met.set(into.id,typed.seen(into)); review.early.add(into.id); review.pick.set(into.id,'own'); review.say='';
         ui.paint(); ui.focus('#ws-request-'+swap[1]);
       }
       if(job) {

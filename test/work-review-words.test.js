@@ -100,7 +100,7 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     a.close(); a = await open(w => { scheduled(w); w.changed('Summarize only the Denver notes.'); }); await row(a); await a.press('Review steps');
     assert.match(a.text(), /Summarize only the Denver notes\./); assert.doesNotMatch(a.text(), /only the Boston notes/);
     assert.equal(box(a), 'Include sales for Boston.');
-    assert.match(a.text(), /Typed earlier for your schedule, not saved yet:.*Saved nowInclude sales for New York\.Use this text/, 'named as what it is, with the saved request beside it');
+    assert.match(a.text(), /Typed for your schedule, not saved yet:.*Saved nowInclude sales for New York\.Use this text/, 'named as what it is, with the saved request beside it');
     await a.press('Apply changes'); await a.settle(); await wait(600);
     assert.match(a.text(), /This request was typed earlier and is not saved yet\. Choose what runs ask for\./);
     assert.equal(jobs[0].prompt, 'Include sales for New York.', 'words from before a restart are never saved without a choice');
@@ -307,6 +307,45 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     const f = await open(scheduled); await editStep(f, 'Collect Boston.'); await wait(600); const g = await open(scheduled); await row(g); await g.press('Save changes');
     await f.type('#ws-purpose', 'Collect Chicago.'); await wait(900); assert.match(g.text(), /The steps changed in another window/);
     await f.type('#ws-purpose', 'Collect Boston.'); await wait(900); assert.doesNotMatch(g.text(), /changed in another window/); assert.ok(g.$('[data-strip="edit-apply"]'));
+  }
+
+  /* ---- what the review calls the text in its box is true (sixth read, R12-62 to R12-64) ---- */
+  {
+    // both reviews open: the other window's words come into this box as not saved, with the saved request beside them
+    fresh(); tell = true;
+    const beside = w => w.doc.documentElement.querySelectorAll('.ws-own-other').map(n => n.textContent);
+    const waits = w => { scheduled(w); w.changed('Summarize only the Boston notes.'); };
+    const a = await open(waits), b = await open(waits); for (const w of [a, b]) { await row(w); await w.press('Review steps'); }
+    await b.type('#ws-request-0', 'Typed in the other window.'); await wait(900);
+    assert.equal(box(a), 'Typed in the other window.');
+    assert.doesNotMatch(a.text(), /also sends its own request:/); assert.match(a.text(), /Typed for your schedule, not saved yet:.*Saved nowInclude sales for New York\./);
+    // to the saved request and back, over and over: each text is there once
+    for (let i = 0; i < 3; i++) {
+      await a.press('Use this text'); assert.deepEqual([box(a), beside(a)], ['Include sales for New York.', ['Typed in the other window.']]);
+      await a.press('Use this text'); assert.deepEqual([box(a), beside(a)], ['Typed in the other window.', ['Include sales for New York.']], 'the saved one, once');
+      assert.match(a.text(), /Saved nowInclude sales for New York\./); assert.doesNotMatch(a.text(), /Also typed/);
+    }
+    // saved from the other window first: the late Apply here is refused, and changes nothing
+    await wait(900); await b.press('Use step 1 only'); await b.press('Apply changes'); await b.settle(); await wait(900);
+    assert.equal(jobs[0].prompt, 'Summarize only the Boston notes.');
+    if (a.$('[data-strip="edit-own:0"]')) await a.press('[data-strip="edit-own:0"]');
+    await a.press('Apply changes'); await a.settle();
+    assert.equal(jobs[0].prompt, 'Summarize only the Boston notes.', 'the other window was first');
+    assert.match(a.text(), /changed|again/i, 'and this one says so: ' + a.text().slice(0, 300));
+  }
+  {
+    // words from before a restart, typed on here, while another window saves another request: this review is over and calls no old request the saved one
+    fresh(); tell = true;
+    let a = await open(scheduled); await editStep(a, 'Summarize only the Boston notes.'); await a.press('Save changes');
+    await a.type('#ws-request-0', 'Only Boston.'); await wait(600); a.close();
+    const b = await open(scheduled); await row(b); await b.press('Save changes');
+    assert.match(b.text(), /Typed for your schedule, not saved yet:.*Saved nowInclude sales for New York\./);
+    await b.type('#ws-request-0', 'Only Boston, and Rome.'); await wait(600);
+    a = await open(scheduled); await row(a); await a.press('Save changes'); await a.type('#ws-request-0', 'Include Chicago.');
+    await wait(100); await a.press('[data-strip="edit-own:0"]'); await a.press('Apply changes'); await a.settle(); await wait(1100);
+    assert.equal(jobs[0].prompt, 'Include Chicago.');
+    assert.match(b.text(), /This change was saved or undone in another window/); assert.equal(box(b), 'Only Boston, and Rome.', 'what was typed stays to read');
+    assert.doesNotMatch(b.text(), /Saved now|New York/);
   }
 
   /* ---- the Inbox choice ---- */
