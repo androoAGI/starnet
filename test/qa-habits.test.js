@@ -1,4 +1,4 @@
-/* node test/qa-habits.test.js — what the habit journeys (scripts/qa/journeys-habits.mjs, H1 to H7) promise before any browser opens:
+/* node test/qa-habits.test.js — what the habit journeys (scripts/qa/journeys-habits.mjs, H1 to H8) promise before any browser opens:
    a station they boot never meets the profile or the keys of whoever runs them, the stand-in for an outside agent runs nothing,
    and every check keeps one name. The Guardian files a finding under that name, and a blocked step reports by it. */
 'use strict';
@@ -12,7 +12,7 @@ const H = require('../scripts/qa/journeys-habits.mjs');
 const QA = path.join(__dirname, '..', 'scripts', 'qa');
 const source = fs.readFileSync(path.join(QA, 'journeys-habits.mjs'), 'utf8');
 
-A.eq(H.HABITS.map(h => h.id), ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7'], 'seven journeys, in order');
+A.eq(H.HABITS.map(h => h.id), ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8'], 'eight journeys, in order');
 
 /* ---- the station's surroundings ---- */
 {

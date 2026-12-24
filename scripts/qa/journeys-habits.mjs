@@ -1,8 +1,8 @@
-/* scripts/qa/journeys-habits.mjs — H1 to H7: the habits of someone who uses StarNet every day.
+/* scripts/qa/journeys-habits.mjs — H1 to H8: the habits of someone who uses StarNet every day.
  *
  * WHY: every other check opens a screen and looks at it. People also leave a screen and come back, close StarNet and reopen
  * it, rename things, edit something that already has results, hold Enter, and meet a model that fails. The 0.17.0 review
- * found 51 problems that way with every other check green. These seven journeys do those things.
+ * found 51 problems that way with every other check green. These eight journeys do those things.
  *
  * HOW THEY WORK
  *   - They run from scripts/qa/journeys.mjs (`npm run qa:journeys`, `--only H` for these alone, `--only H3` for one). Each
@@ -177,7 +177,7 @@ export function strangerEnv(home) {
 
 const KEYS = {
   Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], Tab: ['Tab', 9], Backspace: ['Backspace', 8], Delete: ['Delete', 46], ' ': ['Space', 32, ' '],
-  ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], Home: ['Home', 36], End: ['End', 35]
+  ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], Home: ['Home', 36], End: ['End', 35], F10: ['F10', 121]
 };
 
 export class Station {
@@ -333,7 +333,7 @@ export class Station {
       const e = find();
       if (!e) return null;
       const box = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
-      const inView = () => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y); return h && (e === h || e.contains(h) || h.contains(e)); };
+      const inView = () => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y); return h && (e === h || e.contains(h)); };
       if (!inView()) e.scrollIntoView({ block: 'nearest' });
       const frames = () => new Promise(r => { const t = setTimeout(r, 250); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });
       const was = box(); await frames(); const [x0, y0, w, h] = box();
@@ -377,6 +377,23 @@ export class Station {
       }
     }
     this.note('pressed ' + (words || sel) + (presses > 1 ? ` (${presses} times: it moved or was redrawn under the pointer)` : ''));
+  }
+  /** Rest the pointer on something without pressing. */
+  async hover(sel, words, options) {
+    const s = await this.spot(sel, words, options);
+    if (!s || !s.on) throw new CannotDo((words || sel) + ' cannot be pointed at: it is ' + (s ? 'covered by ' + s.cover : 'not on the screen'));
+    for (const x of [s.x - 3, s.x]) await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: s.y });
+    this.note('pointed at ' + (words || sel));
+    await sleep(250);
+  }
+  /** The other mouse button. */
+  async rightClick(sel, words, options) {
+    await this.hover(sel, words, options);
+    const { x, y } = await this.spot(sel, words, options), at = { x, y, button: 'right', clickCount: 1 };
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
+    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+    this.did[this.did.length - 1] = 'right-clicked ' + (words || sel);
+    await sleep(150);
   }
   /** Turn the mouse wheel over something. */
   async wheel(sel, down) {
@@ -1439,6 +1456,109 @@ async function habitOutsideAgent(me) {
   });
 }
 
+/* ═══════════════════════════ H8: a crew list somebody has been using ═══════════════════════════ */
+
+/* 0.17.0 was installed with a crew list whose chats had no options and whose agents never closed. Every check was green: each made-up
+   crew had nothing new and nothing failed, so its closed agents were empty. This one is used: new, failed and old chats everywhere. */
+async function habitCrewList(me) {
+  const OLD = Array.from({ length: 9 }, (_, i) => ({ id: 'ws_old' + i, title: 'Older job ' + (i + 1), history: talk('Job ' + (i + 1), 'Done.') }));
+  await me.boot({ seed: lived({ crew: [RHEA], chats: [
+    { id: 'ws_general', title: 'General', history: talk('Morning.', 'Good morning.') },
+    { id: 'ws_new1', title: 'Harbor report', history: talk('Write the harbor report.', 'The report is written.') },
+    { id: 'ws_bad1', title: 'Ferry times', history: talk('Look up the ferry times.', 'I could not reach the page.') }, ...OLD,
+    { id: 'ws_new2', title: 'Lunch menu', agent: 'rhea', history: talk('Tidy the lunch menu.', 'It is tidy.') },
+    { id: 'ws_bad2', title: 'Price list', agent: 'rhea', history: talk('Check the prices.', 'I could not finish.') },
+    { id: 'ws_new3', title: 'Opening hours', agent: 'rhea', history: talk('Write the hours.', 'They are written.') },
+    { id: 'ws_read', title: 'Window sign', agent: 'rhea', history: talk('Draft a sign.', 'Here is the sign.') }
+  ], patch: doc => { for (const w of doc.workstreams) {
+    if (/^ws_(new|bad)/.test(w.id)) { w.lastActiveAt = Date.now() - 6e5; w.lastReadAt = Date.now() - 6e6; }
+    if (/^ws_bad/.test(w.id)) { w.lastRunOk = false; w.lastRunReason = 'error'; }
+  } } }) });
+  await me.open();
+  const head = agent => me.click('#crew .crew-row .crew-nm', agent);
+  // a chat is known by its name on the screen, as a person knows it: the rows that had no options carried no id either
+  const ROWS = `[...document.querySelectorAll('#cf-stack .ws-row')].filter(r => r.checkVisibility() && Workstreams.list().some(w => Workstreams.titleOf(w) === r.querySelector('.ws-title')?.textContent))`;
+  const under = agent => me.js(`(() => { const t = document.querySelector('.cf-drawer[data-owner="${agent}"]'); return t && t.checkVisibility() ? [...t.querySelectorAll('.ws-row')].filter(r => r.checkVisibility()).map(r => r.querySelector('.ws-title')?.textContent || '') : []; })()`);
+  const MENU = '.ws-menu:not(#cf-tools)', menu = () => me.js(`[...document.querySelectorAll('${MENU} .ws-menu-item')].map(b => b.textContent.trim())`);
+  const WANT = ['Rename', 'Pin to top', 'Export .md', 'Export .json', 'Archive', 'Delete'];
+
+  const REST = 'A closed agent shows none of its chats, however many are new or failed';
+  const LAMP = 'What a closed agent keeps to itself still shows as one lamp on it';
+  const SHUT = 'An agent you closed stays closed when StarNet is opened again';
+  await me.part([['S2', REST], ['S2', LAMP], ['S2', SHUT]], async () => {
+    await me.unfold('RHEA');
+    if (!(await me.untilThat(async () => (await under('rhea')).length >= 3, 3000))) throw new CannotDo('RHEA’s chats never came up');
+    await head('RHEA');
+    const left = await me.untilThat(async () => (await under('rhea')).length === 0 && 'none', 3000) || await under('rhea');
+    await me.check('S2', REST, left === 'none', 'under RHEA: ' + J(left));
+    const lamp = await me.js(`(() => { const r = document.querySelector('#crew .crew-row[data-agent-id="rhea"]'); return [r.querySelector('.cf-count').dataset.lamp || '', r.getAttribute('aria-description') || '']; })()`);
+    await me.check('S2', LAMP, lamp[0] === 'failed' && /1 failed, 2 new/.test(lamp[1]), 'the lamp is ' + J(lamp[0]) + ', spoken ' + J(lamp[1]));
+    await sleep(900); await me.reopen(); await sleep(1500);
+    const after = await under('rhea');
+    await me.check('S2', SHUT, !after.length && await me.sees('#crew .crew-row .crew-nm', 'RHEA'), 'under RHEA: ' + J(after));
+  });
+
+  const KEY = 'Every chat in the crew list shows its options when the pointer rests on it';
+  const SAME = 'The right mouse button opens the same options on every chat';
+  const HANDS = 'The keyboard opens them too';
+  await me.part([['S1', KEY], ['S1', SAME], ['S1', HANDS]], async () => {
+    const without = [], other = [], looked = [];
+    let n = 0;
+    // RHEA is closed: whatever chat a closed agent still shows has its options too. Then with both agents open.
+    for (const both of [false, true]) {
+    if (both) await me.unfold('RHEA');
+    await me.unfold('NOVA'); await sleep(500);
+    n = await me.js(ROWS + '.length');
+    if (n < (both ? 6 : 3)) throw new CannotDo('only ' + n + ' chats are on the screen');
+    for (let i = 0; i < n; i++) {
+      const name = await me.js(`(() => { const all = ${ROWS}, r = all[${i}]; for (const x of all) x.removeAttribute('data-h8'); r?.setAttribute('data-h8', ''); return r?.querySelector('.ws-title')?.textContent; })()`);
+      if (!name) continue;
+      looked.push((both ? '' : 'closed: ') + name);
+      await me.hover('[data-h8]');
+      if (!(await me.js(`(() => { const k = document.querySelector('[data-h8] .ws-kebab'); return !!k && k.checkVisibility({ opacityProperty: true, visibilityProperty: true }); })()`))) { without.push(name); other.push(name + ' nothing'); continue; }
+      await me.rightClick('[data-h8]');
+      // General is the station's own chat: it is never archived or deleted
+      const has = await menu(); if (J(has) !== J(name === 'General' ? WANT.slice(0, 4) : WANT)) other.push(name + ' ' + J(has));
+      await me.press('Escape'); await me.until(`!document.querySelector('${MENU}')`, 1500);
+    } }
+    await me.check('S1', KEY, !without.length, without.length ? 'no options on ' + J(without) : looked.length + ' looked at, all have them: ' + looked.join(', '));
+    await me.check('S1', SAME, !other.length, other.length ? J(other) : n + ' chats, the same entries');
+    await me.js(`${ROWS}.find(r => r.querySelector('.ws-title').textContent === 'Lunch menu').focus()`);
+    await me.press('F10', { shift: true });
+    const typed = await menu();
+    await me.check('S1', HANDS, typed.length === WANT.length, J(typed)); await me.press('Escape');
+  });
+
+  const NAMED = 'A chat is renamed where it stands';
+  const ASKS = 'Delete asks once more before a chat is gone';
+  const GONE = 'Deleting a chat takes that chat and no other';
+  await me.part([['S1', NAMED], ['S1', ASKS], ['S1', GONE]], async () => {
+    await me.openChat('Harbor report', 'NOVA');   // so RHEA's chats are the short rows beside the open ones
+    await me.unfold('RHEA'); await me.openChat('Harbor report', 'NOVA');
+    const row = (title) => ['#cf-stack .ws-row', title];
+    await me.rightClick(...row('Opening hours')); await me.click(MENU + ' .ws-menu-item', 'Rename');
+    await me.press('a', { ctrl: true }); await me.type('Door hours'); await me.press('Enter');
+    const named = await me.until(`Workstreams.titleOf(Workstreams.get('ws_new3')) === 'Door hours'`, 3000);
+    await me.check('S1', NAMED, !!named && await me.sees(...row('Door hours')), 'the chat is called ' + J(await me.js(`Workstreams.titleOf(Workstreams.get('ws_new3'))`)));
+    const all = await me.js('Workstreams.list().length');
+    await me.rightClick(...row('Door hours')); await me.click(MENU + ' .ws-menu-item', 'Delete');
+    const still = await me.js(`!!Workstreams.get('ws_new3')`);
+    await me.check('S1', ASKS, still && /confirm/i.test(J(await menu())), still ? 'the menu asks: ' + J((await menu()).pop()) : 'the chat was gone at the first press');
+    await me.click(MENU + ' .ws-menu-item', 'Confirm delete');
+    await me.until(`!Workstreams.get('ws_new3')`, 3000);
+    const now = await me.js(`[!!Workstreams.get('ws_new3'), Workstreams.list().length]`);
+    await me.check('S1', GONE, !now[0] && now[1] === all - 1, `${all} chats before, ${now[1]} after`);
+  });
+
+  const LONG = 'A long list of chats stays folded to its newest while you look at it';
+  await me.part([['S3', LONG]], async () => {
+    await me.unfold('NOVA'); await sleep(800);
+    const seen = new Set();
+    for (let i = 0; i < 40; i++) { seen.add((await under('agent')).length); await sleep(60); }
+    await me.check('S3', LONG, seen.size === 1 && [...seen][0] >= 3 && [...seen][0] < 11, 'chats on the screen over two and a half seconds: ' + [...seen].join(', '));
+  });
+}
+
 /* ═══════════════════════════ the list ═══════════════════════════ */
 
 export const HABITS = [
@@ -1448,7 +1568,8 @@ export const HABITS = [
   { id: 'H4', name: 'what runs by itself runs when you said', fn: habitSchedules },
   { id: 'H5', name: 'first setup keeps every word you say', fn: habitFirstSetup },
   { id: 'H6', name: 'when something goes wrong, there is a way on', fn: habitFailures },
-  { id: 'H7', name: 'an outside agent is never made to do a job twice', fn: habitOutsideAgent }
+  { id: 'H7', name: 'an outside agent is never made to do a job twice', fn: habitOutsideAgent },
+  { id: 'H8', name: 'a used crew list closes, and every chat has its options', fn: habitCrewList }
 ];
 
 /** Run one habit on its own station and browser, and close both whatever happens. */

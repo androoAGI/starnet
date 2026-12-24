@@ -35,7 +35,7 @@
  *   J4  summon → assign → deliverable → OPEN — build a workshop deliverable and prove the
  *       /workshop-run jail actually SERVES it 200 + runnable html + opaque-origin sandbox CSP.
  *   J5  parityCheck(step) — the reusable sim↔truth sweep every journey calls (exported for reuse).
- *   H1-H7  the habits of someone who uses StarNet every day: leave and come back, close and reopen, rename, edit what
+ *   H1-H8  the habits of someone who uses StarNet every day: leave and come back, close and reopen, rename, edit what
  *       already has results, meet a failing model (journeys-habits.mjs). Each boots its own station and browser.
  *
  * LAWS (Charter Part 5 + StarNet task doctrine):
