@@ -74,6 +74,7 @@
   min-width: 0; max-width: 100%; padding-inline: 5px;
   color: var(--text); font-size: 16px; line-height: 1.15;
 }
+.ws-options > .ws-room-context { padding-inline: 0; }
 .ws-strip .ws-room-context > * { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .ws-strip .ws-room-context > :first-child { color: var(--ph-bright); }
 .ws-strip .ws-room-context label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

@@ -135,7 +135,7 @@ const WorkflowStrip = (() => {
     const start = l => l ? ui.nextRun?.(l) || (ui.starts(l) || 'Checking…').replace(/^by hand only$/, 'Manual').replace(/^by hand · /,'') : 'Manual';
     // Use the station portrait, framed on the head like the Crew rail.
     const face = (a,w=30) => '<span class="ws-porthole" aria-hidden="true"'+crewInk(a)+'>'+
-      thumb(a,w*2,Math.round(w*2.5),'ws-portrait')+'</span>';
+      thumb(a,w*2,Math.round(w*2.5),'ws-portrait',true)+'</span>';
     const warn = s => { d.note = s; d.bad = true; S.told = true; paint(); };
     const edits=typeof WorkflowEdit!=='undefined' && ui.post && WorkflowEdit.create({
       ui,btn,esc,name,warn:text=>{page='';floorReview=null;warn(text);},active:view=>current() && view===d && !running() && !ui.building(),
@@ -891,7 +891,7 @@ const WorkflowStrip = (() => {
       const top='<div class="ws-actions">'+btn('options','‹ Steps')+
         (edit?btn('discard',d.pendingId || l?'Undo changes':'Discard draft'):
           btn('locate',locate)+(l.route ? (reusable(l)?btn('archive','Archive workflow'):'') : btn('layout','Edit conveyor in Build')))+
-        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>'+roomBox(l,true);
+        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>'+(l?'<b class="ws-options-name">'+esc(title(l))+'</b>':'')+roomBox(l,true);
       if (edit) return '<div class="ws-options">'+top+
         (!l && !d.pendingId && d.tasks.length===1?btn('templates','Templates'):'')+
         (d.example?'<div class="ws-reference"><b>Original reply · for reference only</b>\n'+esc(d.example)+'</div>':'')+'</div>';
@@ -901,7 +901,7 @@ const WorkflowStrip = (() => {
         (steps?.length?'<b>Step rooms · '+esc(steps.join(' → '))+'</b>':'')+
         (l.route?'<div>'+esc(reusable(l)?l.route.physical?'Dedicated conveyor. Personal desks stay separate.':'Animated handoffs use existing computers.':'One-time runs leave the floor unchanged.')+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
-          const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
+          const date=j.startedAt?new Date(j.startedAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
           // Which run was which: the first line of its request, and what it cost.
           const asked=String(ui.asked?.(j) || j.text || '').trim().split('\n')[0].trim();
