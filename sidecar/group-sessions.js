@@ -264,23 +264,40 @@ function makeGroupSessions(d) {
     // An @handle is a member's stable id, or a member's NAME — the LONGEST member name the text after the @ starts
     // with, so "@RESEARCHER 2" (a name allocName mints, with a space) is RESEARCHER 2 and never RESEARCHER.
     const plain = String(b.text || '').replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
-    const crew = roster(), mem = crew.filter(a => here.includes(a.id)), ids = [];
+    const crew = roster(), ids = [], picked = new Map();
+    for (const p of Array.isArray(b.picked) ? b.picked : []) {
+      if (!Number.isInteger(p?.at) || picked.has(p.at)) fail('The selected mention changed. Pick the agent again.');
+      picked.set(p.at, p);
+    }
     for (const m of plain.matchAll(/(?:^|\s)@(?=[\w-])/g)) {
       const rest = plain.slice(m.index + m[0].length), h = rest.match(/^[\w-]+/)[0];
       if (h.toLowerCase() === 'all') return here.slice();
+      // A picker choice binds this occurrence to the selected ID. A removed agent's
+      // former name must never silently give their message to a different member.
+      const at = m.index + m[0].length - 1, pick = picked.get(at);
+      if (pick) {
+        if (pick.handle !== h) fail('The selected mention changed. Pick the agent again.');
+        const id = identifier(pick.agentId);
+        if (!here.includes(id)) fail('@' + h + ' is no longer in this chat. Pick another agent or add them again.');
+        if (!ids.includes(id)) ids.push(id);
+        picked.delete(at);
+        continue;
+      }
       // the longest NAME on the whole crew that the text starts with — so "@SCOUT 2" is SCOUT 2 even when only SCOUT
       // sits in this chat (then it is refused as "not in this chat", never sent to SCOUT)
       const hits = crew.filter(a => rest.slice(0, a.name.length).toLowerCase() === a.name.toLowerCase() && !/[\w-]/.test(rest.charAt(a.name.length)));
       const best = Math.max(0, ...hits.map(a => a.name.length)), longest = hits.filter(a => a.name.length === best);
-      const exact = best > h.length ? [] : mem.filter(a => a.id === h);   // a longer name beats a bare id token
-      const inChat = exact.length ? exact : longest.filter(a => here.includes(a.id));
+      const exact = best > h.length ? [] : crew.filter(a => a.id === h);   // a longer name beats a bare id token
+      const matches = exact.length ? exact : longest;
+      const inChat = matches.filter(a => here.includes(a.id));
       if (inChat.length === 1) { if (!ids.includes(inChat[0].id)) ids.push(inChat[0].id); continue; }
       if (inChat.length > 1) fail('Unknown or ambiguous @' + h + '; choose a participant from autocomplete');
-      const outside = longest.length ? longest : crew.filter(a => a.id === h);
+      const outside = matches;
       if (outside.length === 1) fail(outside[0].name + ' is not in this chat yet. Add them from the @ list, then send.');
       if (outside.length > 1) fail('Unknown or ambiguous @' + h + '; choose a participant from autocomplete');
       fail('Unknown @' + h + ': no one in this chat has that name. Pick an agent from the @ list, or wrap it in `backticks` to send it as text.');
     }
+    if (picked.size) fail('The selected mention changed. Pick the agent again.');
     if (ids.length) return ids;
     if (b.replyTo) {
       const m = g.messages.find(x => x.id === b.replyTo);

@@ -31,6 +31,37 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
     await assert.rejects(api.send(g.id, { key: 'bad', text: '@Missing do it' }), /Unknown/);
     await api.send(g.id, { key: 'quote', text: 'Discuss `@Missing`' }); await api.idle(g.id);
     assert.equal(seen.at(-1).t.agentId, 'agent');
+    // A pick is bound to one occurrence and one live agent, even if its handle also
+    // matches another person's name. Ordinary typed names still use longest match.
+    {
+      const regular = deps.roster;
+      let crew = [regular()[0], { id: 'scout', name: 'SCOUT' }, { id: 'scout-2', name: 'SCOUT 2' },
+        { id: 'copy', name: 'COPY' }, { id: 'copy-2', name: 'COPY' }];
+      deps.roster = () => crew;
+      const chat = await api.create({ members: crew.map(a => a.id) });
+      const scout = [{ at: 0, handle: 'scout', agentId: 'scout' }];
+      const copy = [{ at: 0, handle: 'copy', agentId: 'copy' }];
+      const send = async (key, text, picked) => {
+        const before = seen.length;
+        await api.send(chat.id, { key, text, picked }); await api.idle(chat.id);
+        return seen.slice(before).map(o => o.t.agentId);
+      };
+      assert.deepEqual(await send('selected', '@scout 2 more ideas', scout), ['scout']);
+      assert.deepEqual(await send('typed', '@scout 2 more ideas'), ['scout-2']);
+      assert.deepEqual(await send('mixed', '@scout 2 ideas and @scout 2 too', scout), ['scout', 'scout-2']);
+      assert.deepEqual(await send('everyone', '@all hello'), chat.members);
+      assert.deepEqual(await send('chosen', '@copy help', copy), ['copy']);
+      const state = await api.get(chat.id);
+      await api.configure(chat.id, { revision: state.revision, members: chat.members.filter(id => id !== 'copy') });
+      const runs = seen.length;
+      await assert.rejects(send('removed', '@copy help', copy), /no longer in this chat/);
+      await assert.rejects(send('outside', '@copy help'), /not in this chat/);
+      crew = crew.filter(a => a.id !== 'copy');
+      await assert.rejects(send('gone', '@copy help', copy), /no longer in this chat/);
+      assert.equal(seen.length, runs, 'no new message to the other COPY');
+      assert.deepEqual(await send('chosen', '@copy help', copy), [], 'an already accepted send remains idempotent');
+      deps.roster = regular;
+    }
     state = await api.get(g.id);
     await assert.rejects(api.configure(g.id, { revision: 0, members: ['agent'] }), /changed/);
     const rev = state.revision;

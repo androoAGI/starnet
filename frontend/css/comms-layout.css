@@ -530,6 +530,9 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.ac
          after a different agent, just as the stamped rows already do. */
       &.agent:not(.gc-cont) > .who { display: inline-block; margin-bottom: 4px; }
       &.user > .who, &.user > .cmsg-head .who { position: absolute; clip-path: inset(50%); }
+      /* Match direct COMMS. Keep the copy key beside the line and the timestamp above it. */
+      &.user { max-width: min(90%, 100% - 28px); margin-top: 25px; }
+      &.user > .cmsg-copy { top: 0; left: -28px; right: auto; }
       &.user > .cmsg-head { position: absolute; top: -21px; right: 0; pointer-events: none; }
       & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; }
       &:not(:hover,:focus-within) .cmsg-ts { opacity: 0; }

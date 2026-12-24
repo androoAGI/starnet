@@ -146,6 +146,7 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     discussion.events.click[0]();
     A.eq([pressed(), info.textContent, bar.hidden], [[discussion.id], 'All in order', true], 'choosing closes the menu and changes who replies');
     A.ok(/in order/.test(p.el('chat-input').placeholder), 'the input follows the discussion setting');
+    A.ok(/All in order/.test(trigger.attrs['data-tip']) && !trigger.attrs.title, 'one current station tooltip after switching the audience');
     trigger.events.click[0]();
     independent.events.click[0]();
     A.eq([pressed(), info.textContent], [[independent.id], 'Separate replies'], 'the separate answer choice changes the label');
@@ -221,7 +222,7 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     p.G.bind(p.ws); await p.settle();
     A.eq(p.text('gc-mode-info'), 'Answering NOVA', 'a waiting question takes precedence over the selected mode');
     p.ctx.Composer = { touched() {}, hasAttachments: () => true }; p.G.refreshRecipients();
-    A.ok(/New request/.test(p.el('gc-audience').attrs.title) && !p.el('chat-input').placeholder.startsWith('Answer '), 'a staged file cannot be an answer to a pending question');
+    A.ok(/New request/.test(p.el('gc-audience').attrs['data-tip']) && !p.el('chat-input').placeholder.startsWith('Answer '), 'a staged file cannot be an answer to a pending question');
     p.ctx.Composer.hasAttachments = () => false; p.G.refreshRecipients();
     p.log().find(e => e.attrs['aria-label'] === 'Reply to NOVA').events.click[0]();
     await p.G.sendText('> @COPY was the example');
@@ -235,6 +236,72 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     A.eq(choices.length, 2, 'both the broadcast and a person named All can be selected');
     await choices[1].events.click[0](); await p.settle();
     A.eq(box.value, '@copy ', 'choosing a person named All uses a stable, non-broadcast address');
+  }
+
+  // OV10. Exercise the real composer's draft lifecycle. The coordinator records a send once per key,
+  // before the page receives its acknowledgment, even if the response is lost on the way back.
+  async function replyPage(firstAck) {
+    const p = page(base()), input = p.el('chat-input'), other = { id: 'other', agentId: 'agent', history: [] };
+    p.ctx.Workstreams.all = () => [p.ws, other];
+    p.ctx.Workstreams.watchUnsent = () => {};
+    vm.runInContext(read('frontend/app/composer.js') + '\nglobalThis.Composer = Composer;', p.ctx);
+    const C = p.ctx.Composer;
+    C.connect({ input, files: () => [], set() {}, changed: () => p.G.refreshRecipients(), agent: () => 'agent', waiting: () => [], held: () => false });
+    const show = async ws => { p.leave(ws.id); C.show(ws); p.G.bind(ws); await p.settle(); };
+    await show(p.ws);
+    const transport = p.ctx.fetch, delivered = new Map();
+    p.ctx.fetch = async (url, opts) => {
+      const response = await transport(url, opts);
+      if (opts?.body) {
+        const request = p.posts.at(-1);
+        if (!delivered.has(request.key)) delivered.set(request.key, [request.text, request.recipients, request.replyTo]);
+        if (p.posts.length === 1) await firstAck();
+      }
+      return response;
+    };
+    const type = text => { input.value = text; for (const fn of input.events.input) fn(); };
+    const select = name => p.log().find(e => e.attrs['aria-label'] === 'Reply to ' + name).events.click[0]();
+    const send = async () => {
+      const text = input.value.trim(), ok = await p.G.sendText(text, { attachments: [], attachmentAgent: p.ws.agentId });
+      if (ok) C.sent(p.ws.id, text, []);
+      return ok;
+    };
+    return { p, input, type, select, send, deliveries: () => [...delivered.values()], roundTrip: async () => { await show(other); await show(p.ws); } };
+  }
+  {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const t = await replyPage(() => pending);
+    t.type('First message');
+    const first = t.send(); await t.p.settle();
+    A.eq(t.deliveries(), [['First message', [], null]], 'the first request reached the group before its response');
+    A.eq(await t.send(), false, 'a second send while waiting cannot submit the first message twice');
+    t.type('Second message'); t.select('COPY');
+    release(); A.ok(await first, 'the earlier send completed');
+    A.eq([t.input.value, t.p.text('gc-mode-info')], ['Second message', 'To COPY'], 'late acknowledgment preserves the new words and target');
+    A.ok(await t.send(), 'send the newer draft');
+    A.eq(t.deliveries(), [['First message', [], null], ['Second message', ['copy'], 'b1']], 'the newer draft goes to the selected speaker');
+    A.eq(t.p.posts.length, 2, 'only two requests were made');
+  }
+  for (const scenario of ['unchanged', 'switch chats', 'change target']) {
+    const t = await replyPage(() => { throw new Error('Response lost after commit'); });
+    const original = ['Please check', ['copy'], 'b1'];
+    t.type(original[0]); t.select('COPY');
+    A.eq(await t.send(), false, scenario + ': a lost acknowledgment leaves the send unconfirmed');
+    A.eq(t.deliveries(), [original], scenario + ': original send was committed');
+    if (scenario === 'switch chats') await t.roundTrip();
+    const changed = scenario === 'change target';
+    if (changed) t.select('NOVA');
+    A.eq([t.input.value, t.p.text('gc-mode-info')], [original[0], changed ? 'To NOVA' : 'To COPY'], scenario + ': draft and target before retry');
+    A.ok(await t.send(), scenario + ': retry was acknowledged');
+    const [first, retry] = t.p.posts;
+    A.ok(first.key && retry.key && (first.key !== retry.key) === changed, scenario + ': only a new target needs a new key');
+    const expected = changed ? [original, [original[0], ['agent'], 'a1']] : [original];
+    A.eq(t.deliveries(), expected, scenario + ': retries do not duplicate or silently redirect a delivery');
+    A.eq([t.input.value, t.p.G.aimOf(t.p.ws.id)], ['', null], scenario + ': the confirmed draft and target clear together');
+    t.type(original[0]); t.select(changed ? 'NOVA' : 'COPY');
+    A.ok(await t.send(), scenario + ': an intentional repeat after confirmation succeeds');
+    A.eq(t.deliveries(), [...expected, expected.at(-1)], scenario + ': the repeat creates one fresh delivery');
   }
 
   /* ---- 3. B1 ---- */

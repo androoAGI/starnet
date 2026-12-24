@@ -326,6 +326,18 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.equal(at.find('chat-input').attrs['aria-activedescendant'], 'gc-mention-1');
   assert.equal((await at.key('Escape')).handled, true); assert.equal(at.find('gc-mentions').children.length, 0, 'Esc closes the @ menu');
   await at.type('/help @pe'); assert.equal(at.find('gc-mentions').children.length, 0, 'a slash command never opens the @ menu');
+  // An in-flight invite must not edit the next draft or clear a newer reply aimed in this same chat.
+  const lateInvite = deferred();
+  at.request((_, b) => b?.op === 'invite' ? lateInvite.promise : Promise.resolve(ok(group(atMembers))));
+  await at.type('@th');
+  await at.key('Enter');
+  assert.equal(at.sent.at(-1).body.op, 'invite');
+  await at.type('Rewrite for Peer');
+  at.ctx.GroupChat.aimAt('direct', { selected: ['peer'], replyTo: 'newer' });
+  lateInvite.resolve(ok(group([...atMembers, 'third']))); await settle();
+  assert.equal(at.find('chat-input').value, 'Rewrite for Peer');
+  assert.deepEqual([...at.ctx.GroupChat.aimOf('direct').selected], ['peer'], 'late invitation preserves the newer recipient');
+  assert.equal(at.ctx.GroupChat.aimOf('direct').replyTo, 'newer');
 
   // ---- @handles typed out in a direct chat resolve exactly or not at all ----
   const T = (t, ws = { id: 'x', agentId: 'agent' }) => [...at.ctx.GroupChat.mentionTargets(t, ws)];
@@ -344,7 +356,7 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
 
   // ---- "@SCOUT" is never written when another name extends it ("@SCOUT " + "2 more" would read as SCOUT 2) ----
   const scouts = await boot({ crew: [{ id: 'agent', name: 'Lead' }, { id: 'scout', name: 'SCOUT' }, { id: 'scout-2', name: 'SCOUT 2' }] });
-  scouts.request((url, b) => Promise.resolve(!b ? success() : ok(group(b.members))));
+  scouts.request((url, b) => Promise.resolve(ok(group(b?.members || ['agent', 'scout']))));
   await scouts.type('@scout');
   const scoutRow = walk(scouts.find('gc-mentions')).find(e => e.attrs.role === 'option' && /^\s*SCOUT\s/.test(text(e)) && !/SCOUT 2/.test(text(e)));
   assert.ok(scoutRow, 'SCOUT is offered'); scoutRow.events.click(); await settle();
@@ -352,6 +364,40 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   const S = t => [...scouts.ctx.GroupChat.mentionTargets(t, { id: 'x', agentId: 'agent' })];
   assert.deepEqual(S('@SCOUT 2 more ideas'), ['scout-2'], 'a typed handle resolves to the LONGEST crew name, as the backend will');
   assert.deepEqual(S('@SCOUT, then'), ['scout'], 'the shorter name still resolves on its own');
+  assert.deepEqual(scouts.sent.find(x => x.body?.op === 'create').body.members, ['agent', 'scout'], 'direct conversion seats only the picked scout');
+  const askScout = '@scout 2 more ideas';
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.deepEqual(scouts.sent.at(-1).body.picked, [{ at: 0, handle: 'scout', agentId: 'scout' }], 'the chosen agent travels with the converted chat’s send');
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.equal(scouts.sent.at(-1).body.picked, undefined, 'a confirmed pick does not bind a later typed handle');
+  await scouts.type('@sc');
+  await scouts.key('Enter');
+  await scouts.type('');
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.equal(scouts.sent.at(-1).body.picked, undefined, 'erasing a pick restores normal multiword name matching');
+
+  // The first COPY can leave before send. The other COPY must not inherit the request.
+  const copies = await boot({ crew: [roster[0], { id: 'copy', name: 'COPY' }, { id: 'copy-2', name: 'COPY' }] });
+  const duplicates = group(['agent', 'copy', 'copy-2'], { id: 'dupes' });
+  const opened = { id: duplicates.id, conversationMode: 'group', agentId: 'agent', history: [] };
+  copies.request(async (_, body) => body?.op === 'send'
+    ? { status: 400, ok: false, json: async () => ({ error: '@copy is no longer in this chat. Pick another agent or add them again.' }) }
+    : ok(duplicates));
+  copies.ctx.GroupChat.bind(opened); await settle();
+  await copies.type('@co'); await copies.key('Enter');
+  await copies.type('@copy for help');
+  await copies.type('  ask @copy for help');
+  duplicates.members = ['agent', 'copy-2'];
+  copies.ctx.GroupChat.bind({ id: 'other', agentId: 'agent', history: [] });
+  copies.ctx.GroupChat.bind(opened); await settle();
+  const draft = copies.find('chat-input').value;
+  assert.equal(await copies.ctx.GroupChat.sendText(draft), false);
+  assert.deepEqual(copies.sent.at(-1).body.picked, [{ at: 4, handle: 'copy', agentId: 'copy' }], 'a moved pick stays bound across chat switches');
+  assert.match(text(copies.find('gc-notice')), /no longer in this chat/);
+  assert.equal(copies.find('chat-input').value, draft, 'refusal leaves the draft in place');
 
   // ---- two Enters during one conversion make ONE group ----
   const twice = await boot({ general: true });

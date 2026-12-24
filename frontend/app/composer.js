@@ -71,8 +71,8 @@ const Composer = (() => {
   // parts = the messages that waited their turn, then what was in the box: they are one unsent text now
   // to = whom of a group the words in the box are for (group-chat.js)
   function reopen(id, at, parts, to) {
-    if (to) GroupChat.aimAt(id, to);
     const text = textOf(parts), files = parts.flatMap(p => p.files);
+    if (to) GroupChat.aimAt(id, to, text);
     boxes.set(id, { text, files }); opened.set(id, { at, parts, text, files: files.slice() });
   }
   // …as long as the box holds exactly that: once you go on from it, it is a box like any other
@@ -108,14 +108,17 @@ const Composer = (() => {
      A save is plain text: a key in the words is cut out of it and says so (Workstreams.cutKeys). In the box it stays as it is. */
   function draftOf(id) {
     const o = given(id), parts = queue(id).concat(asked.filter(a => a.id === id && a.text).map(a => ({ text: a.text, files: [], asked: !a.unsent })), o ? o.parts : held(id));
-    const to = !empty(parts[parts.length - 1]) && typeof GroupChat !== 'undefined' && GroupChat.aimOf(id);
+    const last = parts[parts.length - 1];
     return parts.every(empty) ? null : parts.map((p, i) => {
       const files = p.files.filter(f => f.ref).map(f => f.ref);
       const part = { text: Workstreams.cutKeys(p.text), files, again: p.files.filter(f => !f.ref).map(f => f.lost || f.name) };
       const owners = files.filter(attachmentOwner).map(ref => [ref.path, attachmentOwner(ref)]);
       if (owners.length) part.uploadOwners = Object.fromEntries(owners);
       if (p.asked) part.asked = true;
-      if (to && i === parts.length - 1) part.to = to;
+      if (i === parts.length - 1 && !empty(last) && typeof GroupChat !== 'undefined') {
+        const to = GroupChat.aimOf(id, part.text);
+        if (to) part.to = to;
+      }
       return part;
     });
   }
