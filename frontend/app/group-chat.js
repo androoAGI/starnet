@@ -1,7 +1,8 @@
 /* Group DM UI: backend-owned membership, dispatch and transcript; direct COMMS stays intact. */
 'use strict';
 const GroupChat = (() => {
-  let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
+  let active = null, group = null, root, timer, replyTo = null, roster = [], selected = [];
+  const sending = new Map();   // group id -> the message on its way there (its end)
   let aimed = '';
   const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
   // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
@@ -236,7 +237,7 @@ const GroupChat = (() => {
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
         ws.lastActiveAt = g.updatedAt;
         if (Workstreams.activeId && Workstreams.activeId() === g.id) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
-        if (typeof Composer !== 'undefined') Composer.arrived(ws);
+        if (typeof Composer !== 'undefined') Composer.arrived(ws, g);
       }
     }
     return ws;
@@ -315,10 +316,13 @@ const GroupChat = (() => {
   let mode = 'lead';
   const modeKey = id => 'starnet.gc.mode.' + id;
   function restoreMode(id) {
+    mode = savedMode(id);
+    showMode();
+  }
+  function savedMode(id) {
     let saved;
     try { saved = localStorage.getItem(modeKey(id)); } catch (_) {}
-    mode = replyModes.includes(saved) ? saved : 'lead';
-    showMode();
+    return replyModes.includes(saved) ? saved : 'lead';
   }
   function showMode(route = addresses($('chat-input')?.value)) {
     const info = $('gc-mode-info'), g = group?.id === active?.id ? group : null;
@@ -388,13 +392,13 @@ const GroupChat = (() => {
     }
     return [...out];
   }
-  function addresses(value) {
+  function addresses(value, aim = { selected, replyTo }) {
     const plain = addressText(value);
     const addressed = /(?:^|\s)@(?=[\w-])/.test(plain), everyone = /(?:^|\s)@all(?![\w-])/i.test(plain);
     // A typed address overrides both parts of a clicked reply until that address is deleted.
     const handles = addressed && !everyone ? addressees(value, plain) : [];
     const mentions = handles.length === 1 ? handles[0] : handles.length + ' mentioned';
-    return { addressed, everyone, mentions, recipients: addressed ? [] : selected, reply: addressed ? null : replyTo };
+    return { addressed, everyone, mentions, recipients: addressed ? [] : aim.selected, reply: addressed ? null : aim.replyTo };
   }
   function closeAudience(focus = false) {
     $('gc-modes').hidden = true;
@@ -808,7 +812,7 @@ const GroupChat = (() => {
     $('gc-header').hidden = !enabled;
     $('comms-idbar').classList.toggle('gc-group', enabled);
     $('comms-idbar').hidden = false;
-    for (const id of ['chat-log', 'chat-queued']) { const e = $(id); if (e) e.style.display = enabled ? 'none' : ''; }
+    if ($('chat-log')) $('chat-log').style.display = enabled ? 'none' : '';   // (what waits above the box is shown in a group too)
     $('chat-inputrow').style.display = '';
     root.hidden = !enabled;
     // the message box says who hears it: in a group, everyone (the lead answers an un-@ed message)
@@ -1445,11 +1449,14 @@ const GroupChat = (() => {
       // anchored: this chat already works in that folder, so one that is gone does not refuse the group: it starts without it, and says so
       : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
-    const still = !active || active.id === origin.id;
+    // you went on writing to General's own agent: that draft and its files stay there, and so do you
+    const writing = general && opts.sending && typeof Composer !== 'undefined' && !Composer.isEmpty(origin.id);
+    const still = (!active || active.id === origin.id) && !writing;
     // the words and files in General's box travel with the conversation (any other chat keeps its id, so its box is already
-    // the group's). If you left General meanwhile only a message you sent to the group goes along: an agent may have opened it.
-    if (general && (still || opts.sending) && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
+    // the group's). A message sent to the group has left the box and goes by itself (chat.js holdForUploads).
+    if (general && still && !opts.sending && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
     if (pickerFor === origin.id) pickerFor = g.id;
+    if (writing && active?.id === origin.id && typeof StationUI !== 'undefined') StationUI.notify?.('The new group “' + g.title + '” is in your chat list.', 'good', undefined, { go: { ws: g.id } });
     if (!still) return g;   // you moved on while it was created: it waits in the rail, you are not pulled back
     active = null;   // a same-id conversion must rebind COMMS (bind returns early for the session it already shows)
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(g.id);
@@ -1802,7 +1809,7 @@ const GroupChat = (() => {
     return true;
   }
 
-  function confirmSend(id, originalTarget, picked) {
+  function confirmSend(id, originalTarget, picked, waited) {
     unconfirmed.delete(id);
     clearMentionBindings(id, picked);
     // A click always installs a fresh target array, even when it names the same agent again.
@@ -1811,7 +1818,7 @@ const GroupChat = (() => {
     if (active?.id !== id) return;
     if (selected === originalTarget) { selected = []; replyTo = null; }
     if (mentionCtx && !sameMention()) closeMentions();
-    say('');
+    if (!waited) say('');   // (one that waited cleared the line as it was entered: what is there now is about another message)
     recipientLabel();
   }
 
@@ -1819,19 +1826,46 @@ const GroupChat = (() => {
   // first one arrived, only an emptied box says so.
   function leaveAttempt(value) {
     const now = String(value || '').trim(), attempt = active && unconfirmed.get(active.id);
-    if (!attempt || busy || now === attempt.text) return;
+    if (!attempt || sending.has(active.id) || now === attempt.text) return;
     const here = group?.id === active.id ? group : null, arrived = attempt.questionId
       ? here?.questions?.some(q => q.id === attempt.questionId && q.state !== 'pending') : here?.messages?.some(m => m.key === attempt.key);
     if (!now || arrived) unconfirmed.delete(active.id);
   }
 
+  /* WHAT A MESSAGE IS SENT WITH IS FIXED WHEN SEND IS PRESSED (0.17.0 review, F1): its chat, whom it is for, what it answers and
+     how many reply. A file may still be uploading then, and all of it can be chosen anew for the next message meanwhile. */
+  function asEntered(value) {
+    const here = group?.id === active.id ? group : null;
+    return { id: active.id, agentId: active.agentId, text: String(value || '').trim(), selected, replyTo, mode, picked: mentionBindings(active.id, value),
+      paused: here?.paused, projectRoot: active.projectRoot || here?.projectRoot, question: here?.questions?.find(q => q.state === 'pending') };
+  }
+  // …of a message that waits: it takes its agents along, out of the box (`to`, as a draft keeps them). made = the new group its words asked for
+  function order(value, made) {
+    if (made) return { id: made.id, agentId: made.leadId, text: String(value || '').trim(), selected: [], replyTo: null, mode: savedMode(made.id), picked: [], paused: made.paused, projectRoot: made.projectRoot };
+    const o = asEntered(value), draft = mentionDrafts.get(o.id), lead = draft ? draft.text.length - draft.text.trimStart().length : 0;
+    const picks = draft && draft.text.trim() === o.text ? draft.picks.map(p => ({ at: p.at - lead, handle: p.handle, agentId: p.agentId })) : null;
+    if (selected.length || picks) o.to = { replyTo, selected: selected.slice(), ...(picks ? { picks } : {}) };
+    aimAt(o.id, null); say('');
+    return o;
+  }
+  // it did not go and its words are back in the box: so are its agents, unless the box is about something else by now
+  function reaim(id, to, text) {
+    const now = active?.id === id ? { replyTo, selected } : aims.get(id);
+    if (to && !now?.selected.length && !mentionDrafts.has(id)) aimAt(id, to, text);
+  }
   async function sendText(value, options = {}) {
-    if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
-    const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
-    const originalTarget = selected, text = String(value || '').trim();
-    const picked = mentionBindings(id, text);
-    const projectRoot = active.projectRoot || group?.projectRoot;
-    const { addressed, everyone, recipients, reply } = addresses(value);
+    if (!String(value || '').trim() && !options.attachments?.length) return false;
+    const waited = !!options.order;
+    if (!waited && (!active || active.conversationMode !== 'group' || sending.has(active.id))) return false;
+    while (waited && sending.has(options.order.id)) await sending.get(options.order.id);
+    const entered = options.order || asEntered(value), going = dispatch(entered, value, options, waited);
+    sending.set(entered.id, going);
+    try { return await going; } finally { if (sending.get(entered.id) === going) sending.delete(entered.id); }
+  }
+  async function dispatch(entered, value, options, waited) {
+    const { id, paused, projectRoot, mode, selected: originalTarget } = entered, agentId = options.attachmentAgent || entered.agentId;
+    const text = String(value || '').trim(), picked = text === entered.text ? entered.picked : [];
+    const { addressed, everyone, recipients, reply } = addresses(value, entered);
     const round = !addressed && !reply && !recipients.length && mode !== 'lead';
     const independent = mode === 'independent' && (round || everyone);
     // Use the actual routing decision, never just the words. A changed target must not
@@ -1840,17 +1874,16 @@ const GroupChat = (() => {
       projectRoot || '', (options.attachments || []).map(f => f.id)]);
     let attempt = unconfirmed.get(id);
     if (attempt?.action !== action) {
-      const question = group?.questions?.find(q => q.state === 'pending');
+      const question = entered.question;
       const answering = question && !addressed && !options.attachments?.length &&
         (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId));
       attempt = { action, text, key: uid(), questionId: answering ? question.id : null };
     }
-    busy = true;
     try {
       if (attempt.questionId) {
         unconfirmed.set(id, attempt);
         await answerQuestion(id, attempt.questionId, text);
-        confirmSend(id, originalTarget, picked);
+        confirmSend(id, originalTarget, picked, waited);
         return true;
       }
       const artifactIds = [];
@@ -1875,16 +1908,20 @@ const GroupChat = (() => {
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
-      confirmSend(id, originalTarget, picked);
+      confirmSend(id, originalTarget, picked, waited);
       if (active?.id === id && !(group?.revision > result.revision)) { group = result; paint(); }
       return true;
     } catch (e) {
       if (e.refused) unconfirmed.delete(id);   // the station said no: nothing of it is under way, the next press asks anew
       if (active?.id === id) showError(e);
-      else if (typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
+      else if (!waited && typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
       return false;
-    } finally { busy = false; }
+    }
   }
+  // the last message of this group: did its answer get lost? Then nobody knows whether it arrived
+  const unsure = id => unconfirmed.has(id);
+  // …the key it went out with: words saved as a draft meanwhile are known by it when the group shows them (composer.js went)
+  function keyOf(id, text) { const a = unconfirmed.get(id); return a && !a.questionId && a.text === String(text || '').trim() ? a.key : ''; }
   function isBusy() { return !!(group && group.id === active?.id && group.turns.some(t => ['queued', 'held', 'connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping'].includes(t.state))); }
   async function stop() {
     const id = active?.id; if (!id) return;
@@ -2097,5 +2134,5 @@ const GroupChat = (() => {
     states.delete(id); aims.delete(id); unconfirmed.delete(id); mentionDrafts.delete(id);
   }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

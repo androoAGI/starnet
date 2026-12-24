@@ -161,7 +161,9 @@ const { open, settle } = require('./helpers/chat-rig.js');
     const made = p.station.hold('/api/groups create');
     await p.send('@finn read the brief'); await p.go(mira); await made();
     A.eq([p.now().id, p.files(), p.box()], [mira.id, [], ''], 'the chat you went to has nothing of it');
-    await p.go([...p.station.groups.keys()][0]); A.eq([p.files(), p.box()], [['brief.txt'], '@finn read the brief'], 'it waits in the group\'s box');
+    const group = [...p.station.groups.values()][0], said = group.messages.filter(m => m.author === 'user').map(m => [m.content, m.artifactIds.map(id => group.artifacts.find(a => a.id === id).name)]);
+    A.eq(said, [['@finn read the brief', ['brief.txt']]], 'you pressed Send: it goes to the group it asked for, file and all (0.17.0 review, F9: it used to wait there unsent, without a word)');
+    await p.go(group.id); A.eq([p.files(), p.box()], [[], ''], 'and is not waiting in the group\'s box as well');
     await p.go(general); A.eq([p.files(), p.box()], [[], ''], 'and is not in General as well');
   }
 

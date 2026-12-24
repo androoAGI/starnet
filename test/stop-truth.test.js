@@ -64,7 +64,7 @@ function stopRig(opts) {
   const promptStart = src.indexOf('  const promptNeeds = new Map();');
   const promptEnd = src.indexOf('  function backgroundPermissionNotify(', promptStart);
   A.ok(settleStart > 0 && settleEnd > settleStart && promptStart > 0 && promptEnd > promptStart, 'the bell settlement helpers are present');
-  const helperNames = ['function restoreQueued', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
+  const helperNames = ['function restoreQueued', 'function sayHere', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
     'function steerWire', 'function markSentNowLanded', 'function restoreSentNow', 'function settleSentNow', 'function giveBack', 'function returnHeld', 'function stopReportHolding',
     'function sentNowDisk', 'function keepSentNow', 'function sentNowOverdue', 'function dropSentNow', 'function releaseSentNow', 'function reconcileSentNow', 'async function askSentNow',
     'function sentNowVerdict', 'function shownSteer', 'function showSentNowRead'];

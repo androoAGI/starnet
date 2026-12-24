@@ -97,7 +97,12 @@ function makeStation(opts) {
     if (route === '/api/consent') return reply({ ok: true, decision: body.decision });
     if (route === '/api/slash/catalog') return reply(Slash.catalog({ skills: s.skills }));
     if (route === '/api/slash/dispatch') { const out = Slash.dispatch(body.input, { skills: s.skills }); return reply(out, out.status || 200); }
-    if (route === '/api/transcript') { const chat = at.searchParams.get('stream'); return reply(project(chat, s.store.view('display', chat, { limit: 200 }))); }
+    if (route === '/api/transcript') {   // the newest rows, or (after) the next ones behind a row, oldest first: sidecar/index.js serveTranscript
+      const chat = at.searchParams.get('stream'), limit = Math.max(1, Math.min(500, Number(at.searchParams.get('limit')) || 200));
+      if (!at.searchParams.has('after')) return reply(project(chat, s.store.view('display', chat, { limit })));
+      const page = s.store.pageAfter(chat, Number(at.searchParams.get('after')), limit);
+      return reply(Object.assign({}, project(chat, page.rows), { cursor: { last: page.last, count: page.rows.length, more: page.more } }));
+    }
     if (route === '/api/turn-identity') return reply(dual.status());
     if (route === '/api/turn-identity/retract') { const r = s.store.retract({ streamId: body.streamId, turnId: body.turnId, rowIds: body.rowIds, reason: 'undo' }); return r.state === 'done' ? reply({ ok: true, targets: r.targets, rowId: r.rowId }) : reply({ error: r.why }, 409); }
     if (route === '/api/turn-identity/retractions') { const p = s.store.cacheRetractions(body.streamId, body.rowIds); return p.retracted ? reply(Object.assign({ streamId: body.streamId, retracted: p.retracted }, p.unproved && { unproved: p.unproved })) : reply({ error: 'unproved', code: 'TRANSCRIPT_UNVOUCHED' }, 503); }
@@ -105,8 +110,12 @@ function makeStation(opts) {
     if (route === '/api/transcript/rows') return reply({ streams: s.store.rowsByIdsBatch(body.streams).map((one, i) => Object.assign({}, one, { streamId: body.streams[i].streamId, turns: project(body.streams[i].streamId, one.rows).turns })) });
     // the station's own record of a finished run (run.record), read for the run's line and receipt
     if (route === '/api/runs') return reply({ runs: s.runs.filter(r => r.record && r.id === at.searchParams.get('runId')).map(r => Object.assign({ runId: r.id, agentId: r.agent, streamId: r.chat, reason: 'done', outcome: 'succeeded', toolTrace: [], artifacts: [] }, r.record)) });
+    // what runs here now, and what a closed page left behind (sidecar/index.js handleStateSnapshot, serveRunRecoveries)
+    if (route === '/api/state/snapshot') return reply({ ts: now(), runs: s.runs.filter(r => live.has(r.id)).map(r => ({ runId: r.id, agentId: r.agent, streamId: r.chat })), prompts: [], summons: [], queues: [] });
+    if (route === '/api/run-recoveries') return reply({ recoveries: [] });
     if (route === '/api/stt') return reply({ text: s.heard || '' });
     if (route === '/api/file') { const f = s.uploads.find(u => u.path === at.searchParams.get('path') && u.agent === at.searchParams.get('agent')); return f ? new Response(f.text) : reply({ ok: false }, 404); }
+    if (route === '/api/groups' && body && body.op !== 'attach' && Buffer.byteLength(init.body) > (2 << 20)) return reply({ ok: false, error: 'Group request is too large.' }, 413);   // sidecar/group-run-files.js readRequest
     if (route === '/api/groups') return s.group(at.searchParams.get('id'), body);
     return reply({ ok: true });
   };
@@ -114,13 +123,13 @@ function makeStation(opts) {
   s.group = (id, body) => {
     const yes = result => reply({ ok: true, result }), g = s.groups.get(body ? body.id : id);
     if (!body && !id) return yes({ groups: [...s.groups.values()], roster: s.crew });
-    if (body && body.op === 'create') { const made = { id: body.id, title: body.title, members: body.members, leadId: body.leadId, revision: 1, paused: false, updatedAt: Date.now(), turns: [], artifacts: [], questions: [], messages: (body.history || []).map((m, i) => ({ id: 'h' + i, author: m.role === 'user' ? 'user' : body.leadId, content: m.content, at: m.ts || 1 })) }; s.groups.set(made.id, made); return yes(made); }
+    if (body && body.op === 'create') { const made = { id: body.id, title: body.title, members: body.members, leadId: body.leadId, revision: 1, paused: false, ...(body.earlier ? { earlier: body.earlier } : {}), updatedAt: Date.now(), turns: [], artifacts: [], questions: [], messages: (body.history || []).map((m, i) => ({ id: 'h' + i, author: m.role === 'user' ? 'user' : body.leadId, content: m.content, at: m.ts || 1 })) }; s.groups.set(made.id, made); return yes(made); }
     if (!g) return reply({ ok: false, error: 'Group not found' }, 404);
     if (!body) return yes(g);
     g.revision++;
     if (body.op === 'invite' && !g.members.includes(body.agentId)) g.members.push(body.agentId);
     if (body.op === 'attach') g.artifacts.push({ id: 'art' + (g.artifacts.length + 1), attachmentKey: body.key, agentId: 'user', name: body.name, text: Buffer.from(body.content, 'base64').toString() });
-    if (body.op === 'send') g.messages.push({ id: 'm' + g.messages.length, author: 'user', content: body.text, at: Date.now(), artifactIds: body.artifactIds });
+    if (body.op === 'send') g.messages.push({ id: 'm' + g.messages.length, key: body.key, author: 'user', content: body.text, at: Date.now(), artifactIds: body.artifactIds });
     if (body.op === 'answerQuestion') { const q = g.questions.find(x => x.id === body.questionId); q.state = 'answered'; q.answer = body.text; }
     return yes(structuredClone(g));
   };
@@ -202,8 +211,8 @@ async function open(opts) {
     log: () => document.getElementById('chat-log').textContent,
     // time passes on the page's clock and the station's (timers stay in real time)
     pass(ms) { station.late += ms; },
-    // …and one that was set for exactly ms runs now
-    async ring(ms) { for (const [t, one] of [...slow]) if (one.ms === ms) { clearTimeout(t); slow.delete(t); one.fn(); } await settle(); },
+    // …and one that was set for exactly ms (or one that ms(its time) picks) runs now
+    async ring(ms) { for (const [t, one] of [...slow]) if (typeof ms === 'function' ? ms(one.ms) : one.ms === ms) { clearTimeout(t); slow.delete(t); one.fn(); } await settle(); },
     mic: () => mics[mics.length - 1],
     // leave the page the way a closed window does: hidden, then gone
     async close() { document.visibilityState = 'hidden'; document.hidden = true; document.dispatchEvent(Dom.event('visibilitychange')); window.dispatchEvent(Dom.event('pagehide', { bubbles: false })); page.gone = true; await settle(); },

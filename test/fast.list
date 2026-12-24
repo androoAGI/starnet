@@ -991,6 +991,7 @@ test/composer-paste-limit.test.js
 test/composer-autogrow.test.js
 test/composer-files.test.js
 test/composer-refused.test.js
+test/send-is-what-you-sent.test.js
 test/composer-dictation.test.js
 test/composer-draft-keys.test.js
 test/composer-dictation-enter.test.js
