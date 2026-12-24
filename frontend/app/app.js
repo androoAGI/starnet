@@ -743,11 +743,11 @@ const App = (() => {
      focus follows whichever workstream is active (switchWorkstream calls it with the stream's agentId). */
   function liveAgents() { return [...agents.values()]; }
   function reorderCrew(ids) { if (typeof CrewOrder === 'undefined' || !CrewOrder.reorder(agents, ids)) return false; persist(); pushRoster(); if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents()); renderRail(); return true; }   // CREW ORDER (crew-order.js): the CREW drag lays the registry out in the Commander's order; save, sidecar roster, COMMS rail follow
-  // Resolve stable body IDs on click. Keep the dossier fallback outside the crew rail.
-  function openWorldAgent(agentId) {
+  // Resolve stable body IDs on click: the chat, or the dossier with the right button and outside the crew rail.
+  function openWorldAgent(agentId, dossier) {
     const i = liveAgents().findIndex(a => a && a.id === agentId);
     if (i < 0 || typeof StationUI === 'undefined' || !StationUI.openAgent) return false;
-    if (typeof CrewRail !== 'undefined' && CrewRail.talk(agentId)) return true;
+    if (!dossier && typeof CrewRail !== 'undefined' && CrewRail.talk(agentId)) return true;
     StationUI.openAgent(i);
     return true;
   }
@@ -3369,10 +3369,10 @@ const App = (() => {
     el('btn-wake').onclick = onWake;
     // Enter commits from ANY of the core text fields (name / key / model), not just the name — so a Commander
     // who fills the key or types a model slug and hits Enter wakes the agent instead of nothing happening.
-    const enterWakes = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onWake(); } };
+    const enterWakes = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) onWake(); } };   // a held Enter never answers "press WAKE again"
     el('in-name').onkeydown = enterWakes;
     // Enter reaches WAKE before the box says it changed: a key just typed asks for its list first (the click on WAKE leaves the box, which does)
-    el('in-key').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && genesisFrom !== genesisRoute() && el('in-key').onchange) el('in-key').onchange(); enterWakes(e); };
+    el('in-key').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && !e.repeat && genesisFrom !== genesisRoute() && el('in-key').onchange) el('in-key').onchange(); enterWakes(e); };
     wireModelField();   // #in-model is a search combobox over #model-pop; it owns its keydown (Enter picks a row, else WAKEs)
     // provider toggle + ChatGPT sign-in wiring; selectProviderUI() also loads the right model catalog.
     // Clear the model on a real USER switch so the new provider's own newest model fills it instead of a
