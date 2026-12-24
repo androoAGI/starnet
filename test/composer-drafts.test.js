@@ -139,11 +139,11 @@ const PAUSED = 2400;   // longer than the pause in typing after which the statio
     await p.go(mira.id); await p.go(nova.id); A.eq([p.box(), count(p, 'not sent')], ['book the train', 0], 'and that was said once');
   }
 
-  { // a command the station was still answering: it may have been carried out, so nobody says it was not
+  { // a command the station was still answering (one it carries out itself): it may have been carried out, so nobody says it was not
     let p = await open(); await p.go(p.chat('Budget', 'agent'));
-    p.station.hold('/api/slash/dispatch'); p.type('/queue call the bank'); p.press('Escape'); p.press('Enter'); await p.settle();
+    p.station.hold('/api/slash/dispatch'); p.type('/routine call the bank'); p.press('Escape'); p.press('Enter'); await p.settle();
     A.eq(p.box(), '', 'the command left the box'); p = await p.reopen();
-    A.eq([p.box(), count(p, 'not sent'), count(p, 'StarNet closed before your command was answered — it is back in the message box.')], ['/queue call the bank', 0, 1], 'it is back after a restart, and that is what the chat says');
+    A.eq([p.box(), count(p, 'not sent'), count(p, 'StarNet closed before your command was answered — it is back in the message box.')], ['/routine call the bank', 0, 1], 'it is back after a restart, and that is what the chat says');
   }
 
   { // COMMS starts over on the same page (a reconnect)

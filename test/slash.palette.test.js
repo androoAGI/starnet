@@ -215,5 +215,49 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     A.ok(g.querySelectorAll('sys-doors').length === 1 && g.querySelectorAll('sys-door').length === 2, 'two keys on one line share ONE door row');
     A.ok(!/consent-btn/.test(DOOR_SRC), 'a system door is the system register\'s own key, not an approval card\'s consent key');
   }
-  A.report('slash.palette.test');
+  /* THE LIST, RUN FOR REAL (0.17 audit, AGY-07): moving the highlight rebuilt every row, which sent the list back to its top: the arrows walked
+   out of sight and a hover jumped the list away from under the pointer. And only Escape in the message box ever put it away. */
+{
+  const HEAD = 26, ROW = 30, VIEW = 240;
+  const mk = tag => { const cls = () => n.className.split(/\s+/).filter(Boolean); const n = { tag, className: '', id: '', kids: [], attrs: {}, scrollTop: 0, hidden: true, textContent: '',
+    classList: { toggle: (c, on) => { const l = cls().filter(x => x !== c); if (on) l.push(c); n.className = l.join(' '); }, contains: c => cls().includes(c), add: c => n.classList.toggle(c, true) },
+    setAttribute: (k, v) => { n.attrs[k] = v; }, removeAttribute: k => { delete n.attrs[k]; }, getAttribute: k => n.attrs[k], appendChild: c => { n.kids.push(c); c.up = n; return c; }, contains: x => x === n || n.kids.some(k => k.contains && k.contains(x)),
+    get firstElementChild() { return n.kids[0]; }, get clientHeight() { return VIEW; }, get offsetHeight() { return n.className === 'slash-head' ? HEAD : ROW; }, get offsetTop() { const i = n.up.kids.indexOf(n); return i ? HEAD + (i - 1) * ROW : 0; },
+    querySelectorAll: () => n.kids.filter(k => k.classList.contains('slash-item')), querySelector: () => n.kids.find(k => k.classList.contains('slash-item') && k.classList.contains('sel')) || null };
+    Object.defineProperty(n, 'innerHTML', { set() { n.kids = []; n.scrollTop = 0; } }); return n; };
+  const pop = mk('div'), input = mk('textarea'), on = { document: {}, window: {}, input: {} }, ran = [];
+  input.addEventListener = (k, f) => { on.input[k] = f; }; input.value = '/';
+  const names = Array.from({ length: 20 }, (_, i) => ({ name: 'c' + i, desc: '' }));
+  const fns = ['closeSlash', 'dismissSlash', 'moveSlash', 'selectSlash', 'revealSlash', 'renderSlash', 'isSlashOpen'].map(f => A.fnBody(src, 'function ' + f + '(')).join('\n');
+  const from = src.indexOf('      // The list belongs to the message box'), wiring = from < 0 ? '' : src.slice(from, src.indexOf('\n    }\n', from));
+  const L = new Function('el', 'input', 'document', 'window', 'runSlash', 'completeSlashValue', 'names',
+    "let slashItems = names, slashSel = 0, slashValueMode = null, slashAway = false; const SLASH_OPT_ID = i => 'slash-opt-' + i;\n" + fns + '\n' + wiring
+    + "\nreturn { render: () => { slashItems = names; renderSlash(); el().hidden = false; }, move: moveSlash, sel: () => slashSel, away: () => slashAway };")(
+    () => pop, input, { createElement: mk, addEventListener: (k, f) => { on.document[k] = f; } }, { addEventListener: (k, f) => { on.window[k] = f; } }, c => ran.push(c.name), () => {}, names);
+  const rows = () => pop.kids.slice(1), seen = i => HEAD + i * ROW >= pop.scrollTop + HEAD && HEAD + (i + 1) * ROW <= pop.scrollTop + VIEW;
+  L.render(); const first = rows();
+  for (let i = 0; i < 14; i++) L.move(1);
+  A.eq([L.sel(), rows()[14].classList.contains('sel'), rows()[14].attrs['aria-selected'], input.attrs['aria-activedescendant']], [14, true, 'true', 'slash-opt-14'], 'the arrows walk the highlight, for the eye and for a screen reader');
+  A.ok(seen(14), 'the highlighted row is in sight below the heading (list at ' + pop.scrollTop + ')');
+  A.ok(rows().every((r, i) => r === first[i]), 'the rows are the same rows: moving the highlight never rebuilds the list');
+  const stood = pop.scrollTop, over = i => { const r = rows()[i]; if (r.onmousemove) r.onmousemove({ movementX: 1, movementY: 0 }); else r.onmouseenter({}); };
+  over(12);
+  A.eq([L.sel(), pop.scrollTop], [12, stood], 'pointing at a row lights it and leaves the list where it is');
+  if (rows()[9].onmousemove) rows()[9].onmousemove({ movementX: 0, movementY: 0 });
+  A.eq(L.sel(), 12, 'a list that moves under a resting pointer keeps the row that was chosen');
+  for (let i = 0; i < 12; i++) L.move(-1);
+  A.eq([L.sel(), pop.scrollTop], [0, 0], 'back at the first row the heading shows again');
+  L.move(-1); A.ok(L.sel() === 19 && seen(19), 'up from the first row lands on the last, in sight');
+  const key = k => { const e = { key: k, preventDefault() { e.held = true; }, stopPropagation() { e.kept = true; } }; if (on.window.keydown) on.window.keydown(e); return !!(e.held && e.kept); };
+  if (on.document.pointerdown) on.document.pointerdown({ target: input }); A.eq(pop.hidden, false, 'a press in the message box keeps the list');
+  if (on.document.pointerdown) on.document.pointerdown({ target: rows()[3] }); A.eq(pop.hidden, false, 'and so does a press on one of its rows');
+  if (on.document.pointerdown) on.document.pointerdown({ target: mk('div') }); A.eq([pop.hidden, L.away()], [true, true], 'a press anywhere else puts it away, and the catalog landing late does not bring it back');
+  A.eq(key('Escape'), false, 'with the list away Escape is not ours');
+  L.render(); A.eq([key('a'), pop.hidden], [false, false], 'another key is left alone'); A.eq([key('Escape'), pop.hidden], [true, true], 'Escape puts the list away from wherever the keyboard is');
+  L.render(); if (on.input.blur) on.input.blur({ relatedTarget: null }); A.eq(pop.hidden, false, 'the window losing focus keeps it');
+  if (on.input.blur) on.input.blur({ relatedTarget: mk('button') }); A.eq(pop.hidden, true, 'the keyboard moving on to another control puts it away');
+  A.ok(/!slashAway && input && input\.value/.test(A.fnBody(src, 'function warmSlashCatalog(')), 'the late catalog asks first');
+}
+
+A.report('slash.palette.test');
 })().catch(e => { console.error(e); process.exit(1); });

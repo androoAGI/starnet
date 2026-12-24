@@ -209,6 +209,8 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         & > .cmsg-head { padding-left: 0; margin-bottom: 4px; gap: 6px; min-height: 26px;
           & .who { --sn-type-control: 18px; letter-spacing: .065em; } }
         & > .body { padding: 0 0 0 13px; border-left: 1px solid rgba(var(--ph-rgb), .55); }
+        /* The next paragraph of the same answer: a paragraph's space, and one unbroken rail. */
+        &.ts-repeat { margin-top: 0; & > .body { padding-top: .5em; } }
       }
 
       & > .cmsg-repeat {
@@ -224,24 +226,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
           color: var(--focus-copy);
           background: rgba(var(--ph-rgb), .12);
         }
-      }
-
-      /* Let the key size its own column next to Copy. No shift on hover.
-         On touch and small panels the action stays visible below the text. */
-      @media (hover: hover) and (pointer: fine) {
-        @container vx-comms (min-width: 400px) {
-          /* .repeat-row (repeatwork.js) = the row holds a header and this key. A class, never :has(): "every child but these" after
-             a :has() re-styles the whole page on any change. Written twice to weigh what the two :has() it replaced weighed. */
-          &.agent.repeat-row.repeat-row:not(.ts-repeat) {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            & > .cmsg-head { grid-area: 1 / 1; padding-right: 6px; }
-            & > .cmsg-repeat { grid-area: 1 / 2; align-self: start; margin: 0 34px 0 0; }
-            & > :not(.cmsg-head, .cmsg-repeat, .cmsg-copy) { grid-column: 1 / -1; min-width: 0; }
-            &:not(:hover, :focus-within) > .cmsg-repeat { opacity: 0; }
-          }
-        }
-      }
+      }   /* one key for each finished job, below its last words, at every panel width (repeatwork.js) */
     }
     & > .cmsg-timebreak + .cmsg.user:not(.brief) { margin-top: 6px; }
     & > .tool-rail { margin: 14px 0 0; }
@@ -305,8 +290,11 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
     & > .comms-presence.cf-linked:not(.open),
     & .tool-chip.ok:not(.open) .tc-stat { display: none; }
     & .tool-chip.ok .tc-exp { margin-left: auto; }
-    & > .comms-presence.cf-linked.open { margin-block: 8px; }
-    & > .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
+    & .comms-presence.cf-linked.open { margin-block: 8px; }
+    /* open under the speaker line: on the answer's own text edge */
+    & > .cmsg > .comms-presence.cf-linked.open { margin: 0 0 2px 14px; }
+    & > .cmsg > .run-fold { margin: 0 0 8px 14px; }
+    & .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
 
     & .cmsg-empty {
       width: 100%;
@@ -323,7 +311,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         letter-spacing: .02em;
         text-wrap: balance;
       }
-      & .cmsg-empty-hint { display: none; }
+      & .cmsg-empty-hint:not(.said) { display: none; }
       & .cmsg-empty-chips { margin-top: 24px; gap: 0; }
       & .cmsg-starter-row { display: block; width: 100%; border-top: 1px solid rgba(var(--ph-rgb), .24); }
       & .cmsg-starter {

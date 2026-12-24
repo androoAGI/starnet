@@ -53,12 +53,14 @@ const { open, makeStation } = require('./helpers/chat-rig.js');
     const { p, nova, mira } = await pair();
     await p.go(nova);
     const answer = p.station.hold('/api/slash/dispatch');
-    await p.send('/queue call the bank'); await p.go(mira); p.type('for mira'); await answer();
+    await p.send('/routine call the bank'); await p.go(mira); p.type('for mira'); await answer();
     A.eq(runs(p), [], 'it is not carried out in the chat you opened: no other agent is given its words');
     A.eq(p.box(), 'for mira', 'whose box is not touched');
     A.eq(p.toasts.map(t => t.text).pop(), BACK, 'a notice says where it is');
-    await p.go(nova); A.eq(p.box(), '/queue call the bank', 'back in its own chat');
-    await p.send(); A.eq(runs(p), [['agent', 'call the bank']], 'and it runs from there');
+    await p.go(nova); A.eq(p.box(), '/routine call the bank', 'back in its own chat');
+    // a command the page carries out itself does not wait for the station: it is done in the chat it was typed in
+    p.station.hold('/api/slash/dispatch'); await p.send('/queue call the bank'); await p.go(mira);
+    A.eq(runs(p), [['agent', 'call the bank']], 'and one the page does itself is given to the agent it was typed for, however late the station is');
   }
 
   { // a skill's draft that arrives after the chat changed, and a skill the station no longer has

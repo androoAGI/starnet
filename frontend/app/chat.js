@@ -270,7 +270,7 @@ const Chat = (() => {
     let card = find();
     if (!card && activeWs && typeof Channels !== 'undefined' && Channels.pendingAllOf) {
       const p = Channels.pendingAllOf(activeWs.id).find(x => x && String(x.promptId) === id);
-      if (p) { permissionRow(p, activeWs); card = find(); }
+      if (p) { drawAskAgain(p); card = find(); }
     }
     if (!card) return false;
     noteAskLanding();   // NEEDS YOU › Review / Answer: the card it lands on is never under an offer panel
@@ -733,16 +733,12 @@ const Chat = (() => {
   function settleSummaryUnderReply(card) {
     if (!card || !card.parentNode) return;
     const fold = card.nextElementSibling && card.nextElementSibling.classList.contains('run-fold') ? card.nextElementSibling : null;
-    let anchor = null;
-    for (let n = (fold || card).nextElementSibling; n; n = n.nextElementSibling) {
-      // a note the Commander sent mid-run belongs to this run's stretch; only their next real turn ends it
+    const open = card.parentNode !== log && card.closest ? card.closest('.cmsg') : null; let anchor = open;   // open under its speaker line (contextstrip.js): it stays there
+    for (let n = (open || fold || card).nextElementSibling; n; n = n.nextElementSibling) {
       if (!n.classList.contains('steer-echo') && n.classList.contains('user')) break;
       if (n.classList.contains('cmsg') && n.classList.contains('agent') && !n.matches('.nudge,.consent,.turnin,.tool,.deliverable')) anchor = n;
     }
-    if (anchor) {
-      anchor.after(card);
-      if (fold) card.after(fold);
-    }
+    if (anchor && !open) { anchor.after(card); if (fold) card.after(fold); }
     // the rails that split the answer into paragraphs just folded away, so its rows are ADJACENT now — a follow-up row
     // stamped the same minute as the one above becomes one message (same rule row() applies at creation). Every pair in
     // this run's stretch, back to the turn that started it: a mid-run note or a station line between two paragraphs no
@@ -782,7 +778,7 @@ const Chat = (() => {
         if (!isActiveWs(ws) || Channels.isBusy(ws.id)) return;
         toolLine('outcome recorded — continuing without replaying the reviewed action.');
         await send(String(row.userTitle || 'Continue the interrupted task.'), { retry: true, recoveryResume: true, recovery });
-      } catch (_) { toolLine('the recovery decision was saved, but continuation could not start yet. Reopen this session to retry safely.', true); }
+      } catch (_) { toolLine('the recovery decision was saved, but continuation could not start yet. Reopen this chat to retry safely.', true); }
     };
     if (row.canContinue) { await continueResolved(row); return; }
     const calls = Array.isArray(row.uncertain) ? row.uncertain.slice() : [];
@@ -799,7 +795,7 @@ const Chat = (() => {
         outcomes.push({ callId: String(call.callId || ''), outcome: String((picked && picked.value) || 'unknown') });
         if (index + 1 < calls.length) { ask(index + 1); return; }
         try { await continueResolved(await Harness.resolveRunRecovery(row, outcomes)); }
-        catch (_) { toolLine('the recovery answer could not be saved. No action was replayed; reopen this session and try again.', true); }
+        catch (_) { toolLine('the recovery answer could not be saved. No action was replayed; reopen this chat and try again.', true); }
       });
     };
     if (calls.length) ask(0);
@@ -1573,8 +1569,7 @@ const Chat = (() => {
           return;
         }
         if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); runSlash(slashItems[slashSel]); return; }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSlash(); return; }
-        // any other key falls through to normal typing → the 'input' listener re-filters the palette
+        // Escape puts the list away from wherever the keyboard is (below); any other key falls through to normal typing → the 'input' listener re-filters the palette
       }
       // @ MENU (group-chat.js) owns ↑ ↓ Enter Tab Esc while it lists agents over the message box
       if (typeof GroupChat !== 'undefined' && GroupChat.mentionKey && GroupChat.mentionKey(e)) return;
@@ -1595,6 +1590,10 @@ const Chat = (() => {
         return { ws: activeWs, focus: focusVersion };
       });
       input.addEventListener('input', () => { autoGrowInput(); warmChat(); const v = input.value; if (v[0] === '/') openSlash(v.slice(1)); else closeSlash(); });
+      // The list belongs to the message box: a press anywhere else, the keyboard moving on, or Escape from wherever it is puts it away
+      document.addEventListener('pointerdown', e => { if (isSlashOpen() && e.target !== input && !el('chat-slash').contains(e.target)) dismissSlash(); }, true);
+      input.addEventListener('blur', e => { if (e.relatedTarget && isSlashOpen()) dismissSlash(); });
+      window.addEventListener('keydown', e => { if (e.key === 'Escape' && isSlashOpen()) { e.preventDefault(); e.stopPropagation(); dismissSlash(); } }, true);
     }
     const stopBtn = el('chat-stop'); if (stopBtn) stopBtn.onclick = stopActive;
     const sendBtn = el('chat-send'); if (sendBtn) sendBtn.onclick = () => { submitComposer(); input.focus(); };   // SEND chip: same path as Enter, keep the caret
@@ -2352,8 +2351,8 @@ const Chat = (() => {
     if (cronSession && !busy && !readable) next.push({
       role: 'system', sys: true, error: true, transcriptPending: true,
       content: reachable
-        ? '⚠ output has not arrived yet — StarNet will retry automatically when this session opens'
-        : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens'
+        ? '⚠ output has not arrived yet — StarNet will retry automatically when this chat opens'
+        : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this chat opens'
     });
     read.ready = reachable;   // The promise outlives the read.
     const prevHist = ws.history || [];
@@ -2424,7 +2423,7 @@ const Chat = (() => {
     paintTitle(); if (typeof Composer !== 'undefined') Composer.show(activeWs);   // before anything below writes into the box: it must be this chat's
     if (prevWs && nextWs && prevWs.id !== nextWs.id && typeof sealLeft === 'function') sealLeft(prevWs);   // it just left the screen: if a run's rows are unread, the seal pass reads them now
     // Only a switch steps an offer aside. Re-syncing the same conversation never does.
-    if (prevWs && nextWs && prevWs.id !== nextWs.id) stepOfferAside('session');
+    if (prevWs && nextWs && prevWs.id !== nextWs.id) { stepOfferAside('session'); const back = el('comms-workpath'); if (back) back.hidden = true; }   // "‹ BACK TO …" belongs to the chat it opened: whoever opens one puts it back after this
     noteContinuity(activeWs, 'session-selected');
     heldCard = null; heldQueue.length = 0;
     if (typeof steady !== 'undefined' && steady) steady.drop();   // STEADY VIEW: the transcript is drawn again, and history draws every finished run compact
@@ -2913,7 +2912,7 @@ const Chat = (() => {
     clearEmptyState(); maybeEmptyState();
   }
   function openStarter(st, hint) {
-    if (input.value.trim()) { hint.textContent = 'Send or clear your current draft before choosing a session.'; input.focus(); return; }
+    if (input.value.trim()) { hint.textContent = 'Send or clear what you typed first. It stays in the message box.'; hint.className = 'cmsg-empty-hint said'; input.focus(); return; }
     const ctx = starterContext();
     // Revalidate both evidence and destination at click time: work can finish in another session.
     const sameEvidence = st.evidence.every(s => ctx.sources.some(current => current.id === s.id && current.text === s.text));
@@ -2955,7 +2954,7 @@ const Chat = (() => {
       const arrow = document.createElement('span'); arrow.className = 'cmsg-starter-arrow'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true');
       b.append(title, detail); if (!st.general) b.appendChild(output); b.appendChild(arrow);
       b.title = st.description + (st.general ? '' : ' Result: ' + st.deliverable);   // cabinet-clean.css shows the title only; the detail is the tip
-      b.addEventListener('click', () => { if (b.isConnected && starterBlank() && (!ctx || starterOwner(ctx) === starterOwner(starterContext()))) openStarter(st, hint); });
+      b.addEventListener('click', () => { if (!b.isConnected) return; if (ctx && starterOwner(ctx) !== starterOwner(starterContext())) { clearEmptyState(); maybeEmptyState(); return; } openStarter(st, hint); });   // a press always answers: a chat you pinned or named meanwhile keeps its place and the starter opens its own
       const dismiss = document.createElement('button'); dismiss.type = 'button'; dismiss.className = 'choice cmsg-starter-dismiss';
       dismiss.textContent = 'Not relevant'; dismiss.setAttribute('aria-label', 'Not relevant: ' + st.label);
       dismiss.addEventListener('click', () => { StarterStore.dismiss(st); row.remove(); if (!chips.querySelector('.cmsg-starter-row')) renderStarterIdeas(d, hint, { status: 'ready', ideas: [] }); });
@@ -3027,8 +3026,10 @@ const Chat = (() => {
   function retireDeskPrompt() {
     if (!log || !activeWs || typeof App === 'undefined' || !App.needsWorkstation) return false;
     const rows = Array.from(log.querySelectorAll('.comms-desk-prompt'));
-    if (!rows.length || App.needsWorkstation(activeWs.agentId || 'agent')) return false;
+    const owed = rows.length > 0 && App.needsWorkstation(activeWs.agentId || 'agent');
+    if (!rows.length || (owed && !(rows.some(r => r.dataset?.placing) && !(typeof Build !== 'undefined' && Build.isOpen && Build.isOpen())))) return false;
     for (const r of rows) { activeChoiceRows.delete(r); r.remove(); }
+    if (owed) { maybeDeskPrompt(); return false; }   // Build closed without the desk: the question used up its keys, so it is asked again with them
     maybeEmptyState();   // the desk prompt can be the empty stream's only content; restore its normal starter state
     return true;
   }
@@ -3040,11 +3041,10 @@ const Chat = (() => {
     const prompt = row('system'); prompt.d.classList.add('comms-desk-prompt');
     prompt.body.textContent = who + ' has nowhere to sit yet — it needs a desk of its own before it can take floor work. Want to place one?';
     autoscroll();
-    // the chip is the whole point: it opens BUILD MODE already armed on the WORKSTATIONS palette, so the next floor
-    // click drops the desk. 'later' just dismisses this view of it — the step is still owed, so the next open
-    // of this session says so again (it stops for good the moment the desk exists).
+    // the chip opens BUILD MODE with this agent's desk in hand. 'later' only dismisses this view of it: the step is still
+    // owed, so the next open of this chat says so again (it stops for good the moment the desk exists).
     const chips = choices([{ label: '▤ PLACE ITS DESK', value: 'desk' }, { label: 'later', value: 'later', skip: true }], item => {
-      if (item && item.value === 'desk' && App.openDeskPlacement) App.openDeskPlacement(id);
+      if (item && item.value === 'desk' && App.openDeskPlacement) { prompt.d.dataset.placing = '1'; App.openDeskPlacement(id); }
     });
     if (chips) chips.classList.add('comms-desk-prompt');
   }
@@ -3695,6 +3695,7 @@ const Chat = (() => {
   function endToolRail() { toolRail = null; }
   // THE ASK IS SAID ON ITS CARD (comms-say-once): the call the card holds leaves the rail until its result lands (foldChipResult)
   function holdAskedChip(p) { if (!p || p.workerAgentId || p.workerRunId || p.tool === 'brief.ask') return; for (const c of pendingChips.values()) if (c.classList.contains('pending') && !c.classList.contains('asked') && shortName(c.dataset.tool) === shortName(p.tool)) { c.classList.add('asked'); syncRail(c.parentElement); return; } }
+  function drawAskAgain(p) { permissionRow(p, activeWs); holdAskedChip(p); consentDeadline(p); }   // an open ask looks the same when its chat is drawn again
   // one delegated toggle handler for the whole log's chips (wired once alongside the copy handler)
   function toggleChip(head) {
     const chip = head && head.closest && head.closest('.tool-chip'); if (!chip) return;
@@ -4239,7 +4240,7 @@ const Chat = (() => {
   // who ran a recorded run, by NAME (the record holds the id: the hero's is "agent")
   const runWho = id => (id && typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id || '';
   function telemetryRun(entry, role, skipTools) {
-    const wrap = document.createElement('div'); wrap.className = 'rt-run';
+    const wrap = document.createElement('div'); wrap.className = 'rt-run'; if (entry.model && entry.model !== '(unknown)') wrap.dataset.model = entry.model;
     const calls = runCallCount(entry);
     const head = document.createElement('div'); head.className = 'rt-run-head';
     head.textContent = [role, runWho(entry.agentId), entry.model && entry.model !== '(unknown)' ? entry.model : '', (entry.reasoningEffort && entry.reasoningEffort !== 'none') ? entry.reasoningEffort : '', Number(entry.durationMs) > 0 ? fmtMs(Number(entry.durationMs)) : '', Number(entry.waitedMs) > 0 ? fmtMs(Number(entry.waitedMs)) + ' waiting on you' : '', calls + (calls === 1 ? ' step' : ' steps'), fmtRecapCost(entry)].filter(Boolean).join(' · ');
@@ -5754,7 +5755,7 @@ const Chat = (() => {
       run.textContent = '◇ the job is riding the line…';   // honest: the POST is genuinely open until the line delivers
       note.textContent = '';
       Harness.api.post('/api/routing/sample', job ? Object.assign({}, job.text ? { text: job.text } : {}, job.line ? { line: job.line } : {}) : {}).then(res => {
-        if (!res.ok) return fail(String((res.j && res.j.error) || ('the station refused (http ' + res.status + ')')), !!(res.j && res.j.stopped === true));   // the server's reason, VERBATIM
+        if (!res.ok) return fail(String((res.j && res.j.error) || (console.warn('[comms] the sample job: HTTP', res.status), 'the station could not run it just now. Try again in a moment.')), !!(res.j && res.j.stopped === true));   // the server's reason, VERBATIM
         const j = res.j || {};
         btns.remove();
         // TRUTHFUL VERDICT: "delivered" may only be claimed for a run that finished clean ('done' is the
@@ -6235,7 +6236,7 @@ const Chat = (() => {
           decideNote(okLine, true); localLine(okLine);
         } else {
           const bad = 'The build didn’t finish: ' + implFailCopy(br && br.reason)
-            + '. This plan is still waiting — reopen this session to try again.';
+            + '. This plan is still waiting — reopen this chat to try again.';
           decideNote(bad); localLine(bad);
         }
         return;
@@ -6259,7 +6260,7 @@ const Chat = (() => {
 
     // LATER — dismiss; the session stays in the rail and the card returns next time this session opens.
     const laterBtn = document.createElement('button'); laterBtn.className = 'consent-btn'; laterBtn.textContent = 'Later';
-    laterBtn.onclick = async () => { try { await onDecide('later'); } catch (_) {} sendNote(); settle('Left in the workshop — reopen this session any time to decide.', false); };
+    laterBtn.onclick = async () => { try { await onDecide('later'); } catch (_) {} sendNote(); settle('Left in the workshop — reopen this chat any time to decide.', false); };
     acts.appendChild(laterBtn);
 
     // DISCARD — the ONE confirm (single click to arm, second to confirm). Honest about its weight: discard
@@ -8832,7 +8833,8 @@ const Chat = (() => {
     renderingHistory = true;   // suppress the per-row entrance animation across this bulk replay (restored below)
     const delivs = onlyTurns ? [] : replayableDeliverables(activeWs);
     const delivAgent = (activeWs && activeWs.agentId) || 'agent';
-    let di = 0; const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // runs that did not finish: no part of one is offered as an example
+    let di = 0, above = null; const ends = new Map(); for (const m of h) if (m && m.sourceRunId && m.kind !== 'deliverable' && (m.role === 'assistant' || m.role === 'tool')) ends.set(m.sourceRunId, m);   // the last thing each run wrote down: words when it finished, a tool's answer when it was stopped there
+    const cut = new Set(h.filter(m => m && (m.error || m.stopped || m.ended) && m.sourceRunId).map(m => m.sourceRunId));   // runs that did not finish: no part of one is offered as an example
     if (activeWs) for (const m of h) if (m && m.kind === 'deliverable') replayFileRow(activeWs, m, delivAgent, true);   // a station file row teaches the ledger's copy of its file the workspace, root and id, before any chip is drawn
     // every recorded deliverable stamped at/before `ts` lands now (ts == null flushes the rest)
     const flushDeliverablesBefore = (ts) => { while (di < delivs.length && (ts == null || (+delivs[di].t || 0) <= ts)) { replayDeliverableRow(delivs[di], delivs[di].agentId || delivAgent); di++; } };
@@ -8882,9 +8884,11 @@ const Chat = (() => {
         if (pi % 2 === 1) { steerRow(parts[pi], stamp); continue; }
         if (!parts[pi].trim()) continue;
         const r = row('agent', { stamp: stamp, who: spoke });   // past turns render as plain GROUPED messages; only the LIVE reply is the lit headline
+        if (m.sourceRunId && above && above.run === m.sourceRunId && r.d.previousElementSibling === above.d) r.d.classList.add('ts-repeat');   // one answer, written in steps, reads as one text whatever the minute
+        above = { run: m.sourceRunId, d: r.d };
         if (parts.length === 1 && typeof Briefing !== 'undefined' && Briefing.renderReport && Briefing.renderReport(activeWs && activeWs.id, m, r, renderProse, files)) continue;
         if (m.error) r.d.classList.add('err');
-        else if (pi === parts.length - 1 && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
+        else if (pi === parts.length - 1 && ends.get(m.sourceRunId) === m && !cut.has(m.sourceRunId) && typeof RepeatWork !== 'undefined') RepeatWork.chatButton(r.d, activeWs, m, parts[pi]);
         renderProse(r.body, parts[pi], { files });   // same linkify path as live tokens, so replayed history matches
       }
       if (m.stopped && m.stopNote) endLogLine(m.stopNote, m.stopWord); else if (m.ended && m.ended.stopNote) endLogLine(m.ended.stopNote, m.ended.stopWord);   // WHY it stopped survives the reload, in its outcome's mark (review 9.3); ended: turnmerge.js
@@ -8962,7 +8966,7 @@ const Chat = (() => {
       const o = streamingAgent(undefined, undefined, liveRunRoots.get(activeWs.id)); if (s.acc) o.append(s.acc);
       if (s.busy) activeLiveRow = o; else o.done();   // a still-running stream keeps its live row so new tokens flow into it
     }
-    for (const p of (s.pendings && s.pendings.length ? s.pendings : (s.pending ? [s.pending] : []))) permissionRow(p, activeWs);
+    for (const p of (s.pendings && s.pendings.length ? s.pendings : (s.pending ? [s.pending] : []))) drawAskAgain(p);
   }
 
   // A streaming turn's PROSE controller. The agent's text streams into an open paragraph row with a blinking
@@ -9222,7 +9226,7 @@ const Chat = (() => {
   // Mid-task messages wait here until this conversation's run can receive them. Ordinary sends auto-steer;
   // explicit /queue entries wait for the next run. The pills show pending delivery and allow cancellation.
   const autoSteerBusy = new Set();
-  const autoSteerWait = new Map();
+  const autoSteerWait = new Map(), autoSteerFull = new Set();   // held until this run ends · held a moment, the run is out of room
   function enqueue(text, atts, afterRun, to) {   // to: the chat it was written in, when a station answer came first (the chat on screen may be another by then)
     const ws = to || activeWs;
     if (!ws) return;
@@ -9323,6 +9327,17 @@ const Chat = (() => {
     send(value);
     return { ok: true, state: 'started', workstreamId: activeWs.id };
   }
+  /* What a waiting message really waits for: the same rules steerQueued and flushQueued send it by. A /queue message (and everything
+     behind it, and whatever the running task refused) goes as a message of its own once the task is done; only the rest joins it. */
+  function queuedWhen(id, arr, i) {
+    const e = arr[i], files = qFiles(e), n = files.length, photos = files.every(f => f && f.kind === 'image');
+    const what = n ? n + (photos ? ' photo' : ' file') + (n === 1 ? '' : 's') : '', back = ' · ✕ takes it back to the message box', its = n ? ' with its ' + what : '';
+    if (e && e.hearing) return { next: false, what, tip: 'goes when your last words are worked out' + back };
+    if (e && e.uploads) return { next: false, what, tip: 'goes when its ' + what + (n === 1 ? ' finishes' : ' finish') + ' uploading' + back };
+    const busy = isBusy(), full = autoSteerFull.has(id), refused = busy && !full && !!autoSteerWait.get(id) && autoSteerWait.get(id) === Channels.runIdOf(id), later = k => refused || !busy || arr.slice(0, k + 1).some(x => x && x.afterRun);
+    if (!later(i)) return { next: false, what, tip: full ? 'waiting for room in the running task' : n ? 'joins the running task' + its : 'waiting for delivery · joins the running task at its next step' };
+    return { next: true, what, tip: 'goes' + its + (busy ? ' when the running task is done' : '') + (i && later(i - 1) ? (busy ? ', after' : ' after') + ' the message ahead of it' : busy ? '' : ' as your next message') };
+  }
   function renderQueued() {
     const strip = el('chat-queued'); if (!strip) return;
     /* THE QUEUE NEVER HIDES THE LIVE LINE (live walk 2026-10-14): the strip sits between the log and the message box, so a
@@ -9335,31 +9350,25 @@ const Chat = (() => {
     arr.forEach((e, i) => {
       const t = qText(e), atts = qFiles(e), uploading = !!(e && e.uploads);
       const pill = document.createElement('span'); pill.className = 'queued-pill';
-      // the pill clips the text (.queued-text max-width), so its tip carries the whole message — then what the pill DOES: it
-      // sends after this run, or its send now key hands it to the run working now. The tip card keeps 400 chars (tooltip.js
-      // MAX_LEN): the message gives way, the hint never does. (Same shape as the org pass P27 tip, naming SEND NOW.)
-      const QHINT = 'waiting for delivery · joins the running task at its next step', room = 400 - QHINT.length - 5;
-      pill.setAttribute('data-tip', '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' + QHINT);
+      // the pill clips the text (.queued-text max-width), so its tip carries the whole message, then what the station does with it.
+      // The tip card keeps 400 chars (tooltip.js MAX_LEN): the message gives way, the hint never does.
+      const when = queuedWhen(activeWs.id, arr, i), room = 400 - when.tip.length - 5;
+      pill.setAttribute('data-tip', (t ? '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' : '') + when.tip);
       const label = document.createElement('span'); label.className = 'queued-text'; label.textContent = t;
       const x = document.createElement('button'); x.className = 'queued-x'; x.type = 'button'; x.textContent = '✕';
       x.setAttribute('aria-label', 'Cancel queued message');
       if (uploading) { const id = activeWs.id; x.onclick = () => { restoreQueued(id, e); afterQueueMove(id); }; x.setAttribute('aria-label', 'Take this message back to the message box'); }   // nothing is lost, and a stalled file can be removed there
       else x.onclick = () => { const a = queued.get(activeWs.id) || []; const gone = a.splice(i, 1)[0]; qAtts(gone).forEach(pruneUpload); a.length ? queued.set(activeWs.id, a) : queued.delete(activeWs.id); renderQueued(); };
-      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = e && e.afterRun ? 'next' : 'waiting';
+      const tag = document.createElement('span'); tag.className = 'queued-tag'; tag.textContent = when.next ? 'next' : 'waiting';
       pill.appendChild(tag); pill.appendChild(label);
       if (atts.length) {
         // Files belong to this message. Uploads settle before automatic delivery; later messages keep their order.
-        const imgs = atts.filter(a => a && a.kind === 'image').length;
-        const what = imgs === atts.length ? (imgs === 1 ? '1 photo' : imgs + ' photos') : (atts.length === 1 ? '1 file' : atts.length + ' files');
         const files = document.createElement('span'); files.className = 'queued-files';
         const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true');
-        g.innerHTML = imgs ? SVG_IMAGE : SVG_FILE;
-        files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + what));
+        g.innerHTML = atts.some(a => a && a.kind === 'image') ? SVG_IMAGE : SVG_FILE;
+        files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + when.what));
         pill.appendChild(files);
-        const room = 400 - 60;
-        pill.setAttribute('data-tip', (t ? '“' + (t.length > room ? t.slice(0, room - 1) + '…' : t) + '” · ' : '') + (uploading ? 'goes when its ' + what + ' finish uploading · ✕ takes it back to the message box' : 'joins the running task with its ' + what));
       }
-      if (e && e.hearing) pill.setAttribute('data-tip', 'goes when your last words are worked out · ✕ takes it back to the message box');
       pill.appendChild(x);
       strip.appendChild(pill);
     });
@@ -9394,7 +9403,7 @@ const Chat = (() => {
         const arr = queued.get(id) || [], entry = arr[0];
         if (!arr.length || (entry && (entry.uploads || entry.afterRun))) break;
         const message = SteeringMessage.normalize({ text: qText(entry), attachments: qAtts(entry) });
-        if (!message) { autoSteerWait.set(id, rid); break; }
+        if (!message) { autoSteerWait.set(id, rid); renderQueued(); break; }
         arr.shift(); arr.length ? queued.set(id, arr) : queued.delete(id);
         message.id = 'sn' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
         const note = { id: message.id,
@@ -9427,8 +9436,8 @@ const Chat = (() => {
           autoSteerWait.set(id, rid);
           // A drain echo can race the 429 response. Retry this definitely-unaccepted entry after
           // backpressure even if that echo arrived before the wait flag was set.
-          if (response.status === 429) setTimeout(() => {
-            if (!interrupted.has(id) && Channels.isBusy(id) && Channels.runIdOf(id) === rid) {
+          if (response.status === 429) autoSteerFull.add(id), setTimeout(() => {
+            autoSteerFull.delete(id); if (!interrupted.has(id) && Channels.isBusy(id) && Channels.runIdOf(id) === rid) {
               autoSteerWait.delete(id); return steerQueued(id);
             }
           }, 1000);
@@ -10233,9 +10242,8 @@ const Chat = (() => {
     b.textContent = '⧉ copy diagnostics for a bug report';   // ⧉ = the house copy glyph (not the 📋 emoji)
     b.addEventListener('click', () => {
       b.disabled = true;
-      // onDone carries the report text: when the clipboard refuses (WebKit after the fetch), the report renders
-      // in this row as selectable text with its own in-gesture "copy again" — a retry of this button would only
-      // repeat the refusal, so it stays disabled and says where the report went.
+      // onDone carries the report text: when the clipboard refuses (WebKit after the fetch), the report renders in this row as
+      // selectable text with its own "copy again"; a retry of this button would only repeat the refusal, so it stays disabled.
       Diag.copy({ notify: false, context: context, onDone: (ok, text) => {
         b.textContent = ok ? '✓ diagnostics copied — paste into your report' : (text ? 'copy blocked — report shown below' : 'could not read diagnostics');
         if (!ok && !text) { b.disabled = false; return; }   // nothing was read — a later retry can still succeed
@@ -11141,7 +11149,7 @@ const Chat = (() => {
       const r = await fetch('/api/skills?placed=' + encodeURIComponent(key), { cache: 'no-store' });
       // ⛔ AN ERRORED ENDPOINT IS NOT AN EMPTY ONE. A non-2xx used to collapse to `[]` and print the confirmed
       // "No skill recipes are installed." — a station that could not be asked, reported as a station with none.
-      if (!r.ok) return localLine('Could not load skills from the station (HTTP ' + r.status + ') — this is not a claim that you have none.');
+      if (!r.ok) { console.warn('[comms] /api/skills: HTTP', r.status); return localLine('Could not load your skills from the station. That does not mean you have none. Try again in a moment.'); }
       const j = await r.json();
       const skills = (j && Array.isArray(j.skills)) ? j.skills : [];
       if (!skills.length) return localLine('No skill recipes are installed.');
@@ -11247,7 +11255,7 @@ const Chat = (() => {
       }
       const r = await fetch('/api/cron', { cache: 'no-store' });
       // an errored read is NOT "scheduler off, 0 jobs" — that reassuring line is exactly the lie to avoid.
-      if (!r.ok) return reply('Could not read the routines scheduler (HTTP ' + r.status + ') — its real state is unknown.');
+      if (!r.ok) { console.warn('[comms] /api/cron: HTTP', r.status); return reply('Could not read the routines scheduler, so its real state is unknown. Try again in a moment.'); }
       const j = await r.json();
       const jobs = (j && Array.isArray(j.jobs)) ? j.jobs : [];
       const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
@@ -11262,7 +11270,7 @@ const Chat = (() => {
     try {
       const r = await fetch('/api/connectors', { cache: 'no-store' });
       // an errored read is NOT "no connectors are configured" — say which one it is.
-      if (!r.ok) return localLine('Could not read your MCP connectors (HTTP ' + r.status + ') — this is not a claim that you have none.');
+      if (!r.ok) { console.warn('[comms] /api/connectors: HTTP', r.status); return localLine('Could not read your MCP connectors. That does not mean you have none. Try again in a moment.'); }
       const j = await r.json();
       let conns = (j && Array.isArray(j.connectors)) ? j.connectors : [];
       if (target) conns = conns.filter(c => String(c.id || '').toLowerCase() === target.toLowerCase());
@@ -11375,7 +11383,7 @@ const Chat = (() => {
       .catch(() => { slashServerCommands = null; })
       .then(() => {
         slashCatalogLoading = null;
-        if (input && input.value && input.value[0] === '/') openSlash(input.value.slice(1));
+        if (!slashAway && input && input.value && input.value[0] === '/') openSlash(input.value.slice(1));
       });
   }
   // drop a recipe's directive into the input: apply each OPTIONAL param's default, but leave REQUIRED blanks
@@ -11514,7 +11522,7 @@ const Chat = (() => {
 
   function openSlash(query) {
     const pop = el('chat-slash'); if (!pop) return;
-    warmSlashCatalog();
+    slashAway = false; warmSlashCatalog();
     const raw = String(query || '');
     const sp = raw.search(/\s/);
     slashValueMode = null;
@@ -11529,7 +11537,7 @@ const Chat = (() => {
           slashValueMode = { name: cmd.name };
           slashItems = vals.map(v => ({ name: String(v.value), desc: String(v.hint || ''), isValue: true }));
           if (slashSel >= slashItems.length) slashSel = 0;
-          renderSlash(); pop.hidden = false; return;
+          renderSlash(); return;
         }
       }
     }
@@ -11541,7 +11549,7 @@ const Chat = (() => {
     slashItems = matchCommands(raw.split(/\s+/)[0]);
     if (!slashItems.length) { closeSlash(); return; }
     if (slashSel >= slashItems.length) slashSel = 0;
-    renderSlash(); pop.hidden = false;
+    renderSlash();
   }
   // resolve a "/name …" line to its command by exact name/alias (first token) — the belt-and-suspenders path
   // for Enter when the palette isn't open (e.g. the server catalog is still loading), so an arg-taking command
@@ -11556,14 +11564,27 @@ const Chat = (() => {
     const pop = el('chat-slash'); if (pop) pop.hidden = true; slashItems = []; slashSel = 0; slashValueMode = null;
     if (input && input.getAttribute?.('aria-controls') !== 'gc-mentions') { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
   }
-  function moveSlash(d) { if (!slashItems.length) return; slashSel = (slashSel + d + slashItems.length) % slashItems.length; renderSlash(); }
+  let slashAway = false; function dismissSlash() { closeSlash(); slashAway = true; }   // put away by you: the station's catalog landing late does not bring it back
+  function moveSlash(d) { if (slashItems.length) { selectSlash((slashSel + d + slashItems.length) % slashItems.length); revealSlash(); } }
+  // The highlight moves on the rows that are there. Rebuilding them for it sent the list back to its top (0.17 audit, AGY-07)
+  function selectSlash(at) {
+    slashSel = at;
+    [...el('chat-slash').querySelectorAll('.slash-item')].forEach((it, i) => { it.classList.toggle('sel', i === at); it.setAttribute('aria-selected', String(i === at)); });
+    if (input) input.setAttribute('aria-activedescendant', SLASH_OPT_ID(at));
+  }
+  // The highlighted row stays in sight, below the heading that never scrolls away
+  function revealSlash() {
+    const pop = el('chat-slash'), it = pop.querySelector('.slash-item.sel'); if (!it) return;
+    const top = it.offsetTop - pop.firstElementChild.offsetHeight;
+    if (!slashSel || top < pop.scrollTop) pop.scrollTop = slashSel ? top : 0;
+    else pop.scrollTop = Math.max(pop.scrollTop, it.offsetTop + it.offsetHeight - pop.clientHeight + 6);
+  }
   const SLASH_OPT_ID = i => 'slash-opt-' + i;   // stable per-position option id for aria-activedescendant
   function renderSlash() {
     const pop = el('chat-slash'); if (!pop) return;
     pop.innerHTML = '';
     const head = document.createElement('div'); head.className = 'slash-head';
-    // name the mode: completing an argument is a different act from picking a command, and TAB (not Enter)
-    // is what accepts a value — say so rather than leaving the user to guess.
+    // name the mode: completing an argument is a different act from picking a command, and TAB (not Enter) accepts a value
     head.textContent = slashValueMode ? ('/' + slashValueMode.name + ' — TAB to fill') : '/ COMMANDS';
     pop.appendChild(head);
     slashItems.forEach((c, i) => {
@@ -11576,17 +11597,16 @@ const Chat = (() => {
       nm.textContent = c.isValue ? c.name : ('/' + c.name + (c.argsHint ? ' ' + c.argsHint : ''));
       const ds = document.createElement('span'); ds.className = 'slash-desc'; ds.textContent = c.desc || '';
       it.appendChild(nm); it.appendChild(ds);
-      // reveal the command SURFACE: a dim category tag (the existing `category` field) so the palette groups
-      // legibly by area without reordering the relevance-ranked matches.
+      // a dim category tag groups the palette by area without reordering the relevance-ranked matches
       if (c.category && c.category !== 'General') { const tag = document.createElement('span'); tag.className = 'slash-cat'; tag.textContent = c.category; it.appendChild(tag); }
-      it.onmouseenter = () => { slashSel = i; renderSlash(); };
+      it.onmousemove = e => { if (i !== slashSel && (e.movementX !== 0 || e.movementY !== 0)) selectSlash(i); };   // a list that opens or scrolls under a resting pointer keeps the row the keyboard chose
       // mousedown keeps input focus. A VALUE row fills the argument (it is not runnable); a command row runs.
       it.onmousedown = e => { e.preventDefault(); if (c.isValue) completeSlashValue(c); else runSlash(c); };
       pop.appendChild(it);
     });
-    // AT: point the focused composer at the active option (the listbox is separate, so activedescendant lives on
-    // the input) + mark the palette open. Keyboard nav (moveSlash) re-renders → this follows the selection.
+    // AT: the focused composer points at the active option (the listbox is separate) and says the palette is open
     if (input) { input.setAttribute('aria-expanded', 'true'); if (slashItems[slashSel]) input.setAttribute('aria-activedescendant', SLASH_OPT_ID(slashSel)); }
+    pop.hidden = false; revealSlash();
   }
   function insertSlashText(text, select) {
     if (!input) return false;
@@ -11716,8 +11736,9 @@ const Chat = (() => {
     if (item.name === 'steer' && rawInput.trim().replace(/^\/\S+\s*/, '').length > 2000) { closeSlash(); return localLine('Shorten /steer to 2,000 characters. Your text is still here.'); }
     input.value = ''; closeSlash(); autoGrowInput();   // consume the "/query"; a recipe's run() then refills the input
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
-    // Even before the catalog loads, give fallback commands without a local handler to the sidecar.
-    const needsServer = item.serverBacked || typeof item.run !== 'function';
+    // A built-in the page carries out itself happens now: asking the station first left the old chat on screen, and /new took the next
+    // message with it (test/slash-new-chat-race.test.js). Before the catalog loads, a command without a local handler goes to the sidecar.
+    const needsServer = !(item.source === 'builtin' && typeof item.run === 'function') && (item.serverBacked || typeof item.run !== 'function');
     if (needsServer && await dispatchSlash(item, rawInput)) return;
     if (activeWs !== ws) return ws && Composer.back(ws.id, rawInput);   // not run: the chat it was typed in is not the one on screen any more
     if (needsServer && slashDispatchRefusal && item.source === 'skill') {
@@ -11729,12 +11750,9 @@ const Chat = (() => {
       invalidateSlashCatalog(); warmSlashCatalog();
       return;
     }
-    // FALLBACK path (command not resolved by the server dispatcher): parse the trailing text off the raw
-    // "/name rest…" input and hand it to the local action, so an arg-taking builtin still gets its argument
-    // even when the server slash catalog doesn't know it. Arg-less actions ignore it.
+    // the text after "/name" is the local action's argument; an arg-less action ignores it
     const args = String(rawInput || '').replace(/^\/\S+\s*/, '');
-    // A dispatch:'server' command has NO local action by design. When the sidecar can't be reached it used to
-    // throw on a null run() inside a bare catch — the command silently did nothing at all. Say so instead.
+    // A command the station runs has no local action by design: when the station cannot be reached, say so
     if (typeof item.run !== 'function') {
       sayHere('/' + item.name + ' runs on the station, and the station did not answer just now — check the UPLINK indicator, then try again.');
       return;
@@ -12540,17 +12558,18 @@ const Chat = (() => {
   /* ---------- THE AWAKENING (onboarding) interview ----------
      While an interview handler is set, the COMMS input feeds the onboarding script (Onboarding) instead
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
+  let boxHint = null;   // the message box's own hint while a question borrows its place: index.html owns the words
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null;
     opts = opts || {};
     clearChoices();
-    if (input) input.placeholder = opts.placeholder || 'answer to wake your agent…';
+    if (input) { if (boxHint == null) boxHint = input.placeholder; input.placeholder = opts.placeholder || 'answer to wake your agent…'; }
     status(opts.status || 'waking…');
   }
   function endInterview() {
     interview = null;
     clearChoices();
-    if (input) input.placeholder = 'speak to your agent · / commands';   // must stay byte-identical to index.html's attribute (see PLACEHOLDER WIDTH LAW there)
+    if (input && boxHint != null) input.placeholder = boxHint; boxHint = null;
     status('online');
     // a memory deck that arrived MID-interview queued behind the focused flow — drain it now that the
     // question is answered (short hold so the interview's closing line lands first, not under the deck).
