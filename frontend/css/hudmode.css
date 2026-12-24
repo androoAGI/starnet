@@ -296,7 +296,7 @@ html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .c
    hidden second line when they do not fit beside an empty first one; the ACTIVITY key below and the hover tip still tell. Closer
    set, and closer to its key, the short ones fit a window of the usual width */
 html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum {
-  display: flex; flex-wrap: wrap; align-content: flex-start; height: 18px; line-height: 18px; margin-left: 12px; letter-spacing: 0; text-indent: -2ch;
+  display: flex; flex-wrap: wrap; align-content: flex-start; height: 18px; line-height: 18px; margin-left: 8px; letter-spacing: 0; text-indent: -2ch;
 }
 html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum::before { content: ''; flex: none; width: 0; height: 18px; }
 html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="ask"] {
