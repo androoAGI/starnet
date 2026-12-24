@@ -197,7 +197,7 @@ async function run() {
     const hub = makeChannelHub({ runOnce: async () => { ran = true; }, store, send: (c, t) => { sends.push(t); return Promise.resolve({ ok: true }); }, secrets: () => ({}), classify: () => false, newId: idGen() });
     await hub.onInbound(dm('hi'));
     A.eq(ran, false, 'runOnce not called when unconfigured');
-    A.ok(/Messaging tab/.test(sends[0]), 'tells the user to connect in the app');
+    A.ok(/SYSTEM › SETTINGS › AI & MODELS/.test(sends[0]), 'names the page in the app where a model is connected');
   }
 
   // ---- G. one run per chat: a new message ABORTS the in-flight run; only the latest is answered ----
