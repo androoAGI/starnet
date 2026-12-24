@@ -203,7 +203,7 @@ body.refit-on .refit-overlay {
     @media (pointer: fine) { &::after { content: "  ·  Enter picks the first"; color: var(--ph-bright); } }
   }
   & .refit-propbrowser { gap: 6px; }
-  & .refit-propbrowser > :is(.refit-makeprop.is-compact,.refit-makeprop-door) {
+  & .refit-propbrowser > .refit-makeprop.is-compact {
     order: 2; margin: 0; padding: 3px 6px; border-radius: 8px;
   }
   & .refit-propbrowser > .refit-makeprop:not(.is-compact) {

@@ -1290,10 +1290,10 @@ const Build = (() => {
       browser.append(search, sections);
       if (propSection === 'decoration' && typeof UserProps !== 'undefined') browser.append(makePropMount());
       else if (typeof UserProps !== 'undefined') {   // the door to MAKE A PROP from the other shelves: one click to FURNITURE with the field focused
-        const door = document.createElement('button'); door.type = 'button'; door.className = 'bb sm refit-makeprop-door';
-        door.innerHTML = '<b>MAKE A PROP</b><small>Type any object. StarNet draws it in the station\u2019s style.</small>';
+        browser.append(makePropMount());   // the very row FURNITURE shows
+        const door = browser.querySelector('.refit-makeprop-head'); door.parentNode.classList.add('is-compact'); door.removeAttribute('aria-expanded');
+        door.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); door.click(); } };
         door.onclick = () => { makeOpen = true; chooseLibrarySection('decoration'); setTimeout(() => { const f = root && root.querySelector('#refit-makeprop-input'); if (f) f.focus(); }, 0); sfx('click'); };
-        browser.append(door);
       }
       browser.append(renderAbilityOverview());
       const shelves = document.createElement('div'); shelves.className = 'refit-shelves';

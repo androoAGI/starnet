@@ -39,8 +39,6 @@ body.refit-on .refit-overlay {
   & #refit-kit-toggle[aria-expanded="false"] .refit-symbol { transform: rotate(180deg); }
   & .refit-dock .refit-dock-head-t { margin-right: auto; }
   & .refit-dock:not(.is-collapsed) #refit-stations + #refit-kit-toggle { margin-left: 0; }
-  & .refit-dock .refit-makeprop-door small { display: none; }
-  & .refit-dock .refit-makeprop-door { min-height: 34px; text-align: center; }
   & .refit-dock .refit-proptile.fn .refit-proptile-grant { display: none; }
   & .refit-propbrowser .refit-propsearch {
     position: relative;
