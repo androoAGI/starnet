@@ -1589,18 +1589,22 @@ const GroupChat = (() => {
   // A picked handle names an agent, not a guess based on the words that follow it. Track the
   // range in this chat's draft. Edits around it move it; edits to it make it ordinary text.
   const mentionDrafts = new Map(), dispatchedMentions = new WeakMap();
-  function editMentions(id, text) {
+  function editMentions(id, text, caret) {
     const old = mentionDrafts.get(id);
     if (!old || old.text === text) return old;
-    let start = 0, end = old.text.length, next = text.length;
-    while (start < end && old.text[start] === text[start]) start++;
-    while (end > start && next > start && old.text[end - 1] === text[next - 1]) { end--; next--; }
+    const was = old.text;
+    let start = 0, end = was.length, next = text.length, floor = 0;
+    while (start < end && start < next && was[start] === text[start]) start++;
+    // The cursor stands where the edit ended. The words alone cannot say it: "@all @scout" and "@scout" begin alike,
+    // and of two equal names one may be picked and the other typed.
+    const cut = was.length - (text.length - caret);
+    if (cut >= 0 && was.slice(cut) === text.slice(caret)) { end = cut; next = caret; floor = start = Math.min(start, cut, caret); }
+    while (end > floor && next > floor && was[end - 1] === text[next - 1]) { end--; next--; }
     const picks = [];
     for (const p of old.picks) {
-      const at = p.at >= end ? p.at + next - end : p.at;
-      if (p.at < end && p.at + p.handle.length + 1 > start) continue;
-      if ((at && !/\s/.test(text[at - 1])) || /[\w-]/.test(text.charAt(at + p.handle.length + 1))) continue;
-      picks.push({ ...p, at });
+      const token = '@' + p.handle, at = p.at + token.length <= start ? p.at : p.at >= end ? p.at + next - end : -1;
+      // A word typed right before or behind may touch the name for a moment: mentionBindings decides when it is sent.
+      if (at >= 0 && text.startsWith(token, at)) picks.push({ ...p, at });
     }
     if (!picks.length) { mentionDrafts.delete(id); return; }
     const draft = { text, picks }; mentionDrafts.set(id, draft); return draft;
@@ -1624,7 +1628,7 @@ const GroupChat = (() => {
     if (dispatchedMentions.get(picked) === mentionDrafts.get(id)) mentionDrafts.delete(id);
   }
   function autocomplete() {
-    if (active) editMentions(active.id, $('chat-input').value);
+    if (active) editMentions(active.id, $('chat-input').value, $('chat-input').selectionEnd);
     const e = $('gc-mentions'); if (!e) return;
     if (mentionBusy) return;
     const ctx = mentionQuery();
@@ -1726,7 +1730,7 @@ const GroupChat = (() => {
       return;
     }
     input.value = cur.slice(0, ctx.start) + '@' + handle + ' ' + cur.slice(ctx.end).replace(/^ /, '');
-    const kept = editMentions(active.id, input.value)?.picks || [];
+    const kept = editMentions(active.id, input.value, ctx.start + handle.length + 2)?.picks || [];
     if (!item.all) {
       const picks = kept.filter(p => p.at !== ctx.start);
       picks.push({ at: ctx.start, handle, agentId: item.id });

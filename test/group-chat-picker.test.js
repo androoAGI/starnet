@@ -379,6 +379,32 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
   assert.equal(scouts.sent.at(-1).body.picked, undefined, 'erasing a pick restores normal multiword name matching');
 
+  // Codex 12-24 (OV10b): words typed in front of a picked name and taken away again must not lose who was picked.
+  // "@all " begins like "@scout", so the words alone could not say where the edit was; the cursor can.
+  const line = scouts.find('chat-input');
+  const edit = async (value, caret) => { line.selectionStart = line.selectionEnd = caret; await scouts.type(value); };
+  const sentPicks = async () => { assert.ok(await scouts.ctx.GroupChat.sendText(line.value)); return (scouts.sent.at(-1).body.picked || []).map(p => p.at + ':' + p.agentId).join(); };
+  const picked = async () => { await edit('', 0); await edit('@sc', 3); await scouts.key('Enter'); await edit(askScout, askScout.length); };
+  for (const cursor of [true, false]) {
+    const at = n => cursor ? n : undefined, how = cursor ? ' (cursor known)' : ' (no cursor)';
+    await picked(); await edit('@all ' + askScout, at(5)); await edit(askScout, at(0));
+    assert.equal(await sentPicks(), '0:scout', '"@all " typed in front and removed again' + how);
+    await picked(); for (const p of ['@', '@a', '@al', '@all', '@all ', '']) await edit(p + askScout, at(p.length));
+    assert.equal(await sentPicks(), '0:scout', 'the same, letter by letter' + how);
+    await picked(); await edit('@Lead ' + askScout, at(6));
+    assert.equal(await sentPicks(), '6:scout', 'another name typed in front' + how);
+    await picked(); await edit('Please ' + askScout, at(7));
+    assert.equal(await sentPicks(), '7:scout', 'plain words typed in front' + how);
+    await picked(); await edit('@scout-2 more ideas', at(8));
+    assert.equal(await sentPicks(), '', 'a name typed further is another name' + how);
+  }
+  // one name picked, the same name typed behind it: taking the picked one away leaves only the typed one
+  await picked(); await edit('@scout @scout 2 more ideas', 7); await edit(askScout, 0);
+  assert.equal(await sentPicks(), '0:scout', 'typed in front and removed: the picked one stays');
+  await picked(); await edit(askScout + ' @scout', askScout.length + 7); await edit(' @scout', 0);
+  assert.equal(await sentPicks(), '', 'the picked one removed: the typed one is not taken for it');
+  delete line.selectionStart; delete line.selectionEnd;
+
   // The first COPY can leave before send. The other COPY must not inherit the request.
   const copies = await boot({ crew: [roster[0], { id: 'copy', name: 'COPY' }, { id: 'copy-2', name: 'COPY' }] });
   const duplicates = group(['agent', 'copy', 'copy-2'], { id: 'dupes' });
