@@ -392,3 +392,5 @@ test/turn-identity.property.test.js
 test/history-unvouched-words.test.js
 # panel-census.e2e: a seeded station in real Chromium, 49 places each opened through its own door and read off the page (settle wait per place) — 86 s standalone, three runs on 2026-12-06 (another lane's http gate running).
 test/panel-census.e2e.test.mjs
+# persist.conformance: every store against every file fault and a crash at every write point, thousands of real files, and since 12-24 the group store both ways (141 s of it) — 260 s standalone on 2026-12-24 (disk busy with other sessions; a file rename took 28 ms).
+test/persist.conformance.test.js
