@@ -1428,7 +1428,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled {
 
 /* the PROJECT rail — the axis a person actually thinks in */
 .dlv-rail { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.dlv-proj { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 6px 8px; text-align: left;
+.dlv-proj { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; width: 100%; padding: 6px 8px; text-align: left;
   background: transparent; border: 1px solid transparent; border-left: 2px solid var(--ph-faint); border-radius: 0 var(--r-sm) var(--r-sm) 0;
   color: var(--text); font: inherit; font-size: 12px; cursor: pointer; min-width: 0; }
 .dlv-proj:hover { background: rgba(255, 255, 255, 0.03); border-left-color: var(--ph-dim); }

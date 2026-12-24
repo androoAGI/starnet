@@ -570,20 +570,30 @@ const WorkflowsWindow = (() => {
   }
   /* SET IT UP FOR ME: the station's own model reads what you want and picks the starter that fits, a short name, each step's
      instructions and a first job (POST /api/routing/line-draft — one billed call; nothing is placed until you press CREATE). */
+  function askDraft(want, fits = () => true) {
+    // the whole shelf, the four starters first (one billed call either way: the model reads one row per line)
+    const ids = STARTERS.concat(catalogLines().map(b => b.id).filter(id => STARTERS.indexOf(id) < 0));
+    const starters = ids.map(starterOf).filter(s => s && s.roles.length && fits(bpOf(s.id)));
+    return postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => status === 200 && j && j.ok && bpOf(j.starter) ? j
+      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }, () => ({ error: 'the station could not be reached' }));
+  }
+  // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch.
+  const inARow = bp => bp.props.every(p => ['intake', 'bay', 'outbox'].includes(p.t)) && ['intake', 'outbox'].every(t => bp.props.filter(p => p.t === t).length === 1);
+  function draftSteps(want) {
+    return askDraft(want, inARow).then(j => j.error ? j : { name: j.name || plainName(j.starter), job: j.job || '', by: j.usd ? (j.model || 'the station’s model') + ' · ' + usd(j.usd) : '',
+      steps: bayRoles(bpOf(j.starter)).map(r => String((j.briefs || {})[r] || W()?.defaultBrief?.(r)?.does || '')) });
+  }
   function draftIt(want) {
     if (!want) { sfx('bad'); notify('say what you want the workflow to make first', 'warn'); return; }
     S.drafting = { state: 'asking' }; blurIn('#wfw-describe'); schedule();
-    // the whole shelf, the four starters first (one billed call either way: the model reads one row per line)
-    const ids = STARTERS.concat(catalogLines().map(b => b.id).filter(id => STARTERS.indexOf(id) < 0));
-    const starters = ids.map(starterOf).filter(s => s && s.roles.length);
-    postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => {
-      if (status === 200 && j && j.ok && bpOf(j.starter)) {
+    askDraft(want).then(j => {
+      if (!j.error) {
         S.drafting = null;
         const briefs = {}; for (const r in (j.briefs || {})) briefs[r] = { does: String(j.briefs[r] || ''), hands: '' };
         pickStarter(j.starter, { name: j.name || plainName(j.starter), briefs, job: j.job || '', drafted: true, usd: j.usd || 0, model: j.model || '' });
         sfx('chime');
-      } else { S.drafting = { state: 'error', error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }; sfx('bad'); schedule(); }
-    }, () => { S.drafting = { state: 'error', error: 'the station could not be reached' }; schedule(); });
+      } else { S.drafting = { state: 'error', error: j.error }; sfx('bad'); schedule(); }
+    });
   }
   /* CREATE: the line is laid on the floor by the layout engine (LineEdit.placeBlueprint — the Build Library's own MAKE ROOM-aware
      placement, in the clear floor nearest the middle of the station), each step gets its agent and its instructions, the INBOX
@@ -880,7 +890,8 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      sync: syncSoon, planGate, stop, send, locate: l => RoomScope.showLine(l, true),
+      draftSteps: demoStation() ? null : draftSteps,
+      sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
       // These requests acknowledge a command or report status. A normal
       // sample or coaching POST can span the entire model run.
@@ -892,6 +903,7 @@ const WorkflowsWindow = (() => {
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
       advanced: l => open({ view: 'line', line: l.key, more: false, job: null, step: null, msg: null }),
+      automatic,
       stationFile,
       async confirmWorkflow(record) {
         const doc = await stationFile();
@@ -1182,6 +1194,8 @@ const WorkflowsWindow = (() => {
       },
       paint: target => { if (target) S.scrollTo = target; paint(); },
       advanced: () => {
+        const r = S.repeat;
+        if (dock()) { S.repeat = null; return strip.fresh({ aid: r.agentId, room: r.roomId, name: r.name, text: r.brief }); }
         S.quick = S.repeat; S.repeat = null; S.more = true; S.view = 'new'; S.scrollTo = '.wfw-head';
         paint();
       },
@@ -1237,7 +1251,16 @@ const WorkflowsWindow = (() => {
       + '<div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || (typeof StripModel !== 'undefined' && StripModel.plainWhy ? StripModel.plainWhy(job.error) : job.error) || 'No recorded output.') + '"></div></section>';
   }
 
+  /* WORK has one list: the strip's (12-24). A road that ends at the old list or the old new-workflow page ends there instead: ‹ WORK
+     after this window was closed, an OUTBOX on no workflow, a page whose workflow is gone, CANCEL. The old pages stay for a
+     station without the strip. */
+  function landHome(f) {
+    Object.assign(S, { view: 'strip', line: null, job: null, step: null, fix: null, port: null, team: null, pick: null, quick: null, repeat: null, more: false, scrollTo: null });
+    strip.land(); pollStarts();
+    return strip.html(f);
+  }
   function pageHTML(f) {
+    if (dock() && (S.view === 'list' || S.view === 'new' || (S.view === 'repeat' && !S.repeat))) return landHome(f);
     if (S.view === 'strip') return dock().html(f);
     if (S.view === 'home') return home.html(f);
     if (!S.more && !S.pick && !S.drafting && (S.view === 'new' || (S.view === 'list' && !f.lines.length && !heldStrays(f).length))) {
@@ -1256,6 +1279,7 @@ const WorkflowsWindow = (() => {
     if (S.view === 'new' || (!f.lines.length && S.view !== 'line' && !strays.length)) return newHTML(f);
     if (S.view === 'line' && lineOf(f, S.line)) return lineHTML(f, lineOf(f, S.line));
     if (S.view === 'line' && S.job && isHeld(S.job) && S.job.line === S.line) return strayHTML(S.job);
+    if (dock()) return landHome(f);
     S.view = 'list';
     return listHTML(f);
   }
@@ -1424,14 +1448,17 @@ const WorkflowsWindow = (() => {
     if (!rows.length) return '<p class="wfw-note">No recorded jobs on this line yet.</p>';
     return jobTable(rows);
   }
+  const jobAsked = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
+  // What a job took and what it cost, in the words of its own page. A refusal counted on one record spans the refusals, not a run.
+  const jobTook = j => j.endedAt && j.startedAt && !(j.repeats > 1) ? secs(j.endedAt - j.startedAt) : '';
+  const jobCost = j => j.usd || RunOutcome.billOf(j.runs || []) ? RunOutcome.costWords(j.runs || '', j.usd, usd) : '';
   function jobTable(rows) {
     // the one word a job has in every list (runoutcome.js jobLook), as this table's chip
     const MARK = { delivered: '✓ ', problem: '⚠ ', 'waiting for you': '⏸ ' }, TONE = { ok: ' ok', run: ' run', warn: ' warn' };
     const mark = (word, tone, more) => '<span class="wfw-st' + (TONE[tone] || '') + '">' + esc((MARK[word] || '') + word.toUpperCase() + (more || '')) + '</span>';
     // a handed-on job reads as FROM LINE A · the job (its text is the job as it first arrived); a standing refusal says ×N
     // (an older record held the hand-off frame as its text: read the job back out of it)
-    const jobOf = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
-    const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobOf(j).replace(/\s+/g, ' ');
+    const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobAsked(j).replace(/\s+/g, ' ');
     // a job HELD at a reviewer's gate waits for a person (line-hold lane): not a problem and not delivered — the chip says whose move it is
     const markOf = j => {
       const look = RunOutcome.jobLook(j, typeof WorkHome !== 'undefined' && WorkHome.checkpointStatus(j) === 'pending');
@@ -1759,6 +1786,12 @@ const WorkflowsWindow = (() => {
     // its own schedule, switched off, is what it has: 'by hand only' would hide it (and archiving asks to remove it first)
     if (!auto.length && !off.length) return (st.pausedSchedules || []).length ? 'Schedule paused' + unknown : unknown ? 'by hand' + unknown : 'by hand only';
     return ['by hand'].concat(auto, off).join(' · ') + unknown;
+  }
+  function automatic(l) {
+    sfx('click');
+    if (!(B() && B().editLine && B().editLine(l.intakeId))) return false;
+    if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.revealStarts) setTimeout(() => { try { WorkflowPanel.revealStarts(); } catch (e) { /* the editor is open on the INBOX either way */ } }, 0);
+    return true;
   }
   function startsHTML(l) {
     const t = startsText(l);
@@ -2248,11 +2281,7 @@ const WorkflowsWindow = (() => {
       if (B() && B().editLine) B().editLine(l.intakeId);
     });
     // ⊕ MAKE IT AUTOMATIC (org P15): the full editor on this line's INBOX, scrolled to 'Or start it automatically'
-    on('[data-act="automatic"]', () => {
-      const l = line(); if (!l) return; sfx('click');
-      if (!(B() && B().editLine && B().editLine(l.intakeId))) return;
-      if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.revealStarts) setTimeout(() => { try { WorkflowPanel.revealStarts(); } catch (e) { /* the editor is open on the INBOX either way */ } }, 0);
-    });
+    on('[data-act="automatic"]', () => { const l = line(); if (l) automatic(l); });
     on('[data-starter]', n => n.dataset.starter === 'front_desk' ? oneAgent() : pickStarter(n.dataset.starter));
     on('[data-act="draft"]', () => draftIt(String(S.draft.describe || '').trim()));
     on('[data-pick-agent]', n => { if (!S.pick) return; S.pick.agents[+n.dataset.pickAgent] = n.dataset.aid; sfx('click'); schedule(); });
@@ -2402,10 +2431,18 @@ const WorkflowsWindow = (() => {
       return openJob(hit.id, from);
     }, () => false);
   }
+  // A press on the floor takes the keyboard out of an open window. The one that answers takes it back, so one Escape closes it.
+  function takeKeyboard() {
+    setTimeout(() => {
+      const w = body?.closest('.term'), at = document.activeElement;
+      if (w && !w.contains(at)) w.focus({ preventScroll: true });
+    }, 0);
+    return true;
+  }
   // A saved Build test is an editable suggestion. It never changes where the
   // machine opens and never supersedes an unsent request for this Inbox.
   function openInbox(opts) {
-    if (dock()?.machine(opts.propId)) return true;
+    if (dock()?.machine(opts.propId)) return takeKeyboard();
     if (!UI()?.openTerm) return false;
     const f = floor(), inbox = f?.st.propById(opts.propId);
     if (!inbox || inbox.t !== 'intake') return false;
@@ -2434,7 +2471,7 @@ const WorkflowsWindow = (() => {
      finished result first (NEW JOB + its last jobs one key away), or the job riding it right now. Never DELIVERABLES, never another
      line's work. An OUTBOX on no workflow ships nothing: it says so and shows the workflows (false = the caller had no window to open). */
   function openOutbox(propId) {
-    if (dock()?.machine(propId)) return true;
+    if (dock()?.machine(propId)) return takeKeyboard();
     if (keepDraft()) return true;
     const f = floor();
     const l = f && propId ? f.lines.find(x => x.outbox === propId || (x.outboxes || []).indexOf(propId) >= 0) : null;

@@ -280,8 +280,8 @@
       const pid = keyPlugin.get(key);
       const p = pid ? plugins.find((x) => x.id === pid) : null;
       const why = String(key).indexOf(APP_PREFIX) === 0 ? 'This app was deleted.' : !p ? 'This plugin was removed.'
-        : (p.pending ? (p.name || p.id) + ' changed since you approved it, so its window is closed until you approve the new code in ABILITIES → EXTENSIONS.'
-          : (p.name || p.id) + ' is turned off. Turn it on in ABILITIES → EXTENSIONS.');
+        : (p.pending ? (p.name || p.id) + ' changed since you approved it, so its window is closed until you approve the new code in CONNECT › ABILITIES › EXTENSIONS.'
+          : (p.name || p.id) + ' is turned off. Turn it on in CONNECT › ABILITIES › EXTENSIONS.');
       const note = document.createElement('div');
       note.className = 'plugin-gone';
       note.textContent = why;

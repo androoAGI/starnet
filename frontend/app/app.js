@@ -4143,9 +4143,9 @@ const App = (() => {
       if (pid && host && host.open(pid)) return;
       if (typeof StationUI === 'undefined') return;
       const info = pid && host ? host.list().find(x => x.id === pid) : null;
-      const say = !pid ? 'This terminal is not bound to a plugin yet. Bind it in BUILD MODE, or create a plugin in ABILITIES → EXTENSIONS.'
+      const say = !pid ? 'This terminal is not bound to a plugin yet. Bind it in BUILD MODE, or create a plugin in CONNECT › ABILITIES › EXTENSIONS.'
         : !info ? 'This terminal\'s plugin was removed. Rebind it in BUILD MODE or remove the terminal.'
-        : !info.active ? (info.name || pid) + ' is off' + (info.pending ? ' — it changed since you approved it' : '') + '. Turn it on in ABILITIES → EXTENSIONS.'
+        : !info.active ? (info.name || pid) + ' is off' + (info.pending ? ' — it changed since you approved it' : '') + '. Turn it on in CONNECT › ABILITIES › EXTENSIONS.'
         : (info.name || pid) + ' has no window. Its tools are available to agents in this room.';
       if (StationUI.notify) StationUI.notify(say, info && info.active ? 'good' : 'warn');
       if (!(info && info.active) && StationUI.openTerm) StationUI.openTerm('connectors', 'extensions');

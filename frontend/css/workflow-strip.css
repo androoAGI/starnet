@@ -118,7 +118,9 @@
 .ws-list, .ws-options { min-height: 0; overflow-y: auto; padding: 2px; }
 .ws-options { gap: 12px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
 .ws-strip .ws-options [data-strip="locate"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.ws-history button { text-align: left; }
+.ws-strip .ws-history button { justify-content: flex-start; gap: 14px; text-align: left; }
+.ws-history small { flex: 1; min-width: 0; color: var(--text); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-history i { font-style: normal; }
 .ws-strip .ws-list button.ws-recent { border-color: var(--ws-accent); box-shadow: inset 3px 0 var(--ws-accent); }
 .ws-list button.ws-held { display: block; }
 .ws-save-notice { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 10px; border-left: 3px solid currentColor;
@@ -134,6 +136,17 @@
 .ws-list b, .ws-list small { display: block; }
 .ws-list b { font-size: 20px; }
 .ws-list small { color: var(--text); font-size: 17px; }
+/* archived workflows: the crew list's quiet last line, and under it each one with its way back */
+.ws-strip .ws-list button.ws-shelf {
+  display: block; justify-self: start; min-height: 0; padding: 4px 8px; font-size: 16px; color: var(--text);
+  background: none !important; border: none !important; box-shadow: none !important;
+}
+.ws-strip .ws-list button.ws-shelf:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--ph-bright); }
+.ws-old { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 6px 10px;
+  border: 1px solid var(--wf-edge); border-radius: 8px; overflow-wrap: anywhere; }
+.ws-old :is(b,small,.ws-porthole) { opacity: .75; }
+.ws-old-keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.ws-strip .ws-list .ws-old button { display: block; font-size: 16px; min-height: 30px; padding: 4px 10px; white-space: normal; }
 .ws-strip > .ws-toolbar.ws-directory-toolbar { flex-wrap: wrap; }
 .ws-strip > .ws-toolbar.ws-directory-toolbar strong {
   min-width: min(100%, 156px) !important; height: auto !important;
@@ -337,11 +350,11 @@ html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-tile,.ws-pick button)[aria-
 html body.vx:not(.hud-mode) #terms .ws-strip button:enabled:hover { border-color: var(--vx-core); filter: brightness(1.18); }
 html body.vx:not(.hud-mode) #terms .ws-strip button:focus-visible { outline: 2px solid var(--vx-core); outline-offset: -1px; }
 html body.vx:not(.hud-mode) #terms .ws-strip #ws-name { font-size: 21px; }
-html body.vx:not(.hud-mode) #terms .ws-strip #ws-purpose {
+html body.vx:not(.hud-mode) #terms .ws-strip :is(#ws-purpose,#ws-wish) {
   background: var(--vx-well); box-shadow: var(--vx-well-shadow);
   color: var(--vx-core); border: 1px solid var(--ws-edge); font-size: 18px; padding-inline: 12px;
 }
-html body.vx:not(.hud-mode) #terms .ws-strip #ws-purpose:not([readonly]):is(:hover,:focus) { border-color: var(--vx-core); }
+html body.vx:not(.hud-mode) #terms .ws-strip :is(#ws-purpose,#ws-wish):not([readonly]):is(:hover,:focus) { border-color: var(--vx-core); }
 html body.vx:not(.hud-mode) #terms .ws-strip button.ws-primary:enabled {
   background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink,var(--ink));
   border-color: var(--vx-core); text-shadow: none;

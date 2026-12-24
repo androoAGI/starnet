@@ -323,7 +323,7 @@
     function ownerProof(rowIds) {
       if (!TurnView || typeof io.readByIds !== 'function') return new Map();
       let found;
-      try { found = io.readByIds(rowIds); }
+      try { found = io.readByIds(rowIds, { keep: true }); }
       catch (error) { failNote('transcript.owner-proof', error); return new Map(); }
       if (!(found instanceof Map) || found.proofComplete !== true || !(found.retractions instanceof Map)) return new Map();
       const proven = TurnView.project('owner-evidence', [...found.values()], Object.assign(viewContext(), { retractions: found.retractions }), {});
@@ -1280,7 +1280,10 @@
     }
     function viewRows(name, streamId, o) {
       let list;
-      if (name === 'owner-evidence' && streamId == null) list = Number.isSafeInteger(o.limit) && o.limit >= 0
+      // runs: [{ streamId, runId }], the named runs' rows in that order, read and proven together (one retract context for all of them)
+      if (name === 'owner-evidence' && Array.isArray(o.runs)) list = typeof io.runRows === 'function' ? io.runRows(o.runs.map(x => ({ streamId: normStream(x.streamId), runId: str(x.runId) })))
+        : o.runs.flatMap(x => readHistory(x.streamId, { sourceRunId: str(x.runId), limit: 5000 }, false));
+      else if (name === 'owner-evidence' && streamId == null) list = Number.isSafeInteger(o.limit) && o.limit >= 0
         ? (o.limit ? rows.slice(-o.limit) : []) : rows.slice();
       else if (o.complete === true) list = completeRows(o.streamId);
       else list = readHistory(o.streamId, Object.assign({}, o, { sourceRunId: o.run || o.sourceRunId,

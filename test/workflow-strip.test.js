@@ -146,7 +146,7 @@ async function exerciseStrip() {
   const roomObj={id:room,name:active.name,crewIds:['orion','luna','sage']};
   const scope={activeRoomObj:()=>roomObj, activeRoomId:()=>room, rooms:()=>[roomObj]};
   const context={module:{exports:{}}, StripModel:M, RoomScope:scope, Pipeline:env.Pipeline,
-    RunOutcome:{ofRow:r=>({ok:r.reason==='done'})}};
+    RunOutcome:require('../frontend/app/runoutcome.js')};
   vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/workflowstrip'),'utf8'),context);
   let resolveOld, old=new Promise(done=>{resolveOld=done;});
   const live=read(st,both.key), final={line:live.key,id:'new',status:'delivered',streamId:'thread',output:'Verified result',
@@ -352,7 +352,7 @@ async function exerciseStrip() {
     const job={id:'stop',line:id,status:'cancelled',runs:[
       {agentId:'luna',dockId:line().steps[1].id,runId:'stop-two',state:'done',reason:'cancelled'}]};
     work.loadLine(line(),1,false,null,{job,runId:'stop-two'});
-    assert.match(html(),/Step cancelled/);
+    assert.match(html(),/This step was stopped/);
     work.close();
   }
   // Text typed in the Inbox belongs to its workflow, not to the open view.

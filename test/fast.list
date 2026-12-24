@@ -647,6 +647,7 @@ test/branch-stream-stamp.test.js
 test/new-chat-keeps-project.test.js
 test/transcript-cursor-read.test.js
 test/owner-proof-disk.test.js
+test/evidence-read-once.test.js
 test/owner-evidence.collision.test.js
 test/proof-view.boot.test.js
 test/recent-activity.provenance.test.js
@@ -1894,6 +1895,11 @@ test/work-unsaved-listed.test.js
 test/work-draft-restart.test.js
 test/work-draft-windows.test.js
 test/work-review-words.test.js
+test/work-run-again.test.js
+test/work-one-list.test.js
+test/work-archive.test.js
+test/work-page-words.test.js
+test/work-results-page.test.js
 test/full-storage-start.test.js
 test/improve.test.js
 test/workflow-test-filed.test.js

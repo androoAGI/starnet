@@ -9,10 +9,12 @@ const WorkflowStrip = (() => {
     const drafts = new Map(), checking = new Map(), inboxes = new Map();
     const R=ui.routes;
     let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
+    let shelf={open:false,sure:null,op:null,gone:null,note:''}, shelfTimer=null;   // the archived workflows at the end of the list
+    let shown=null;   // the page as it was drawn last
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
       const token=++request;
-      page='activity'; activity=null; paint();
+      shelfSay(''); page='activity'; activity=null; paint();
       const snapshot=await WorkActivity.read(get);
       if (current() && page==='activity' && token===request) { activity=snapshot; paint(); }
     }
@@ -216,6 +218,7 @@ const WorkflowStrip = (() => {
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
+      shelfSay('');
       if (d?.dirty) d.left?drop(d):drafts.set(d.slot,d);
       soon();
       seq++;
@@ -266,6 +269,12 @@ const WorkflowStrip = (() => {
       present(null);
       ui.refresh();
     }
+    // The same list for a page that is being drawn already (workflows.js landHome): nothing here opens the window or paints.
+    function land() {
+      allRooms=!!ui.fromBuild?.(); matchKeys=null;
+      park(); d=null; page=''; request++; oldRoom=scope();
+      projection()?.clear();
+    }
     function base(r, key) {
       return { key,room:r,name:'',i:0,tasks:[],slot:key || 'draft-'+(++draftNo),dirty:false,read:{},pinned:!!scope(),mode:'step',job:null,note:'',bad:false,follow:false };
     }
@@ -277,6 +286,51 @@ const WorkflowStrip = (() => {
       // user picks someone else. Do not silently recruit from another room.
       return local?.id || (fallback && ui.crew().find(a=>a.id===fallback)?.id) ||
         roster.find(a=>a.id!=='agent')?.id || roster[0]?.id || '';
+    }
+    /* "What should it make?" on an empty new workflow (0.16.0's SET IT UP FOR ME): one short model call writes the steps.
+       They land on this page as an unsaved draft. Nothing is saved or run, and Undo gives the empty page and the words back. */
+    let wish='';
+    const blank=()=>!!ui.draftSteps && !!d && !d.key && !d.pendingId && !d.dirty && !d.job && d.mode!=='inbox' && !d.pick && !timingNow() && d.tasks.length===1 && !d.tasks[0].text;
+    const timingNow=()=>!!S.when;
+    function wishHTML() {
+      return '<div class="ws-wish"><label class="ws-flow" for="ws-wish">What should it make?</label><span>One short model call writes the steps for you. Nothing runs yet.</span>'+
+        '<textarea id="ws-wish" data-kept rows="1" maxlength="600" placeholder="e.g. a weekly digest of AI news for my newsletter"'+(d.asking?' readonly':'')+'>'+esc(wish)+'</textarea>'+
+        btn('set-up',d.asking?'Setting it up…':'Set it up for me','',!!d.asking || !wish.trim())+
+        (d.refused?'<p role="alert" class="ws-warn">'+esc(d.refused)+'</p>':'')+'</div>';
+    }
+    async function setUp() {
+      const page=d, want=wish.trim();
+      if (!want || page.asking) return;
+      page.asking=true; page.refused=''; paint();
+      let made=null;
+      try { made=await ui.draftSteps(want); } catch (_) { made=null; }
+      page.asking=false;
+      if (!made || made.error || !made.steps?.length) {
+        page.refused='Couldn’t set it up: '+String(made?.error || 'the station gave no steps').replace(/ — try again, or pick one below$/,'').replace(/[.\s]+$/,'')+'. Try again, or write the steps yourself.';
+        if (current() && d===page) { if(!blank()) d.note=page.refused; paint(); }
+        return;
+      }
+      // Paid for, so it is never lost: whoever left, or began to write here, finds it in Work as an unsaved workflow.
+      const here=current() && d===page && blank(), to=here?page:base(page.room,null), tasks=[];
+      for (const text of made.steps) tasks.push({text,aid:!tasks.length?page.tasks[0].aid:lead(page.room,tasks.map(t=>t.aid),tasks.at(-1).aid) || lead(page.room)});
+      Object.assign(to,{tasks,name:made.name,dirty:true,i:0,pinned:page.pinned,setUp:{want,by:made.by,aid:page.tasks[0].aid}});
+      if (made.job && !inboxes.get(to.slot)?.typed) inboxes.set(to.slot,{text:made.job,sent:false});
+      wish='';
+      if (!here) {
+        drafts.set(to.slot,to); soon();
+        if (d===page) d.note='“'+made.name+'” is set up. It waits in Work as an unsaved workflow.';
+        if (current() && (!d || d===page)) paint();
+        return;
+      }
+      soon(); trials?.reset(to); projection()?.preview(floor().st,to);
+      paint(); ui.focus('#ws-purpose');
+    }
+    function undoSetUp() {
+      wish=d.setUp.want;
+      if (!inboxes.get(d.slot)?.typed) inboxes.delete(d.slot);
+      drop(d); Object.assign(d,{tasks:[{aid:d.setUp.aid,text:''}],name:'',dirty:false,i:0,mode:'step',setUp:null});
+      soon(); trials?.reset(d); projection()?.preview(floor().st,d);
+      paint(); ui.focus('#ws-wish');
     }
     function fresh(opts={},from) {
       const r = opts.room || scope() || RoomScope.roomOfAgent(opts.aid || lead('')) || rooms()[0]?.id;
@@ -422,7 +476,13 @@ const WorkflowStrip = (() => {
       }
       if (job.status !== 'running' && d.follow) {
         d.follow = false;
-        if (job.status!=='delivered') { d.bad=true;d.note=M.plainWhy(job.error)||'No delivery. Check Job details.';d.mode='step'; }
+        if (job.status!=='delivered') {
+          // The person's own Stop is no fault: the line at the foot says where it stopped.
+          const halted=job.status==='stopped' && !RunOutcome.saveInterrupted?.(job) && job.stop?.code!=='station_fault';
+          d.bad=!halted; d.note=halted?'':M.plainWhy(job.error)||'No delivery. Check Job details.'; d.mode='step';
+          const at=d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
+          if (at>=0) { d.i=at; d.attempt=null; }
+        }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
       }
       schedule();
@@ -465,10 +525,16 @@ const WorkflowStrip = (() => {
       if (unconfirmed) input.sent=false;
       if (current() && d?.key===key) {
         if(!id) d.follow=false;   // no job is known to have begun, so the page waits for none
-        if(unconfirmed && !id) {d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        if((unconfirmed || d.again) && !id) {if(unconfirmed)d.mode='inbox';warn('Run unconfirmed. Check the run history before sending again.');}
+        d.again=null;
         if(id) {d.activeId=id; readJob(id);}
       }
       ui.refresh();
+    }
+    // The station did not take the second run of a job: that job stays on this page, with its key.
+    function backTo(view) {
+      const id=view.again; view.again=null;
+      if (id) readJob(id);
     }
     function finish(key,id) {
       const selected=current() && d?.key===key;
@@ -500,14 +566,15 @@ const WorkflowStrip = (() => {
       d.activeId=null;
       if (sent && !id) d.mode='inbox'; // keep the input visible on a confirmed refusal
       if (d.mode==='inbox') openInput(); // the box is on screen, so it takes the next words
-      if (id) readJob(id);
-      else { d.follow=false; schedule(); }
+      if (id) { d.again=null; readJob(id); }
+      else { d.follow=false; backTo(d); schedule(); }
     }
     function tick() {
       if (!current() || !d?.key) return;
       const l = line();
       if (!l) return;
-      const live = ui.live(l);
+      const live = ui.live(l), clock = shown?.isConnected && shown.querySelector('[data-live]');
+      if (clock && clock.textContent!==live.text) clock.textContent=live.text;   // the time counts on without a redraw
       if (d.follow && live.id) {
         const index = d.tasks.findIndex(s=>s.id===live.id);
         if (index>=0 && index!==d.i) { d.i=index; if(l.route) projection()?.focus(l,index); schedule(); }
@@ -535,8 +602,22 @@ const WorkflowStrip = (() => {
       const ms = (r.endedAt || rec?.end) - (r.at || rec?.start);
       const elapsed = Number.isFinite(ms) && ms>=0 ? ' · '+Math.max(1,Math.round(ms/1000))+'s' : '';
       if (r.state === 'running') return '● Working';
-      if (r.state && r.state!=='done') return r.state;
-      return (r.reason || r.outcome) && RunOutcome.ofRow(r).ok ? '✓ Done'+elapsed : r.reason || r.outcome || 'Recorded';
+      const word = endWord(r);
+      return word==='done' ? '✓ Done'+elapsed : word ? word.charAt(0).toUpperCase()+word.slice(1) : 'Recorded';
+    }
+    // How a step ended, in one word: done, failed, stopped, step limit… Never the station's own code for it.
+    const endWord = r => r.outcome || r.reason ? RunOutcome.look(RunOutcome.ofRow(r)).word :
+      r.state && r.state!=='done' ? RunOutcome.look(RunOutcome.ofWord(r.state)).word : '';
+    // What a run that did not deliver came to, in one line. A test of single steps and a job that waits for a person have their own words.
+    function endLine(j) {
+      if (!j || j.line!==d.key || j.status==='delivered' || j.entry==='steptest' || !ended(j)) return '';
+      const last=j.runs?.[0] || j.stages?.at(-1), look=RunOutcome.jobLook(j).word, end=last?endWord(last):'';
+      const i=d.tasks.findIndex(t=>t.id===(j.stop?.dockId || last?.dockId)), n=d.tasks.length;
+      const at=n<2 || i<0?'':' at step '+(i+1)+' of '+n;
+      const who=S.jobs?.find(o=>o.line===d.key && o.entry!=='steptest')?.id===j.id?'Last run ':'This run ';
+      const verb=look==='stopped'?'stopped'+at:look==='interrupted'?'was interrupted'+at:look==='blocked'?'was held back'+at:!last?'didn’t start':
+        ['failed','done',''].includes(end)?'failed'+at:'ended'+at+': '+end;
+      return [who+verb,ui.spent?.(j)].filter(Boolean).join(' · ');
     }
     async function readAttempt(r, sample) {
       const draft=d, job=sample?.job || d.job, stream=job?.streamId;
@@ -560,7 +641,7 @@ const WorkflowStrip = (() => {
       const raw=reply?.content || row?.deliveryText || '';
       const output=empty || !raw.trim() || raw.trim()==='[SILENT]'?'':raw;
       const files=Array.isArray(row?.artifacts)?row.artifacts.filter(f=>f && f.kind!=='message' && (f.path||f.rel)):[];
-      d.read[id]={input,original:recorded?.original,output,empty,web:!!(row && ui.evidence(row)?.web),
+      d.read[id]={input,original:recorded?.original,output,empty,unread:tx?.status!==200 || runs?.status!==200,web:!!(row && ui.evidence(row)?.web),
         files,verified:!!row,root:row?.projectRoot,start:row?.startedAt || row?.ts,end:row?.endedAt};
       if (current()) schedule();
     }
@@ -580,10 +661,11 @@ const WorkflowStrip = (() => {
       const roomId=allRooms?'':scope();
       const rows=[];
       const show=receipt || Array.from(checking.values()).reverse().find(o=>!roomId || display(o.room)===roomId);
+      const here=(key,r)=>!roomId || display(r)===roomId || !!f.lines.find(l=>l.key===key)?.route?.rooms.some(id=>display(id)===roomId);
+      const chain=tasks=>tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
       const add=(key,r,title,tasks,status,timing,action,routeKey=key)=>{
-        if ((roomId && display(r)!==roomId && !f.lines.find(l=>l.key===routeKey)?.route?.rooms.some(id=>display(id)===roomId)) ||
-            (matchKeys && !matchKeys.has(routeKey))) return;
-        const route=tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
+        if (!here(routeKey,r) || (matchKeys && !matchKeys.has(routeKey))) return;
+        const route=chain(tasks);
         const recent=show?.key===key;
         const flag=checking.has(key) ? (checking.get(key).state==='saving'?'Saving…':'Check save') : status;
         rows.push({recent, html:'<button type="button" '+action+'="'+esc(key)+'"'+(recent?' class="ws-recent"':'')+'>'+
@@ -604,7 +686,7 @@ const WorkflowStrip = (() => {
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?WorkHome.word(j):
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
-          l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
+          !l.ready.ready?missing(l).word:shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
@@ -616,12 +698,16 @@ const WorkflowStrip = (() => {
       const planned=(ui.planned?.() || []).filter(t=>t.lane==='todo').length;
       const reviews=typeof LoopsReview==='undefined'?0:LoopsReview.waiting().reduce((n,l)=>n+l.count,0);
       const foot=matchKeys?'':'<footer class="ws-links">'+btn('tasks','Tasks'+(planned?' · '+planned+' planned':'')+' ›')+
+        (ui.recipes?btn('library','Task library ›'):'')+
         btn('activity',reviews?'Automations · Review '+reviews+' ›':'Automations ›',reviews?'ws-review':'')+'</footer>';
       const notice=rows[0]?.recent ? '<div role="status" class="ws-save-notice'+(show.state==='failed'?' ws-warn':'')+'">'+
         '<span>'+esc(show.message)+'</span>'+(show.state==='failed'?'<button data-recheck="'+esc(show.key)+'">Check again</button>':
           show.state==='confirmed' && show.record.row?btn('resolve','Place workflow ›'):
           show.state==='confirmed' && show.record.grow?btn('undo-grow','Undo expansion'):'')+'</div>' : '';
-      const undo=undoKey && !matchKeys ? '<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
+      const old=matchKeys?[]:archived(f).filter(l=>here(l.key,l.roomId));
+      const undo=matchKeys?'':shelf.note?'<div class="ws-save-notice ws-warn" role="alert"><span>'+esc(shelf.note)+'</span></div>':
+        shelf.gone?'<div class="ws-save-notice" role="status"><span>Deleted “'+esc(shelf.gone.name || 'Workflow')+'”. Its results are still in Work.</span>'+btn('undo-delete','Undo')+'</div>':
+        undoKey?'<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
       const recent=!matchKeys && S.jobs?.find(j=>{
         if(j.entry==='steptest')return false;
         const l=lineOf(f,j.line);
@@ -632,7 +718,56 @@ const WorkflowStrip = (() => {
       return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+kept+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
         (rows.map(r=>r.html).join('') || '<div class="ws-empty"><b>'+(matchKeys?'No matching workflows':roomId?'No workflows here yet':'No saved workflows yet')+'</b>'+
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
-          (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+'</div>'+foot;
+          (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+
+        (old.length?'<button type="button" class="ws-shelf" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
+          (shelf.open?old.map(l=>{ const sure=shelf.sure?.id===l.key && shelf.sure.row===JSON.stringify(oldRow(l.key)), busy=shelf.op?.id===l.key; return '<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
+            '<span class="ws-old-keys"><button type="button" class="bb sm" data-bring="'+esc(l.key)+'">Bring back</button>'+
+            '<button type="button" class="bb sm danger'+(sure?' armed':'')+'" data-doom="'+esc(l.key)+'"'+(busy?' disabled':'')+(sure?' aria-label="Sure? Delete “'+esc(title(l))+'”"':'')+'>'+
+              (busy?'Checking…':sure?'Sure? Delete':'Delete')+'</button></span></div>'; }).join(''):''):'')+'</div>'+foot;
+    }
+    /* An archived workflow stays in the station until it is brought back or deleted. Deleting takes it away as Build takes a whole
+       line away: its results stay, and Undo puts it back. */
+    const archived=f=>f.lines.filter(l=>l.route && routeMode(l)==='archived' && !drafts.has(l.key));
+    const oldRow=id=>R.rows(floor().st,env().Pipeline).find(w=>w.id===id && w.mode==='archived');
+    function bringBack(id) {
+      const row=oldRow(id), res=row && R.change(floor().st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
+      if(!res?.ok) { home(); shelfSay(res?.msg || CHANGED); return paint(); }
+      ui.sync(); return loadLine(lineOf(floor(),row.id));
+    }
+    const CHANGED='This workflow changed. Look at it again first.';
+    // A new sentence, or leaving the list, ends a question that waits for its second press and a delete that is still being checked.
+    function shelfSay(note,sure=null) {
+      if(shelfTimer) clearTimeout(shelfTimer);
+      shelfTimer=null;
+      Object.assign(shelf,{note,sure,op:null});
+      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=null; if(current() && !d) paint(); } },5000);
+    }
+    // The yes is for the workflow exactly as it was shown. What changed since, a job, or a check that could not be read: nothing is deleted.
+    async function deleteOld(id) {
+      const shown=JSON.stringify(oldRow(id)), sure=shelf.sure;
+      if(!shown) { shelfSay(''); return paint(); }
+      if(sure?.id!==id) { undoKey='';shelf.gone=null;shelfSay('',{id,row:shown}); paint(); return ui.focus('[data-doom="'+id+'"]'); }
+      const refuse=note=>{ shelfSay(note); paint(); };
+      if(sure.row!==shown) return refuse(CHANGED);
+      shelfSay('');
+      const op=shelf.op={id}; paint();
+      const due=await schedules(id), read=due===false && await get('/api/line-jobs?line='+encodeURIComponent(id)+'&limit=100').catch(()=>null);
+      if(shelf.op!==op || !current() || d) return;
+      if(due!==false) return refuse(due?'Remove this workflow’s schedule before deleting it.':'Couldn’t check schedules. Try again.');
+      if(read?.status!==200 || !Array.isArray(read.j?.jobs)) return refuse('Couldn’t check this workflow’s jobs, so nothing was deleted. Try again.');
+      if(pending(id) || read.j.jobs.some(j=>j.line===id && ['running','held','paused'].includes(j.status)))
+        return refuse('A job of this workflow is not finished. Finish or stop it first.');
+      const row=oldRow(id);
+      if(JSON.stringify(row)!==shown) return refuse(CHANGED);
+      const st=floor().st;
+      st.setWorkflows(st.doc().meta.workflows.filter(w=>w.id!==id));
+      shelfSay(''); shelf.gone=row; ui.sync(); paint(); ui.focus('[data-strip="undo-delete"]');
+    }
+    function undelete() {
+      const st=floor().st, row=shelf.gone, all=st.doc().meta.workflows || [];
+      shelf.gone=null;
+      if(row && !all.some(w=>w.id===row.id)) { st.setWorkflows([...all,row]); shelf.open=true; ui.sync(); }
+      paint();
     }
     // Preview is read-only. The only path that builds anything is Place & save.
     const shapeChanged=(l,n)=>!!l?.route?.row.layout && l.route.row.layout.n!==n;
@@ -729,15 +864,24 @@ const WorkflowStrip = (() => {
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
-          return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(WorkHome.word(j))+' ›</button>';
+          // Which run was which: the first line of its request, and what it cost.
+          const asked=String(ui.asked?.(j) || j.text || '').trim().split('\n')[0].trim();
+          return '<button data-history="'+esc(j.id)+'"><span>'+esc([date,WorkHome.word(j),ui.cost?.(j)].filter(Boolean).join(' · '))+'</span>'+
+            '<small>'+esc(asked.length>140?asked.slice(0,140).replace(/[\uD800-\uDBFF]$/,'')+'…':asked)+'</small><i aria-hidden="true">›</i></button>';
         }).join('')+(history.length?'':S.jobsErr?'Couldn’t load runs.':'No recent runs.')+'</div></div>';
     }
     function crewInk(aid) {
       const color=ui.crew().find(a=>a.id===aid)?.color;
       return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color)?' style="--crew-ink:'+color+'"':'';
     }
-    function describe(t,i,label,choose) {
-      return 'Step '+(i+1)+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
+    // What a step is there for (Researcher, Reviewer, or the name it was given in Build). A step made here has none: its instructions say it.
+    function roleOf(t,l) {
+      const s=t.id && l?.steps.find(s=>s.id===t.id), role=s?.role;
+      return s?.label || (role && role!=='GENERALIST'?role.charAt(0).toUpperCase()+role.slice(1).toLowerCase():'');
+    }
+    function describe(t,i,label,choose,l) {
+      const role=roleOf(t,l || line());
+      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
     }
     function cards(l) {
       const editable=!running() && !testing() && !d.locked;
@@ -745,12 +889,12 @@ const WorkflowStrip = (() => {
         '" aria-pressed="'+(act===d.mode)+'"><img alt="" src="assets/industrial/dispatch-polish/'+art+'.png"><b>'+text+'</b></button>';
       const arrow='<b class="ws-link" aria-hidden="true">→</b>';
       return '<nav class="ws-path" aria-label="Workflow steps"><div class="ws-track">'+
-        (!d.locked&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
+        ((!d.locked||l?.ready?.ready)&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
         const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
-        const detail=esc(describe(t,i,label,choose));
+        const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(name(t.aid).length>8?' title="'+esc(name(t.aid))+'"':'')+crewInk(t.aid)+'>'+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role || name(t.aid).length>8?' title="'+esc(name(t.aid)+(role?' · '+role:''))+'"':'')+crewInk(t.aid)+'>'+
           '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
@@ -801,9 +945,10 @@ const WorkflowStrip = (() => {
       if (!r) return {empty:j.status==='running'?'Waiting for this step.':M.plainWhy(j.error) || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
+        data?.unread?'Couldn’t read this step.':
         !input && data?.empty?'This step ended without a final reply.':
         !input && data?.files?.length?'Files recorded without a text reply.':
-        !input && [r.state,r.reason,r.outcome].includes('cancelled')?'Step cancelled. No reply to show.':
+        !input && [r.state,r.reason,r.outcome].includes('cancelled')?'This step was stopped. No reply to show.':
         'No recorded '+(input?'input':'reply')+' for this attempt.'};
     }
     // Names the reply on screen. A refresh keeps the reader's place in the same one, and another one starts at its top.
@@ -840,8 +985,10 @@ const WorkflowStrip = (() => {
           (d.mode==='final'&&r&&!v.review&&d.tasks.some(t=>t.id===r.dockId&&t.aid===r.agentId)?btn('last-step','Open last step'):'')+
           (v.text?btn('copy','Copy'):'')+
           (d.expanded || v.text?btn('expand',d.expanded?'Back':'Open'):'')+
-          (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?(r && v.data && !v.data.loading?btn('retry','Retry'):'')+btn('details','Job details ›'):'')+'</span></div>'+
+          (!v.text && r && (v.data?.unread || v.data && !v.data.loading && RunOutcome.ofRow(r).ok) && !running()&&!testing()?btn('retry','Read again'):'')+
+          (!v.text && (v.sample?.job || d.job) && !running()&&!testing()?btn('details','Job details ›'):'')+'</span></div>'+
         '<div class="ws-value" id="ws-output"'+replyId(v)+' tabindex="0"'+(v.text?' data-md'+(r?' data-ws-result':''):'')+'>'+esc(v.text || v.empty || '')+'</div>'+
+        (v.finalResult && d.job?.status==='delivered' && ui.spent?.(d.job)?'<div class="ws-spent">'+esc(ui.spent(d.job))+'</div>':'')+
         (limit?'<div class="ws-limit">'+esc(limit)+'</div>':'')+
         (fs.length?'<div class="ws-output-files">'+fs.map((f,i)=>'<a href="#" data-file-index="'+i+'">'+esc(f.path || f.rel || f.name || 'File')+'</a>').join('')+'</div>':'')+'</div>';
     }
@@ -888,6 +1035,27 @@ const WorkflowStrip = (() => {
         bays.map((b,k)=>'<option value="'+esc(b.p.id)+'"'+(p.id===b.p.id?' selected':'')+'>'+esc(place(b))+' · '+(k+1)+'</option>').join('')+'</select>';
       return '<div class="ws-need ws-home" role="status"><span>'+esc(name(aid))+' needs a computer. '+
         esc(choice.note)+'</span>'+picker+'<button type="button" data-strip="home-bay" data-operator="'+esc(aid)+'" data-home="'+esc(p.id)+'" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+esc(choice.label)+'</button></div>';
+    }
+    /* What keeps a saved workflow from running: one word for its row in the list, one line for its page, and where that is chosen.
+       A workflow drawn in Build answers for its whole route (workflowline.js readiness), one made here for its agents' computers. */
+    function missing(l) {
+      const none=l.steps.filter(s=>!s.agentId || !ui.crew().some(a=>a.id===s.agentId)), more=l.ready.blocking || [];
+      const said=t=>String(t).replace(/^STEP (\d+)(?: \([^)]*\))?/,'step $1').replace(/[.\s]+$/,'')+'.'+(more.length>1?' '+(more.length-1)+' more after that.':'');
+      if (none.length) return {word:'Choose an agent',at:l.steps.indexOf(none[0]),key:none.length>1?'Choose agents':'Choose agent',
+        text:'Choose '+(none.length>1?'agents for steps ':'an agent for step ')+none.map(s=>s.n).join(', ').replace(/, (\d+)$/,' and $1')+' before it can run.'};
+      const desk=l.route || l.steps.some(s=>!s.desk);
+      return {word:desk?'Needs computer':'Needs setup',key:'Finish setup ›',
+        text:'Before it can run: '+said(more[0]?.what || (desk?'give each agent a computer in Build':'check its route'))};
+    }
+    function missingBanner(l) {
+      const m=missing(l);
+      return '<div class="ws-need" role="status"><span>'+esc(m.text)+'</span>'+btn('setup',m.key)+'</div>';
+    }
+    function setup(l) {
+      const at=missing(l).at;
+      if (d.locked || at==null) return ui.advanced(l);   // its agents, desks and belts are all chosen on that page
+      select(at,true);
+      return ui.focus('.ws-pick button');
     }
     function placeDesk(b) {
       const st=floor().st, issue=homeIssue(st);
@@ -943,7 +1111,7 @@ const WorkflowStrip = (() => {
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
       const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
       const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
-      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
+      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc([roleOf(t,l),flow].filter(Boolean).join(' · '))+'</span>'+
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
       const v=content();
       const receive=received(v);
@@ -992,10 +1160,11 @@ const WorkflowStrip = (() => {
         (over?'Over limit by '+(length-inputLimit):(value.trim()?length:0)+' / '+inputLimit);
       return {text:heading+text,over,count};
     }
+    // Over, however it ended. What waits for a person or still runs has its own keys.
+    const ended=j=>!['running','held'].includes(j?.status) && !j?.continuation && !j?.unapproved && !j?.from?.unapproved && !j?.entryIssue && !j?.continuationIssue;
     function lastInput(){
       const j=d.job;
-      return j?.line===d.key && j.status==='delivered' && !j.continuation && !j.unapproved &&
-        !j.from?.unapproved && !j.entryIssue && !j.continuationIssue && typeof j.text==='string' && j.text.trim() &&
+      return j?.line===d.key && ended(j) && typeof j.text==='string' && j.text.trim() &&
         j.inputStatus!=='preview' && j.inputStatus!=='review' && j.text!==d.tasks[0]?.text && j.text.length<=inputLimit ? j.text:'';
     }
     function inboxText(){return held()?.text||'';}
@@ -1023,7 +1192,7 @@ const WorkflowStrip = (() => {
       soon(); trials?.reset(d); paint(); ui.focus('#ws-run-input');
     }
     function runPanel(l) {
-      const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput;
+      const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput||d.locked;
       const waiting=running()||!!manual(d.key)||checking.has(d.key);
       const team=d.tasks.map(t=>esc(name(t.aid))).join(' → ');
       const others=versions(held()), reuse=others.length?'':lastInput();
@@ -1034,13 +1203,13 @@ const WorkflowStrip = (() => {
         '<textarea id="ws-run-input" data-kept aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
         (waiting?' readonly':'')+(required?' required':'')+' placeholder="Paste feedback or describe this run…">'+esc(text)+'</textarea>'+
         otherTexts(others,text,waiting)+
-        '<div class="ws-actions">'+(auto()?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
+        '<div class="ws-actions">'+(auto()&&!d.locked?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
           (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
         (needSave?'<span>Save changes before running.</span>':others.length?'<span>'+CHOOSE+'</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
         '<div id="ws-run-help">'+(required?'Inbox text is required. ':'Leave blank to use the first step’s instructions. ')+
         'Runs use your model. Stop cancels the rest when it can.</div>'+
-        '<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
-        '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details></div>';
+        (d.locked?'':'<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
+        '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details>')+'</div>';
     }
     function html(f) {
       recall(f?.st);
@@ -1071,9 +1240,13 @@ const WorkflowStrip = (() => {
       if (page==='repeat' && !live && !timing) {
         const step=d.i;
         const who=name(d.tasks[step].aid);
+        // Its machines stand on the floor, so its INBOX in Build can take more than a schedule.
+        const starts=l && !l.route && !demo()?[['automatic',d.locked && !routine?'Start it by itself':'More ways to start it',
+          'On a schedule, or when a message, an email, a file or a webhook arrives. Opens its Inbox in Build.']]:[];
+        if (d.locked) return choices('How should it repeat?',(routine?[['manage','Manage schedule','Change, pause or remove the times it runs.']]:[]).concat(starts));
         return choices('How should it repeat?',[
           [routine?'manage':'time',routine?'Manage schedule':'On a schedule',d.tasks.length>1?'Run all '+d.tasks.length+' steps at the times you choose.':'Choose the days and time for '+who+' to run this task.'],
-          ['goal','Until complete · '+who,(d.tasks.length>1?'Step '+(step+1)+' only. ':'')+'Set a goal, a stopping rule and a daily budget.']
+          ['goal','Until complete · '+who,(d.tasks.length>1?'Step '+(step+1)+' only. ':'')+'Set a goal, a stopping rule and a daily budget.'],...starts
         ]);
       }
       if (page==='templates' && !live) return choices('Start from a template',[
@@ -1102,7 +1275,7 @@ const WorkflowStrip = (() => {
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
-          d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
+          d.locked ? (l.ready.ready?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
@@ -1118,30 +1291,35 @@ const WorkflowStrip = (() => {
       const testNote=tested && (tested.cut || (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.'));
+      const clock=live?ui.live(l).text:'';
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ The steps are written'+(d.setUp.by?' · '+d.setUp.by:'')+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
       if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
+      // A warning stands above the steps. It takes the words of the last line, never its keys.
+      const over=!live && !testing() && !timing && !d.dirty && !d.showTest && !tested?endLine(d.job):'';
+      const again=over && d.mode!=='inbox' && runsAgain(l)?btn('run-again','Run again'):'';
+      const keys=again+(d.setUp && change && d.dirty && !d.key?btn('undo-set-up','Undo'):'')+(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
+        (ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'');
+      const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
-          d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
-            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
-        ((!note && !floorAction && !destination && !ui.fromBuild?.()) || d.bad&&!ui.fromBuild?.()?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(d.bad?'':note)+'</span>'+
-          (!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+(ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':
-            ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'')+'</footer>')+'</section>';
+          d.expanded?output():(blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
+            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+(issue?homeBanner(issue,f.st):l && !l.ready.ready && !live && !testing() && !timing && !d.dirty && !d.pick && !d.expanded && (!l.route || missing(l).at!=null)?missingBanner(l):'')+
+        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
     function changed() {
       const other=drafts.get(d.slot);
       if (other && other!==d) aside(other);   // another window's draft of the workflow this page was only showing
-      soon(); receipt=null; d.deskStatus=null; d.left=false; d.dirty=true; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
+      soon(); receipt=null; d.deskStatus=null; d.left=false; d.dirty=true; d.setUp=null; d.bad=false; d.note=''; S.msg=null; trials?.reset(d); d.mode='instructions'; d.expanded=false; d.options=false;
     }
     function select(i, pick=false, runId=null) {
       // The Outbox links to a specific delivery even when this step has a newer test.
@@ -1176,7 +1354,7 @@ const WorkflowStrip = (() => {
       return ok;
     }
     function saved(key,record,roomId) {
-      matchKeys=null; undoKey='';
+      matchKeys=null; undoKey=''; shelf.gone=null; shelfSay('');
       receipt={key,record,room:roomId,state:'saving',message:'Saving to Work…'};
       checking.set(key,receipt);
       drop(d); moveInput(d.slot,key);
@@ -1318,10 +1496,10 @@ const WorkflowStrip = (() => {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
       const entry=held();
-      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
+      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || d.locked || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
       if (confirm && (!review || !entry || entry.sent || d.mode!=='inbox')) return;
       if (confirm && versions(entry).length) return warn(CHOOSE);
-      if (confirm && d.requireInput && !inboxText().trim()) return warn('Add Inbox text first.');
+      if (confirm && (d.requireInput || d.locked) && !inboxText().trim()) return warn('Add Inbox text first.');
       const input=confirm && reviewedInput(entry.text);
       if (input?.over) return;
       if (review && !confirm) return inbox();
@@ -1329,37 +1507,60 @@ const WorkflowStrip = (() => {
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
-      const l=save(false,false,true); if (!l) return;
-      receipt=null;
+      const l=d.locked?line():save(false,false,true); if (!l) return;   // its steps are changed in Route settings, so there is nothing to save here
       if (confirm) entry.sent=true;
-      trials?.reset(d);
-      if (l.route) projection()?.start(l);
-      d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.note=''; d.expanded=d.pick=false;
-      seq++; const requestId=ui.send(l,text);
+      const requestId=begin(l,text);
       if(!requestId) {   // nothing was sent, and the page says why
         d.follow=false;
         if(confirm) {entry.sent=false;d.mode='inbox';}
         schedule();
       } else if(confirm && entry.sent)entry.requestId=requestId;
     }
-    async function archive(view) {
-      const l=line();
+    function begin(l,text,retryOf) {
+      receipt=null;
+      trials?.reset(d);
+      if (l.route) projection()?.start(l);
+      d.job=null; d.history=false; d.read={}; d.i=0; d.mode='step'; d.follow=true; d.bad=false; d.note=''; d.expanded=d.pick=d.showTest=false; d.attempt=null;
+      seq++; return ui.send(l,text,retryOf);
+    }
+    // A run that ended without a delivery can go out once more with the same request. A run with a saved checkpoint, or a delivery
+    // nobody confirmed, is decided on its own page: sending that work again there would pay for it twice.
+    function runsAgain(l) {
+      const j=d.job;
+      return !!l && !!j && j.line===d.key && ended(j) && j.status!=='delivered' && !RunOutcome.saveInterrupted?.(j) && !!ui.canResend?.(j) && !!j.text?.trim() && !offlineOnly(j.text) &&
+        !d.dirty && (!d.locked || l.ready?.ready) && !S.when && !running() && !testing() && !manual(d.key) && !checking.has(d.key) && !ui.building() && (!l.route || routeMode(l)!=='archived');
+    }
+    function again() {
+      const j=d.job;
+      if (!runsAgain(line())) return;
+      if (d.requireInput && j.text.trim()===d.tasks[0].text.trim()) {inbox();return warn('Add Inbox text first.');}
+      const l=d.locked?line():save(false,false,true); if (!l) return;   // a workflow with a review or a branch has no steps to save here
+      const same=l.key===j.line;   // a one-time run is sent as a new one, like every other run of it
+      if (same) d.again=j.id;
+      if (!begin(l,j.text,same?j.id:null)) {d.follow=false;backTo(d);schedule();}
+    }
+    // Whether a schedule still starts this workflow (null: the list could not be read).
+    async function schedules(key) {
       const jobs=await get('/api/cron').catch(()=>null);
-      if(d!==view || !current() || running() || d.dirty) return;
       // a one-time schedule that had its turn is over however it ended: the scheduler never fires it again by itself (cron.js planTick)
       const over=j=>j.state==='completed' || j.enabled===false && j.schedule?.kind==='once' && !!j.lastRunAt && ['stopped','error'].includes(j.state);
-      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>String(j.dockId).startsWith(l.key+'_d') && !over(j))) {
+      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
+    }
+    async function archive(view) {
+      const l=line(), due=await schedules(l.key);
+      if(d!==view || !current() || running() || d.dirty) return;
+      if (due!==false) {
         d.options=false;
-        return warn(jobs?.j?.jobs?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
+        return warn(due?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
       }
       const res=R.change(floor().st,env(),d,'archived',l.key);
       if (!res.ok) { d.options=false; return warn(res.msg); }
-      ui.sync(); receipt=null; undoKey=l.key;
+      ui.sync(); receipt=null; undoKey=l.key; shelf.gone=null; shelfSay('');
       home();
     }
     function wire(body) {
       soon();
-      const strip=body.querySelector('.ws-strip');
+      const strip=shown=body.querySelector('.ws-strip');
       if (!strip) return;
       edits?.wire?.(strip); commit?.wire?.(strip);
       // The in-flight handler only accepts Stop. Match that in the rendered
@@ -1384,6 +1585,7 @@ const WorkflowStrip = (() => {
           if(!valid()||running())return;
           d.requireInput=n.checked;changed();d.mode='inbox';paint();ui.focus('#ws-run-input');
         });
+        on('#ws-wish',n=>{ wish=n.value; const key=strip.querySelector('[data-strip="set-up"]'); if(key)key.disabled=!!d.asking || !wish.trim(); });
         on('#ws-run-input',n=>{
           const input=held();
           if (!valid() || !input || input.sent) return;
@@ -1392,7 +1594,7 @@ const WorkflowStrip = (() => {
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
           const start=strip.querySelector('[data-strip="start-run"]');
-          if(start)start.disabled=over || !!d.requireInput&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
+          if(start)start.disabled=over || !!(d.requireInput||d.locked)&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
           const clear=strip.querySelector('[data-strip="cancel-run"]');
           if(clear)clear.disabled=!n.value || versions(input).length>0;
           const mineKey=strip.querySelector('[data-strip="inbox-mine"]'), all=strip.querySelector('[data-strip="inbox-all"]'), empty=!n.value.trim();
@@ -1401,6 +1603,14 @@ const WorkflowStrip = (() => {
           const reuse=strip.querySelector('[data-strip="reuse-input"]');
           if(reuse)reuse.disabled=!!n.value;
         });
+        // Ctrl+Enter (Cmd+Enter on a Mac) presses the Run key, whatever that key allows right now. Enter alone stays a new line.
+        const runBox=strip.querySelector('#ws-run-input');
+        if (runBox) runBox.onkeydown=ev=>{
+          if (ev.key!=='Enter' || !(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.isComposing || !valid()) return;
+          ev.preventDefault();
+          const start=strip.querySelector('[data-strip="start-run"]');
+          if (!ev.repeat && !testing() && start && !start.disabled) run(true);
+        };
         on('#ws-purpose',n=>{
           const webWas=ui.web(t.text), wasOffline=offlineOnly(t.text), pristine=!d.dirty, hadText=!!t.text;
           t.text=n.value; changed();
@@ -1446,6 +1656,7 @@ const WorkflowStrip = (() => {
         if (a==='build-return') return ui.backToBuild();
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
+        if (a==='library') return ui.recipes();
         if (a==='activity'||a==='refresh-activity') return monitor();
         if (a==='schedules'||a==='goals'||b.dataset.manager) {
           const section=b.dataset.manager || (a==='goals'?'loops':'routines');
@@ -1464,7 +1675,7 @@ const WorkflowStrip = (() => {
           if (ok) ui.sync();
           return paint();
         }
-        if (a==='scope') { allRooms=!allRooms; receipt=null; return paint(); }
+        if (a==='scope') { allRooms=!allRooms; receipt=null; shelfSay(''); return paint(); }
         if (b.hasAttribute('data-recheck') && checking.has(b.dataset.recheck)) return checkReceipt(checking.get(b.dataset.recheck));
         if (a==='resolve' && receipt) return openSaved(receipt.key);
         if (b.hasAttribute('data-held')) return ui.details(b.dataset.held);
@@ -1482,14 +1693,11 @@ const WorkflowStrip = (() => {
           if (j) return ui.details(j.id);
           return;
         }
-        if (a==='undo-archive' && undoKey) {
-          const st=floor().st, row=R.rows(st,env().Pipeline).find(w=>w.id===undoKey && w.mode==='archived');
-          undoKey='';
-          if(!row) return home();
-          const res=R.change(st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
-          if(!res.ok) return home();
-          ui.sync(); return loadLine(lineOf(floor(),row.id));
-        }
+        if (a==='undo-archive' && undoKey) { const id=undoKey; undoKey=''; return bringBack(id); }
+        if (a==='undo-delete') return undelete();
+        if (a==='archived') { shelf.open=!shelf.open; shelfSay(''); paint(); if(shelf.open) shown?.querySelector('.ws-old')?.scrollIntoView?.({block:'nearest'}); return ui.focus('[data-strip="archived"]'); }
+        if (b.hasAttribute('data-bring')) { undoKey=''; shelfSay(''); shelf.gone=null; return bringBack(b.dataset.bring); }
+        if (b.hasAttribute('data-doom')) return deleteOld(b.dataset.doom);
         if (b.hasAttribute('data-route')) {
           const l=lineOf(floor(),b.dataset.route), j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l?.key);
           if (l && matchKeys?.has(l.key)) {
@@ -1522,6 +1730,10 @@ const WorkflowStrip = (() => {
             previous:d.i?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
         }
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
+        if (a==='set-up' && blank()) return setUp();
+        if (a==='undo-set-up' && d.setUp && !running()) return undoSetUp();
+        if (a==='setup' && line() && !line().ready.ready && !running()) return setup(line());
+        if (a==='automatic' && line() && !line().route) { page=''; paint(); if (!ui.automatic(line())) warn('Couldn’t open its Inbox in Build. Reopen the workflow and try again.'); return; }
         if (a==='archive' && reusable(line()) && !running()) return archive(d);
         if (a==='options') { d.options=!d.options; d.pick=false; return paint(); }
         if (a==='locate' && line()) {
@@ -1582,7 +1794,8 @@ const WorkflowStrip = (() => {
         }
         if (a==='expand') { d.follow=false; d.pick=false; d.expanded=!d.expanded; return paint(); }
         if (a==='copy-received') {const s=d.showTest&&d.rehearsal?.[d.i];return WorkHome.copy(s?.hop?.input||s?.body?.received||content().data?.input||'',b);}
-        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r,v.sample); } return; }
+        if (a==='run-again') return again();
+        if (a==='retry') { const v=content(); if (v.r) { delete d.read[v.r.runId];readAttempt(v.r,v.sample);paint(); } return; }
         if (a==='copy') return WorkHome.copy(content().text,b);
         if (running()) return;
         if (a==='discard') {
@@ -1639,11 +1852,12 @@ const WorkflowStrip = (() => {
         if (b.dataset.act==='cancel-time') { S.when=null; paint(); }
       };
     }
-    return { home,monitor,fresh,loadLine,machine,chooseRoutes,html,wire,park,roomChanged,placed,finish,lost,reconcile,tick,
+    return { home,land,monitor,fresh,loadLine,machine,chooseRoutes,html,wire,park,roomChanged,placed,finish,lost,reconcile,tick,
       returned() {
         if (!current()) return;
         if (page==='activity') return monitor();
         if (!d) ui.refresh();
+        else if (d.again && !running()) backTo(d);
         ui.poll(); paint();
       },
       close(){park();d=null;projection()?.clear();}, current, watching:()=>current() && (d?.job?.status==='running' || !!waitingForApp()),
