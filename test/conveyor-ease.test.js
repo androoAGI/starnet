@@ -123,12 +123,12 @@ A.ok(/; it runs when you send it a job\. /.test(read('frontend/app/workflowline.
 /* ---------- a job whose steps ran but did not all finish clean (a real model: a RESEARCHER answered, then its model sent empty
    turns — "empty" — and the card said only "REFUSED — sample job did not complete cleanly", hiding a good delivered answer) ---------- */
 A.ok(/if \(v\.stopped \|\| \(!v\.ok && !runs\.length\)\) return '<div class="wf-sample-res">' \+ H\.sampleHTML\(v\) \+ '<\/div>';/.test(res), 'STOPPED, or REFUSED before any step ran, keeps the server\'s own verdict card');
-A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. Sending it again often works\.'/.test(res)
+A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. ' \+ \(noDesk\(bad\) \? 'Add the desk, then send it again\.' : 'Sending it again often works\.'\)/.test(res)
   // (typed-outcomes) a step finished only when its run row's OUTCOME succeeded: a provider-cut 'done' is a problem step too
   && /const stepOk = r => \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(r\)\.ok : r\.reason === 'done'\);/.test(res),
   'a job whose steps ran but did not finish clean names the step and what happened, in words — never just REFUSED');
 A.ok(/v\.ok \? 'THE RESULT' : 'WHAT CAME OUT'/.test(res) && /\(!v\.ok \? '' : '<div class="wf-row">'/.test(res), '…still shows what came out and every step (no KEEP AS THE EXAMPLE on a problem job)');
-A.ok(/empty: 'gave no final answer', error: 'hit an error', max_iters: 'ran out of turns'/.test(panel) && /esc\(stepEnd\(r\)\)/.test(res) && /const stepEnd = r => \(r\.reason !== 'done' \? runEnd\(r\.reason\)/.test(res), 'each step says how its run ended in words, never the raw reason code');
+A.ok(/empty: 'gave no final answer', error: 'hit an error', max_iters: 'ran out of turns'/.test(panel) && /esc\(stepEnd\(r\)\)/.test(res) && /const stepEnd = r => \(noDesk\(r\) \? 'has no desk in this room' : r\.reason !== 'done' \? runEnd\(r\.reason\)/.test(res), 'each step says how its run ended in words, never the raw reason code');
 A.ok(panel.includes('id="wf-use-inbox"') && panel.includes("promptEl.value=S.testJob[S.lineKey]||'';") && !panel.includes('wf-tin'),
   'manual text stays in the Inbox until explicitly copied into a schedule');
 A.ok(panel.includes("sess.state!=='done'") && panel.includes('currentTests.get(t)===basis(f,pid)') && panel.includes('t.jobId,p.id,t.runId'),

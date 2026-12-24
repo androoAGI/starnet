@@ -79,7 +79,20 @@ const tick = () => new Promise(r => setImmediate(r));
     return body;
   };
   const rs = fn(build, 'finRunSample');
-  A.ok(rs.indexOf('finPlanGate(c).then') >= 0 && rs.indexOf('finPlanGate(c).then') < rs.indexOf('/api/routing/sample'), 'finRunSample gates on finPlanGate BEFORE the sample POST');
+  A.ok(rs.indexOf('finGate(c).then') >= 0 && rs.indexOf('finGate(c).then') < rs.indexOf('/api/routing/sample'), 'finRunSample gates on finGate BEFORE the sample POST');
+  A.ok(/planGate: c => finGate\(c\),/.test(build), 'STEP THROUGH and the coach pass the same gate');
+  {   // a step without a desk never starts, and the steps before it cost money: refused before anything is posted or sent
+    let asked = 0;
+    const desks = { rhea: ['computer'], vesper: [] };
+    const gate = new Function('bayObjectsMemoed', 'agentLabelFor', 'finPlanGate', fn(build, 'finGate') + '\nreturn finGate;')((a, dock) => { A.eq(dock, 'b-' + a, 'the desk is asked for at this step'); return desks[a]; }, a => a.toUpperCase(), async () => { asked++; return null; });
+    const line = { bays: [{ agentId: 'rhea', propId: 'b-rhea' }, { agentId: 'vesper', propId: 'b-vesper' }, { agentId: null, propId: 'b-nobody' }] };
+    A.eq((await gate(line)).refuse, 'VESPER needs a desk in this room before this line can run. Nothing was sent.', 'the refusal names who needs a desk');
+    A.eq(asked, 0, '…and nothing was posted');
+    desks.vesper = ['computer'];
+    A.eq(await gate(line), null, 'with the desk the line goes on to the floor check');
+    A.eq(await gate(null), null, 'no line at all is the floor check\'s to say');
+    A.eq(asked, 2, 'the floor check still runs');
+  }
   A.ok(/phase: 'post'/.test(rs) && /phase: 'run'/.test(rs), 'the sample walks phase post → run');
   A.ok(/POSTING LINE…/.test(build) && /RUNNING — THE JOB IS RIDING THE LINE…/.test(build), 'the FINISH card reads "posting line…" then "running"');
   A.ok(/syncPlan: \(\) => \{/.test(world) && /if \(station && \(geoDirty \|\| !geo\)\) rederive\(\);/.test(world), 'World.syncPlan recompiles a dirty floor before flushing');

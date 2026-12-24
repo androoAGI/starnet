@@ -3436,7 +3436,7 @@ const Build = (() => {
       hasCompute: (aid, dockId) => !!aid && bayObjectsMemoed(aid, dockId).indexOf('computer') >= 0,   // per BAY when the caller names one
       requisitionPcFor: id => { const r = requisitionPcFor(id); if (r.ok) bumpGeo(); return r; },
       stepPositionOf,
-      api: finApi, planGate: c => finPlanGate(c),
+      api: finApi, planGate: c => finGate(c),
       runSample: (c, o) => finRunSample(c, o), sampleState: () => finSampleRes, sampleHTML: v => finSampleHTML(v),
       stopSample: () => finStopSample(),   // ■ STOP on RUN ONE REAL JOB: this job only (E-STOP stops the station)
       feedState: () => (opts && opts.world && opts.world.feedState) ? opts.world.feedState() : { known: false, fed: false },
@@ -4126,6 +4126,8 @@ const Build = (() => {
     const own = !!(p.product && owner && ((dock && p.fromDockId) ? p.fromDockId === dock : p.fromAgentId === owner));
     if (owner && !p.outbound && !own) {
       const hops = (p.hops | 0) + 1;
+      // the panel beside it says this step cannot run without a desk: the preview stops there too, it never rides on to a green end
+      if (bayObjectsMemoed(owner, dock).indexOf('computer') < 0) { note(x, y, agentLabelFor(owner) + ' NEEDS A DESK — WORK STOPS HERE', '#ffbe3c'); return; }
       note(x, y, p.product ? (p.joined ? 'COMBINED RESULT → ' : 'HANDED TO ') + agentLabelFor(owner) : agentLabelFor(owner) + ' WORKS IT', '#e8c860');
       if (hops >= PREVIEW_MAX_HOPS) { afterHandoff(() => note(x, y + 1, '…PREVIEW STOPS HERE', '#9adcb0')); return; }
       const chain = valPlan?.dockChains?.[dock];
@@ -4312,8 +4314,8 @@ const Build = (() => {
        fireFirstRide rides THAT dock's own front door via rideMouthFor. */
     const prev = ridePrevReach || {}, now = {}, entry = !ridePrevReach;
     // a line counts once it is COMPLETE: its dock reached by an intake lane AND every step of it crewed (2026-09-30: it
-    // announced LINE COMPLETE over the panel while the WRITER had none) — so binding a line's last agent completes it too
-    const crewed = a => (valComps || []).some(c => c.intakes.length && c.bays.some(b => b.agentId === a) && c.bays.every(b => b.agentId));
+    // announced LINE COMPLETE over the panel while the WRITER had none), each with a desk to work at — so binding a line's last agent, or giving that agent a desk, completes it too
+    const crewed = a => (valComps || []).some(c => c.intakes.length && c.bays.some(b => b.agentId === a) && c.bays.every(b => b.agentId && bayObjectsMemoed(b.agentId, b.propId).indexOf('computer') >= 0));
     if (valPlan && valPlan.reach) for (const a in valPlan.reach) if (valPlan.reach[a] && crewed(a)) now[a] = true;
     ridePrevReach = now;
     /* A RIDE ONLY ANSWERS THE EDIT THAT POWERED ITS LINE (2026-10-14, the busy-station walk: one lone INBOX placed, and the
@@ -4752,6 +4754,11 @@ const Build = (() => {
     }, () => ({ refuse: 'line not posted — the old line was NOT run' }));
   }
   /* RUN-GATE-PURE-END */
+  // a step whose agent has no desk never starts, and the steps before it are paid for by then: said before anything is sent, as WORK does
+  function finGate(c) {
+    const b = ((c && c.bays) || []).find(x => x.agentId && bayObjectsMemoed(x.agentId, x.propId).indexOf('computer') < 0);
+    return b ? Promise.resolve({ refuse: agentLabelFor(b.agentId) + ' needs a desk in this room before this line can run. Nothing was sent.' }) : finPlanGate(c);
+  }
   function finRunSample(c, options = {}) {
     if (finSampleRes?.pending) return;
     sfx('click');
@@ -4778,7 +4785,7 @@ const Build = (() => {
       finSig = ''; if (running) renderFinCard(); options.onUpdate?.(); sfx(view.ok ? 'chime' : 'bad');
     };
     const bad = reason => ({ ok: false, stages: [], usd: null, reply: '', reason });
-    finPlanGate(c).then(gate => {
+    finGate(c).then(gate => {
       if (gate && gate.refuse) { settle(bad(gate.refuse)); return; }
       finSampleRes = { key, requestId, stamp: Date.now(), pending: true, phase: 'run', exampleSignature:options.exampleSignature }; finSig = ''; if (running) renderFinCard(); options.onUpdate?.();
       try {

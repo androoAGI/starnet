@@ -24,7 +24,8 @@ assert.ok(declared, 'the ride state is declared as the test expects');
 const lines = { foreman: true, nova: true };   // agents whose lines have their own reaching mouth and a full crew
 const ctx = vm.createContext({
   valPlan: null, valComps: [], ridePending: false, rideAgentId: null, ridePrevReach: null, rideFresh: false, seen: false,
-  rideSeen() { return ctx.seen; }, rideMouthFor(a) { return lines[a] ? { x: 1, y: 1 } : null; }
+  rideSeen() { return ctx.seen; }, rideMouthFor(a) { return lines[a] ? { x: 1, y: 1 } : null; },
+  noDesk: '', bayObjectsMemoed(a) { return a === ctx.noDesk ? [] : ['computer']; }
 });
 vm.runInContext(build.slice(start, end), ctx);
 const compile = (...reaching) => {
@@ -50,6 +51,13 @@ assert.equal(ctx.rideAgentId, 'nova', '…on the line they powered');
 compile('foreman', 'nova');
 assert.equal(ctx.ridePending, true, 'a later edit that powers nothing new keeps that ride armed (the coach may still be up)');
 assert.equal(ctx.rideAgentId, 'nova', '…on the same line');
+
+// a line whose agent has no desk cannot run, so nothing calls it ready: its ride waits for the desk
+ctx.ridePending = false; ctx.rideAgentId = null; ctx.ridePrevReach = null; ctx.rideFresh = false; ctx.noDesk = 'nova';
+compile('foreman'); compile('foreman', 'nova');
+assert.equal(ctx.ridePending, false, 'crewed without a desk: no LINE READY');
+ctx.noDesk = ''; compile('foreman', 'nova');
+assert.equal(ctx.ridePending && ctx.rideAgentId, 'nova', 'the desk completes the line, and that arms the ride');
 
 // a fresh session on a floor already seen narrates nothing
 ctx.ridePending = false; ctx.rideAgentId = null; ctx.ridePrevReach = null; ctx.rideFresh = false; ctx.seen = true;

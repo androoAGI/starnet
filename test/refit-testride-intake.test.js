@@ -122,10 +122,10 @@ A.ok(fireBlock.indexOf('markRide') > fireBlock.indexOf('sendTestBoxes'), 'the bu
   const geo = s.projectGeometry(), plan = P.compileRoutingPlan(geo), lines = P.lineComponents(geo);
   const [empty, staffed] = lines;
   A.ok(empty.bays.length === 4 && empty.bays.every(b => !b.agentId), 'all four steps unassigned');
-  let selected, tip, now = 0;
+  let selected, tip, now = 0, noDesk = null;
   const later = [], spawns = [];
   const ctx = vm.createContext({
-    station: s, cacheGeo: geo, valPlan: plan, valComps: lines, Pipeline: P, running: true,
+    station: s, cacheGeo: geo, valPlan: plan, valComps: lines, Pipeline: P, running: true, bayObjectsMemoed: (a, d) => (noDesk === a ? [] : ['computer']),
     WorkflowLine: require('../frontend/app/workflowline.js'), lineOfProp: id => ctx.valComps.find(c => c.props.includes(id)),
     WorkflowPanel: { isOpen: () => selected !== undefined, currentLine: () => selected, showTest: m => m === 'watch' },
     openFlowCard: id => { selected = lines.find(c => c.intakes.includes(id)); },
@@ -167,6 +167,13 @@ A.ok(fireBlock.indexOf('markRide') > fireBlock.indexOf('sendTestBoxes'), 'the bu
   selected = staffed;
   plan.junctions[other] = { kind: 'filter' };
   A.ok(watch() && spawns.length === 3 && spawns.every(([x,y]) => x === 33 && y === 11), 'own filter still sorts all three jobs');
+  // a step whose agent has no desk cannot run: the crate stops there, in amber, and nothing arrives at the outbox
+  delete plan.junctions[other]; noDesk = 'crew1';
+  A.ok(watch(), 'the walkthrough starts');
+  for (let i = 0; i < 1200; i++) { tick(); later.splice(0).forEach(fn => fn()); }
+  const said = vm.runInContext('testNotes.map(n => n.text)', ctx).join('|');
+  A.ok(/NEEDS A DESK — WORK STOPS HERE/.test(said) && !/OUT AT THE OUTBOX|HANDED TO CREW1/.test(said), 'no desk, no hand-off and no green end: ' + said);
+  noDesk = null; plan.junctions[other] = { kind: 'filter' }; watch();
   // The one-time narration can be waiting out a bind animation as a different panel opens.
   vm.runInContext(A.fnBody(build, 'function fireFirstRide()'), ctx);
   ctx.rideAgentId = 'crew0'; ctx.ridePending = true; ctx.fireFirstRide();
