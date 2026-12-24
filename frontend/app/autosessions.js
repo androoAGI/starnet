@@ -167,7 +167,7 @@ const AutoSessions = ((TurnMerge) => {
   }
   // the honest error line a FAILED routine's session ends on (foldTurns; the backfill for a session that never said so)
   // review r8: in the fire's OUTCOME's words — a question is no failure ("⚠ Routine failed — clarifying"), a cut reply or a limit did not
-  // finish; only a failed fire says "Routine failed". What rides after the leading word (an auto-pause) is kept
+  // finish; only a failed fire says "Schedule failed". What rides after the leading word (an auto-pause) is kept
   // `words` (B1): a spend-check pause's way out in the chat's words (spendPauseWords), said in place of its bare reason; it rides as
   // the marker's `why` too, which the fire's NEEDS YOU row shows (needsyou.js)
   function failedMarker(reason, words) {
@@ -413,7 +413,7 @@ const AutoSessions = ((TurnMerge) => {
     if (outcome === 'failed') {
       next.push(failedMarker(reason, words));
     } else if (outcome === 'stopped') {
-      // a STOPPED fire (review r7): no verdict, and no clean "routine ran, nothing to report" either — a stop usually lands while the run is
+      // a STOPPED fire (review r7): no verdict, and no clean "schedule ran, nothing to report" either — a stop usually lands while the run is
       // still thinking, before any reply, and that marker is what a succeeded [SILENT] run says. Said as the HUD says it.
       if (!next.some(m => m.role === 'assistant')) next.push(fetchOk ? sysMarker('■ schedule stopped before it finished') : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
     } else if (!saidSomething) {

@@ -1082,6 +1082,7 @@ test/routine-refused.test.js
 test/routine-spend-pause-words.test.js
 test/schedule-failure-follows.test.js
 test/routine-quiet-records.test.js
+test/screen-words.test.js
 test/loopjob.test.js
 test/loopjob-check.test.js
 test/loopjob-driver.test.js
