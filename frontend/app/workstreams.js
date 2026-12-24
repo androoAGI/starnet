@@ -1280,7 +1280,7 @@
     const opts = options || {}, expanded = new Set(opts.expanded || []), urgent = new Set(opts.urgent || []);
     const groups = new Map(), result = [];
     for (const w of rows) {
-      const auto = automationOf(w), keep = w.id === opts.activeId || w.pinned || w.lastRunOk === false || urgent.has(w.id);
+      const auto = automationOf(w), held = w.id === opts.activeId || w.pinned || urgent.has(w.id), keep = held || w.lastRunOk === false;
       // AUTOMATED means automation only. Pending responses remain reachable through session attention.
       if (opts.view === 'automated' && !auto) continue;
       if (!auto || !auto.id) {
@@ -1294,10 +1294,13 @@
         groups.set(key, group); result.push(group);
       }
       group.rows.push(w);
-      if (keep) group.visible.push(w);
+      if (held) group.visible.push(w);
     }
     groups.forEach(group => {
-      const latest = group.rows.reduce((a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a);
+      const newest = (a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a, latest = group.rows.reduce(newest);
+      // Failed runs of one schedule read as one row, the newest of them: four stood under each other and its "4 runs" key folded nothing (12-24)
+      const failures = group.rows.filter(w => w.lastRunOk === false);
+      if (failures.length) group.visible.push(failures.reduce(newest));
       const included = opts.view !== 'conversations' || group.visible.length > 0;
       group.visible = included ? group.rows.filter(w => expanded.has(group.key) || (opts.view !== 'conversations' && w === latest) || group.visible.includes(w)) : [];
     });
