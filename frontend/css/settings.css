@@ -780,6 +780,7 @@
   }
   @container settings-pane (max-width: 330px) {
     & .prov-way .prov-fold-txt { flex-direction: column; align-items: start; }
+    & .prov-way .prov-fold-names { letter-spacing: 0; overflow-wrap: break-word; }   /* SUBSCRIPTIONS stays one word at the largest text */
     & .set-option > summary { grid-template-columns: 23px minmax(0,1fr) 10px !important; row-gap: 2px; }
     & .set-option > summary .ez-ico, & .set-option > summary .ez-chev { grid-row: 1 / 3; }
     & .set-option > summary .ez-chev { grid-column: 3; }

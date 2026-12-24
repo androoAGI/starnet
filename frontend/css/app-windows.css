@@ -749,7 +749,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 /* ---------- window unsaved-close guard banner (P0 draft-loss) ---------- */
 /* shown transiently when a ✕/Esc close is refused because a window holds a modified, unsaved editor. */
 .term-unsaved-bar {
-  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 4;
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 8;   /* over the content (5) and the frame (7): below them nobody saw it */
   margin: 0; padding: 5px 10px; text-align: center; pointer-events: none;
   font-size: var(--fs-1); letter-spacing: var(--ls-1);
   color: var(--link-down); background: rgba(0,0,0,0.92);
@@ -1182,7 +1182,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .perm-adv .perm-policy-row .key-input { width: 90px; flex: 0 0 auto; }
 
 /* while searching: every section is shown, non-matching rows fade, empty sections collapse their body */
-.con-searching .con-miss { display: none !important; }
+#screen-game #terms#terms .con-searching .con-miss { display: none !important; }   /* past every skin that lays out a card with !important */
 .con-searching .cc-group:not(:has(.cc-card.con-hit:not([hidden]))) { display:none; }
 .con-searching .cc-service:not(:has(.cc-card.con-hit:not([hidden]))) { display:none; }
 .con-searching .cc-alternatives:not(:has(.cc-card.con-hit:not([hidden]))) { display:none; }

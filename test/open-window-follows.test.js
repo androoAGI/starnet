@@ -8,6 +8,7 @@
 const A = require('./_assert.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { page } = require('./helpers/page-dom.js');
+const { functionSourceIn } = require('./helpers/source.js');
 const real = { setTimeout: global.setTimeout, clearTimeout: global.clearTimeout, now: Date.now };
 // the page's waits (0.9 s after work, 2 s between tries) pass at once, and the clock moves on by as much; a read's own time limit stays
 let clock = 1e6, ahead = 0;
@@ -237,8 +238,9 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     let runs = [job(1, 'First job'), job(90, 'Morning schedule', { internal: true, housekeeping: false }), job(91, 'Suggest tasks', { internal: true, housekeeping: true })], fail = false, wait = null, picking = false, clicks = 0;
     document.addEventListener('click', () => { clicks++; });
     const lanes = [], win = { DossierLanes: lanes, getSelection: () => '' }, sel = { present: [{ id: 'agent', name: 'NOVA' }, { id: 'two', name: 'ADA' }], sel: 0 };
+    const sayUnread = vm.runInNewContext('(' + functionSourceIn(read('frontend/app/stationui.js'), 'sayUnread') + ')', { document, sfx() {}, mkEl: (t, c, h) => { const e = document.createElement(t); e.className = c || ''; if (h) e.innerHTML = h; return e; } });
     vm.runInNewContext(read('frontend/app/windows/logbook.js'), { window: win, document, TurnKinds: require('../frontend/app/turnkinds.js'), U: Object.assign(Object.create(U), { selecting: () => picking }), console, encodeURIComponent, JSON, Array,
-      StationUI: { h: Object.assign({ esc: String, fmtRel: String, ownLive }, sel) },
+      StationUI: { h: Object.assign({ esc: String, fmtRel: String, ownLive, sfx() {}, sayUnread }, sel) },
       Harness: { api: { get: async url => { asked.push(url); const mine = runs.slice(), w = wait; if (w) await w; if (fail) throw new Error('offline'); return /insights/.test(url) ? { totalRuns: mine.length, byReason: {}, byModel: [] } : /transcript/.test(url) ? { turns: [{ role: 'user', content: 'hello' }] } : { runs: mine }; } } } });
     lanes[0](body).wire(); await later(5);
     const list = () => $('#lb-list').textContent, counts = () => $('#lb-insights').textContent, end = async () => { U.bus.emit('agent.run.end', {}); await later(14); };
@@ -262,10 +264,12 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
       runs = [...Array.from({ length: 120 }, (_, n) => errand(n)), ...Array.from({ length: 130 }, (_, n) => job(2000 + n, 'Own job ' + n + '.'))]; await end();
       A.ok(/limit=300$/.test(asked.filter(u => /runs\?/.test(u)).pop()) && /Own job 99\./.test(list()) && !/Own job 100\.|Errand/.test(list()), 'a hundred of the agent\'s own runs, however many errands lie between them');
       runs = before; await end(); }
-    fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/not answering/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
+    fail = true; await end(); A.ok(/Fifth job/.test(list()) && !/could not be read/.test(list() + counts()), 'a read that failed behind the scenes changes nothing');
     // the first read is slow, a run ends meanwhile, and the read that replaced the first one fails: the page says so instead of "loading…"
     { fail = false; let free; wait = new Promise(r => { free = r; }); body.innerHTML = markup.replace('"lb-list">', '"lb-list">loading…'); lanes[0](body).wire(); await later(3); wait = null; fail = true; await end(); fail = false; free(); await later(6);
-      A.ok(/not answering/.test(list()) && /not answering/.test(counts()), 'a page that never had an answer does not stay on "loading…"');
+      A.ok(/Past runs could not be read\./.test(list()) && /Insights could not be read\./.test(counts()), 'a page that never had an answer does not stay on "loading…"');
+      fail = true; $('#lb-list button').click(); await later(6); A.ok(/could not be read/.test(list()) && $('#lb-list button').textContent === 'TRY AGAIN', 'asked again and still no answer: it can be asked once more');
+      fail = false; $('#lb-list button').click(); $('#lb-insights button').click(); await later(6); A.ok(/Fifth job/.test(list()) && /runs/.test(counts()) && !$('#lb-list .mc-unread'), 'TRY AGAIN reads both');
       await end(); A.ok(/Fifth job/.test(list()) && /runs/.test(counts()), 'and shows its runs with the next one'); }
     fail = false; let go; wait = new Promise(r => { go = r; }); runs = [job(7, 'Late job of NOVA'), ...runs]; U.bus.emit('agent.run.end', {}); await later(5); wait = null;
     body.innerHTML = markup; runs = [job(8, 'Job of ADA')]; lanes[0](body).wire(); await later(5); go(); await later(8);

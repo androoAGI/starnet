@@ -44,14 +44,15 @@ async function renderAccess(response, rejects = false, connected = true, posture
   const actions = {}, target = { innerHTML: '', textContent: '', querySelector(s) { return actions[s] ||= {}; } };
   const summary = { textContent: 'checking' }, group = {}, profile = {}, paths = [];
   target.hasAttribute = () => brief;
-  const context = { World: { heroCaps: () => [{ objectType: 'cabinet' }] }, esc: s => String(s),
+  const unread = [];
+  const context = { sayUnread: (host, words, again) => { host.textContent = words; unread.push(again); }, World: { heroCaps: () => [{ objectType: 'cabinet' }] }, esc: s => String(s),
     Harness: { api: { get: path => { paths.push(path); return rejects ? Promise.reject(Error('offline')) : Promise.resolve(response); } } },
     openTerm() {}, agentPostureOf: () => posture };
   vm.createContext(context); vm.runInContext(accessFn, context);
   context.loadEffectiveAccess({ isConnected: connected, querySelectorAll: () => [target], querySelector: s => s.includes('ag-setup-val')
     ? (s.includes('ag-execution-card') ? profile : summary) : s.includes('cf-group-summary') ? group : null }, { id: 'nova' });
   await new Promise(resolve => setImmediate(resolve));
-  return { target, summary, group, profile, paths };
+  return { target, summary, group, profile, paths, unread };
 }
 (async () => {
   let out = await renderAccess({ authority: { unrestricted: true, approvalLabel: 'FULL ACCESS', filesystemLabel: 'Whole computer', profileLabel: 'STATION GEAR', revoke: 'Turn off override' },
@@ -79,6 +80,8 @@ async function renderAccess(response, rejects = false, connected = true, posture
   out = await renderAccess(null, true);
   assert.match(out.target.textContent, /could not be checked/);
   assert.equal(out.summary.textContent, 'unavailable');
+  assert.equal(out.unread.length, 1); out.unread[0](); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(out.paths.length, 2, 'the failed check can be asked for again, there and then');
   out = await renderAccess({}, false, false);
   assert.equal(out.target.innerHTML, '', 'late responses cannot repaint a closed or switched dossier');
   console.log('ease-of-use: grouping, persistence, search and effective access passed');

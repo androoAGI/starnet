@@ -234,6 +234,7 @@
   & #sk-lib .sk-emblem { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: none; color: var(--ph); background: rgba(var(--ph-rgb),.08); border: 1px solid rgba(var(--ph-rgb),.23); }
   & #sk-lib .sk-emblem svg { width: 18px; height: 18px; }
   & #sk-lib .sk-name { font-size: 18px; line-height: 1.1; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  & #sk-lib .sk-cat { flex: none; margin: 0; opacity: 1; font-size: 15px; line-height: 1.1; letter-spacing: .4px; text-transform: uppercase; color: var(--ph); }
   & #sk-lib .sk-ready { font-size: 15px; line-height: 1.1; max-width: 40%; white-space: normal; text-align: right; }
   & #sk-lib .sk-ready.ok { color: var(--ok); }
   & #sk-lib .sk-ready.gear { color: var(--warn); }
@@ -250,7 +251,7 @@
   & #sk-lib .sk-detail-label { font-size: 15px; color: var(--ph); }
   @container skill-list (max-width: 420px) {
     & #sk-lib .sk-expand { gap: 5px; padding-left: 10px; }
-    & #sk-lib .sk-emblem { display: none; }
+    & #sk-lib :is(.sk-emblem, .sk-cat) { display: none; }
     & #sk-lib .sk-card-head { gap: 0; padding-right: 3px; }
   }
 }

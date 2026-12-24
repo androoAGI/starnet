@@ -130,16 +130,16 @@ const NY = require('../frontend/app/needsyou.js');
   {
     const su0 = read('frontend/app/stationui.js');
     const tray = require('../frontend/app/easy-play.js');
-    let click, stepsAside = 0;
+    let click, stepsAside = 0, closes = 0;
     const link = { dataset: { nyKey: 'extensions' }, addEventListener(name, fn) { if (name === 'click') click = fn; } };
     const body = { querySelector: () => null, querySelectorAll: sel => sel === '.nf.nf-live.nf-door' ? [link] : [] };
     tray.mountNotifInbox(body, {
       view: 'all', live: [], history: [], sfx() {},
       NY: { openKey: key => ({ conversation: key === 'session' }) },
-      onConversation() { stepsAside++; }
+      onConversation() { stepsAside++; }, onWindow() { closes++; }
     });
     click();
-    A.eq(stepsAside, 0, 'a live window door stays open');
+    A.eq([stepsAside, closes], [0, 1], 'a window door does not go to a chat: the bell is told a window opened');
     link.dataset.nyKey = 'session';
     click();
     A.ok(stepsAside === 1 && /onConversation\(\) \{ if \(open\.notifs\) workConversation\('notifs'\);/.test(su0),
@@ -200,7 +200,7 @@ const NY = require('../frontend/app/needsyou.js');
       { id: 'n8', kind: 'needs', done: true, txt: 'answered', key: 'needs:x', read: true, t: NOW - 2000 }
     ] },
     open: {}, save() {}, uid: () => 'u', esc: s => String(s), severityOf: () => 'warn', SEV_GLYPH: { warn: '⚠', bad: '✗', good: '✓', gold: '★', info: '▸' },
-    notifStamp: () => '[t]', reapDeadPrompts() {}, rerender() {}, invalidate() {}, sfx() {}, openNotif() {}, workConversation() {}, $: sel => sel === '#nf-badge' ? badge : null
+    notifStamp: () => '[t]', reapDeadPrompts() {}, rerender() {}, invalidate() {}, sfx() {}, openNotif() {}, workConversation() {}, bellAside() {}, $: sel => sel === '#nf-badge' ? badge : null
   };
   vm.runInNewContext(su.slice(from, to) + '\nthis.api = { buildNotifs, badges, notifsMarkRead, storedWaits, settleStoredWait };', ctx);
   // NeedsYou reads the station's stored waits through StationUI, as on the page

@@ -73,7 +73,7 @@ class Node extends Target {
   after(...list) { const next = this.nextSibling; for (const n of this._nodes(list)) if (this.parentNode) this.parentNode.insertBefore(n, next); }
   replaceWith(...list) { this.before(...list); this.remove(); }
   replaceChildren(...list) { for (const c of this.childNodes) c.parentNode = null; this.childNodes = []; this.append(...list); }
-  removeChild(n) { n.remove(); return n; }
+  removeChild(n) { n.remove(); return n; } replaceChild(n, old) { old.replaceWith(n); return old; }
   remove() { const p = this.parentNode; if (p) { p.childNodes = p.childNodes.filter(c => c !== this); this.parentNode = null; } }
   get textContent() { return this.nodeType === 3 ? this.data : this.childNodes.filter(n => n.nodeType !== 8).map(n => n.textContent).join(''); }
   set textContent(v) { if (this.nodeType === 3) this.data = String(v); else this.replaceChildren(...(v == null || v === '' ? [] : [String(v)])); }

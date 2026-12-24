@@ -103,7 +103,7 @@ const { makeLedger } = require('../sidecar/ledger.js');
 {
   const ui = read('frontend/app/stationui.js'), html = read('frontend/index.html'), css = read('frontend/css/easy-usage.css');
   A.ok(html.indexOf('app/easypanel.js') < html.indexOf('app/easy-usage.js') && html.indexOf('app/easy-usage.js') < html.indexOf('app/stationui.js') && html.includes('css/easy-usage.css'), 'the page loads easy-usage after the kit and before the station UI');
-  A.ok(/\{ id: 'budget', label: 'USAGE', glyph: '\$'/.test(ui), 'the SETTINGS tab is USAGE (its id stays budget, so every saved link still lands)');
+  A.ok(/\{ id: 'budget', label: 'USAGE', search: '[^']*', glyph: '\$'/.test(ui), 'the SETTINGS tab is USAGE (its id stays budget, so every saved link still lands)');
   A.ok(/<h4 class="ms-h ez-main">Usage<\/h4>/.test(ui) && /<div id="usage-board"><\/div>/.test(ui) && ui.indexOf('id="usage-board"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'), 'the stats are the main menu; the limits are the card under them');
   A.ok(/<h4 class="ms-h">Spending limits <span class="dim">· USD<\/span><\/h4><div class="mc-form" id="budget-form">/.test(ui), 'the SPENDING LIMITS card holds the limits form');
   // the board is read again with EVERY spend read (a settled run un-hides it at once; it used to stay hidden until SETTINGS was reopened)
