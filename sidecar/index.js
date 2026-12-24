@@ -18574,7 +18574,7 @@ function schedulerState() {
   return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null, again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
-const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
+const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan(), () => admit.getStation()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
 function cronStateSnapshot(now) {
   now = Number(now) || Date.now();
   // TICKER HEALTH (additive, 2026-07-15 audit): armed alone can't prove ticks are completing. `healthy`
