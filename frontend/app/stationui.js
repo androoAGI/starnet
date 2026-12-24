@@ -9298,7 +9298,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (reachWrap) reachWrap.querySelectorAll('[data-reach]').forEach(b => b.addEventListener('click', async () => { const write = AutonomyStore.setReach(b.dataset.reach); paintAuto(); const result = await write; paintAuto(); sfx(result.ok ? 'click' : 'bad'); }));
       if (paceWrap) paceWrap.querySelectorAll('[data-pace]').forEach(b => b.addEventListener('click', async () => { const write = AutonomyStore.setLeash(Number(b.dataset.pace)); paintAuto(); const result = await write; paintAuto(); sfx(result.ok ? 'click' : 'bad'); }));
       repaintAutonomyDial = paintAuto;   // GROWTH Tier 3: let an accepted trust offer repaint the open panel's EARNED badge live
-      AutonomyStore.refresh().then(paintAuto);
+      AutonomyStore.watch(host.querySelector('#auto-limits-value'), paintAuto);
       paintAuto();
     }
     // DIRECTION (autonomy-tuning) — focus/steer/off-limits/learned-interests, every value painted from a route's
@@ -9319,7 +9319,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const REF_HINT = 'Type a folder\'s full path, or the word goal. The folder has to be in Projects.';
       const paintAvoid = (list) => {
         if (!dAvoid) return;
-        if (!Array.isArray(list)) { dAvoid.innerHTML = '<p class="set-about">directives unreachable right now.</p>'; return; }
+        if (!Array.isArray(list)) { dAvoid.innerHTML = '<p class="set-about">These could not be read. StarNet asks again by itself.</p>'; return; }
         if (!list.length) { dAvoid.innerHTML = '<p class="set-about">No exclusions.</p>'; return; }
         dAvoid.textContent = '';
         for (const e of list) {
@@ -9349,7 +9349,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const paintDirection = (j) => {
         const focusValue = host.querySelector('#auto-focus-value');
         if (focusValue) focusValue.textContent = !j || j.ok === false ? 'Unavailable' : (j.steer?.ref || j.focus?.source === 'steer') ? 'Custom' : 'Automatic';
-        if (!j || j.ok === false) { dMsg('directives unreachable right now'); paintAvoid(null); return; }
+        if (!j || j.ok === false) { dMsg('The station did not answer. StarNet asks again by itself.'); paintAvoid(null); return; }
         const f = j.focus;
         const liveSteer = !!(j.steer && j.steer.ref);
         if (dFocus) {
@@ -9364,8 +9364,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         paintAvoid(Array.isArray(j.avoid) ? j.avoid : []);
       };
       const refreshDirection = () => {
-        Harness.api.get('/api/nightshift/focus').catch(() => null)
-          .then(paintDirection);
+        return Harness.api.get('/api/nightshift/focus').catch(() => null)
+          .then(j => { paintDirection(j); return !!j && j.ok !== false; });
       };
       if (dSteerSet) dSteerSet.addEventListener('click', () => {
         const raw = dSteer ? String(dSteer.value).trim() : '';
@@ -9407,7 +9407,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // and quotes the real activity behind it; an empty histogram renders the honest cold state, never a fake profile.
       const paintInterests = (rows) => {
         if (!dInterests) return;
-        if (!Array.isArray(rows)) { dInterests.innerHTML = '<p class="set-about">interests unreachable right now.</p>'; return; }
+        if (!Array.isArray(rows)) { dInterests.innerHTML = '<p class="set-about">These could not be read. StarNet asks again by itself.</p>'; return; }
         if (!rows.length) { dInterests.innerHTML = '<p class="set-about">None yet.</p>'; return; }
         dInterests.textContent = '';
         for (const r of rows.slice(0, 8)) {
@@ -9422,9 +9422,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           dInterests.appendChild(row);
         }
       };
-      Harness.api.get('/api/scout').catch(() => null)
-        .then(j => paintInterests(j && Array.isArray(j.interests) ? j.interests : null));
-      refreshDirection();
+      AutonomyStore.keepReading(host.querySelector('#auto-focus-value'), () => Harness.api.get('/api/scout').catch(() => null)
+        .then(j => { const rows = j && Array.isArray(j.interests) ? j.interests : null; paintInterests(rows); return !!rows; }));
+      AutonomyStore.keepReading(host.querySelector('#auto-focus-value'), refreshDirection);
     }
     // LIVE HELPERS — the running team.spawn sub-agents, straight from GET /api/subagents?status=running (server
     // truth: the same ledger the floor's ghost sprites fold). One row per live worker + STOP → POST
@@ -9437,7 +9437,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // visible only while something is running (or the ledger can't be read — that is worth saying)
         const show = !Array.isArray(rows) || rows.length > 0;
         list.hidden = !show; if (helpersSub) helpersSub.hidden = !show;
-        if (!Array.isArray(rows)) { list.innerHTML = '<p class="set-about">helpers unreachable right now.</p>'; return; }
+        if (!Array.isArray(rows)) { list.innerHTML = '<p class="set-about">The running helpers could not be read. StarNet asks again by itself.</p>'; return; }
         if (!rows.length) { list.innerHTML = ''; return; }
         list.textContent = '';
         for (const r of rows) {
@@ -9503,10 +9503,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         }
       };
       const refreshHelpers = () => {
-        Harness.api.get('/api/subagents?status=running').catch(() => null)
-          .then(j => paintHelpers(j && Array.isArray(j.records) ? j.records : null));
+        return Harness.api.get('/api/subagents?status=running').catch(() => null)
+          .then(j => { const rows = j && Array.isArray(j.records) ? j.records : null; paintHelpers(rows); return !!rows; });
       };
-      if (list) refreshHelpers();
+      if (list) AutonomyStore.keepReading(host.querySelector('#auto-activity-value'), refreshHelpers);
     }
     // NIGHT SHIFT status surface (NS-4) — the honest live telemetry for the server-owned night shift. Paints from
     // GET /api/nightshift/status + /api/autonomy/ledger through the PURE nightreport engine (panelModel/trailLine),
@@ -9566,13 +9566,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       };
       // paint honest "reading…" first, then replace with the live truth (or an honest unreachable/error state).
       const refreshPanel = () => {
-        Harness.api.get('/api/nightshift/status').catch(() => null)
-          .then(paintPanel);
+        return Promise.all([Harness.api.get('/api/nightshift/status').catch(() => null).then(s => { paintPanel(s); return !!s; }),
         // limit 200 (was 12): collapsing eats duplicates, so 12 raw rows could cover only ~12 minutes of history.
         Harness.api.get('/api/autonomy/ledger?source=nightshift&limit=200').catch(() => null)
-          .then(j => { if (j && Array.isArray(j.entries)) paintTrail(j.entries); else if (nsTrail) nsTrail.innerHTML = '<p class="set-about">the decision trail is unreachable right now.</p>'; });
+          .then(j => { if (j && Array.isArray(j.entries)) { paintTrail(j.entries); return true; } if (nsTrail) nsTrail.innerHTML = '<p class="set-about">The decisions could not be read. StarNet asks again by itself.</p>'; return false; })
+        ]).then(got => got.every(Boolean));
       };
-      refreshPanel();
+      AutonomyStore.keepReading(host.querySelector('#auto-activity-value'), refreshPanel);
       // LAST REPORT — re-render the most recent night's digest on demand. Fetches the SAME three truthful-telemetry
       // surfaces the morning-report beat uses and composes them through NightReport.compose (server truth, not a
       // cached frontend copy), scoped to the last 24h so it reflects "the last night". Every line maps to a route

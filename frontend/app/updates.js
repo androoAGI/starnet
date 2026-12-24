@@ -56,8 +56,26 @@ const Updates = (() => {
     try { return CORE.hydrateSettings(JSON.parse(localStorage.getItem(KEY))); }
     catch (_) { return CORE.hydrateSettings(null); }
   }
-  function savePrefs() {
-    try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (_) {}
+  /* ANOTHER OPEN WINDOW WRITES THE SAME SETTINGS (S-B 2026-12-24): each change starts from what is saved now and writes only the
+     fields it changes. Writing this window's whole copy put back what the other window had just switched off. What could not be
+     written stays owed, and goes with the next change. */
+  let owed = {};
+  function savedNow() {
+    if (!CORE) return prefs;
+    try { return { ...CORE.hydrateSettings(JSON.parse(localStorage.getItem(KEY))), ...owed }; }
+    catch (_) { return prefs; }
+  }
+  // step: settings -> settings (updatecore.js). True when the change is on disk
+  function change(step) {
+    const from = savedNow(), next = step(from);
+    for (const k of Object.keys(next)) if (next[k] !== from[k]) owed[k] = next[k];
+    prefs = next;
+    try { localStorage.setItem(KEY, JSON.stringify(next)); owed = {}; return true; } catch (_) { return false; }
+  }
+  // what a press chose is said as it is: kept, or only until StarNet closes
+  function chosen(step, said, tone) {
+    if (change(step)) { if (said) notify(said, tone); return; }
+    notify('This choice could not be saved. It counts until StarNet closes. Choose it again to save it.', 'warn');
   }
   function cleanError(e) {
     const text = (e && (e.message || e.toString && e.toString())) || String(e || 'unknown error');
@@ -137,6 +155,8 @@ const Updates = (() => {
     opts = opts || {};
     notify = typeof opts.notify === 'function' ? opts.notify : notify;
     rerender = typeof opts.rerender === 'function' ? opts.rerender : rerender;
+    // a choice made in another open window shows here too
+    if (window.addEventListener) window.addEventListener('storage', ev => { if (ev && (ev.key === KEY || ev.key == null)) { schedule(); emit(); } });
     await refreshStatus();
     runLoop('startup');
   }
@@ -174,6 +194,7 @@ const Updates = (() => {
   function schedule() {
     clearTimeout(timer);
     if (!CORE) return;
+    prefs = savedNow();   // switched off in another window: off here too
     const now = Date.now();
     const action = CORE.nextAction({
       settings: prefs,
@@ -190,6 +211,7 @@ const Updates = (() => {
 
   function runLoop(reason) {
     if (!CORE) return;
+    prefs = savedNow();
     const action = CORE.nextAction({
       settings: prefs,
       runtime: { desktop: state.desktop, phase: state.phase, hasUpdate: !!state.update, currentVersion: state.currentVersion },
@@ -212,7 +234,7 @@ const Updates = (() => {
     emit();
     try {
       const r = await invoke('starnet_update_check');
-      prefs = CORE.recordCheckResult(prefs, r, Date.now());
+      change(p => CORE.recordCheckResult(p, r, Date.now()));
       state.lastCheckedAt = r.checkedAt || Date.now();
       if (r.available && r.update && !manual && isSkipped(r.update)) {
         // Found the release the Commander skipped: stay skipped (no card, no NEW chip, no toast).
@@ -222,20 +244,18 @@ const Updates = (() => {
         state.update = r.update;
         state.phase = 'available';
         if (CORE.shouldNotify(prefs, r.update.version, Date.now(), !!r.update.critical)) {
-          notify((r.update.critical ? 'Critical update' : 'StarNet update') + ' v' + r.update.version + ' is ready in Update Center', r.update.critical ? 'warn' : 'gold', undefined, { kind: r.update.critical ? 'alert' : 'result', key: 'update-ready', go: { term: 'updates' } });
-          prefs = CORE.recordNotified(prefs, r.update.version);
+          notify((r.update.critical ? 'Critical update' : 'StarNet update') + ' v' + r.update.version + ' is ready in SYSTEM › UPDATES', r.update.critical ? 'warn' : 'gold', undefined, { kind: r.update.critical ? 'alert' : 'result', key: 'update-ready', go: { term: 'updates' } });
+          change(p => CORE.recordNotified(p, r.update.version));
         }
       } else {
         state.update = null;
         state.phase = 'current';
         if (manual) notify('StarNet is up to date', 'good');
       }
-      savePrefs();
     } catch (e) {
       state.phase = 'error';
       state.error = cleanError(e);
-      prefs = CORE.recordCheckError(prefs, Date.now());
-      savePrefs();
+      change(p => CORE.recordCheckError(p, Date.now()));
       if (manual) notify('Update check failed - ' + state.error, 'warn');
     } finally {
       busy = false;
@@ -354,11 +374,14 @@ const Updates = (() => {
     try { body = await r.json(); } catch (_) {}
     if (r.ok && body && body.ok === true && body.draining === true && !body.receipt) return body;
     if (!r.ok || !body || body.ok !== true || !body.receipt) {
-      throw Object.assign(new Error((body && (body.error || body.code)) || ('update preparation HTTP ' + r.status)), { code: (body && body.code) || '' });
+      throw Object.assign(new Error((body && (body.error || body.code)) || refusal('The update did not start', r.status)), { code: (body && body.code) || '' });
     }
     if (drainId == null) state.preparationReceipt = body.receipt;
     return body.receipt;
   }
+
+  // an answer without a reason of its own, in words: whose turn it is, and what to do
+  const refusal = (what, status) => what + ': the station ' + (status >= 500 ? 'hit an error (' + status + '). Try again. If it stays, restart StarNet.' : 'refused it (' + status + '). Restart StarNet and try again.');
 
   async function cancelPreparation(drainId) {
     let lastError = null;
@@ -368,12 +391,12 @@ const Updates = (() => {
         let body = null;
         try { body = await r.json(); } catch (_) {}
         if (r.ok && body && body.ok === true && body.frozen === false) return body;
-        lastError = new Error((body && (body.error || body.code)) || ('update cancellation HTTP ' + r.status));
+        lastError = new Error((body && (body.error || body.code)) || refusal('The update could not be cancelled', r.status));
       } catch (e) {
         lastError = e;
       }
     }
-    throw lastError || new Error('update cancellation failed');
+    throw lastError || new Error('The update could not be cancelled.');
   }
 
   // Count of sidecar-CONFIRMED live runs (Channels.busy flips on real agent.run.start/end,
@@ -649,7 +672,7 @@ const Updates = (() => {
       if (state.drain !== dr) return snapshot();
       endDrain('available', reason || '');
       if (!reason) notify('Update cancelled - new runs can start again', '');
-      else if (centerHidden()) notify('Update paused - see Update Center', 'warn');
+      else if (centerHidden()) notify('Update paused. See SYSTEM › UPDATES', 'warn');
     } catch (e) {
       // Keep CANCEL available for retry, but never resume an install after cancellation.
       state.error = (reason ? reason + ' ' : '') + 'Cancel did not reach the station. Writes may still be paused. Try CANCEL UPDATE again. ' + cleanError(e);
@@ -698,8 +721,7 @@ const Updates = (() => {
   }
 
   function setAutoCheck(on) {
-    prefs = CORE.setAutoCheck(prefs, !!on, Date.now());
-    savePrefs();
+    chosen(p => CORE.setAutoCheck(p, !!on, Date.now()));
     schedule();
     emit();
   }
@@ -707,20 +729,17 @@ const Updates = (() => {
     if (!state.update) return;
     // REMIND TOMORROW on the version the Commander skipped (CHECK NOW brought it back) is the newer choice: cancel the
     // skip, or the automatic check a day later would find it still skipped and the promised reminder never arrives.
-    if (prefs.ignoredVersion && prefs.ignoredVersion === String(state.update.version)) prefs = CORE.ignoreVersion(prefs, '');
-    prefs = CORE.remindLater(prefs, state.update.version, Date.now());
-    savePrefs();
-    notify('Update reminder moved to tomorrow', '');
+    const version = String(state.update.version);
+    chosen(p => CORE.remindLater(p.ignoredVersion === version ? CORE.ignoreVersion(p, '') : p, version, Date.now()), 'Update reminder moved to tomorrow', '');
     schedule();
     emit();
   }
   function ignoreVersion() {
     if (!state.update) return;
-    prefs = CORE.ignoreVersion(prefs, state.update.version);
-    savePrefs();
+    const version = String(state.update.version);
+    chosen(p => CORE.ignoreVersion(p, version), 'StarNet v' + version + ' will be skipped', 'warn');
     state.update = null;
     state.phase = 'skipped';
-    notify('StarNet v' + prefs.ignoredVersion + ' will be skipped', 'warn');
     schedule();
     emit();
   }
@@ -746,7 +765,7 @@ const Updates = (() => {
     return '<h4 class="ms-h">UPDATES</h4>' +
       '<div class="up-mini">' +
       '<div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>current v' + esc(state.currentVersion || 'unknown') + ' - last check ' + esc(fmtTime(state.lastCheckedAt)) + '</span></div>' +
-      '<button class="bb sm" id="set-updates-open">UPDATE CENTER</button>' +
+      '<button class="bb sm" id="set-updates-open">OPEN UPDATES</button>' +
       '</div>' +
       '<label class="set-row"><input type="checkbox" id="set-updates-auto" ' + (auto ? 'checked' : '') + '> AUTO-CHECK FOR UPDATES</label>';
   }
@@ -755,16 +774,22 @@ const Updates = (() => {
     const auto = body.querySelector('#set-updates-auto');
     if (auto) auto.addEventListener('change', ev => setAutoCheck(ev.target.checked));
     const open = body.querySelector('#set-updates-open');
-    if (open && typeof StationUI !== 'undefined' && StationUI.toggleTerm) {
-      // no per-window width: UPDATE CENTER is the default PANEL shell, same as its BUILDERS entry
-      // (two window sizes only — see the note in frontend/css/style.css).
-      open.addEventListener('click', () => StationUI.toggleTerm('updates', 'UPDATE CENTER', render, {}));
-    }
+    // UPDATES is a tab of the SYSTEM window this key stands in: go to it (toggleTerm put a second SYSTEM window over the first)
+    if (open && typeof StationUI !== 'undefined' && StationUI.showTerm) open.addEventListener('click', () => StationUI.showTerm('updates'));
+  }
+
+  let brought = '';   // the answer to a press (a failure, a question, the progress) comes into view once, when it is new
+  function bringUp(body) {
+    const at = state.error ? '.up-error' : (state.confirmRuns > 0 || state.confirmLost || state.phase === 'draining') ? '.up-actions' : /^(preparing|downloading|installing|restarting)$/.test(state.phase) ? '.up-progress' : '';
+    const now = at + state.error;
+    if (now !== brought && at) { const el = body.querySelector(at); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    brought = now;
   }
 
   function render(body) {
     body.innerHTML = html();
     wire(body);
+    bringUp(body);
     // The window is the "check it now" place: opening it checks unless this launch already checked recently.
     // Deferred out of this render's stack; check() stamps sessionCheckAt and busy first, so its rerenders never re-enter. AUTO-CHECK off means
     // no request the Commander didn't click (PRIVACY.md §6) — CHECK NOW stays the manual path.
@@ -785,7 +810,19 @@ const Updates = (() => {
     let out = '<div class="up-center">' +
       '<div class="up-head"><div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>current v' + esc(state.currentVersion || 'unknown') + (state.target ? ' - ' + esc(state.target) : '') + '</span></div>' +
       '<button class="bb sm" id="up-check" ' + (busy ? 'disabled' : '') + '>CHECK NOW</button></div>' +
-      '<label class="set-row up-auto"><input type="checkbox" id="up-auto" ' + (auto ? 'checked' : '') + '> CHECK AUTOMATICALLY</label>';
+      '<label class="set-row up-auto"><input type="checkbox" id="up-auto" ' + (auto ? 'checked' : '') + '><span>CHECK AUTOMATICALLY</span></label>';
+    // how it goes, and what went wrong, stand under the state they belong to: below the release notes they were out of view
+    if (state.phase === 'preparing' || state.phase === 'downloading' || state.phase === 'installing' || state.phase === 'restarting') {
+      out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
+        '<div class="up-meta">' + (state.contentLength ? (pct + '% downloaded') : phaseLabel()) + '</div>';
+    }
+    if (state.error) {
+      // Auto-update failed — never leave the user stuck. Surface the manual path explicitly:
+      // reinstalling the latest build keeps all data (see RELEASES_PAGE note).
+      out += '<div class="up-error">' + esc(state.error) +
+        '<br><button class="bb sm up-manual" id="up-manual-err">DOWNLOAD LATEST MANUALLY</button>' +
+        '<span class="up-meta up-manual-note">Reinstalling over the top keeps your station and settings.</span></div>';
+    }
     if (update) {
       const guardN = state.confirmRuns | 0;
       out += '<div class="up-card ' + (update.critical ? 'critical' : '') + '">' +
@@ -806,7 +843,7 @@ const Updates = (() => {
           '<button class="bb sm danger" id="up-install-force" ' + (busy ? 'disabled' : '') + '>INSTALL ANYWAY</button>' +
           '</div></div>';
       } else {
-        out += '<div class="up-actions"><button class="bb sm" id="up-install" ' + (busy ? 'disabled' : '') + '>INSTALL UPDATE</button>' +
+        out += '<div class="up-actions"><button class="bb sm refit-primary" id="up-install" ' + (busy ? 'disabled' : '') + '>INSTALL UPDATE</button>' +
           '<button class="bb sm" id="up-remind">REMIND TOMORROW</button>' +
           (update.critical ? '' : '<button class="bb sm danger" id="up-ignore">SKIP VERSION</button>') + '</div></div>';
       }
@@ -830,18 +867,7 @@ const Updates = (() => {
         : (state.lastCheckedAt ? 'Not checked since ' + esc(fmtTime(state.lastCheckedAt)) + '.' : 'Never checked for updates.') +
           ' Press CHECK NOW to look for a newer StarNet.') + '</div>';
     }
-    if (state.phase === 'preparing' || state.phase === 'downloading' || state.phase === 'installing' || state.phase === 'restarting') {
-      out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
-        '<div class="up-meta">' + (state.contentLength ? (pct + '% downloaded') : phaseLabel()) + '</div>';
-    }
     out += leftOutHtml(state.preparationReceipt);
-    if (state.error) {
-      // Auto-update failed — never leave the user stuck. Surface the manual path explicitly:
-      // reinstalling the latest build keeps all data (see RELEASES_PAGE note).
-      out += '<div class="up-error">' + esc(state.error) +
-        '<br><button class="bb sm up-manual" id="up-manual-err">DOWNLOAD LATEST MANUALLY</button>' +
-        '<span class="up-meta up-manual-note">Reinstalling over the top keeps your station and settings.</span></div>';
-    }
     out += '<div class="up-foot">Last checked: ' + esc(fmtTime(state.lastCheckedAt)) +
       ' · <a href="#" id="up-manual-foot" class="up-manual-link">download manually</a></div></div>';
     return out;

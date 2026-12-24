@@ -95,7 +95,7 @@ const EasyPanel = (() => {
       leash: 'Takes on small jobs while you’re away.', free: 'Chooses work toward your goals while you’re away.' }[a.initiative];
     line.dataset.tip = sync.loaded ? description : '';
     line.textContent = sync.pending ? 'Confirming autonomy settings…' :
-      sync.error ? sync.error + (sync.loaded ? ' Current setting: ' + description : ' Reopen this panel to retry.') :
+      sync.error ? sync.error + (sync.loaded ? ' Current setting: ' + description : ' StarNet asks again by itself.') :
       sync.loaded ? effect : 'Autonomy settings have not been confirmed.';
   }
   const lastOpen = new Map();   // pane key -> the card name last opened there (a pane is rebuilt on a re-read)

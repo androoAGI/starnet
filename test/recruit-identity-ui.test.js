@@ -36,6 +36,21 @@ const pasted = bay.preview(null, 'A'.repeat(200));
 A.ok(pasted.includes('aria-invalid="true"') && pasted.includes('200 / 18') && pasted.includes('class="mkt-candidate-name"></span>'),
   'an invalid long paste stays in the field without expanding the pinned action');
 
+// S-A 2026-12-24: the suggested name is a suggestion, and nothing is counted before a letter is typed
+A.ok(/<span class="mkt-name-count"><\/span>/.test(fresh) && alternate.includes('5 / 18'), 'an empty NAME box shows no count; a typed name does');
+const baySheet = read('frontend/css/marketplace.css').replace(/\/\*[\s\S]*?\*\//g, '');
+A.ok(/\.mkt-namebar \.mkt-in::placeholder \{[^}]*color: var\(--ph-dim\)/.test(baySheet) && !/#mkt-summon-name[^{]*::placeholder/.test(baySheet), 'the suggested name is dim, as it was in 0.16.0, never as bright as a typed one');
+const roleOf = html => html.slice(html.indexOf('id="recruit-panel-2"'));
+Object.assign(job, { tagline: '', blurb: '', purpose: 'Checks every invoice.' });
+A.ok(roleOf(bay.preview(null, '')).includes('<p class="mkt-agent-purpose">Checks every invoice.</p>'), 'the Role page of a class with only a name and a job shows the job, never an empty gap');
+// AGY-24: nothing on the two pages is written smaller than 14px, and no dead legend explains signs no card shows
+const tiny = (baySheet.match(/font(?:-size)?:\s*(?:[a-z]+\s+)*[\d.]+px/g) || []).filter(d => parseFloat(d.replace(/^\D+/, '')) < 14);
+A.eq(tiny.length, 0, 'marketplace.css has no text under 14px (' + tiny.slice(0, 5).join(', ') + ')');
+A.ok(!/footLegendHTML|mkt-foot-legend/.test(mkt), 'no legend for the signs the cards no longer show');
+// one name for one thing: what a recipe makes is a schedule, as WORK › AUTOMATIONS › SCHEDULES calls it
+for (const old of ["◷ MAKE ROUTINE'", '◷ MAKE ROUTINE<', '</span> live as a routine', 'becomes a ROUTINE you', "'routine saved: '", "'routine scheduled: '", 'add one in ⇄ ABILITIES'])
+  A.ok(!mkt.includes(old), 'the library speaks of schedules, never of a "routine": ' + old);
+
 A.ok(/AgentId\.allocName\([^\n]+liveAgents\(\)/.test(app), 'summon derives a collision-free default display name from the live roster');
 A.ok(/nextAgentName:/.test(app), 'the bay receives the same live default-name allocator used by summon');
 A.ok(/function summonCandidateName\(/.test(mkt), 'the bay has one candidate-name resolver for summary, CTA, and payload');

@@ -17,6 +17,7 @@ const { AutoJobStore } = require('../frontend/app/autojobstore.js');
 A.ok(/id="rt-propose"/.test(src), 'the ROUTINES panel has a propose-standing-jobs button (#rt-propose)');
 // it routes through the store's propose() (not some ad-hoc path).
 A.ok(/AutoJobStore\.propose\(/.test(src), 'the button calls AutoJobStore.propose()');
+A.ok(/r\.scheduled \+ ' schedule' \+ \(r\.scheduled === 1 \? '' : 's'\) \+ ' added'/.test(src), 'the toast says "2 schedules added", never "schedules scheduled"');
 // it is guarded so a missing store degrades, never throws.
 A.ok(/typeof AutoJobStore\s*[!=]==\s*'undefined'/.test(src), 'the handler guards on AutoJobStore being present');
 // after scheduling it refreshes the routines list so new jobs appear inline.
@@ -119,7 +120,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(!/deferred/.test(few) && /next retry 09:00/.test(few), 'below the ceiling: a retry time, no deferral claim');
   const held = ctx.deliveryLine({ enabled: false, state: 'paused',
     finalization: { runId: 'p1', state: 'pending', superseded: 120, nextAttemptAt: past } });
-  A.ok(/held until the routine is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
+  A.ok(/held until the schedule is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
   A.ok(!/next retry/.test(held) && !/deferred/.test(held), 'a paused routine promises no retry and no deferred runs');
   const autoPaused = ctx.deliveryLine({ enabled: false, state: 'error', disabledReason: 'consecutive-failures',
     finalization: { runId: 'e1', state: 'pending', nextAttemptAt: past } });
@@ -139,7 +140,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.eq(jobsPage, 'Schedules', 'fixture: AUTOMATE labels the routines page Schedules');
   A.ok(!/Active Routines/.test(src), 'no line sends the Commander to an "Active Routines" no page is called');
   A.ok(src.includes('Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in ' + jobsPage + '.') && src.includes('Saving keeps it off: press ▶ TURN SCHEDULING ON in ' + jobsPage + ' when'), 'the E-STOP and OFF lines name the key and the page it is on');
-  A.ok(src.includes('nothing fires until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › ' + jobsPage.toUpperCase() + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
+  A.ok(src.includes('nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › ' + jobsPage.toUpperCase() + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
   // one switch name: ▶ TURN SCHEDULING ON / ⏸ TURN SCHEDULING OFF
   A.ok(!/ENABLE SCHEDULING<|RESUME SCHEDULING<|DISABLE SCHEDULING</.test(src), 'no ENABLE / RESUME / DISABLE SCHEDULING keys remain');
   A.eq((src.match(/>▶ TURN SCHEDULING ON</g) || []).length >= 3, true, 'E-STOP, OFF and the save note all offer ▶ TURN SCHEDULING ON');
@@ -182,7 +183,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
   const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule) {'), mkt.indexOf('function makeRoutine(r, values, schedule) {') + 4200);
   A.ok(/\n\s*arm: true\n\s*\};/.test(mr) && /const sch = \(d && d\.scheduler\) \|\| null/.test(mr), 'RECIPES › SCHEDULE IT saves with arm:true and reads the server\'s scheduler verdict');
-  A.ok(/else if \(sch && !sch\.armed\) note\('routine saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "routine scheduled" about one that cannot fire');
+  A.ok(/else if \(sch && !sch\.armed\) note\('schedule saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "scheduled" about one that cannot fire');
   A.ok(/armSet: !!cronArmSet/.test(idx) && /armedNow: armedNow, offByChoice: !cronArmed && !!cronArmSet/.test(idx), 'GET /api/cron and the create reply carry armSet / armedNow / offByChoice');
 }
 /* THE CARD SAYS WHAT ITS HISTORY LINE SAYS (0.17 sweep F10): a run on a subscription read "$0" on the card and "subscription" in HISTORY. */

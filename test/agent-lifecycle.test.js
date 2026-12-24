@@ -61,7 +61,7 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
   const rewind = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'rewind.js'), 'utf8');
   A.ok(/s\.workTree[\s\S]{0,260}PROJECT ROOT/.test(rewind),
     'restore UI identifies external project-root snapshots explicitly');
-  A.ok(/data-root=/.test(rewind) && /rolls back <b>' \+ esc\(root\)/.test(rewind),
+  A.ok(/data-root=/.test(rewind) && /Undoes every change made in <b>' \+ esc\(root\)/.test(rewind),
     'restore confirmation names the exact root whose files will change');
   A.ok(/restoreAvailable/.test(rewind) && /PROJECT ACCESS REVOKED/.test(rewind),
     'restore UI blocks a project restore whose path grant is no longer active');

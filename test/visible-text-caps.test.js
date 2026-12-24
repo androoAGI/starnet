@@ -142,4 +142,36 @@ for (const id of ['mkt-r-tag', 'mkt-f-tag', 'mkt-b-tag']) {
 }
 A.ok(/\.mkt-name-count\.over \{ ?color: ?var\(--warn/.test(read('frontend/css/marketplace.css')), 'the tagline count reuses the existing over → warn colour');
 
+/* ---- one plain name each (AGY-25 and the names list, 2026-12-24): what these windows SAY, never what the code calls it. Only
+   words a person reads count: text, and a title / placeholder / aria-label / data-tip. Ids, routes, events and comments stay ---- */
+{
+  const said = file => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../frontend/app', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    return (src.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g) || [])
+      .map(s => s.slice(1, -1).replace(/<[^>]*>?/g, t => (t.match(/(?:title|placeholder|aria-label|data-tip)="[^"]*/g) || []).map(a => a.replace(/^[^"]*"/, ' ')).join(' ')))
+      .filter(s => /[A-Za-z] [A-Za-z]|^[A-Z]{3}/.test(s) && !/^[a-z-]+="|^[.#[]/.test(s));
+  };
+  const rules = {
+    'windows/routines.js': /\broutines?\b|toolset|\bMCP\b|\btick\b|sidecar|quarantin/i,
+    'windows/loops.js': /\bloops?\b|acknowledg|sidecar/i,
+    'marketplace.js': /\broutines?\b|sidecar/i,
+    'deskscreen.js': /\broutines?\b|\biteration\b|\(http/i,
+    'datareset.js': /\broutines?\b|SKYNET/,
+    'updates.js': /update center|\bHTTP\b|sidecar/i,
+    'tutorial.js': /\broutines?\b|toolset|sidecar/i,
+    'windows/connectors.js': /sidecar|\(HTTP|toolset/i
+  };
+  for (const [file, bad] of Object.entries(rules)) A.eq(said(file).filter(s => bad.test(s)).map(s => s.slice(0, 90)), [], file + ' speaks in one plain name each');
+  const page = require('fs').readFileSync(require('path').join(__dirname, '../frontend/index.html'), 'utf8'), note = /id="byok-note"[^>]*>([\s\S]*?)<\/p>/.exec(page);
+  A.ok(note && !/sidecar|127\.0\.0\.1|Jina|DuckDuckGo|shipped|STARNET/.test(note[1]) && /only to the provider you choose/.test(note[1]), 'the key note on the first screen says where the key goes, in plain words');
+  // the clock line under SCHEDULING IS ON
+  const routines = require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/windows/routines.js'), 'utf8');
+  const at = routines.indexOf('function tickHealthLine('), line = new Function('fmtRel', 'esc', routines.slice(at, routines.indexOf('\n    }', at) + 6) + ';return tickHealthLine;')(() => 'now', s => s);
+  A.eq(line({ enabled: true, health: { healthy: true, lastSuccessAt: 1 } }).replace(/<[^>]*>/g, '').trim(), '· last looked for due work just now', 'the clock says when it last looked');
+  A.ok(/failed: no room\. If this stays, restart StarNet\./.test(line({ enabled: true, health: { lastTickError: 'no room' } })), '…and what to do when it cannot');
+  // AGY-21: the five switches under Access & options are the station's own
+  A.eq((routines.match(/class="set-row rt-term"/g) || []).length, 5, 'the five options of a new schedule are switches, never the computer’s checkboxes');
+  A.ok(!/<input type="checkbox"[^>]*style=/.test(routines), '…with no paint of their own');
+}
+
 A.report('visible-text-caps.test');

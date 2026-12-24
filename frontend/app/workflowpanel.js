@@ -2459,8 +2459,8 @@ const WorkflowPanel = (() => {
       : o.kind === 'refused' ? '<div class="wf-warnline wf-sent">NOT sent on to ' + esc(o.name) + ' — ' + esc(o.why) + '.</div>'
       : o.kind === 'sent' ? '<p class="wf-help wf-sent">Sent on to <b>' + esc(o.name) + '</b> — that line works on this result next, at its own cost.'
           + (o.jobId ? ' <button type="button" class="wf-link" data-open-job="' + esc(o.jobId) + '">OPEN ITS JOB</button>' : '') + '</p>'
-      : o.kind === 'sends' ? '<p class="wf-help wf-sent">This line sends its finished work on to ' + to + ' (SEND TO) — WORK › LAST JOBS shows that line’s job, or why it was not sent.</p>'
-      : '<p class="wf-help wf-sent">An OUTBOX on this line sends on to ' + to + ' (SEND TO) — if this job was handed on, WORK › LAST JOBS shows that line’s job, or why it was not sent.</p>';
+      : o.kind === 'sends' ? '<p class="wf-help wf-sent">This line sends its finished work on to ' + to + ' (SEND TO). To see its job, or why it was not sent, open that line in WORK and press ••• for its run history.</p>'
+      : '<p class="wf-help wf-sent">An OUTBOX on this line sends on to ' + to + ' (SEND TO). If this job was handed on, open that line in WORK and press ••• for its run history: it shows the job, or why it was not sent.</p>';
     /* (org P14) a delivered job folded into the finished-work ledger says WHERE it waits for its rating — DELIVERABLES › TO REVIEW,
        a door there — never "in the OUTBOX" (the floor OUTBOX holds no verdict control). Once it is rated it no longer waits, so the
        ledger is read again (ReturnStore.pendingRows); a page with no ledger loaded keeps what the fold said. */

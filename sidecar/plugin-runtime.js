@@ -214,7 +214,7 @@ function makePluginRuntime(deps) {
         // never restart code from disk that the Commander has not approved as it is NOW
         if (verify && !(await verify(id, rec.plugin.digest))) {
           stop(id);
-          throw new Error('the plugin changed since it was approved — approve it again in ABILITIES → EXTENSIONS');
+          throw new Error('the plugin changed since it was approved — approve it again in CONNECT › ABILITIES › EXTENSIONS');
         }
         if (procs.get(id) === rec && rec.state === 'running' && rec.child) return rec;   // started again while we verified
         if (procs.get(id) !== rec || rec.state !== 'crashed') throw new Error('that plugin is ' + rec.state);
@@ -319,7 +319,7 @@ function makePluginRuntime(deps) {
     const rec = await live(id);
     if (verify && !(await verify(id, rec.plugin.digest))) {
       stop(id);
-      throw new Error('the plugin changed since it was approved — approve it again in ABILITIES → EXTENSIONS');
+      throw new Error('the plugin changed since it was approved — approve it again in CONNECT › ABILITIES › EXTENSIONS');
     }
     return rec;
   }

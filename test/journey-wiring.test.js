@@ -39,7 +39,7 @@ A.ok(/q-journey-stale">Showing the last saved progress while the station catches
 {
   const tut = read('frontend/app/tutorial.js');
   A.ok(/fmAction\('workflows', 'OPEN WORKFLOWS'\)/.test(tut) && !/'OPEN AUTOMATION'/.test(tut), 'FIELD MANUAL › LINES ends on OPEN WORKFLOWS (the window that runs lines), not SCHEDULES');
-  A.ok(/<b>Routines = WHEN\.<\/b>/.test(tut), '…and keeps Routines = WHEN (DECISIONS.md, Andrew’s call #4)');
+  A.ok(/<b>Recipes = WHAT\.<\/b>/.test(tut) && /<b>Schedules = WHEN\.<\/b>/.test(tut), '…and keeps Recipes = WHAT, Schedules = WHEN (DECISIONS.md, Andrew’s call #4; on screen it is "schedule", never routine: Andrew 2026-12-10)');
   A.ok(/type <code>\/away<\/code> in COMMS/.test(ui) && /<b>Build while away<\/b>/.test(ui) && !/<code>\/build-away<\/code>/.test(ui), 'the AWAY WORK queue names /away (canonical) beside the quest’s Build while away');
   A.ok(/id="bb-work"/.test(index) && !/id="bb-automate"|id="bb-mywork"/.test(index), 'the station has just one Work door');
 }
