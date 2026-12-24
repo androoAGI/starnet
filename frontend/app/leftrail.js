@@ -497,6 +497,7 @@
   function back() { rest('', saved()); glide(widthOf('')); }
   // Session Overview: the same chats, as cards. The station stays in view where the window has room for both.
   function open(done) {
+    if (!desk()) return;   // a phone's drawer has no cards, and its width is not the one to come back to
     const all = stops();
     if (layout(width()) === 'wide') { if (done) done(); return; }
     go(all.find(s => s.kind === 'wide') || all[all.length - 1], done);

@@ -5052,7 +5052,11 @@ const App = (() => {
       const g = step.replace(/\s+/g, ' ').trim();
       return '↻ Goal step: ' + (g.length > 147 ? g.slice(0, 146).trimEnd() + '…' : g);
     }
-    const links = latest.content.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    // The agent's own words, as COMMS shows them: a question kept at the end of a run is its question and its answers, never the
+    // line of marks it is saved as, and a direction folded into the reply is the Commander's.
+    const words = latest.role === 'user' ? latest.content
+      : (typeof Fork !== 'undefined' && Fork.readable ? Fork.readable(latest.content) : latest.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1');
+    const links = words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
     const text = whole ? railInline(links) : links
       .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s*)/g, ' ')
       .replace(/[*_\x60]/g, '')
@@ -5063,13 +5067,20 @@ const App = (() => {
     return (latest.role === 'user' ? 'You: ' : '') + short;
   }
   // A reply's own shape, told in one running text: the items of a list, the rows of a table and a heading stay apart (·),
-  // the bars, the rules and the fence around code are left out. A name with an underscore in it keeps it.
+  // the bars, the rules and the fence around code are left out, and so is the source of a picture drawn in the reply
+  // (comms-visual.js). A name with an underscore in it keeps it.
   function railInline(content) {
     const parts = [];
-    let open = false;
+    let open = false, fence = '';
     for (const raw of content.split('\n')) {
-      const line = raw.trim();
-      if (!line || /^(?:\x60{3}|~{3})/.test(line) || /^[|:\s-]*-{3,}[|:\s-]*$/.test(line)) { open = false; continue; }
+      const line = raw.trim(), mark = /^(?:\x60{3,}|~{3,})/.exec(line);
+      if (mark && (!fence || line[0] === fence[0])) { fence = fence ? '' : /^\W+visual\b/i.test(line) ? line[0] + 'x' : line[0]; open = false; continue; }
+      if (fence) {   // code is code: nothing in it is a mark
+        if (!line || fence[1]) continue;
+        if (open) parts[parts.length - 1] += ' ' + line.replace(/\s+/g, ' '); else parts.push(line.replace(/\s+/g, ' '));
+        open = true; continue;
+      }
+      if (!line || /^[|:\s-]*-{3,}[|:\s-]*$/.test(line)) { open = false; continue; }
       const row = /^\|.*\|$/.test(line), item = /^(?:[-*+]|\d+[.)])\s/.test(line);
       const text = (row ? line.split('|').map(c => c.trim()).filter(Boolean).join(', ') : line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*)/, ''))
         .replace(/\*\*|__|\x60/g, '').replace(/(^|[\s(])[*_]+(?=\S)/g, '$1').replace(/(\S)[*_]+(?=[\s).,!?:;]|$)/g, '$1').replace(/\s+/g, ' ').trim();

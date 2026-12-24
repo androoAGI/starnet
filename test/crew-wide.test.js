@@ -174,6 +174,8 @@ A.eq([399, 469, 470, 679, 680, 1500].map(desk().api.layout), ['', '', 'mid', 'mi
   A.eq(c.open(), [772, 0, 486], 'Session Overview there covers the station and leaves COMMS its own width (it lost 9 px)');
   A.eq([1, 2, 3].map(() => c.room()), [[772, 0, 486], [772, 0, 486], [772, 0, 486]], 'and choosing rooms never moves either edge (COMMS lost 9 more each time)');
   A.eq(c.back(), [225, 547, 486], 'back is back');
+  const hand = cab({ win: 390, high: 844, saved: { 'starnet.crewrail.w': '400', 'starnet.crewrail.stop': 'wide' } });
+  hand.open(); A.eq(hand.saved(), { 'starnet.crewrail.w': '400', 'starnet.crewrail.stop': 'wide' }, 'in a window the size of a phone nothing opens wide, and the width of the desk is not touched');
   c.open();
   A.eq([c.window(1920, 1032), c.back()], [[1520, 0, 360], [232, 1288, 360]], 'a larger window gives both edges the widths they have there');
   A.eq([c.window(1280, 832), c.now()].map(v => v[2]), [486, 486], 'and a smaller one again');
@@ -257,12 +259,16 @@ const RAIL = readFrontendFile('app/crewrail.js');
   // what must stay in sight past the first row brings the next chats along: no row is left with a hole while others are folded away
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', open: ['h'] }), { seen: 'abcdeh', more: 'Show 2 more', plus: false, dressed: 'abcdeh' }, 'an open chat far down stands in a full second row');
   A.eq(run({ size: 'wide', cols: 4, ids: 'abcdefgh', open: ['h'] }), { seen: 'abcdefgh', more: '', plus: false, dressed: 'abcdefgh' }, 'a second row that takes them all leaves nothing to show');
-  A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', feed: 1, open: ['h'] }).seen, 'abcdh'.slice(0, 5), 'a decision beside them counts as one of the row');
+  A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', feed: 1, open: ['h'] }).seen, 'abcdh', 'a decision beside them counts as one of the row');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', open: ['h'], full: true }), { seen: 'abcdefgh', more: 'Show fewer', plus: false, dressed: 'abcdefgh' }, 'the key folds them again');
   // new and failed chats: two rows of cards, and the foot counts what it keeps
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefghij', unseen: 'cdefg', failed: 'hi' }), { seen: 'abcd', more: 'Show 6 more · 3 new · 2 failed', plus: false, dressed: 'abcd' }, 'months of unread chats do not push the rest of the crew off the panel');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', unseen: 'h' }), { seen: 'abch', more: 'Show 4 more', plus: false, dressed: 'abch' }, 'one new chat far down is still seen at once');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', pin: 'defgh' }), { seen: 'abcdefgh', more: '', plus: false, dressed: 'abcdefgh' }, 'pinned chats stay, however many');
+  // d is the newest run of a schedule, e to g its older ones: opened with its key they are all there, at every width
+  const runs = (size, open) => { const list = 'abcdefghij'.split('').map(id => row(id)), seen = r => !r.cls.has('cf-older'); list[3].dataset.runs = 'head'; list[3].querySelector = s => s.includes('.ws-runs') && (s.includes('expanded') ? open : true) || null; for (const r of list.slice(4, 7)) r.dataset.runs = 'older';
+    vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols: 2, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => list }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {} }); return list.filter(seen).map(r => r.id).join(''); };
+  A.eq([runs('', false), runs('', true), runs('wide', false), runs('wide', true)], ['abcd', 'abcdefg', 'abcd', 'abdefg'], 'the runs of a schedule open where its key is pressed');
   A.eq(run({ size: '', ids: 'abcdefg', unseen: 'fg' }), { seen: 'abcfg', more: 'Show 2 more', plus: false, dressed: 'abcfg' }, 'the names keep every new chat in sight, as ever');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcd', away: ['b'] }), { seen: 'acd', more: '', plus: false, dressed: 'acd' }, 'a shipped chat stands on the shelf, not among the live cards');
   A.eq(run({ size: '', ids: 'abc', away: ['b'] }).seen, 'abc', 'the names list keeps it, as ever');
@@ -447,11 +453,18 @@ const RAIL = readFrontendFile('app/crewrail.js');
     ['```js\nconst a = b * c;\nrun();\n```\nThat line was wrong.', 'const a = b * c; run(); That line was wrong.'],
     ['# Report\n\nAll **green**, see `my_file_v2.pdf`.\nNothing left.', 'Report · All green, see my_file_v2.pdf. Nothing left.'],
     ['1. Open it\n2. Press __Save__\n   and wait\n\n---\nDone', '1. Open it · 2. Press Save and wait · Done'],
+    ['```visual\n<svg><text>Sales</text></svg>\n```\nSales doubled.', 'Sales doubled.'], ['~~~\n# a **comment**\n- x\n~~~', '# a **comment** - x'],
     ['> quoted\n> twice', 'quoted · twice'], ['_yes_ (*really*)', 'yes (really)'], ['5 * 3 = 15', '5 * 3 = 15'], ['', ''], ['---', '']
   ]) A.eq(one(from), to, 'reads as text: ' + JSON.stringify(from));
   const cards = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + functionSourceIn(APPJS, 'railExcerpt') + '\nrailExcerpt', {});
   A.eq([cards({ role: 'assistant', content: 'One. Two [here](x).' }), cards({ role: 'assistant', content: 'One. Two [here](x).' }, true), cards({ role: 'user', content: 'go' }, true)], ['One.', 'One. Two here.', 'You: go'], 'the names keep the first sentence, a card has room for the rest');
   A.ok(cards({ role: 'assistant', content: 'x '.repeat(900) }, true).length <= 320, 'and still an end');
+  // what COMMS never shows raw, a card and the names' hover line never do either
+  const reads = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + functionSourceIn(APPJS, 'railExcerpt') + '\nrailExcerpt', { Fork: require('../frontend/app/fork.js') });
+  const kept = { role: 'assistant', content: 'I checked both.\nTASK_QUESTION: Which headline do you want? || Bigger files | Search, rebuilt' };
+  A.eq([reads(kept, true), reads({ ...kept, content: kept.content.split('\n')[1] })], ['I checked both. Which headline do you want? Bigger files · Search, rebuilt', 'Which headline do you want?'], 'an unanswered question reads as its words');
+  A.eq(reads({ role: 'assistant', content: 'On it.\n[steering] make it blue\nBlue now. ![shot](a.png)' }, true), 'On it. Blue now. shot', 'a direction sent during the run is not the agent speaking');
+  A.eq(reads({ role: 'user', content: 'What does [steering] do?' }, true), 'You: What does [steering] do?', 'the Commander\'s own words stay as typed');
 }
 {
   // A failed chat wears the word on its card, so its text is the agent's own when it said something about it.

@@ -127,7 +127,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       font-size: 0 !important; line-height: 0 !important;
       &::before {
         content: ''; position: absolute; inset: 0; margin: auto;
-        width: 12px; height: 12px; color: #05080b;
+        width: 12px; height: 12px; color: var(--vx-ink);
         background: linear-gradient(currentColor,currentColor) center / 100% 2px no-repeat,
           linear-gradient(currentColor,currentColor) center / 2px 100% no-repeat;
         filter: drop-shadow(0 1px #ffffff73);

@@ -651,7 +651,11 @@ const CrewRail = (() => {
     const keep=wide?Math.max(0,cols-d.feed.childElementCount):3;
     // An archived chat is only in the list because its own line was pressed: it is never folded away behind a second one.
     const told='.ws-dot:is(.failed,.unseen)';
-    const older=flat()?[]:items.filter((row,i)=>i>=keep && !row.matches('.sel,.renaming,.archived,:focus-within') &&
+    // The older runs of a schedule stand behind its newest one. Opened with its key they are what was asked for.
+    const asked=new Set();
+    let open=false;
+    for(const row of items) {if(row.dataset.runs!=='older') open=!!row.querySelector('.ws-runs[aria-expanded="true"]'); else if(open) asked.add(row);}
+    const older=flat()?[]:items.filter((row,i)=>i>=keep && !asked.has(row) && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou),.ws-pin,.ws-runs') && (wide || !row.querySelector(told)));
     if(wide && older.length) {

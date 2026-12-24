@@ -308,7 +308,7 @@ stack.scrollHeight-=30;stack.scrollTop=0;
 rail.reserveEnd();
 eq(stack.style['--cf-tail'],'0px','no permanent empty space');
 const rows=['','','','','.sel','.working','.needsyou','.ws-pin','.unseen','.failed',':focus-within','.ws-runs'].map(kind=>({
-  matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
+  dataset:{},matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
   classList:{toggle(k,flag){if(k==='cf-older')this.folded=flag;}}
 }));
 const group={page:{querySelectorAll:()=>rows},feed:{childElementCount:0},plus:{},more:{setAttribute(k,v){this[k]=v;}}};
