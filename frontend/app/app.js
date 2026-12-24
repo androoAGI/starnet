@@ -5123,8 +5123,8 @@ const App = (() => {
     if (!rows.some(w => w.id === railFocusId)) railFocusId = rows.some(w => w.id === activeId) ? activeId : (rows[0] && rows[0].id);
     ul.setAttribute('role', 'listbox');
     ul.setAttribute('aria-label', 'Sessions');
-    // two untitled sessions both read "New session" and could not be told apart: a repeated untitled name carries
-    // whose session it is ("New session · MIRA"), and a number when the same agent has more than one.
+    // two untitled sessions both read "New chat" and could not be told apart: a repeated untitled name carries
+    // whose session it is ("New chat · MIRA"), and a number when the same agent has more than one.
     const baseTitles = rows.map(w => Workstreams.titleOf(w));
     const untitledName = (w, t) => !w.title && baseTitles.filter(x => x === t).length > 1 ? t + ' · ' + railAgentName(w) : t;
     const shownTitles = rows.map((w, i) => untitledName(w, baseTitles[i]));
@@ -5135,11 +5135,11 @@ const App = (() => {
       return n === 1 ? t : t + ' ' + n;
     });
     // ONE name per session on every surface (org D12 x P26 x P25): the COMMS title and the busy row read the name this pass
-    // printed (sessionDisplayName), so a disambiguated "New session · NOVA" is never a bare "New session" over the transcript
+    // printed (sessionDisplayName), so a disambiguated "New chat · NOVA" is never a bare "New chat" over the transcript
     railShownNames = new Map(rows.map((w, i) => [w.id, { base: baseTitles[i], shown: titles[i] }]));
     if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle();   // ORG P26: a rename / auto-title / group change renames the COMMS title too
     ul.innerHTML = rows.map((w, i) => {
-      const title = titles[i];   // only the General home reads "General"; an untitled other session is a "New session"
+      const title = titles[i];   // only the General home reads "General"; an untitled other session is a "New chat"
       const st = railRowState(w);
       const group = headers.get(w.id);
       // a routine is ONE row (Andrew 10-15: a header over its own newest run said the name twice, in an older style): its
@@ -5697,9 +5697,9 @@ const App = (() => {
     const b = el('ws-addproject'); if (!b) return;
     if (projScope && typeof ProjectHome === 'undefined') {
       b.textContent = '+ NEW';
-      b.setAttribute('aria-label', 'New project session');
+      b.setAttribute('aria-label', 'New project chat');
       b.disabled = !projScopeBlessed;
-      b.title = projScopeBlessed ? 'start a new session in this project' : 're-add this project before starting new work';
+      b.title = projScopeBlessed ? 'start a new chat in this project' : 're-add this project before starting new work';
     } else {
       b.textContent = '+ ADD';
       b.disabled = false;
@@ -5948,7 +5948,7 @@ const App = (() => {
     let html = '';
     if (r.blessed) {
       if (!projScope || !(Projects.sameRoot && Projects.sameRoot(r.root, projScope))) html += item('open', 'Open project', 'open');
-      html += item('newsess', typeof ProjectHome !== 'undefined' ? 'Open project COMMS' : 'New session here', 'comms');
+      html += item('newsess', typeof ProjectHome !== 'undefined' ? 'Open project COMMS' : 'New chat here', 'comms');
     }
     html += (r.blessed ? '<div class="ws-menu-sep"></div>' : '') + item('remove', r.blessed ? 'Remove (revoke trust)' : 'Forget (already revoked)', 'delete', 'danger');
     menu.innerHTML = html;

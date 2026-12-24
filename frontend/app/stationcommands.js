@@ -94,12 +94,12 @@ const StationCommands = (() => {
     return hit;
   }
   /* THE NAME A RESULT GIVES A SESSION = the name the rail shows it by (Workstreams.titleOf): only the General home is
-     "General"; an untitled other session is a "New session". A result that said `session: 'General'` for a run filed in a
-     fresh untitled session had the lead tell the Commander the work landed in General while the rail read "New session".
+     "General"; an untitled other session is a "New chat". A result that said `session: 'General'` for a run filed in a
+     fresh untitled session had the lead tell the Commander the work landed in General while the rail read "New chat".
      Lookup is unchanged — an untitled session is still addressed by its id — and the session LISTS keep `title: null` for
-     untitled, so the model can tell an unnamed session from one literally called "New session". */
+     untitled, so the model can tell an unnamed session from one literally called "New chat". */
   function sessionName(w) {
-    if (typeof Workstreams !== 'undefined' && Workstreams.titleOf) return Workstreams.titleOf(w) || 'New session';
+    if (typeof Workstreams !== 'undefined' && Workstreams.titleOf) return Workstreams.titleOf(w) || 'New chat';
     return (w && w.title) || 'General';
   }
   function resolveChat(want) {

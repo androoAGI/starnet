@@ -6,7 +6,7 @@
      #44  "Delegated to RESEARCH, COPY and COPY" — each agent is named once in the card header
      #48  DELIVERABLES: a summary reads as plain words (no **marks**), WHAT CAME BACK is rendered, and an unnamed file carries
           no "the agent did not name this one" apology
-     ---  only the General home reads "General" in the session rail; an untitled other session is a "New session"
+     ---  only the General home reads "General" in the session rail; an untitled other session is a "New chat"
      #29  a toast never covers an open dock menu: the rack seats above a menu that reaches into its column
      #21  the world RUN x:xx tag reads CREW's clock (approval waits excluded)
      #41  the lead hands over the deliverable as a thing to OPEN, never a list of file names or an offer to fetch it
@@ -120,16 +120,16 @@ function load(src, headers, globals, extra) {
     { id: 'home', title: null, agentId: 'agent', history: [] },
     { id: 'blank', title: null, agentId: 'agent', history: [], kind: 'chat' },
     { id: 'named', title: 'Launch prep', agentId: 'agent', history: [{ role: 'user', content: 'Launch prep' }] }] });
-  A.eq(['home', 'blank', 'named'].map(id => W.titleOf(id)), ['General', 'New session', 'Launch prep'], 'only the General home reads "General"; an untitled other session is a "New session"');
+  A.eq(['home', 'blank', 'named'].map(id => W.titleOf(id)), ['General', 'New chat', 'Launch prep'], 'only the General home reads "General"; an untitled other session is a "New chat"');
   const fresh = W.startSession({ reuseActive: false });
-  A.eq(W.titleOf(fresh), 'New session', '+ NEW reads "New session", never a second "General"');
+  A.eq(W.titleOf(fresh), 'New chat', '+ NEW reads "New chat", never a second "General"');
   A.ok(W.autoTitle(fresh.id, 'Draft the launch email') && W.titleOf(fresh) === 'Draft the launch email', '…until its first message names it');
   // the exported file and search read the same name (the export heading said "General" for any untitled session)
   const md = W.exportConversation('blank', 'markdown', { exportedAt: 1 });
-  A.ok(/^# New session$/m.test(md.text) && md.filename === 'starnet-new-session.md', 'an untitled session exports as "New session": ' + md.filename);
+  A.ok(/^# New chat$/m.test(md.text) && md.filename === 'starnet-new-chat.md', 'an untitled session exports as "New chat": ' + md.filename);
   A.ok(/^# General$/m.test(W.exportConversation('home', 'markdown', { exportedAt: 1 }).text), '…the General home exports as "General"');
   A.eq(W.search('general').map(h => h.id), ['home'], 'searching "general" finds the General home only, not every untitled session');
-  // the voice call hears the rail's names: one "General", the untitled session as "New session"
+  // the voice call hears the rail's names: one "General", the untitled session as "New chat"
   const voice = rd('frontend/app/voice-live.js');
   const nameLine = (/\n  const sessionName = [^\n]*\n/.exec(voice) || [''])[0];
   A.ok(/Workstreams\.titleOf\(ws\)/.test(nameLine), 'the voice context names sessions with Workstreams.titleOf');
@@ -137,8 +137,8 @@ function load(src, headers, globals, extra) {
   const instructions = A.fnBody(voice, 'function voiceInstructions() {');
   const spoken = new Function('Personas', 'Workstreams', 'stationContext', nameLine + instructions + '; return voiceInstructions();')(P, W,
     () => ({ agent: { name: 'NOVA' }, crew: [], streams: [W.get('home'), W.get('blank'), W.get('named')], activeWs: W.get('blank') }));
-  A.ok(/Open sessions: General; New session; Launch prep\./.test(spoken), 'the voice model hears one General: ' + (/Open sessions: [^\n.]*\./.exec(spoken) || [''])[0]);
-  A.ok(/The active session is "New session"\./.test(spoken), '…and the active untitled session by the rail\'s name');
+  A.ok(/Open sessions: General; New chat; Launch prep\./.test(spoken), 'the voice model hears one General: ' + (/Open sessions: [^\n.]*\./.exec(spoken) || [''])[0]);
+  A.ok(/The active session is "New chat"\./.test(spoken), '…and the active untitled session by the rail\'s name');
   A.ok(!/\btitle \|\| 'General'/.test(voice), 'voice-live never falls back to "General" for an untitled session');
   W.init({});
   const app = rd('frontend/app/app.js');

@@ -2792,7 +2792,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (rec.kind === 'note' && rec.title) { const t = mkEl('span', 'mc-rectitle'); t.textContent = rec.title; head.appendChild(t); }
     if (rec.scope === 'stream' && rec.streamId) {   // M-mem.2b: working memory scoped to a workstream
       const wsT = (typeof Workstreams !== 'undefined' && Workstreams.get) ? ((Workstreams.get(rec.streamId) || {}).title || null) : null;
-      const sc = mkEl('span', 'mc-scope'); sc.textContent = '⊂ ' + (rec.projectRoot ? 'project' : (wsT || 'workstream')); sc.title = rec.projectRoot ? 'pinned requirements also follow this trusted project: ' + rec.projectRoot : 'working memory — scoped to this workstream (still cross-stream searchable)'; head.appendChild(sc);
+      const sc = mkEl('span', 'mc-scope'); sc.textContent = '⊂ ' + (rec.projectRoot ? 'project' : (wsT || 'chat')); sc.title = rec.projectRoot ? 'pinned requirements also follow this trusted project: ' + rec.projectRoot : 'working memory — for this chat (other chats can still find it by searching)'; head.appendChild(sc);
     }
     const org = originChip(rec.origin); if (org) head.appendChild(org);   // only when it was NOT the Commander's own run
     if (rec.pinned) { const p = mkEl('span', 'mc-pinflag'); p.textContent = '★ pinned'; head.appendChild(p); }
@@ -5239,7 +5239,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const w = WS(); if (!w) return;
     if (!w.setLane(id, 'shipped')) return;
     const s = w.get(id); persistWS(); sync();
-    notify('marked complete: ' + ((s && s.title) || 'workstream'), 'gold'); sfx('notify');
+    notify('marked complete: ' + ((s && s.title) || 'New chat'), 'gold'); sfx('notify');
   }
   function reopenTask(id) { const w = WS(); if (!w) return; w.setLane(id, 'active'); persistWS(); sync(); }
   function archiveCard(id) { const w = WS(); if (!w) return; w.archive(id, true); persistWS(); sync(); }
@@ -5302,7 +5302,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // whoever happens to be first, not who this workstream actually runs as.
     const bound = (Array.isArray(present) ? present.find(a => a && a.id === s.agentId) : null);
     const boundName = bound ? (bound.name || bound.id) : (s.agentId || 'agent');
-    notify('assigned to ' + boundName + ': ' + (s.title || 'workstream'), 'gold');
+    notify('assigned to ' + boundName + ': ' + (s.title || 'New chat'), 'gold');
     sfx('notify');
   }
 
@@ -5557,7 +5557,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const w = WS(); const s = w && wid ? w.get(wid) : null;
         if (!s || s.lane === lane || !w.setLane(wid, lane)) return;
         sfx('click');
-        if (lane === 'shipped') { notify('marked complete: ' + (s.title || 'workstream'), 'gold'); sfx('notify'); }   // same beat as ✓ SHIP
+        if (lane === 'shipped') { notify('marked complete: ' + (s.title || 'New chat'), 'gold'); sfx('notify'); }   // same beat as ✓ SHIP
         persistWS(); sync();
       });
     });
