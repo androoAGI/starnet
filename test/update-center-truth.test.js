@@ -47,7 +47,7 @@ function launch(store, opts) {
     document: { getElementById: id => (id === 'up-badge' ? badge : null) },
     localStorage: {
       get length() { return store.size; }, key(i) { return Array.from(store.keys())[i] || null; },
-      getItem(k) { return store.has(k) ? store.get(k) : null; }, setItem(k, v) { store.set(k, String(v)); }
+      getItem(k) { return store.has(k) ? store.get(k) : null; }, setItem(k, v) { if (o.full && o.full.on) throw new Error('QuotaExceededError'); store.set(k, String(v)); }
     },
     console,
     setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; },
@@ -59,7 +59,7 @@ function launch(store, opts) {
   vm.runInContext(source, context, { filename: 'updates.js' });
   const updates = context.__Updates;
   return {
-    updates, checks, toasts, badge, timers,
+    updates, checks, toasts, badge, timers, context,
     // rerender mirrors StationUI.rerender('updates'): an open Update Center re-renders through render().
     init: () => updates.init({ notify: msg => toasts.push(msg), rerender: () => { if (openBody) updates.render(openBody); } }),
     open() {
@@ -68,7 +68,7 @@ function launch(store, opts) {
       const body = {
         innerHTML: '',
         querySelector: sel => ({ addEventListener: (ev, fn) => { handlers[sel] = fn; } }),
-        click: sel => handlers[sel] && handlers[sel]({ preventDefault() {}, target: {} })
+        click: (sel, target) => handlers[sel] && handlers[sel]({ preventDefault() {}, target: target || {} })
       };
       openBody = body;
       updates.render(body);
@@ -214,7 +214,7 @@ function launch(store, opts) {
     await s.updates.check(false, 'due'); await tick();
     A.eq(s.updates.phase(), 'skipped', 'the 6 h check does not re-arm the skipped version');
     A.eq(s.badge.style.display, 'none', 'no NEW chip after the 6 h check');
-    A.eq(s.toasts.filter(t => /ready in Update Center/.test(t)).length, 1, 'no new toast for the skipped version');
+    A.eq(s.toasts.filter(t => /ready in SYSTEM › UPDATES/.test(t)).length, 1, 'no new toast for the skipped version');
 
     await s.updates.check(true, 'manual'); await tick();
     A.eq(s.updates.phase(), 'available', 'CHECK NOW still shows the skipped version so it can be installed');
@@ -253,7 +253,7 @@ function launch(store, opts) {
     A.eq(pending.length, 1, 'one automatic timer is scheduled');
     A.ok(pending[0] && pending[0].delay >= UpdateCore.REMIND_LATER_MS - 1000, 'the next automatic step waits for the reminder');
     const before = s.checks.length;
-    const readyToasts = () => s.toasts.filter(t => /StarNet update v0\.13\.3 is ready in Update Center/.test(t)).length;
+    const readyToasts = () => s.toasts.filter(t => /StarNet update v0\.13\.3 is ready in SYSTEM › UPDATES/.test(t)).length;
     const toastsBefore = readyToasts();
     clock.t += 25 * 60 * 60 * 1000;                  // the timer fires a day later
     if (pending[0]) pending[0].fn();
@@ -262,6 +262,51 @@ function launch(store, opts) {
     A.eq(s.updates.phase(), 'available', 'the reminded version is offered again, not skipped');
     A.eq(s.badge.style.display, 'inline-block', 'the NEW chip is lit for the reminder');
     A.eq(readyToasts(), toastsBefore + 1, 'the reminder toast arrives');
+  }
+
+  // ---- S-B 2026-12-24: two open windows share these settings; a change writes only what it changes, a failed write is said ----
+  {
+    const store = new Map(), saved = () => JSON.parse(store.get('starnet.updates.v1') || 'null');
+    const older = launch(store, { current: '0.13.2', latest: '0.13.3' });
+    await older.init(); await tick();
+    const newer = launch(store, { current: '0.13.2', latest: '0.13.3' });
+    await newer.init(); await tick();
+    const nb = newer.open(); await tick();
+    nb.click('#up-auto', { checked: false }); await tick();
+    A.eq(saved().autoCheck, false, 'the newer window switches the automatic check off');
+    const ob = older.open(); await tick(); await tick();
+    ob.click('#up-remind'); await tick();
+    A.eq(saved().autoCheck, false, 'REMIND TOMORROW in an older open window leaves it off');
+    A.ok(saved().remindAfter > 0, '…and saves its own reminder');
+    await older.updates.check(true, 'manual'); await tick();
+    A.eq(saved().autoCheck, false, 'a check the older window runs leaves it off too');
+    ob.click('#up-ignore'); await tick();
+    A.eq([saved().autoCheck, saved().ignoredVersion], [false, '0.13.3'], '…and so does SKIP VERSION');
+    A.eq(older.updates.prefs().autoCheck, false, 'the older window shows it off');
+  }
+  {
+    const store = new Map(), full = { on: false };
+    const s = launch(store, { current: '0.13.2', latest: '0.13.3', full });
+    await s.init(); await tick();
+    const body = s.open(); await tick();
+    full.on = true;
+    body.click('#up-auto', { checked: false }); await tick();
+    A.ok(s.toasts.some(t => /could not be saved/.test(t)), 'a choice that could not be saved says so');
+    A.eq(s.updates.prefs().autoCheck, false, '…and still counts in this window');
+    body.click('#up-remind'); await tick();
+    A.ok(!s.toasts.includes('Update reminder moved to tomorrow'), 'a reminder that was not saved is not promised');
+    full.on = false;
+    body.click('#up-remind'); await tick();
+    A.eq(JSON.parse(store.get('starnet.updates.v1')).autoCheck, false, 'the next change that saves takes the owed one with it');
+  }
+  // ---- AGY-14: the key in SETTINGS goes to the UPDATES tab of the window it stands in ----
+  {
+    const s = launch(new Map()), went = [];
+    s.context.StationUI = { toggleTerm: (...a) => went.push(['second window', a[0]]), showTerm: (...a) => went.push(['shown', a[0]]) };
+    const handlers = {};
+    s.updates.wireSettings({ querySelector: sel => ({ addEventListener: (ev, fn) => { handlers[sel] = fn; } }) });
+    handlers['#set-updates-open']();
+    A.eq(went, [['shown', 'updates']], 'SETTINGS › OPEN UPDATES shows the UPDATES tab, never a second SYSTEM window over the first');
   }
 
   A.report('update-center-truth');
