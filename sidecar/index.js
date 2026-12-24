@@ -18546,12 +18546,12 @@ function parseCronScheduleOr400(str, now, tz) {
       ? ('unknown timezone "' + opts.tz + '" — use an IANA zone like America/New_York')
       : /\bevery other\b|\bbi-?weekly\b|\bfortnight|\bevery (?:2|two|3|three|4|four) weeks\b|\btwice a month\b/i.test(String(str || ''))
       ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am"), and tell the Commander which you chose'
-      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\" or a cron like \"0 9 * * *\"";
+      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\", a date with its time like \"2027-01-15 09:00\", or a cron like \"0 9 * * *\"" + (cron.ZONE_WORD.test(String(str || '')) ? '. Leave the time zone out: the time is read in ' + (tz || CRON_HOST_TZ) : '');
     const e = new Error(why); e.code = 400; throw e;
   }
   // a one-shot in the PAST is not a schedule: stored, it fires on the very next tick (sweep/autonomy 2026-10-20)
   if (sched.kind === 'once' && Number(sched.runAt) < Number(now) - 60000) {
-    const e = new Error('that time already passed (' + new Date(sched.runAt).toISOString() + ') — a one-shot in the past would run the moment it is saved; give a future time, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
+    const e = new Error('that time already passed. Pick a later one, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
   }
   return sched;
 }
@@ -19301,13 +19301,13 @@ function handleCronPreview(req, res) {
 function cronPreviewOf(scheduleStr, tzIn) {
   const now = Date.now();
   let sched; try { sched = parseCronScheduleOr400(scheduleStr, now, tzIn); } catch (e) { return { ok: false, status: e.code || 400, error: e.message }; }
-  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms (UTC display).
-  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : 'UTC';
+  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms, told in the clock the asker reads.
+  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : tzIn ? String(tzIn) : CRON_HOST_TZ;
   const localFmt = (ms) => {
     try {
       return new Intl.DateTimeFormat('en-US', {
         timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true,
-        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short'
+        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short', year: ms - now > 300 * 86400000 ? 'numeric' : undefined
       }).format(ms);
     } catch (_) { return cron._internals.iso(ms); }
   };

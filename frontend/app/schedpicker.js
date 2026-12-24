@@ -163,18 +163,11 @@
     }
 
     /* The one honest-warning slot. Each note states a real consequence of the CURRENT selection — never a
-       generic hint — because these are the three ways a picked schedule quietly does something other than
+       generic hint — because these are the ways a picked schedule quietly does something other than
        what it looks like. */
     function note(sp) {
       if (mode === 'weekly' && !days.length) return { warn: true, text: 'pick at least one day — nothing is scheduled yet.' };
       if (mode === 'monthly' && sp.dom > 28) return { warn: true, text: 'months with fewer than ' + sp.dom + ' days skip this run — the ' + (CH ? CH.ordinal(sp.dom) : sp.dom) + ' does not exist in every month.' };
-      if (mode === 'once') {
-        const p = String(sp.date || '').split('-');
-        if (p.length === 3) {
-          const at = new Date(+p[0], +p[1] - 1, +p[2], sp.hour, sp.minute, 0, 0);
-          if (at.getTime() <= Date.now()) return { warn: true, text: 'that time has already passed — this would run at the next scheduler tick.' };
-        }
-      }
       if (mode === 'interval' && sp.every > 0 && sp.unit === 'm' && sp.every < 5) return { warn: true, text: 'that is a lot of runs — each one spends tokens.' };
       return null;
     }
@@ -196,6 +189,13 @@
       }
       if (!silent && typeof opts.onChange === 'function') opts.onChange(value, sp);
       return value;
+    }
+
+    // "Just once" opens on a time that can still come: today's 9:00 in the afternoon is tomorrow's. A past time picked by hand is
+    // refused in the station's own words beside the next run (every form that mounts this shows them), so nothing is said here.
+    function openOnce() {
+      const date = f('date'), now = new Date();
+      if (mode === 'once' && date.selectedIndex === 0 && hour24() * 60 + (parseInt(f('minute').value, 10) || 0) <= now.getHours() * 60 + now.getMinutes()) date.selectedIndex = 1;
     }
 
     function paint() {
@@ -225,7 +225,7 @@
     el.addEventListener('click', ev => {
       const mb = ev.target.closest('.sp-mode');
       if (mb) {
-        mode = mb.dataset.mode || 'daily';
+        mode = mb.dataset.mode || 'daily'; openOnce();
         paint();
         // switching INTO custom keeps whatever the builder last wrote (that is the graduation path);
         // switching out re-asserts the builder's own value over it.
@@ -249,6 +249,7 @@
         weekdays = ev.target.value === 'weekdays';
         mode = weekdays ? 'weekly' : ev.target.value;
         if (weekdays) days = [1, 2, 3, 4, 5];
+        openOnce();
         paint(); emit();
         if (mode === 'advanced' && input) input.focus();
         return;

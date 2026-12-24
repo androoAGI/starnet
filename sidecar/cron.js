@@ -480,6 +480,11 @@
     [/\bthu(?:r(?:s(?:day)?)?)?s?\b/, 4], [/\bfri(?:day)?s?\b/, 5], [/\bsat(?:urday)?s?\b/, 6]
   ];
   const ORD_WORDS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, tenth: 10, fifteenth: 15, twentieth: 20 };
+  const MONTH_WORD = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+  const ZONE_WORD = /\b(?:utc|gmt|[ecmp][sd]?t|cest|cet|bst|ist|jst|aes?t|eastern|central|pacific|mountain)\b/i;
+  // the words a one-time schedule may hold beside its clock time; with any other word in it nobody knows which day was meant
+  const ONCE_WORDS = /\b(?:at|on|by|the|this|next|in|of|once|only|just|please|around|about|later|my|your|local|time|today|tonight|tomorrow|morning|afternoon|evening|night|(?:sun|mon|tues?|wednes|thurs?|fri|satur)day|sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b/g;
+  const CLOCK_TIME = /(?:\bat\s+\d{1,2}(?::\d{2})?|\b\d{1,2}:\d{2}|\b\d{1,2}(?=am|pm))(?:am|pm)?\b/g;
   const PART_OF_DAY = { morning: 9, afternoon: 14, evening: 18, night: 21, tonight: 21 };
   function englishTimes(s, partOfDay) {
     // every "at <time>" / "<time>am|pm" / "HH:MM" in order; "noon"/"midnight" already normalised upstream.
@@ -521,6 +526,9 @@
     if (/\b(?:years?|yearly|annual(?:ly)?|quarters?|quarterly)\b/.test(s)) return null;
     if (/\b(?:first|second|third|fourth|fifth|last|[1-5](?:st|nd|rd|th))\s+(?:sun|mon|tue|wed|thu|fri|sat)/.test(s)) return null;
     if (/\blast\b/.test(s) && /\bmonth/.test(s)) return null;
+    // a month, a year ("1430" too) or a time zone has no place in what is stored: "every january 15 at 9am" and "every day at 1430"
+    // saved every day at 9, "9am PST" saved the station's own 9 (12-24)
+    if (MONTH_WORD.test(s) || ZONE_WORD.test(s) || /\b\d{4}\b/.test(s)) return null;
     // a day-of-month with no month in the words has no safe reading (QA 2026-10-02: "every 15th at 9am" saved DAILY)
     if (/\b\d{1,2}(?:st|nd|rd|th)\b/.test(s) && !/\bmonth/.test(s)) return null;
     const pod = (s.match(/\b(morning|afternoon|evening|night|tonight)s?\b/) || [])[1];
@@ -554,10 +562,12 @@
     // one-shots: tomorrow / today / tonight / next <day> / on <day> (singular, no "every")
     const every = /\bevery\b|\bof (?:the|each) month\b|\bdaily\b|\bweekly\b|\bmonthly\b|\bweekdays\b|\bweekends\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b/.test(s);
     if (!every) {
-      if (/\btomorrow\b/.test(s)) return { onceDayOffset: 1, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 };
-      if (/\b(today|tonight|this (morning|afternoon|evening))\b/.test(s)) return { onceDayOffset: 0, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1, strictToday: true };
-      for (const [re, d] of DOW_WORDS) if (re.test(s) && /\b(next|on|this)\b/.test(s)) return { onceDow: d, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 };
-      if (times.length === 1 && /^ ?(at )?\d/.test(s)) return { onceDayOffset: 0, hour: times[0].h, minute: times[0].m, single: true, rollToTomorrow: true };
+      // "15.01.2027 09:00", "day after tomorrow at 9am", "2 days from now at 9am" all saved the next 9 o'clock (12-24)
+      const once = o => /\S/.test(s.replace(CLOCK_TIME, ' ').replace(ONCE_WORDS, ' ')) ? null : o;
+      if (/\btomorrow\b/.test(s)) return once({ onceDayOffset: 1, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 });
+      if (/\b(today|tonight|this (morning|afternoon|evening))\b/.test(s)) return once({ onceDayOffset: 0, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1, strictToday: true });
+      for (const [re, d] of DOW_WORDS) if (re.test(s) && /\b(next|on|this)\b/.test(s)) return once({ onceDow: d, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 });
+      if (times.length === 1 && /^ ?(at )?\d/.test(s)) return once({ onceDayOffset: 0, hour: times[0].h, minute: times[0].m, single: true, rollToTomorrow: true });
     }
 
     // two dates a month: "the 1st and 15th of every month"
@@ -658,6 +668,7 @@
     }
 
     // 3. ONCE (absolute) — an ISO-8601-ish timestamp.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;      // a date alone is midnight in London: the evening before in New York
     if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
       const t = Date.parse(raw);
       if (!isNaN(t)) return { kind: 'once', runAt: t, display: 'once at ' + iso(t) };
@@ -915,6 +926,7 @@
     parseSchedule: parseSchedule,
     nextFireAt: nextFireAt,
     onceAt: onceAt,
+    ZONE_WORD: ZONE_WORD,
     planTick: planTick,
     claimLive: claimLive,
     dueJobs: dueJobs,

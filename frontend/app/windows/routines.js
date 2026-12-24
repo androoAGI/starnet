@@ -61,7 +61,7 @@
     try {
       return new Intl.DateTimeFormat('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-        hour12: true, timeZoneName: 'short'
+        hour12: true, timeZoneName: 'short', year: t - Date.now() > 300 * 86400000 ? 'numeric' : undefined
       }).format(t);
     } catch (_) { return ''; }
   }
