@@ -151,8 +151,8 @@ const imageCall = { name: 'image_generate', args: { prompt: 'a sunrise over the 
   A.ok(/if \(\(body\.querySelector\('#rt-img'\) \|\| \{\}\)\.checked\) grants\.push\('studio'\);/.test(panel), 'a ticked box sends studio');
   A.ok(/\['#rt-img', 'studio'\]\]\.forEach\(.*el\.checked = false/.test(panel), 'the images tick is never sticky across creates');
   A.ok(/data-act="allow-images"/.test(panel), 'the row key exists');
-  const row = new Function('esc', 'human', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine',
-    A.fnBody(panel, 'function row(j)') + '\nreturn row;')(String, String, ...Array(5).fill(() => ''));
+  const row = new Function('esc', 'human', 'runsLine', 'lastResult', 'spendLine', 'failureStreakLine', 'deliveryLine', 'schedulerArmed',
+    A.fnBody(panel, 'function row(j)') + '\nreturn row;')(String, String, ...Array(5).fill(() => ''), true);
   const job = { id: 'j', nextFireAt: null, enabled: true, unattendedGrants: ['workbench', 'connectors'], wire: { model: 'new/model' } };
   const pausedFor = (kind, missing, why) => ({ accessPaused: { kind, missing, why: why || 'it would run on new/model (openrouter), not the model its grants were given for' } });
   const active = row(job), paused = row({ ...job, ...pausedFor('model', ['workbench', 'connectors']) });
