@@ -126,7 +126,7 @@ const WorkHome = (() => {
     const key = (action, text, cls = '') => '<button type="button" class="' + cls + '" data-wh="' + action + '">' + text + '</button>';
     const toolbar = html => '<div class="ws-strip wh-controls"><div class="ws-toolbar">'+html+'</div></div>';
     function excerpt(value) {
-      const text=compact(value);
+      const text=plainTitle(value);
       if (text.length<=140) return text;
       const prefix=Array.from(text.slice(0,160)).slice(0,137).join('');
       return prefix.replace(/\s+\S*$/, '').trimEnd()+'...';
