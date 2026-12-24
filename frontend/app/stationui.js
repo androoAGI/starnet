@@ -8167,7 +8167,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const r = await Harness.api.post('/api/voice/chat-model', Object.assign({}, edits)).catch(() => null);
         if (n !== turn) continue;
         edits = {};
-        if (r && r.ok && r.j && r.j.setting) { apply(r.j); setMsg('✓ ' + (saved.model ? 'spoken replies will use ' + saved.model : 'spoken replies use the agent’s model'), true); sfx('click'); }
+        if (r && r.ok && r.j && r.j.setting) { apply(r.j); setMsg('✓ Voice setting saved.', true); sfx('click'); }
         else { paint(); setMsg((r && r.j && r.j.error) || 'Not confirmed: the station did not answer. Pick again to retry.'); sfx('bad'); read(); }
       }
       busy = false;

@@ -127,7 +127,7 @@ const settingsRow = async () => {
   let station;   // what the real route keeps
   const fresh = () => { station = { provider: 'openrouter', model: 'x/saved', reasoningEffort: 'low' }; };
   /* one window: every answer is given by hand, read() and save() with what the station holds at that moment */
-  const page = () => {
+  const page = (signedIn = true) => {
     const nodes = { '#vcm-form': {}, '#vcm-hint': {}, '#vcm-msg': {} }, asked = [];
     for (const which of ['model', 'effort']) {
       const at = ui.indexOf('<select id="vcm-' + which + '"'), html = ui.slice(at, ui.indexOf('</select>', at)), options = [...html.matchAll(/<option value="([^"]*)"/g)].map(m => ({ value: m[1] }));
@@ -135,7 +135,7 @@ const settingsRow = async () => {
       nodes['#vcm-' + which] = { options, value: options[0].value, on: {}, replaceChildren() { this.options = []; }, appendChild(o) { this.options.push(o); }, addEventListener(t, f) { this.on[t] = f; } };
     }
     const wait = (kind, answer) => new Promise((ok, no) => { asked.push({ kind, ok: () => ok(answer()), no: () => no(new Error('no answer')) }); });
-    const state = () => ({ setting: { ...station }, configured: station.provider ? true : null, saved: true });
+    const state = () => ({ setting: { ...station }, configured: station.provider ? signedIn : null, saved: true });
     const api = {
       get: url => { if (!/voice/.test(url)) return wait('list', () => ({ models: [{ id: 'x/new' }] })); const then = state(); return wait('read', () => then); },
       post: (url, body) => wait('save', () => { const v = V.validatePatch(body, station); A.ok(v.ok, 'the station takes the change'); station = v.setting; return { ok: true, j: state() }; })
@@ -150,14 +150,14 @@ const settingsRow = async () => {
   A.eq(station, { provider: 'openrouter', model: 'x/saved', reasoningEffort: 'high' }, 'an effort changed before the saved model was read keeps that model');
   await p.answer('read'); await p.answer('list');
   A.eq(p.shows(), ['openrouter|x/saved', 'high'], 'the answer read before the change is not drawn over it');
-  A.ok(/x\/saved/.test(p.hint()) && /x\/saved/.test(p.msg()[0]), 'and both lines name the saved model');
+  A.ok(/^Spoken replies run on x\/saved/.test(p.hint()), 'and the line under the lists names the saved model');
 
   fresh(); p = page(); await p.answer('read'); p.pick('effort', 'high'); await p.answer('list');
   A.eq(p.shows(), ['openrouter|x/saved', 'high'], 'the model list arriving during a save does not put the old effort back');
   p.pick('model', 'openrouter|x/new'); A.eq(p.waiting('save'), 1, 'one save at a time');
   await p.answer('save'); A.eq(p.msg()[0], 'saving…', 'not called saved while the newer change is on its way');
   await p.answer('save'); A.eq([station.model, station.reasoningEffort], ['x/new', 'high'], 'both changes are saved');
-  A.eq(p.msg(), ['✓ spoken replies will use x/new', 'msg ok'], 'and then said');
+  A.eq(p.msg(), ['✓ Voice setting saved.', 'msg ok'], 'and then said');
 
   fresh(); const left = page(), right = page(); for (const w of [left, right]) { await w.answer('read'); await w.answer('list'); }
   left.pick('model', 'openrouter|x/new'); await left.answer('save'); right.pick('effort', 'medium'); await right.answer('save');
@@ -171,6 +171,9 @@ const settingsRow = async () => {
 
   fresh(); p = page(); await p.answer('read'); await p.answer('list'); p.pick('effort', 'high'); p.pick('model', 'openrouter|x/new'); await p.answer('save', 'no'); await p.answer('save');
   A.eq([station.model, station.reasoningEffort], ['x/new', 'high'], 'a change whose save failed goes in with the next one');
+
+  fresh(); p = page(false); await p.answer('read'); await p.answer('list'); p.pick('effort', 'high'); await p.answer('save');
+  A.ok(/isn’t connected/.test(p.hint()) && !/x\/saved/.test(p.msg()[0]), 'signed out of the voice provider: saved is said, that model is not promised');
 
   fresh(); p = page(); await p.answer('read', 'no');
   A.ok(/Could not read/.test(p.hint()), 'a first read without an answer is said'); p.pick('effort', 'high'); await p.answer('save');
