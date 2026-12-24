@@ -2066,6 +2066,7 @@
       if (status === 204 || status === 205) return { status, failed: true, text: ' (HTTP ' + status + ', no page content)', summary: ' ' + status };
       return { ...describeResponse(r), status, failed: !!r?.failure || (status > 0 && (status < 200 || status >= 300) && status !== 304) };
     };
+    const refused = http => http.status >= 400 && http.status < 500;   // the site answered, and may still show a page
     const allowVisible = deps.allowVisible === true;
     // gh#128 family: a description goes to every model on this machine, so a platform it names is this machine's
     const hostFacts = RuntimeInfo.hostFacts(String(deps.platform || process.platform));
@@ -2170,7 +2171,12 @@
           // HONEST STATUS. Without this the agent cannot tell a 403/404 from a page that simply
           // rendered nothing, and will happily read an error page back as the answer.
           const http = pageResponse();
-          if (http.failed) return { content: 'Browser could not load ' + url + http.text, summary: 'navigation failed' + http.summary, isError: true };
+          if (http.failed) {
+            // a 401/403/404 often still shows a page (a sign-in form, a page moved to the site's own words): say so, it is still no success
+            const shown = refused(http) ? String(await session.getText('').catch(e => { failNote('browser.refused-text', e); return ''; }) || '').trim().length : 0;
+            return { content: shown ? 'Browser opened ' + url + http.text + suffix + '. It shows ' + shown + ' characters of text: browser.get_text gives them.' + authHint(challenge) : 'Browser could not load ' + url + http.text,
+              summary: 'navigation failed' + http.summary, isError: true };
+          }
           const held = session.profileNote ? session.profileNote() : '';
           return { content: 'Browser navigated to ' + url + http.text + suffix + authHint(challenge) + (held ? ' ' + held : ''), summary: 'navigated' + http.summary };
         }), { timeoutMs: NAV_TOOL_TIMEOUT_MS }),
@@ -2391,10 +2397,12 @@
           }
           const failedRead = http => ({ content: 'Cannot read this page' + http.text + '. Try another source.', summary: 'read failed' + http.summary, isError: true });
           const before = pageResponse();
-          if (before.failed) return failedRead(before);
+          if (before.failed && !refused(before)) return failedRead(before);
           const pageText = clamp(await session.getText(a.selector || ''), MAX_TEXT);
           const after = pageResponse();
-          if (after.failed) return failedRead(after);
+          if (after.failed && (before.status !== after.status || !pageText.trim())) return failedRead(after);
+          // the warning first, then what the page shows; never a successful read (the summary is what a run is credited by)
+          if (after.failed) return { ...failedRead(after), content: 'This page came back as an error' + after.text + '. What it shows:\n' + fenceExternal(pageText, 'page text from the controlled browser') };
           if (!pageText.trim()) return {
             content: a.selector ? 'No visible text matched the selector. Check the page or try reading without a selector.' :
               'The page returned no readable text. Check whether it is still loading.',
