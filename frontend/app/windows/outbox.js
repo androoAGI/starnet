@@ -106,6 +106,7 @@
     const FOLD_KEY = 'starnet.dlv.review.open', FEW = 3;
     let sectionOpen = true; try { sectionOpen = localStorage.getItem(FOLD_KEY) !== '0'; } catch (_) {}
     let showAll = false;
+    const unnamed = new Map();   // cards whose stored title is a cut-off machine prompt: named when they are first shown
     const tog = body.querySelector('.dlv-review-tog'), more = body.querySelector('.ob-showall'), clearAll = body.querySelector('.ob-clearall');
     const doors = body.querySelector('.ob-doors');
     const paintFold = () => {
@@ -115,6 +116,7 @@
       const note = body.querySelector('.dlv-review-note'); if (note) note.hidden = !sectionOpen;
       const live = Array.from(list.children);
       live.forEach((r, i) => { r.hidden = !showAll && i >= FEW; });
+      live.filter(r => !r.hidden && unnamed.has(r)).forEach(r => { const name = unnamed.get(r); unnamed.delete(r); name(); });
       more.hidden = !sectionOpen || live.length <= FEW;
       more.textContent = showAll ? 'SHOW FEWER ▴' : 'SHOW ALL ' + live.length + ' ▾';
       // the counts follow the live list as crates are collected one by one
@@ -210,6 +212,17 @@
         '</div>';
       row.querySelector('.ob-title b').textContent = provisionalTitle;
       list.appendChild(row);
+      // The exact job this run belongs to, read once for the card's name and for where the work came from. A failed read is asked again.
+      let jobRead = null;
+      const jobOf = () => jobRead ||= fillStreams.then(async () => {
+        const lj = await Harness.api.get('/api/line-jobs?stream=' + encodeURIComponent(rw.streamId || '')
+          + (rw.runId ? '&runId=' + encodeURIComponent(rw.runId) : '') + '&limit=2');
+        return lj && Array.isArray(lj.jobs) && lj.jobs.length === 1 ? lj.jobs[0] : null;
+      }).catch(e => { jobRead = null; throw e; });
+      if (provisionalTitle === 'Workflow result' && rw.runId) unnamed.set(row, () => jobOf().then(j => {
+        const b = row.querySelector('.ob-title b');
+        if (j && j.name && b.textContent === provisionalTitle) b.textContent = firstLine(j.name, 64);
+      }, () => {}));
       // the glance line: the library's summary of this run, when it filed one (never invented)
       dlvJoin.then(m => { const d = m.get(rw.runId); const el = row.querySelector('.ob-desc'); if (d && d.summary && el && !el.textContent) el.textContent = firstLine(plain(d.summary), 150); }, () => {});
       // Load expanded work only, scoped by durable run identity before the transcript page limit.
@@ -248,9 +261,7 @@
         // where this job came from / went on to (SEND TO) — the job's own record says, never a guess from the text
         if (rw.runId || /^(sample|handoff)-/.test(String(rw.streamId || ''))) {
           try {
-            const lj = await Harness.api.get('/api/line-jobs?stream=' + encodeURIComponent(rw.streamId || '')
-              + (rw.runId ? '&runId=' + encodeURIComponent(rw.runId) : '') + '&limit=2');
-            const sj = lj && Array.isArray(lj.jobs) && lj.jobs.length === 1 ? lj.jobs[0] : null, word = e => lineOfEnd(e);
+            const sj = await jobOf(), word = e => lineOfEnd(e);
             resolvedJob = sj;
             row.querySelector('.ob-wf').hidden = !sj;
             if (sj && sj.from && hand && hand.sent) fromWord = word(sj.from);

@@ -327,9 +327,9 @@ const NeedsYou = (() => {
      needs no detail), Retry a failed routine, Dismiss failed work. Nothing is approved, answered or confirmed from the
      rail, so it never has to judge whether its line shows the whole request. */
   function keyFor(i) {
-    const sending = !!(i.p && answering.has(String(i.p.promptId))) || answering.has(i.key);
+    const sending = !!(i.p && answering.has(String(i.p.promptId))) || answering.has(i.key), again = sending ? 'Running' : 'Retry';
     if (i.kind === 'approval') return { act: 'deny', label: 'Deny', cls: 'deny', off: sending };
-    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return { act: 'retry', label: sending ? 'Running' : 'Retry', cls: 'primary', off: sending };   // a question wants its answer, not a rerun (review 8.1)
+    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return { act: 'retry', label: again, cls: 'primary', off: sending };   // a question wants its answer, not a rerun (review 8.1)
     if (i.kind === 'failed') return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };
     if (i.kind === 'asked' && i.noDoor) return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };   // no conversation to open: only its Dismiss
     return null;

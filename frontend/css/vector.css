@@ -2867,14 +2867,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) select
 /* ---- switches: a recessed track under a chrome knob; ON floods the track with the hue. The hue rim is the FIRST shadow, so
    it paints on top and an off switch still shows where it is. The hosts are the source's own switch hosts, plus the two
    persona switches and the span-built skill switch ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"],
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-track {
   border-color: transparent !important; border-radius: 999px !important;   /* a round knob runs in a round track, in every window */
   background: linear-gradient(180deg, #000 0, color-mix(in srgb, var(--ph) 14%, #020403) 100%) !important;
   box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]:checked,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-switch.on .sk-sw-track {
   background:
@@ -2882,7 +2882,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw
     linear-gradient(90deg, rgba(var(--ph-rgb), .9), rgba(var(--ph-rgb), .55)) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .55), 0 0 0 1px #050608, 0 0 8px rgba(var(--ph-rgb), .45) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]::after,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-knob {
   border-radius: 50% !important;

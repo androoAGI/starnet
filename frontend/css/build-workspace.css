@@ -28,16 +28,17 @@ body.refit-on .refit-overlay {
   }
   & .refit-dock.is-collapsed {
     width: fit-content; min-width: 0; overflow: visible; container-type: normal; right: auto;
-    & #refit-stations, & .refit-dock-head-t, & #refit-selection { display: none; }
+    & #refit-stations, & .refit-dock-head-t { display: none; }
     & .refit-dock-head { padding: 5px 7px; }
     & #refit-find { padding-inline: 7px; }
   }
+  /* A picked piece keeps its keys while the library is folded (a click on a line's machine opens the Workflow panel, which folds
+     it): the card hangs under the two keys, narrower than the open library, so it reaches neither the panel nor the piece. */
+  &.has-selection .refit-dock.is-collapsed { width: min(calc(360px * var(--sn-unzoom, 1)), 47%); max-height: calc(100% - 74px); overflow: hidden auto; }
   & #refit-kit-toggle[aria-expanded="true"] span { display: none; }
   & #refit-kit-toggle[aria-expanded="false"] .refit-symbol { transform: rotate(180deg); }
   & .refit-dock .refit-dock-head-t { margin-right: auto; }
   & .refit-dock:not(.is-collapsed) #refit-stations + #refit-kit-toggle { margin-left: 0; }
-  & .refit-dock .refit-makeprop-door small { display: none; }
-  & .refit-dock .refit-makeprop-door { min-height: 34px; text-align: center; }
   & .refit-dock .refit-proptile.fn .refit-proptile-grant { display: none; }
   & .refit-propbrowser .refit-propsearch {
     position: relative;

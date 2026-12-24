@@ -236,7 +236,11 @@ const StripModel = (() => {
   function plainWhy(said) {
     const t=typeof LineVerdict!=='undefined' && LineVerdict.plainGate ? LineVerdict.plainGate(said||'') : String(said||''), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
     if (!m || typeof Friendly==='undefined' || typeof Friendly.friendlyError!=='function') return t;
-    try { const v=Friendly.friendlyError(m[2]); return v && v.kind && v.kind!=='unknown' && v.userMessage ? m[1]+' could not finish. '+v.userMessage : t; } catch (_) { return t; }
+    try {
+      const v=Friendly.friendlyError(m[2]);
+      if (v && v.kind && v.kind!=='unknown' && v.userMessage) return m[1]+' could not finish. '+v.userMessage;
+      return /\bhttp \d{3}\b/i.test(m[2])?m[1]+' could not finish. The AI provider answered with an error: '+m[2].replace(/[\s.]+$/,'')+'.':t;
+    } catch (_) { return t; }
   }
   function recorded(doc, record) {
     const plans=Array.isArray(doc.meta?.workflowDrafts) ? doc.meta.workflowDrafts : [];

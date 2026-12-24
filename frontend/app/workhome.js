@@ -51,6 +51,12 @@ const WorkHome = (() => {
   }
   // The word a job has in every list of jobs (runoutcome.js jobLook). A checkpoint that is not confirmed needs a look.
   const word = j => (typeof RunOutcome !== 'undefined' ? RunOutcome : require('./runoutcome.js')).jobWord(j, checkpointStatus(j)==='pending');
+  // Why an attempt has no result, in the words its own page uses. A stop somebody pressed needs no reason.
+  function reason(j) {
+    if (j.status==='stopped' && j.stop?.code!=='station_fault') return '';
+    const said=j.hold?.why || j.stop?.why || j.error || '';
+    return typeof StripModel !== 'undefined' && StripModel.plainWhy ? StripModel.plainWhy(said) : said;
+  }
   // Keep workflow attempts, non-workflow files and chat replies together. The
   // job id joins a delivery to its actual attempt, even after a rename.
   function combined(records,jobs,lines) {
@@ -67,8 +73,8 @@ const WorkHome = (() => {
       const status=checkpointStatus(j);
       const delivered=status==='delivered';
       merged.push({jobId:j.id,line:j.line,heading:j.name || line?.name || row?.title || 'Earlier workflow',
-        agentId:row?.agentId,status:delivered && row?.status || status,word:delivered && row?.status ? '' : word(j),createdAt:j.startedAt || row?.createdAt,
-        attempt:true,output:delivered ? (j.continuation ? j.preview : row?.output || j.preview) : ''});
+        agentId:row?.agentId || j.stop?.agentId,status:delivered && row?.status || status,word:delivered && row?.status ? '' : word(j),createdAt:j.startedAt || row?.createdAt,
+        attempt:true,output:delivered ? (j.continuation ? j.preview : row?.output || j.preview) : '',summary:delivered ? '' : reason(j)});
     }
     return merged.concat(records.filter(r=>!seen.has(r.jobId))).sort((a,b)=>+new Date(b.createdAt||0)-new Date(a.createdAt||0));
   }
@@ -77,7 +83,7 @@ const WorkHome = (() => {
     const drafts = new Map(), preview = {};
     let previewWidths;
     const clearPreview = () => { previewWidths?.disconnect(); if (typeof Deliverables !== 'undefined') Deliverables.revokePreview?.(preview); };
-    let records = [], rooms = new Map(), error = '', loading = false, seq = 0, reader, shown = 5;
+    let records = [], rooms = new Map(), error = '', loaded = false, seq = 0, reader, shown = 5;
     let rendered;
     let allRooms = false;
     const activeRoom = () => typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj?.() || null;
@@ -92,7 +98,6 @@ const WorkHome = (() => {
     };
     async function refresh() {
       const token = ++seq;
-      loading = true;
       const read = async (url, k) => {
         const { status, j } = await getJSON(url);
         if (status !== 200 || !Array.isArray(j?.[k])) throw Error(k);
@@ -100,8 +105,8 @@ const WorkHome = (() => {
       };
       const [lib, recent] = await Promise.allSettled([read('/api/deliverables', 'items'), read('/api/runs?agent=*&limit=100', 'runs')]);
       if (token !== seq || !active()) return;
-      loading = false;
       error = [lib.status === 'rejected' && 'Files & reviews', recent.status === 'rejected' && 'recent replies'].filter(Boolean).join(' and ');
+      loaded = !error;
       const runs = recent.value || [];
       rooms = new Map(runs.map(r => [r.runId, ws(r.streamId)?.roomId]));
       const cache = new Map();
@@ -160,7 +165,7 @@ const WorkHome = (() => {
         + (activeRoom()?key('scope',allRooms?'This room':'All rooms'):'') + key('refresh', 'Refresh') + key('library','Files &amp; reviews ›'))
         + (ui.jobsError?.()?'<div role="status">Couldn’t update workflow history. '+key('refresh','Retry','bb sm')+'</div>':'')
         + (error ? '<p role="status">Couldn’t read ' + esc(error) + '. ' + key('refresh', 'Retry', 'bb sm') + '</p>' : '')
-        + (recent || (error || ui.jobsError?.() ? '' : '<p class="wh-empty">' + (loading ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
+        + (recent || (error || ui.jobsError?.() ? '' : '<p class="wh-empty">' + (!loaded || ui.jobs && !ui.jobs() ? 'Looking for results…' : 'Your results will appear here after your first job.') + '</p>'))
         + (list.length > shown ? key('more', 'Show more', 'bb sm') : '')
         + '</section>';
     }
@@ -214,7 +219,7 @@ const WorkHome = (() => {
     function reset(all=false) {
       allRooms=all;
       clearPreview();
-      seq++; loading = false; records = []; reader = rendered = null; error = ''; shown = 5;
+      seq++; loaded = false; records = []; reader = rendered = null; error = ''; shown = 5;
     }
     return { html, wire, refresh, reset, current, roomKey, clearPreview };
   }

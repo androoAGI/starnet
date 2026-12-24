@@ -1986,7 +1986,7 @@ body.crew-rail-off #screen-game.active {
 /* the PROVIDERS door appears only after a not-linked / out-of-credit refusal; .bb sets display, so [hidden] needs the win */
 .refit-makeprop [hidden] { display: none !important; }
 /* buttons: the .refit-tool-help button recipe (quiet glass key), hover = the REFIT hover language */
-.refit-overlay .refit-makeprop .bb, .refit-overlay .refit-makeprop-door {
+.refit-overlay .refit-makeprop .bb {
   padding: 5px 10px; border: 1px solid var(--refit-edge, rgba(var(--ph-rgb),.2)); border-radius: 6px;
   background: rgba(0,0,0,.15); box-shadow: none; text-shadow: none; color: var(--ph); font-size: 14px; letter-spacing: .6px;
 }
@@ -2016,16 +2016,6 @@ body.crew-rail-off #screen-game.active {
 .refit-makeprop-previewtxt span { font-size: 13px; letter-spacing: .2px; color: var(--text); }
 .refit-makeprop-previewtxt small { font-size: 12px; letter-spacing: .2px; color: var(--ph-dim); }
 .refit-makeprop-previewbtns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
-/* the EQUIPMENT door: the .refit-presets-entry recipe */
-.refit-overlay .refit-makeprop-door {
-  width: 100%; justify-content: flex-start; margin: 6px 0 4px; padding: 10px 12px; text-align: left;
-  border-color: rgba(var(--ph-rgb),.34); border-radius: 10px; background: var(--refit-glass, rgba(var(--ph-rgb),.04));
-  box-shadow: inset 0 1px rgba(var(--ph-bright-rgb),.12); color: var(--ph-bright); font-size: 15px;
-}
-.refit-overlay .refit-makeprop-door:hover { background: rgba(var(--ph-rgb),.14); border-color: var(--ph); }
-.refit-overlay .refit-makeprop-door { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; }
-.refit-makeprop-door b { font-weight: normal; font-size: 15px; letter-spacing: 1px; color: var(--ph-bright); }
-.refit-makeprop-door small { font-size: 13px; line-height: 1.3; letter-spacing: .2px; color: var(--text); }
 .refit-makeprop-size { display: flex; align-items: center; gap: 6px; font-family: 'VT323', monospace; font-size: 14px; letter-spacing: .6px; color: var(--ph-dim); }
 .refit-makeprop-size .refit-makeprop-sizeval { font-weight: normal; min-width: 4ch; text-align: center; color: var(--ph-bright); text-shadow: none; font-variant-numeric: tabular-nums; }
 /* the result readout: a real count, or an honest miss — never an empty grid with no explanation */

@@ -114,6 +114,44 @@ for (const state of [{tool:'select',drag:{mode:'propmove'},dragPid:7},{tool:'bel
   assert.equal(finishes, picks, 'place and cancel both return to browsing exactly once');
   assert.deepEqual(drops, [['plant', 150]], 'only the release over the floor drops a prop');
 }
+// The FINISH SETUP and STARTER cards never lie on a workflow machine: with BELT on, a machine under the card cannot be belted (12-24:
+// machines in all four wanted spots sent the card back onto the first one). Clear floor anywhere, then folded small, then the
+// pointer goes through it. The real positionFinCard runs here over a 1000 x 700 glass, 10 px a tile.
+{
+  const library = vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/build-library.js'), 'utf8') + '\nBuildLibrary', {});
+  const place = (props, { line = true, wall = null, dock = null, coach = null, bar = null } = {}) => {
+    const on = new Set(line ? [] : ['refit-orders']), size = () => on.has('is-small') ? { width: 230, height: 70 } : { width: 230, height: 250 };
+    const card = { style: {}, getBoundingClientRect: size, classList: { contains: k => on.has(k), toggle: (k, v) => v ? on.add(k) : on.delete(k) } };
+    const s = vm.createContext({ finCardEl: card, tool: 'belt', tutorialCoaching: () => !!coach, coachRect: () => coach, finPosSig: '', uiVer: 0, geoVer: 0, zoom: 1, panX: 0, panY: 0, T: () => 10,
+      finComp: line ? { key: 'l', bbox: { x1: 30, y1: 20, x2: 49, y2: 21 } } : null, cacheGeo: { origin: { tx: 10, ty: 10 } }, U: { uiZoom: () => 1 }, window: { innerWidth: 1000, innerHeight: 700 },
+      cv: { width: 1000, height: 700, getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700, width: 1000, height: 700 }) },
+      root: { querySelectorAll: q => q === '.build-coach > *' && bar ? [{ getBoundingClientRect: () => bar }] : [], querySelector: q => { const b = q === '.wf-panel' ? wall : q === '.refit-dock' ? dock : null; return b && { getBoundingClientRect: () => b }; } },
+      station: { props: () => props }, BuildLibrary: library });
+    vm.runInContext(between('function positionFinCard() {', '/* FIRST SHIP BOOKKEEPING'), s);
+    s.positionFinCard();
+    const l = parseInt(card.style.left, 10), t = parseInt(card.style.top, 10), z = size();
+    return { l, t, r: l + z.width, b: t + z.height, on, hits: props.filter(p => l < (p.x + p.w) * 10 && l + z.width > p.x * 10 && t < (p.y + p.h) * 10 && t + z.height > p.y * 10).length };
+  };
+  const at = (t, x, y) => ({ t, x, y, w: 2, h: 2 });
+  // the line stands at tiles 40..59, 30..31; the others right of it, left of it, under it and above it, as in the report
+  const own = [at('intake', 40, 30), at('bay', 50, 30), at('outbox', 58, 30)];
+  const crowd = own.concat([at('intake', 64, 34), at('bay', 72, 40), at('bay', 30, 34), at('outbox', 40, 42), at('bay', 50, 44), at('bay', 45, 14), at('intake', 55, 20)]);
+  assert.equal(place(own).l, 614, 'with clear floor beside the line the card stands right of it, as before');
+  const c = place(crowd);
+  assert.equal(c.hits, 0, 'machines on every side of the line: the card still lies on none of them');
+  assert.ok(c.l >= 8 && c.r <= 992 && c.t >= 56 && c.b <= 692 && !c.on.has('is-small') && !c.on.has('is-through'), '...whole, on the glass');
+  const w = place(crowd, { wall: { left: 700, width: 300 }, dock: { left: 10, right: 210, top: 60, width: 200 } });
+  assert.ok(w.hits === 0 && w.l >= 220 && w.r <= 692, '...between the library and the Workflow panel');
+  const says = { left: 300, top: 640, right: 700, bottom: 670, width: 400 }, low = place(own.concat([at('bay', 64, 30)]), { bar: says });
+  assert.ok(low.hits === 0 && !(low.l < says.right && low.r > says.left && low.t < says.bottom && low.b > says.top), 'nor over the line at the bottom that says what to do now');
+  const full = (gapX, gapY) => { const out = []; for (let x = 0; x < 100; x += 4) for (let y = 4; y < 70; y += 4) if (!(x > gapX - 4 && x < gapX + 24 && y > gapY - 4 && y < gapY + 8)) out.push(at('bay', x, y)); return out; };
+  const small = place(full(40, 52));
+  assert.ok(small.hits === 0 && small.on.has('is-small') && !small.on.has('is-through'), 'room for the head only: the card folds and still covers no machine');
+  assert.ok(place(full(-99, -99)).on.has('is-through'), 'a floor full of machines: the pointer goes through the card, so a belt can always be drawn');
+  assert.equal(place([at('bay', 80, 10), at('outbox', 90, 14)], { line: false }).hits, 0, 'the starter card in its corner covers no machine either');
+  const bubble = { left: 600, top: 280, right: 900, bottom: 400 }, under = place(own, { coach: bubble });
+  assert.ok(under.t === 410 || under.r <= 600 || under.l >= 900 || under.b <= 280, 'a coach bubble is never covered');
+}
 // Saved is local to this browser. Missing catalog entries are never offered
 // for placement, including when a previously saved custom prop is gone.
 {
