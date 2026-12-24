@@ -10,6 +10,8 @@ class Element {
   get isConnected() { return this.attached || !!this.parentElement?.isConnected; }
   setAttribute(k, v) { this.attrs[k] = v; if (k === 'id') this.id = v; if (k === 'data-agent-name') this.dataset.agentName = v; }
   removeAttribute(k) { delete this.attrs[k]; }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  focus() {}
   querySelectorAll() { return []; }
   querySelector() { return null; }
   addEventListener(k, fn) { this.events[k] = fn; }
@@ -78,6 +80,22 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('+ Add agents'); await app.click('CANCEL'); late.resolve(success()); await settle();
   assert.equal(app.find('gc-picker'), undefined, 'late success cannot reopen a canceled picker');
 
+  // A search miss is different from having already added everyone.
+  const many = [...roster, ...['Ada', 'Grace', 'June', 'Kit'].map(name => ({ id: name.toLowerCase(), name }))];
+  const searchApp = await boot({ crew: many });
+  searchApp.request(async () => ok({ roster: many, groups: [] }));
+  await searchApp.click('+ Add agents');
+  const picker = searchApp.find('gc-picker'), field = walk(picker).find(e => e.attrs.type === 'search');
+  const filter = value => { field.value = value; field.events.input(); };
+  filter('no such name');
+  assert.match(text(picker), /No matching agents.*clear the search/i);
+  filter('  gRaCe ');
+  assert.doesNotMatch(text(picker), /No matching agents/);
+  assert.ok(walk(picker).some(e => e.dataset.agentName === 'grace' && !e.hidden));
+  filter('');
+  assert.equal(walk(picker).filter(e => e.dataset.agentName && !e.hidden).length, many.length);
+  await searchApp.click('DONE');
+
   // ---- + ADD SAVES AT ONCE: nothing is listed IN THIS CHAT until the backend confirmed it ----
   let members = ['agent'], rev = 3;
   const create = deferred();
@@ -107,6 +125,7 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('Add Third to this chat');
   assert.equal(app.sent.filter(s => s.body && s.body.op === 'invite').at(-1).body.agentId, 'third', 'the next + ADD invites into the existing group');
   assert.match(text(app.find('gc-picker')), /Third joined · saved/);
+  assert.match(text(app.find('gc-picker')), /whole crew is already in this chat/i, 'a full group keeps the recruitment hint');
   await app.click('Remove Peer from this chat');
   assert.deepEqual([...app.sent.filter(s => s.body && s.body.op === 'configure').at(-1).body.members], ['agent', 'third'], '✕ REMOVE saves at once');
   assert.match(text(app.find('gc-picker')), /Peer left · saved/);
@@ -120,6 +139,8 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await app.click('Make Third the lead');
   assert.equal(owner, 'third');
   assert.equal(app.workstreams.get('direct').agentId, 'third');
+  assert.equal(text(app.find('gc-mode-info')), 'Third replies', 'the next reply names the newly confirmed lead');
+  assert.match(app.find('chat-input').placeholder, /Third/, 'the composer follows the same lead');
   assert.ok(!app.button('Remove Third from this chat') && app.button('Remove Lead from this chat'));
   await app.click('DONE');
   const send = async text => {
@@ -130,18 +151,93 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
     return sent;
   };
   assert.equal((await send('Hi lead')).all, undefined, 'older conversations default to the lead');
-  await app.click('Discussion');
+  const choose = key => {
+    app.find('gc-audience').events.click();
+    assert.equal(app.find('gc-modes').hidden, false);
+    app.find('gc-mode-' + key).events.click();
+    assert.equal(app.find('gc-modes').hidden, true);
+  };
+  choose('discussion');
   const discussion = await send('One round');
   assert.equal(discussion.all, true); assert.equal(discussion.independent, undefined);
-  await app.click('Independent');
+  choose('independent');
   const round = await send('Separate opinions');
   assert.ok(round.all && round.independent && round.summarize);
   const single = await send('@Third just you');
   assert.ok(!single.all && !single.independent && !single.summarize);
   assert.ok((await send('@all everyone')).summarize);
   assert.ok((await send('Example `@Third`')).all);
-  await app.click('Lead');
+  choose('lead');
   assert.ok(!(await send('Back to lead')).all);
+
+  // Each upload stays in the agent's workspace where it was staged, even across a lead change and restart.
+  const composerSource = fs.readFileSync(path.join(__dirname, '../frontend/app/composer.js'), 'utf8');
+  for (const reload of [false, true]) {
+    const test = await boot(), { ctx, workstreams } = test, ws = workstreams.get('direct');
+    const other = { id: 'other', agentId: 'third' }; workstreams.set(other.id, other);
+    const storage = new Map(), reads = [], attached = [], removed = [];
+    let leadId = 'agent', revision = 1, saveDraft, chips, shown;
+    ctx.Workstreams.all = () => [...workstreams.values()];
+    ctx.Workstreams.cutKeys = s => s;
+    ctx.Workstreams.watchUnsent = (_, save) => { saveDraft = save; };
+    ctx.SteeringMessage = { displayRows: history => history };
+    ctx.URL = { createObjectURL: () => 'blob:preview', revokeObjectURL() {} };
+    ctx.FileReader = class { readAsDataURL(file) { this.result = file.data; this.onload(); } };
+    ctx.btoa = btoa;
+    ctx.Harness = { api: { async post(route, body) {
+      assert.equal(route, '/api/attachments');
+      if (body.op === 'delete') { removed.push(body.agent); return; }
+      const id = 'b3472825-2880-47c4-8455-59176524805' + storage.size, path = '.attachments/' + id + '.png';
+      storage.set(path, { agent: body.agent, bytes: Buffer.from(body.dataUrl.split(',')[1], 'base64') });
+      return { ok: true, j: { id, path, name: body.name, kind: 'image', mediaType: 'image/png' } };
+    } } };
+    test.request(async (url, b) => {
+      if (url.startsWith('/api/file?')) {
+        const q = new URLSearchParams(url.split('?')[1]), file = storage.get(q.get('path'));
+        reads.push(q.get('agent'));
+        return { ok: file?.agent === q.get('agent'), arrayBuffer: async () => Uint8Array.from(file.bytes).buffer };
+      }
+      if (!b && !url.includes('?id=')) return success();
+      if (b?.op === 'configure') leadId = b.leadId;
+      if (b?.op === 'attach') {
+        attached.push(b.content);
+        return ok({ artifacts: [{ id: 'artifact-' + b.key, attachmentKey: b.key, agentId: 'user' }] });
+      }
+      return ok(group(['agent', 'peer'], { leadId, revision: revision++ }));
+    });
+    const open = w => { shown = w; ctx.Composer.show(w); };
+    const mount = () => {
+      ctx.Composer = vm.runInContext('(() => {\n' + composerSource + '\nreturn Composer; })()', ctx);
+      ctx.Composer.connect({ input: test.find('chat-input'), files: () => chips, agent: () => shown.agentId, waiting: () => [],
+        set: list => { chips = list; ctx.GroupChat.refreshRecipients(); }, changed() {} });
+      open(ws);
+    };
+    mount();
+    await test.click('+ Add agents'); await test.click('Add Peer to this chat');
+    const stage = async data => {
+      ctx.Composer.attach([{ name: 'same.png', type: 'image/png', data: 'data:image/png;base64,' + data }]);
+      assert.equal(ctx.Composer.hasAttachments(ws.id), true, 'an uploading file is staged');
+      await chips.at(-1).p;
+    };
+    await stage('YQ==');
+    await test.click('Make Peer the lead'); await test.click('DONE');
+    assert.equal(ws.agentId, 'peer');
+    await stage('Yg==');
+    open(other);
+    assert.equal(ctx.Composer.hasAttachments(other.id), false, 'the other chat has no staged files');
+    assert.equal(ctx.Composer.hasAttachments(ws.id), true, 'this chat keeps its own uploads');
+    open(ws);
+    if (reload) { saveDraft(); ws.draft = JSON.parse(JSON.stringify(ws.draft)); mount(); }
+    const refs = chips.map(f => f.ref);
+    assert.equal(ctx.Composer.attachmentOwner({ ...refs[0], agent: 'third' }), '', 'a copied file ref cannot select another workspace');
+    assert.ok(await ctx.GroupChat.sendText('Compare', { attachments: refs, attachmentAgent: ws.agentId }));
+    assert.deepEqual(reads, ['agent', 'peer'], 'each file is read under its upload owner' + (reload ? ' after reload' : ''));
+    assert.deepEqual(attached, ['YQ==', 'Yg=='], 'both original payloads reached the group in order');
+    ctx.Composer.sent(ws.id, 'Compare', refs);
+    assert.equal(ctx.Composer.hasAttachments(ws.id), false, 'the sent files leave the composer');
+    ctx.Composer.prune(refs[0], ws.agentId);
+    assert.deepEqual(removed, ['agent'], 'cleanup follows the original upload owner');
+  }
 
   // ---- the General home stream is never converted: a fresh group opens beside it ----
   const home = await boot({ general: true });
@@ -162,10 +258,36 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await homeAt.type('ask @pe');
   const homeRows = walk(homeAt.find('gc-mentions')).filter(e => e.attrs.role === 'option');
   assert.equal(homeRows.length, 1);
-  assert.match(text(homeRows[0]), /opens a group chat with Lead beside General/, 'the General @ row names the group that opens beside it');
-  assert.doesNotMatch(text(homeRows[0]), /starts a group with/, 'General never reads as converting');
+  assert.match(homeRows[0].attrs['aria-label'], /New group with Lead beside General/, 'General opens a separate chat');
+  assert.match(text(homeAt.find('gc-mentions')), /Opens beside General/, 'the distinction is visible');
 
   // ---- @ in a DIRECT chat: lists the crew, keyboard picks, picking starts the group ----
+  const reserved = await boot({ crew: [roster[0], { id: 'all', name: 'All' }] });
+  await reserved.type('@al');
+  assert.ok((await reserved.key('Enter')).handled, 'the reserved-name selection is handled');
+  assert.ok(!reserved.sent.some(s => s.body?.op === 'create' || s.body?.op === 'invite'), 'a reserved handle cannot add anyone or share a conversation');
+  assert.equal(reserved.find('chat-input').value, '@al', 'the draft survives a refused address');
+  for (const person of [{ id: 'all', name: 'Example' }, { id: 'example', name: 'All' }]) {
+    const direct = await boot({ crew: [roster[0], person] });
+    assert.deepEqual([...direct.ctx.GroupChat.mentionTargets('@All hello', { agentId: 'agent' })], [], 'typing @all cannot invite a person from a direct chat');
+  }
+  const moved = await boot(), box = moved.find('chat-input');
+  box.selectionStart = box.selectionEnd = 7;
+  await moved.type('ask @pe');
+  box.selectionStart = box.selectionEnd = 0;
+  box.events.selectionchange();
+  assert.ok(moved.find('gc-mentions').hidden, 'moving away from a handle dismisses the invitation');
+  assert.ok(!moved.sent.some(s => s.body?.op === 'create'), 'caret changes never invite someone');
+
+  const pendingInvite = await boot(), invite = deferred();
+  pendingInvite.request((_, b) => b?.op === 'create' ? invite.promise : Promise.resolve(success()));
+  await pendingInvite.type('@pe');
+  await pendingInvite.key('Enter');
+  assert.ok(pendingInvite.sent.some(s => s.body?.op === 'create'), 'the conversion started');
+  pendingInvite.ctx.GroupChat.bind({ id: 'other', agentId: 'third', history: [] });
+  pendingInvite.find('chat-input').value = '@pe draft for a different chat';
+  invite.resolve(ok(group(['agent', 'peer']))); await settle();
+  assert.equal(pendingInvite.find('chat-input').value, '@pe draft for a different chat', 'a late invitation leaves another draft alone');
   const at = await boot();
   let atMembers = null;
   at.request((url, b) => {
@@ -176,7 +298,11 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   await at.type('can you ask @pe');
   const rows = walk(at.find('gc-mentions')).filter(e => e.attrs.role === 'option');
   assert.equal(rows.length, 1, 'the @ menu lists matching crew in a direct chat');
-  assert.match(text(rows[0]), /Peer/); assert.match(text(rows[0]), /starts a group with Lead/);
+  assert.match(text(rows[0]), /Peer/); assert.match(text(at.find('gc-mentions')), /Start a group with Lead/);
+  assert.match(text(at.find('gc-mentions')), /see this conversation and its files/);
+  assert.equal(rows[0].children[0].className, 'gc-pic', 'direct suggestions use crew portraits');
+  assert.equal(at.find('chat-input').attrs['aria-controls'], 'gc-mentions');
+  assert.equal(at.find('chat-input').attrs['aria-expanded'], 'true');
   assert.equal(rows[0].attrs['aria-selected'], 'true', 'the first match is highlighted');
   const enter = await at.key('Enter');
   assert.ok(enter.handled && enter.prevented, 'Enter picks from the open @ menu instead of sending');
@@ -184,15 +310,34 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.deepEqual([...atCreate.body.members], ['agent', 'peer'], 'picking someone new starts the group with them');
   assert.equal(at.find('chat-input').value, 'can you ask @Peer ', 'the handle is written into the message');
   assert.equal(at.find('gc-mentions').children.length, 0, 'the menu closes after a pick');
+  assert.equal(at.find('chat-input').attrs['aria-controls'], 'chat-slash');
+  assert.equal(at.find('chat-input').attrs['aria-expanded'], 'false');
   assert.equal((await at.key('Enter')).handled, false, 'with the menu closed Enter is the composer\'s again');
   await at.type('@zz'); assert.equal(at.find('gc-mentions').children.length, 0, 'no match, no menu');
   await at.type('@');
   const inGroup = walk(at.find('gc-mentions')).filter(e => e.attrs.role === 'option').map(text).join(' | ');
-  assert.match(inGroup, /@all.*everyone here/, 'in the group the menu offers @all');
-  assert.match(inGroup, /Peer\s+in this chat/, 'members are marked as in this chat');
-  assert.match(inGroup, /Third\s+adds to this chat/, 'the rest of the crew can be pulled in');
+  assert.match(inGroup, /@all.*Everyone/, 'the group menu offers @all');
+  assert.match(inGroup, /Peer\s+Member/, 'members are marked as in this chat');
+  assert.match(inGroup, /Third\s+\+ Add/, 'the rest of the crew can be pulled in');
+  const first = at.find('gc-mention-0');
+  await at.key('ArrowDown');
+  assert.equal(at.find('gc-mention-0'), first, 'moving the highlight keeps portrait nodes intact');
+  assert.equal(first.attrs['aria-selected'], 'false');
+  assert.equal(at.find('chat-input').attrs['aria-activedescendant'], 'gc-mention-1');
   assert.equal((await at.key('Escape')).handled, true); assert.equal(at.find('gc-mentions').children.length, 0, 'Esc closes the @ menu');
   await at.type('/help @pe'); assert.equal(at.find('gc-mentions').children.length, 0, 'a slash command never opens the @ menu');
+  // An in-flight invite must not edit the next draft or clear a newer reply aimed in this same chat.
+  const lateInvite = deferred();
+  at.request((_, b) => b?.op === 'invite' ? lateInvite.promise : Promise.resolve(ok(group(atMembers))));
+  await at.type('@th');
+  await at.key('Enter');
+  assert.equal(at.sent.at(-1).body.op, 'invite');
+  await at.type('Rewrite for Peer');
+  at.ctx.GroupChat.aimAt('direct', { selected: ['peer'], replyTo: 'newer' });
+  lateInvite.resolve(ok(group([...atMembers, 'third']))); await settle();
+  assert.equal(at.find('chat-input').value, 'Rewrite for Peer');
+  assert.deepEqual([...at.ctx.GroupChat.aimOf('direct').selected], ['peer'], 'late invitation preserves the newer recipient');
+  assert.equal(at.ctx.GroupChat.aimOf('direct').replyTo, 'newer');
 
   // ---- @handles typed out in a direct chat resolve exactly or not at all ----
   const T = (t, ws = { id: 'x', agentId: 'agent' }) => [...at.ctx.GroupChat.mentionTargets(t, ws)];
@@ -211,7 +356,7 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
 
   // ---- "@SCOUT" is never written when another name extends it ("@SCOUT " + "2 more" would read as SCOUT 2) ----
   const scouts = await boot({ crew: [{ id: 'agent', name: 'Lead' }, { id: 'scout', name: 'SCOUT' }, { id: 'scout-2', name: 'SCOUT 2' }] });
-  scouts.request((url, b) => Promise.resolve(!b ? success() : ok(group(b.members))));
+  scouts.request((url, b) => Promise.resolve(ok(group(b?.members || ['agent', 'scout']))));
   await scouts.type('@scout');
   const scoutRow = walk(scouts.find('gc-mentions')).find(e => e.attrs.role === 'option' && /^\s*SCOUT\s/.test(text(e)) && !/SCOUT 2/.test(text(e)));
   assert.ok(scoutRow, 'SCOUT is offered'); scoutRow.events.click(); await settle();
@@ -219,6 +364,40 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   const S = t => [...scouts.ctx.GroupChat.mentionTargets(t, { id: 'x', agentId: 'agent' })];
   assert.deepEqual(S('@SCOUT 2 more ideas'), ['scout-2'], 'a typed handle resolves to the LONGEST crew name, as the backend will');
   assert.deepEqual(S('@SCOUT, then'), ['scout'], 'the shorter name still resolves on its own');
+  assert.deepEqual(scouts.sent.find(x => x.body?.op === 'create').body.members, ['agent', 'scout'], 'direct conversion seats only the picked scout');
+  const askScout = '@scout 2 more ideas';
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.deepEqual(scouts.sent.at(-1).body.picked, [{ at: 0, handle: 'scout', agentId: 'scout' }], 'the chosen agent travels with the converted chat’s send');
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.equal(scouts.sent.at(-1).body.picked, undefined, 'a confirmed pick does not bind a later typed handle');
+  await scouts.type('@sc');
+  await scouts.key('Enter');
+  await scouts.type('');
+  await scouts.type(askScout);
+  assert.ok(await scouts.ctx.GroupChat.sendText(askScout));
+  assert.equal(scouts.sent.at(-1).body.picked, undefined, 'erasing a pick restores normal multiword name matching');
+
+  // The first COPY can leave before send. The other COPY must not inherit the request.
+  const copies = await boot({ crew: [roster[0], { id: 'copy', name: 'COPY' }, { id: 'copy-2', name: 'COPY' }] });
+  const duplicates = group(['agent', 'copy', 'copy-2'], { id: 'dupes' });
+  const opened = { id: duplicates.id, conversationMode: 'group', agentId: 'agent', history: [] };
+  copies.request(async (_, body) => body?.op === 'send'
+    ? { status: 400, ok: false, json: async () => ({ error: '@copy is no longer in this chat. Pick another agent or add them again.' }) }
+    : ok(duplicates));
+  copies.ctx.GroupChat.bind(opened); await settle();
+  await copies.type('@co'); await copies.key('Enter');
+  await copies.type('@copy for help');
+  await copies.type('  ask @copy for help');
+  duplicates.members = ['agent', 'copy-2'];
+  copies.ctx.GroupChat.bind({ id: 'other', agentId: 'agent', history: [] });
+  copies.ctx.GroupChat.bind(opened); await settle();
+  const draft = copies.find('chat-input').value;
+  assert.equal(await copies.ctx.GroupChat.sendText(draft), false);
+  assert.deepEqual(copies.sent.at(-1).body.picked, [{ at: 4, handle: 'copy', agentId: 'copy' }], 'a moved pick stays bound across chat switches');
+  assert.match(text(copies.find('gc-notice')), /no longer in this chat/);
+  assert.equal(copies.find('chat-input').value, draft, 'refusal leaves the draft in place');
 
   // ---- two Enters during one conversion make ONE group ----
   const twice = await boot({ general: true });
@@ -254,7 +433,7 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.match(inRule, /flex:0 1 auto/, 'the members list gives way when the window is short');
   assert.match(inRule, /min-height:calc\(var\(--gc-head-h\) \+ var\(--gc-row-h\) \+ 2px\)/, 'but never below its heading and one agent');
   // the row height the floors count in is the row's real height: the 38px portrait plus its padding and its 1px rule
-  const thumbH = +(source.match(/thumbHTML\(.*?, 32, (\d+), 'gc-av'\)/) || [])[1];
+  const thumbH = +(source.match(/function portrait\(a, width = 32, height = (\d+)\)/) || [])[1];
   const basePad = +((source.match(/\.gc-row\{[^}]*padding:(\d+)px/) || [])[1]);
   const glassCss = fs.readFileSync(path.join(__dirname, '../frontend/css/glass-comms.css'), 'utf8');
   const glassPad = +((glassCss.match(/body\.glass-demo \.gc-picker \.gc-row \{[^}]*padding: (\d+)px/) || [])[1]);

@@ -423,6 +423,8 @@
       const onSend = sentBody => effortSent.set(sentKey(req.model, req.reasoningEffort), (sentBody.reasoning && sentBody.reasoning.effort) || null);   // effortAsSent
       try { res = await requestWithRetry(body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length), onSend); }   // retries transient 429/5xx + network errors BEFORE any token streams
       catch (e) { if (isAbort(e, req.signal)) return; throw e; }  // cancel during the POST/backoff -> end cleanly so the loop reports 'cancelled', not 'error'
+      // A first image refusal still fails. Only an accepted request that removed image parts reports an omission.
+      if (typeof req.onImagesOmitted === 'function' && sent !== req.messages) req.onImagesOmitted();
       // idle watchdog: no bytes for SKYNET_PROVIDER_IDLE_MS -> cancel the reader + throw a `timeout` error (a hung
       // stream must not pin a paid run forever). A user-cancel via req.signal still surfaces as an AbortError below.
       const reader = timeouts.idleGuardedReader(res.body.getReader(), { signal: req.signal, url: res.url || baseUrl });

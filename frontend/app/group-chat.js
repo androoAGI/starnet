@@ -5,16 +5,28 @@ const GroupChat = (() => {
   let aimed = '';
   const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
   // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
-  function aimOf(id) {
+  function aimOf(id, text) {
     const a = active?.id === id ? { replyTo, selected } : aims.get(id);
-    return a && a.selected.length ? { replyTo: a.replyTo || null, selected: a.selected.slice() } : null;
+    const to = a?.selected.length ? { replyTo: a.replyTo || null, selected: a.selected.slice() } : null;
+    // Only the composer supplies the saved (key-redacted) draft. Don't persist another copy of its words.
+    const draft = mentionDrafts.get(id);
+    if (!draft || draft.text !== text) return to;
+    return { ...to, picks: draft.picks.map(({ at, handle, agentId }) => ({ at, handle, agentId })) };
   }
-  function aimAt(id, to) {
+  function aimAt(id, to, text = '') {
     const who = to && Array.isArray(to.selected) ? to.selected.map(String) : [], a = { replyTo: who.length && to.replyTo ? String(to.replyTo) : null, selected: who };
+    mentionDrafts.delete(id);
+    if (Array.isArray(to?.picks)) {
+      const picks = to.picks.filter(p => Number.isInteger(p?.at) && p.at >= 0 && typeof p.agentId === 'string' &&
+        typeof p.handle === 'string' && text.startsWith('@' + p.handle, p.at));
+      if (picks.length) mentionDrafts.set(id, { text, picks });
+    }
     aims.set(id, a);
     if (active?.id === id) { ({ replyTo, selected } = a); recipientLabel(); }
   }
-  let generation = 0, lastPaint = '', notice = '', draftKey = null;
+  let generation = 0, lastPaint = '', notice = '';
+  // One unconfirmed action per conversation. A lost response survives navigating away and back.
+  const unconfirmed = new Map();
   let openedFileUrl = null, openedFile = null;
   // the ADD AGENTS window: which session it edits, and its repaint (so a member who joins by @mention shows in it)
   let pickerFor = null, pickerRepaint = null;
@@ -123,7 +135,7 @@ const GroupChat = (() => {
         }
         // pick several: each tap toggles that answer in the message box (the key keeps the focus); the keys follow the box
         const input = $('chat-input');
-        input.value = togglePick(input.value, option, options); draftKey = null;
+        input.value = togglePick(input.value, option, options);
         syncPicks(card);
       }).catch(showError));
       keys.push(key); choices.append(key);
@@ -244,15 +256,29 @@ const GroupChat = (() => {
     lastPaint = ''; paint(); recipientLabel(); setGroupPlaceholder();
   }
   function colorOf(id) { const c = typeof App !== 'undefined' && App.agents ? App.agents().find(a => a.id === id)?.color : ''; return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : ''; }
+  // Use the same skin and loading silhouette as CREW, including custom uniforms.
+  function portrait(a, width = 32, height = 38) {
+    const pic = h('span', { class: 'gc-pic', 'aria-hidden': 'true' });
+    if (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) {
+      const agent = typeof App !== 'undefined' && App.agents?.().find(x => x.id === a.id);
+      pic.innerHTML = AgentPortraits.thumbHTML(agent || a, width, height, 'gc-av');
+    }
+    return pic;
+  }
   /* The group header: EVERY member by name in their roster colour (lead first), the count, and the + key (Andrew 10-04:
      "you cant even tell when the groupchat is there, it does not show all the agents"). No GROUP word in front of them —
      the names and the count say it (the no-shrunken-chips law, 10-13; walk 10-14 #18). ONE line: names that do not fit
      fold into "+N", which opens the full list, so a name never drops alone onto a second line. */
   function participantsHeader(element, ids, paused, leadId) {
     const order = leadId && ids.includes(leadId) ? [leadId, ...ids.filter(id => id !== leadId)] : ids.slice();
-    const people = h('button', { type: 'button', class: 'gc-people', title: order.map(name).join(' · '), 'aria-label': 'Agents in this chat: ' + order.map(name).join(', ') + '. Add or remove agents', onclick: () => picker(true) });
+    const sig = JSON.stringify([leadId, paused, order.map(id => [id, name(id), colorOf(id)])]);
+    if (element._gcSig === sig) return;
+    element._gcSig = sig;
+    const summary = order.map(id => name(id) + (id === leadId ? ' (lead)' : '')).join(', ');
+    const people = h('button', { type: 'button', class: 'gc-people', title: summary, 'aria-label': 'Agents in this chat: ' + summary + '. Add or remove agents or change lead', onclick: () => picker(true) });
     for (const id of order) {
-      const p = h('span', { class: 'gc-person' + (id === leadId ? ' lead' : '') }, name(id));
+      const p = h('span', { class: 'gc-person' + (id === leadId ? ' lead' : '') });
+      p.append(portrait({ id }, 24, 28), h('span', { class: 'gc-name' }, name(id)));
       const c = colorOf(id); if (c) p.style.color = c;
       people.append(p);
     }
@@ -265,12 +291,17 @@ const GroupChat = (() => {
   function fitPeople(people) {
     if (!people || typeof people.querySelectorAll !== 'function' || !people.isConnected) return;
     const persons = [...people.querySelectorAll('.gc-person')], more = people.querySelector('.gc-more');
+    people.classList.toggle('gc-folded', false);
+    people.classList.toggle('gc-tight', false);
     for (const p of persons) p.hidden = false;
     if (more) more.hidden = true;
+    // If names wrap, reclaim the redundant count before folding members into +N.
+    if (people.scrollHeight > people.clientHeight + 1) people.classList.add('gc-tight');
     let hidden = 0;
     while (people.scrollHeight > people.clientHeight + 1 && hidden < persons.length - 1) {
       persons[persons.length - 1 - hidden].hidden = true; hidden++;
       if (more) { more.hidden = false; more.textContent = '+' + hidden; }
+      if (hidden === persons.length - 1) people.classList.add('gc-folded');
     }
   }
   /* Per-row description for the picker (the row's hover tip, never a line under the name): the class tagline when the agent was recruited from the
@@ -281,49 +312,126 @@ const GroupChat = (() => {
     return spec?.tagline || (a.role === 'overseer' || id === 'agent' ? 'the overseer' : a.role || '');
   }
   // The choice belongs to this conversation. Opening an old group never opts it into extra runs.
-  const replyModes = [
-    ['lead', 'Lead', 'Only the lead answers unless you mention someone.'],
-    ['discussion', 'Discussion', 'Everyone answers in turn and sees the replies before theirs.'],
-    ['independent', 'Independent', 'Everyone answers separately, then the lead compares the replies in one extra turn.']
-  ];
+  const replyModes = ['lead', 'discussion', 'independent'];
   let mode = 'lead';
   const modeKey = id => 'starnet.gc.mode.' + id;
   function restoreMode(id) {
     let saved;
     try { saved = localStorage.getItem(modeKey(id)); } catch (_) {}
-    mode = replyModes.some(([key]) => key === saved) ? saved : 'lead';
+    mode = replyModes.includes(saved) ? saved : 'lead';
     showMode();
   }
-  function showMode() {
-    for (const [key] of replyModes) $('gc-mode-' + key).setAttribute('aria-pressed', String(mode === key));
+  function showMode(route = addresses($('chat-input')?.value)) {
     const info = $('gc-mode-info'), g = group?.id === active?.id ? group : null;
     const pending = g?.questions?.find(q => q.state === 'pending');
-    const { addressed, everyone } = addresses($('chat-input')?.value);
-    const hint = mode === 'independent' ? (g?.members.length > 1 ? 'Replies + comparison' : 'One participant')
-      : mode === 'discussion' || everyone ? 'Replies in order' : '';
-    const line = pending || selected.length || !g ? '' : addressed && !everyone ? 'Mentioned agents only' : hint;
-    if (info.textContent !== line) info.textContent = line;
-    info.hidden = !line;
-    setGroupPlaceholder();
+    const files = pending && typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id);
+    const { addressed, everyone, recipients } = route;
+    const lead = g?.leadId ? name(g.leadId) : 'Lead', count = g?.members.length || 0;
+    const effective = everyone && mode === 'lead' ? 'discussion' : mode;
+    const answering = pending && !addressed && !files && (!recipients.length || recipients.includes(pending.agentId));
+    const next = !g ? 'Replies' : answering ? 'Answering ' + name(pending.agentId)
+      : addressed && !everyone ? route.mentions : recipients.length ? 'To ' + recipients.map(name).join(', ')
+      : count < 2 || effective === 'lead' ? lead + ' replies'
+      : effective === 'discussion' ? 'All in order' : 'Separate replies';
+    if (info.textContent !== next) info.textContent = next;
+    const compact = $('gc-short');
+    const brief = answering ? name(pending.agentId) : addressed && !everyone ? route.mentions
+      : recipients.length ? recipients.map(name).join(', ') : effective === 'lead' ? lead
+      : effective === 'discussion' ? 'In order' : 'Separate';
+    if (compact.textContent !== brief) compact.textContent = brief;
+    const trigger = $('gc-audience'), menu = $('gc-modes');
+    const override = addressed || recipients.length || answering;
+    const title = override ? 'Default replies' : 'Who replies?';
+    const hint = addressed ? 'Your @mention takes priority.' : answering ? 'This answers a pending question.'
+      : recipients.length ? 'Choosing a default clears this target.' : '';
+    const detail = pending && files && !addressed ? 'New request · ' + name(pending.agentId) + ' is waiting' : next;
+    const signature = JSON.stringify([lead, count, mode, title, detail, hint]);
+    if (trigger._gcSig === signature) { setGroupPlaceholder(route); return; }
+    trigger._gcSig = signature;
+    trigger.setAttribute('aria-label', title + ' · ' + detail);
+    trigger.setAttribute('data-tip', detail + ' · ' + title);
+    const head = $('gc-mode-head'), summary = hint || title;
+    if (summary !== head.textContent) head.textContent = summary;
+    const labels = [
+      [lead + ' only', 'Use @name to ask someone else.'],
+      ['Everyone in order', 'Each agent sees the earlier replies.'],
+      ['Separate answers', 'Agents answer separately. ' + lead + ' compares them in one extra turn.']
+    ];
+    replyModes.forEach((key, i) => {
+      const control = $('gc-mode-' + key);
+      const [label, note] = labels[i];
+      if (control.children[0].textContent !== label) control.children[0].textContent = label;
+      if (control.children[1].textContent !== note) control.children[1].textContent = note;
+      control.setAttribute('aria-pressed', String(key === mode));
+    });
+    // A one-person group cannot take turns. Keep its preference for when another agent joins.
+    trigger.hidden = count < 2;
+    if (trigger.hidden && !menu.hidden) closeAudience();
+    setGroupPlaceholder(route);
   }
-  // Keep the hint and dispatch in agreement. Quoted examples and code are not addresses.
+  // Keep the menu, hint and dispatch in agreement. Quoted examples and code are not addresses.
+  function addressText(value) {
+    return String(value || '').trim().replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
+  }
   function addresses(value) {
-    const plain = String(value || '').replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
-    return { addressed: /(?:^|\s)@(?=[\w-])/.test(plain), everyone: /(?:^|\s)@all(?![\w-])/i.test(plain) };
+    const plain = addressText(value);
+    const addressed = /(?:^|\s)@(?=[\w-])/.test(plain), everyone = /(?:^|\s)@all(?![\w-])/i.test(plain);
+    // A typed address overrides both parts of a clicked reply until that address is deleted.
+    const handles = addressed && !everyone ? [...new Set(plain.match(/(?:^|\s)@[\w-]+/g).map(h => h.trim()))] : [];
+    const mentions = handles.length === 1 ? handles[0] : handles.length + ' mentioned';
+    return { addressed, everyone, mentions, recipients: addressed ? [] : selected, reply: addressed ? null : replyTo };
   }
-  function modeBar() {
-    const bar = h('div', { id: 'gc-modes', role: 'group', 'aria-label': 'Who replies to your next message' });
-    for (const [key, label, hint] of replyModes) {
-      const choose = h('button', { type: 'button', id: 'gc-mode-' + key, 'aria-pressed': String(key === mode),
-        'aria-description': hint, 'data-tip': hint, onclick: () => {
-          if (active?.conversationMode !== 'group' || mode === key) return;
-          mode = key; draftKey = null; selected = []; replyTo = null;
-          try { localStorage.setItem(modeKey(active.id), key); } catch (_) {}
-          recipientLabel();
-        } }, label);
-      bar.append(choose);
+  function closeAudience(focus = false) {
+    $('gc-modes').hidden = true;
+    const trigger = $('gc-audience');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (focus) trigger.focus();
+  }
+  function mountAudience(bar) {
+    const trigger = h('button', { type: 'button', id: 'gc-audience', 'aria-expanded': 'false', 'aria-controls': 'gc-modes', hidden: '' });
+    trigger.append(h('span', { id: 'gc-mode-info', role: 'status', 'aria-atomic': 'true' }), h('span', { id: 'gc-short', 'aria-hidden': 'true' }));
+    const menu = h('div', { id: 'gc-modes', class: 'gc-popup scrolly', role: 'group', 'aria-label': 'Who replies by default', hidden: '' });
+    menu.append(h('div', { id: 'gc-mode-head', class: 'gc-pop-head' }));
+    function open() {
+      closeMentions();
+      trigger.setAttribute('aria-expanded', 'true');
+      menu.hidden = false;
+      $('gc-mode-' + mode).focus();
     }
-    return bar;
+    trigger.addEventListener('click', () => menu.hidden ? open() : closeAudience());
+    trigger.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+    });
+    menu.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAudience(true); return; }
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const i = replyModes.findIndex(key => e.target === $('gc-mode-' + key));
+      if (i < 0) return;
+      const n = replyModes.length;
+      const j = ['ArrowUp', 'ArrowLeft'].includes(e.key) ? (i + n - 1) % n
+        : ['ArrowDown', 'ArrowRight'].includes(e.key) ? (i + 1) % n
+        : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      $('gc-mode-' + replyModes[j]).focus();
+    });
+    for (const key of replyModes) {
+      const choose = h('button', { type: 'button', class: 'gc-option', id: 'gc-mode-' + key, onclick: () => {
+        if (active?.conversationMode !== 'group') return;
+        mode = key; selected = []; replyTo = null;
+        try { localStorage.setItem(modeKey(active.id), key); } catch (_) {}
+        closeAudience(); recipientLabel(); $('chat-input').focus();
+      } });
+      choose.append(h('span', { class: 'gc-option-name' }), h('span', { class: 'gc-detail' }));
+      menu.append(choose);
+    }
+    const outside = e => {
+      if (!menu.hidden && !trigger.contains(e.target) && !menu.contains(e.target)) closeAudience();
+    };
+    document.addEventListener?.('pointerdown', outside, true);
+    document.addEventListener?.('focusin', outside);
+    $('gc-header').append(trigger);
+    bar.append(menu);
   }
 
   // Track the reader rather than measuring the bottom again after a draft or a preview changes height.
@@ -398,8 +506,11 @@ const GroupChat = (() => {
     const bar = $('comms-idbar'); if (!bar) return;
     root = h('section', { id: 'group-chat', 'aria-label': 'Group conversation', hidden: '' });
     const header = h('div', { id: 'gc-header', class: 'gc-header', hidden: '' });
+    header.append(h('div', { id: 'gc-members' }));
     const addAgents = button('+ Add agents', () => picker(true)); addAgents.id = 'gc-add-agents';
-    bar.append(header, addAgents);
+    bar.append(header);
+    mountAudience(bar);
+    bar.append(addAgents);
     /* THE TRAY (2026-10-10, Andrew: "wtf is this share BS … the user can't minimize that"). The shared-files shelf (40%),
        the pending questions (50%) and the turn-state rows (45%) used to stack under the transcript with caps adding up to
        135% — enough to squeeze the conversation to nothing, and the shelf (no overflow) spilled chips under the composer
@@ -417,18 +528,21 @@ const GroupChat = (() => {
     const recipient = h('div', { id: 'gc-recipients' });
     // the @ menu is the COMPOSER's, not the group's: it sits over the message box in a direct chat too, so
     // "@finn" works from any chat (a direct chat becomes a group the moment a second agent is picked)
-    const mentions = h('div', { id: 'gc-mentions', role: 'listbox', 'aria-label': 'Mention an agent' });
-    $('chat-input').addEventListener('input', () => { draftKey = null; autocomplete(); if (active?.conversationMode === 'group') showMode(); for (const c of questionCards.values()) syncPicks(c); });
+    const mentions = h('div', { id: 'gc-mentions', class: 'gc-popup', hidden: '', role: 'listbox', 'aria-label': 'Mention an agent' });
+    $('chat-input').addEventListener('input', () => { autocomplete(); if (active?.conversationMode === 'group') recipientLabel(); for (const c of questionCards.values()) syncPicks(c); });
+    $('chat-input').addEventListener('selectionchange', () => {
+      if (mentionCtx && !mentionBusy && !sameMention()) closeMentions();
+    });
     $('chat-input').addEventListener('blur', () => setTimeout(() => { if (!mentionBusy && document.activeElement !== $('chat-input') && !$('gc-mentions')?.contains?.(document.activeElement)) closeMentions(); }, 150));
     const tray = h('div', { id: 'gc-tray', class: 'gc-tray' }), trayScroll = h('div', { class: 'gc-tray-scroll scrolly' });
     trayScroll.append(questions, states, preview); tray.append(trayScroll, files);
     trayScroll.addEventListener('scroll', () => trayEdge(trayScroll), { passive: true });
-    root.append(modeBar(), h('div', { id: 'gc-mode-info', hidden: '' }));
+
     root.append(transcript, tray, recipient, h('div', { id: 'gc-notice', role: 'status' }));
     tray.before(bindScroll(transcript));
     $('chat-log').before(root);
-    const row = $('chat-inputrow'); if (row) row.before(mentions); else root.append(mentions);
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitPeople($('gc-header')?.querySelector?.('.gc-people'))).observe(header);
+    ($('chat-inputrow') || root).append(mentions);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fitPeople($('gc-header')?.querySelector?.('.gc-people'))).observe($('gc-members'));
     const css = h('style'); css.textContent = `
       #group-chat{position:relative;display:flex;flex:1 1 0;min-width:0;min-height:0;flex-direction:column;overflow:hidden;color:var(--text);background:transparent;padding:0;gap:0}
       #group-chat[hidden],#gc-header[hidden],#group-chat .gc-files[hidden],#group-chat #gc-files[hidden]{display:none}
@@ -438,51 +552,74 @@ const GroupChat = (() => {
       #comms-idbar{flex:0 0 auto;flex-wrap:nowrap}#comms-idbar.gc-group>.comms-agent-wrap,#comms-idbar.gc-group>#comms-agent-model,#chat-panel #comms-idbar.gc-group>.comms-identity,#chat-panel #comms-idbar.gc-group>.comms-portrait{display:none}
       /* a group has no one face: every skin's idbar rule (VECTOR's portrait well sets display:grid at 2 ids + 3 classes) must lose to this */
       #chat-panel #comms-idbar.gc-group>:is(.comms-agent-wrap,#comms-agent-model,.comms-identity,.comms-portrait){display:none!important}
-      #gc-header{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--ph)}
-      #gc-modes{margin:5px 10px 6px;display:grid;grid-template-columns: .64fr 1fr 1.15fr;gap:2px;flex:none;background:rgba(0,0,0,.26);padding:3px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(var(--ph-rgb),.18)}
-      #chat-panel #gc-modes button,#chat-panel #gc-latest{appearance:none;display:block;min-width:0;min-height:29px;padding:3px 2px;cursor:pointer;font-family:inherit;font-size:var(--sn-type-meta,15px);letter-spacing:.4px;color:var(--text);background:transparent;border:1px solid transparent;border-radius:3px;text-shadow:none;box-shadow:none}
-      #chat-panel #gc-modes button:is(:hover,:focus-visible){color:var(--ph-bright);background:var(--ph-faint);border-color:var(--ph-dim)}
-      #chat-panel #gc-modes [aria-pressed=true]{color:var(--ph-bright);border-color:color-mix(in srgb,var(--ph) 60%,transparent);background:rgba(var(--ph-rgb),.16);box-shadow:inset 0 -2px var(--ph)}
-      #gc-mode-info{color:var(--ph);font-size:var(--sn-type-meta,14px);text-align:center;line-height:1.15;padding:0 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
-      #group-chat .gc-nav{position:relative;height:0;flex:none;z-index:2}
-      #chat-panel #gc-latest{position:absolute;bottom:6px;right:16px;padding:3px 12px;border-color:var(--ph-dim);color:var(--ph-bright);background:var(--panel);box-shadow:0 3px 9px #0007}
+      #gc-header,#gc-members{display:flex;align-items:center;gap:9px;flex:1;min-width:0;color:var(--ph)}
+      #gc-header{container:gc-rail / inline-size}
+      #chat-panel #gc-latest{appearance:none;cursor:pointer;font-family:inherit;font-size:var(--sn-type-control,16px);border:1px solid;border-radius:8px}
+      #comms-idbar.gc-group{position:relative}
+      #gc-audience{display:flex;align-items:center;gap:6px;flex:0 0 auto;max-width:58%;min-width:0;min-height:28px;padding:4px 9px;
+        font:inherit;font-size:var(--sn-type-control,16px);color:var(--ph-bright);cursor:pointer;border:1px solid var(--ph-dim);border-radius:8px;background:rgba(0,0,0,.22)}
+      #gc-audience svg{flex:none;width:14px;height:14px;color:var(--ph)}
+      #gc-audience:not(:has(svg))::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
+      #gc-audience[aria-expanded=true] svg{transform:rotate(180deg)}
+      #gc-mode-info{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #chat-panel :is(#gc-audience,#gc-mentions,#gc-modes)[hidden]{display:none!important}
+      #gc-modes{top:calc(100% + 5px);right:16px;width:min(340px,100cqw - 42px);max-height:min(540px,var(--comms-fit,55vh));overflow-y:auto}
+      #gc-modes .gc-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:8px 12px}
+      #gc-modes .gc-option-name{font-size:var(--sn-type-control,17px);color:var(--ph-bright);overflow-wrap:anywhere}
+      #gc-modes .gc-option[aria-pressed=true]::after{content:'';grid-column:2;grid-row:1;align-self:center;
+        border:solid var(--ph);border-width:0 2px 2px 0;width:6px;height:11px;transform:translate(-2px,-1px) rotate(45deg)}
+      #gc-modes .gc-detail{grid-column:1/-1;color:var(--text);font-size:var(--sn-type-meta,15px);line-height:1.2;overflow-wrap:anywhere}
+      #gc-log .gc-image-omitted{display:block;color:var(--gold);font-size:var(--sn-type-meta,15px);line-height:1.2;margin:0 0 6px;white-space:normal}
+      /* Keep the jump button outside the transcript so it can never cover a retry or a file. */
+      #group-chat .gc-nav{flex:none;display:flex;justify-content:center}
+      #chat-panel #gc-latest{min-height:29px;margin:2px 0;padding:3px 12px;border-color:var(--ph-dim);color:var(--ph-bright);background:var(--panel);box-shadow:0 3px 9px #0007}
       #chat-panel #gc-latest:hover{border-color:var(--ph)}
       @media(max-height:680px){
-        #gc-modes{order:-2}
-        #group-chat:has(#gc-latest:not([hidden])) #gc-mode-info{display:none}
+
         #group-chat .gc-nav:has(#gc-latest:not([hidden])){order:-1;height:25px;display:flex;justify-content:center}
         #chat-panel #gc-latest{position:static;min-height:0;padding:1px 12px}
       }
       @media(max-width:600px) and (max-height:600px){
         #screen-game #chat-panel #group-chat #gc-log{padding-block:3px!important}
-        #gc-modes{margin-block:0;padding-block:1px}
-        html body:not(.hud-mode) #screen-game #chat-panel #comms-idbar.gc-group{padding-block:0!important;margin-bottom:0!important}
+        #chat-panel #comms-idbar.gc-group{padding-block:3px!important}
+        #comms-idbar.gc-group .gc-count{display:none}
+        #comms-idbar.gc-group #gc-header{gap:4px}
+        #comms-idbar.gc-group .gc-person{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+        #comms-idbar.gc-group .gc-more{margin-left:4px}
       }
-      #chat-panel #group-chat :is(#gc-latest,#gc-mode-info)[hidden]{display:none!important}
+      #chat-panel #group-chat #gc-latest[hidden]{display:none!important}
       #gc-log>.gc-past-failure{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere;padding:6px 10px;color:var(--bad);border-left:2px solid currentColor;background:rgba(0,0,0,.15)}
       #gc-log>.gc-past-failure .bb{flex:none}
       #gc-states .gc-expiry{color:var(--gold);font-size:var(--sn-type-meta,14px)}
       #gc-project{max-width:100%;overflow-wrap:anywhere}
       #gc-log>.gc-comparison{flex:none;display:flex;align-items:center;gap:8px;color:var(--gold);font-size:var(--sn-type-meta,14px);letter-spacing:1.1px;text-transform:uppercase;margin-top:10px}
       #gc-log>.gc-comparison::after{content:'';height:1px;background:rgba(var(--gold-rgb),.32);flex:1}
-      #gc-picker .gc-row.in .gc-set-lead{color:var(--ph);border-color:var(--ph-dim)}
-      #gc-picker .gc-row.in .gc-set-lead:is(:hover,:focus-visible){background:var(--ph-faint);border-color:var(--ph);color:var(--ph-bright)}
-      #gc-picker .gc-row.in:has(.gc-set-lead){gap:6px}
-      #gc-picker .gc-row.in:has(.gc-set-lead) .bb{padding-inline:6px;min-width:0}
-      #gc-picker{container-type:inline-size}
-      @container (max-width:350px){#gc-picker .gc-row.in:has(.gc-set-lead) :is(.gc-led,.gc-pic){display:none}}
       #group-chat{container-type:inline-size}
-      @container (max-width:320px){#chat-panel #gc-modes{margin-inline:4px}#chat-panel #gc-modes button{letter-spacing:0;padding-inline:0;font-size:14px}}
-      .gc-count{order:2;flex:0 0 auto;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim);white-space:nowrap}
+      .gc-count{order:2;flex:none;font-size:var(--sn-type-meta,14px);letter-spacing:.6px;text-transform:uppercase;color:var(--ph-dim);white-space:nowrap}
       #gc-add-agents{flex:0 0 auto;white-space:nowrap}
-      .gc-people{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;row-gap:2px;flex:1 1 0;min-width:0;max-height:18px;overflow:hidden;margin:0;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ph)}
-      .gc-person{display:inline-block;font-size:15px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-bright);white-space:nowrap;text-shadow:var(--pg-glow-soft,none)}.gc-person[hidden],.gc-more[hidden]{display:none}
-      /* names are told apart by the masthead's own dim " · " (a two-word name never runs into the next one); the dot rides
-         the name AFTER it, so a name folded into "+N" takes its dot with it, and it is inline-block so the hover underline skips it */
-      .gc-person~.gc-person::before{content:'·';display:inline-block;margin:0 9px;color:var(--ph-dim);text-shadow:none}
-      .gc-more{display:inline-block;margin-left:9px;font-size:var(--sn-type-control,16px);line-height:18px;letter-spacing:1px;color:var(--ph)}
-      .gc-people:hover .gc-person,.gc-people:hover .gc-more{text-decoration:underline;text-underline-offset:3px}
-      #group-chat .bb,#gc-add-agents{margin:0;padding:3px 8px;min-height:26px;font-size:13px;line-height:18px;letter-spacing:1px;border:1px solid var(--ph-faint);border-radius:3px;background:var(--panel2);color:var(--ph);box-shadow:var(--raise)}
+      .gc-people{display:flex;flex-wrap:wrap;align-items:center;gap:3px 13px;flex:1 1 0;min-width:0;max-height:28px;overflow:hidden;margin:0;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ph)}
+      .gc-person{display:inline-flex;align-items:center;min-width:0;max-width:100%;gap:5px;line-height:28px;letter-spacing:.8px;text-transform:uppercase;color:var(--ph-bright);white-space:nowrap}
+      .gc-person[hidden],.gc-more[hidden]{display:none}
+      .gc-name{overflow:hidden;text-overflow:ellipsis}
+      .gc-people.gc-tight + .gc-count{display:none}
+      .gc-people.gc-folded{flex-wrap:nowrap}.gc-people.gc-folded .gc-more{flex:none}
+      .gc-pic{display:inline-flex;flex:none;line-height:0}
+      .gc-more{display:inline-block;font-size:var(--sn-type-control,16px);line-height:18px;letter-spacing:1px;color:var(--ph)}
+      .gc-people:hover .gc-name,.gc-people:hover .gc-more{text-decoration:underline;text-underline-offset:3px}
+      @container gc-rail (max-width:360px){#gc-members .gc-count{display:none}#gc-members .gc-people{column-gap:7px}}
+      @container gc-rail (max-width:240px){#gc-members .gc-pic{display:none}#gc-members .gc-people{max-height:18px;overflow:hidden}#gc-members .gc-person{line-height:18px}
+        #gc-members .gc-person+.gc-person:before{content:'·';color:var(--ph-dim)}#gc-audience{padding-inline:6px;gap:3px}}
+      #gc-short{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      @container gc-rail (max-width:195px){
+        #gc-audience{max-width:67%}#gc-mode-info,#gc-members .gc-person .gc-name,#gc-members .gc-person+.gc-person:before{display:none}
+        #gc-short{display:block}
+        #gc-members .gc-people{column-gap:0;max-height:28px;overflow:hidden}
+        #gc-members .gc-person{line-height:28px}#gc-members .gc-person .gc-pic{display:flex}
+        #gc-members .gc-more{margin-left:2px}
+      }
+      @container gc-rail (max-width:112px){#gc-members{display:none}#gc-audience{max-width:100%;margin-left:auto}}
+      @container (max-width:305px){#chat-panel #comms-idbar.gc-group{gap:4px;margin-inline:4px}}
+      #group-chat .bb,#gc-add-agents{margin:0;padding:3px 8px;min-height:26px;font-size:var(--sn-type-meta,14px);line-height:18px;letter-spacing:1px;border:1px solid var(--ph-faint);border-radius:8px;background:var(--panel2);color:var(--ph);box-shadow:var(--raise)}
       #group-chat .bb:hover,#gc-add-agents:hover{border-color:var(--ph);background:var(--ph-faint)}
       #group-chat :focus-visible,.gc-picker :focus-visible{outline:1px solid var(--ph);outline-offset:2px}
       #gc-log{flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:transparent;user-select:text;scrollbar-color:var(--ph-dim) transparent}
@@ -490,66 +627,96 @@ const GroupChat = (() => {
       body #chat-panel #gc-log .gc-message.agent .who{color:var(--gc-c,var(--ph))}
       #gc-log .gc-message .who.gc-who{cursor:pointer;user-select:none;border:0;background:none;padding:0;font:inherit;text-transform:uppercase;text-align:left;width:auto;min-height:0;box-shadow:none}
       #gc-log .gc-message .who.gc-who:hover{color:var(--ph-bright)}
-      #gc-log .gc-message .who.gc-who::after{content:' @';opacity:0;font-size:11px;letter-spacing:0;transition:opacity .12s}#gc-log .gc-message .who.gc-who:hover::after{opacity:.8}
+      #gc-log .gc-message .who.gc-who::after{content:' @';opacity:0;font-size:var(--sn-type-meta,14px);letter-spacing:0;transition:opacity .12s}#gc-log .gc-message .who.gc-who:hover::after{opacity:.8}
       body #chat-panel #gc-log>.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable)+.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable):not(.gc-cont){margin-top:6px}
       body #chat-panel #gc-log>.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable)+.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable):not(.gc-cont)>.cmsg-head{display:flex;justify-content:flex-start;margin:0 2px 4px}
       body #chat-panel #gc-log>.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable)+.gc-message.cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable):not(.gc-cont)>.cmsg-head>.who{display:inline-block}
       #gc-log>.gc-masthead{flex:0 0 auto}#gc-log .gc-masthead .bc-name{margin:0 2px}
-      body #chat-panel #gc-log .cmsg.broadcast.gc-masthead .bc-line.gc-how{text-transform:none;letter-spacing:.4px;opacity:.75}
+
       body #chat-panel #gc-log .gc-message.agent .who.gc-who:is(:hover,:focus-visible){color:var(--ph-bright);text-shadow:0 0 5px var(--ph-glow)}
       .gc-message.draft .body{opacity:.85}.gc-message.draft .body::after{content:'▌';color:var(--ph);animation:1s steps(1) infinite comms-blink}
-      .gc-message .gc-partial{display:block;margin-top:4px;font-size:12px;letter-spacing:.5px;color:var(--gold)}
+      .gc-message .gc-partial{display:block;margin-top:4px;font-size:var(--sn-type-meta,14px);letter-spacing:.5px;color:var(--gold)}
       #gc-log>.gc-retired{flex:0 0 auto}#gc-log>.gc-retired .consent-result{display:block;margin-top:4px}
-      #gc-recipients:not(:empty){padding:4px 12px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--ph-dim);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-      #gc-recipients .gc-to{color:var(--ph)}#gc-recipients .bb{font-size:11px!important;min-height:20px!important;padding:0 6px!important}
-      #gc-mentions{flex:0 0 auto;display:flex;flex-direction:column;max-height:min(40vh,264px);overflow:auto;margin:0 0 6px;padding:0;border:1px solid rgba(var(--ph-rgb),.35);border-radius:4px;background:color-mix(in srgb,var(--panel2) 94%,var(--ph));scrollbar-color:var(--ph-dim) transparent}
-      #gc-mentions:empty{display:none}
-      #gc-mentions .gc-mention{display:flex;align-items:center;gap:10px;width:100%;min-height:30px;margin:0;padding:4px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-      #gc-mentions .gc-mention[aria-selected=true],#gc-mentions .gc-mention:hover{background:rgba(var(--ph-rgb),.12);color:var(--ph-bright)}
-      #gc-mentions .gc-mention[disabled]{opacity:.5;cursor:default}
-      #gc-mentions .gc-led{flex:0 0 auto;width:8px;height:8px;border-radius:2px;background:var(--ph-dim)}
-      #gc-mentions .gc-mn{flex:0 1 auto;min-width:0;font-size:15px;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #gc-mentions .gc-mt{flex:0 0 auto;margin-left:auto;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim)}
-      #gc-mentions .gc-mention[aria-selected=true] .gc-mt{color:var(--ph)}
-      #gc-mentions .gc-mention-note{flex:0 0 auto;padding:4px 10px;border-top:1px solid rgba(var(--ph-rgb),.18);font-size:11px;letter-spacing:.6px;color:var(--ph-dim)}
-      .gc-files{flex:0 4 auto;display:flex;flex-direction:column;min-height:30px;border-top:1px solid var(--ph-faint);font-size:13px;background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.04))}
-      #gc-files-tog{flex:0 0 auto;display:flex;align-items:center;gap:8px;width:100%;min-height:30px;margin:0;padding:4px 12px;border:0;border-radius:0;background:none;box-shadow:none;font:inherit;font-size:12px;letter-spacing:1px;text-transform:uppercase;text-align:left;color:var(--ph-dim);cursor:pointer}
+      #gc-log .gc-start{margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--text);font-size:var(--sn-type-control,16px);text-align:center}
+      .gc-start strong{font-weight:normal;color:var(--ph-bright)}
+      .gc-start .gc-faces{display:flex;align-items:center;justify-content:center;gap:6px}
+      @media(max-height:615px){.gc-start .gc-faces{display:none}}
+      #gc-recipients:not(:empty){padding:4px 12px;font-size:var(--sn-type-control,16px);letter-spacing:.8px;text-transform:uppercase;color:var(--ph-dim);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      #gc-recipients .gc-to{color:var(--ph);overflow-wrap:anywhere}#gc-recipients .bb{font-size:14px!important;min-width:28px;min-height:28px!important;padding:0 6px!important}
+      .gc-popup{position:absolute;z-index:90;box-sizing:border-box;min-width:0;padding:6px;border:1px solid rgba(var(--ph-rgb),.32);border-radius:12px;
+        color:var(--text);background:var(--gd-pop,var(--panel));box-shadow:0 10px 28px #0007;overscroll-behavior:contain}
+      .gc-popup .gc-pop-head,.gc-popup .gc-divider{flex:none;display:flex;align-items:center;justify-content:space-between;gap:5px;
+        font-size:var(--sn-type-meta,15px);letter-spacing:1px;text-transform:uppercase;color:var(--ph);padding:6px 10px 9px;overflow-wrap:anywhere}
+      .gc-popup .gc-keys{font-size:var(--sn-type-meta,14px);letter-spacing:.3px;color:var(--text);text-transform:none}
+      .gc-popup .gc-divider{padding:10px 10px 5px;color:var(--ph-dim)}
+      .gc-popup :is(.gc-option,.gc-mention){box-sizing:border-box;width:100%;min-height:38px;padding:4px 10px;margin:0;border:1px solid transparent;border-radius:8px;
+        background:rgba(var(--ph-rgb),.035);box-shadow:none;color:var(--text);font:inherit;line-height:1.15;text-align:left;cursor:pointer}
+      .gc-popup :is(.gc-option,.gc-mention)+button{margin-top:4px}
+      .gc-popup :is(.gc-option,.gc-mention):hover{background:var(--ph-faint)}
+      .gc-popup :is([aria-pressed=true],[aria-selected=true]){background:rgba(var(--ph-rgb),.14);border-color:var(--ph-dim)}
+      #gc-mentions{bottom:calc(100% + 6px);left:6px;right:6px;display:flex;flex-direction:column;max-height:min(365px,var(--comms-fit,48vh));overflow:hidden}
+      #gc-mentions .gc-options{min-height:0;overflow-y:auto;padding:1px;overscroll-behavior:contain}
+      #gc-mentions .gc-mention{display:flex;align-items:center;gap:10px}
+      #gc-mentions .gc-mention[disabled]{opacity:.6;cursor:wait}
+      #gc-mentions .gc-all{display:flex;width:28px;flex:none;align-items:center;justify-content:center}
+      #gc-mentions .gc-all .gc-pic+.gc-pic{margin-left:-12px}
+      #gc-mentions .gc-mn,#gc-mentions .gc-handle{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #gc-mentions .gc-mn{font-size:var(--sn-type-control,17px);letter-spacing:.6px;color:var(--ph-bright)}
+      #gc-mentions .gc-handle{color:var(--ph-dim);font-size:var(--sn-type-meta,14px)}
+      #gc-mentions .gc-mt{flex:none;margin-left:auto;font-size:var(--sn-type-meta,15px);letter-spacing:.4px;color:var(--text)}
+      #gc-mentions .gc-invite,#gc-mentions [aria-selected=true] .gc-mt{color:var(--ph-bright)}
+      #gc-mentions .gc-mention-note{flex:none;padding:8px 10px 4px;line-height:1.15;font-size:var(--sn-type-meta,15px);color:var(--text)}
+      @container (max-width:360px){#gc-mentions .gc-keys{display:none}#gc-mentions .gc-mention{padding-inline:6px;gap:6px}}
+      .gc-files{flex:0 4 auto;display:flex;flex-direction:column;min-height:30px;border-top:1px solid var(--ph-faint);font-size:var(--sn-type-meta,14px);background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.04))}
+      #gc-files-tog{flex:0 0 auto;display:flex;align-items:center;gap:8px;width:100%;min-height:30px;margin:0;padding:4px 12px;border:0;border-radius:0;background:none;box-shadow:none;font:inherit;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;text-align:left;color:var(--ph-dim);cursor:pointer}
       #gc-files-tog:hover,#gc-files-tog[aria-expanded=true]{color:var(--ph)}#gc-files-tog .gc-files-n{color:var(--ph-bright)}#gc-files-tog .gc-files-caret{margin-left:auto}
       #gc-files{flex:0 1 auto;min-height:0;max-height:132px;overflow-y:auto;display:flex;align-items:center;align-content:flex-start;gap:6px;flex-wrap:wrap;padding:0 12px 8px;scrollbar-color:var(--ph-dim) transparent}
-      #gc-files .gc-file{display:inline-flex;align-items:baseline;gap:5px;max-width:100%;margin:0;padding:2px 8px;min-height:22px;font-size:12px;letter-spacing:.3px;border:1px solid var(--ph-faint);border-radius:var(--r-sm,3px);background:rgba(var(--ph-rgb),.03);color:var(--ph);cursor:pointer;box-shadow:none}
+      #gc-files .gc-file{display:inline-flex;align-items:baseline;gap:5px;max-width:100%;margin:0;padding:2px 8px;min-height:28px;font-size:var(--sn-type-meta,14px);letter-spacing:.3px;border:1px solid var(--ph-faint);border-radius:8px;background:rgba(var(--ph-rgb),.03);color:var(--ph);cursor:pointer;box-shadow:none}
       #gc-files .gc-file:hover,#gc-files .gc-file.open{border-color:var(--ph-dim);background:rgba(var(--ph-rgb),.055);color:var(--ph-bright)}#gc-files .gc-file .tc-glyph{color:var(--ph-dim)}#gc-files .gc-file span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      #gc-preview{padding:0 12px 8px;border-top:1px solid var(--ph-faint)}#gc-preview:empty{display:none}#gc-preview .gc-preview-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;white-space:normal}#gc-preview .gc-preview-head h4{flex:1 1 auto;min-width:0}#gc-preview h4{margin:6px 0 2px;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--ph)}#gc-preview small{color:var(--ph-dim);font-size:11px;margin-right:10px}
-      #gc-preview{overflow-wrap:anywhere}#gc-preview .gc-doc .body{white-space:pre-wrap}#gc-preview .gc-doc .body:has(.md-p,.md-h,.md-list){white-space:normal}#gc-preview a{color:var(--ph);font-size:11px;letter-spacing:1px}#gc-preview .gc-message{margin-top:6px}
+      #gc-preview{padding:0 12px 8px;border-top:1px solid var(--ph-faint)}#gc-preview:empty{display:none}#gc-preview .gc-preview-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;white-space:normal}#gc-preview .gc-preview-head h4{flex:1 1 auto;min-width:0}#gc-preview h4{margin:6px 0 2px;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;color:var(--ph)}#gc-preview small{color:var(--ph-dim);font-size:var(--sn-type-meta,14px);margin-right:10px}
+      #gc-preview{overflow-wrap:anywhere}#gc-preview .gc-doc .body{white-space:pre-wrap}#gc-preview .gc-doc .body:has(.md-p,.md-h,.md-list){white-space:normal}#gc-preview a{color:var(--ph);font-size:var(--sn-type-meta,14px);letter-spacing:1px}#gc-preview .gc-message{margin-top:6px}
       #gc-states{padding:0 12px 4px}#gc-states:empty{display:none}
       .gc-state{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 0 2px;padding:6px 11px;border-left:2px solid var(--ph);border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--ph-faint),rgba(0,0,0,.25));font-size:15px;letter-spacing:.5px;color:var(--ph-bright)}
       .gc-state .gc-dot{flex:0 0 auto;color:var(--ph);text-shadow:0 0 6px var(--ph-glow);animation:1s steps(1) infinite comms-blink}.gc-state .gc-verb{letter-spacing:1.5px;text-transform:uppercase}.gc-state .gc-what{color:var(--text);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere}
       .gc-state.hold{border-left-color:var(--gold);background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 14%,transparent),rgba(0,0,0,.25))}.gc-state.hold .gc-dot,.gc-state.hold .gc-verb{color:var(--gold);animation:none;text-shadow:none}
       .gc-state.bad{border-left-color:var(--bad)}.gc-state.bad .gc-dot,.gc-state.bad .gc-verb{color:var(--bad);animation:none;text-shadow:none}
       .gc-state .gc-inspect summary{cursor:pointer;list-style:none;text-wrap:pretty}.gc-state .gc-inspect summary::-webkit-details-marker{display:none}.gc-state .gc-inspect summary::before{content:'▸ '}.gc-state .gc-inspect[open] summary::before{content:'▾ '}#gc-states .gc-state .gc-what.gc-asks{flex:1 1 auto;font-size:var(--sn-type-control,16px)!important;line-height:1.4;color:var(--ph-bright);overflow:visible;overflow-wrap:anywhere;white-space:normal;text-wrap:pretty}.gc-state .gc-ok-row{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}.gc-state .gc-inspect pre{max-height:240px;overflow:auto;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-family:inherit}.gc-state .gc-ok{min-width:8em;min-height:36px;padding:6px 14px;font:inherit;font-size:var(--sn-type-control,16px);line-height:1.2;letter-spacing:.2px;color:var(--ph-bright);border:1px solid var(--beat-edge);border-radius:5px;background:rgba(var(--ph-rgb),.04);box-shadow:inset 0 1px 0 var(--beat-light);text-shadow:none;cursor:pointer}.gc-state .gc-ok.lit{border-color:rgba(var(--gold-rgb),.55);background:linear-gradient(140deg,rgba(var(--gold-rgb),.15),rgba(var(--ph-rgb),.04))}.gc-state .gc-ok.deny{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);background:color-mix(in srgb,var(--bad) 5%,transparent)}.gc-state .gc-ok:hover:not(:disabled){background:var(--beat-hover)}.gc-state .gc-ok:disabled{opacity:.55;cursor:default}.gc-state .gc-ok:focus-visible{outline:2px solid var(--ph);outline-offset:2px}#gc-states .gc-state .gc-approval:not(.gc-inspect){font-size:var(--sn-type-control,16px)!important;color:var(--ph-bright);opacity:1}#gc-states .gc-state .gc-inspect :is(summary,pre){font-size:var(--sn-type-control,16px)!important;line-height:1.45}.gc-state .gc-approval{flex:1 0 100%;font-size:14px;line-height:1.45;color:var(--text);opacity:.9;overflow-wrap:anywhere}.gc-state .bb{margin-left:auto!important;font-size:15px!important;min-height:34px!important;padding:0 14px!important}.gc-state .bb+.bb{margin-left:0!important}
-      #gc-questions:empty{display:none}#gc-questions{padding:2px 12px 6px}.gc-question{margin:6px 0;padding:13px 15px;border:1px solid rgba(var(--ph-rgb),.2);border-left:2px solid var(--gc-c,rgba(var(--gold-rgb),.62));border-radius:5px;background:var(--cg-card,var(--beat-face));box-shadow:none;color:var(--text);text-shadow:none;overflow-wrap:anywhere;font-variant-ligatures:none}.gc-question .gc-q-who{font-size:var(--sn-type-meta,14px);line-height:1.3;letter-spacing:1.2px;text-transform:uppercase;color:var(--gc-c,var(--gold))}.gc-question .gc-q-cue{color:var(--text);opacity:.85}.gc-question .gc-q-more>summary{list-style:none}.gc-question .gc-q-more>summary::-webkit-details-marker{display:none}.gc-question .gc-q-more>summary::before{content:'▸ '}.gc-question .gc-q-more[open]>summary::before{content:'▾ '}.gc-question .gc-q-hint,.gc-question .gc-q-more>summary{text-wrap:pretty}.gc-question .gc-q-text{margin:6px 0 2px;font-size:var(--sn-type-prose,18px);line-height:1.45;color:var(--ph-bright);white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.gc-question.whole .gc-q-text{display:block;-webkit-line-clamp:unset;max-height:calc(1.45em * 7);overflow-y:auto}.gc-question .gc-q-whole{display:block;margin:2px 0 0;padding:3px 0;font:inherit;font-size:var(--sn-type-meta,14px);letter-spacing:.3px;color:var(--ph);background:none;border:0;box-shadow:none;text-shadow:none;cursor:pointer}.gc-question .gc-q-whole[hidden]{display:none}.gc-question .gc-q-whole:focus-visible{outline:2px solid var(--ph);outline-offset:2px}.gc-question-choices{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:10px 0}.gc-question .gc-q-choice{min-height:36px;width:100%;padding:6px 14px;font:inherit;font-size:var(--sn-type-control,16px);line-height:1.25;letter-spacing:.2px;text-align:left;white-space:normal;color:var(--ph-bright);border:1px solid var(--beat-edge);border-radius:5px;background:rgba(var(--ph-rgb),.04);box-shadow:inset 0 1px 0 var(--beat-light);text-shadow:none;cursor:pointer}.gc-question .gc-q-choice.lit{border-color:rgba(var(--gold-rgb),.55);background:linear-gradient(140deg,rgba(var(--gold-rgb),.15),rgba(var(--ph-rgb),.04))}.gc-question .gc-q-choice:hover:not(:disabled){background:var(--beat-hover);border-color:var(--ph-dim)}.gc-question .gc-q-choice[aria-pressed=true],.gc-question .gc-q-choice.chosen{border-color:var(--ph-bright);background:linear-gradient(140deg,rgba(var(--gold-rgb),.32),rgba(var(--ph-rgb),.08))}.gc-question .gc-q-choice:disabled{cursor:default;opacity:.55}.gc-question .gc-q-choice.chosen:disabled{opacity:1}.gc-question .gc-q-choice:focus-visible{outline:2px solid var(--ph);outline-offset:3px}.gc-question .gc-q-hint{font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--text);opacity:.85}.gc-question .gc-q-folds{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:6px}.gc-question .gc-q-folds>details[open]{flex-basis:100%}.gc-question .gc-q-more>summary{cursor:pointer;padding:3px 0;font-size:var(--sn-type-meta,14px);letter-spacing:.3px;color:var(--ph)}.gc-question .gc-q-more>summary:focus-visible{outline:2px solid var(--ph);outline-offset:2px}.gc-question .gc-q-more>p{margin:6px 0 2px;font-size:var(--sn-type-control,16px);line-height:1.5;color:var(--text);white-space:pre-wrap}.gc-question .gc-q-more>p.gc-q-draft{padding:10px 12px;border:1px solid var(--beat-edge);border-radius:5px;background:rgba(0,0,0,.2)}.gc-message .gc-asked{margin:0 0 4px;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--text);opacity:.8;font-variant-ligatures:none}.gc-transfer{color:var(--ph-dim);font-size:12px;padding:2px 0 5px 14px;flex:0 0 auto}.gc-transfer{color:var(--ph-dim);font-size:12px;padding:2px 0 5px 14px;flex:0 0 auto}
-      #gc-notice:empty{display:none}#gc-notice{flex:0 0 auto;padding:4px 12px;font-size:13px;color:var(--gold);overflow-wrap:anywhere}
+      #gc-questions:empty{display:none}#gc-questions{padding:2px 12px 6px}.gc-question{margin:6px 0;padding:13px 15px;border:1px solid rgba(var(--ph-rgb),.2);border-left:2px solid var(--gc-c,rgba(var(--gold-rgb),.62));border-radius:5px;background:var(--cg-card,var(--beat-face));box-shadow:none;color:var(--text);text-shadow:none;overflow-wrap:anywhere;font-variant-ligatures:none}.gc-question .gc-q-who{font-size:var(--sn-type-meta,14px);line-height:1.3;letter-spacing:1.2px;text-transform:uppercase;color:var(--gc-c,var(--gold))}.gc-question .gc-q-cue{color:var(--text);opacity:.85}.gc-question .gc-q-more>summary{list-style:none}.gc-question .gc-q-more>summary::-webkit-details-marker{display:none}.gc-question .gc-q-more>summary::before{content:'▸ '}.gc-question .gc-q-more[open]>summary::before{content:'▾ '}.gc-question .gc-q-hint,.gc-question .gc-q-more>summary{text-wrap:pretty}.gc-question .gc-q-text{margin:6px 0 2px;font-size:var(--sn-type-prose,18px);line-height:1.45;color:var(--ph-bright);white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.gc-question.whole .gc-q-text{display:block;-webkit-line-clamp:unset;max-height:calc(1.45em * 7);overflow-y:auto}.gc-question .gc-q-whole{display:block;margin:2px 0 0;padding:3px 0;font:inherit;font-size:var(--sn-type-meta,14px);letter-spacing:.3px;color:var(--ph);background:none;border:0;box-shadow:none;text-shadow:none;cursor:pointer}.gc-question .gc-q-whole[hidden]{display:none}.gc-question .gc-q-whole:focus-visible{outline:2px solid var(--ph);outline-offset:2px}.gc-question-choices{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:10px 0}.gc-question .gc-q-choice{min-height:36px;width:100%;padding:6px 14px;font:inherit;font-size:var(--sn-type-control,16px);line-height:1.25;letter-spacing:.2px;text-align:left;white-space:normal;color:var(--ph-bright);border:1px solid var(--beat-edge);border-radius:5px;background:rgba(var(--ph-rgb),.04);box-shadow:inset 0 1px 0 var(--beat-light);text-shadow:none;cursor:pointer}.gc-question .gc-q-choice.lit{border-color:rgba(var(--gold-rgb),.55);background:linear-gradient(140deg,rgba(var(--gold-rgb),.15),rgba(var(--ph-rgb),.04))}.gc-question .gc-q-choice:hover:not(:disabled){background:var(--beat-hover);border-color:var(--ph-dim)}.gc-question .gc-q-choice[aria-pressed=true],.gc-question .gc-q-choice.chosen{border-color:var(--ph-bright);background:linear-gradient(140deg,rgba(var(--gold-rgb),.32),rgba(var(--ph-rgb),.08))}.gc-question .gc-q-choice:disabled{cursor:default;opacity:.55}.gc-question .gc-q-choice.chosen:disabled{opacity:1}.gc-question .gc-q-choice:focus-visible{outline:2px solid var(--ph);outline-offset:3px}.gc-question .gc-q-hint{font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--text);opacity:.85}.gc-question .gc-q-folds{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:6px}.gc-question .gc-q-folds>details[open]{flex-basis:100%}.gc-question .gc-q-more>summary{cursor:pointer;padding:3px 0;font-size:var(--sn-type-meta,14px);letter-spacing:.3px;color:var(--ph)}.gc-question .gc-q-more>summary:focus-visible{outline:2px solid var(--ph);outline-offset:2px}.gc-question .gc-q-more>p{margin:6px 0 2px;font-size:var(--sn-type-control,16px);line-height:1.5;color:var(--text);white-space:pre-wrap}.gc-question .gc-q-more>p.gc-q-draft{padding:10px 12px;border:1px solid var(--beat-edge);border-radius:5px;background:rgba(0,0,0,.2)}.gc-message .gc-asked{margin:0 0 4px;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--text);opacity:.8;font-variant-ligatures:none}.gc-transfer{color:var(--ph-dim);font-size:var(--sn-type-meta,14px);padding:2px 0 5px 14px;flex:0 0 auto}
+      #gc-notice:empty{display:none}#gc-notice{flex:0 0 auto;padding:4px 12px;font-size:var(--sn-type-meta,14px);color:var(--gold);overflow-wrap:anywhere}
       /* the picker IS its window's height: the two lists share it and scroll on their own, the how-to line and the footer stay
          in the flow under them (min-height:100% let it grow past the window, and the sticky footer then sat over the how-to
          line, which showed through its 95%-alpha panel — walk 10-14 #9). The ADD list keeps a floor of two agents and the
          members list gives way first, to one; below both floors the window body scrolls, the how-to line and footer still in
          the flow (review 10-14: at min-height:0 a 5-member group showed no agent to add on a window 80px shorter). The floors
          count in rows: the 38px portrait + its padding + its 1px rule (8px here, 11px in glass-comms.css), plus the list's 1px frame. */
-      .gc-picker{--gc-row-h:55px;--gc-head-h:22px;min-width:0;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}.gc-picker>.key-input{flex:0 0 auto;display:block;width:100%;box-sizing:border-box;margin:0}
+      .gc-picker{--gc-row-h:55px;--gc-head-h:22px;container-type:inline-size;min-width:0;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+      #gc-picker [hidden]{display:none!important}
+      #gc-picker>.gc-search{flex:0 0 auto;display:block;width:100%;box-sizing:border-box;margin:0;min-height:36px;padding:6px 12px;border:1px solid var(--ph-faint);border-radius:9px;font:inherit;color:var(--ph-bright);background:rgba(0,0,0,.18)}
       .gc-sect{display:flex;flex-direction:column;min-width:0;min-height:0}.gc-sect.in{flex:0 1 auto;min-height:calc(var(--gc-head-h) + var(--gc-row-h) + 2px)}.gc-sect.out{flex:1 1 0;min-height:calc(var(--gc-head-h) + 2 * var(--gc-row-h) + 2px)}
       body.glass-demo .gc-picker{--gc-row-h:61px}
-      .gc-sect-h{flex:0 0 auto;display:flex;align-items:baseline;gap:8px;margin:0 0 4px;font-size:var(--sn-type-meta,14px);line-height:18px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ph-dim)}.gc-sect-h b{font-weight:normal;color:var(--ph)}
-      .gc-sect-list{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid var(--ph-faint);border-radius:3px;background:rgba(0,0,0,.18)}.gc-sect-list:empty{display:none}.gc-sect.in .gc-sect-list{flex:0 1 auto;max-height:min(30vh,174px)}
-      .gc-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--ph-faint);min-width:0}.gc-row:last-child{border-bottom:0}.gc-row[hidden]{display:none}
-      .gc-row .gc-led{flex:0 0 auto;width:8px;height:8px;border-radius:2px;background:var(--ph-dim)}.gc-row.in .gc-led{box-shadow:0 0 6px var(--ph-glow)}
-      .gc-row .gc-pic{flex:0 0 auto;display:flex;line-height:0}.gc-row .gc-av{border-radius:5px;background:rgba(0,0,0,.34);box-shadow:inset 0 0 0 1px rgba(var(--ph-rgb),.22),inset 0 1px 3px rgba(0,0,0,.15)}
-      .gc-row .gc-id{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}.gc-row .gc-nm{font-size:14px;letter-spacing:1px;text-transform:uppercase;color:var(--ph-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .gc-row.in .gc-nm{color:var(--ph)}.gc-row .bb{flex:0 0 auto;min-width:74px;text-align:center}.gc-row.in .bb{color:var(--ph-dim)}.gc-row.in .bb:hover{color:var(--bad);border-color:var(--bad);background:transparent}
+      .gc-sect-h{flex:0 0 auto;display:flex;align-items:baseline;gap:8px;margin:0 0 4px;font-size:var(--sn-type-meta,14px);line-height:18px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ph)}.gc-sect-h b{font-weight:normal;color:var(--ph-bright)}
+      .gc-sect-list{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;border:1px solid var(--ph-faint);border-radius:8px;background:rgba(0,0,0,.18);scrollbar-color:var(--ph-dim) transparent}
+      .gc-sect.in:not(.solo) .gc-sect-list{flex:0 1 auto;max-height:min(30vh,calc(3 * var(--gc-row-h) + 2px))}
+      .gc-sect.in.solo{flex:1 1 auto}.gc-sect.out:has(.gc-empty:not(:empty)){flex:0 0 auto;min-height:0}
+      .gc-row{display:flex;flex:none;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--ph-faint);min-width:0}
+      .gc-row .gc-pic{flex:0 0 auto;display:flex;line-height:0}.gc-row .gc-av{border-radius:7px;background:rgba(0,0,0,.34)}
+      .gc-row .gc-nm{flex:1 1 auto;min-width:0;color:var(--ph-bright);font-size:var(--sn-type-control,16px);line-height:1.15;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #gc-picker .bb{flex:0 0 auto;min-width:64px;min-height:36px;padding:5px 10px;border-radius:8px;font-size:var(--sn-type-control,16px);text-align:center;letter-spacing:.5px;white-space:nowrap}
+      #gc-picker .gc-row .danger{color:var(--text)}#gc-picker .gc-row .danger:is(:hover,:focus-visible):not(:disabled){color:var(--bad)}
       .gc-row .bb[disabled]{opacity:.45;cursor:default}
       .gc-row .gc-lead{flex:0 0 auto;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;color:var(--gold)}
+      /* Keep names and portraits visible when the two actions need their own line. */
+      @container (max-width:350px){
+        #gc-picker .gc-sect.in:has(.gc-set-lead){--gc-row-h:88px}
+        #gc-picker .gc-row.in:has(.gc-set-lead){display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr);gap:6px}
+        #gc-picker .gc-row.in:has(.gc-set-lead) .gc-pic{grid-row:1 / 3}
+        #gc-picker .gc-row.in:has(.gc-set-lead) .gc-nm{grid-column:2 / -1}
+        #gc-picker .gc-row.in .bb{min-width:0;padding-inline:4px}
+      }
       .gc-empty{padding:10px;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--ph-dim)}.gc-empty:empty{display:none}.gc-empty a{color:var(--ph);cursor:pointer}
-      .gc-hint{flex:0 0 auto;margin:0;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--ph-dim)}.gc-hint b{font-weight:normal;color:var(--ph)}
+      .gc-hint{flex:0 0 auto;margin:auto 0 0;font-size:var(--sn-type-meta,14px);line-height:1.4;color:var(--text);text-wrap:pretty}.gc-hint b{font-weight:normal;color:var(--ph-bright)}
       .gc-picker>[role=alert]{flex:0 0 auto;margin:0;color:var(--bad);font-size:var(--sn-type-meta,14px)}.gc-picker>[role=alert]:empty{display:none}
-      .gc-picker-footer{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 0 0;border-top:1px solid var(--ph-faint)}.gc-picker-footer .gc-delta{flex:1 1 auto;font-size:var(--sn-type-meta,14px);letter-spacing:1px;text-transform:uppercase;color:var(--ph-dim)}
+      .gc-picker-footer{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 0 0;border-top:1px solid var(--ph-faint)}.gc-picker-footer .gc-delta{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:var(--sn-type-meta,14px);letter-spacing:.5px;color:var(--text)}
       .gc-picker-footer .gc-delta.ok{color:var(--ph)}.gc-picker-footer .bb.primary{color:var(--ph-bright);border-color:var(--ph-dim)}
     `; document.head.append(css);
     discover().catch(e => { notice = e.message || String(e); });   // quiet: nobody asked yet (and the website embed has no sidecar)
@@ -608,12 +775,15 @@ const GroupChat = (() => {
     save();
   }
   // the message box says who hears it: everyone in the group, or — while a question waits — whom the reply answers
-  function setGroupPlaceholder() {
+  function setGroupPlaceholder(route = addresses($('chat-input')?.value)) {
     const box = $('chat-input'); if (!box || active?.conversationMode !== 'group') return;
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
-    box.placeholder = waiting ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
-      : selected.length ? 'Reply to ' + selected.map(name).join(', ')
-      : mode === 'lead' ? 'Ask the lead or @name' : 'Ask everyone or @name';
+    const answering = waiting && !route.addressed && (!route.recipients.length || route.recipients.includes(waiting.agentId)) &&
+      !(typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id));
+    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+      : route.recipients.length ? 'Reply to ' + route.recipients.map(name).join(', ')
+      : mode === 'lead' || group?.members.length === 1 ? 'Ask ' + (group?.id === active.id && group.leadId ? name(group.leadId) : 'the lead') + ' or @name'
+      : mode === 'discussion' ? 'Ask everyone in order or @name' : 'Get separate answers or @name';
   }
   // the strip never ends on a half-drawn line: while more is below, its last rows fade out
   function trayEdge(sc) { if (sc && sc.classList) sc.classList.toggle('more-below', sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2); }
@@ -633,6 +803,12 @@ const GroupChat = (() => {
       else if (basePlaceholder != null) { input.placeholder = basePlaceholder; basePlaceholder = null; }
     }
     if (active?.id === ws?.id) return;
+    closeAudience();
+    $('gc-members')._gcSig = null;
+    $('gc-members').replaceChildren();
+    const files = $('gc-files');
+    files.replaceChildren();
+    files.parentElement.hidden = true;
     // the ADD AGENTS window edits ONE session: leaving it for another closes the window (it would edit the wrong chat)
     if (pickerFor && pickerFor !== ws?.id && $('gc-picker') && typeof StationUI !== 'undefined') StationUI.closeTerm('group-agents');
     if (openedFileUrl) { URL.revokeObjectURL(openedFileUrl); openedFileUrl = null; openedFile = null; $('gc-preview').replaceChildren(); }
@@ -643,7 +819,7 @@ const GroupChat = (() => {
     // whom the unsent words were for stays with them (12-23): back in the group, a line written to FINN went to everyone
     if (active) aims.set(active.id, { replyTo, selected });
     active = ws; group = null; ({ replyTo, selected } = aims.get(ws?.id) || { replyTo: null, selected: [] }); lastPaint = ''; generation++;
-    clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); draftKey = null; notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
+    clearTimeout(timer); $('gc-log').replaceChildren(); $('gc-states').replaceChildren(); $('gc-questions').replaceChildren(); notice = ''; $('gc-notice').textContent = ''; closeMentions(); recipientLabel();
     $('gc-log')._resetView?.(enabled ? ws.id : null);
     if (enabled) { $('gc-log').append(h('p', { class: 'gc-empty', role: 'status' }, 'Loading this chat…')); poll(generation); }   // the first paint takes it away; a slow read was a blank panel
   }
@@ -737,17 +913,9 @@ const GroupChat = (() => {
   const clockLabel = d => typeof Chat !== 'undefined' && Chat.clockLabel ? Chat.clockLabel(d) : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const breakLabel = d => typeof Chat !== 'undefined' && Chat.breakLabel ? Chat.breakLabel(d) : d.toDateString();
   const folderName = root => String(root || '').split(/[\\/]/).filter(Boolean).pop() || String(root || '');
-  /* The first line of every group transcript says what this is and who is in it — a station line in the COMMS
-     vocabulary (a ruled line, [ tags ]), rebuilt from backend membership on every paint, so it can't go stale. */
+  // Membership already lives on the COMMS rail. Only a project needs a transcript notice.
   function masthead(g) {
     const d = h('div', { class: 'cmsg broadcast gc-masthead', role: 'note' }), stack = h('span', { class: 'bc-stack' });
-    const who = h('span', { class: 'bc-line' }); who.append('GROUP CHAT · ');
-    const order = [g.leadId, ...g.members.filter(id => id !== g.leadId)].filter(id => g.members.includes(id));
-    order.forEach((id, i) => {
-      if (i) who.append(' · ');
-      const em = h('span', { class: 'bc-name' }, name(id)); const c = colorOf(id); if (c) em.style.color = c; who.append(em);
-    });
-    stack.append(who, h('span', { class: 'bc-line gc-how' }, name(g.leadId) + ' leads · @name targets one agent'));
     const folder = g.projectRoot || active?.projectRoot || g.projectGone?.root;
     if (folder) stack.append(h('span', { id: 'gc-project', class: 'bc-line', 'data-tip': folder },
       'Project · ' + folderName(folder) + (g.projectGone ? (g.projectGone.why === 'removed' ? ' · removed from PROJECTS' : ' · folder is gone') + ', this group works without it' : g.projectRoot ? '' : ' · applies on next send')));
@@ -765,7 +933,7 @@ const GroupChat = (() => {
     // never touches them), so the workstream is re-adopted only when it moved — or the first time this page sees the group
     if (priorRevision !== group.revision || !membersById.has(group.id)) adopt(group);
     if (priorRevision !== group.revision) { active.groupRevision = group.revision; save(); }
-    participantsHeader($('gc-header'), group.members, !!group.paused, group.leadId);
+    participantsHeader($('gc-members'), group.members, !!group.paused, group.leadId);
     if (pickerFor === group.id && pickerRepaint) pickerRepaint(group);
     const log = $('gc-log'), anchor = readerPosition(log);
     /* RECONCILE, never rebuild. Every node is keyed and kept while its content is unchanged, so text you selected in an
@@ -773,7 +941,19 @@ const GroupChat = (() => {
     const previous = new Map([...log.children].filter(n => n._gcKey).map(n => [n._gcKey, n]));
     const nodes = [];
     const keep = (key, sig, build) => { let n = previous.get(key); if (!n || n._gcSig !== sig) { n = build(); n._gcKey = key; n._gcSig = sig; } nodes.push(n); return n; };
-    keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.projectGone, group.members, group.leadId, group.members.map(name), group.members.map(colorOf)]), () => masthead(group));
+    if (group.projectRoot || active.projectRoot || group.projectGone?.root) {
+      keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.projectGone]), () => masthead(group));
+    }
+    if (!group.messages.length && group.members.length > 1 && !group.turns.length) {
+      keep('start', JSON.stringify(group.members), () => {
+        const start = h('div', { class: 'gc-start' }), faces = h('div', { class: 'gc-faces', 'aria-hidden': 'true' });
+        for (const id of group.members.slice(0, 4)) faces.append(portrait({ id }, 36, 42));
+        const line = h('span');
+        line.append('Use ', h('strong', {}, '@all'), ' for everyone or ', h('strong', {}, '@name'), ' for one agent.');
+        start.append(faces, line);
+        return start;
+      });
+    }
     /* Speaker on every reply. An agent's name is the reply affordance: click it and the next
        message goes to that agent (no button under every bubble). The agent's roster colour
        carries the rail and the name, so who-said-what reads at a glance across N speakers. */
@@ -876,7 +1056,13 @@ const GroupChat = (() => {
       // a reply the Commander STOPPED says so; any other unfinished one stays "partial" (failed, cut off)
       const endedTurn = m.partial ? turnOf(m.turnId) : null;
       const unfinished = endedTurn && endedTurn.state === 'stopped' && /^stopped by you$/i.test(String(endedTurn.reason || '')) ? 'stopped by you · work did not complete' : 'partial · work did not complete';
-      const rowKey = JSON.stringify([m, content, attachments, group.members, name(m.author), colorOf(m.author), clock, askedQ && askedQ.question, m.partial && unfinished]);
+      const delivery = m.author !== 'user' && turnOf(m.turnId);
+      const omitted = delivery && [
+        delivery.imagesOmitted && 'The model received a request without its images.',
+        delivery.imagesOverBudget && 'Image skipped · attachment size limit reached.',
+        delivery.attachmentsMissing && 'Attachment unavailable.'
+      ].filter(Boolean).join(' ');
+      const rowKey = JSON.stringify([m, content, attachments, group.members, name(m.author), colorOf(m.author), clock, askedQ && askedQ.question, m.partial && unfinished, omitted]);
       const row = keep('m:' + m.id, rowKey, () => {
         const row = h('article', { class: 'gc-message cmsg' + (m.author === 'user' ? ' user' : ' agent'), 'data-message-id': m.id });
         const body = h('div', { class: 'body' });
@@ -891,6 +1077,7 @@ const GroupChat = (() => {
           const head = h('span', { class: 'cmsg-head' }); head.append(who, h('span', { class: 'cmsg-ts' }, clock));
           row.dataset.ts = String(at.getTime()); row.append(head); if (asked) row.append(asked); row.append(body);
         } else { row.append(who); if (asked) row.append(asked); row.append(body); }
+        if (omitted) row.insertBefore(h('small', { class: 'gc-image-omitted' }, omitted), body);
         if (m.partial) row.append(h('small', { class: 'gc-partial' }, unfinished));
         if (attachments.length) renderMessageAttachments(row, group.id, attachments);
         row.append(copyKey(content));
@@ -1107,14 +1294,19 @@ const GroupChat = (() => {
     row.append(view);
   }
   function recipientLabel() {
-    const e = $('gc-recipients'); e.replaceChildren();
-    showMode();
+    const e = $('gc-recipients'), route = addresses($('chat-input')?.value);
+    showMode(route);
     const aim = active?.id + '|' + selected.join() + '|' + (replyTo || '');
     if (aim !== aimed && typeof Composer !== 'undefined') Composer.touched();   // whom the words are for is saved with them; a repaint that changed nothing must not put off the save of what is typed
     aimed = aim;
-    if (!selected.length) return;
-    e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, selected.map(name).join(', ')));
-    e.append(button('✕', () => { selected = []; replyTo = null; recipientLabel(); }));
+    const label = route.recipients.map(name).join(', ');
+    if (label === e._gcSig) return;
+    e._gcSig = label;
+    e.replaceChildren();
+    if (!label) return;
+    e.append(document.createTextNode('to'), h('span', { class: 'gc-to' }, label));
+    e.append(h('button', { type: 'button', class: 'bb', 'aria-label': 'Cancel reply to ' + label,
+      onclick: () => { selected = []; replyTo = null; recipientLabel(); $('chat-input').focus(); } }, '✕'));
   }
   /* Inline files belong to the message's author and version. Prefer its run's published copy, otherwise the
      newest copy that author had shared when the message was written. An old reply must never open a later
@@ -1361,22 +1553,78 @@ const GroupChat = (() => {
   /* ---------- THE @ MENU ----------
      Typing @ in ANY chat lists the crew over the message box: ↑/↓ move, Enter or Tab picks, Esc closes. Picking a
      member writes its handle; picking someone not in the chat adds them first (a direct chat becomes a group). */
-  function closeMentions() { mentionItems = []; mentionSel = 0; mentionCtx = null; const e = $('gc-mentions'); if (e) e.replaceChildren(); const input = $('chat-input'); if (input && input.removeAttribute) input.removeAttribute('aria-activedescendant'); }
+  function closeMentions() {
+    mentionItems = []; mentionSel = 0; mentionCtx = null;
+    const menu = $('gc-mentions'), input = $('chat-input');
+    if (menu) { menu.hidden = true; menu.replaceChildren(); }
+    if (input?.getAttribute?.('aria-controls') === 'gc-mentions') {
+      input.removeAttribute('aria-activedescendant');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-controls', 'chat-slash');
+    }
+  }
+  function sameMention() {
+    const box = $('chat-input');
+    return !!mentionCtx && box?.value === mentionCtx.original &&
+      (box.selectionStart == null || (box.selectionStart === mentionCtx.end && box.selectionEnd === mentionCtx.end));
+  }
   function mentionQuery() {
     const input = $('chat-input'); if (!input) return null;
     const v = String(input.value || ''); if (v[0] === '/') return null;   // the slash palette owns a leading /
     const caret = typeof input.selectionStart === 'number' ? input.selectionStart : v.length;
-    const m = v.slice(0, caret).match(/(?:^|\s)@([\w-]*)$/);
-    return m ? { q: m[1], start: caret - m[1].length - 1, end: caret, original: v } : null;
+    const prefix = v.slice(0, caret), m = prefix.match(/(?:^|\s)@([\w-]*)$/);
+    if (!m) return null;
+    // Never offer an invite on Enter inside a quote or while the caret is inside a code span or fence.
+    const plain = addressText(prefix);
+    if (!plain.endsWith('@' + m[1]) || plain.includes('`')) return null;
+    return { q: m[1], start: caret - m[1].length - 1, end: caret, original: v };
   }
   // the handle written into the message: the agent's name when it is one word no one else wears, else its stable id
   function handleFor(id) {
     const list = crew(), nm = list.find(a => a.id === id)?.name || id;
     const lower = nm.toLowerCase();
     const clash = list.some(a => a.id !== id && (a.name.toLowerCase() === lower || a.id === nm || a.name.toLowerCase().startsWith(lower + ' ')));
-    return /^[\w-]+$/.test(nm) && !clash ? nm : id;
+    return /^[\w-]+$/.test(nm) && !clash && lower !== 'all' ? nm : id;
+  }
+  // A picked handle names an agent, not a guess based on the words that follow it. Track the
+  // range in this chat's draft. Edits around it move it; edits to it make it ordinary text.
+  const mentionDrafts = new Map(), dispatchedMentions = new WeakMap();
+  function editMentions(id, text) {
+    const old = mentionDrafts.get(id);
+    if (!old || old.text === text) return old;
+    let start = 0, end = old.text.length, next = text.length;
+    while (start < end && old.text[start] === text[start]) start++;
+    while (end > start && next > start && old.text[end - 1] === text[next - 1]) { end--; next--; }
+    const picks = [];
+    for (const p of old.picks) {
+      const at = p.at >= end ? p.at + next - end : p.at;
+      if (p.at < end && p.at + p.handle.length + 1 > start) continue;
+      if ((at && !/\s/.test(text[at - 1])) || /[\w-]/.test(text.charAt(at + p.handle.length + 1))) continue;
+      picks.push({ ...p, at });
+    }
+    if (!picks.length) { mentionDrafts.delete(id); return; }
+    const draft = { text, picks }; mentionDrafts.set(id, draft); return draft;
+  }
+  function mentionBindings(id, value) {
+    const draft = mentionDrafts.get(id), text = String(value || '').trim();
+    if (!draft || draft.text.trim() !== text) return [];
+    // Match the server's offsets after trimming and skipping quotes and code. The same handle
+    // can occur twice, once picked and once typed as the start of a different agent's name.
+    const plain = addressText(text), picked = [];
+    for (const { at, handle, agentId } of draft.picks) {
+      const token = '@' + handle, prefix = addressText(draft.text.slice(0, at + token.length));
+      const pos = prefix.length - token.length;
+      if (prefix.endsWith(token) && plain.startsWith(prefix) && (!pos || /\s/.test(plain[pos - 1])) &&
+          !/[\w-]/.test(plain.charAt(prefix.length))) picked.push({ at: pos, handle, agentId });
+    }
+    dispatchedMentions.set(picked, draft);
+    return picked;
+  }
+  function clearMentionBindings(id, picked) {
+    if (dispatchedMentions.get(picked) === mentionDrafts.get(id)) mentionDrafts.delete(id);
   }
   function autocomplete() {
+    if (active) editMentions(active.id, $('chat-input').value);
     const e = $('gc-mentions'); if (!e) return;
     if (mentionBusy) return;
     const ctx = mentionQuery();
@@ -1395,58 +1643,112 @@ const GroupChat = (() => {
     mentionSel = Math.max(0, items.findIndex(i => i.id === prev));
     renderMentions();
   }
+  function markMention() {
+    const input = $('chat-input'), id = 'gc-mention-' + mentionSel;
+    input.setAttribute('aria-activedescendant', id);
+    const row = $(id);
+    row.setAttribute('aria-selected', 'true');
+    row.scrollIntoView?.({ block: 'nearest' });
+  }
   function renderMentions() {
-    const e = $('gc-mentions'); if (!e) return;
-    e.replaceChildren();
-    if (!mentionItems.length || !active) return;
+    const menu = $('gc-mentions');
+    if (!mentionItems.length || !active) return closeMentions();
     const inGroup = active.conversationMode === 'group', lead = name(active.agentId || 'agent');
+    const general = !inGroup && isGeneral(active);
+    const list = h('div', { class: 'gc-options scrolly' });
+    const invite = inGroup ? 'Add to this chat' : general ? 'New group with ' + lead : 'Start a group with ' + lead;
+    const heading = mentionItems[0].member ? 'Mention' : invite;
+    const head = h('div', { class: 'gc-pop-head', role: 'presentation' }, heading);
+    head.append(h('span', { class: 'gc-keys', 'aria-hidden': 'true' }, '↑↓ select · Enter'));
+    menu.replaceChildren(head, list);
     mentionItems.forEach((item, i) => {
-      const row = h('button', { type: 'button', class: 'gc-mention', role: 'option', id: 'gc-mention-' + i, 'aria-selected': String(i === mentionSel),
-        onmousedown: ev => ev.preventDefault(),   // keep the caret in the message box
-        onclick: () => acceptMention(item) });
+      if (i && !item.member && mentionItems[i - 1].member) list.append(h('div', { class: 'gc-divider', role: 'presentation' }, invite));
+      const row = h('button', { type: 'button', class: 'gc-mention', role: 'option', id: 'gc-mention-' + i,
+        tabindex: '-1', 'aria-selected': String(i === mentionSel), 'data-agent': item.id,
+        onmousedown: ev => ev.preventDefault(), onclick: () => acceptMention(item) });
       if (mentionBusy) row.setAttribute('disabled', '');
-      const led = h('span', { class: 'gc-led', 'aria-hidden': 'true' }); const c = colorOf(item.id); if (c) led.style.background = c;
-      // from General the pick never converts General: a new group opens beside it (startGroup), so the row says so
-      const what = item.all ? 'everyone here' : item.member ? 'in this chat' : inGroup ? 'adds to this chat' : isGeneral(active) ? 'opens a group chat with ' + lead + ' beside General' : 'starts a group with ' + lead;
-      row.append(led, h('span', { class: 'gc-mn' }, item.all ? '@all' : item.name), h('span', { class: 'gc-mt' }, what));
-      e.append(row);
+      if (item.all) {
+        const faces = h('span', { class: 'gc-all', 'aria-hidden': 'true' });
+        for (const id of group.members.slice(0, 2)) faces.append(portrait({ id }, 22, 26));
+        row.append(faces);
+      } else row.append(portrait(item, 28, 32));
+      const label = item.all ? '@all' : item.name;
+      const title = h('span', { class: 'gc-mn' }, label);
+      const color = colorOf(item.id); if (color) title.style.color = color;
+      const action = item.all ? 'Everyone' : !item.member ? '+ Add' : item.id === group.leadId ? 'Lead' : 'Member';
+      const handle = item.all ? 'all' : handleFor(item.id);
+      const detail = item.member ? 'In this chat' : invite + (general ? ' beside General' : '');
+      row.setAttribute('aria-label', label + ', ' + action + ', ' + detail);
+      row.append(title);
+      if (handle !== label && !item.all) row.append(h('span', { class: 'gc-handle' }, '@' + handle));
+      row.append(h('span', { class: 'gc-mt' + (item.member ? '' : ' gc-invite') }, action));
+      list.append(row);
     });
-    if (mentionItems.some(i => !i.member)) e.append(h('div', { class: 'gc-mention-note' }, mentionBusy ? 'Adding…' : '↑↓ choose · Enter adds · adding an agent shares this conversation and its files'));
-    const input = $('chat-input'); if (input) input.setAttribute('aria-activedescendant', 'gc-mention-' + mentionSel);
-    const sel = e.querySelector ? e.querySelector('[aria-selected="true"]') : null; if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+    if (mentionItems.some(i => !i.member)) menu.append(h('div', { class: 'gc-mention-note', role: 'presentation' },
+      mentionBusy ? 'Adding…' : general ? 'Opens beside General. Your current chat stays here.' : 'Added agents can see this conversation and its files.'));
+    menu.hidden = false;
+    const input = $('chat-input');
+    input.setAttribute('aria-controls', 'gc-mentions');
+    input.setAttribute('aria-expanded', 'true');
+    markMention();
   }
   async function acceptMention(item) {
     const ctx = mentionCtx, input = $('chat-input');
     if (!item || !ctx || !input || mentionBusy) return;
-    if (input.value !== ctx.original) return autocomplete();
-    const ws = active;
+    if (!sameMention()) return closeMentions();
+    const ws = active, target = selected, inGroup = ws?.conversationMode === 'group';
+    // Reject a reserved address before an invitation could share the conversation.
+    const handle = item.all ? 'all' : handleFor(item.id);
+    if (!item.all && handle.toLowerCase() === 'all') {
+      closeMentions();
+      return showError(new Error('@all reaches everyone. Give this agent a unique name to mention them individually.'));
+    }
     if (!item.member) {
+      let destination = ws.id;
       mentionBusy = true; renderMentions();
       try {
         if (ws.conversationMode === 'group') {
           const result = await api({ op: 'invite', id: ws.id, agentId: item.id });
           if (active?.id === ws.id) { group = result; adopt(result); paint(); }   // record the new member now, so the rail lists the group under them
-        } else await startGroup(ws, [item.id]);
-      } catch (e) { mentionBusy = false; closeMentions(); showError(e); return; }
-      mentionBusy = false;
+        } else destination = (await startGroup(ws, [item.id])).id;
+      } catch (e) {
+        if (active?.id === ws.id) { closeMentions(); showError(e); }
+        return;
+      } finally { mentionBusy = false; }
+      // A slow invite may finish in another chat. Its target, draft and focus belong to that chat.
+      if (active?.id !== destination) return;
     }
-    const handle = item.all ? 'all' : handleFor(item.id);
-    // the box may have moved on while the agent was being added: splice into what is there NOW, never the snapshot
+    // A new reply target or a rewritten draft belongs to the user, even in the same chat.
+    // A direct chat becoming a group rebinds the box (and replaces its empty selection).
     const cur = input.value, head = ctx.original.slice(0, ctx.end);
-    if (cur.slice(0, ctx.end) === head) {
-      input.value = cur.slice(0, ctx.start) + '@' + handle + ' ' + cur.slice(ctx.end).replace(/^ /, '');
-      const caret = cur === ctx.original ? ctx.start + handle.length + 2 : input.value.length; if (input.setSelectionRange) input.setSelectionRange(caret, caret);
+    if (!cur.startsWith(head) || (inGroup && selected !== target)) {
+      if (mentionCtx === ctx) closeMentions();
+      return;
     }
-    draftKey = null; selected = []; replyTo = null; recipientLabel(); closeMentions(); if (input.focus) input.focus();
+    input.value = cur.slice(0, ctx.start) + '@' + handle + ' ' + cur.slice(ctx.end).replace(/^ /, '');
+    const kept = editMentions(active.id, input.value)?.picks || [];
+    if (!item.all) {
+      const picks = kept.filter(p => p.at !== ctx.start);
+      picks.push({ at: ctx.start, handle, agentId: item.id });
+      mentionDrafts.set(active.id, { text: input.value, picks });
+    }
+    const caret = cur === ctx.original ? ctx.start + handle.length + 2 : input.value.length; if (input.setSelectionRange) input.setSelectionRange(caret, caret);
+    selected = []; replyTo = null; recipientLabel(); closeMentions(); if (input.focus) input.focus();
+    if (typeof Composer !== 'undefined') Composer.touched?.();
     if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput();
   }
   // Chat's composer keydown asks here first: while the @ menu is open it owns ↑ ↓ Enter Tab Esc
   function mentionKey(e) {
     const list = $('gc-mentions');
     if (!mentionItems.length || !list || !list.children.length) return false;
-    if (!mentionCtx || $('chat-input')?.value !== mentionCtx.original) { closeMentions(); return false; }   // stale menu: the box moved on
+    if (!sameMention()) { closeMentions(); return false; }
     const n = mentionItems.length;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mentionSel = (mentionSel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderMentions(); return true; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      $('gc-mention-' + mentionSel).setAttribute('aria-selected', 'false');
+      mentionSel = (mentionSel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      markMention(); return true;
+    }
     if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); acceptMention(mentionItems[mentionSel]); return true; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMentions(); return true; }
     return false;
@@ -1459,6 +1761,7 @@ const GroupChat = (() => {
     const list = crew(), out = [];
     for (const m of plain.matchAll(/(?:^|\s)@(?=[\w-])/g)) {
       const rest = plain.slice(m.index + m[0].length), hd = rest.match(/^[\w-]+/)[0];
+      if (hd.toLowerCase() === 'all') continue;   // a broadcast must never invite an individual
       const named = list.filter(a => rest.slice(0, a.name.length).toLowerCase() === a.name.toLowerCase() && !/[\w-]/.test(rest.charAt(a.name.length)));
       const best = Math.max(0, ...named.map(a => a.name.length)), longest = named.filter(a => a.name.length === best);
       const exact = best > hd.length ? null : list.find(a => a.id === hd);
@@ -1483,25 +1786,53 @@ const GroupChat = (() => {
     return true;
   }
 
+  function confirmSend(id, originalTarget, picked) {
+    unconfirmed.delete(id);
+    clearMentionBindings(id, picked);
+    // A click always installs a fresh target array, even when it names the same agent again.
+    // Consume only what the submitted message used, whether this chat is still open or not.
+    if (aims.get(id)?.selected === originalTarget) aims.delete(id);
+    if (active?.id !== id) return;
+    if (selected === originalTarget) { selected = []; replyTo = null; }
+    if (mentionCtx && !sameMention()) closeMentions();
+    say('');
+    recipientLabel();
+  }
+
   async function sendText(value, options = {}) {
     if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
     const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
-    const reply = replyTo, recipients = [...selected], key = draftKey || (draftKey = uid()); busy = true;
+    const originalTarget = selected, text = String(value || '').trim();
+    const picked = mentionBindings(id, text);
     const projectRoot = active.projectRoot || group?.projectRoot;
-    const { addressed, everyone } = addresses(value);
+    const { addressed, everyone, recipients, reply } = addresses(value);
     const round = !addressed && !reply && !recipients.length && mode !== 'lead';
     const independent = mode === 'independent' && (round || everyone);
+    // Use the actual routing decision, never just the words. A changed target must not
+    // receive the receipt for a different message. A retry must not answer a new question.
+    const action = JSON.stringify([text, reply, recipients, picked, round, independent,
+      projectRoot || '', (options.attachments || []).map(f => f.id)]);
+    let attempt = unconfirmed.get(id);
+    if (attempt?.action !== action) {
+      const question = group?.questions?.find(q => q.state === 'pending');
+      const answering = question && !addressed && !options.attachments?.length &&
+        (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId));
+      attempt = { action, key: uid(), questionId: answering ? question.id : null };
+    }
+    busy = true;
     try {
-      const question = (group?.questions || []).find(q => q.state === 'pending');
-      // a plain reply — or one aimed at the asker (their name clicked) — answers the waiting question
-      if (question && !/(?:^|\s)@/.test(value) && (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId)) && !options.attachments?.length) {
-        await answerQuestion(id, question.id, String(value).trim()); draftKey = null; return true;
+      if (attempt.questionId) {
+        unconfirmed.set(id, attempt);
+        await answerQuestion(id, attempt.questionId, text);
+        confirmSend(id, originalTarget, picked);
+        return true;
       }
       const artifactIds = [];
       for (const file of options.attachments || []) {
         const attachmentKey = id + ':' + file.id;
         if (sharedAttachments.has(attachmentKey)) { artifactIds.push(sharedAttachments.get(attachmentKey)); continue; }
-        const response = await fetch('/api/file?agent=' + encodeURIComponent(agentId) + '&path=' + encodeURIComponent(file.path));
+        const owner = (typeof Composer !== 'undefined' && Composer.attachmentOwner?.(file)) || agentId;
+        const response = await fetch('/api/file?agent=' + encodeURIComponent(owner) + '&path=' + encodeURIComponent(file.path));
         if (!response.ok) throw new Error('Could not share ' + file.name);
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (bytes.length > 8 * 1024 * 1024) throw new Error('Group files can be up to 8 MiB each. ' + file.name + ' is still attached.');
@@ -1512,15 +1843,20 @@ const GroupChat = (() => {
         sharedAttachments.set(attachmentKey, artifact.id); artifactIds.push(artifact.id);
       }
       // a paused group (E-STOP, a restart, PAUSE) resumes INSIDE the send, only once the message is valid
-      const result = await api({ op: 'send', id, key, text: String(value || '').trim() || 'Please review the attached files.', replyTo: reply,
-        recipients: addressed ? [] : recipients, artifactIds, ...(paused ? { resume: true } : {}),
+      unconfirmed.set(id, attempt);
+      const result = await api({ op: 'send', id, key: attempt.key, text: text || 'Please review the attached files.', replyTo: reply,
+        recipients, ...(picked.length ? { picked } : {}), artifactIds, ...(paused ? { resume: true } : {}),
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
-      aims.delete(id);
-      if (active?.id === id) { group = result; closeMentions(); selected = []; replyTo = null; draftKey = null; notice = ''; $('gc-notice').textContent = ''; paint(); }
+      confirmSend(id, originalTarget, picked);
+      if (active?.id === id && !(group?.revision > result.revision)) { group = result; paint(); }
       return true;
-    } catch (e) { showError(e); return false; } finally { busy = false; }
+    } catch (e) {
+      if (active?.id === id) showError(e);
+      else if (typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
+      return false;
+    } finally { busy = false; }
   }
   function isBusy() { return !!(group && group.id === active?.id && group.turns.some(t => ['queued', 'held', 'connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping'].includes(t.state))); }
   async function stop() {
@@ -1561,24 +1897,24 @@ const GroupChat = (() => {
       let saving = null, status = '', statusOk = false;
       const membersNow = () => current ? current.members : [origin?.agentId || 'agent'];
       const leadNow = () => current ? current.leadId : (origin?.agentId || 'agent');
-      const dup = id => roster.filter(r => r.name === roster.find(a => a.id === id)?.name).length > 1;
-      const label = id => name(id) + (dup(id) ? ' (' + id + ')' : '');
-      const search = roster.length > 6 ? h('input', { type: 'search', class: 'key-input', placeholder: 'Find an agent by name', 'aria-label': 'Find an agent by name' }) : null;
+      const nameCounts = new Map();
+      for (const a of roster) nameCounts.set(a.name, (nameCounts.get(a.name) || 0) + 1);
+      const search = roster.length > 6 ? h('input', { type: 'search', class: 'gc-search', placeholder: 'Find an agent by name', 'aria-label': 'Find an agent by name' }) : null;
       if (search) dialog.append(search);
       const inHead = h('div', { class: 'gc-sect-h' }), inList = h('div', { class: 'gc-sect-list', role: 'list', 'aria-label': 'Agents in this chat' });
       const outHead = h('div', { class: 'gc-sect-h' }), outList = h('div', { class: 'gc-sect-list', role: 'list', 'aria-label': 'Agents you can add' });
-      const outEmpty = h('div', { class: 'gc-empty' });
+      const outEmpty = h('div', { class: 'gc-empty', role: 'status' });
       const inSect = h('div', { class: 'gc-sect in' }), outSect = h('div', { class: 'gc-sect out' });
       inSect.append(inHead, inList); outSect.append(outHead, outList, outEmpty);
       dialog.append(inSect, outSect);
       const hint = h('p', { class: 'gc-hint' }); dialog.append(hint);
       const errors = h('p', { role: 'alert' }); dialog.append(errors);
       const footer = h('div', { class: 'gc-picker-footer' }), delta = h('span', { class: 'gc-delta', 'aria-live': 'polite' });
-      const done = button('DONE', close); done.classList.add('primary');
+      const done = button('DONE', close); done.classList.add('primary', 'refit-primary');
       footer.append(delta, done); dialog.append(footer);
       async function setLead(agentId) {
         if (saving || !current || !current.members.includes(agentId) || current.leadId === agentId) return;
-        saving = agentId; status = 'Changing lead…'; statusOk = false; errors.textContent = ''; render();
+        saving = { id: agentId, action: 'lead' }; status = 'Changing lead…'; statusOk = false; errors.textContent = ''; render();
         try {
           const result = await api({ op: 'configure', id: current.id, revision: current.revision, leadId: agentId });
           if (result.leadId !== agentId) throw new Error('Lead change was not confirmed. Reopen the group and try again.');
@@ -1590,7 +1926,7 @@ const GroupChat = (() => {
       }
       async function change(agentId, add) {
         if (saving) return;
-        saving = agentId; errors.textContent = ''; status = (add ? 'adding ' : 'removing ') + name(agentId) + '…'; statusOk = false; render();
+        saving = { id: agentId, action: add ? 'add' : 'remove' }; errors.textContent = ''; status = (add ? 'adding ' : 'removing ') + name(agentId) + '…'; statusOk = false; render();
         try {
           if (!current) current = await startGroup(origin, [agentId]);
           else {
@@ -1604,41 +1940,58 @@ const GroupChat = (() => {
       }
       function row(a, inChat) {
         // NO SENTENCES UNDER TILES (walk 10-14 #9): portrait + name; the agent's description is the row's hover tip
-        const about = describe(a.id);
-        const r = h('div', { class: 'gc-row' + (inChat ? ' in' : ''), role: 'listitem', 'data-agent-name': label(a.id).toLowerCase(), ...(about ? { title: about, 'aria-description': about } : {}) });
-        const led = h('span', { class: 'gc-led', 'aria-hidden': 'true' }); if (colorOf(a.id)) led.style.background = colorOf(a.id);
-        // the agent's own skin (the shared thumb path every crew surface uses); a skin still loading shows the silhouette
-        const pic = h('span', { class: 'gc-pic', 'aria-hidden': 'true' });
-        if (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) pic.innerHTML = AgentPortraits.thumbHTML(App.agents?.().find(x => x.id === a.id) || a, 32, 38, 'gc-av');
-        const idc = h('div', { class: 'gc-id' }); idc.append(h('span', { class: 'gc-nm' }, label(a.id)));
-        r.append(led, pic, idc);
-        if (inChat && a.id === leadNow()) { r.append(h('span', { class: 'gc-lead', 'data-tip': 'Handles lead replies and comparisons' }, 'lead')); return r; }
+        const about = describe(a.id), label = name(a.id) + (nameCounts.get(a.name) > 1 ? ' (' + a.id + ')' : '');
+        const r = h('div', { class: 'gc-row' + (inChat ? ' in' : ''), role: 'listitem', 'data-agent-name': label.toLowerCase(), ...(about ? { title: about, 'aria-description': about } : {}) });
+        const who = h('span', { class: 'gc-nm', title: label }, label);
+        const color = colorOf(a.id); if (color) who.style.color = color;
+        const pending = saving?.id === a.id ? saving.action : '';
+        r.append(portrait(a), who);
+        if (inChat && a.id === leadNow()) { r.append(h('span', { class: 'gc-lead', 'data-tip': 'Answers by default and compares replies when asked' }, 'lead')); return r; }
         if (inChat && current) {
-          const promote = button('MAKE LEAD', () => setLead(a.id));
+          const promote = button(pending === 'lead' ? 'SAVING…' : 'MAKE LEAD', () => setLead(a.id));
           promote.classList.add('gc-set-lead');
-          promote.setAttribute('aria-label', 'Make ' + label(a.id) + ' the lead');
-          promote.setAttribute('data-tip', 'Handles lead replies, comparisons and station tools for this chat');
+          promote.setAttribute('aria-label', 'Make ' + label + ' the lead');
+          promote.setAttribute('data-tip', 'Let ' + name(a.id) + ' handle default replies, comparisons and station tools');
           if (saving) promote.setAttribute('disabled', '');
           r.append(promote);
         }
-        const b = inChat ? button(saving === a.id ? 'REMOVING…' : '✕ REMOVE', () => change(a.id, false)) : button(saving === a.id ? 'ADDING…' : '+ ADD', () => change(a.id, true));
-        b.setAttribute('aria-label', (inChat ? 'Remove ' : 'Add ') + label(a.id) + (inChat ? ' from this chat' : ' to this chat'));
+        const b = inChat ? button(pending === 'remove' ? 'REMOVING…' : 'REMOVE', () => change(a.id, false)) : button(pending === 'add' ? 'ADDING…' : '+ ADD', () => change(a.id, true));
+        if (inChat) b.classList.add('danger');
+        b.setAttribute('aria-label', (inChat ? 'Remove ' : 'Add ') + label + (inChat ? ' from this chat' : ' to this chat'));
         if (saving) b.setAttribute('disabled', '');
         r.append(b); return r;
       }
-      function render() {
-        const q = (search?.value || '').toLowerCase(), chosen = membersNow();
-        const ins = roster.filter(a => chosen.includes(a.id)), outs = roster.filter(a => !chosen.includes(a.id));
-        inHead.replaceChildren('In this chat ', h('b', {}, String(ins.length)));
-        outHead.replaceChildren('Add to this chat');
-        inList.replaceChildren(...ins.map(a => row(a, true))); outList.replaceChildren(...outs.map(a => row(a, false)));
-        for (const r of [...inList.children, ...outList.children]) r.hidden = !!q && !r.dataset.agentName.includes(q);
+      function render(event) {
+        const q = (search?.value || '').trim().toLowerCase();
+        // A keystroke filters existing portraits. Only a change to the roster or a pending action rebuilds them.
+        if (event?.type !== 'input') {
+          const chosen = new Set(membersNow());
+          inList.replaceChildren(...roster.filter(a => chosen.has(a.id)).map(a => row(a, true)));
+          outList.replaceChildren(...roster.filter(a => !chosen.has(a.id)).map(a => row(a, false)));
+        }
+        function filter(list, head, title) {
+          let count = 0;
+          for (const r of list.children) {
+            r.hidden = !!q && !r.dataset.agentName.includes(q);
+            if (!r.hidden) count++;
+          }
+          const total = list.children.length;
+          head.replaceChildren(title, h('b', {}, count === total ? String(count) : count + ' of ' + total));
+          return count > 0;
+        }
+        // Searching only one list should give it the whole window, including on short screens.
+        const hasMembers = filter(inList, inHead, 'In this chat '), canAdd = filter(outList, outHead, 'Add to this chat ');
+        inSect.hidden = !hasMembers;
+        inSect.classList.toggle('solo', !canAdd);
+        outHead.hidden = outList.hidden = !canAdd;
+        outSect.hidden = !!q && hasMembers && !canAdd;
         outEmpty.replaceChildren();
-        if (!outs.length) { outEmpty.append('Your whole crew is already in this chat. Recruit more under CREW.'); }
-        hint.replaceChildren('Talk to one agent with ', h('b', {}, '@name'), '. ', h('b', {}, name(leadNow())), ' leads. Members see conversation history and shared files.');
+        if (q && !hasMembers && !canAdd) outEmpty.append('No matching agents. Try another name or clear the search.');
+        else if (!outList.children.length) outEmpty.append('Your whole crew is already in this chat. Recruit more under CREW.');
+        hint.replaceChildren('Talk to one agent with ', h('b', {}, '@name'), '. Members see chat history and shared files.');
         if (current?.projectRoot || (!isGeneral(origin) && origin?.projectRoot)) hint.append(' Project folder access follows each agent’s permissions.');
         if (current) shown = current.members.join('\n') + '|' + current.leadId;
-        delta.textContent = status || (current ? ins.length + (ins.length === 1 ? ' agent' : ' agents') + ' in this chat' : '+ ADD starts a group chat');
+        delta.textContent = status || (current ? '' : '+ ADD starts a group chat');
         delta.classList.toggle('ok', statusOk);
       }
       let shown = '';
@@ -1712,7 +2065,10 @@ const GroupChat = (() => {
   async function rename(id, title) { const state = await api(null, '?id=' + encodeURIComponent(id)); await api({ op: 'configure', id, revision: state.revision, title }); return true; }
   // a group the backend already lost is already gone: deleting or archiving it must still finish on this side
   const goneOk = e => { if (!/not found/i.test(e.message || '')) throw e; };
-  async function remove(id) { await api({ op: 'control', id, action: 'delete' }).catch(goneOk); states.delete(id); }
+  async function remove(id) {
+    await api({ op: 'control', id, action: 'delete' }).catch(goneOk);
+    states.delete(id); aims.delete(id); unconfirmed.delete(id); mentionDrafts.delete(id);
+  }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, aimOf, aimAt, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

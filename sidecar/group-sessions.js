@@ -243,7 +243,8 @@ function makeGroupSessions(d) {
         if (body.length > 100000) body = body.slice(0, 99960) + '\n[the rest of this message was cut when this chat became a group]';   // one huge paste must not block the conversion
         message(g, m.role === 'user' ? 'user' : String(m.agentId || b.originalAgentId || leadId),
           body, { imported: true, ...(m.role !== 'user' && m.projectRoot === projectRoot ? scope : {}),
-            ...(Number.isFinite(m.ts) ? { at: m.ts } : {}), ...(artifactIds.length ? { artifactIds } : {}) });
+            ...(Number.isFinite(m.ts) ? { at: m.ts } : {}), ...(artifactIds.length ? { artifactIds } : {}),
+            ...(missing.length ? { attachmentsMissing: missing.length } : {}) });
       }
       if (kickoff) { const origin = [...g.messages].reverse().find(m => m.author === 'user'); if (origin) turn(g, origin.id, leadId, { request: kickoff, kickoff: true }); }
       s.groups[id] = g;
@@ -263,23 +264,40 @@ function makeGroupSessions(d) {
     // An @handle is a member's stable id, or a member's NAME — the LONGEST member name the text after the @ starts
     // with, so "@RESEARCHER 2" (a name allocName mints, with a space) is RESEARCHER 2 and never RESEARCHER.
     const plain = String(b.text || '').replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
-    const crew = roster(), mem = crew.filter(a => here.includes(a.id)), ids = [];
+    const crew = roster(), ids = [], picked = new Map();
+    for (const p of Array.isArray(b.picked) ? b.picked : []) {
+      if (!Number.isInteger(p?.at) || picked.has(p.at)) fail('The selected mention changed. Pick the agent again.');
+      picked.set(p.at, p);
+    }
     for (const m of plain.matchAll(/(?:^|\s)@(?=[\w-])/g)) {
       const rest = plain.slice(m.index + m[0].length), h = rest.match(/^[\w-]+/)[0];
       if (h.toLowerCase() === 'all') return here.slice();
+      // A picker choice binds this occurrence to the selected ID. A removed agent's
+      // former name must never silently give their message to a different member.
+      const at = m.index + m[0].length - 1, pick = picked.get(at);
+      if (pick) {
+        if (pick.handle !== h) fail('The selected mention changed. Pick the agent again.');
+        const id = identifier(pick.agentId);
+        if (!here.includes(id)) fail('@' + h + ' is no longer in this chat. Pick another agent or add them again.');
+        if (!ids.includes(id)) ids.push(id);
+        picked.delete(at);
+        continue;
+      }
       // the longest NAME on the whole crew that the text starts with — so "@SCOUT 2" is SCOUT 2 even when only SCOUT
       // sits in this chat (then it is refused as "not in this chat", never sent to SCOUT)
       const hits = crew.filter(a => rest.slice(0, a.name.length).toLowerCase() === a.name.toLowerCase() && !/[\w-]/.test(rest.charAt(a.name.length)));
       const best = Math.max(0, ...hits.map(a => a.name.length)), longest = hits.filter(a => a.name.length === best);
-      const exact = best > h.length ? [] : mem.filter(a => a.id === h);   // a longer name beats a bare id token
-      const inChat = exact.length ? exact : longest.filter(a => here.includes(a.id));
+      const exact = best > h.length ? [] : crew.filter(a => a.id === h);   // a longer name beats a bare id token
+      const matches = exact.length ? exact : longest;
+      const inChat = matches.filter(a => here.includes(a.id));
       if (inChat.length === 1) { if (!ids.includes(inChat[0].id)) ids.push(inChat[0].id); continue; }
       if (inChat.length > 1) fail('Unknown or ambiguous @' + h + '; choose a participant from autocomplete');
-      const outside = longest.length ? longest : crew.filter(a => a.id === h);
+      const outside = matches;
       if (outside.length === 1) fail(outside[0].name + ' is not in this chat yet. Add them from the @ list, then send.');
       if (outside.length > 1) fail('Unknown or ambiguous @' + h + '; choose a participant from autocomplete');
       fail('Unknown @' + h + ': no one in this chat has that name. Pick an agent from the @ list, or wrap it in `backticks` to send it as text.');
     }
+    if (picked.size) fail('The selected mention changed. Pick the agent again.');
     if (ids.length) return ids;
     if (b.replyTo) {
       const m = g.messages.find(x => x.id === b.replyTo);
@@ -568,9 +586,14 @@ function makeGroupSessions(d) {
       const t = turns.get(agentId), m = t && replies.get(t.id);
       const reply = !m?.content?.trim() ? 'missing' : m.partial || t.state !== 'completed' ? 'partial' :
         shortened.has(m) ? 'truncated' : carried.has(m) ? 'complete' : 'omitted';
-      return { agentId, state: t?.state || 'missing', reply, messageId: m?.id || null };
+      return { agentId, state: t?.state || 'missing', reply, messageId: m?.id || null,
+        ...(t?.imagesOmitted ? { imagesOmitted: true } : {}),
+        ...(t?.imagesOverBudget ? { imagesOverBudget: t.imagesOverBudget } : {}),
+        ...(t?.attachmentsMissing ? { attachmentsMissing: t.attachmentsMissing } : {}) };
     });
+    const gaps = rows.some(r => r.imagesOmitted || r.imagesOverBudget || r.attachmentsMissing);
     return '\nCoordinator reply status for this request only: ' + JSON.stringify(rows) +
+      (gaps ? '\nName participants whose model omitted images (imagesOmitted), whose image budget skipped files (imagesOverBudget), or whose attachments were unavailable (attachmentsMissing). Do not count their replies as visual verification of those files.' : '') +
       '\nCompare only the participants’ actual responses identified above. Preserve disagreements. Explicitly name missing, partial, truncated or omitted responses. Do not infer an opinion or consensus from earlier messages or unfinished work.';
   }
   // Keep the user's attachments first, even when an older file was re-used. A peer reads by immutable
@@ -604,6 +627,7 @@ function makeGroupSessions(d) {
     const ids = origin?.artifactIds || [];
     let room = FILES_ALL;
     const rows = ids.map(id => g.artifacts.find(a => a.id === id && a.agentId === 'user')).filter(Boolean).map(a => {
+      if (typeof a.content !== 'string' || (!a.content && a.bytes !== 0)) return { file: a.name, note: 'unavailable' };
       const words = d.decodeFile(a).text;
       if (typeof words !== 'string') return { file: a.name, note: 'not text: it cannot be read here' };
       const part = words.slice(0, Math.min(FILE_ONE, room)); room -= part.length;
@@ -852,6 +876,8 @@ function makeGroupSessions(d) {
         if (spoke.length) output = spoke.at(-1).content;
         await update(id, state => {
           const current = state.turns.find(x => x.id === t.id);
+          Object.assign(current, ctx.attachmentReport);
+          if (result?.imagesOmitted === true) current.imagesOmitted = true;
           const waiting = (state.questions || []).some(q => q.turnId === t.id && q.state === 'pending');
           const stopped = ac.signal.aborted || current.state === 'stopping';
           // the run's OUTCOME decides (its own stamped end, else the facts its result carries): a cut-short reply is a partial turn
@@ -879,6 +905,7 @@ function makeGroupSessions(d) {
           const cur = state.turns.find(x => x.id === t.id);
           // claimed in the moment the barrier went up: refused before it began, so it is queued again, never failed
           if (/^UPDATE_/.test(e.code || '') && !output && cur.state !== 'stopping' && !ac.signal.aborted) { Object.assign(cur, { state: 'queued', reason: UPDATE_WAIT }); return; }
+          Object.assign(cur, ctx.attachmentReport);
           Object.assign(cur, { state: (state.questions || []).some(q => q.turnId === t.id && q.state === 'pending') ? 'waiting for answer' : ac.signal.aborted ? 'stopped' : 'failed', reason: e.message, endedAt: d.now() });
           if (['stopped', 'failed'].includes(cur.state)) retireApproval(cur);
           delete cur.approval;

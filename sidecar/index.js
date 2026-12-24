@@ -22405,10 +22405,10 @@ async function runOnceCore(o) {
   // a workflow stage with NO working folder says where its relative paths really land (#60/#81 follow-up) —
   // workflow runs only; reason-only self-talk keeps its system prompt verbatim
   if (workflowLine && !o.internal && !o.outputOnly) { const noFolder = workflowNoFolderLine(!!(o.workdir || o.projectRoot)); system = String(system || '') + noFolder; hostSystemTail += noFolder; }
-  // EVERY SURFACE'S ATTACHMENTS ARE EXPANDED HERE (run-paths review M3), now that this run's root is final (a line's or
-  // routine's folder, a re-scoped coordinated thread, a project chat): the note names the saved file the way THIS run's
-  // tools resolve it. COMMS and the channel hubs used to expand before runOnce, with no root or a stale one.
-  const directive = TurnDirective.capture(messages, { typedDirective: o.typedDirective, turnId: runStartExtra.turnId, recovery: o.recovery ? { title: o.recovery.sourceTitle } : null });   // the Commander's words, once, before files expand (e7dcb889; null = no user message)
+  // Capture once before expanding attachments here under the final run root (M3). A group's messages already
+  // carry attributed history and file labels. Only the originating user text belongs in its task brief and directive.
+  const directiveSource = Array.isArray(o.groupTools) && typeof o.typedDirective === 'string' ? [{ role: 'user', content: o.typedDirective }] : messages;
+  const directive = TurnDirective.capture(directiveSource, { typedDirective: o.typedDirective, turnId: runStartExtra.turnId, recovery: o.recovery ? { title: o.recovery.sourceTitle } : null });
   const windowCtx = { agentId, runId, directive, reused: turnReuse };
   messages = turnWindow.apply(messages, o, windowCtx);
   const windowStepped = windowCtx.step || null;   // W2.6: what a stepped window added to the posted one or left out of it (never set with the switch off)

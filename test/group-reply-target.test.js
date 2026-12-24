@@ -52,5 +52,18 @@ const { open } = require('./helpers/chat-rig.js');
   const touches = () => vm.runInContext('saves', p.ctx), shown = () => /More 1/.test(p.document.getElementById('gc-log').textContent);
   aim(); const picked = touches(); for (let i = 0; i < 2; i++) { p.station.groups.get(group).messages.push({ id: 'n' + i, author: 'finn', content: 'More ' + i, at: Date.now() }); await p.sleep(1100); await p.settle(); }
   A.eq([picked > 0, shown(), touches() - picked], [true, true, 0], 'picking FINN is saved, a repaint is not');
+  // An autocomplete choice must keep its ID, even when the visible name acquires a namesake.
+  p.document.getElementById('gc-recipients').querySelector('button').click(); await p.settle();
+  p.input.selectionStart = p.input.selectionEnd = 4;
+  p.type('@fin');
+  const row = p.document.querySelectorAll('.gc-mention').find(r => /FINN/i.test(r.textContent));
+  A.ok(!!row, 'FINN is available in the mention menu');
+  row.click(); await p.settle();
+  const words = p.box() + '2 more ideas';
+  p.type(words); await p.settle();
+  p = await p.reopen(); await p.go(p.Workstreams.get(group)); await p.settle();
+  A.eq(p.box(), words, 'the picked draft returns intact');
+  await p.send();
+  A.eq(sent().picked?.map(pick => pick.agentId), ['finn'], 'the original member ID survives reopening');
   A.report('group-reply-target');
 })();

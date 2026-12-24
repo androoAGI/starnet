@@ -1432,7 +1432,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1813,8 +1813,7 @@ const Chat = (() => {
     window.addEventListener('blur', reset);
   }
   function handleFiles(files) { Composer.attach(files); }
-  // wait for every still-uploading staged file to settle (resolve or fail) so a send never silently drops one
-  // that was mid-flight. Local-sidecar uploads are near-instant; this is a very short await in practice.
+  // Wait for pending uploads to settle before sending so an in-flight attachment cannot disappear.
   async function settleAttachments() {
     const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
     if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
@@ -1822,6 +1821,7 @@ const Chat = (() => {
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
     if (typeof Composer !== 'undefined') Composer.touched(true);
+    if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.();
     if (pendingAtts.length) retireStarters();
     if (pendingAtts.length && typeof RepeatIntent !== 'undefined') RepeatIntent.clear();
     if (!attachStrip) return;
@@ -11554,7 +11554,7 @@ const Chat = (() => {
   }
   function closeSlash() {
     const pop = el('chat-slash'); if (pop) pop.hidden = true; slashItems = []; slashSel = 0; slashValueMode = null;
-    if (input) { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
+    if (input && input.getAttribute?.('aria-controls') !== 'gc-mentions') { input.removeAttribute('aria-activedescendant'); input.setAttribute('aria-expanded', 'false'); }
   }
   function moveSlash(d) { if (!slashItems.length) return; slashSel = (slashSel + d + slashItems.length) % slashItems.length; renderSlash(); }
   const SLASH_OPT_ID = i => 'slash-opt-' + i;   // stable per-position option id for aria-activedescendant
