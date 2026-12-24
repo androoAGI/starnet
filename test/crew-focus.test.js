@@ -441,6 +441,12 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
       ({classList:{contains:()=>on}},(w,a)=>did.push('open '+w.id+' '+a),id=>({scrollIntoView:o=>did.push('see '+id+' '+o.block)}),f=>f());return did.join();};
     ok(run(true)==='open w9 zed,see zed center','a recruit is shown in the crew list, card open');
     ok(run(false)==='','and without the crew list nothing is touched');
+    // another room was chosen: going to every room folds the cards, and that has to happen before this one opens, not after
+    const room={id:'lab'}, open=new Set(['old','keep']);
+    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
+      ({activeRoomId:()=>room.id,showsAgent:()=>!room.id,belongsToRoom:()=>true,setRoom(id){room.id=id;}},open,new Set(['keep']),new Map(),{style:{removeProperty(){}}},'',()=>{},()=>{},id=>open.add(id));
+    eq([reveal({id:'w9'},'zed'),[...open]],['',['keep','zed']],'and its card is still open when the list is drawn');
+    ok(/if\(!mode\) rescope\(\);/.test(railSource),'the drawing uses the same step');
     ok(/if \(ws && typeof CrewRail !== 'undefined'\) CrewRail\.arrived\(ws, id\);/.test(fnBody(readFrontendFile('app/app.js'),'function summonAgent(')),'recruiting asks for it, a helper made in the background does not');}
   // a row held after its news was read wears the chat's name of now, not the one it had when it was pressed
   {const names=load('crewactivity','CrewActivity',{Workstreams:{get:id=>id==='w'&&{id}},App:{sessionDisplayName:()=>'Prices in Boston'}});
@@ -511,7 +517,24 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     const page=(...a)=>{const p=A.page(busy,...a);return [p.rows.map(r=>r.key).join(''),p.cut,p.more];};
     eq([page(null,false),page(null,true),page({key:'c',wsId:'c',slot:4},true),page({key:'c',wsId:'c',slot:1},false)],
       [['qwpo',4,'1 more'],['qwpoc',4,'1 more'],['qwpoc',4,'1 more'],['qcpo',4,'1 working']],'pinned chats stand under the first two rows, never in the fold, and the row being read keeps its place');
+    // pressed further down than the first two, a pinned chat stays where it stands
+    const four=['a','b','c','d'].map(k=>row(k,'read',{pinned:true}));
+    eq(A.page(four,{key:'d',wsId:'d',slot:3},false).rows.map(r=>r.key).join(''),'abcd','a pinned chat you press does not jump up');
     eq(A.page([row('p','read',{pinned:true})],null,false),{rows:[row('p','read',{pinned:true})],cut:2,more:''},'one pinned chat alone: one row, nothing folded');
+  }
+  // a pin holds the chat, whatever stands for it now: its question, its job or itself, and one row of them
+  {
+    const run=(w,needs,jobs)=>{
+      const C=load('crewactivity','CrewActivity',{Workstreams:{homeOf:id=>id,get:id=>id===w.id?w:null,unread:()=>false},Channels:{runIdOf:()=>'',isBusy:()=>false},ContextStrip:{detail:()=>''},RoomScope:{strictlyInRoom:()=>true,showsAgent:()=>true},
+        App:{sessionDisplayName:x=>x.title,railRowState:()=>({unread:false,meta:''}),railHasAgent:()=>false},NeedsYou:{kindLabel:q=>q.said}});
+      const rows=C.collect({sessions:[w],needs,jobs,agents:['nova'],scope:''}).get('nova')||[];
+      return C.rest(rows,null).map(r=>r.key).join();
+    };
+    const w={id:'w1',title:'Prices',agentId:'nova',pinned:true,runIds:['r2']}, failed={key:'f1',kind:'failed',said:'Run failed',wsId:'w1',aid:'nova'};
+    const job=(id,state='ready')=>({key:id,runId:id,state,wsId:'w1',agentId:'nova',title:'Prices'});
+    eq([run(w,[],[]),run(w,[failed],[]),run(w,[],[job('r2')]),run(w,[],[job('r1'),job('r2')]),run({...w,runIds:[]},[],[{...job('r3'),runId:''},{...job('r4'),runId:''}])],
+      ['chat:w1','need:f1','work:r2','work:r2','work:r3'],'a pinned chat stays in a folded card when its run failed or its job is done');
+    eq([run({...w,pinned:false},[failed],[]),run({...w,archived:true},[],[job('r2')])],['',''],'without the pin, or put away, it folds with the rest');
   }
   // the real close and open, over a real store: closing holds through a restart, opening ends it
   const kept={}, names=['keepShut','openCard','closeCard'].map(n=>functionSourceIn(railSource,n)).join('\n');
