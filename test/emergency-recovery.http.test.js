@@ -25,7 +25,12 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture');
     await json('POST', '/api/cron/arm', { enabled: false });
     await json('POST', '/api/autonomy/posture', { posture: { initiative: 'wait', reach: 'sandbox', leashPerDay: 2 } });
     const before = permissions();
+    // every open window hears of the stop (chat.js holdWaiting: a message that waits for its file goes back to the person)
+    const cut = new AbortController(), feed = await host.request('/api/channels/events?' + require('./_httpToken.js').sseQuery(host.token), { signal: cut.signal });
+    const told = (async () => { let all = ''; const dec = new TextDecoder(); try { for await (const chunk of feed.body) { all += dec.decode(chunk, { stream: true }); if (all.includes('"station.halted"')) return true; } } catch (_) { /* closed below */ } return false; })();
+    const limit = setTimeout(() => cut.abort(), 8000);
     assert.equal((await json('POST', '/api/halt', {})).body.cronHaltPersisted, true);
+    assert.equal(await told, true, 'the stop is announced to the open windows'); clearTimeout(limit); cut.abort();
     await status(true);
     await host.restart();
     await status(true);

@@ -7980,7 +7980,7 @@ const Chat = (() => {
   let bgExitWired = false;
   function wireBgExit() {
     if (bgExitWired || typeof U === 'undefined' || !U.bus) return;
-    bgExitWired = true;
+    bgExitWired = true;   U.bus.on('station.halted', holdWaiting);
     U.bus.on('shell.bg.exit', p => {
       try {
         if (!p || !p.bgId || !log) return;
@@ -9810,14 +9810,14 @@ const Chat = (() => {
       log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus();
     }
   }
-  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the
-  // DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
+  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
   // a run this page did not start (a phone task, a schedule, delegated work) held chat `id` and is over. Of what was typed behind it the station knows what that run read (reconcileSentNow). The rest goes on when the run ended by itself (goOn), and back to the person when it did not.
   function runOver(id, goOn) {
     if (!goOn && (queued.get(id) || []).length) stoppedOutside.add(id);
     if (sentNow.has(id)) { releaseSentNow(id); reconcileSentNow(Workstreams.get(id)); }
     flushQueued(id);
   }
+  function holdWaiting() { for (const [id, all] of [...queued]) { const here = activeWs && activeWs.id === id, groups = all.filter(e => e && e.group); for (const e of groups) if (e.going) e.order.paused = false; else if (!here) backInBox(id, e); if (here && (groups.length || !Channels.isBusy(id))) restoreQueued(id); else if ((queued.get(id) || []).some(e => !(e && e.group))) stoppedOutside.add(id); } }   // E-STOP, from wherever: nothing that waits in any chat goes out after it, not even with no run there to stop (a file still uploading, a paused group a new message would resume). A chat with a run of its own: as that ends
   function flushQueued(id) {   // after a stop from outside the chat the waiting messages go in the message box, once it is on screen
     if (stoppedOutside.has(id)) { if (activeWs && activeWs.id === id) { stoppedOutside.delete(id); restoreQueued(id); } return; }
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
