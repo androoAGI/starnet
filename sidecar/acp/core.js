@@ -286,14 +286,14 @@
      the exact string POST /api/consent wants, so nothing has to be translated on the way back — and an
      UNRECOGNISED answer is coerced to 'deny' by the sidecar, which is the fail-closed direction. */
   // A COMMAND (GHSA-2hpj #4: the station stamps the ask exactCommand) is offered once or reject (final review B6). Its
-  // "for this session" is confirmed in the StarNet window, which an editor cannot reach, so it could only ever be applied
-  // once; an option that promised the session would be a promise not kept. onPermission still sends a 'session' answer
+  // "for this task" is confirmed in the StarNet window, which an editor cannot reach, so it could only ever be applied
+  // once; an option that promised the task would be a promise not kept. onPermission still sends a 'session' answer
   // for a command as once (a client that kept an older option list)
   function permissionOptions(q) {
     const once = { optionId: 'once', name: 'Allow once', kind: 'allow_once' };
     const deny = { optionId: 'deny', name: 'Reject', kind: 'reject_once' };
     if (q && q.exactCommand === true) return [once, deny];
-    return [once, { optionId: 'session', name: 'Allow for the rest of this session', kind: 'allow_always' }, deny];
+    return [once, { optionId: 'session', name: 'Allow until this task ends', kind: 'allow_always' }, deny];
   }
 
   // ---------------------------------------------------------------------------
@@ -530,7 +530,7 @@
                confirmation code nobody here can type. A command is not offered it (permissionOptions); a client that answers
                it anyway (an older option list) is sent once instead, and the log says why. */
             if (chosen !== 'session' || !q || q.exactCommand !== true) return chosen;
-            log('"allow this exact command for this session" is confirmed in the StarNet window; allowed once instead');
+            log('"allow this exact command for this task" is confirmed in the StarNet window; allowed once instead');
             return 'once';
           })
           .then((decision) => callSidecar('POST', '/api/consent', { runId: runId, promptId: promptId, decision: decision }).then((r) => {
@@ -538,7 +538,7 @@
                window, which an editor cannot. The ask is not left waiting: it is allowed once, and the log says why. */
             const j = (r && r.json) || {};
             if (decision !== 'session' || !r || r.status !== 403 || (j.code !== 'desk_confirm_required' && j.code !== 'desk_only' && j.code !== 'desk_locked')) return r;
-            log('"allow for this session" is confirmed in the StarNet window; allowed once instead');
+            log('"allow for this task" is confirmed in the StarNet window; allowed once instead');
             return callSidecar('POST', '/api/consent', { runId: runId, promptId: promptId, decision: 'once' });
           }))
           .catch((e) => log('consent post failed: ' + ((e && e.message) || e)));

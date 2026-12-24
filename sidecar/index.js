@@ -17912,16 +17912,16 @@ function deskWords(action, d) {
     case 'device-desk-permissions': return { title: 'StarNet — phone permissions', verb: 'Allow',
       summary: 'Let the phone "' + o.name + '" (' + o.fingerprint + ') work with this computer’s own permissions?\n\nAgents on Full Access will act without asking when this phone gives them work.' };
     // fix-sec2, review 3, 6 and 7
-    case 'consent-session': if (o.command) return { title: 'StarNet — allow for this session', verb: 'Allow for this session',
+    case 'consent-session': if (o.command) return { title: 'StarNet — allow for this task', verb: 'Allow for this task',
       // GHSA-2hpj #4: a command's session grant is that exact command with these exact settings (final review B9), and its
       // words come last. One too long to show whole here is never asked for the session at all (commandSessionFits, B8)
       summary: 'Allow ' + who + ' to run this exact command' + (o.tool ? ' (' + o.tool + ')' : '') + ' again without asking, for the rest of this session? Any other command still asks.\n\n'
         + 'This covers only the command below with these exact settings: a different folder, time limit or background setting asks again.\n\n' + o.command };
-      return { title: 'StarNet — allow for this session', verb: 'Allow for this session',
-      summary: 'Allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking, for the rest of this session?\n\nEvery later request of this kind in the session is allowed, not only this one.' };
-    case 'routine-grants': return { title: 'StarNet — let a routine work unattended', verb: o.changed ? 'Keep allowing' : 'Allow unattended',
-      summary: (o.changed ? 'The routine "' + o.name + '" (' + o.agentName + ') is changing what it runs. Keep letting it ' : 'Let the routine "' + o.name + '" (' + o.agentName + ') ')
-        + o.grants + ' with nobody watching, every time it runs?' + (o.model ? '\n\nModel: ' + o.model : '') + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in Routines.' };
+      return { title: 'StarNet — allow for this task', verb: 'Allow for this task',
+      summary: 'Allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking, until this task ends?\n\nEvery later request of this kind in the task is allowed, not only this one.' };
+    case 'routine-grants': return { title: 'StarNet — let a schedule work unattended', verb: o.changed ? 'Keep allowing' : 'Allow unattended',
+      summary: (o.changed ? 'The schedule "' + o.name + '" (' + o.agentName + ') is changing what it runs. Keep letting it ' : 'Let the schedule "' + o.name + '" (' + o.agentName + ') ')
+        + o.grants + ' with nobody watching, every time it runs?' + (o.model ? '\n\nModel: ' + o.model : '') + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in SCHEDULES.' };
     case 'telegram-owner-pair': return { title: 'StarNet — pair a Telegram owner', verb: 'Make a pairing code',
       summary: (o.connecting ? 'Connect this station’s Telegram bot and make' : 'Make') + ' a one-time code that makes a Telegram account the OWNER of this station’s bot?\n\nThe owner can give your agents work from Telegram and answer their permission requests there.' };
     // review2 #1: Discord, Slack, Matrix, Signal and every agent's own Telegram bot

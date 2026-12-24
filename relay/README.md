@@ -9,7 +9,7 @@ StarNet runs on your computer. **StarNet Remote** puts the station in your pocke
 phone that reaches your own station from anywhere, with no port forwarding and no account. From the phone you can:
 
 - see your station: a picture drawn by the desk's own renderer, with the crew walking as their real sprites
-- see what needs you, and approve or deny it (Once, This session, Deny), or answer an agent's question
+- see what needs you, and approve or deny it (Once, This task, Deny), or answer an agent's question
 - see your crew: who is idle, who is working and on what, and who is waiting on you
 - give any agent a task, with pictures if you want, and watch the reply stream in live
 - read every session, the same ones the desk shows, and open the files the crew delivered
@@ -131,7 +131,7 @@ The full list with arguments is in the `gateway.js` header.
 
 **Laws that bind the phone:**
 
-- A phone approves **Once** or **This session**, or **Deny**. It never grants Always or Full Access: standing
+- A phone approves **Once** or **This task**, or **Deny**. It never grants Always or Full Access: standing
   grants are made at the desk.
 - For anything that RUNS (a command, a web request, a click, a message sent), a phone offers only Once and Deny, and
   a session answer is applied as Once (GHSA-2hpj #4).

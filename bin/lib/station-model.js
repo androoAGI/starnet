@@ -20,7 +20,7 @@ const RUN_FLOOR = 0.6;       // a slot with a run open but nothing done in it (a
 const RECENT_MS = 8000;      // how long "done" / "stopped" stays on a row before it settles to idle
 // what an answered ask granted, in the app card's own words (the station echoes what it APPLIED: a fresh-consent ask's
 // "always" comes back as once)
-const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this session' };
+const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this task' };
 // the asks the app answers fresh every time — once or deny, no standing answer (chat.js: login windows, the station's
 // leash, a plugin install), and every COMMAND (GHSA-2hpj #4: the station never records ALWAYS for one; the app card
 // offers no Always for it either, chat.js isCommandAsk)

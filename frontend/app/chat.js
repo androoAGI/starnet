@@ -4835,7 +4835,7 @@ const Chat = (() => {
   // the login window) grants this one call whatever grade another surface sent, so it settles in its own yes/no words
   function settledLabel(resp, own) {
     if (resp.decision === 'deny') return ((own && own.deny) || '✕ denied') + settledWhere(resp);
-    const words = { always: '✓ always allowed', session: '✓ approved for this session', full: '✓ full access' };
+    const words = { always: '✓ always allowed', session: '✓ approved for this task', full: '✓ full access' };
     const grade = own ? own[resp.decision] || (resp.decision === 'session' && own.always ? words.session : own.once) : words[resp.decision];
     return (grade || '✓ approved once') + settledWhere(resp);
   }
@@ -4881,7 +4881,7 @@ const Chat = (() => {
       workerAgentId: ev.workerAgentId || '', workerRunId: ev.workerRunId || '', workerStreamId: ev.workerStreamId || '', askedAt: ev.askedAt || Date.now() },
       // a tainted write's card keeps its file and source, and a fresh ask stays once-or-deny, when it is drawn again (review2 #12; breakage 9)
       ev.file ? { file: ev.file, taintedBy: ev.taintedBy || '', standing: ev.standing || '' } : {}, ev.fresh === true ? { fresh: true } : {},
-      // a command: its card offers no Always (GHSA-2hpj #4), and no "This session" for one too long to show whole (final
+      // a command: its card offers no Always (GHSA-2hpj #4), and no "This task" for one too long to show whole (final
       // review B8), also after a reload
       ev.exactCommand === true ? { exactCommand: true } : {}, ev.tooLongForSession === true ? { tooLongForSession: true } : {},
       ev.outsideContent === true ? (ev.outsideSource ? { outsideContent: true, outsideSource: String(ev.outsideSource) } : { outsideContent: true }) : {});
@@ -4906,7 +4906,7 @@ const Chat = (() => {
      wsId -> Map(tool -> Set(promptId)): a re-render of the same ask never counts as a second ask. */
   const askedTools = new Map();
   /* A COMMAND IS APPROVED ONE AT A TIME (GHSA-2hpj #4). The station never records ALWAYS for a command (shell, terminal,
-     background input, a check run): any yes approves that one call, and "for this session" covers that exact call only.
+     background input, a check run): any yes approves that one call, and "for this task" covers that exact call only.
      The station stamps the ask (exactCommand); the tool names are the same rule for an ask restored from an older save. */
   const EXACT_COMMAND_TOOLS = new Set(['shell.exec', 'shell.bg.write', 'terminal.start', 'terminal.write', 'verify.run']);
   function isCommandAsk(p) { return !!p && (p.exactCommand === true || EXACT_COMMAND_TOOLS.has(String(p.tool || ''))); }
@@ -4992,8 +4992,8 @@ const Chat = (() => {
       if (received && applyElsewhere) applyElsewhere(received);
       if (decision === 'full' && !res.fullSaved) { doneLabel = '✕ full access was not saved'; isDeny = true; }
       else if (decision !== 'full' && res.appliedDecision === 'deny' && decision !== 'deny') { doneLabel = '✕ approval was not applied'; isDeny = true; }
-      // the station approved this call only (final review B8: a command too long to show whole is never approved for the session)
-      else if (decision === 'session' && res.appliedDecision === 'once') doneLabel = '✓ approved once' + (res.answer && res.answer.tooLongForSession === true ? ' (too long to approve for the session)' : '');
+      // the station approved this call only (final review B8: a command too long to show whole is never approved for the task)
+      else if (decision === 'session' && res.appliedDecision === 'once') doneLabel = '✓ approved once' + (res.answer && res.answer.tooLongForSession === true ? ' (too long to approve for the task)' : '');
       btns.remove(); keepFocus(r.d); releaseCard(r.d);
       const tag = document.createElement('span');
       tag.className = 'consent-result' + (isDeny ? ' err' : '');
@@ -5039,15 +5039,15 @@ const Chat = (() => {
     } else {
       const agentName = (p && p.workerAgentId) ? askerName(p, ws) : name;
       // a command (GHSA-2hpj #4) has no Always: the station approves a command one at a time. Full access stays the
-      // agent's posture. "This session" (final review B7) runs this exact command, with these exact settings, again without
-      // asking until the session ends; the station confirms it at the desk, in a dialog that shows the whole command and
+      // agent's posture. "This task" (final review B7) runs this exact command, with these exact settings, again without
+      // asking until the run ends; the station confirms it at the desk, in a dialog that shows the whole command and
       // says what it covers. A command too long to show whole there is never offered it (B8), and the card still settles in
-      // these words when another surface answers "for this session"
+      // these words when another surface answers "for this task"
       const command = isCommandAsk(p);
       mk('Approve once', 'once', 'primary', '✓ approved once', false, command ? 'Run just this command. The next command asks again' : 'Allow just this one');
       if (!command) mk('Always', 'always', '', '✓ always allowed', false, 'Allow this kind of action from now on, without asking');
-      else if (p.tooLongForSession !== true) mk('This session', 'session', '', '✓ approved for this session (this exact command)', false, 'Run this exact command again without asking until this session ends. Only these exact settings: a different folder, time limit or background setting asks again. You confirm it first');
-      else labels.session = '✓ approved for this session (this exact command)';
+      else if (p.tooLongForSession !== true) mk('This task', 'session', '', '✓ approved for this task (this exact command)', false, 'Run this exact command again without asking until this task ends. Only these exact settings: a different folder, time limit or background setting asks again. You confirm it first');
+      else labels.session = '✓ approved for this task (this exact command)';
       mk('Full access', 'full', 'danger', '✓ full access', false, 'Give ' + agentName + ' full access: it stops asking before most actions, until you change it back');
       mk('Deny', 'deny', 'deny', '✕ denied', true);
       // a repeat ask's one line (what Always does), inside the keys' row so it leaves with them once the card is answered
