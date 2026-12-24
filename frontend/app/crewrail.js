@@ -10,9 +10,11 @@ const CrewRail = (() => {
   let focused, scope, menuAgent, held, tail=0;
   // An agent the Commander closed stays closed, also after a restart: its card is its head alone until it is opened again.
   // One nobody touched rests: live work and what waits on the Commander still stand under it.
-  const SHUT='starnet.crewrail.shut', shut=new Set();
-  try {for(const id of JSON.parse(localStorage.getItem(SHUT) || '[]')) if(typeof id==='string') shut.add(id);} catch(_) {}
-  function keepShut() {try {localStorage.setItem(SHUT,JSON.stringify([...shut].slice(-200)));} catch(_) {}}
+  // An agent whose chats are pinned open is as lasting: it stands open again after a restart.
+  const SHUT='starnet.crewrail.shut', PINS='starnet.crewrail.pins', shut=new Set();
+  for(const [key,into] of [[SHUT,shut],[PINS,pins]]) try {for(const id of JSON.parse(localStorage.getItem(key) || '[]')) if(typeof id==='string') into.add(id);} catch(_) {}
+  for(const id of pins) expanded.add(id);
+  function keepShut() {try {localStorage.setItem(SHUT,JSON.stringify([...shut].slice(-200)));localStorage.setItem(PINS,JSON.stringify([...pins].slice(-200)));} catch(_) {}}
   function openCard(id) {expanded.add(id);if(shut.delete(id)) keepShut();}
   function closeCard(id) {
     expanded.delete(id);pins.delete(id);shut.add(id);keepShut();
@@ -184,8 +186,12 @@ const CrewRail = (() => {
       }
       holdRow(id);sync();
       event.stopPropagation();
-      if(expanded.has(id)) closeCard(id);
-      else pick(id);
+      if(expanded.has(id)) {closeCard(id);return;}
+      // The gold "needs your OK" card lands on the question itself, not only on the list it stands in.
+      const asks=row.classList.contains('asking') && App.waitingSessionOf(id);
+      pick(id);
+      if(asks && asks!==Workstreams.activeId()) {picking=true;try {App.openWorkstream(asks);} finally {picking=false;sync();}}
+      unfoldInSight(id);
     },true);
     document.addEventListener('keydown',event=>{
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
@@ -193,7 +199,6 @@ const CrewRail = (() => {
         (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
-      if(mode==='projects' && event.target.closest('.ws-menu')) return;
       event.preventDefault();event.stopPropagation();
       if(!rooms.hidden) {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
       else if(mode) back();
@@ -210,13 +215,23 @@ const CrewRail = (() => {
   function onTop() {
     return !!menuTrigger || $('screen-game').classList.contains('cinema') || typeof Build!=='undefined' && Build.isOpen() ||
       typeof VoiceLive!=='undefined' && VoiceLive.isActive() || typeof Voice!=='undefined' && Voice.inVoiceMode() ||
-      !!document.querySelector('#model-dock:not([hidden]),#gd-agent-menu:not([hidden]),.wg-pop,.bb-group.open,.lw-card,.comms-lightbox');
+      !!document.querySelector('#model-dock:not([hidden]),#gd-agent-menu:not([hidden]),.wg-pop,.bb-group.open,.lw-card,.comms-lightbox,' +
+        '.ws-menu:not(#cf-tools),#gc-modes:not([hidden]),#gc-mentions:not([hidden])');
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);
     else sync();
   }
   function pick(aid) {openCard(aid);chosen=aid;choose(aid);}
+  // A card pressed at the lower edge opened below it, and nothing seemed to happen: its first chats come into view.
+  function unfoldInSight(id) {
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const d=drawers.get(id), row=rowFor(id);
+      if(!d || !row || !expanded.has(id)) return;
+      const view=stack.getBoundingClientRect(), top=row.getBoundingClientRect(), under=view.bottom-top.bottom, want=Math.min(top.height*3,d.root.scrollHeight*U.uiZoom());
+      if(under<want) stack.scrollTop+=Math.min(want-under,Math.max(0,top.top-view.top))/U.uiZoom();
+    }));
+  }
   function talk(aid) {
     if(!left?.classList.contains('cf-on')) return false;
     if(mode) back(null,true);
@@ -334,7 +349,18 @@ const CrewRail = (() => {
     if(tools.contains(b)) closeActions(action==='pin');
     // Let the original session owner create it, then leave the keyboard
     // in COMMS so the next keystroke goes into the new conversation.
-    if(b.id==='ws-new') {if(a) openCard(a);requestAnimationFrame(()=>$('chat-input')?.focus());}
+    if(b.id==='ws-new') {
+      if(a) openCard(a);
+      requestAnimationFrame(()=>{
+        // With every agent closed, the new chat stands under its agent as the open one: it had no row anywhere.
+        const w=Workstreams.active(), owner=w && (w.agentId || 'agent');
+        if(!a && !mode && owner && rowFor(owner)) {
+          if(shut.delete(owner)) keepShut();
+          anchor={key:'chat:'+w.id,wsId:w.id,title:App.sessionDisplayName(w),state:'read',id:owner,slot:0};sync();
+        }
+        $('chat-input')?.focus();
+      });
+    }
     if(action==='rooms') rooms.hidden=!rooms.hidden;
     if(action==='rename-room') { RoomScope.editRoom(b.dataset.room); return; }
     if(action==='room') {
@@ -349,7 +375,9 @@ const CrewRail = (() => {
     if(action==='pin' && a) {
       if(pins.has(a)) pins.delete(a);
       else {pins.add(a);openCard(a);}
+      keepShut();
     }
+    if(action==='pinned' && e.target.closest('.ws-runs')) {showRuns(b);return;}
     if(action==='pinned') activatePreview(b);
     if(action==='older') {
       const d=drawers.get(b.closest('.cf-drawer').dataset.owner);
@@ -418,8 +446,18 @@ const CrewRail = (() => {
   const CHAT='.cf-page > button.ws-row[data-session]';
   function chatMenu(b,at) {
     const key=b.querySelector('.ws-kebab'), r=(key || b).getBoundingClientRect();
-    App.sessionMenu(b.dataset.session,at?at.clientX:r.left,at?at.clientY:r.bottom+2,b);
+    App.sessionMenu(b.dataset.session || b.dataset.id,at?at.clientX:r.left,at?at.clientY:r.bottom+2,b);
   }
+  // A search result and a tile of Session Overview are chats too: the right button and the menu key open the same actions there.
+  const ELSEWHERE='.ws-search-hit[data-id],.cb-tile[data-session]';
+  document.addEventListener('contextmenu',e=>{
+    const chat=e.target.closest?.(ELSEWHERE);
+    if(chat && !e.target.closest('input')) {e.preventDefault();chatMenu(chat,e.clientX || e.clientY?e:null);}
+  });
+  document.addEventListener('keydown',e=>{
+    const chat=((e.shiftKey && e.key==='F10') || e.key==='ContextMenu') && e.target.closest?.(ELSEWHERE);
+    if(chat) {e.preventDefault();chatMenu(chat);}
+  });
   let trayCount=0;
   function drawer(id) {
     if(drawers.has(id)) return drawers.get(id);
@@ -450,7 +488,8 @@ const CrewRail = (() => {
   // current session, outstanding requests, live work or a focused title.
   function fold(d) {
     const items=Array.from(d.page.querySelectorAll('.ws-row'));
-    const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,:focus-within') &&
+    // An archived chat is only in the list because its own line was pressed: it is never folded away behind a second one.
+    const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
     const folded=new Set(d.full?[]:older);
@@ -487,7 +526,15 @@ const CrewRail = (() => {
   function preview(d,mine,needs) {
     // Use the same typography and row geometry for other open agents.
     // Menus are always handed back to the real list for that agent.
-    const html=mine.map(w=>{
+    // The runs of a schedule are one row, as in the agent's own list: eight rows became ninety-six when another agent was opened.
+    const runs=new Map(), live=w=>App.railRowState(w).busy || !!d.tags?.has(w.id);
+    const shown=Workstreams.railGroups(mine,{view:'all',activeId:Workstreams.activeId(),urgent:mine.filter(live).map(w=>w.id)}).flatMap(item=>{
+      if(item.type==='session') return [item.w];
+      const list=App.railRunRows(item.visible);
+      if(item.rows.length>1) runs.set(list[0].id,item.rows.length);
+      return list;
+    });
+    const html=shown.map(w=>{
       const text=ContextStrip.detail(w,needs), state=App.railRowState(w);
       const stamped=state.meta && text.endsWith(' · '+state.meta);
       const sel=w.id===Workstreams.activeId();
@@ -496,9 +543,10 @@ const CrewRail = (() => {
         // A settled chat shows one line: its preview rides the hover tip.
         ' title="'+esc(chatTip(App.sessionDisplayName(w),text))+'">'+
         '<span class="'+state.dot+'"></span><span class="ws-title">'+esc(App.sessionDisplayName(w))+'</span>'+
+        (runs.has(w.id)?'<span class="ws-runs" title="Show every run">'+runs.get(w.id)+' runs</span>':'')+
         (d.tags?.has(w.id)?'<span class="cf-state">'+esc(d.tags.get(w.id))+'</span>':'')+
         (w.pinned?'<span class="ws-pin">'+RailIcons.svg('pin')+'</span>':'')+
-        '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Session actions"></span>'+
+        '<span class="ws-meta">'+esc(state.meta)+'</span><span class="ws-kebab" title="Chat options"></span>'+
         (text?'<span class="cf-detail">'+esc(text)+'</span>':'')+'</button>';
     }).join('') || button('start','+ New chat');
     if(d.html!==html) {
@@ -506,6 +554,13 @@ const CrewRail = (() => {
       d.page.innerHTML=html;d.html=html;
       if(focus) Array.from(d.page.children).find(b=>b.dataset.session===focus)?.focus({preventScroll:true});
     }
+  }
+  // The run count under another open agent: that agent's own list opens, with this schedule's runs unfolded.
+  function showRuns(b) {
+    const id=b.dataset.session;
+    choose(b.closest('.cf-drawer').dataset.owner);
+    $('workstreams').querySelector('.ws-row[data-id="'+CSS.escape(id)+'"] .ws-runs[aria-expanded="false"]')?.click();
+    sync();
   }
   let anchor, picking=false;
   function openActivity(b) {
@@ -571,7 +626,7 @@ const CrewRail = (() => {
     d.page.hidden=!open;
     d.bench.hidden=!open;
     // At rest the first rows stand above the disclosure. In full history every one of them stands above the chats.
-    const cut=open?data.rows.length:CrewActivity.limit;
+    const cut=open?data.rows.length:data.cut;
     d.feed.hidden=!data.rows.length;
     d.rest.hidden=data.rows.length<=cut;
     if(!open) {
@@ -595,8 +650,11 @@ const CrewRail = (() => {
       if((b.dataset.session || '')!==chat) {
         if(chat) b.dataset.session=chat; else delete b.dataset.session;
         b.querySelector('.ws-kebab')?.remove();
-        if(chat) b.insertAdjacentHTML('beforeend','<span class="ws-kebab" title="Session actions"></span>');
+        if(chat) b.insertAdjacentHTML('beforeend','<span class="ws-kebab" title="Chat options"></span>');
       }
+      const pin=b.querySelector('.ws-pin');
+      if(pin && !r.pinned) pin.remove();
+      else if(!pin && r.pinned) b.children[2].insertAdjacentHTML('afterend','<span class="ws-pin">'+RailIcons.svg('pin')+'</span>');
       const selected=!!r.selected || (open && anchor?.id===group.id && anchor.key===r.key);
       // The fast beat belongs to an ask on a timer. A build waiting for its review keeps a steady lamp.
       const dot=({needs:r.urgent?(r.tag==='Approval'?'needsyou approval':'needsyou reply'):'needsyou filed',ready:'unseen',new:'unseen',read:'seen'})[r.state] || r.state;
@@ -612,8 +670,9 @@ const CrewRail = (() => {
       const settled=r.state==='new'||r.state==='read';
       const word=wordOf(r);
       setText(b.children[2],settled?App.railRelTime(Workstreams.get(r.wsId)?.lastActiveAt || r.at):word);
-      setText(b.children[3],terse && !r.said && detail!==word?detail:'');
-      b.children[3].hidden=!b.children[3].textContent;
+      const more=b.querySelector('.cf-detail');
+      setText(more,terse && !r.said && detail!==word?detail:'');
+      more.hidden=!more.textContent;
       // Spoken, a live chat is "Live": a name that changed every second would be read out every second.
       const label=[r.title,r.label || (r.state==='working' ? words.working : word),detail].filter(Boolean).join(' · ');
       if(b.getAttribute('aria-label')!==label) b.setAttribute('aria-label',label);
@@ -709,7 +768,7 @@ const CrewRail = (() => {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
     if(menuTrigger && !menuTrigger.isConnected) closeActions();
-    if(stack.querySelector('.cf-page > .ws-row.cf-naming')) return;   // a chat's name is being typed: its row stays put until it is done
+    if(document.querySelector('.cf-naming')) return;   // a chat's name is being typed: its row stays put until it is done
     const active=Workstreams.active(), aid=current();
     const searching=mode==='find' && !!$('ws-search').value.trim();
     if(!initialized && !rows().length) return;
@@ -727,6 +786,12 @@ const CrewRail = (() => {
     left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
+    // A result whose chat was renamed or deleted (from its own options, or elsewhere) is looked up again.
+    if(searching && Array.from($('ws-search-results')?.querySelectorAll('.ws-search-hit[data-id]') || []).some(li=>{
+      const w=Workstreams.get(li.dataset.id), title=w && Workstreams.titleOf(w);
+      li.cfTitle??=title;
+      return !w || li.cfTitle!==title;
+    })) $('ws-search').dispatchEvent(new Event('input'));
     // Whose chats a search covers, right above those chats.
     const only=$('ws-agent-filter'), chats=$('ws-search-results');
     if(only && only.nextElementSibling!==chats) chats.before(only);
@@ -739,7 +804,9 @@ const CrewRail = (() => {
       for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
       scope=nextScope;
     }
-    const group=new Map(), list=Workstreams.list(), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
+    // An archived chat that waits for an answer stays listed until it has one, as in the agent's own list.
+    const asking=App.railPendingIds();
+    const group=new Map(), list=Workstreams.list({includeArchived:true}).filter(w=>!w.archived || asking.has(w.id)), filtered=list.filter(w=>RoomScope.strictlyInRoom(w));
     const shown=rows().filter(r=>!r.hidden);
     const selected=shown.find(r=>r.dataset.agentId===aid);
     const jobs=typeof CrewJobs==='undefined'?[]:CrewJobs.items();
@@ -772,9 +839,11 @@ const CrewRail = (() => {
         options.setAttribute('aria-haspopup','true');
         // Keep key activation on the menu button, before the parent row handles Enter.
         options.addEventListener('keydown',event=>event.stopPropagation());
-        const portrait=row.querySelector('.crew-portrait');
-        if(portrait && row.querySelector('.crew-grip')) portrait.dataset.tip='Drag to reorder · Alt+Up / Alt+Down';
       }
+      // The level is not on a narrow card, and gives way to the options key on a wide one: the portrait says it.
+      const portrait=row.querySelector('.crew-portrait');
+      const tip=[row.querySelector('.crew-room')?.dataset.tip,row.querySelector('.crew-grip')?'Drag to reorder · Alt+Up / Alt+Down':''].filter(Boolean).join(' · ');
+      if(portrait && tip && portrait.dataset.tip!==tip) portrait.dataset.tip=tip;
       // The row is a button. Keep interactive chats outside it, but
       // expose one disclosure and its tray to assistive technology.
       // In full history, linked chats already have a row. Keep independent Work and
@@ -811,7 +880,7 @@ const CrewRail = (() => {
     if(add.parentNode!==dock) dock.append(add);
     if(mode) delete add.dataset.cf;
     else add.dataset.cf=selected?'write':'new';
-    const label=selected && !mode?'New chat with '+name(aid):'New chat';
+    const label='New chat with '+name(selected && !mode?aid:RoomScope.sessionOptions(App.railAgentFilter()).agentId || App.railAgentFilter() || 'agent');
     add.title=label;
     add.setAttribute('aria-label',label);
     setText(add,'+');

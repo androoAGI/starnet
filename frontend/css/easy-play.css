@@ -129,6 +129,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-ts { position: static
     background: none; box-shadow: none; position: static; opacity: 1;
     &:is(:hover,:focus-visible) { color: var(--ph-bright); }
   }
+  & .term-body .nf-key { grid-area: 1 / 3; min-height: 36px; margin: 0; }
   & .nf-empty {
     min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 7px; text-align: center; padding: 14px; line-height: 1.15;

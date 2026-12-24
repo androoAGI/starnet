@@ -61,10 +61,16 @@ const CrewOrder = (() => {
     return changed;
   }
   function move(id, step, hooks) {
-    const ids = hooks.ids(), at = ids.indexOf(id), to = at + step;
+    const ids = hooks.ids(), at = ids.indexOf(id), away = offScreen();
+    let to = at + step; while (away.has(ids[to])) to += step;   // past the agents of other rooms, which nobody sees
     if (at < 0 || to < 0 || to >= ids.length) return false;
     ids.splice(at, 1); ids.splice(to, 0, id);
     return commit(null, hooks, ids, id);
+  }
+  // the agents another room or a search keeps out of the list
+  function offScreen() {
+    const ul = typeof document !== 'undefined' && document.getElementById('crew');
+    return new Set(ul ? [...ul.querySelectorAll('.crew-row')].filter(r => r.hidden).map(r => r.dataset.agentId) : []);
   }
   function scroller(ul) {
     for (let el = ul; el && el !== document.body; el = el.parentElement) {
@@ -91,7 +97,9 @@ const CrewOrder = (() => {
     const rows = [...d.ul.querySelectorAll('.crew-row')].filter(r => r !== d.li && !r.hidden);
     let before = null;
     for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
-    if (before ? d.li.nextElementSibling !== before : d.ul.lastElementChild !== d.li) d.ul.insertBefore(d.li, before);
+    // below the last one in sight, never behind the agents of other rooms at the very end
+    const place = before || (rows.length ? rows[rows.length - 1].nextElementSibling : null);
+    if (place !== d.li && d.li.nextElementSibling !== place) d.ul.insertBefore(d.li, place);
   }
   function start() {
     const d = drag; if (!d || d.started) return;

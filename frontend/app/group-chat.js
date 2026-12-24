@@ -373,11 +373,27 @@ const GroupChat = (() => {
   function addressText(value) {
     return String(value || '').trim().replace(/```[\s\S]*?```|`[^`]*`/g, '').replace(/^>.*$/gm, '');
   }
+  // Who the words name, read as the station reads them (group-sessions.js recipients): a picked name is that agent, and a typed
+  // one is the longest name on the crew the words start with. "@SCOUT 2" said "@SCOUT" here, and two agents were shown as one.
+  function addressees(value, plain) {
+    const box = $('chat-input'), all = crew(), out = new Set();
+    if (active && box && box.value === value) editMentions(active.id, value, box.selectionEnd);
+    const picks = new Map((active ? mentionBindings(active.id, value) : []).map(p => [p.at, p.agentId]));
+    for (const m of plain.matchAll(/(?:^|\s)@(?=[\w-])/g)) {
+      const at = m.index + m[0].length - 1, rest = plain.slice(at + 1), handle = rest.match(/^[\w-]+/)[0];
+      const hits = all.filter(a => rest.slice(0, a.name.length).toLowerCase() === a.name.toLowerCase() && !/[\w-]/.test(rest.charAt(a.name.length)));
+      const best = Math.max(0, ...hits.map(a => a.name.length)), exact = best > handle.length ? [] : all.filter(a => a.id === handle);
+      const found = exact.length ? exact : hits.filter(a => a.name.length === best), here = found.filter(a => group?.members.includes(a.id));
+      const one = picks.get(at) || (here.length === 1 ? here : found.length === 1 ? found : [])[0]?.id;
+      out.add('@' + (one ? name(one) : handle));
+    }
+    return [...out];
+  }
   function addresses(value) {
     const plain = addressText(value);
     const addressed = /(?:^|\s)@(?=[\w-])/.test(plain), everyone = /(?:^|\s)@all(?![\w-])/i.test(plain);
     // A typed address overrides both parts of a clicked reply until that address is deleted.
-    const handles = addressed && !everyone ? [...new Set(plain.match(/(?:^|\s)@[\w-]+/g).map(h => h.trim()))] : [];
+    const handles = addressed && !everyone ? addressees(value, plain) : [];
     const mentions = handles.length === 1 ? handles[0] : handles.length + ' mentioned';
     return { addressed, everyone, mentions, recipients: addressed ? [] : selected, reply: addressed ? null : replyTo };
   }

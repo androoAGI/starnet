@@ -35,7 +35,7 @@ A.ok(/None of these changes who COMMS talks to/.test(MAN) && /agent ON THE LINE/
 A.ok(/A click on an agent's row in CREW opens its chats under it \(again: closes them\)[^.]*\. Its dossier opens from the row's options menu \(Agent dossier\), a right-click on the row or its sprite, or CREW › AGENTS\./.test(MAN) && !/DOSSIER key/.test(MAN),
   'the manual names what a row click does, where the dossier opens, and never promises a DOSSIER key');
 { const rail = read('frontend/app/crewrail.js'), at = rail.indexOf('// The portrait always controls history'), h = rail.slice(at, rail.indexOf('},true);', at) + 8);
-  A.ok(at > 0 && /event\.stopPropagation\(\);\s*if\(expanded\.has\(id\)\)/.test(h) && /pick\(id\);\s*\},true\);$/.test(h) && !/present\.length|rows\(\)\.length/.test(h), 'the panel takes the row click first, whatever the crew size'); }
+  A.ok(at > 0 && /event\.stopPropagation\(\);\s*if\(expanded\.has\(id\)\)/.test(h) && /pick\(id\);[\s\S]*unfoldInSight\(id\);\s*\},true\);$/.test(h) && !/present\.length|rows\(\)\.length/.test(h), 'the panel takes the row click first, whatever the crew size'); }
 
 /* ---------- P21: the dossier says where each per-agent setting lives ---------- */
 const CONN = read('frontend/app/windows/connectors.js');

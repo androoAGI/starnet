@@ -1112,7 +1112,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
   box-shadow: none; text-shadow: none;
 }
 /* in the crew list the field is a line of the list: its own type size, its dark screen */
-#cf-stack .ws-row .ws-rename { font-size: 17.5px; line-height: 22px; padding: 1px 6px; background: rgba(0,0,0,.45); border-color: rgba(var(--ph-rgb),.55); }
+#cf-stack .ws-row .ws-rename, .ws-search-hit input.ws-rename, .cb-tile input.ws-rename { font-family: inherit; color: var(--ph-bright); outline: none; border-width: 1px; border-style: solid; border-radius: 3px; width: 100%; box-sizing: border-box; font-size: 17.5px; line-height: 22px; padding: 1px 6px; background: rgba(0,0,0,.45); border-color: rgba(var(--ph-rgb),.55); }
 
 /* ---- the floating actions menu (phosphor chrome, never the native context menu) ---- */
 .ws-menu {

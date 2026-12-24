@@ -157,7 +157,8 @@ A.ok(/li\.onkeydown[\s\S]{0,240}e\.key === 'Enter'[\s\S]{0,160}li\.click\(\)/.te
   'project preview/session rows activate with Enter or Space');
 A.ok(/openProjectMenu\(row, b\.left, b\.bottom \+ 2, li\)/.test(appSrc)
   && /menu\.querySelector\('\.ws-menu-item'\)[\s\S]{0,100}first\.focus\(\)/.test(appSrc)
-  && /closeProjectMenu\(true\)/.test(appSrc),
+  && /function onProjMenuKey\(e\) \{ rowMenuKey\(e, projMenuEl, closeProjectMenu\); \}/.test(appSrc)
+  && /e\.key === 'Escape'[\s\S]{0,120}close\(true\)/.test(appSrc),
   'Shift+F10 enters the project action menu and Escape restores its row focus');
 
 /* ---------- failed refresh: unknown stays unknown; never mint an empty trust ledger ---------- */

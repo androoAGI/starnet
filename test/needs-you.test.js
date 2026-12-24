@@ -297,4 +297,19 @@ function fakeRail() {
   A.ok(!key('deny', 'ask:p30').disabled && doc.activeElement === key('deny', 'ask:p30'), 'the answer failed: Deny is back and so is the focus');
   global.Chat.answerConsent = answerConsent; Date.now = realNow; global.document = realDoc;
   pend.splice(pend.findIndex(x => x.p.promptId === 'p30'), 1); pend.splice(pend.findIndex(x => x.p.promptId === 'p31'), 1);
+  // RETRY IN NOTIFICATIONS (0.17.0 release hold): one press is one run, whichever list it is pressed in, and a refusal gives the key back
+  {
+    const posts = [], notes = []; let answer = null; const had = { H: global.Harness, U: global.StationUI, now: Date.now }; Date.now = () => NOW;
+    global.Harness = { streamPost: (url, b) => { posts.push(url + ' ' + b.id); return new Promise(r => { answer = r; }); } };
+    global.StationUI = { notify: t => notes.push(t), badges() {} };
+    unread.add('cron-r1');
+    const key = 'routine:cron-r1', row = () => NY.items().find(i => i.key === key), was = row();
+    A.ok(was, 'a failed schedule nobody has looked at is on the list');
+    const first = NY.press(key);
+    A.eq([NY.keyFor(row()).label, NY.keyFor(row()).off, NY.press(key)], ['Running', true, null], 'pressed: the key says Running and takes no second press');
+    answer({ status: 500, ok: false, j: { error: 'the station is busy' } }); await first;
+    A.eq([posts.length, NY.keyFor(row()).label, NY.keyFor(row()).off], [1, 'Retry', false], 'one run was asked for; refused, Retry is back');
+    A.ok(notes.some(t => /Could not rerun it: the station is busy/.test(t)), 'and the refusal is said');
+    global.Harness = had.H; global.StationUI = had.U; Date.now = had.now;
+  }
 })().then(() => A.report('needs-you.test'), e => { console.error(e); process.exit(1); });

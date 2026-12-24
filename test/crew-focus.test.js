@@ -322,6 +322,11 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   group.tags=new Map([['c9','Review']]);rail.fold(group);
   eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'a quiet one still is');
 }
+{ // "1 archived" shows the archived chats at once, never behind "Show 61 more" as well (0.17.0 against 0.16.0)
+  rows[1].matches=q=>q.includes('.archived');rows[3].matches=q=>q.includes('.archived');
+  group.full=false;group.tags=null;rail.fold(group);
+  ok(!rows[3].classList.folded,'an archived chat someone asked for is on the screen');
+}
 { // the keyboard: Tab never lands on a folded chat, and walking into the folded part shows it before the focus moves (Codex OV3)
   const make=i=>({tabIndex:i===8?0:-1,dataset:{id:'k'+i},matches:()=>false,querySelector:()=>null,closest:()=>({dataset:{owner:'sage'}}),
     classList:{toggle(k,flag){this[k]=flag;},contains(k){return !!this[k];}}});
@@ -362,6 +367,11 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   const rows=(opts={})=>activity.collect({agents:['agent','luna','orion'],sessions:session,needs:[ask],jobs:[],...opts});
   const list=rows().get('luna');
   eq(list.map(i=>i.state),['needs','working','ready'],'question outranks current work and a new file, one row per decision');
+  // A PINNED CHAT STAYS IN SIGHT (12-24): 0.16.0 kept it on top of every list; under a closed agent it had no row anywhere.
+  {
+    const kept=x=>activity.rest(rows({needs:[],sessions:[{...s,unread:false},{...live},{...s,id:'pin',title:'Rent',unread:false,pinned:true,...x}]}).get('luna'),null).map(i=>[i.wsId,i.state]);
+    eq([kept({}),kept({archived:true}),kept({pinned:false})],[[[live.id,'working'],['pin','read']],[[live.id,'working']],[[live.id,'working']]],'a read chat has a row while it is pinned, and none once archived or unpinned');
+  }
   eq(rows({needs:[]}).get('luna').find(i=>i.wsId==='s').state,'new','an unread message alone proves no result');
   for(const lastRunReason of [undefined,'blocked','cut_short','asked']) {
     const list=rows({needs:[],sessions:[{...file,lastRunReason}]}).get('luna');
@@ -423,7 +433,7 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     insertBefore(n,ref){n.remove();this.children.splice(ref?this.children.indexOf(ref):this.children.length,0,n);n.parent=this;}
     focus(){doc.activeElement=this;}
     querySelector(s){return this.children.find(c=>'.'+c.className===s) || null;}
-    insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;for(const c of n.children) {c.parent=this;this.children.push(c);}}
+    insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;const p=at==='afterend'?this.parent:this,i=at==='afterend'?p.children.indexOf(this)+1:p.children.length;for(const c of n.children) c.parent=p;p.children.splice(i,0,...n.children);}
   }
   const doc={activeElement:null,createElement:()=>new El()};
   const page=load('crewactivity','CrewActivity',{});
@@ -458,6 +468,10 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     eq(has(),[['z','live',true],['n','',false]],'a chat shows its options key, a wait that is no chat has none');
     paint(e,{id:'luna',items:[{key:'z',state:'working',title:'Prices',wsId:'gone'}],open:false});
     eq(has(),[['z','',false]],'a deleted chat takes the key with it');
+    global.RailIcons={svg:n=>'<i>'+n+'</i>'};
+    const pin=on=>{paint(e,{id:'luna',items:[{key:'z',state:'read',title:'Prices',wsId:'live',at:3,pinned:on}],open:false});const b=e.feed.children[0];return [!!b.querySelector('.ws-pin'),b.querySelector('.cf-detail').hidden];};
+    eq([pin(true),pin(true),pin(false)],[[true,true],[true,true],[false,true]],'a pinned chat wears its pin, once, and sheds it');
+    delete global.RailIcons;
   }
   d.extra=true;paint(d,{id:'luna',items,open:false});
   eq([see(d.feed).map(r=>r[0]),see(d.rest),d.rest.hidden,d.more.textContent,d.more.attrs['aria-expanded']],[['q','l'],[['a','4m',''],['b','9m','']],false,'2 new','true'],
@@ -481,17 +495,28 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   eq(A.rest(all,{key:'n',wsId:'n'}).map(r=>r.key),['q','w','c','n'],'the chat being read keeps its place');
   eq([A.inside(all,all.slice(0,3)),A.inside(all,[]),A.inside([row('n','new'),row('r','ready')],[]),A.inside([],[])],
     [['failed','1 failed, 2 new'],['needs','1 waiting for you, 2 working, 1 failed, 2 new'],['new','2 new'],['','']],'its head says what it keeps to itself, the most pressing first');
+  {
+    const busy=[row('q','needs'),row('w','working'),row('c','connecting'),row('p','read',{pinned:true}),row('o','read',{pinned:true})];
+    const page=(...a)=>{const p=A.page(busy,...a);return [p.rows.map(r=>r.key).join(''),p.cut,p.more];};
+    eq([page(null,false),page(null,true),page({key:'c',wsId:'c',slot:4},true),page({key:'c',wsId:'c',slot:1},false)],
+      [['qwpo',4,'1 more'],['qwpoc',4,'1 more'],['qwpoc',4,'1 more'],['qcpo',4,'1 working']],'pinned chats stand under the first two rows, never in the fold, and the row being read keeps its place');
+    eq(A.page([row('p','read',{pinned:true})],null,false),{rows:[row('p','read',{pinned:true})],cut:2,more:''},'one pinned chat alone: one row, nothing folded');
+  }
   // the real close and open, over a real store: closing holds through a restart, opening ends it
   const kept={}, names=['keepShut','openCard','closeCard'].map(n=>functionSourceIn(railSource,n)).join('\n');
-  const start=()=>vm.runInNewContext('const SHUT="starnet.crewrail.shut", shut=new Set();'+/try \{for\(const id of JSON\.parse\(localStorage\.getItem\(SHUT\)[^\n]*/.exec(railSource)[0]+
-    '\nconst expanded=new Set(), pins=new Set();let anchor={id:"nova"};'+names+';({openCard,closeCard,shut,expanded,pins,anchor:()=>anchor})',
+  const start=()=>vm.runInNewContext('const expanded=new Set(), pins=new Set();'+/const SHUT=[^]*?expanded\.add\(id\);\n/.exec(railSource)[0]+
+    '\nlet anchor={id:"nova"};'+names+';({openCard,closeCard,keepShut,shut,expanded,pins,anchor:()=>anchor})',
     {localStorage:{getItem:k=>kept[k] ?? null,setItem:(k,v)=>{kept[k]=v;}},current:()=>'nova',choose(){},sync(){}});
   const one=start();one.openCard('nova');one.pins.add('nova');one.closeCard('nova');
   eq([[...one.shut],one.expanded.size,one.pins.size,one.anchor()],[['nova'],0,0,null],'closing lets go of the card, its pin and the chat it held');
   const two=start();eq([...two.shut],['nova'],'and holds after StarNet was closed');
   two.openCard('nova');eq([two.shut.size,start().shut.size],[0,0],'opening it ends that');
+  // "Pin chats open" lasts as long as a closed agent does
+  two.pins.add('luna');two.keepShut();
+  eq([[...start().pins],[...start().expanded]],[['luna'],['luna']],'an agent whose chats are pinned open stands open after a restart');
+  start().closeCard('luna');eq([start().pins.size,[...start().shut]],[0,['luna']],'and closing it ends the pin for good');
   kept['starnet.crewrail.shut']='{broken';eq(start().shut.size,0,'a damaged note is no reason to stop');
-  ok(/shut\.has\(id\)\?\[\]:CrewActivity\.rest\(work/.test(railSource) && /if\(expanded\.has\(id\)\) closeCard\(id\);\s*else pick\(id\);/.test(railSource),'the head opens and closes, and a closed card lists nothing');
+  ok(/shut\.has\(id\)\?\[\]:CrewActivity\.rest\(work/.test(railSource) && /if\(expanded\.has\(id\)\) \{closeCard\(id\);return;\}\s*(?:\/\/[^\n]*\s*)?const asks=[^\n]*\s*pick\(id\);/.test(railSource),'the head opens and closes, and a closed card lists nothing');
   // three ways to a chat's options: its key, the other mouse button, the keyboard
   const asked=[], b={dataset:{cf:'activity',session:'s'}}, CHAT='.cf-page > button.ws-row[data-session]';
   const kebab={closest:s=>s==='.ws-kebab'?{}:s==='button[data-cf]'?b:null};
@@ -532,12 +557,55 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     eq(press({...view,Build:{isOpen:()=>true}}),yields,w+': Build has the key first');
     eq(press({...view,VoiceLive:{isActive:()=>true}}),yields,w+': live voice ends first');
     eq(press({...view,Voice:{inVoiceMode:()=>true}}),yields,w+': hands-free ends first');
-    for(const s of ['#model-dock:not([hidden])','.bb-group.open','.lw-card','.comms-lightbox'])
+    for(const s of ['#model-dock:not([hidden])','.bb-group.open','.lw-card','.comms-lightbox','.ws-menu:not(#cf-tools)','#gc-modes:not([hidden])','#gc-mentions:not([hidden])'])
       eq(press({...view,shown:[s]}),yields,w+': '+s+' closes first');
     eq(press({...view,menuTrigger:{}}),yields,w+': an agent’s own menu closes first');
     eq(press({...view,Build:{isOpen:()=>false},Voice:{inVoiceMode:()=>false},VoiceLive:{isActive:()=>false}}),crew,w+': closed ones are not in the way');
   }
+  eq(press({mode:'find',shown:['.ws-menu:not(#cf-tools)']}),yields,'a chat’s options opened from the list: Escape closes them and the list stays');
   eq(press({mode:'find',Voice:{inVoiceMode:()=>true}},{own:true}),crew,'typing in the crew panel’s own search: the key is that field’s');
+  // THE OPTIONS OF A CHAT AND OF A PROJECT (0.17.0 release hold): one keyboard, and both close when the list moves away under them
+  {
+    const app=fs.readFileSync(path.join(__dirname,'../frontend/app/app.js'),'utf8');
+    let at=0;const all=['Rename','Pin','Delete'].map((name,i)=>({name,focus(){at=i;}})), shut=[];
+    const walk=new Function('document',fnBody(app,'function rowMenuKey(')+'\nreturn rowMenuKey;')({get activeElement(){return all[at];}});
+    const hit=key=>{let used=0;walk({key,preventDefault(){used++;},stopPropagation(){used++;}},{querySelectorAll:()=>all},x=>shut.push(x));return used;};
+    const seen=[];for(const k of ['ArrowDown','ArrowDown','ArrowDown','ArrowUp','Home','End']) {eq(hit(k),2,k+' stays in the menu');seen.push(all[at].name);}
+    eq(seen,['Pin','Delete','Rename','Delete','Rename','Delete'],'the arrows walk through the options and around');
+    eq([hit('a'),shut.length],[0,0],'another key is not the menu’s');
+    eq([hit('Escape'),shut],[2,[true]],'Escape closes the options, gives the keyboard back, and nothing behind them hears it');
+    for(const [open,close] of [['openWsMenu','closeWsMenu'],['openProjectMenu','closeProjectMenu']]) {
+      ok(fnBody(app,'function '+open+'(').includes("rail.addEventListener('scroll', "+close+", true)"),open+': closes when the list is scrolled');
+      ok(fnBody(app,'function '+close+'(').includes("rail.removeEventListener('scroll', "+close+", true)"),close+': and stops listening');
+    }
+    ok(/onWsMenuKey\(e\) \{ rowMenuKey\(e, wsMenuEl, closeWsMenu\); \}/.test(app)&&/onProjMenuKey\(e\) \{ rowMenuKey\(e, projMenuEl, closeProjectMenu\); \}/.test(app),'both menus use it');
+  }
+  // A SCHEDULE IS ONE ROW under every open agent (12-24): the runs unfolded into one row each the moment another agent was opened,
+  // 96 rows on his station, and threw the agent he had pressed off the screen
+  {
+    const {railGroups}=require('../frontend/app/workstreams.js');
+    const auto={kind:'routine',id:'job',name:'Morning mail'};
+    const chat=(id,more)=>({id,title:id,agentId:'luna',lastActiveAt:1,...more});
+    const mine=[chat('Rent'),...[1,2,3,4,5,6].map(n=>chat('run'+n,{automation:auto,lastActiveAt:n,lastRunOk:true}))];
+    const d={page:{contains:()=>false}}, shown=(busy='')=>{
+      new Function('ContextStrip','App','Workstreams','setChatTip','button','esc','chatTip','RailIcons','document',fnBody(railSource,'function preview(')+'return preview;')(
+        {detail:()=>''},{railRowState:w=>({busy:w.id===busy,dot:'ws-dot',meta:''}),sessionDisplayName:w=>w.title,railRunRows:v=>[...v].sort((a,b)=>b.lastActiveAt-a.lastActiveAt)},
+        {railGroups,activeId:()=>'x'},()=>{},()=>'',s=>s,t=>t,{svg:()=>''},{activeElement:null})(d,mine,[]);
+      return [...d.html.matchAll(/data-session="([^"]+)"/g)].map(m=>m[1]).concat((/>(\d+ runs)</.exec(d.html) || [])[1]);
+    };
+    eq([shown(),shown('run2')],[['Rent','run6','6 runs'],['Rent','run6','run2','6 runs']],'one row with its run count, and a run still at work keeps its own');
+    ok(/action==='pinned' && e\.target\.closest\('\.ws-runs'\)\) \{showRuns\(b\);return;\}/.test(railSource),'its count leads to every run');
+  }
+  // A search result and a tile of Session Overview are chats too: their options open there, by the other button and by the keyboard
+  {
+    const block=/const ELSEWHERE=[^]*?\n  \}\);\n[^]*?\n  \}\);\n/.exec(railSource)[0], on={}, asked=[];
+    new Function('document','chatMenu',block)({addEventListener:(t,f)=>{on[t]=f;}},(b,at)=>asked.push([b.id,!!at]));
+    const hit={id:'hit'}, target={closest:s=>s.includes('.ws-search-hit[data-id]')&&s.includes('.cb-tile[data-session]')?hit:null};
+    let held=0;const ev=more=>({target,preventDefault(){held++;},...more});
+    on.contextmenu(ev({clientX:5,clientY:9}));on.contextmenu(ev({clientX:0,clientY:0}));
+    on.keydown(ev({key:'F10',shiftKey:true}));on.keydown(ev({key:'ContextMenu'}));on.keydown(ev({key:'F10'}));on.contextmenu({target:{closest:()=>null},preventDefault(){held++;}});
+    eq([asked,held],[[['hit',true],['hit',false],['hit',false],['hit',false]],4],'search results and overview tiles open the same options, and nothing else does');
+  }
   // the names the list relies on are the real ones
   const read=f=>fs.readFileSync(path.join(__dirname,'../frontend',f),'utf8');
   ok(/id="model-dock" class="model-dock"[^>]*hidden/.test(read('index.html'))&&/dock\.hidden = false/.test(read('app/modeldock.js')),'the model picker');

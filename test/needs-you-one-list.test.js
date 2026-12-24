@@ -224,6 +224,17 @@ const NY = require('../frontend/app/needsyou.js');
   A.eq((needsSec.match(/OPEN ▸/g) || []).length, 7, 'every row is a door');
   A.ok(!/data-ny-dismiss/.test(needsSec), 'no Dismiss on a wait (only failed work, or a stored wait with no conversation left, has one)');
   A.ok(!/ title=/.test(needsSec), 'no native title tooltips on the new rows');
+  // (0.17.0 release hold) the list left the crew panel, and with it the only Deny and Retry: they stand on the bell's rows
+  A.eq([...needsSec.matchAll(/data-ny-press="([^"]+)"[^>]*>([^<]+)</g)].map(m => m[1].split(':')[0] + ':' + m[2]).join(), byKind('approval')[0].key.split(':')[0] + ':Deny', 'an approval has its Deny on the row; no other wait gets a key');
+  {
+    const routine = { key: 'routine:r1', kind: 'routine', routineId: 'r1', oc: 'failed', who: 'NOVA', what: 'routine "Lunch" failed', where: 'Lunch', wsId: 'other' };
+    const row = it => { const b = {}; ctx.EasyPlay.mountNotifInbox({ set innerHTML(v) { b.h = v; }, get innerHTML() { return b.h; }, querySelector: () => null, querySelectorAll: () => [] },
+      { view: 'all', NY, live: [it], waiting: [], history: [], severityOf: () => 'warn', stamp: () => '', sfx() {}, notifsMarkRead() {}, selectView() {}, onConversation() {}, openSaved() {}, dismissSaved() {}, onDismiss() {} }); return b.h; };
+    A.ok(/data-ny-press="routine:r1" aria-label="Retry: [^"]+">Retry</.test(row(routine)), 'a failed schedule has its Retry on the row');
+    A.ok(!/data-ny-press/.test(row({ ...routine, oc: 'asked' })), 'a schedule that asked something wants an answer, not a rerun');
+    A.ok(!/data-ny-press/.test(row({ key: 'failed:x', kind: 'failed', what: 'failed', where: 'Lunch', wsId: 'other' })), 'failed work keeps its one Dismiss, the ✕');
+    A.eq(NY.press('nothing'), null, 'a wait that is gone has nothing to press');
+  }
   // the stored question: a row of THIS section, in the station's own words (who + line, its conversation in the tag)
   A.ok(/data-ny-key="asked:n5"[^>]*>[\s\S]{0,200}<span class="nf-kind">in Launch plan<\/span>[\s\S]{0,200}<span class="nf-txt">NOVA has a question for you<\/span><span class="nf-go">OPEN ▸<\/span>/.test(needsSec),
     'a finished reply\'s question is a NEEDS YOU row: who + its line, "in <conversation>", OPEN');

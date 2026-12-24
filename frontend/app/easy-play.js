@@ -202,7 +202,7 @@ const EasyPlay = (() => {
   }
   // Both sources use the same row. The live list decides where an item goes
   // and whether it can be dismissed. Only history carries an unread flag.
-  function notifRow({ key, id, kind, tag, text, stamp, sev, cls, read, door, dismiss }, i) {
+  function notifRow({ key, id, kind, tag, text, stamp, sev, cls, read, door, dismiss, action }, i) {
     const live = key != null;
     const mark = sev === 'gold' ? 'star' : sev === 'bad' ? 'bell' : ({ needs: 'shield', result: 'flag' }[kind] || 'bell');
     const target = live ? 'data-ny-key="' + esc(key) + '"' : 'data-nid="' + esc(id) + '"';
@@ -218,6 +218,7 @@ const EasyPlay = (() => {
       '</div>' + (door ? '<button type="button" class="nf-open" data-tip="Open where this happened">' : '') +
       '<span class="nf-txt">' + esc(summary) + '</span>' + (door ? '<span class="nf-go">OPEN ▸</span></button>' : '') + detail + '</div>' +
       '<span class="nf-sev" aria-hidden="true">' + icon(mark) + '</span>' +
+      (action ? '<button type="button" class="bb sm nf-key" data-ny-press="' + esc(key) + '" aria-label="' + esc(action.label + ': ' + summary) + '"' + (action.off ? ' disabled' : '') + '>' + esc(action.label) + '</button>' : '') +
       (dismiss ? '<button type="button" class="nf-x" ' + remove + ' data-tip="' + tip + '" aria-label="Dismiss ' + esc(summary) + '">✕</button>' : '') + '</div>';
   }
   function notifEmpty(view) {
@@ -313,8 +314,10 @@ const EasyPlay = (() => {
       const endSev = (it.kind === 'failed' || it.kind === 'routine') && it.oc && it.oc !== 'failed' ? (it.oc === 'stopped' ? 'info' : 'warn') : '';
       const dis = NY.canDismiss(it), sev = endSev || LIVE_SEV[it.kind] || 'warn', door = !it.noDoor;
       const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
+      // Deny and Retry need nothing more to be read, so they stand on the row (its ✕ is the Dismiss of the others)
+      const key = NY.keyFor?.(it), action = key && key.act !== 'dismiss' ? key : null;
       return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
-        stamp: it.since ? stamp(it.since) : '', door, dismiss: dis }, i);
+        stamp: it.since ? stamp(it.since) : '', door, dismiss: dis, action }, i);
     };
     // Keep your place during a live update. Switching filters starts at the top.
     const scroll = body.querySelector('.nf-feed[data-view="' + view + '"]')?.scrollTop || 0;
@@ -325,6 +328,7 @@ const EasyPlay = (() => {
     const active = body.querySelector('.nf-full summary:focus')?.parentElement;
     const focused = active && detailKey(active);
     const expanded = new Map(Array.from(body.querySelectorAll('.nf-full[open]'), el => [detailKey(el), el.textContent]));
+    const onKey = body.querySelector('.nf-key:focus')?.dataset?.nyPress;
     body.innerHTML = notifInbox({ view, live: NY ? live.map(liveRow) : waiting.map(row),
       rest: history.length, unread, history: rows.map(row) });
     body.querySelectorAll('.nf-full').forEach(el => {
@@ -333,6 +337,8 @@ const EasyPlay = (() => {
       // Reading a proposal must not follow its door or mark it read.
       el.addEventListener('click', ev => ev.stopPropagation());
     });
+    // The key that was pressed is locked while its answer is on the way: the keyboard stays on its row.
+    if (onKey) { const row = Array.from(body.querySelectorAll('.nf-live')).find(el => el.dataset.nyKey === onKey); (row?.querySelector('.nf-key:not([disabled])') || row?.querySelector('.nf-open'))?.focus({ preventScroll: true }); }
     if (scroll) body.querySelector('.nf-feed').scrollTop = scroll;
     body.querySelectorAll('[data-nf-view]').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.nfView;
@@ -352,6 +358,13 @@ const EasyPlay = (() => {
       };
       el.addEventListener('click', go);
     });
+    body.querySelectorAll('[data-ny-press]').forEach(b => b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const sent = NY?.press(b.dataset.nyPress);
+      if (!sent) return;
+      onDismiss();
+      Promise.resolve(sent).then(onDismiss);
+    }));
     body.querySelectorAll('[data-ny-dismiss]').forEach(b => b.addEventListener('click', ev => {
       ev.stopPropagation();
       if (NY?.dismissKey(b.dataset.nyDismiss)) onDismiss();

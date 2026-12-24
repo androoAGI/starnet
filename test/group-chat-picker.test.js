@@ -403,6 +403,15 @@ const group = (members, extra = {}) => ({ id: 'direct', title: 'Direct', members
   assert.equal(await sentPicks(), '0:scout', 'typed in front and removed: the picked one stays');
   await picked(); await edit(askScout + ' @scout', askScout.length + 7); await edit(' @scout', 0);
   assert.equal(await sentPicks(), '', 'the picked one removed: the typed one is not taken for it');
+  // Codex 12-24 (OV10c): "Who replies" names the agents the message really goes to, picked or typed
+  scouts.request(async () => ok(group(['agent', 'scout', 'scout-2'])));
+  await edit('', 0); assert.ok(await scouts.ctx.GroupChat.sendText('hello'));
+  const who = () => text(scouts.find('gc-mode-info'));
+  for (const [words, says] of [['@scout report', '@SCOUT'], ['@scout 2 report', '@SCOUT 2'], ['@scout-2 report', '@SCOUT 2'], ['@scout and @scout 2 report', '2 mentioned'], ['@scout @scout report', '@SCOUT'], ['@nobody hello', '@nobody']]) {
+    await edit('', 0); await edit(words, words.length);
+    assert.equal(who(), says, 'typed: ' + words);
+  }
+  await picked(); assert.equal(who(), '@SCOUT', 'the picked short name with a 2 typed behind it is still the picked agent');
   delete line.selectionStart; delete line.selectionEnd;
 
   // The first COPY can leave before send. The other COPY must not inherit the request.

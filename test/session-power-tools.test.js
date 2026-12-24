@@ -201,7 +201,7 @@ A.ok(/role', 'listbox'/.test(app) && /role="option" aria-selected=/.test(app),
   'the session rail exposes one named composite with selectable options');
 A.ok(/w\.id === railFocusId \? '0' : '-1'/.test(app) && /let railFocusId = null/.test(app),
   'session rows use a roving tabindex instead of adding every session to the global Tab order');
-A.ok(/<button class="ws-kebab" tabindex="-1" aria-label="session actions"/.test(app),
+A.ok(/<button class="ws-kebab" tabindex="-1" aria-label="Chat options"/.test(app),
   'the pointer-only kebab stays out of the tab order so the rail has one keyboard stop');
 A.ok(/e\.key === 'ArrowDown'[\s\S]{0,500}e\.key === 'ArrowUp'[\s\S]{0,500}e\.key === 'Home'[\s\S]{0,500}e\.key === 'End'[\s\S]{0,700}target\.focus\(\)/.test(app),
   'arrow, Home and End move the roving focus without opening sessions');
@@ -213,7 +213,7 @@ A.ok(/openWsMenu\(id, r\.left, r\.bottom \+ 2, keb\)/.test(app),
   'session actions pass their keyboard-focus origin into the menu');
 A.ok(/menu\.querySelector\('\.ws-menu-item'\)\.focus\(\)/.test(app),
   'opening the session menu transfers focus to its first action');
-A.ok(/e\.key === 'Escape'[\s\S]{0,100}closeWsMenu\(true\)/.test(app),
+A.ok(/onWsMenuKey\(e\) { rowMenuKey\(e, wsMenuEl, closeWsMenu\); }/.test(app) && /e\.key === 'Escape'[\s\S]{0,100}close\(true\)/.test(app),
   'Escape closes the session menu and returns focus to its trigger');
 A.ok(/sessionUndo:\s*saved\.sessionUndo/.test(app), 'the durable recovery checkpoint is still hydrated on restart');
 A.ok(/U\.saveFile\(/.test(A.fnBody(app, 'function sessionDownload('))

@@ -5155,7 +5155,7 @@ const App = (() => {
         '<span class="ws-title">' + U.esc(title) + '</span>' + runsKey +
         '<span class="ws-meta">' + U.esc(st.meta) + '</span>' +
         '<span class="ws-receipt" aria-hidden="true">' + U.esc(railReceipt(w)) + '</span>' +
-        '<button class="ws-kebab" tabindex="-1" aria-label="session actions" title="session actions">⋯</button>' +
+        '<button class="ws-kebab" tabindex="-1" aria-label="Chat options" title="Chat options">⋯</button>' +
         '</li>';
     }).join('');
     if (!rows.length && railAgentFilter) {
@@ -5308,7 +5308,8 @@ const App = (() => {
     if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
       ws = Workstreams.create(null, { agentId: f });
     }
-    if (f && ws) { focusAgent(f); if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
+    if (ws && !isGroupWs(ws)) focusAgent(ws.agentId || 'agent');   // the crew card, the floor and the model picker show whose chat this is, picked or not
+    if (f && ws) { if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
   /* Rail search + per-session export — what survived the SESSION TOOLS window (retired 2026-07-17).
@@ -5336,6 +5337,7 @@ const App = (() => {
   function renderSessionSearch() {
     const input = el('ws-search'), out = el('ws-search-results'), sessions = el('workstreams'); if (!input || !out) return;
     const focused = document.activeElement?.closest?.('.ws-search-hit')?.dataset.id;
+    if (out.querySelector?.('.cf-naming')) return;   // a chat's name is being typed in its result
     const q = input.value.trim(); out.innerHTML = ''; out.setAttribute('data-room', String((typeof RoomScope !== 'undefined' && RoomScope.activeRoomObj && RoomScope.activeRoomObj() || {}).name || '').toUpperCase());
     // Results replace ordinary sessions while searching.
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
@@ -5425,7 +5427,17 @@ const App = (() => {
     if (restoreFocus === true && returnEl && returnEl.isConnected && returnEl.focus) returnEl.focus();
   }
   function onWsMenuOutside(e) { if (wsMenuEl && !wsMenuEl.contains(e.target)) closeWsMenu(); }
-  function onWsMenuKey(e) { if (e.key === 'Escape') { e.preventDefault(); closeWsMenu(true); } }
+  function onWsMenuKey(e) { rowMenuKey(e, wsMenuEl, closeWsMenu); }
+  // One keyboard for both row menus: Escape closes the menu and nothing behind it, the arrows walk through its entries,
+  // and a held Enter is one press (it asked "Confirm delete" and answered itself).
+  function rowMenuKey(e, menu, close) {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    const all = Array.from(menu.querySelectorAll('.ws-menu-item')), at = all.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at < 1 ? all.length - 1 : at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || !all.length) return;
+    e.preventDefault(); e.stopPropagation(); all[to % all.length].focus();
+  }
   /* THE ROW MENUS' ICONS (old-UI review 10-26 #2): drawn on the dock menus' 16px grid (glass-demo.js menuPaths), so each sits on
      its label's line. The ✎ ★ ⤓ ⇲ ✕ they replace were fallback-font symbols on another baseline, and both exports shared one. */
   const ROW_MENU_PATHS = {
@@ -5553,7 +5565,7 @@ const App = (() => {
     // Recheck after the destructive-confirmation click: a session may have started while its menu was open.
     if (w && typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(id)) {
       SFX.bad();
-      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('stop this session before deleting it', 'bad');
+      if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('stop this chat before deleting it', 'bad');
       return false;
     }
     const wasActive = (id === Workstreams.activeId());
@@ -5591,12 +5603,14 @@ const App = (() => {
     const ul = el('workstreams'), w = Workstreams.get(id); if (!ul || !w) return;
     const sel = (window.CSS && CSS.escape) ? CSS.escape(id) : id;
     // under another agent's card the chat is one button, which cannot hold a text field: a stand-in keeps its place while the name is typed
-    const cards = '#cf-stack .cf-page > button.ws-row[data-session="' + sel + '"]';
-    const card = from && from.matches('[data-session]') && ((from.isConnected && from) || document.querySelector(cards));
-    const stand = card && Object.assign(document.createElement('div'), { className: card.className + ' cf-naming', innerHTML: card.innerHTML });
+    // (a search result and a tile of Session Overview are named where they stand too)
+    const cards = from && (from.matches('.ws-search-hit') ? '.ws-search-hit[data-id="' : (from.matches('.cb-tile') ? '.cb-tile' : '#cf-stack .cf-page > button.ws-row') + '[data-session="') + sel + '"]';
+    const card = from && from.matches('[data-session],.ws-search-hit') && ((from.isConnected && from) || document.querySelector(cards));
+    const stand = card && Object.assign(document.createElement('div'), { className: card.className + ' cf-naming', innerHTML: card.innerHTML.replace(/<(\/?)button\b/g, '<$1div') });
+    if (stand) stand.style.cssText = card.style.cssText;
     if (stand) card.replaceWith(stand);
     const li = stand || ul.querySelector('.ws-row[data-id="' + sel + '"]'); if (!li) return;
-    const titleSpan = li.querySelector('.ws-title'); if (!titleSpan || li.querySelector('.ws-rename')) return;
+    const titleSpan = li.querySelector('.ws-title,.cb-face > strong') || (li.matches('.ws-search-hit') && li.querySelector('b')); if (!titleSpan || li.querySelector('.ws-rename')) return;
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'ws-rename'; input.maxLength = 80;
     input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
@@ -5641,7 +5655,7 @@ const App = (() => {
     const li = document.createElement('li');
     li.className = 'ws-arch-row' + (railShowArchived ? ' on' : '');
     li.textContent = railShowArchived ? '▾ hide archived' : '▸ ' + n + ' archived';
-    li.title = railShowArchived ? 'hide archived sessions' : 'show ' + n + ' archived session' + (n === 1 ? '' : 's');
+    li.title = railShowArchived ? 'hide archived chats' : 'show ' + n + ' archived chat' + (n === 1 ? '' : 's');
     li.onclick = toggleArchived;
     ul.appendChild(li);
   }
@@ -5914,11 +5928,12 @@ const App = (() => {
     document.removeEventListener('keydown', onProjMenuKey, true);
     window.removeEventListener('blur', closeProjectMenu);
     window.removeEventListener('resize', closeProjectMenu);
+    const rail = el('left'); if (rail) rail.removeEventListener('scroll', closeProjectMenu, true);
     if (returnFocus === true && projMenuReturn && projMenuReturn.isConnected) projMenuReturn.focus();
     projMenuReturn = null;
   }
   function onProjMenuOutside(e) { if (projMenuEl && !projMenuEl.contains(e.target)) closeProjectMenu(); }
-  function onProjMenuKey(e) { if (e.key === 'Escape') { e.preventDefault(); closeProjectMenu(true); } }
+  function onProjMenuKey(e) { rowMenuKey(e, projMenuEl, closeProjectMenu); }
   function openProjectMenu(r, x, y, origin) {
     closeProjectMenu();
     if (!r) return;
@@ -5963,6 +5978,7 @@ const App = (() => {
     document.addEventListener('keydown', onProjMenuKey, true);
     window.addEventListener('blur', closeProjectMenu);
     window.addEventListener('resize', closeProjectMenu);
+    const rail = el('left'); if (rail) rail.addEventListener('scroll', closeProjectMenu, true);
     { const first = menu.querySelector('.ws-menu-item'); if (first) first.focus(); }
     SFX.click();
   }
@@ -6944,7 +6960,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railReceipt, railRelTime, setRailView,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railRunRows, railPendingIds, railReceipt, railRelTime, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

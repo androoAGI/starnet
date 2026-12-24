@@ -456,7 +456,7 @@ A.ok(busyDeletion.streams.has('work-1'), 'busy workstream remains in the rail st
 A.eq(busyDeletion.events.filter(e => e.startsWith('del:')).length, 0, 'busy refusal never calls the destructive store operation');
 A.eq(busyDeletion.events.filter(e => e === 'persist').length, 0, 'busy refusal does not persist a tombstone');
 A.eq(busyDeletion.events.filter(e => e === 'loadActiveStream').length, 0, 'busy refusal does not change the active stream');
-A.ok(busyDeletion.events.some(e => e.includes('stop this session before deleting it')), 'busy refusal explains the required stop');
+A.ok(busyDeletion.events.some(e => e.includes('stop this chat before deleting it')), 'busy refusal explains the required stop');
 
 const idleDeletion = deletionHarness(false);
 A.eq(idleDeletion.remove('work-1'), true, 'idle workstream deletion succeeds');

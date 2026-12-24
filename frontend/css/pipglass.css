@@ -540,8 +540,8 @@ body.glass-demo #comms-hud:not([hidden])::before {
 body.glass-demo #comms-hud:not([hidden]):is(:hover, :focus-visible) { color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb), .12); box-shadow: 0 0 10px rgba(var(--ph-rgb), .18); }
 
 /* a routine's runs key (app.css): the glass rail's quiet line colour; the older runs it opens sit set in under the newest */
-body.glass-demo:not(.hud-mode) #left #workstreams .ws-runs { font-size: 16px; color: var(--cg-mute); }
-body.glass-demo:not(.hud-mode) #left #workstreams .ws-runs:is(:hover, :focus-visible) { color: var(--ph-bright); }
+body.glass-demo:not(.hud-mode) #left :is(#workstreams, #cf-stack) .ws-runs { font-size: 16px; color: var(--cg-mute); }
+body.glass-demo:not(.hud-mode) #left :is(#workstreams, #cf-stack) .ws-runs:is(:hover, :focus-visible) { color: var(--ph-bright); }
 body.glass-demo:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] { margin-left: 28px; }
 
 /* NEEDS YOU (2026-10-11, needsyou.js): every approval, question and failure on the station, pinned atop SESSIONS — the
@@ -1289,7 +1289,7 @@ body.glass-demo:not(.hud-mode) #screen-game #left #crew-search-close:is(:hover, 
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-head::after { content: ''; order: 2; flex: 1 1 auto; height: 1px; background: rgba(var(--gold-rgb), .4); }
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-title { order: 1; }
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-count { order: 3; margin-left: 0; color: var(--gold); }
-body.glass-demo:not(.hud-mode) #screen-game #left #workstreams .ws-runs { text-transform: uppercase; letter-spacing: 1.4px; }
+body.glass-demo:not(.hud-mode) #screen-game #left :is(#workstreams, #cf-stack) .ws-runs { text-transform: uppercase; letter-spacing: 1.4px; }
 
 @media (prefers-reduced-motion: reduce) {
   body.glass-demo:not(.hud-mode) #screen-game #crew .crew-row.working .crew-prog::after { animation: none; }
@@ -1827,7 +1827,7 @@ body.glass-demo:not(.hud-mode) #screen-game #crew .crew-step { font-size: 16px; 
 body.glass-demo:not(.hud-mode) #screen-game #crew :is(.crew-status, .crew-step) { letter-spacing: 1.6px; }
 body.glass-demo:not(.hud-mode) #screen-game #crew .crew-name .crew-room { letter-spacing: 1.6px; }
 /* LABEL: a session row's run tally */
-body.glass-demo:not(.hud-mode) #screen-game #left #workstreams .ws-row > .ws-runs { font-size: 16px; letter-spacing: 1.6px; }
+body.glass-demo:not(.hud-mode) #screen-game #left :is(#workstreams, #cf-stack) .ws-row > .ws-runs { font-size: 16px; letter-spacing: 1.6px; }
 /* LABEL: COMMS — who spoke and the day break, tracked like every caps label */
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .cmsg .who { letter-spacing: 1.6px; }
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .cmsg-timebreak .tb-when { font-size: 16px; letter-spacing: 1.6px; }

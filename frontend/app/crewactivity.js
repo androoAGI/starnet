@@ -67,24 +67,24 @@ const CrewActivity = (() => {
     }
     for (const w of sessions) {
       if (covered.has(w.id)) continue;
-      const state = App.railRowState(w), kind = resultState(w, state);
+      const state = App.railRowState(w), kind = resultState(w, state) || (w.pinned && !w.archived ? 'read' : '');
       if (!kind) continue;
       const aid = w.agentId || 'agent';
       // A group and its delegated workers share one visible conversation.
       const owner = shown.has(aid) ? aid : agents.find(id => App.railHasAgent(w,id));
       if (!owner) continue;
       const detail=ContextStrip.detail(w,needs);
-      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind, detail, at:w.lastActiveAt,
+      add(owner,{key:'chat:'+w.id, wsId:w.id, title:App.sessionDisplayName(w), state:kind, detail, at:w.lastActiveAt, pinned:!!w.pinned,
         ...(kind==='needs' ? {tag:tagOf(state.meta || ''), said:detail===state.meta, urgent:true} : {})});
     }
     for (const rows of groups.values()) rows.sort((a,b)=>rank[a.state]-rank[b.state] ||
       (a.state==='needs' ? 0 : (b.at||0)-(a.at||0)));
     return groups;
   }
-  // Under a card nobody opened: live work, what waits on the Commander, and the chat being read. Results that are only new, and
+  // Under a card nobody opened: live work, what waits on the Commander, the chats pinned to stay in sight, and the chat being read. Results that are only new, and
   // failures already in NEEDS YOU, stay folded: on a used station they held every card open with chats months old.
   function rest(items, anchor) {
-    return items.filter(r => rank[r.state] < 2 || (anchor && (r.key === anchor.key || (!anchor.job && r.wsId === anchor.wsId))));
+    return items.filter(r => rank[r.state] < 2 || r.pinned || (anchor && (r.key === anchor.key || (!anchor.job && r.wsId === anchor.wsId))));
   }
   // What a folded card does not show, for the lamp on its head and in words.
   function inside(items, shown) {
@@ -93,9 +93,14 @@ const CrewActivity = (() => {
     return [waiting ? 'needs' : live ? 'live' : failed ? 'failed' : fresh ? 'new' : '',
       [waiting && waiting + ' waiting for you', live && live + ' working', failed && failed + ' failed', fresh && fresh + ' new'].filter(Boolean).join(', ')];
   }
+  // The first two rows, then every pinned chat, then what is folded: a pin is in sight whatever else the agent does.
+  function pinsInSight(list) {
+    const tail=list.slice(limit);
+    return [...list.slice(0,limit),...tail.filter(r=>r.pinned),...tail.filter(r=>!r.pinned)];
+  }
   // Keep the row being read at its old index, even if it finishes or a new job arrives.
   function page(items, anchor, full) {
-    const list=items.slice();
+    let list=pinsInSight(items);
     if (anchor) {
       let i=list.findIndex(r=>r.key===anchor.key);
       // A question can become the live chat after answering. Never redirect a
@@ -106,13 +111,15 @@ const CrewActivity = (() => {
       const row=i<0 ? {...anchor, state:'read', detail:'', need:null, label:''} : list.splice(i,1)[0];
       list.splice(Math.min(list.length,full?anchor.slot:Math.min(anchor.slot,limit-1)),0,{...row,selected:true});
     }
-    const rows=full?list:list.slice(0,limit);
-    const rest=list.slice(limit), count=rest.length;
+    list=pinsInSight(list);
+    const cut=limit+list.slice(limit).filter(r=>r.pinned).length;
+    const rows=full?list:list.slice(0,cut);
+    const rest=list.slice(cut), count=rest.length;
     const same=count && rest.every(r=>r.state===rest[0].state);
     const label=same && ({needs:' waiting',working:' working',failed:' failed',ready:' ready',new:' new'})[rest[0].state];
     // "12 new" is all of them; with a new one already in view above, the rest are "12 more new".
-    const beside=label && list.slice(0,limit).some(r=>r.state===rest[0].state);
-    return {rows, more:!count ? '' : count+(label && !beside ? '' : ' more')+(label || '')};
+    const beside=label && list.slice(0,cut).some(r=>r.state===rest[0].state);
+    return {rows, cut, more:!count ? '' : count+(label && !beside ? '' : ' more')+(label || '')};
   }
   return {collect, page, rest, inside, resultState, limit};
 })();

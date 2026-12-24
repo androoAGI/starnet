@@ -78,7 +78,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
     document:doc,window:{dispatchEvent(){}},Event:page.Event,World:page.World,U:{esc:String},SFX:{click(){}},el:id,$:id,
     Workstreams:W,GroupChat:{membersOf:()=>[]},agents:new Map(crew.map(a=>[a.id,a])),railAgentFilter:null,railView:'sessions',
     MutationObserver:class {constructor(f){c.crewChanged=f;} observe(){}},present:crew,runningAgents:new Map(),crewQuery:'',activity:()=>'',agentLive:()=>false,
-    requestAnimationFrame:f=>f(),sync(){},holdRow(){},rowFor:row,focusSessions(){},access:element(),
+    requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
     mode:'',waiting:false,previous:null,chosen:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),pins:new Set(),shut:new Set(),anchor:null,CHAT:'.cf-page > button.ws-row[data-session]'
   });
   const rowClick=/left\.addEventListener\('click',(event=>\{\s*const row=event\.target\.closest\('#crew \.crew-row'\);[\s\S]*?\n    \}),true\);/.exec(rail)[1];
@@ -88,7 +88,7 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
     ...['keepShut','openCard','closeCard','current','choose','pick','back','reveal','found','browse','key','click','historyDecision'].map(n=>functionSourceIn(rail,n)),
     'function renderRail() { RoomScope.sync(); syncRailAgentChip(Workstreams.list().filter(w=>RoomScope.belongsToRoom(w) && (!railAgentFilter || railHasAgent(w,railAgentFilter))).length); }',
     'const StationUI={filterCrew,refreshCrew:()=>crewTick()}, rowClick='+rowClick+';',
-    'const App={setRailView,refreshRail:renderRail,railAgentFilter:()=>railAgentFilter,filterRailByAgent:setRailAgentFilter};',
+    'const App={setRailView,refreshRail:renderRail,railAgentFilter:()=>railAgentFilter,filterRailByAgent:setRailAgentFilter,waitingSessionOf:id=>waits[id]||null,openWorkstream:id=>opened.push(id)};const waits={},opened=[];let picking=false;',
     'this.open=(target,press)=>press?key({target,key:press,preventDefault(){}}):rowClick({target,stopPropagation(){}});'].join('\n'),c);
   c.RoomScope.init({station:()=>station,agentIds:()=>crew.map(a=>a.id),renderRail:()=>{c.renderRail();c.renderSessionSearch();},
     getAgentFilter:()=>c.railAgentFilter,clearAgentFilter:()=>{c.railAgentFilter=null;}});
@@ -122,6 +122,17 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
   c.open(row('mira'));
   eq([c.mode,c.railAgentFilter,search('budget')],['','mira',['m1']],'picking the agent found opens that row');
 
+  // THE GOLD CARD (12-24): "needs your OK" lands on the question, as in 0.16.0; it only unfolded the agent and the question needed a second press
+  {
+    const asking=row('finn'), gold=on=>asking.classList[on?'add':'remove']('asking');
+    const press=again=>{if(again) gold(true);vm.runInContext('opened.length=0;',c);c.open(asking);return [vm.runInContext('opened.join()',c),c.expanded.has('finn')];};
+    leave();if(c.expanded.has('finn')) c.open(asking);
+    vm.runInContext("waits.finn='f1'",c);
+    eq([press(),press()],[['',true],['',false]],'a card that asks nothing opens its list and closes it');
+    gold(true);
+    eq([press(1),press(1)],[['f1',true],['',false]],'a gold card opens its list and the chat that waits; pressed again it closes');
+    gold(false);c.open(row('mira'));search('budget');
+  }
   c.RoomScope.setRoom(bridge,{pan:false});
   eq([chats().sort(),only()],[['f1','n1'],''],'a room without that agent shows the room’s chats');
   eq(id('ws-search-results').getAttribute('data-room'),c.RoomScope.activeRoomObj().name.toUpperCase(),'and the heading above them names that room');

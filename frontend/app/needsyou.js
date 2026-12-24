@@ -326,15 +326,15 @@ const NeedsYou = (() => {
      request and every key there) — and it keeps only what is safe in one tap with nothing more to read: Deny (refusing
      needs no detail), Retry a failed routine, Dismiss failed work. Nothing is approved, answered or confirmed from the
      rail, so it never has to judge whether its line shows the whole request. */
-  function keysFor(i) {
-    const k = (act, label, cls, off) => '<button type="button" class="ny-key' + (cls ? ' ' + cls : '') + '" data-ny-act="' + act + '" data-ny-key="' + esc(i.key) + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
+  function keyFor(i) {
     const sending = !!(i.p && answering.has(String(i.p.promptId))) || answering.has(i.key);
-    if (i.kind === 'approval') return k('deny', 'Deny', 'deny', sending);
-    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return k('retry', 'Retry', 'primary');   // a question wants its answer, not a rerun (review 8.1)
-    if (i.kind === 'failed') return k('dismiss', 'Dismiss', 'quiet');
-    if (i.kind === 'asked' && i.noDoor) return k('dismiss', 'Dismiss', 'quiet');   // no conversation to open: only its Dismiss
-    return '';
+    if (i.kind === 'approval') return { act: 'deny', label: 'Deny', cls: 'deny', off: sending };
+    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return { act: 'retry', label: sending ? 'Running' : 'Retry', cls: 'primary', off: sending };   // a question wants its answer, not a rerun (review 8.1)
+    if (i.kind === 'failed') return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };
+    if (i.kind === 'asked' && i.noDoor) return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };   // no conversation to open: only its Dismiss
+    return null;
   }
+  const keysFor = i => { const k = keyFor(i); return k ? '<button type="button" class="ny-key ' + k.cls + '" data-ny-act="' + k.act + '" data-ny-key="' + esc(i.key) + '"' + (k.off ? ' disabled' : '') + '>' + k.label + '</button>' : ''; };
   // the row's line, the ask first so a clamp never cuts it: "wants to …", "asks …", "keep or discard · <build>",
   // "23 builds to keep or discard · <the oldest build>", "routine failed · <its name>" (the whole sentence, 'routine "…"
   // failed', stays its tip, its door's name and its bell row)
@@ -625,6 +625,8 @@ const NeedsYou = (() => {
       render(); if (has(App, 'refreshRail')) App.refreshRail(); return;
     }
     if (kind === 'retry' && i.routineId) {
+      if (answering.has(i.key)) return;   // one press, one run: the key stays locked in every list until the station answered
+      answering.add(i.key);
       // (the label fits the key column whole, with no "…": VT323 draws it as one flat bar)
       if (btn) { btn.disabled = true; btn.textContent = 'Running'; }
       try {
@@ -638,7 +640,7 @@ const NeedsYou = (() => {
       } catch (e) {
         if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
         if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('Could not rerun it: ' + ((e && e.message) || e), 'warn');
-      }
+      } finally { answering.delete(i.key); }
       lastShape = ''; render(); if (has(App, 'refreshRail')) App.refreshRail();
     }
   }
@@ -683,8 +685,10 @@ const NeedsYou = (() => {
     if (i.kind === 'failed') dismiss(key); else settleStored(i);
     lastShape = ''; render(); return true;
   }
+  // the one safe key a wait has beside its door (Deny, Retry): NOTIFICATIONS shows it too, and presses it here
+  function press(key) { const i = items().find(x => x.key === key), k = i && keyFor(i); return k && !k.off ? act(k.act, key) : null; }
   function canDismiss(i) { return !!i && (i.kind === 'failed' || (i.kind === 'asked' && !!i.noDoor)); }
   const listShape = list => (list || items()).map(i => i.key + '\u0001' + i.what + '\u0001' + i.where).join('\u0002');
-  return { items, render, kindLabel, openKey, dismissKey, canDismiss, lineOf, listShape, refreshFeeds, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
+  return { items, render, kindLabel, openKey, dismissKey, canDismiss, keyFor, press, lineOf, listShape, refreshFeeds, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NeedsYou;
