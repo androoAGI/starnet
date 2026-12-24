@@ -1937,9 +1937,9 @@ const WorldModel = (() => {
       // worldmodel-09 — it read "would change which machines receive the work"), unless the move also rewires another
       // machine's connections (moveRouteRefusal decides which); the transact puts everything back either way
       const r = relayLinksOf(p, () => { p.x = nx; p.y = ny; });
-      // (set down ON another machine's belt, the move takes that line — the route changing is the cause, whatever its own belts do)
+      // (set down ON another machine's belt, the move takes that line: the route changing is the cause, whatever its own belts do; where none changes, it would only look like a step of it)
       const onOther = links.some(l => l.from.prop !== id && l.to.prop !== id && (l.path || []).some(q => q.x >= nx && q.x < nx + p.w && q.y >= ny && q.y < ny + p.h));
-      const no = moveRouteRefusal(route, links, onOther ? null : r.lost); if (no) return no;
+      const no = moveRouteRefusal(route, links, onOther ? null : r.lost) || (onOther ? beltHere() : null); if (no) return no;
       emit([before, propFootprint(p)].concat(r.dirty), { staticBakeUnchanged: true });
       return { ok: true, relaid: r.relaid, lost: r.lost };   // (lost is always empty here now: a lost link refused above)
       }, 'MOVE');
@@ -1977,7 +1977,7 @@ const WorldModel = (() => {
         const { relaid, lost, ends } = layAgain(mine, dirty);
         if (lost.length) return { ok: false, error: 'LINK_LOST', msg: 'moving these together would take up a belt link — move those machines one at a time (their belts follow)', lost };
         for (const id of ends) { const J = propById(id); if (J && isJunction(J)) syncJunctionCfg(J); }
-        if (conv) { const no = moveRouteRefusal(routeBefore, linksBefore); if (no) return no; }
+        if (conv) { const no = moveRouteRefusal(routeBefore, linksBefore) || (ps.some(q => CONNECTABLE[q.t] && !isJunction(q) && others.some(l => (l.path || []).some(t => t.x >= q.x && t.x < q.x + q.w && t.y >= q.y && t.y < q.y + q.h))) ? beltHere() : null); if (no) return no; }
         emit(dirty.concat(sealRoomRects(ps.flatMap(q => [q, Object.assign({}, q, { x: q.x - dTx, y: q.y - dTy })]))), { staticBakeUnchanged: !ps.some(q => q.t === 'airlock') });
         return { ok: true, relaid };
       });
@@ -2110,18 +2110,18 @@ const WorldModel = (() => {
     const placeBeltRun = (a, b) => layTiles(runTiles(a, b)), canPlaceBeltRun = (a, b) => canLayTiles(runTiles(a, b));
 
     /* ---------- INSERT A STEP (workflow panel "+" on a belt, 2026-09-22) ----------
-       insertBayBetween(fromId, toId, {role, w, h, block}) puts a NEW BAY on the line between two machines that
+       insertBayBetween(fromId, toId, {role, w, h, block, move}) puts a NEW BAY (or `move`, a free one on this floor) between two machines
        one belt connects directly: the old lane is lifted, a bay is placed on clear deck near where that lane
        ran, and connectBelt lays from -> new -> to. ONE undo slot, all-or-nothing (transact). It REFUSES —
        nothing changes — when the lane is not a plain direct belt (it passes another machine, or merges with a
        lane from elsewhere), or when no nearby spot both fits a bay and lets both belts lay themselves. */
-    function directLane(A, B) {
+    function directLane(A, B, move) {
       const inFoot = (p, x, y) => x >= p.x && x < p.x + (p.w || 1) && y >= p.y && y < p.y + (p.h || 1);
       const ringSet = p => { const out = new Set(), w = p.w || 1, h = p.h || 1;
         for (let y = p.y - 1; y <= p.y + h; y++) for (let x = p.x - 1; x <= p.x + w; x++) if (!inFoot(p, x, y)) out.add(x + ',' + y);
         return out; };
       const aRing = ringSet(A), bRing = ringSet(B);
-      const others = doc.props.filter(p => CONNECTABLE[p.t] && p.id !== A.id && p.id !== B.id);
+      const others = doc.props.filter(p => CONNECTABLE[p.t] && p.id !== A.id && p.id !== B.id && p.id !== move);
       const touchesOther = (x, y) => others.some(p => inFoot(p, x, y) || ringSet(p).has(x + ',' + y));
       const feeders = (x, y) => { let n = 0; for (const d in DIRS) { const v = DIRS[d], nd = doc.belts[beltKey(x - v[0], y - v[1])]; if (nd === d) n++; } return n; };
       const heads = [];
@@ -2184,7 +2184,7 @@ const WorldModel = (() => {
         for (const d in before.next) if (d !== A.id && d !== newId && after.next[d] !== before.next[d]) return false;   // another dock re-routed
       }
       const probes = [];
-      const probe = id => { const p = doc.props.find(q => q.id === id); if (p && p.t === 'bay' && !p.agentId) { p.agentId = '__insert_probe_' + probes.length; probes.push(p); } return p; };
+      const probe = id => { const p = doc.props.find(q => q.id === id); if (p && p.t === 'bay' && (id === newId || !p.agentId)) { probes.push([p, p.agentId]); p.agentId = '__insert_probe_' + probes.length; } return p; };   // (a moved bay keeps its agent, who may work another step here: a probe stands in)
       const a = probe(A.id), n = probe(newId), b = probe(B.id);
       let ok = false;
       try {
@@ -2197,7 +2197,7 @@ const WorldModel = (() => {
           : b.t === 'outbox' ? !!(ch[n.agentId] && ch[n.agentId].outbox) : !!(ch[n.agentId] && (ch[n.agentId].next.length || ch[n.agentId].gated || ch[n.agentId].outbox));
         ok = !blocking.length && intoNew && outOfNew;
       } catch (e) { ok = false; }
-      for (const p of probes) delete p.agentId;
+      for (const [p, aid] of probes) if (aid) p.agentId = aid; else delete p.agentId;
       return ok;
     }
     /* the + button's DRY RUN (2026-09-27 audit B3): would insertBayBetween succeed here? The Workflow panel greys out a "+"
@@ -2210,11 +2210,11 @@ const WorldModel = (() => {
       const A = propById(fromId), B = propById(toId);
       if (!A || !B) return fail('NOT_FOUND', 'no such prop');
       if (!CONNECTABLE[A.t] || !CONNECTABLE[B.t]) return fail('NOT_CONNECTABLE', 'insert between workflow machines');
-      const lane = directLane(A, B);
+      const lane = directLane(A, B, o && o.move);
       if (!lane.ok) return lane;
       if (insertProbe.seq !== seq) { insertProbe.seq = seq; insertProbe.memo = {}; }
-      const size = { w: (o && o.w) | 0, h: (o && o.h) | 0, block: !(o && o.block === false) };
-      const k = fromId + '>' + toId + ':' + size.w + 'x' + size.h + (size.block ? '' : 'w');
+      const size = { w: (o && o.w) | 0, h: (o && o.h) | 0, block: !(o && o.block === false), move: (o && o.move) || null };
+      const k = fromId + '>' + toId + ':' + size.w + 'x' + size.h + (size.block ? '' : 'w') + (size.move || '');
       if (!insertProbe.memo[k]) {
         let r;
         try { r = makeStation(clone(doc)).insertBayBetween(fromId, toId, size); } catch (e) { r = fail('THREW', String((e && e.message) || e)); }
@@ -2225,10 +2225,10 @@ const WorldModel = (() => {
       return insertProbe.memo[k];
     }
     function insertBayBetween(fromId, toId, o) {
-      const A = propById(fromId), B = propById(toId);
-      if (!A || !B) return fail('NOT_FOUND', 'no such prop');
+      const A = propById(fromId), B = propById(toId), move = (o && o.move) || null, was = move && propById(move);
+      if (!A || !B || (move && (!was || was.t !== 'bay'))) return fail('NOT_FOUND', 'no such prop');
       if (!CONNECTABLE[A.t] || !CONNECTABLE[B.t]) return fail('NOT_CONNECTABLE', 'insert between workflow machines');
-      const lane = directLane(A, B);
+      const lane = directLane(A, B, move);
       if (!lane.ok) return lane;
       const W = Math.max(1, ((o && o.w) | 0) || 2), H = Math.max(1, ((o && o.h) | 0) || 2);
       const role = (o && typeof o.role === 'string' && BAY_ROLES[o.role]) ? o.role : null;
@@ -2237,7 +2237,7 @@ const WorldModel = (() => {
       const cands = [];
       for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) cands.push({ x: mid.x + dx - (W >> 1), y: mid.y + dy - (H >> 1), d: dx * dx + dy * dy });
       cands.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
-      const before = routingSummary([A.id, B.id]);
+      const before = routingSummary([A.id, B.id]), stood = was && propFootprint(was);
       return transact(() => {
         for (const t of lane.tiles) delete doc.belts[beltKey(t.x, t.y)];
         emit(lane.tiles.map(t => ({ x1: t.x, y1: t.y, x2: t.x, y2: t.y })), { staticBakeUnchanged: true });
@@ -2246,10 +2246,10 @@ const WorldModel = (() => {
           if (tried > 60) break;
           let clear = true;
           for (let y = c.y; y < c.y + H && clear; y++) for (let x = c.x; x < c.x + W && clear; x++) if (doc.belts[beltKey(x, y)]) clear = false;
-          if (!clear || !checkProp({ x1: c.x, y1: c.y, x2: c.x + W - 1, y2: c.y + H - 1 }, null, 'bay').ok) continue;
+          if (!clear || !checkProp({ x1: c.x, y1: c.y, x2: c.x + W - 1, y2: c.y + H - 1 }, move, 'bay').ok) continue;
           // a dock's 1-tile ring is its hookup zone: a new bay whose ring touches another machine (or its ring)
           // would share hookup tiles with it and the compiler would read the wrong hand-offs — keep clear
-          if (doc.props.some(p => CONNECTABLE[p.t] && p.x - 1 <= c.x + W && p.x + (p.w || 1) >= c.x - 1 && p.y - 1 <= c.y + H && p.y + (p.h || 1) >= c.y - 1)) continue;
+          if (doc.props.some(p => CONNECTABLE[p.t] && p.id !== move && p.x - 1 <= c.x + W && p.x + (p.w || 1) >= c.x - 1 && p.y - 1 <= c.y + H && p.y + (p.h || 1) >= c.y - 1)) continue;
           // …and clear of every OTHER belt: a bay whose ring touches a passing lane HOOKS that lane (the lanes this insert
           // lays for itself come after, and belong to it)
           let brushes = false;
@@ -2258,7 +2258,7 @@ const WorldModel = (() => {
           if (brushes) continue;
           tried++;
           const pre = snap();
-          const add = addProp({ t: 'bay', x: c.x, y: c.y, w: W, h: H, block });
+          const add = move ? (Object.assign(propById(move), { x: c.x, y: c.y }), emit([stood, propFootprint(propById(move))], { staticBakeUnchanged: true }), { ok: true, id: move }) : addProp({ t: 'bay', x: c.x, y: c.y, w: W, h: H, block });
           if (!add.ok) { restore(pre); continue; }
           if (role) { const np = doc.props.find(q => q.id === add.id); if (np) np.role = role; }
           const c1 = connectBelt(A.id, add.id);
@@ -2268,7 +2268,7 @@ const WorldModel = (() => {
           return { ok: true, id: add.id, x: c.x, y: c.y, removed: lane.tiles.length, laid: (c1.count || 0) + (c2.count || 0) };
         }
         return fail('NO_ROOM', 'no clear spot near this belt fits a new WORKSTATION with both belts. Make floor space, or place one yourself (Conveyors › MACHINES › WORKSTATION) and connect it with BELT');
-      });
+      }, move ? 'MOVE' : undefined);
     }
 
     /* ---------- LINE EDITS (conveyor-links phase D, 2026-09-29) ----------
@@ -2718,7 +2718,7 @@ const WorldModel = (() => {
       }
       return false;
     }
-    const sendFail = (code, msg, short) => Object.assign(fail(code, msg), { short });
+    const sendFail = (code, msg, short) => Object.assign(fail(code, msg), { short }), beltHere = () => sendFail('ON_BELT', 'Drop beside the belt or add a workstation on one clear connection.', 'A BELT RUNS HERE');
     // null = this OUTBOX may send to this INBOX, else the refusal (with the floor's caption in `short`)
     function oldHandoffBelts(outboxId) {
       const O = propById(outboxId); if (!O || O.t !== 'outbox') return [];

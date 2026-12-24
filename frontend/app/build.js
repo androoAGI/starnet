@@ -6404,8 +6404,14 @@ const Build = (() => {
     if (!tiles.size) return null;
     const hits = linksMemoed().filter(l => (l.path||[]).some(q => tiles.has(q.x+','+q.y)));
     const link = hits.length === 1 && hits[0].from.prop && hits[0].to.prop ? hits[0] : null;
-    const v = t === 'bay' && link && station.canInsertBayBetween ? station.canInsertBayBetween(link.from.prop,link.to.prop,{w:size.w,h:size.h,block:true}) : {ok:false,short:'A BELT RUNS HERE',msg:'Drop beside the belt or add a workstation on one clear connection.'};
+    const v = t === 'bay' && link && station.canInsertBayBetween ? station.canInsertBayBetween(link.from.prop,link.to.prop,{w:size.w,h:size.h,block:true,move:size.move}) : {ok:false,short:'A BELT RUNS HERE',msg:'Drop beside the belt or add a workstation on one clear connection.'};
     return {link,v};
+  }
+  // a machine of no line, dragged onto a belt, is placed there as the library places it: a WORKSTATION becomes a step of that line, the rest
+  // are refused in the same words. One with belts of its own, docked to a desk, or dragged with Shift is only moved (moveProp refuses the belt)
+  function beltDrop(p, x, y) {
+    if (!p || !CONNECT_TYPES[p.t] || station.deskMate(p) || linksMemoed().some(l => l.from.prop && l.to.prop && (l.from.prop === p.id || l.to.prop === p.id))) return null;
+    return beltUnderFoot(p.t, x, y, { w: p.w, h: p.h, move: p.id });
   }
   // a BAY dropped on a belt lands where insertBayBetween puts it (the model's own dry run — canInsertBayBetween's x, y), never at
   // the pointer: the ghost, its art and the landing flash stand THERE (final floor lane M4 — preview == commit)
@@ -6591,8 +6597,9 @@ const Build = (() => {
     // belts never ride along with a machine: say so at the drop (the ghost already warned amber)
     const left = mp ? beltsLeftBehind(mp, mp.x + dx, mp.y + dy) : 0;
     // (a SELECTED conveyor machine let go on another machine never lands here: that drag is THE HAND's — selectedDragAims)
-    const moved = station.moveProp(d.propId, dx, dy);
-    feedback(moved, ev, moveMsg(moved, left, 'relocated'));
+    const foot = mp && !d.forceMove ? beltDrop(mp, mp.x + dx, mp.y + dy) : null;
+    const moved = !foot ? station.moveProp(d.propId, dx, dy) : foot.v.ok ? station.insertBayBetween(foot.link.from.prop, foot.link.to.prop, { w: mp.w, h: mp.h, move: mp.id }) : { ...foot.v, msg: foot.v.short || foot.v.msg };
+    feedback(moved, ev, foot ? propLabel(mp.t) + ' PUT ON THE LINE' : moveMsg(moved, left, 'relocated'));
     // the piece it moved is THE selection now (a press on an unselected chair selects + moves it — never leaves a group card up)
     if(moved && moved.ok){if(selectedPropId!==d.propId||groupIds.length||selectedRoomId)setSelection([d.propId]);else renderSelection();landProps([d.propId]);}
   }
@@ -7527,7 +7534,8 @@ const Build = (() => {
       const p = station.propById(drag.propId); if (!p) return null;
       const {dx,dy} = moveDelta(drag,p);
       const nx = p.x + dx, ny = p.y + dy;
-      const rect = { x1: nx, y1: ny, x2: nx + p.w - 1, y2: ny + p.h - 1 };
+      const rect = { x1: nx, y1: ny, x2: nx + p.w - 1, y2: ny + p.h - 1 }, foot = (dx || dy) && !drag.forceMove ? beltDrop(p, nx, ny) : null;
+      if (foot) { const r = landRect(foot, rect, p); return { rects: [r], v: foot.v, move: true, dx, dy, insert: foot.v.ok, preview: { ...p, x: r.x1, y: r.y1 }, links: [] }; }
       const links = isWorkflowType(p.t) && (dx || dy) ? ghostLinks({ props: [{ t: p.t, x: nx, y: ny, w: p.w, h: p.h }], ignoreId: p.id }) : [];
       return { rects: [rect], v: moveVerdict(p, nx, ny, dx, dy), move: true, dx, dy, preview:{...p,x:nx,y:ny}, links, leftBehind: (dx || dy) ? beltsLeftBehind(p, nx, ny) : 0 };
     }
@@ -9439,6 +9447,7 @@ const Build = (() => {
     if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
     else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');
     else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
+    else if (g.move && g.insert) lines.push('INSERT A STEP — THE LINE MAKES ROOM');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
     /* SPACING (2026-09-27 audit B4): a dock hooks every belt in the 1-tile ring around it, so two docks with one empty tile
        between them share that tile — a belt there hooks BOTH, and the job goes nowhere. Said while the ghost is in hand,

@@ -32,7 +32,8 @@ const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^
   + between('  function clickBelt(d, ev) {', '  function commitPaint(d, ev) {')        // clickBelt · moveDelta · commitPropMove
   + between('  const HAND_PLAN_MODES', '  // R mid-drag: the corner turns')
   + between('  const pathRects = path =>', '  /* PICK WHAT GOES HERE')
-  + between('  function beltsLeftBehind(', '  function ghostInfo()')
+  + between('  function beltsLeftBehind(', '  /* ---------- render loop ---------- */')      // …and ghostInfo: what the drag shows before it is let go
+  + between('  function beltUnderFoot(', '  function commitPropStamp(')               // the library's own check of a belt under a piece
   + between('  let sendPvKey = null', '  // a line as the floor names it')
   + between('  function commitSendTo(', '  // the arc from an OUTBOX')
   + between('  function pressMovesSelection() {', '  function updateUndoRedo()')
@@ -50,6 +51,7 @@ function rig() {
     tool: 'belt', hand: null, touchArm: null, dropPick: null, selectedPropId: null, groupIds: [], selectedRoomId: null, selBelts: null,
     hoverHandle: -1, hoverPropId: null, hoverRoomId: null, hoverTile: null, panX: 0, panY: 0, pinchLock: false, touchPts: new Map(), clickMachine: null, inspectTimer: null,
     cv: { style: { cursor: '' }, setPointerCapture() {}, releasePointerCapture() {} },
+    linksMemoed: () => s.links() || [], ghostLinks: () => [], isConveyorPiece: () => true, settled: () => true,
     NO_ROUTE: {}, machineName: id => id, propLabel: t => String(t).toUpperCase(), propSpec: t => ({ label: t, blocks: true }), lineOfProp: () => null, isWorkflowType: t => ['intake', 'bay', 'outbox', 'splitter', 'merger', 'filter', 'joiner', 'loop'].includes(t), sendName: id => 'LINE ' + id,
     linkedFloor: () => !!s.isLinked(), toWorldTile: ev => ({ tx: ev.tx, ty: ev.ty }), toCanvas: () => ({ x: 0, y: 0 }), propAtEvent: ev => s.propAt(ev.tx, ev.ty),
     panTrigger: () => false, snapTick() {}, setCursor() {}, rasterTo() {}, roomHandleAt: () => null, cursorFor: () => 'default',
@@ -69,9 +71,9 @@ function rig() {
     const ev = ([tx, ty]) => ({ tx, ty, clientX: tx * 40, clientY: ty * 40, button: 0, pointerId: 1, pointerType: 'mouse', shiftKey: !!(o && o.shift) });
     ctx.onDown(ev(tiles[0]));
     for (const t of tiles.slice(1)) ctx.onMove(ev(t));
-    const d = ctx.drag, mode = d && d.mode, plan = d && ctx.HAND_PLAN_MODES_[mode] ? ctx.handPlan(d) : null;
+    const d = ctx.drag, mode = d && d.mode, plan = d && ctx.HAND_PLAN_MODES_[mode] ? ctx.handPlan(d) : null, ghost = mode === 'propmove' ? ctx.ghostInfo() : null;
     ctx.onUp(ev(tiles[tiles.length - 1]));
-    return { mode, plan };
+    return { mode, plan, ghost };
   };
   vm.runInContext('this.HAND_PLAN_MODES_ = HAND_PLAN_MODES;', ctx);
   return { s, ctx, said, looked, cards, add, go };
@@ -183,6 +185,54 @@ const at = (s, id) => { const p = s.propById(id); return p.x + ',' + p.y; };
   A.ok(pairs(s).includes(I2 + '>' + B2), '…INBOX → step');
   const was = at(s, B2); g = R.go([[44, 24], [40, 24], [s.propById(I2).x, s.propById(I2).y]], { shift: true });
   A.eq([g.mode, at(s, B2)], ['propmove', was], 'with Shift held it stays a move there too (refused: the spot is taken)');
+}
+
+/* ---------- D2. a machine of no line let go ON a belt: what placing it there from the library does (0.17 hold, build3-3) ----------
+   It used to be set down on the belt and called "relocated": the row on the floor read INBOX, workstation, workstation while the line
+   kept its old steps and every job ran past the one in the middle. */
+{
+  const doc = s => JSON.stringify(s.serialize());
+  for (const [where, x, y] of [['from across the room', 44, 22], ['from right beside the belt', 42, 6]]) for (const who of ['', 'c', 'a']) {   // ('a' works the next step already)
+    const R = rig(), { s, ctx, said } = R; ctx.tool = 'select';
+    const I = R.add('intake', 34, 4), B = R.add('bay', 50, 4), O = R.add('outbox', 62, 4), D = R.add('bay', x, y);
+    s.assignPropAgent(B, 'a'); if (who) s.assignPropAgent(D, who, { onboard: true });
+    s.setPropRole(D, 'REVIEWER'); s.setPropBrief(D, 'Check the numbers.'); s.setPropLabel(D, 'Checker');
+    A.ok(s.connectBelt(I, B).ok && s.connectBelt(B, O).ok, 'rig: a line and a free workstation');
+    const path = s.links()[0].path, on = path[path.length >> 1], was = doc(s), kept = () => { const { x, y, ...p } = s.propById(D); return p; }, p0 = kept(), n = s.props().length;
+    const g = R.go([[x, y], [x, y - 1], [on.x, on.y]]), name = where + (who ? ', agent ' + who : ', nobody on it');
+    A.eq(pairs(s), [I + '>' + D, D + '>' + B, B + '>' + O].sort(), name + ': it is a step of the line now, between the two machines the belt joined');
+    A.eq([kept(), s.props().length], [p0, n], '…the same workstation, with its agent, role, name and instructions');
+    A.eq(codes(s), who ? [] : ['UNBOUND_BAY@' + D], '…and the floor has nothing else to say');
+    if (who) A.eq((plan(s).dockChains[D] || {}).next, [B], '…work goes through it, on to the next step');
+    A.ok(g.mode === 'propmove' && g.ghost.v.ok && g.ghost.insert && g.ghost.rects[0].x1 + ',' + g.ghost.rects[0].y1 === at(s, D), '…it lands where the drag showed it');
+    A.eq(said, ['OK BAY PUT ON THE LINE'], '…and says so');
+    const now = doc(s);
+    s.undo(); A.eq(doc(s), was, 'one Undo puts everything back');
+    s.redo(); A.eq(doc(s), now, '…and one Redo brings it again');
+  }
+  // refused: the move is refused in the words the library's own press gets, and the piece stays where it stood
+  const refused = (R, id, to, re, why) => {
+    const { s, ctx, said } = R, p = s.propById(id), was = doc(s), can = s.canUndo(); ctx.tool = 'select'; said.length = 0;
+    const lib = ctx.beltUnderFoot(p.t, to.x, to.y, { w: p.w, h: p.h }), g = R.go([[p.x, p.y], [p.x, p.y - 1], [to.x, to.y]]);
+    A.ok(said.length === 1 && re.test(said[0]) && said[0] === 'NO ' + (lib.v.short || lib.v.msg), why + ': ' + said);
+    A.eq([doc(s), s.canUndo(), g.ghost.v.ok], [was, can, false], '…it stands where it stood, and the drag showed red');
+  };
+  {
+    const R = rig(), { s } = R, I = R.add('intake', 34, 4), B = R.add('bay', 50, 4), O = R.add('outbox', 44, 22), I2 = R.add('intake', 34, 22); s.assignPropAgent(B, 'a'); s.connectBelt(I, B);
+    const on = s.links()[0].path[6];
+    refused(R, O, on, /A BELT RUNS HERE/, 'a free OUTBOX'); refused(R, I2, on, /A BELT RUNS HERE/, 'a free INBOX');
+    // every way to move one there: the arrows, a typed position, a group, an agent asked in the chat
+    const D = R.add('bay', 44, 12), was = doc(s), dx = on.x - 44, dy = on.y - 12;
+    for (const r of [s.moveProp(D, dx, dy), s.canMoveProp(D, on.x, on.y), s.moveProps([D], dx, dy)]) A.eq([r.ok, r.short], [false, 'A BELT RUNS HERE'], 'moved there in any other way it is refused too');
+    A.eq(doc(s), was, '…and nothing changes');
+    R.ctx.tool = 'select'; const g = R.go([[44, 12], [44, 11], [on.x, on.y]], { shift: true });
+    A.eq([!!g.ghost.insert, doc(s)], [false, was], 'dragged with Shift held (only ever a move) it is refused there, not made a step');
+  }
+  {
+    const R = rig(), { s } = R, I = R.add('intake', 34, 4), B = R.add('bay', 40, 4), D = R.add('bay', 44, 22); s.assignPropAgent(B, 'a'); s.connectBelt(I, B);
+    for (let x = 31; x < 74; x += 1) for (const y of [1, 2, 7, 8, 9, 10, 11, 12]) R.s.addProp({ t: 'crate', x, y, w: 1, h: 1, block: true });   // no room round the belt
+    refused(R, D, s.links()[0].path[1], /no clear spot near this belt/, 'no room for a step');
+  }
 }
 
 /* ---------- E. the floor names the missing agent, not a belt that is right ---------- */

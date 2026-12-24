@@ -142,7 +142,7 @@ const tutorialSrc = read('tutorial.js');
   // a machine moved away from its belts: the ghost and the drop both say the belts stay
   const cm = build.slice(build.indexOf('function commitPropMove('), build.indexOf('function commitPaint('));
   const mm = build.slice(build.indexOf('  function moveMsg('), build.indexOf('  function ghostInfo('));
-  A.ok(/beltsLeftBehind\(mp, mp\.x \+ dx, mp\.y \+ dy\)/.test(cm) && /feedback\(moved, ev, moveMsg\(moved, left, 'relocated'\)\)/.test(cm) && /its belts stayed behind/.test(mm), 'dropping a moved machine away from its belts says they stayed behind (a ring-rule floor)');
+  A.ok(/beltsLeftBehind\(mp, mp\.x \+ dx, mp\.y \+ dy\)/.test(cm) && /feedback\(moved, ev, [^\n]*moveMsg\(moved, left, 'relocated'\)\)/.test(cm) && /its belts stayed behind/.test(mm), 'dropping a moved machine away from its belts says they stayed behind (a ring-rule floor)');
   // (wave 2, worldmodel-09: a belt that finds no route now REFUSES the move in its own words — moveProp's LINK_LOST, "Its belt finds no
   //  clear route from there" — so the drop never lands with a belt taken up; test/floor-wave2 drives the refusal for real)
   const wm = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'worldmodel.js'), 'utf8');
