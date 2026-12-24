@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "a748a9a62a9fff09fddaf6591e7dca1e128753cd",
+    "sourceCommit": "39ec043262e37a8e57e3f51b0623084364bd5640",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 993731,
-        "sha256": "053f3973c8cfa2f2968c6ff2e7fcbeb6a830ab792e2fcfc25c77c11dc99d49db"
+        "bytes": 993819,
+        "sha256": "212b2c35e45885637b233475f9cd9babe9c7edd5de31b7f5eedcfe17f40135d3"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2310,8 +2310,8 @@
       },
       {
         "path": "frontend/app/composer.js",
-        "bytes": 22595,
-        "sha256": "63bbe1561bf3b269ff0ad466c52408b400dea5d1da95fdb176a1fff4d11ea9a6"
+        "bytes": 24040,
+        "sha256": "50cc999728c5fd523156e017fa832605298185178893b7ab60d09b08ad527a28"
       },
       {
         "path": "frontend/app/confbeats.js",
@@ -2565,8 +2565,8 @@
       },
       {
         "path": "frontend/app/glass-comms.js",
-        "bytes": 10128,
-        "sha256": "95ed770dc13494418fcd5f36a8f9d3a1b3673f27a60867ac5ed61dce5888f78f"
+        "bytes": 11048,
+        "sha256": "ca6a3f7cab0429d7dd2976e033d4f7d096a9b48dadf3d23795a6877871a37836"
       },
       {
         "path": "frontend/app/glass-demo.js",
@@ -2595,8 +2595,8 @@
       },
       {
         "path": "frontend/app/group-chat.js",
-        "bytes": 149472,
-        "sha256": "33967ae8cefb372989908116c07bf669fb048362d095363269a36fd5baecdfa9"
+        "bytes": 163826,
+        "sha256": "a64a72b8203eb2aeac9ae992acc31aebfc58a4c3bf9361bf0a1af1384a7babaf"
       },
       {
         "path": "frontend/app/harness.js",
@@ -4030,8 +4030,8 @@
       },
       {
         "path": "frontend/css/glass-comms.css",
-        "bytes": 26992,
-        "sha256": "23f5974d35772fc763bceb91b5ccf56a2a1d96652d7eceb10e6feb334f249934"
+        "bytes": 27900,
+        "sha256": "7211403882bd45edf518042707570f31180c09ad7f7fbc3e91ef7e6dcbcf051f"
       },
       {
         "path": "frontend/css/glass-demo.css",
@@ -4230,8 +4230,8 @@
       },
       {
         "path": "frontend/css/vector.css",
-        "bytes": 413943,
-        "sha256": "c65d10fdc6dace6acf62026296a5eee0a0b0d7526d99206eeb3c71d5dbde4a09"
+        "bytes": 414320,
+        "sha256": "24a3a591863c4ebd213d471d43874efd561dcaa4fa7e7eb6141ea6fa39676e49"
       },
       {
         "path": "frontend/css/warroom.css",
