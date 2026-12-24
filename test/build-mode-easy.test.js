@@ -229,8 +229,8 @@ A.ok(/' PLACED AND CONNECTED' \+ \(t !== 'bay' \? '' : tool === 'belt' \? ' · D
   && !/it was selected, so the drag MOVED it/.test(fn('commitPropMove')),
   'the drop-pick tip and the SPLITTER refusal say just the gesture; a selected machine let go on a machine is never a move to explain');
 A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it to move it, its belts follow · BELT \(B\) connects it' : 'drag it to move it';/.test(build)
-  && /setHint\('Selected '\+propLabel\(p\.t\)\+' · '\+dragWords\(p\)\+' · choose an action in the build kit'\);/.test(fn('onInspect')),
-  'the status line under a just-clicked machine says both: a drag moves it, BELT connects it');
+  && /setHint\('Selected '\+propLabel\(p\.t\)\+' · '\+dragWords\(p\)\+' · its keys are on the '\+propLabel\(p\.t\)\+' card'\);/.test(fn('onInspect')) && !/in the build kit/.test(build),
+  'the status line under a just-clicked machine says both: a drag moves it, BELT connects it; and names the card with its keys, never "the build kit", which stands nowhere on the screen');
 {
   const tut = rd('frontend/app/tutorial.js'), lines = tut.slice(tut.indexOf("if (tab === 'LINES') {"), tut.indexOf("if (tab === 'PROGRESS') {"));
   const same = lines.indexOf('This works even with a workstation selected'), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');

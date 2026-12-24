@@ -3564,10 +3564,18 @@ const Build = (() => {
     const cx = (p.x + (p.w || 1) / 2) * t, cy = (p.y + (p.h || 1) / 2) * t;
     if (onlyIfHidden) {   // a floor click: leave the camera alone unless the panel now covers what was clicked
       const sx = cx * zoom + panX, sy = cy * zoom + panY;
-      if (sx >= ins.l && sx <= cv.width - (ins.r || 0) && sy >= ins.t && sy <= cv.height - ins.b) return;
+      const hw = (p.w || 1) * t * zoom / 2, hh = (p.h || 1) * t * zoom / 2;
+      if (sx >= ins.l && sx <= cv.width - (ins.r || 0) && sy >= ins.t && sy <= cv.height - ins.b && !underKitCard(sx - hw, sy - hh, sx + hw, sy + hh)) return;
     }
     panX = ins.l + vw / 2 - cx * zoom;
     panY = ins.t + vh / 2 - cy * zoom;
+  }
+  // the folded library keeps the card of the picked piece (build-workspace.css): does this box (canvas px) lie under it?
+  function underKitCard(x1, y1, x2, y2) {
+    const d = root.classList && root.classList.contains('has-selection') && root.querySelector('.refit-dock.is-collapsed');
+    if (!d) return false;
+    const r = d.getBoundingClientRect(), c = cv.getBoundingClientRect(), sx = cv.width / (c.width || 1), sy = cv.height / (c.height || 1);
+    return x1 < (r.right - c.left) * sx && x2 > (r.left - c.left) * sx && y1 < (r.bottom - c.top) * sy && y2 > (r.top - c.top) * sy;
   }
   /* frame a whole LINE in the visible glass when any of it sits behind the panel / kit (the panel just docked
      over it). Pans to the line's centre; zooms out only as far as it must to fit, never in. */
@@ -3577,7 +3585,7 @@ const Build = (() => {
     const t = T(), o = cacheGeo.origin || { tx: 0, ty: 0 }, ins = viewInsets();
     const x1 = (c.bbox.x1 + o.tx) * t, y1 = (c.bbox.y1 + o.ty) * t, x2 = (c.bbox.x2 + 1 + o.tx) * t, y2 = (c.bbox.y2 + 1 + o.ty) * t;
     const L = ins.l, R = cv.width - (ins.r || 0), Tp = ins.t, B = cv.height - ins.b;
-    if (x1 * zoom + panX >= L && x2 * zoom + panX <= R && y1 * zoom + panY >= Tp && y2 * zoom + panY <= B) return;
+    if (x1 * zoom + panX >= L && x2 * zoom + panX <= R && y1 * zoom + panY >= Tp && y2 * zoom + panY <= B && !underKitCard(x1 * zoom + panX, y1 * zoom + panY, x2 * zoom + panX, y2 * zoom + panY)) return;
     const vw = Math.max(1, R - L), vh = Math.max(1, B - Tp), pad = 3 * t;
     zoom = clamp(Math.min(zoom, vw / (x2 - x1 + pad * 2), vh / (y2 - y1 + pad * 2)), MINZ, MAXZ);
     panX = L + vw / 2 - (x1 + x2) / 2 * zoom;
@@ -5545,13 +5553,14 @@ const Build = (() => {
     if(ev&&ev.detail>=2&&CONNECT_TYPES[p.t]){selectWholeLine((clickMachine&&clickMachine.id)||p.id,ev);return;}
     clickMachine={id:p.id,t:performance.now(),x:ev&&ev.clientX,y:ev&&ev.clientY};   // (where it was clicked: a double-click elsewhere is not on it)
     selBelts=null;groupIds=[];selectedRoomId=null;selectedPropId=p.id;renderSelection();
-    // an UNBOUND connector/plugin terminal says "CLICK TO BIND" on the floor and in its hover card — so one click
-    // opens the bind editor (it only selected it, and members reported "no bind option": only unbind/cancel showed)
+    // a connector / plugin terminal with nothing linked says so on the floor and in its hover card — so one click
+    // opens its card (it only selected it, and members reported "no bind option")
     if((p.t==='connector_portal'&&!p.connectorId)||(p.t==='plugin_terminal'&&!p.pluginId))return configureProp(p,ev);
     // THE CARD AND THE FLOOR ARE ONE LINE: a click on a line machine opens the docked Workflow panel on it
     // (or re-selects it there), without panning — the floor is where the Commander is looking
     if(WF_PART[p.t]){const id=p.id;inspectTimer=setTimeout(()=>{if(running&&selectedPropId===id&&!pinchLock){finFocusLine(id);openWorkflowPanel(id,true);}},400);}
-    setHint('Selected '+propLabel(p.t)+' · '+dragWords(p)+' · choose an action in the build kit');
+    else if(root.querySelector('.refit-dock.is-collapsed'))focusPropOnFloor(p.id,true);   // never under its own card
+    setHint('Selected '+propLabel(p.t)+' · '+dragWords(p)+' · its keys are on the '+propLabel(p.t)+' card');
   }
   // what a drag on the SELECTED piece does, in words (ONE GESTURE, THE TARGET DECIDES — a conveyor machine belts onto a machine)
   const dragWords = p => CONNECT_TYPES[p.t] ? 'drag it to move it, its belts follow · BELT (B) connects it' : 'drag it to move it';
@@ -5728,7 +5737,7 @@ const Build = (() => {
     const bs = beltSel(), nb = bs ? bs.links.length + bs.tiles.length : 0;
     if (!live.length && nb) setHint(nb + (nb === 1 ? ' belt' : ' belts') + ' selected · Delete removes ' + (nb === 1 ? 'it' : 'them'));
     else if (live.length > 1 || (live.length && nb)) setHint(live.length + ' selected' + (nb ? ' with ' + nb + (nb === 1 ? ' belt' : ' belts') : '') + ' · drag any of them to move them together · Ctrl+C copies · Ctrl+D duplicates · Delete removes');
-    else if (live.length === 1) setHint('Selected ' + propLabel(station.propById(live[0]).t) + ' · ' + dragWords(station.propById(live[0])) + ' · choose an action in the build kit');
+    else if (live.length === 1) setHint('Selected ' + propLabel(station.propById(live[0]).t) + ' · ' + dragWords(station.propById(live[0])) + ' · its keys are on the ' + propLabel(station.propById(live[0]).t) + ' card');
     else setHint();
   }
   const propRect = (p, dx, dy) => ({ x1: p.x + (dx | 0), y1: p.y + (dy | 0), x2: p.x + (dx | 0) + (p.w || 1) - 1, y2: p.y + (dy | 0) + (p.h || 1) - 1 });
