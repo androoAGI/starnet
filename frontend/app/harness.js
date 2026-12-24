@@ -760,7 +760,7 @@ const Harness = (() => {
     try { for (const [s, v] of values) if (v != null && stored(s) !== v) { before.push([s, stored(s)]); localStorage.setItem(s, v); } return true; }
     catch (_) { for (const [s, v] of before) { try { if (v == null) localStorage.removeItem(s); else localStorage.setItem(s, v); } catch (__) {} } return false; }
   }
-  let half = null;   // the half of the pair this page stored last: slot, value, the one that stood there, and the other half beside it then
+  let half = null;   // while a switch writes its two halves, one right after the other: the first one's slot, value, what stood there and the other half beside it
   function holdSlot(k, v) {
     const now = group(k).map(s => [s, s === k ? String(v) : readSlot(s)]), old = stored(k), other = PAIR.includes(k) && PAIR.find(s => s !== k);
     if (!putAll(now)) {
@@ -770,7 +770,7 @@ const Harness = (() => {
       for (const [s, value] of now) heldSlots.set(s, { value, was: stored(s) });
       return;
     }
-    if (other && half?.slot === other) half = null; else if (other && old !== String(v)) half = { slot: k, now: String(v), was: old, beside: stored(other) };
+    if (other && half?.slot === other) half = null; else if (other && old !== String(v)) { const h = half = { slot: k, now: String(v), was: old, beside: stored(other) }; Promise.resolve().then(() => { if (half === h) half = null; }); }
     for (const [s] of now) heldSlots.delete(s);
     for (const s of [...heldSlots.keys()]) { readSlot(s); const ks = group(s).filter(x => heldSlots.has(x)); if (ks.length && putAll(ks.map(x => [x, heldSlots.get(x).value]))) ks.forEach(x => heldSlots.delete(x)); }
   }

@@ -392,7 +392,7 @@ const Updates = (() => {
      it is part of that one request and of nothing after it. */
   const LOST = 'unsaved work could not be kept on this computer';
   const lostNow = () => typeof QuitGuard !== 'undefined' && !!QuitGuard.unsaved && QuitGuard.unsaved();
-  let lostTimer = 0, asked = {};   // asked: the request the card on screen asks about
+  let lostTimer = 0, asked = {};   // asked: what the card on screen goes on with. A yes to stop agents is only ever given on a card that names them
   // the card goes as soon as the words are kept, not only when somebody presses a key
   function askLost() {
     state.confirmLost = true;
@@ -416,11 +416,12 @@ const Updates = (() => {
     // choice. `force` is set only by the INSTALL ANYWAY button on the guard card.
     const running = liveRunCount();
     // WAIT FOR AGENTS (opts.wait) is the answer to this guard: the sidecar drains instead of refusing
-    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, !!opts.force || !!opts.wait) : null;
+    const force = !!opts.force && !(opts.runs && running > opts.runs);   // more agents work now than the card named: it asks again
+    const blockReason = CORE.installBlockReason ? CORE.installBlockReason(running, force || !!opts.wait) : null;
     const lost = lostNow() && (!opts.lose || !!blockReason);
     if (blockReason || lost) {
-      asked = opts;
-      state.confirmRuns = blockReason ? running : 0;
+      asked = opts.wait ? { wait: true } : {};
+      state.confirmRuns = blockReason ? running : opts.force ? running || state.confirmRuns : 0;
       state.confirmLost = false;
       if (lost) askLost();
       notify('Update paused - ' + (blockReason || LOST), 'warn');
@@ -898,7 +899,7 @@ const Updates = (() => {
     const installBtn = body.querySelector('#up-install');
     if (installBtn) installBtn.addEventListener('click', () => install());
     const forceBtn = body.querySelector('#up-install-force');
-    if (forceBtn) forceBtn.addEventListener('click', () => install({ ...asked, ...(state.confirmRuns > 0 ? { force: true } : {}), lose: state.confirmLost }));
+    if (forceBtn) forceBtn.addEventListener('click', () => install({ ...asked, ...(state.confirmRuns > 0 ? { force: true, runs: state.confirmRuns } : {}), lose: state.confirmLost }));
     const backBtn = body.querySelector('#up-guard-back');
     if (backBtn) backBtn.addEventListener('click', () => { state.confirmLost = false; emit(); });
     const waitBtn = body.querySelector('#up-guard-wait');

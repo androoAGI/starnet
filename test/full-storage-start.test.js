@@ -78,4 +78,11 @@ const open = p => { p.setProv('codex'); p.setReasoningEffort('high'); p.setModel
   const e = page(store, room), f = page(store, room); e.setProv('ollama'); f.setModel('qwen3:8b'); full(); e.setModel('llama-4-maverick-400b-instruct');
   A.eq([disk(), pair(f)], Array(2).fill('ollama / qwen3:8b'), 'the pair the other window chose stands');
 }
-A.report('full-storage-start.test');
+(async () => {
+  // R13-4: a finished choice is never half of a later one
+  const store = new Map([['starnet.byok.prov', 'codex'], ['starnet.byok.model', 'gpt-6-X']]), room = { max: 100000 }, g = page(store, room);
+  g.setProv('codex'); g.setModel('gpt-6-luna'); await null;
+  room.max = [...store].reduce((n, [k, v]) => n + k.length + v.length, 0); g.setProv('claude-cli'); g.setModel('claude-opus-5-6-long');
+  A.eq([store.get('starnet.byok.prov'), store.get('starnet.byok.model'), g.getProv(), g.getModel()], ['codex', 'gpt-6-luna', 'claude-cli', 'claude-opus-5-6-long'], 'the model chosen before stays in the storage, not the one from before that');
+  A.report('full-storage-start.test');
+})();

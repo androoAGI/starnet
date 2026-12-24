@@ -439,6 +439,7 @@ async function receiptOf(files, over) {
     // WORDS THIS COMPUTER COULD NOT KEEP (0.17.0 release hold, R12-21): asked about before the restart loses them, whenever they turn up
     const press = async (c, id) => { const on = {}, el = { innerHTML: '', querySelector: s => ({ addEventListener: (t, f) => { on[s] = f; } }) }; c.updates.render(el); A.ok(el.innerHTML.includes('id="' + id + '"'), id + ' is on the card'); return on['#' + id](); };
     const card = c => { const el = { innerHTML: '', querySelector: () => null }; c.updates.render(el); return /UNSAVED WORK COULD NOT BE KEPT/.test(el.innerHTML); };
+    const says = (c, re) => { const el = { innerHTML: '', querySelector: () => null }; c.updates.render(el); return re.test(el.innerHTML); };
     const LOST = 'unsaved work could not be kept on this computer';
     let o = { lost: true }, c = makeCase(o);
     await ready(c); await c.updates.install();
@@ -464,6 +465,14 @@ async function receiptOf(files, over) {
       o.prepareFails = false; o.saveOk = true; await c.updates.install();
       A.eq([c.installCalls(), card(c)], [0, true], why + ': the next press asks again');
     }
+    // the words came in after the card about the agents: the next card names both, and more agents than it named ask again (R13-3)
+    o = { lost: false, busy: 1 }; c = makeCase(o);
+    await ready(c); await c.updates.install(); o.lost = true; await press(c, 'up-install-force');
+    A.eq([c.installCalls(), card(c), says(c, /1 AGENT IS STILL WORKING/i)], [0, true, true], 'one card names the words and the agent');
+    o.busy = 3; await press(c, 'up-install-force');
+    A.eq([c.installCalls(), says(c, /3 AGENTS ARE STILL WORKING/i)], [0, true], 'three work by now: nothing is stopped that the card did not name');
+    await press(c, 'up-install-force');
+    A.eq(c.installCalls(), 1, 'that card was the question');
     // the station knows of a run this window does not: one card names both, one yes covers both
     o = { lost: true, prepareBody: { ok: false, code: 'UPDATE_RUNS_ACTIVE', error: 'agent runs are still active' }, prepareBodyOnce: true }; c = makeCase(o);
     await ready(c); await c.updates.install(); await press(c, 'up-install-force');
