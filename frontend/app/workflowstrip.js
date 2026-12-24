@@ -10,6 +10,7 @@ const WorkflowStrip = (() => {
     const R=ui.routes;
     let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
     let shelf={open:false,sure:'',gone:null,note:''}, shelfTimer=null;   // the archived workflows at the end of the list
+    let shown=null;   // the page as it was drawn last
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
       const token=++request;
@@ -520,7 +521,8 @@ const WorkflowStrip = (() => {
       if (!current() || !d?.key) return;
       const l = line();
       if (!l) return;
-      const live = ui.live(l);
+      const live = ui.live(l), clock = shown?.isConnected && shown.querySelector('[data-live]');
+      if (clock && clock.textContent!==live.text) clock.textContent=live.text;   // the time counts on without a redraw
       if (d.follow && live.id) {
         const index = d.tasks.findIndex(s=>s.id===live.id);
         if (index>=0 && index!==d.i) { d.i=index; if(l.route) projection()?.focus(l,index); schedule(); }
@@ -1183,10 +1185,11 @@ const WorkflowStrip = (() => {
       const testNote=tested && (tested.cut || (tested.live ? tested.hop.denied?.length?'Some tools were denied. Check this agent’s access.':
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.'));
+      const clock=live?ui.live(l).text:'';
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? ui.live(l).text : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -1203,7 +1206,7 @@ const WorkflowStrip = (() => {
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
-        (!said && !keys?'':'<footer><span role="status" class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
+        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
     function changed() {
       const other=drafts.get(d.slot);
@@ -1449,7 +1452,7 @@ const WorkflowStrip = (() => {
     }
     function wire(body) {
       soon();
-      const strip=body.querySelector('.ws-strip');
+      const strip=shown=body.querySelector('.ws-strip');
       if (!strip) return;
       edits?.wire?.(strip); commit?.wire?.(strip);
       // The in-flight handler only accepts Stop. Match that in the rendered

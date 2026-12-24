@@ -41,6 +41,23 @@ const tests = {
     await w.press('[data-strip="options"]'); await w.press('Archive workflow');
     assert.match(w.alert(), /Couldn’t check schedules/);
     assert.match(w.foot(), /Save unconfirmed\. Keep this window open\.Check again/, 'still there: ' + w.foot());
+  },
+  // W12: the time beside the working step stood still between two steps, so a long step looked stuck
+  async 'the time of the working step counts on, also when nothing else changes'() {
+    for (const kind of ['save', 'place']) {
+      let forMs = 6000;
+      const w = await start({ kind, globals: { World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => ({ state: 'working', agentId: 'orion', forMs }) } } });
+      w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(() => {}) : null;
+      await w.open(); await w.press(w.$('[data-strip="run"]') ? '[data-strip="run"]' : '[data-strip="inbox"]');
+      if (w.$('[data-strip="start-run"]')) await w.press('[data-strip="start-run"]');
+      assert.match(w.foot(), /Step 1 of 2 · ORION is working · 6s/i, w.foot());
+      const page = w.$('.ws-strip'), clock = w.$('footer [role="status"]');
+      forMs = 65000; await new Promise(done => setTimeout(done, 1300));
+      assert.match(w.foot(), /ORION is working · 1m 05s/i, kind + ': ' + w.foot());
+      assert.ok(w.$('.ws-strip') === page && w.$('footer [role="status"]') === clock, 'the page was not drawn again for it');
+      assert.equal(clock.getAttribute('aria-live'), 'off', 'and a screen reader is not told every second');
+      w.win.close?.();
+    }
   }
 };
 (async () => {
