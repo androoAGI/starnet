@@ -146,7 +146,7 @@ const ContextStrip = (() => {
   // Only fold a plain first request. Pending decisions, checks, task goals
   // and deliverables always retain their own context strip.
   function requestKey() {
-    const title=document.querySelector('#comms-title .comms-session');
+    const title=document.querySelector('#comms-title .comms-session:not(.hud-sum)');   // the HUD's ACTIVITY writes its own summary there (hudmode.js): no chat, no request key
     const old=title?.querySelector('.cf-request');
     if (!host?.classList.contains('cf-request-only') || host.hidden || !title) {
       if (old) old.remove();

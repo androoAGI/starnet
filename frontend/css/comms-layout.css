@@ -2,6 +2,21 @@
    Cabinet dimensions are visual px, so retain the shared text-zoom reciprocal. */
 #chat-panel { min-width: 0; }
 #chat-panel > h3 .h3-right { align-items: center; }
+/* THE LINK IS LOST: the red words may not take the room of the panel's own name (a laptop's half-wide title bar drew them over
+   COMMS). The name stays whole, the chat's name steps aside, and where "station unreachable" does not fit beside the HUD key
+   its first word is drawn out of the box, as the lead dot of a chat's name is. The HUD's title bar has its own summary. */
+html:not(.hud-mode) #chat-panel > h3:has(#chat-status.status-down) {
+  & #comms-title:has(> .comms-session) { flex: 0 0 auto; }
+  & #comms-title > .comms-session { display: none !important; }
+  & .h3-right { flex: 1 1 0; max-width: none; justify-content: flex-end; gap: 4px; container: cf-link / inline-size; }
+  & #chat-status.status-down { letter-spacing: .2px; }
+}
+@container cf-link (max-width: 191px) {
+  #chat-panel > h3 #chat-status.status-down { text-indent: calc(-8ch - 1.6px); }
+}
+@container cf-link (max-width: 130px) {
+  html:not(.hud-mode) #chat-panel > h3 #chat-status.status-down { font-size: 14px; letter-spacing: 0; text-indent: -8ch; }
+}
 #comms-expand {
   flex: 0 0 auto; padding: 3px 7px; min-height: 26px;
   font: 13px/1 'VT323', monospace; letter-spacing: .6px;
@@ -291,9 +306,10 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
     & .tool-chip.ok:not(.open) .tc-stat { display: none; }
     & .tool-chip.ok .tc-exp { margin-left: auto; }
     & .comms-presence.cf-linked.open { margin-block: 8px; }
-    /* open under the speaker line: on the answer's own text edge */
-    & > .cmsg > .comms-presence.cf-linked.open { margin: 0 0 2px 14px; }
-    & > .cmsg > .run-fold { margin: 0 0 8px 14px; }
+    /* open under the speaker line: on the answer's own text edge. !important: at the end of the chat the receipt can hold spare
+       room inline (steadyview.js); that room is not wanted here, and it is back when the receipt goes back. */
+    & > .cmsg > .comms-presence.cf-linked.open { margin: 0 0 2px 14px !important; }
+    & > .cmsg > .run-fold { margin: 0 0 8px 14px !important; }
     & .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
 
     & .cmsg-empty {
@@ -549,8 +565,8 @@ html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.ac
     white-space: normal; overflow-wrap: anywhere; text-align: left;
     border: 0 !important; border-radius: 0; background: none !important;
     box-shadow: none !important; text-shadow: none; color: var(--key-ink) !important;
-    &::before { content: '[ '; color: inherit; opacity: .82; }
-    &::after { content: ' ]'; color: inherit; opacity: .82; }
+    &::before { content: '[\00a0'; color: inherit; opacity: .82; }
+    &::after { content: '\00a0]'; color: inherit; opacity: .82; }   /* a space that cannot break: no bracket alone on a line */
     &:is(.quiet,.skip,.tc-skip) { --key-ink: var(--focus-meta); }
     &:is(.primary,.suggested,.lit,.confirm,.consent-confirm) { --key-ink: var(--focus-aside); }
     &:is(.danger,.deny) { --key-ink: var(--bad); }

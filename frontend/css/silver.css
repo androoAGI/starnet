@@ -188,8 +188,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game.active {
     background: none; text-shadow: none;
   }
   & #chat-panel #chat-log .cmsg-repeat {
-    &::before { content: '[ ' / ''; }
-    &::after { content: ' ]' / ''; }
+    &::before { content: '[\00a0' / ''; }
+    &::after { content: '\00a0]' / ''; }
   }
 
   @media (prefers-contrast: more) {

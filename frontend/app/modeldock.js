@@ -968,7 +968,20 @@ const ModelDock = (() => {
     if (!tip || open) return;   // never show the hover tip while the dock itself is open
     updateTip(tip);
     tip.hidden = false;
+    placeTip(tip);
     tip.classList.add('show');
+  }
+  // The tip hangs from the key's right edge and is wider than the key: on a narrow panel its first letters stood outside the
+  // panel, which cuts them off. It moves right until it stands inside the message bar; its arrow stays on the key.
+  function placeTip(tip) {
+    const bar = tip.closest && tip.closest('#chat-inputrow');
+    if (!bar || !tip.getBoundingClientRect) return;
+    tip.style.removeProperty('--mdt-shift');
+    const room = bar.getBoundingClientRect(), zoom = room.width / bar.offsetWidth || 1;   // TEXT SIZE zooms the page: rects are zoomed, styles are not
+    tip.style.setProperty('--mdt-room', Math.floor(room.width / zoom) - 12 + 'px');
+    const t = tip.getBoundingClientRect();
+    const shift = Math.max(0, room.left / zoom + 6 - t.left / zoom);
+    if (shift) tip.style.setProperty('--mdt-shift', Math.ceil(shift) + 'px');
   }
   function hideTip() {
     const tip = el('model-dock-tip');

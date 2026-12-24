@@ -1572,32 +1572,33 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
   content: '·'; color: var(--ph-dim); margin: 0 3px 0 1px; font-weight: 400;
 }
 .model-dock-toggle.on .model-dock-effort-chip::before { color: var(--ink); opacity: .6; }
-/* CRT tooltip — a molded phosphor card above the chip. pointer-events:none so it never eats
-   the click that opens the dock; shown on hover AND keyboard focus (a11y); killed on open. */
+/* The model key's tip, above the key. pointer-events:none so it never eats the click that opens the dock; shown on hover and
+   on keyboard focus, gone when the dock opens. modeldock.js placeTip keeps it inside the message bar (--mdt-shift): the panel
+   cuts off what stands outside it. The station's own shell for it is vector.css's pop-up list. */
 .model-dock-tip {
-  position: absolute; right: 0; bottom: calc(100% + 9px); z-index: 90;
-  width: max-content; max-width: 244px; pointer-events: none;
-  padding: 8px 11px; text-align: left; cursor: default;
+  position: absolute; right: calc(0px - var(--mdt-shift, 0px)); bottom: calc(100% + 9px); z-index: 90;
+  box-sizing: border-box; width: max-content; max-width: min(280px, var(--mdt-room, 280px)); pointer-events: none;
+  padding: 8px 11px; text-align: left; text-transform: none; letter-spacing: normal; cursor: default;
   color: var(--ph); background: var(--panel);
-  border: 2px solid var(--ph); border-radius: 4px;
-  box-shadow: 0 0 0 2px var(--ink), 0 0 18px var(--ph-glow2);
+  border: 1px solid var(--ph-dim); border-radius: 5px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.6);
   opacity: 0; transform: translateY(3px);
   transition: opacity .12s var(--ease-out), transform .12s var(--ease-out);
 }
 .model-dock-tip[hidden] { display: none; }
 .model-dock-tip.show { opacity: 1; transform: translateY(0); }
 .model-dock-tip::after {
-  content: ''; position: absolute; right: 16px; top: 100%;
-  border: 6px solid transparent; border-top-color: var(--ph);
+  content: ''; position: absolute; right: calc(16px + var(--mdt-shift, 0px)); top: 100%;
+  border: 6px solid transparent; border-top-color: var(--ph-dim);
 }
-.mdt-row { font-size: 12px; line-height: 1.35; white-space: normal; }
-.mdt-model { color: var(--ph-bright); font-size: 13px; }
-.mdt-prov { color: var(--gold); font-size: 10px; letter-spacing: 0.5px; margin-top: 1px; }
+.mdt-row { font-size: 14px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.mdt-model { color: var(--ph-bright); font-size: 16px; }
+.mdt-prov { color: var(--gold); margin-top: 1px; }
 .mdt-sep { height: 1px; background: var(--ph-dim); opacity: 0.5; margin: 6px 0; }
 .mdt-tier { color: var(--ph); }
 .mdt-tier b { color: var(--ph-bright); }
-.mdt-mean { color: var(--ph-dim); font-size: 11px; margin-top: 1px; }
-.mdt-hint { color: var(--ph-dim); font-size: 10px; letter-spacing: 0.5px; margin-top: 6px; opacity: 0.85; }
+.mdt-mean, .mdt-hint { color: var(--text); font-size: 14px; line-height: 1.35; margin-top: 1px; }
+.mdt-hint { margin-top: 6px; opacity: .8; }
 .model-dock {
   position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 80;
   width: min(322px, calc(100vw - 34px)); max-height: min(70vh, 414px, var(--comms-fit, 100vh));
@@ -1681,7 +1682,7 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
 .model-dock-row.sel { color: var(--ink); background: var(--ph); }
 /* E4: offline fallback — the live catalog was unreachable, these are a built-in unverified seed list.
    Amber group tag + dimmed rows so they never read as a verified live catalog. */
-.model-dock-group-offline { color: var(--warn); font-size: 10px; font-style: normal; letter-spacing: 0.5px; }
+.model-dock-group-offline { color: var(--warn); font-size: 14px; font-style: normal; letter-spacing: 0.3px; }
 .model-dock-row.fallback .model-dock-row-name { color: var(--ph-dim); }
 .model-dock-row.fallback.sel .model-dock-row-name { color: var(--ink); }
 .model-dock-row-name {
@@ -1720,7 +1721,6 @@ body.no-curve #stage-wrap::before { background: none; box-shadow: none; }
      control, so the TIER is what drops here (tooltip + dock still name it); the name only tightens. */
   .model-dock-model-name { max-width: 74px; font-size: 12px; letter-spacing: 0.3px; }
   .model-dock-effort-chip { display: none; }
-  .model-dock-tip { max-width: min(74vw, 244px); }
   /* full composer width, rising from the composer's top edge. Never `fixed`: the blurred #chat-panel is a fixed
      box's containing block, so a fixed bottom offset was measured from the PANEL's floor and sank into the composer. */
   .model-dock { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 8px); width: auto; max-height: min(62vh, 410px, var(--comms-fit, 100vh)); }

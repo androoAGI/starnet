@@ -322,10 +322,11 @@ const Voice = (() => {
   const retryableVerdict = v => !!v && !v.terminal && !v.retried && !(v.retryAfterMs > RETRY_WAIT_MAX_MS);
   // Failures the user can act on are named at once; a blip only once it proves persistent (three in a row).
   const NAMED_AT_ONCE = { billing: 1, auth: 1, no_key: 1, stale_session: 1, token_withheld: 1 };
-  // What happened, in a few words: the note under the speaker and the tooltip both say it.
-  function speechSays(v) {
+  // What happened, in a few words: the note under the speaker and the tooltip both say it. The bare code is for a report:
+  // only the tooltip (`detail`) carries it.
+  function speechSays(v, detail) {
     const who = engineName(v.engine);
-    const http = v.http ? ' (HTTP ' + v.http + ')' : '';
+    const http = detail && v.http ? ' (HTTP ' + v.http + ')' : '';
     switch (v.code) {
       case 'billing': return v.engine ? who + ' is out of credits' : 'voice provider out of credits';
       case 'auth': return who + ' rejected the key' + http;
@@ -346,17 +347,19 @@ const Voice = (() => {
       case 'internal_error': return 'the station’s voice handler failed' + (v.detail ? ': ' + clipText(v.detail) : '');
       case 'legacy_transient': return 'voice synthesis failed';
       case 'legacy_unknown': return clipText(v.reason || 'voice synthesis failed', 140);
+      case 'http_error': return 'the station could not do it' + http;
+      case 'bad_response': return who + ' answered without audio' + http;
       default: return (v.known ? who + ': ' : '') + String(v.code).replace(/_/g, ' ') + http + (v.detail ? ' — ' + clipText(v.detail) : '');
     }
   }
   const edgeSwitchedOff = v => (v.legs || []).some(l => l.engine === 'edge' && l.code === 'disabled');
   function speechTooltip(v) {
     if (v.code === 'no_key') return 'real voice needs an OpenRouter, Gemini, or OpenAI credential' + (edgeSwitchedOff(v) ? ' — the free Edge voice is switched off' : '') + ' · reply shown as text';
-    if (v.code === 'billing') return 'real voice offline — ' + speechSays(v) + ' · reply shown as text';
-    if (v.code === 'stale_session' || v.code === 'token_withheld') return 'voice offline — ' + speechSays(v) + ' · reply shown as text';
+    if (v.code === 'billing') return 'real voice offline — ' + speechSays(v, true) + ' · reply shown as text';
+    if (v.code === 'stale_session' || v.code === 'token_withheld') return 'voice offline — ' + speechSays(v, true) + ' · reply shown as text';
     if (v.code === 'legacy_transient') return 'real voice unreachable · reply shown as text';
-    if (!v.terminal) return 'real voice unreachable — ' + speechSays(v) + ' · reply shown as text';
-    return 'real voice failed — ' + speechSays(v) + ' · reply shown as text';
+    if (!v.terminal) return 'real voice unreachable — ' + speechSays(v, true) + ' · reply shown as text';
+    return 'real voice failed — ' + speechSays(v, true) + ' · reply shown as text';
   }
   // TRUTHFUL TELEMETRY, off the header. The voice swap must never be silent, but the COMMS status bar
   // (#chat-status) is for RUN-STATE only — never voice-outage banners (Andrew 2026-07-13: "there should
@@ -1152,6 +1155,7 @@ const Voice = (() => {
       el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
       // the note is a fact about the LAST spoken reply, not a standing alarm: a click puts it away
       el.setAttribute('data-tip', 'dismiss'); el.addEventListener('click', () => showInterruption(''));
+      el.tabIndex = 0; el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); showInterruption(''); if (toggleBtn.focus) toggleBtn.focus(); } });
       toggleBtn.parentNode.appendChild(el);
     }
     if (el) { el.textContent = message; el.hidden = !message; }
@@ -1639,7 +1643,7 @@ const Voice = (() => {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm.buffer, signal
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) return { text: '', reason: (j && (j.error || j.reason)) || ('local transcription unreachable (HTTP ' + r.status + ')'), failed: true };
+      if (!r.ok) { console.warn('[voice] STT HTTP', r.status); return { text: '', reason: (j && (j.error || j.reason)) || 'the station could not write down what you said', failed: true }; }
       return { text: String((j && j.text) || ''), reason: j && (j.error || j.reason) };
     }
     async function transcribeLocalPcm() {
@@ -1664,11 +1668,8 @@ const Voice = (() => {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm.buffer
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) return {
-        text: '',
-        reason: (j && (j.error || j.reason)) || ('native transcription unreachable (HTTP ' + r.status + ')'),
-        failed: true
-      };
+      if (!r.ok) console.warn('[voice] STT HTTP', r.status);
+      if (!r.ok || !j.ok) return { text: '', reason: (j && (j.error || j.reason)) || 'the station could not write down what you said', failed: true };
       return { text: String((j && j.text) || ''), reason: j && (j.error || j.reason) };
     }
     function requestLocalPreview() {
@@ -1742,7 +1743,7 @@ const Voice = (() => {
         // reload only re-runs the same ownership check, and the station notice says why (review threads-backend-05).
         const f = apiFailureOf(r);
         const reason = f && (f.code === 'token_withheld' || f.code === 'stale_session' || f.code === 'forbidden') ? f.message
-          : 'transcription unreachable (HTTP ' + r.status + ')';
+          : 'the station could not write down what you said';
         console.warn('[voice] STT HTTP', r.status);
         return { text: '', reason, failed: true };
       }

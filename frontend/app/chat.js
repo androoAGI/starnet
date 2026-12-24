@@ -2008,6 +2008,8 @@ const Chat = (() => {
     const cur = list.find(a => a.id === activeId) || null;
     const portrait = el('comms-agent-portrait');
     if (typeof AgentPortraits !== 'undefined') AgentPortraits.paint(portrait, cur);
+    const face = portrait && portrait.parentNode, page = face && cur ? 'Open ' + (cur.name || cur.id) + '’s page' : '';   // the picture leads to its agent's page, as the crew card's AGENT DOSSIER does
+    if (page) { face.setAttribute('data-tip', page); face.setAttribute('aria-label', page); face.onclick = () => StationUI.openAgent(list.indexOf(cur)); face.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); face.onclick(); } }; }
     // "pin:" prefix so this per-agent PINNED model readout can't be misread as the dock's active-model chip.
     // DEDUPE (2026-07-27): the composer's dock chip already names the active model a few rows below. When an
     // agent's pin resolves to that SAME model, spelling the name twice in one panel adds nothing — collapse to
@@ -6778,7 +6780,7 @@ const Chat = (() => {
     }
     const line = document.createElement('div'); line.className = 'tb-read-fix';
     const input = document.createElement('input'); input.className = 'tb-read-in';
-    input.placeholder = 'correct anything — it folds straight into the run';
+    input.placeholder = 'correct anything here'; input.setAttribute('aria-label', 'correct anything — it folds straight into the run');   // the hint fits a 300 px panel; the whole sentence is its accessible name
     const chips = [];
     const asum = (Array.isArray(p.assumptions) ? p.assumptions : []).filter(Boolean);
     if (asum.length) {
@@ -9895,7 +9897,7 @@ const Chat = (() => {
   function retryLast() {
     // A command that returns in silence is indistinguishable from a broken app — say why nothing happened.
     // (Both guards below are reachable from the /retry command AND the error-recovery "try again" chip.)
-    if (!activeWs) return localLine('No active workstream to retry in.');
+    if (!activeWs) return localLine('No active chat to retry in.');
     if (isBusy()) return localLine('This stream is still running — stop it first, then /retry.');
     if (afterHydration(activeWs, retryLast)) return;   // the last user turn is read from the whole history, never from the rows held before it was read back
     const h = activeWs.history;
@@ -10227,9 +10229,7 @@ const Chat = (() => {
   function keptVerdict(turn) { return (typeof Friendly !== 'undefined' && Friendly.keptVerdict) ? Friendly.keptVerdict(turn) : null; }
   function keptDoor(turn) { if (errorDoor(keptVerdict(turn))) clearChoices(); }
   // T3.9 — a SECONDARY, quiet "copy diagnostics for a bug report" affordance dropped under a failed turn, alongside
-  // whatever recovery chip offerRetry rendered. Kept low-key (a subdued pill) so it never competes with the primary
-  // action; one tap copies the sidecar-assembled, SECRET-FREE report (Diag.copy) so a user in a failure state can
-  // email a useful report without leaving the moment. Appends its OWN row so picking the primary chip doesn't wipe it.
+  // whatever recovery chip offerRetry rendered: one tap copies the sidecar-assembled, SECRET-FREE report (Diag.copy).
   // `verdict` (optional) rides into Diag.copy as opts.context so the PAGE-SIDE fallback report — the one that
   // renders when the sidecar itself can't be read — carries the failure text, its classified kind, and the
   // measured engine-liveness verdict. Without it a dead-engine report would say "something failed" and nothing
@@ -10239,14 +10239,14 @@ const Chat = (() => {
     const context = verdict ? { error: verdict.raw, kind: verdict.kind, engineAlive: verdict.engineAlive } : null;
     const rowEl = document.createElement('div'); rowEl.className = 'choice-row';
     const b = document.createElement('button'); b.className = 'choice quiet'; b.type = 'button';
-    b.textContent = '⧉ copy diagnostics for a bug report';   // ⧉ = the house copy glyph (not the 📋 emoji)
+    b.textContent = '⧉ copy diagnostics'; b.setAttribute('data-tip', 'For a bug report');   // ⧉ = the house copy glyph (not the 📋 emoji)
     b.addEventListener('click', () => {
       b.disabled = true;
       // onDone carries the report text: when the clipboard refuses (WebKit after the fetch), the report renders in this row as
       // selectable text with its own "copy again"; a retry of this button would only repeat the refusal, so it stays disabled.
       Diag.copy({ notify: false, context: context, onDone: (ok, text) => {
         b.textContent = ok ? '✓ diagnostics copied — paste into your report' : (text ? 'copy blocked — report shown below' : 'could not read diagnostics');
-        if (!ok && !text) { b.disabled = false; return; }   // nothing was read — a later retry can still succeed
+        b.removeAttribute('data-tip'); if (!ok && !text) { b.disabled = false; return; }   // nothing was read — a later retry can still succeed
         if (!ok) { if (Diag.showBlock) { Diag.showBlock(rowEl, { text: text }); autoscroll(); } return; }
         if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
         setTimeout(() => { try { rowEl.remove(); } catch (_) {} }, 2600);
@@ -10389,30 +10389,30 @@ const Chat = (() => {
   }
   function summarizeStreams() {
     const list = workstreamList();
-    if (!list.length) return 'No saved workstreams.';
+    if (!list.length) return 'No saved chats.';
     const bits = list.slice(0, 8).map((w, i) => {
       const busy = (typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(w.id)) ? '*' : '';
       const here = activeWs && w.id === activeWs.id ? '>' : '';
       const turns = typeof Workstreams !== 'undefined' && Workstreams.turnCount ? Workstreams.turnCount(w) : ((w.history && w.history.length) || 0);   // packed rows count
       return here + (i + 1) + '. ' + streamLabel(w) + busy + ' (' + turns + ')';
     });
-    return 'Workstreams: ' + bits.join(' | ') + (list.length > 8 ? ' | +' + (list.length - 8) + ' more' : '') + '. Use /resume <number|title>.';
+    return 'Chats: ' + bits.join(' | ') + (list.length > 8 ? ' | +' + (list.length - 8) + ' more' : '') + '. Use /resume <number|title>.';
   }
   function titleCommand(args) {
-    if (!activeWs || typeof Workstreams === 'undefined' || !Workstreams.rename) return localLine('No active workstream to rename.');
+    if (!activeWs || typeof Workstreams === 'undefined' || !Workstreams.rename) return localLine('No active chat to rename.');
     const title = String(args || '').trim();
-    if (!title) return localLine('Title: ' + streamLabel(activeWs) + '. Use /title <name> to rename this workstream.');
+    if (!title) return localLine('Title: ' + streamLabel(activeWs) + '. Use /title <name> to rename this chat.');
     Workstreams.rename(activeWs.id, title);
     refreshWorkflowViews();
-    localLine('Renamed this workstream to ' + streamLabel(activeWs) + '.');
+    localLine('Renamed this chat to ' + streamLabel(activeWs) + '.');
   }
   function resumeCommand(args) {
     if (typeof Workstreams === 'undefined' || !Workstreams.switch) return localLine('Workstreams are not available yet.');
     const target = findWorkstreamRef(args);
     if (!String(args || '').trim()) return localLine(summarizeStreams());
-    if (!target) return sayHere('No workstream matched "' + String(args || '').trim() + '". ' + summarizeStreams());
+    if (!target) return sayHere('No chat matched "' + String(args || '').trim() + '". ' + summarizeStreams());
     const ws = Workstreams.switch(target.id);
-    if (!ws) return localLine('Could not switch workstreams.');
+    if (!ws) return localLine('Could not switch chats.');
     load(ws); refreshWorkflowViews();
     localLine('Resumed ' + streamLabel(ws) + '.');
   }
@@ -10449,7 +10449,7 @@ const Chat = (() => {
       if (back) load(back);
     }
     refreshWorkflowViews();
-    sayHere('Started background workstream: ' + streamLabel(ws) + '.');
+    sayHere('Started a background chat: ' + streamLabel(ws) + '.');
   }
   // /goal <text>            — set + kick off an autonomous loop toward <text> on this stream
   // /goal (or /goal status)  — show the loop status
@@ -10458,7 +10458,7 @@ const Chat = (() => {
     const raw = String(args || '').trim();
     const low = raw.toLowerCase();
     if (typeof GoalLoop === 'undefined') return localLine('Session goals are not available in this build.');
-    if (!activeWs) return localLine('Open a workstream first.');
+    if (!activeWs) return localLine('Open a chat first.');
     const cur = goalOf(activeWs);
     if (!raw || low === 'status') return localLine(GoalLoop.statusLine(cur));
     if (low === 'pause') {
@@ -10612,10 +10612,10 @@ const Chat = (() => {
     const title = String(args || '').trim() || null;
     const ws = Workstreams.create(title, { agentId: (activeWs && activeWs.agentId) || 'agent', projectRoot: activeWs && activeWs.projectRoot });   // a chat of a project opens the next one in it: its runs keep the project's folder
     load(ws); refreshWorkflowViews();
-    localLine('Started a fresh workstream' + (title ? ': ' + title : '.') );
+    localLine('Started a new chat' + (title ? ': ' + title : '.') );
   }
   function branchWorkstreamCommand(args) {
-    if (!activeWs || typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('No active workstream to branch.');
+    if (!activeWs || typeof Workstreams === 'undefined' || !Workstreams.create) return localLine('No active chat to branch.');
     if (afterHydration(activeWs, () => branchWorkstreamCommand(args))) return;   // a branch copies the whole thread, not the rows held before it was read back
     const src = activeWs;
     const title = String(args || '').trim() || (Workstreams.titleOf(src) + ' branch');
@@ -10644,7 +10644,7 @@ const Chat = (() => {
   // never touched it, so the figure it labelled "lifetime" structurally under-reported and disagreed with the
   // ledger the budget caps enforce against. The ledger is the authority; see sidecar/slash-actions.js.
   function queueCommand(args) {
-    if (!activeWs) return localLine('No active workstream.');
+    if (!activeWs) return localLine('No active chat.');
     const text = String(args || '').trim();
     if (text) {
       if (isBusy()) { enqueue(text, [], true); localLine('Queued one follow-up for this stream.'); }
@@ -10737,14 +10737,14 @@ const Chat = (() => {
     send(rec.prompt);
   }
   function loopCommand(args) {
-    if (!activeWs) return localLine('No active workstream to loop in.');
+    if (!activeWs) return localLine('No active chat to loop in.');
     const raw = String(args || '').trim();
     const wsId = activeWs.id;
     const cur = loops.get(wsId);
     const low = raw.toLowerCase();
 
     if (low === 'off' || low === 'stop' || low === 'clear') {
-      if (!loopStop(wsId, 'you stopped it')) localLine('No loop is running in this workstream.');
+      if (!loopStop(wsId, 'you stopped it')) localLine('No loop is running in this chat.');
       return;
     }
     if (!raw || low === 'status') {
@@ -10752,7 +10752,7 @@ const Chat = (() => {
         // if this stream's loop died while the user was elsewhere, account for it once, then forget it
         const ended = loopEnded.get(wsId);
         if (ended) { loopEnded.delete(wsId); return localLine(ended + ' /loop <interval> <prompt> to start another.'); }
-        return localLine('No loop in this workstream. /loop <interval> <prompt> — e.g. /loop 5m check whether the build went green.');
+        return localLine('No loop in this chat. /loop <interval> <prompt> — e.g. /loop 5m check whether the build went green.');
       }
       const st = localLine('Loop: every ' + cur.label + ', ' + cur.fired + '/' + LOOP_MAX_ITERS + ' runs done'
         + (cur.skipped ? ', ' + cur.skipped + ' tick' + (cur.skipped === 1 ? '' : 's') + ' skipped (a run, a question or another stream had the floor)' : '')
@@ -10777,7 +10777,7 @@ const Chat = (() => {
       + 'First run in ' + rec.label + '. Each run costs a real model turn — /loop off to stop, /stop also ends it.');
   }
   function steerCommand(args) {
-    if (!activeWs) return localLine('No active workstream.');
+    if (!activeWs) return localLine('No active chat.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
     if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
@@ -10821,7 +10821,7 @@ const Chat = (() => {
     if (isActiveWs(ws)) localLine('Steering note queued to run next.');
   }
   async function undoCommand() {
-    if (!activeWs) return localLine('No active workstream.');
+    if (!activeWs) return localLine('No active chat.');
     // the last turn is read from the whole history: a packed one is read back first (an older inline row must never be undone in its place)
     if (typeof Workstreams !== 'undefined' && Workstreams.needsHydration && Workstreams.needsHydration(activeWs)) {
       const asked = activeWs, read = await hydrateHistory(asked);
@@ -10886,15 +10886,15 @@ const Chat = (() => {
   function clearCommand(args) {
     newWorkstreamCommand(args);
     if (log) log.innerHTML = '';   // belt-and-suspenders: guarantee a clean panel even if load() left an empty-state hint
-    localLine('Cleared COMMS and started a fresh workstream.');
+    localLine('Cleared COMMS and started a new chat.');
   }
   // /history [n] — print the last n turns (default 10) of the ACTIVE workstream from ws.history, role-prefixed and
   // truncated. Read-only; never mutates history or touches any run.
   function historyCommand(args) {
-    if (!activeWs) return localLine('No active workstream.');
+    if (!activeWs) return localLine('No active chat.');
     if (afterHydration(activeWs, () => historyCommand(args))) return;
     const h = (activeWs.history || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && (m.content || '').trim());
-    if (!h.length) return localLine('No conversation history in this workstream yet.');
+    if (!h.length) return localLine('No conversation history in this chat yet.');
     let n = parseInt(String(args || '').trim(), 10);
     if (!Number.isInteger(n) || n <= 0) n = 10;
     n = Math.min(n, 30);
@@ -10946,7 +10946,7 @@ const Chat = (() => {
     } catch (_) {}
     // sidecar offline / no fold — honest session-only fallback, never fabricated.
     const t = (typeof Harness !== 'undefined' && Harness.totals) ? Harness.totals() : { tokens: 0, cost: 0, calls: 0 };
-    localLine('Insights: the station is not answering, so this counts only the current session: ' + (t.tokens || 0) + ' tokens, '
+    localLine('Insights: the station is not answering, so this counts only what this screen noted itself: ' + (t.tokens || 0) + ' tokens, '
       + U.usd(t.cost || 0) + ', ' + (t.calls || 0) + ' calls.');
   }
   function activeAgent() {
@@ -10979,7 +10979,7 @@ const Chat = (() => {
     if (next) {
       let set = false;
       if (applyAgentPatch({ model: next })) { localLine('Model set to ' + next + ' for future runs.'); set = true; }
-      else if (typeof Harness !== 'undefined' && Harness.setModel) { Harness.setModel(next); localLine('Model set to ' + next + ' for this harness session.'); set = true; }
+      else if (typeof Harness !== 'undefined' && Harness.setModel) { Harness.setModel(next); localLine('Model set to ' + next + ' for future runs.'); set = true; }
       else localLine('Model setting is not available yet.');
       if (set) warnUnknownModel(next);
       refreshWorkflowViews();

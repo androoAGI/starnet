@@ -441,7 +441,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .run-telemetry {
   margin: 4px 0 7px; padding: 6px 9px;
   border-left: 1px solid color-mix(in srgb, var(--ph-dim) 55%, transparent);
-  color: var(--ph-dim); font-size: 11px; letter-spacing: .45px;
+  color: var(--ph-dim); font-size: 14px; letter-spacing: .2px;
 }
 .rt-run + .rt-run { margin-top: 7px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--ph-dim) 20%, transparent); }
 .rt-run-head { color: var(--ph); }
@@ -455,7 +455,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
    `bottom` inline from the live composer height (no magic offset).
    ============================================================ */
 .comms-newpill {
-  position: absolute; left: 50%; bottom: 74px; z-index: 6;   /* bottom is overwritten inline by chat.js */
+  position: absolute; left: 50%; bottom: 74px; z-index: 3;   /* over the log, under the message bar: its lists, dock and tip open over this key. bottom is overwritten inline by chat.js */
   transform: translate(-50%, 6px);
   display: inline-flex; align-items: center; gap: 7px;
   font: inherit; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer;
@@ -677,7 +677,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 /* CHAR COUNTER — dim, right-aligned, appears only as the message nears the 100,000-char cap so it never
    competes for attention on a normal message. --warn tint at the edge. [hidden] until chat.js shows it. */
 .chat-charcount {
-  font-size: 11px; letter-spacing: .5px; text-align: right; color: var(--ph-dim); opacity: .75;
+  font-size: 14px; letter-spacing: .3px; text-align: right; color: var(--ph-dim); opacity: .75;
   font-variant-numeric: tabular-nums; margin-top: -2px; user-select: none;
 }
 .chat-charcount[hidden] { display: none; }
@@ -760,7 +760,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .chat-attach-chip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 190px;
   padding: 3px 5px 3px 4px; border: 1px solid var(--ph-dim); border-radius: 5px;
-  background: var(--panel2); color: var(--ph); font-size: 12px; line-height: 1.2;
+  background: var(--panel2); color: var(--ph); font-size: 14px; line-height: 1.2;
 }
 .chat-attach-chip.uploading :is(.thumb, .glyph) { opacity: .45; }   /* its name stays readable: a big file can take a while */
 .chat-attach-chip.err { border-color: var(--bad); color: var(--bad); }
@@ -791,7 +791,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .chat-attach-view a.thumb:hover { border-color: var(--ph-bright); box-shadow: 0 0 6px var(--ph-glow); }
 .chat-attach-view a.filechip {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--ph-dim);
-  border-radius: 5px; color: var(--ph); font-size: 12px; text-decoration: none; cursor: pointer;
+  border-radius: 5px; color: var(--ph); font-size: 14px; text-decoration: none; cursor: pointer;
 }
 .chat-attach-view a.filechip:hover { border-color: var(--ph-bright); color: var(--ph-bright); }
 
@@ -943,7 +943,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .body .bf-more > summary::before { content: '[ \25B8'; color: rgba(var(--ph-rgb), .55); }
 .body .bf-more[open] > summary::before { content: '[ \25BE'; }
 .body .bf-more > summary .bf-count { color: color-mix(in srgb, var(--text) 55%, transparent); text-transform: none; letter-spacing: 0; }
-.body .bf-more > summary .bf-count::after { content: ' ]'; color: rgba(var(--ph-rgb), .55); }
+.body .bf-more > summary .bf-count::after { content: '\00a0]'; color: rgba(var(--ph-rgb), .55); }
 .body .bf-more > summary:is(:hover, :focus-visible) { color: var(--ph-bright); }
 .body .bf-more > summary:focus-visible .bf-label { text-decoration: underline; text-underline-offset: 3px; }
 .body .bf-more > :not(summary):first-of-type { margin-top: .5em; }
@@ -979,7 +979,16 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
    strip now holds ~3 rows and scrolls inside itself. */
 #chat-panel .chat-attach-strip:not([hidden]) { max-height: 124px; overflow-y: auto; scrollbar-color: var(--ph-dim) transparent; }
 #chat-panel .chat-queued:not(:empty) { max-height: 104px; overflow-y: auto; scrollbar-color: var(--ph-dim) transparent; }
-#voice-interruption { cursor: pointer; }
+/* what the voice could not say: a line of its own under the keys, on the dark ground a waiting file brings (the bar can be bright metal). A press puts it away. */
+#chat-panel #voice-interruption {
+  flex: 1 0 100%; order: 9; position: relative; box-sizing: border-box; min-width: 0; min-height: 30px; margin-top: 4px;
+  padding: 5px 30px 5px 10px; text-align: left; font-size: 15px; line-height: 1.3; letter-spacing: .2px; color: var(--text); overflow-wrap: anywhere;
+  border: 1px solid rgba(var(--ph-rgb), .22); border-radius: var(--sn-r-key, 8px); background: var(--vx-well, var(--panel2)); cursor: pointer;
+}
+#chat-panel #voice-interruption[hidden] { display: none; }
+#chat-panel #voice-interruption::after { content: '✕' / ''; position: absolute; right: 10px; top: 6px; font-size: 14px; color: var(--ph-dim); }
+#chat-panel #voice-interruption:is(:hover, :focus-visible) { border-color: rgba(var(--ph-rgb), .5); }
+#chat-panel #voice-interruption:is(:hover, :focus-visible)::after { color: var(--ph-bright); }
 /* a system line's door keys (/goal's GOAL LOOPS, the AUTOMATE doors on slash replies) take ONE row of their own under the line's
    text (.sys-doors, chat.js systemDoor) — the COMMS look of that row lives in comms-convo.css's SYSTEM register */
 .cmsg.system > .sys-doors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
