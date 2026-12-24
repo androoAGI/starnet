@@ -32,7 +32,7 @@ const WorkflowsWindow = (() => {
   const agentOf = aid => roster().find(a => a.id === aid) || null;
   const nameOf = aid => { const a = agentOf(aid); return String((a && a.name) || aid || 'agent'); };
   const NAME = aid => nameOf(aid).toUpperCase();
-  const thumb = (aid, w, h, cls) => (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) ? AgentPortraits.thumbHTML(agentOf(aid), w, h, cls) : '';
+  const thumb = (aid, w, h, cls, head) => (typeof AgentPortraits !== 'undefined' && AgentPortraits.thumbHTML) ? AgentPortraits.thumbHTML(agentOf(aid), w, h, cls, head) : '';
   const ago = ts => { const s = Math.max(0, Math.round((Date.now() - (+ts || 0)) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
   // what it cost: never "$0.0000" for a run that did cost something
   const usd = v => { const n = +v || 0; return n > 0 && n < 0.0001 ? 'under $0.0001' : '$' + n.toFixed(n >= 0.1 ? 2 : 4); };
