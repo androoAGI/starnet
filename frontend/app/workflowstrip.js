@@ -290,7 +290,7 @@ const WorkflowStrip = (() => {
     /* "What should it make?" on an empty new workflow (0.16.0's SET IT UP FOR ME): one short model call writes the steps.
        They land on this page as an unsaved draft. Nothing is saved or run, and Undo gives the empty page and the words back. */
     let wish='';
-    const blank=()=>!!ui.draftSteps && !!d && !d.key && !d.pendingId && !d.dirty && !d.job && d.mode!=='inbox' && !d.pick && !timingNow() && d.tasks.length===1 && !d.tasks[0].text;
+    const blank=()=>!!d && !d.key && !d.pendingId && !d.dirty && !d.job && d.mode!=='inbox' && !d.pick && !timingNow() && d.tasks.length===1 && !d.tasks[0].text;
     const timingNow=()=>!!S.when;
     function wishHTML() {
       return '<div class="ws-wish"><label class="ws-flow" for="ws-wish">What should it make?</label><span>One short model call writes the steps for you. Nothing runs yet.</span>'+
@@ -311,9 +311,8 @@ const WorkflowStrip = (() => {
         return;
       }
       // Paid for, so it is never lost: whoever left, or began to write here, finds it in Work as an unsaved workflow.
-      const here=current() && d===page && blank(), to=here?page:base(page.room,null), tasks=[];
-      for (const text of made.steps) tasks.push({text,aid:!tasks.length?page.tasks[0].aid:lead(page.room,tasks.map(t=>t.aid),tasks.at(-1).aid) || lead(page.room)});
-      Object.assign(to,{tasks,name:made.name,dirty:true,i:0,pinned:page.pinned,setUp:{want,by:made.by,aid:page.tasks[0].aid}});
+      const here=current() && d===page && blank(), to=here?page:base(page.room,null);
+      writeSteps(to,page,made,'The steps are written'+(made.by?' · '+made.by:''),want);
       if (made.job && !inboxes.get(to.slot)?.typed) inboxes.set(to.slot,{text:made.job,sent:false});
       wish='';
       if (!here) {
@@ -322,13 +321,34 @@ const WorkflowStrip = (() => {
         if (current() && (!d || d===page)) paint();
         return;
       }
-      soon(); trials?.reset(to); projection()?.preview(floor().st,to);
+      showSteps();
+    }
+    // The first step keeps the agent of the page, the next ones get the agents that Add step would give them.
+    function writeSteps(to,page,made,said,want) {
+      const aid=page.tasks[0].aid, tasks=[];
+      for (const text of made.steps) tasks.push({text,aid:!tasks.length?aid:lead(page.room,tasks.map(t=>t.aid),tasks.at(-1).aid) || lead(page.room)});
+      Object.assign(to,{tasks,name:made.name,dirty:true,i:0,pinned:page.pinned,setUp:{want,said,aid}});
+    }
+    function showSteps() {
+      soon(); trials?.reset(d); projection()?.preview(floor().st,d);
       paint(); ui.focus('#ws-purpose');
     }
+    /* A ready-made workflow from Templates: its steps with their standard instructions, no model call. They say how to work and not
+       on what, so a run asks for the Inbox text. */
+    function useReady(id) {
+      const made=ui.readyMade().find(x=>x.id===id);
+      page='';
+      if (!made) return paint();
+      if (!blank()) fresh({room:d.room,aid:d.tasks[0].aid});   // what stands here stays in Work as its own draft
+      writeSteps(d,d,made,'“'+made.name+'” is filled in',wish);
+      d.requireInput=true;
+      showSteps();
+    }
+    const countSteps=n=>n+' step'+(n===1?'':'s');
     function undoSetUp() {
       wish=d.setUp.want;
       if (!inboxes.get(d.slot)?.typed) inboxes.delete(d.slot);
-      drop(d); Object.assign(d,{tasks:[{aid:d.setUp.aid,text:''}],name:'',dirty:false,i:0,mode:'step',setUp:null});
+      drop(d); Object.assign(d,{tasks:[{aid:d.setUp.aid,text:''}],name:'',dirty:false,i:0,mode:'step',requireInput:false,setUp:null});
       soon(); trials?.reset(d); projection()?.preview(floor().st,d);
       paint(); ui.focus('#ws-wish');
     }
@@ -894,11 +914,11 @@ const WorkflowStrip = (() => {
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
         const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role || name(t.aid).length>8?' title="'+esc(name(t.aid)+(role?' · '+role:''))+'"':'')+crewInk(t.aid)+'>'+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role?' title="'+esc(name(t.aid)+' · '+role)+'"':' data-cut="'+esc(name(t.aid))+'"')+crewInk(t.aid)+'>'+
           '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
-        (editable && d.tasks.length<6 ? '<button type="button" class="ws-add" data-strip="add" aria-label="Add step" title="Add step">+<span>Add step</span></button>':'')+
+        (editable && d.tasks.length<6 ? '<button type="button" class="ws-add" data-strip="add" aria-label="Add step" data-cut="Add step">+<span>Add step</span></button>':'')+
         (editable && !d.key && !d.pendingId && d.tasks.length===1 && !d.tasks[0].text?btn('templates','Templates'):'')+'</nav>';
     }
     function content() {
@@ -1146,7 +1166,7 @@ const WorkflowStrip = (() => {
     }
     function choices(title, rows) {
       return '<section class="ws-strip"><div class="ws-toolbar">'+btn('editor','‹ Back')+'<strong>'+esc(title)+'</strong></div>'+
-        '<div class="ws-choices">'+rows.map(([id,label,detail])=>btn(id,'<b>'+esc(label)+'</b><small>'+esc(detail)+'</small>')).join('')+'</div></section>';
+        '<div class="ws-choices">'+rows.map(([id,label,detail,tip])=>'<button type="button" data-strip="'+esc(id)+'"'+(tip?' title="'+esc(tip)+'"':'')+'><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></button>').join('')+'</div></section>';
     }
     const inputLimit=2000; // /api/routing/sample caps text at this length
     // The shared sample hub interprets a leading slash as a chat command.
@@ -1251,6 +1271,8 @@ const WorkflowStrip = (() => {
       }
       if (page==='templates' && !live) return choices('Start from a template',[
         ...(demo()?[['sample','Welcome email','Write a short email for a new customer.']]:[]),
+        ...(ui.readyMade?.() || []).map(x=>['ready:'+x.id,x.name,countSteps(x.steps.length),x.tip]),
+        ...(ui.moreReadyMade?[['more-ready','More ready-made workflows in Build','With reviews, side branches or a spending limit. Opens the library in Build.']]:[]),
         ['brief','Daily news brief','Research a topic and summarize the sources.'],
         ['design','Research → design','Find Etsy trends and turn them into three designs.'],
         ['recipes','Task library','Browse ready-made jobs to run or schedule.']
@@ -1295,7 +1317,7 @@ const WorkflowStrip = (() => {
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ The steps are written'+(d.setUp.by?' · '+d.setUp.by:'')+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
+        S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ '+d.setUp.said+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -1312,7 +1334,7 @@ const WorkflowStrip = (() => {
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
-          d.expanded?output():(blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
+          d.expanded?output():(ui.draftSteps && blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+(issue?homeBanner(issue,f.st):l && !l.ready.ready && !live && !testing() && !timing && !d.dirty && !d.pick && !d.expanded && (!l.route || missing(l).at!=null)?missingBanner(l):'')+
         (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
@@ -1618,8 +1640,8 @@ const WorkflowStrip = (() => {
           if (card) card.ariaLabel=describe(t,d.i,'',true);
         });
         const nameBox=strip.querySelector('#ws-name');
-        if (nameBox) nameBox.title=d.name;
-        on('#ws-name',n=>{const repaint=!d.dirty;n.title=d.name=n.value;changed();if(repaint)paint();});
+        if (nameBox) nameBox.dataset.cut=d.name;
+        on('#ws-name',n=>{const repaint=!d.dirty;n.dataset.cut=d.name=n.value;changed();if(repaint)paint();});
         on('#ws-room',n=>{d.room=n.value;d.pinned=true;changed();paint();});
         on('#ws-attempt',n=>{d.attempt=n.value;d.follow=false;paint();});
         if (S.when?.strip) ui.mountTime(S.when,strip.querySelector('[data-clock]'));
@@ -1639,6 +1661,13 @@ const WorkflowStrip = (() => {
       }
       const homeSelect=strip.querySelector('#ws-home');
       if(homeSelect) homeSelect.onchange=()=>{if(valid()){d.homePick=homeSelect.value;paint();ui.focus('#ws-home');}};
+      // A hover hint never repeats what can be read: a name or a label has one only while it is cut off or hidden.
+      strip.onpointerover=ev=>{
+        const n=ev.target.closest('[data-cut]'), text=n?.querySelector('b') || n?.querySelector('span') || n;
+        if (!n) return;
+        n.removeAttribute('data-tip');
+        if (n.dataset.cut && text && (!text.offsetWidth || text.scrollWidth>text.clientWidth)) n.setAttribute('title',n.dataset.cut); else n.removeAttribute('title');
+      };
       strip.onclick=ev=>{
         const b=ev.target.closest('button');
         if (!b || !strip.contains(b) || !valid() || S.when?.saving) return;
@@ -1730,7 +1759,9 @@ const WorkflowStrip = (() => {
             previous:d.i?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
         }
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
-        if (a==='set-up' && blank()) return setUp();
+        if (a==='set-up' && ui.draftSteps && blank()) return setUp();
+        if (a?.startsWith('ready:') && page==='templates' && !running()) return useReady(a.slice(6));
+        if (a==='more-ready') { if (!ui.moreReadyMade()) warn('Couldn’t open Build. Press BUILD in the station and open Conveyors.'); return; }
         if (a==='undo-set-up' && d.setUp && !running()) return undoSetUp();
         if (a==='setup' && line() && !line().ready.ready && !running()) return setup(line());
         if (a==='automatic' && line() && !line().route) { page=''; paint(); if (!ui.automatic(line())) warn('Couldn’t open its Inbox in Build. Reopen the workflow and try again.'); return; }

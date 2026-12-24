@@ -577,11 +577,33 @@ const WorkflowsWindow = (() => {
     return postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => status === 200 && j && j.ok && bpOf(j.starter) ? j
       : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')') }, () => ({ error: 'the station could not be reached' }));
   }
-  // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch.
-  const inARow = bp => bp.props.every(p => ['intake', 'bay', 'outbox'].includes(p.t)) && ['intake', 'outbox'].every(t => bp.props.filter(p => p.t === t).length === 1);
+  // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch. Nor one with a
+  // spending limit of its own ("One agent, $5 a day"): this page keeps no limit, so the promise in its name would be lost.
+  const inARow = bp => bp.props.every(p => ['intake', 'bay', 'outbox'].includes(p.t) && !p.limits) && ['intake', 'outbox'].every(t => bp.props.filter(p => p.t === t).length === 1);
+  const roleText = r => W()?.defaultBrief?.(r)?.does || '';
+  // The same ready-made workflows without a model: their own names, what each is for, and each step's standard instructions.
+  const readyMade = () => catalogLines().filter(inARow).map(b => {
+    const what = (words().purpose || {})[b.id] || '';
+    return { id: b.id, name: plainName(b.id), tip: what && what.charAt(0).toUpperCase() + what.slice(1) + '.', steps: bayRoles(b).map(roleText) };
+  });
+  // The rest (review loops, side branches) stand in Build's library: Build's own keys Conveyors and LINES, wherever Build was left.
+  // (Its openWorkflows() is another road: it opens the first machine on the floor and leaves LINES or MACHINES as it was.)
+  function moreReadyMade() {
+    const key = q => document.querySelector('.refit-overlay ' + q);
+    B()?.open?.();
+    if (!B()?.isOpen?.()) return false;
+    buildReturn = null;   // this is the way back to Build: closing Work later must not open it once more
+    if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.isOpen?.()) WorkflowPanel.close();
+    if (key('.refit-dock.is-collapsed')) key('#refit-kit-toggle')?.click();
+    key('[data-build-group="workflow"]')?.click();
+    key('[data-conv-section="lines"]')?.click();
+    const tiles = document.querySelectorAll('.refit-overlay .refit-linetile');
+    for (const t of [tiles[2], tiles[0]]) t?.scrollIntoView({ block: 'nearest' });   // a low window shows the machines first
+    return true;
+  }
   function draftSteps(want) {
     return askDraft(want, inARow).then(j => j.error ? j : { name: j.name || plainName(j.starter), job: j.job || '', by: j.usd ? (j.model || 'the station’s model') + ' · ' + usd(j.usd) : '',
-      steps: bayRoles(bpOf(j.starter)).map(r => String((j.briefs || {})[r] || W()?.defaultBrief?.(r)?.does || '')) });
+      steps: bayRoles(bpOf(j.starter)).map(r => String((j.briefs || {})[r] || roleText(r))) });
   }
   function draftIt(want) {
     if (!want) { sfx('bad'); notify('say what you want the workflow to make first', 'warn'); return; }
@@ -890,7 +912,7 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      draftSteps: demoStation() ? null : draftSteps,
+      draftSteps: demoStation() ? null : draftSteps, readyMade, moreReadyMade,
       sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
       // These requests acknowledge a command or report status. A normal
