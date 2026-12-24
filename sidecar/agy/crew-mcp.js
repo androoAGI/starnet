@@ -51,7 +51,7 @@ function toStationCall(name, args) {
     case 'crew_list': return { tool: 'team.config', args: {} };
     case 'crew_dispatch': {
       const w = { agentId, prompt: fit(s(a.task), 20000) };
-      if (s(a.context).trim()) w.context = fit(s(a.context), 8000);
+      if (s(a.context).trim()) w.context = s(a.context).slice(0, MAX_TEXT);   // the hand-off tool keeps the start and says so (orchestration.js handoffContext)
       return { tool: 'team.dispatch', args: { workers: [w] } };
     }
     case 'crew_message': return { tool: 'team.dispatch', args: { workers: [{ agentId, prompt: fit(s(a.message), 20000) }], background: true } };

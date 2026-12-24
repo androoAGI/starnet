@@ -674,7 +674,13 @@
        is the HOST-assembled Commander evidence handed on as the run's [TASK CONTEXT] note (workerPrompt); this one
        is the LEAD-authored, per-worker working state. */
     const HANDOFF_CONTEXT_MAX = 8000;
-    function handoffContext(raw) { return String(raw == null ? '' : raw).trim().slice(0, HANDOFF_CONTEXT_MAX); }
+    // the note counts into the limit, so a stored handoff read again (repair, resume) stays as it is
+    function handoffContext(raw) {
+      const text = String(raw == null ? '' : raw).trim();
+      if (text.length <= HANDOFF_CONTEXT_MAX) return text;
+      const note = '\n[CUT HERE by StarNet: your lead sent ' + text.length + ' characters and only the start fits. Ask for the rest if you need it.]';
+      return text.slice(0, HANDOFF_CONTEXT_MAX - note.length) + note;
+    }
     function openingMessage(prompt, context, resultSchema, earlier) {
       const ask = resultSchema
         ? String(prompt || '') + '\n\n[STRUCTURED RESULT CONTRACT] Return ONLY strict JSON matching this schema: ' + JSON.stringify(resultSchema)

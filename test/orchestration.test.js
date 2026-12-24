@@ -1484,7 +1484,16 @@ for (const mode of ['invalid', 'error', 'refused']) {
   const { dispatchTool: d3 } = makeOrchestrationTools({ runOnce: ro3, roster: () => roster, key: 'k', model: 'm', newId: counter() });
   await d3.run({ workers: [{ agentId: 'researcher', prompt: 'p', context: 'x'.repeat(9000) }] }, ctx);
   const clamped = String(ro3.calls[0].messages[0].content);
-  A.ok(clamped.indexOf('x'.repeat(8000)) > 0 && clamped.indexOf('x'.repeat(8001)) < 0, 'the handoff block is clamped to its 8000-char bound');
+  A.ok(clamped.indexOf('x'.repeat(7800)) > 0 && clamped.indexOf('x'.repeat(8000)) < 0, 'the handoff block stays inside its 8000-char bound, the note that it was cut included');
+  {
+    const at8000 = 'c'.repeat(8000), long = 'c'.repeat(11980) + ' LAST LINE: 42 euros';
+    const handed = async context => { const r = fakeRunOnce(); await makeOrchestrationTools({ runOnce: r, roster: () => roster, key: 'k', model: 'm', newId: counter() }).dispatchTool.run({ workers: [{ agentId: 'researcher', prompt: 'p', context }] }, ctx); return String(r.calls[0].messages[0].content); };
+    const whole = await handed(at8000), cut = await handed(long);
+    A.ok(whole.includes(at8000) && !/CUT HERE/.test(whole), 'a handoff that fits arrives whole, without a note');
+    A.ok(/\[CUT HERE by StarNet: your lead sent 12000 characters/.test(cut), 'a handoff past its limit tells the worker that the rest is missing');
+    const block = cut.slice(cut.indexOf(']\n') + 2, cut.indexOf('\n\n[YOUR SUBTASK]'));
+    A.ok(block.length === 8000 && (await handed(block)).includes(block), 'the note counts into the limit, so a stored handoff read again stays as it is');
+  }
 }
 
 // team.spawn carries the same handoff, and the durable record keeps it for resume.
