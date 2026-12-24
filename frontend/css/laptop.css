@@ -65,6 +65,8 @@
 
   /* ---- every window: the title bar and the console rail ---- */
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term:not(.pw) .term-head { padding-top: 6px !important; padding-bottom: 4px !important; min-height: 32px !important; }
+  /* a window at its seat wears the metal frame over its first 11px: its name and keys start below that */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.gd-sheet:not(.pw) .term-head { padding-top: 12px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-search { padding: 5px 10px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-search .con-search-in { height: auto !important; min-height: 30px !important; }
   html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-rail-list { padding-block: 4px !important; gap: 2px !important; }

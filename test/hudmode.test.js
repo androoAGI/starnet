@@ -20,6 +20,21 @@ const names = { agent: { name: 'NOVA', color: '#4af' }, researcher: { name: 'ORI
 const who = id => names[id] || null;
 const T0 = 1_800_000_000_000;
 
+// ---- a workflow's later step is named by the work, never by the instructions the station wrote for it ----
+{
+  const Pipe = require('../frontend/app/pipeline.js');
+  const sent = 'PIPELINE HANDOFF — you are stage 2 of a work line on this station.\n\nThe original request was:\nWrite the weekly brief\n\nThe upstream stage (NOVA) produced:\nThree facts.\n\nDo ONLY your part — x';
+  A.ok(Pipe.isHandoff(sent), 'the words under test are the station\'s own framing');
+  A.eq(H.jobWords(sent), 'Workflow step 2: Write the weekly brief', 'the card names the step and what was asked');
+  A.eq(H.jobWords(sent.replace(/\s+/g, ' ')), 'Workflow step 2: Write the weekly brief', 'also when the record kept it on one line');
+  A.eq(H.jobWords('PIPELINE HANDOFF — you are stage 3 of a work line on this station. The orig'), 'Workflow step 3', 'and when the record cut it short');
+  A.eq(H.jobWords('Explain the PIPELINE HANDOFF — you are stage 2 text'), 'Explain the PIPELINE HANDOFF — you are stage 2 text', 'the Commander\'s own words stay');
+  A.eq(H.taskOfRun('r1', [{ id: 's1', runIds: ['r1'], title: 'x', history: [{ role: 'user', content: sent }] }]).task, 'Workflow step 2: Write the weekly brief', 'a live step too');
+  const row = { runId: 'r2', agentId: 'agent', title: sent, status: 'done', reason: 'done', startedAt: T0 - 9000, endedAt: T0 - 5000, streamId: 's1' };
+  const f = H.createFeed(); H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0);
+  const card = H.workItems({ feed: f, finished: [row], now: T0 }).find(x => x.runId === 'r2');
+  A.eq(card && card.task, 'Workflow step 2: Write the weekly brief', 'and a finished one');
+}
 // ---- HUD QA 2026-09-30: controls only where they work, truthful endings ----
 {
   const f = H.createFeed();

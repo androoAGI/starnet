@@ -246,6 +246,29 @@
     };
   }
 
+  /* ONE SWITCH FOR EVERY SCHEDULE. A door that stands beside one app, one workflow or one saved job turns on all of them, and a
+     schedule whose time has passed runs at once: said and asked before it happens (two old schedules started, and cost money, from
+     an app's own key). jobs: GET /api/cron. mine: how many of them this door speaks of. -> the question, or '' when there are no others. */
+  function armAllQuestion(jobs, mine) {
+    const on = (Array.isArray(jobs) ? jobs : []).filter(j => j && j.enabled && j.state !== 'completed').length, others = on - Math.max(0, mine || 0);
+    return others > 0 ? 'ALSO STARTS ' + others + ' OTHER SCHEDULE' + (others === 1 ? '' : 'S') + ' — SURE?' : '';
+  }
+  // The first press asks when there are others, the second one goes. A list that cannot be read is not guessed: the switch goes as before.
+  async function armDoor(btn, read, mine, go) {
+    if (btn.dataset.asking) return;
+    if (btn.dataset.armed) { btn._calm(); return go(); }
+    btn.dataset.asking = '1';
+    let ask = '';
+    try { ask = armAllQuestion((await read()).jobs, mine()); } catch (_) { ask = ''; }
+    delete btn.dataset.asking;
+    if (!ask) return go();
+    const rest = btn.textContent;
+    let timer;
+    btn._calm = () => { clearTimeout(timer); delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = rest; };
+    btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = ask;
+    timer = setTimeout(() => btn._calm(), 8000);
+  }
+
   function doneLine(scheduled, schedulerArmed) {
     // ROUTINES is not a door any more (WORK › AUTOMATIONS › SCHEDULES is) — a pointer to it sent people hunting
     if (scheduled <= 0) return "no worries — i'll keep waiting for your word. you can ask me to propose jobs anytime from WORK › AUTOMATIONS › SCHEDULES.";
@@ -264,7 +287,7 @@
 
   return {
     shouldPropose, buildProposalDirective, parseProposals, toCronBody, cadenceById, cadenceLabel, deviceTz,
-    introLine, proposalLines, approveChoices, doneLine, armStateLine,
+    introLine, proposalLines, approveChoices, doneLine, armStateLine, armAllQuestion, armDoor,
     CADENCES, DEFAULT_CADENCE, REQUIRE_DIMS, MIN_KNOWN, MAX_PROPOSALS, MAX_JOBS, NAME_CHARS
   };
 });

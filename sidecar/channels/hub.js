@@ -2095,7 +2095,7 @@
 
       if (!sec.model || (!usingCodex && !sec.configured && !sec.key)) {
         jobFacts.refusedSaid = sec.error || 'No provider/model is configured yet.';
-        await deliver(chatId, '⚠ ' + (sec.error || 'No provider/model is configured yet. Open the STARNET app → Messaging tab and connect.'), '', 'error', undefined, undefined, '', answers);
+        await deliver(chatId, '⚠ ' + (sec.error || 'No AI model is connected yet. In StarNet, open SYSTEM › SETTINGS › AI & MODELS and connect one.'), '', 'error', undefined, undefined, '', answers);
         return;
       }
       // an earlier run of this message began no tool step: running it again cannot do anything twice — but the chat is told

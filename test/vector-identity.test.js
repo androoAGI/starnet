@@ -435,6 +435,9 @@ const wkeyN = ruleN(' \\.term-head :is\\(\\.gd-window-button, \\.term-x\\)');
 A.ok(/width: 28px; min-width: 28px; height: 28px;/.test(wkeyN) && /background: var\(--vx-knob\);/.test(wkeyN) && /0 0 0 1px #050608, 0 2px 4px rgba\(0, 0, 0, \.7\)/.test(wkeyN),
   'minimise, maximise and close are the chrome dome of every other knob (28px, the CREW knobs’ size)');
 A.ok(/\.term-head :is\(\.gd-window-button, \.term-x\):is\(:hover, :focus-visible\) \{\s*background: var\(--vx-knob-hot\);/.test(cssN), 'a hovered or focused window key is the hot chrome');
+// 12-24: DOCK, on a window dragged loose, was the one key there without the metal: red letters on red metal in a red look
+const dockN = ruleN(' \\.term-head \\.gd-controls > button:not\\(\\.gd-window-button\\)');
+A.ok(/height: 28px;/.test(dockN) && /linear-gradient\(180deg, #f4f7fa 0/.test(dockN) && /color: var\(--vx-ink\);/.test(dockN), 'DOCK wears the metal of the keys beside it, with their dark letters');
 // the dossier and recruit tabs
 const seatN = ruleN(' :is\\(\\.con-toptabs, \\.mkt-recipe-detail-tabs\\)');
 A.ok(/border-radius: 21px !important;/.test(seatN) && /background: var\(--vx-seat\) !important; box-shadow: var\(--vx-seat-shadow\) !important;/.test(seatN),

@@ -1328,7 +1328,7 @@ const App = (() => {
       if (ws && typeof Chat !== 'undefined' && Chat.load) Chat.load(ws);
     }
     recomposeOrchestrators();   // the lead's YOUR CREW clause must include the new worker before the roster push
-    refreshUsage(); renderRail(); persist();
+    refreshUsage(); renderRail(); if (ws && typeof CrewRail !== 'undefined') CrewRail.arrived(ws, id); persist();
     pushRoster();   // the new worker is now delegatable by the lead
     const _notify = (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);
     if (activate) {
@@ -3850,8 +3850,8 @@ const App = (() => {
         msg.textContent = 'StarNet couldn’t confirm your credit balance right now. Your credits are safe — try WAKE again in a moment.';
         return false;
       }
-      if (!creditState.linked) { msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
-      if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
+      if (!creditState.linked) { if (typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-link'); msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
+      if (!(creditState.balanceUsd > 0)) { if (typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-credits'); msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
       if (!model) {   // the account was linked after this screen last looked: its models can be read now
         model = await modelForWake(msg, door);
         if (door && !door.open()) return true;
@@ -3953,7 +3953,7 @@ const App = (() => {
       if (/managed credit|Managed credits/i.test(wire.why)) {
         // the account REFUSED this station's link: retrying can't fix it and the wallet isn't empty — relink is the
         // door (friendlyerror's managed_credit_link; `.?` because a quote in a regex mis-slices the fnBody test helper)
-        if (/refused this station.?s link|relink/i.test(wire.why)) {
+        if (/refused this station.?s link|relink/i.test(wire.why)) { if (pickedProvider === 'starnet' && typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-link');
           msg.textContent = 'your StarNet account no longer accepts this station’s link (it was unlinked, or belongs to another account) — your credits are safe. '
             + (pickedProvider === 'starnet' ? 'Press CONNECT STARNET ACCOUNT above, then WAKE again.' : 'Relink this station to your StarNet account, or use your own provider key.');
           refreshStarnetGenesisStatus();
@@ -5424,7 +5424,7 @@ const App = (() => {
     window.removeEventListener('blur', closeWsMenu);
     window.removeEventListener('resize', closeWsMenu);
     const rail = el('left'); if (rail) rail.removeEventListener('scroll', closeWsMenu, true);
-    if (restoreFocus === true && returnEl && returnEl.isConnected && returnEl.focus) returnEl.focus();
+    if (restoreFocus === true && returnEl) { const row = returnEl(), key = (row.querySelector && row.querySelector('.cb-face')) || row; if (key.isConnected) key.focus(); }
   }
   function onWsMenuOutside(e) { if (wsMenuEl && !wsMenuEl.contains(e.target)) closeWsMenu(); }
   function onWsMenuKey(e) { rowMenuKey(e, wsMenuEl, closeWsMenu); }
@@ -5478,7 +5478,7 @@ const App = (() => {
     menu.style.left = Math.max(6, Math.min(x / z, vw - r.width / z - 6)) + 'px';
     menu.style.top = Math.max(6, Math.min(y / z, vh - r.height / z - 6)) + 'px';
     wsMenuEl = menu;
-    wsMenuReturnEl = returnEl && returnEl.focus ? returnEl : null;
+    wsMenuReturnEl = returnEl && returnEl.focus ? () => chatRow(id, returnEl) || returnEl : null;
     menu.querySelectorAll('.ws-menu-item').forEach(btn => {
       const act = btn.dataset.act;
       if (act === 'delete') {   // destructive → arm on first click, act on a second within 4s
@@ -5490,7 +5490,7 @@ const App = (() => {
           setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.innerHTML = rowMenuIcon('delete') + 'Delete'; } }, 4000);
         });
       } else {
-        btn.addEventListener('click', () => { closeWsMenu(); wsMenuAction(act, id, returnEl); });
+        btn.addEventListener('click', () => { closeWsMenu(true); wsMenuAction(act, id, returnEl); });
       }
     });
     document.addEventListener('pointerdown', onWsMenuOutside, true);
@@ -5596,6 +5596,9 @@ const App = (() => {
     const a = Workstreams.active(); if (!a) return;
     focusAgent(a.agentId || 'agent'); Chat.load(a); refreshUsage();
   }
+  // the row a chat's menu was opened on, also when it was drawn again meanwhile: a search result, a tile of Session Overview, a row under a card
+  const chatRow = (id, from) => from && from.matches && from.matches('[data-session],.ws-search-hit') && ((from.isConnected && from) || document.querySelector(
+    (from.matches('.ws-search-hit') ? '.ws-search-hit[data-id="' : (from.matches('.cb-tile') ? '.cb-tile' : '#cf-stack .cf-page > button.ws-row') + '[data-session="') + ((window.CSS && CSS.escape) ? CSS.escape(id) : id) + '"]'));
   // RENAME in place: the row title becomes an input. Enter / blur commits, Esc cancels. An empty commit
   // on a normal stream is treated as cancel (so it can never collapse into a stray second "General"); the
   // real General stays title=null. rename() locks titleAuto so the one-shot auto-title can't later stomp it.
@@ -5604,8 +5607,7 @@ const App = (() => {
     const sel = (window.CSS && CSS.escape) ? CSS.escape(id) : id;
     // under another agent's card the chat is one button, which cannot hold a text field: a stand-in keeps its place while the name is typed
     // (a search result and a tile of Session Overview are named where they stand too)
-    const cards = from && (from.matches('.ws-search-hit') ? '.ws-search-hit[data-id="' : (from.matches('.cb-tile') ? '.cb-tile' : '#cf-stack .cf-page > button.ws-row') + '[data-session="') + sel + '"]';
-    const card = from && from.matches('[data-session],.ws-search-hit') && ((from.isConnected && from) || document.querySelector(cards));
+    const card = chatRow(id, from);
     const stand = card && Object.assign(document.createElement('div'), { className: card.className + ' cf-naming', innerHTML: card.innerHTML.replace(/<(\/?)button\b/g, '<$1div') });
     if (stand) stand.style.cssText = card.style.cssText;
     if (stand) card.replaceWith(stand);

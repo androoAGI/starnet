@@ -1290,10 +1290,10 @@ const Build = (() => {
       browser.append(search, sections);
       if (propSection === 'decoration' && typeof UserProps !== 'undefined') browser.append(makePropMount());
       else if (typeof UserProps !== 'undefined') {   // the door to MAKE A PROP from the other shelves: one click to FURNITURE with the field focused
-        const door = document.createElement('button'); door.type = 'button'; door.className = 'bb sm refit-makeprop-door';
-        door.innerHTML = '<b>MAKE A PROP</b><small>Type any object. StarNet draws it in the station\u2019s style.</small>';
+        browser.append(makePropMount());   // the very row FURNITURE shows
+        const door = browser.querySelector('.refit-makeprop-head'); door.parentNode.classList.add('is-compact'); door.removeAttribute('aria-expanded');
+        door.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); door.click(); } };
         door.onclick = () => { makeOpen = true; chooseLibrarySection('decoration'); setTimeout(() => { const f = root && root.querySelector('#refit-makeprop-input'); if (f) f.focus(); }, 0); sfx('click'); };
-        browser.append(door);
       }
       browser.append(renderAbilityOverview());
       const shelves = document.createElement('div'); shelves.className = 'refit-shelves';
@@ -1761,7 +1761,7 @@ const Build = (() => {
       b.dataset.tip = c.label + ' · key ' + (i + 1) + (PALETTE_PURPOSE[t] ? '\n' + PALETTE_PURPOSE[t] : '') + (JUNCTION_TAG_TYPES[t] ? '\nclick a belt to put it on that line' : '');
       const k = document.createElement('span'); k.className = 'refit-hotkey'; k.textContent = String(i + 1);
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
       b.append(k, img, nm);
       b.onclick = () => { toggleHand(t); };
       bar.appendChild(b);
@@ -3564,10 +3564,18 @@ const Build = (() => {
     const cx = (p.x + (p.w || 1) / 2) * t, cy = (p.y + (p.h || 1) / 2) * t;
     if (onlyIfHidden) {   // a floor click: leave the camera alone unless the panel now covers what was clicked
       const sx = cx * zoom + panX, sy = cy * zoom + panY;
-      if (sx >= ins.l && sx <= cv.width - (ins.r || 0) && sy >= ins.t && sy <= cv.height - ins.b) return;
+      const hw = (p.w || 1) * t * zoom / 2, hh = (p.h || 1) * t * zoom / 2;
+      if (sx >= ins.l && sx <= cv.width - (ins.r || 0) && sy >= ins.t && sy <= cv.height - ins.b && !underKitCard(sx - hw, sy - hh, sx + hw, sy + hh)) return;
     }
     panX = ins.l + vw / 2 - cx * zoom;
     panY = ins.t + vh / 2 - cy * zoom;
+  }
+  // the folded library keeps the card of the picked piece (build-workspace.css): does this box (canvas px) lie under it?
+  function underKitCard(x1, y1, x2, y2) {
+    const d = root.classList && root.classList.contains('has-selection') && root.querySelector('.refit-dock.is-collapsed');
+    if (!d) return false;
+    const r = d.getBoundingClientRect(), c = cv.getBoundingClientRect(), sx = cv.width / (c.width || 1), sy = cv.height / (c.height || 1);
+    return x1 < (r.right - c.left) * sx && x2 > (r.left - c.left) * sx && y1 < (r.bottom - c.top) * sy && y2 > (r.top - c.top) * sy;
   }
   /* frame a whole LINE in the visible glass when any of it sits behind the panel / kit (the panel just docked
      over it). Pans to the line's centre; zooms out only as far as it must to fit, never in. */
@@ -3577,7 +3585,7 @@ const Build = (() => {
     const t = T(), o = cacheGeo.origin || { tx: 0, ty: 0 }, ins = viewInsets();
     const x1 = (c.bbox.x1 + o.tx) * t, y1 = (c.bbox.y1 + o.ty) * t, x2 = (c.bbox.x2 + 1 + o.tx) * t, y2 = (c.bbox.y2 + 1 + o.ty) * t;
     const L = ins.l, R = cv.width - (ins.r || 0), Tp = ins.t, B = cv.height - ins.b;
-    if (x1 * zoom + panX >= L && x2 * zoom + panX <= R && y1 * zoom + panY >= Tp && y2 * zoom + panY <= B) return;
+    if (x1 * zoom + panX >= L && x2 * zoom + panX <= R && y1 * zoom + panY >= Tp && y2 * zoom + panY <= B && !underKitCard(x1 * zoom + panX, y1 * zoom + panY, x2 * zoom + panX, y2 * zoom + panY)) return;
     const vw = Math.max(1, R - L), vh = Math.max(1, B - Tp), pad = 3 * t;
     zoom = clamp(Math.min(zoom, vw / (x2 - x1 + pad * 2), vh / (y2 - y1 + pad * 2)), MINZ, MAXZ);
     panX = L + vw / 2 - (x1 + x2) / 2 * zoom;
@@ -3912,7 +3920,7 @@ const Build = (() => {
   function machineName(id) {
     const p = station.propById(id);
     if (!p) return 'a removed machine';
-    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY STEP';
+    if (p.t === 'bay') return p.label ? String(p.label).toUpperCase() + (p.agentId ? ' · ' + String(agentLabelFor(p.agentId)).toUpperCase() : '') : p.agentId ? String(agentLabelFor(p.agentId)).toUpperCase() : 'AN EMPTY WORKSTATION';
     if (p.t === 'intake') return lineWordOf(p);
     if (p.t === 'outbox') return 'THE OUTBOX';
     return 'THE ' + String(propLabel(p.t)).toUpperCase();
@@ -3975,86 +3983,57 @@ const Build = (() => {
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
   }
 
-  /* ---------- CONNECTOR PORTAL editor: bind this gateway to ONE configured MCP server. The bound connectorId
-     is what bayObjects emits for the bay, so the agent in this room gains that server's live tools. The list is
-     the live /api/connectors set; a state dot mirrors the panel. Opens on place/click, like the junction editor. */
+  /* ---------- THE LINK CARDS: which service a CONNECTOR stands for, which plugin a PLUGIN TERMINAL is. One card in the look of the
+     other Build cards (FILTER, BELT): picking a row links it and closes. The connectorId / pluginId it writes is what bayObjects
+     emits for the room, so its agents get those live tools; the lists are the station's own (/api/connectors, /api/plugins).
+     o.read() -> { list: [{ id, name, dot, meta }], note } (note = a sentence about the current link, already escaped). */
+  const LINK_DOT = { up: 'ok', cached: 'warn', connecting: 'warn', down: 'warn', error: 'bad' };   // the states sidecar/mcp/manager.js sets, as theme classes
+  const LINK_WORD = { up: 'connected', cached: 'starts on use', connecting: 'starting', error: 'has a problem' };
+  function openLinkCard(p, ev, o) {
+    const g = document.createElement('div');
+    g.className = 'refit-guide refit-connector-editor refit-workflow-editor';
+    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
+    cardRegister(g, closeP);
+    g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">' + workflowIntroHTML(propLabel(p.t), o.title, o.about)
+      + '<div class="workflow-body"><div class="refit-conn-rows">Loading…</div></div><div class="workflow-footer"><span></span>'
+      + (o.now ? '<button type="button" class="btn-sm" data-link-off>UNLINK</button>' : '') + '<button type="button" class="btn-sm" data-link-cancel>CANCEL</button></div></div>';
+    root.appendChild(g);
+    requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
+    const rowsEl = g.querySelector('.refit-conn-rows'), note = t => '<div class="refit-conn-note">' + t + '</div>';
+    const link = (id, name) => { const res = o.link(id); if (res && res.ok) { sfx('click'); flashTip(ev, id ? 'linked to ' + name : 'not linked any more', true); closeP(); } else sfx('bad'); };
+    const off = g.querySelector('[data-link-off]'); if (off) off.onclick = () => link('', '');
+    g.querySelectorAll('[data-link-cancel],[data-workflow-close]').forEach(b => { b.onclick = closeP; });
+    g.addEventListener('click', e => { if (e.target === g) closeP(); });
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = note('Open the StarNet app to see your ' + o.many + ' here.'); return; }
+    o.read().then(r => {
+      rowsEl.innerHTML = (r.note ? note(r.note) : '') + (r.list.length ? r.list.map(x => '<button type="button" class="bb sm conn-row' + (x.id === o.now ? ' active' : '') + '" aria-pressed="' + (x.id === o.now) + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name) + '">'
+        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none));
+      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.';
+      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => link(b.dataset.id, b.dataset.label));
+    }).catch(() => { rowsEl.innerHTML = note('The station is not answering. Your ' + o.many + ' show here once it is back.'); });
+  }
+  const linkRead = r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }, linkCount = (n, w) => n ? n + ' ' + w + (n === 1 ? '' : 's') : '';
   function openConnectorEditor(propId, ev) {
     if (!root) return;
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'connector_portal') return;
-    const g = document.createElement('div');
-    g.className = 'refit-guide refit-connector-editor';
-    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
-    cardRegister(g, closeP);
-    g.innerHTML = '<div class="refit-guide-card"><h3>▮ CONNECTOR PORTAL — bind an MCP server</h3>'
-      + '<ul><li>This gateway gives the assigned agent the <b>live tools</b> of ONE configured connector.</li>'
-      + '<li>Bind it below — the portal then rides that server\'s state and pulses when its tools fire.</li></ul>'
-      + '<div class="refit-conn-rows" id="c-rows">loading…</div>'
-      + '<div class="refit-actions"><button type="button" class="btn-sm" id="c-unbind">✕ UNBIND</button><button type="button" class="btn-sm" id="c-cancel">CANCEL</button></div></div>';
-    root.appendChild(g);
-    requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
-    const rowsEl = g.querySelector('#c-rows');
-    // semantic state → dot class (theme vars, no inline hex): up=ok · warming/offline=warn · error=bad
-    const STATE_CLASS = { connected: 'ok', ready: 'ok', up: 'ok', cached: 'warn', warming: 'warn', offline: 'warn', down: 'warn', error: 'bad' };
-    const bind = (id, label) => { const res = station.bindConnector(propId, id); if (res && res.ok) { sfx('click'); flashTip(ev, 'bound → ' + (label || id), true); closeP(); } else sfx('bad'); };
-    g.querySelector('#c-unbind').onclick = () => { station.bindConnector(propId, ''); sfx('click'); flashTip(ev, 'portal unbound', true); closeP(); };
-    g.querySelector('#c-cancel').onclick = closeP;
-    g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your connections here.</div>'; return; }
-    fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
-      const list = (j && j.connectors) || [];
-      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
-      rowsEl.innerHTML = list.map(c => {
-        const sel = (c.id === p.connectorId), scls = STATE_CLASS[c.state] || '';
-        const meta = c.toolCount ? (c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's')) : (c.state || 'idle');
-        return '<button type="button" class="bb sm conn-row' + (sel ? ' active' : '') + '" data-id="' + esc(c.id) + '" data-label="' + esc(c.label || c.id) + '">'
-          + '<span class="conn-dot' + (scls ? ' ' + scls : '') + '">●</span> ' + esc(c.label || c.id)
-          + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
-      }).join('');
-      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your connections show here once it is back.</div>'; });
+    openLinkCard(p, ev, { title: 'Choose a service', about: 'Agents with a desk in this room can use the tools of the service you pick.', many: 'services', now: p.connectorId, link: id => station.bindConnector(propId, id),
+      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.',
+      read: () => fetch('/api/connectors').then(linkRead).then(j => { const all = (j && j.connectors) || [];
+        return { note: p.connectorId && !all.some(c => c.id === p.connectorId) ? 'Linked to <b>' + esc(p.connectorId) + '</b>, which was removed.' : '',
+          list: all.map(c => { const dot = LINK_DOT[c.state] || ''; return { id: c.id, name: c.label || c.id, dot, meta: (dot === 'ok' && linkCount(c.toolCount, 'tool')) || LINK_WORD[c.state] || 'not connected' }; }) }; }) });
   }
-
-  /* PLUGIN TERMINAL binder — the connector portal's card, for plugins: which approved plugin this terminal IS. The list
-     is the sidecar's own (/api/plugins): only a plugin that is ON can be bound, and each row says what it brings. */
+  // only a plugin that is ON can be linked, and each row says what it brings
   function openPluginBinder(propId, ev) {
     if (!root) return;
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'plugin_terminal') return;
-    const g = document.createElement('div');
-    g.className = 'refit-guide refit-connector-editor';
-    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
-    cardRegister(g, closeP);
-    g.innerHTML = '<div class="refit-guide-card"><h3>▮ PLUGIN TERMINAL — choose its plugin</h3>'
-      + '<ul><li>This terminal gives its room’s agent the chosen plugin’s <b>tools</b> (each call asks you first, unless you choose Always or Full access).</li>'
-      + '<li>Clicking it in the station opens that plugin’s window.</li></ul>'
-      + '<div class="refit-conn-rows" id="pl-rows">loading…</div>'
-      + '<div class="refit-actions"><button type="button" class="btn-sm" id="pl-unbind">✕ UNBIND</button><button type="button" class="btn-sm" id="pl-cancel">CANCEL</button></div></div>';
-    root.appendChild(g);
-    requestAnimationFrame(() => g.classList.add('refit-swap'));
-    const rowsEl = g.querySelector('#pl-rows');
-    const bind = (id, label) => { const res = station.bindPlugin(propId, id); if (res && res.ok) { sfx('click'); flashTip(ev, 'bound → ' + (label || id), true); closeP(); } else sfx('bad'); };
-    g.querySelector('#pl-unbind').onclick = () => { station.bindPlugin(propId, ''); sfx('click'); flashTip(ev, 'terminal unbound', true); closeP(); };
-    g.querySelector('#pl-cancel').onclick = closeP;
-    g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your plugins here.</div>'; return; }
-    fetch('/api/plugins').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
-      const all = (j && j.plugins) || [];
-      const list = all.filter(x => x.active);
-      const boundOff = p.pluginId ? all.find(x => x.id === p.pluginId && !x.active) : null;
-      const offNote = boundOff ? '<div class="refit-conn-note">Bound to <b>' + esc(boundOff.name || boundOff.id) + '</b>, which is off' + (boundOff.pending ? ' (changed since you approved it)' : '') + ' — turn it on in ⇄ ABILITIES → EXTENSIONS.</div>'
-        : (p.pluginId && !all.some(x => x.id === p.pluginId) ? '<div class="refit-conn-note">Bound to <b>' + esc(p.pluginId) + '</b>, which was removed.</div>' : '');
-      if (!list.length) { rowsEl.innerHTML = offNote + '<div class="refit-conn-note">No plugins are on yet — create or approve one in <b>⇄ ABILITIES → EXTENSIONS</b>, then bind it here.</div>'; return; }
-      rowsEl.innerHTML = list.map(x => {
-        const sel = (x.id === p.pluginId);
-        const tools = Array.isArray(x.tools) ? x.tools.length : 0, wins = Array.isArray(x.screens) ? x.screens.length : 0;
-        const meta = [tools ? tools + ' tool' + (tools === 1 ? '' : 's') : '', wins ? wins + ' window' + (wins === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'hooks only';
-        return '<button type="button" class="bb sm conn-row' + (sel ? ' active' : '') + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name || x.id) + '">'
-          + '<span class="conn-dot ok">●</span> ' + esc(x.name || x.id) + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
-      }).join('');
-      if (offNote) rowsEl.insertAdjacentHTML('afterbegin', offNote);
-      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your plugins show here once it is back.</div>'; });
+    openLinkCard(p, ev, { title: 'Choose a plugin', about: 'Agents with a desk in this room can use the tools of the plugin you pick. Each use asks you first, unless you choose Always or Full access. Clicking the terminal in the station opens the plugin’s window.',
+      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.',
+      read: () => fetch('/api/plugins').then(linkRead).then(j => { const all = (j && j.plugins) || [], now = p.pluginId && all.find(x => x.id === p.pluginId);
+        return { note: !p.pluginId || (now && now.active) ? '' : !now ? 'Linked to <b>' + esc(p.pluginId) + '</b>, which was removed.'
+            : 'Linked to <b>' + esc(now.name || now.id) + '</b>, which is off' + (now.pending ? ' because it changed since you approved it' : '') + '. Turn it on in <b>CONNECT › ABILITIES › EXTENSIONS</b>.',
+          list: all.filter(x => x.active).map(x => ({ id: x.id, name: x.name || x.id, dot: 'ok', meta: [linkCount((x.tools || []).length, 'tool'), linkCount((x.screens || []).length, 'window')].filter(Boolean).join(' · ') || 'no tools' })) }; }) });
   }
 
   // The free walkthrough runs only on the Build conveyor. A delivered crate
@@ -4730,8 +4709,8 @@ const Build = (() => {
     const to = esc((o.names || []).join(' and '));
     if (o.kind === 'refused') return '<div class="fl-result bad"><span class="fl-result-k">NOT SENT ON</span> to ' + esc(o.name) + ' — ' + esc(o.why) + '</div>';
     if (o.kind === 'sent') return '<div class="fl-result"><span class="fl-result-k">SENT ON</span> to ' + esc(o.name) + ' — its crew works this result next, at its own cost</div>';
-    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + ' — WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
-    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + ' — if this job was handed on, WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
+    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + '. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history.</div>';
+    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + '. If this job was handed on, open that line in WORK and press ••• for its run history: the job, or why it was not sent.</div>';
   }
   /* POST THE LINE BEFORE RUNNING IT (2026-08-22). BUILD MODE freezes the world, so the plan the sidecar routes by
      is the one posted at the LAST BUILD MODE CLOSE — a sample fired right after an edit ran the OLD line while
@@ -4843,18 +4822,12 @@ const Build = (() => {
     if (!c && finCardEl.classList.contains('refit-orders')) {
       if (!cv) return;
       finCardEl.style.display = '';
-      const osig = 'o|' + uiVer + '|' + window.innerWidth + '|' + window.innerHeight + '|' + U.uiZoom() + coachKey;
+      const osig = 'o|' + uiVer + '|' + zoom + '|' + panX + '|' + panY + '|' + geoVer + '|' + window.innerWidth + '|' + window.innerHeight + '|' + U.uiZoom() + coachKey;
       if (osig === finPosSig) return;
       const r0 = cv.getBoundingClientRect();
       if (!r0.width) return;
       finPosSig = osig;
-      const z = U.uiZoom(), cr0 = finCardEl.getBoundingClientRect();
-      const wpo = root.querySelector('.wf-panel')?.getBoundingClientRect();
-      const ox = Math.min(r0.right, (wpo && wpo.width && wpo.width < window.innerWidth * 0.9) ? wpo.left : r0.right) - (cr0.width || 236 * z) - 14 * z;
-      let oy = r0.top + 58 * z;
-      if (coach && coach.right > ox && coach.bottom > oy) oy = coach.bottom + 10 * z;   // stack under the bubble
-      finCardEl.style.left = Math.round(ox / z) + 'px';
-      finCardEl.style.top = Math.round(oy / z) + 'px';
+      restFinCard(r0, (w, h, right) => [{ x: right - w, y: r0.top + 58 * U.uiZoom() }], coach);
       return;
     }
     if (!c || !c.bbox || !cacheGeo || !cv) return;
@@ -4867,42 +4840,41 @@ const Build = (() => {
     const r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
     finPosSig = lsig;
-    const uiz = U.uiZoom();
-    const sx = w => r.left + (w * zoom + panX) * (r.width / cv.width);
-    const sy = w => r.top + (w * zoom + panY) * (r.height / cv.height);
-    const cr = finCardEl.getBoundingClientRect();
-    const w = cr.width || 232 * uiz, h = cr.height || 118 * uiz;
-    // NEVER over the tool dock (the never-blocks-editing law): a left-sidebar dock raises the floor x
-    const dock = root.querySelector('.refit-dock');
-    let minX = 8, maxY = window.innerHeight - h - 8;
+    const sx = v => r.left + (v * zoom + panX) * (r.width / cv.width), sy = v => r.top + (v * zoom + panY) * (r.height / cv.height);
+    const x1 = sx((c.bbox.x1 + o.tx) * t), y1 = sy((c.bbox.y1 + o.ty) * t), x2 = sx((c.bbox.x2 + 1 + o.tx) * t), y2 = sy((c.bbox.y2 + 1 + o.ty) * t);
+    restFinCard(r, (w, h, right, left) => [x2 + 14 + w <= right && { x: x2 + 14, y: y1 - 4 }, x1 - 14 - w >= left && { x: x1 - 14 - w, y: y1 - 4 },   // beside the line, right or left
+      { x: x2 - w, y: y2 + 12 }, { x: x2 - w, y: y1 - h - 12 }].filter(Boolean), coach);   // under it, above it
+  }
+  /* NEVER OVER A MACHINE (2026-09-28 retest): beside-the-line is DOWNSTREAM, where a builder places the next machines — the card
+     landed on the JOINER and OUTBOX a first-time user had placed and was about to belt. The card is advice; the machines are the work.
+     (2026-12-24) With machines in all four wanted spots it fell back onto the first one and swallowed every BELT drag there. It now
+     looks for clear floor anywhere on the glass, then folds to its head and first key and looks again, and with no room even for
+     that it lets the pointer through: a belt can always be drawn. wanted(w, h, right, left) = the spots it likes, best first. */
+  const FIN_AVOID = { intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
+  function restFinCard(r, wanted, coach) {
+    const uiz = U.uiZoom(), t = T(), dock = root.querySelector('.refit-dock');
+    const sx = v => r.left + (v * zoom + panX) * (r.width / cv.width), sy = v => r.top + (v * zoom + panY) * (r.height / cv.height);
+    // the glass that is free: right of the library (above it when it is a bottom sheet), left of the docked Workflow panel
+    let left = 8, right = window.innerWidth - 8, bottom = window.innerHeight - 8;
     const wpr = root.querySelector('.wf-panel')?.getBoundingClientRect();
-    const edgeR = (wpr && wpr.width && wpr.width < window.innerWidth * 0.9) ? wpr.left : window.innerWidth;   // the docked Workflow panel is a wall
-    if (dock) {
-      const d = dock.getBoundingClientRect();
-      if (d.width < window.innerWidth * 0.6 && d.left < window.innerWidth / 2) minX = Math.max(minX, d.right + 10);
-      else maxY = Math.min(maxY, d.top - h - 10);
+    if (wpr && wpr.width && wpr.width < window.innerWidth * 0.9) right = wpr.left - 8;
+    const d = dock && dock.getBoundingClientRect();
+    if (d && d.width < window.innerWidth * 0.6 && d.left < window.innerWidth / 2) left = Math.max(left, d.right + 10);
+    else if (d) bottom = Math.min(bottom, d.top - 10);
+    const avoid = station.props().filter(p => FIN_AVOID[p.t]).map(p => ({ l: sx(p.x * t) - 6, t: sy(p.y * t) - 6, r: sx((p.x + (p.w || 1)) * t) + 6, b: sy((p.y + (p.h || 1)) * t) + 6 }));   // 6 px of air
+    if (coach) avoid.push({ l: coach.left, t: coach.top, r: coach.right, b: coach.bottom });
+    const bar = [...root.querySelectorAll('.build-coach > *')].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => ({ l: b.left, t: b.top, r: b.right, b: b.bottom }));   // the line that says what to do now
+    let at = null, w = 0, h = 0;
+    for (const [small, keep] of [[false, avoid.concat(bar)], [true, avoid.concat(bar)], [true, avoid]]) {
+      finCardEl.classList.toggle('is-small', small);
+      const cr = finCardEl.getBoundingClientRect(); w = cr.width || 232 * uiz; h = cr.height || 118 * uiz;
+      const spots = wanted(w, h, right, left);
+      if (coach) spots.push({ x: spots[0].x, y: coach.bottom + 10 });   // a coach bubble there: the checklist goes under it (never hidden, never on it)
+      at = BuildLibrary.clearSpot({ w, h, left, right, bottom, top: 56, wanted: spots, avoid: keep });
+      if (at) break;
     }
-    const rightX = sx((c.bbox.x2 + 1 + o.tx) * t) + 14;
-    const leftX = sx((c.bbox.x1 + o.tx) * t) - w - 14;
-    const topY = sy((c.bbox.y1 + o.ty) * t) - 4;
-    const cands = [];
-    if (rightX + w <= edgeR - 8) cands.push({ x: rightX, y: topY });                                            // beside, to the right
-    if (leftX >= minX) cands.push({ x: leftX, y: topY });                                                        // beside, to the left
-    cands.push({ x: sx((c.bbox.x2 + 1 + o.tx) * t) - w, y: sy((c.bbox.y2 + 1 + o.ty) * t) + 12 });              // under the line
-    cands.push({ x: sx((c.bbox.x2 + 1 + o.tx) * t) - w, y: sy((c.bbox.y1 + o.ty) * t) - h - 12 });              // above it
-    const clampX = v => Math.max(minX, Math.min(v, edgeR - w - 8)), clampY = v => Math.max(56, Math.min(v, maxY));
-    /* NEVER OVER A MACHINE (2026-09-28 retest): beside-the-line is DOWNSTREAM, where a builder places the next machines —
-       the card landed on the JOINER and OUTBOX a first-time user had placed and was about to belt. The card is advice; the
-       machines are the work. The first spot that covers no workflow machine wins; the old order is the fallback. */
-    const FIN_AVOID = { intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
-    const boxes = station.props().filter(p => FIN_AVOID[p.t]).map(p => ({ l: sx(p.x * t), t: sy(p.y * t), r: sx((p.x + (p.w || 1)) * t), b: sy((p.y + (p.h || 1)) * t) }));
-    const spots = cands.map(q => ({ x: clampX(q.x), y: clampY(q.y) }));
-    const clear = q => !boxes.some(m => q.x < m.r && q.x + w > m.l && q.y < m.b && q.y + h > m.t);
-    let { x, y } = spots.find(clear) || spots[0];
-    // a coach bubble over the same spot: stack the checklist UNDER it (never hide it, never cover it)
-    if (coach && x < coach.right && x + w > coach.left && y < coach.bottom && y + h > coach.top) {
-      y = Math.min(coach.bottom + 10, maxY);
-    }
+    finCardEl.classList.toggle('is-through', !at);
+    const { x, y } = at || { x: Math.max(left, right - w), y: 56 };
     finCardEl.style.left = Math.round(x / uiz) + 'px';
     finCardEl.style.top = Math.round(y / uiz) + 'px';
   }
@@ -4956,10 +4928,6 @@ const Build = (() => {
     return { first: true, name: (st.lineName && st.lineName(c.key)) || Pipeline.lineWord(ip && ip.label, ip && st.lineLetter ? 'LINE ' + st.lineLetter(ip.id) : 'THIS LINE'), tiles: c.tiles };
   }
 
-  /* ---------- AIRLOCK door-state picker: cycle a room's SPATIAL seal (floor containment, NOT capability
-     isolation). closed/jammed SEAL the room — its agent's BODY can't path in or out (a staging seal, the
-     unmerged-branch metaphor); open = connected to trunk. Sealing does NOT change the agent's run/tools/caps
-     — the BAY governs capability. */
   /* ---------- THE ROOM CARD (2026-08-07) ----------
      SELECT's contract was "click a machine to open it", and clicking a ROOM — the thing you spend
      build mode making — did nothing at all. The most-clicked surface in the editor was a dead
@@ -5002,43 +4970,32 @@ const Build = (() => {
     return !!(res && res.ok);
   }
 
+  /* ---------- THE AIRLOCK CARD: whether anyone walks in and out of this room. It closes doorways on the floor (closed / jammed do
+     the same); it never changes what an agent may do. The station's first room (trunkRoomId) always stays open. */
   function openDoorPicker(propId, ev) {
     if (!root) return;
     const p = station.propById(propId); if (!p || p.t !== 'airlock') return;
     cardCloseAll();
-    const cur = p.door || 'open';
-    const room = station.roomAt(p.x, p.y);
-    const isTrunk = !!(room && typeof station.doc === 'function' && station.doc().meta.trunkRoomId === room);
-    const STATES = [
-      { id: 'closed', label: '▦ SEALED' },
-      { id: 'open', label: '▢ OPEN' },
-      { id: 'jammed', label: '✖ JAMMED' },
-    ];
-    const rows = STATES.map(s => `<button type="button" class="bb sm door-state${s.id === cur ? ' active' : ''}" data-st="${s.id}">${s.label}</button>`).join('');
+    const cur = p.door || 'open', room = station.roomAt(p.x, p.y);
+    const first = !!(room && typeof station.doc === 'function' && station.doc().meta.trunkRoomId === room);
     const g = document.createElement('div');
-    g.className = 'refit-guide refit-door-picker';
-    g.innerHTML = `
-      <div class="refit-guide-card">
-        <h3>▮ AIRLOCK — ROOM SEAL</h3>
-        <ul><li>A <b>SEALED</b> room is contained on the floor — its agent’s body can’t path in or out (a staging seal, the unmerged-branch look).</li>
-        <li><b>OPEN</b> = connected to the trunk hub · <b>JAMMED</b> = a merge conflict (sealed).</li>
-        <li>A spatial seal — it doesn’t change what the agent’s run can do; its tools &amp; permissions still apply.</li>
-        ${isTrunk ? '<li><b>This is the trunk room</b> — it never seals (the integration hub).</li>' : ''}</ul>
-        <div class="refit-agents">${rows}</div>
-        <div class="refit-actions">
-          <button type="button" class="btn-sm" id="door-cancel">CANCEL</button>
-        </div>
-      </div>`;
+    g.className = 'refit-guide refit-door-picker refit-workflow-editor';
+    g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">'
+      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. Their work, tools and permissions stay the same.')
+      + '<div class="workflow-body">' + (first ? '<p class="workflow-help">This is the station’s first room. It always stays open.</p>' : '') + '<div class="workflow-start-options">'
+      + [['open', 'OPEN', 'The crew walks in and out.'], ['closed', 'SEALED', 'Nobody walks in or out.'], ['jammed', 'JAMMED', 'Sealed too, with a stuck, sparking door.']]
+        .map(([id, name, says]) => '<button type="button" class="bb workflow-choice door-state' + (id === cur ? ' active' : '') + '" aria-pressed="' + (id === cur) + '" data-st="' + id + '"><b>' + name + '</b><span>' + says + '</span></button>').join('')
+      + '</div></div><div class="workflow-footer"><span>Pick one to change it.</span><button type="button" class="btn-sm" id="door-cancel">CANCEL</button></div></div>';
     root.appendChild(g);
     requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
     const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
     cardRegister(g, closeP);
     g.querySelectorAll('.door-state').forEach(b => b.onclick = () => {
       const res = station.setDoorState(propId, b.dataset.st);
-      if (res && res.ok) { sfx('click'); flashTip(ev, 'airlock → ' + res.door, true); closeP(); }
+      if (res && res.ok) { sfx('click'); flashTip(ev, 'airlock · ' + b.querySelector('b').textContent.toLowerCase(), true); closeP(); }
       else sfx('bad');
     });
-    g.querySelector('#door-cancel').onclick = closeP;
+    g.querySelectorAll('#door-cancel,[data-workflow-close]').forEach(b => { b.onclick = closeP; });
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
   }
 
@@ -5552,13 +5509,14 @@ const Build = (() => {
     if(ev&&ev.detail>=2&&CONNECT_TYPES[p.t]){selectWholeLine((clickMachine&&clickMachine.id)||p.id,ev);return;}
     clickMachine={id:p.id,t:performance.now(),x:ev&&ev.clientX,y:ev&&ev.clientY};   // (where it was clicked: a double-click elsewhere is not on it)
     selBelts=null;groupIds=[];selectedRoomId=null;selectedPropId=p.id;renderSelection();
-    // an UNBOUND connector/plugin terminal says "CLICK TO BIND" on the floor and in its hover card — so one click
-    // opens the bind editor (it only selected it, and members reported "no bind option": only unbind/cancel showed)
+    // a connector / plugin terminal with nothing linked says so on the floor and in its hover card — so one click
+    // opens its card (it only selected it, and members reported "no bind option")
     if((p.t==='connector_portal'&&!p.connectorId)||(p.t==='plugin_terminal'&&!p.pluginId))return configureProp(p,ev);
     // THE CARD AND THE FLOOR ARE ONE LINE: a click on a line machine opens the docked Workflow panel on it
     // (or re-selects it there), without panning — the floor is where the Commander is looking
     if(WF_PART[p.t]){const id=p.id;inspectTimer=setTimeout(()=>{if(running&&selectedPropId===id&&!pinchLock){finFocusLine(id);openWorkflowPanel(id,true);}},400);}
-    setHint('Selected '+propLabel(p.t)+' · '+dragWords(p)+' · choose an action in the build kit');
+    else if(root.querySelector('.refit-dock.is-collapsed'))focusPropOnFloor(p.id,true);   // never under its own card
+    setHint('Selected '+propLabel(p.t)+' · '+dragWords(p)+' · its keys are on the '+propLabel(p.t)+' card');
   }
   // what a drag on the SELECTED piece does, in words (ONE GESTURE, THE TARGET DECIDES — a conveyor machine belts onto a machine)
   const dragWords = p => CONNECT_TYPES[p.t] ? 'drag it to move it, its belts follow · BELT (B) connects it' : 'drag it to move it';
@@ -5615,7 +5573,7 @@ const Build = (() => {
     addKey('POSITION','',()=>{positionOpen=!positionOpen;renderSelection();},'refit-sel-pos').setAttribute('aria-expanded',String(positionOpen));
     if(!positionOpen)return;
     const position=document.createElement('div');position.className='refit-position';
-    position.innerHTML='<label>X <input aria-label="Object grid X" type="number" step="1" value="'+p.x+'"></label><label>Y <input aria-label="Object grid Y" type="number" step="1" value="'+p.y+'"></label><button class="bb sm" type="button">APPLY POSITION</button>';
+    position.innerHTML='<label>X <input class="refit-input" aria-label="Object grid X" type="number" step="1" value="'+p.x+'"></label><label>Y <input class="refit-input" aria-label="Object grid Y" type="number" step="1" value="'+p.y+'"></label><button class="bb sm" type="button">APPLY POSITION</button>';
     position.querySelector('button').onclick=()=>{
       const inputs=position.querySelectorAll('input'),x=Number(inputs[0].value),y=Number(inputs[1].value);
       if(!Number.isInteger(x)||!Number.isInteger(y)){feedback({ok:false,msg:'Use whole tile coordinates'},orientEv());return;}
@@ -5735,7 +5693,7 @@ const Build = (() => {
     const bs = beltSel(), nb = bs ? bs.links.length + bs.tiles.length : 0;
     if (!live.length && nb) setHint(nb + (nb === 1 ? ' belt' : ' belts') + ' selected · Delete removes ' + (nb === 1 ? 'it' : 'them'));
     else if (live.length > 1 || (live.length && nb)) setHint(live.length + ' selected' + (nb ? ' with ' + nb + (nb === 1 ? ' belt' : ' belts') : '') + ' · drag any of them to move them together · Ctrl+C copies · Ctrl+D duplicates · Delete removes');
-    else if (live.length === 1) setHint('Selected ' + propLabel(station.propById(live[0]).t) + ' · ' + dragWords(station.propById(live[0])) + ' · choose an action in the build kit');
+    else if (live.length === 1) setHint('Selected ' + propLabel(station.propById(live[0]).t) + ' · ' + dragWords(station.propById(live[0])) + ' · its keys are on the ' + propLabel(station.propById(live[0]).t) + ' card');
     else setHint();
   }
   const propRect = (p, dx, dy) => ({ x1: p.x + (dx | 0), y1: p.y + (dy | 0), x2: p.x + (dx | 0) + (p.w || 1) - 1, y2: p.y + (dy | 0) + (p.h || 1) - 1 });
@@ -6535,7 +6493,7 @@ const Build = (() => {
       return feedback(res, ev, owner ? (agentLabel(owner) + '’s desk · they sit here now') : 'desk placed · pick who sits here');
     }
     if (onBelt) return feedback(res, ev, propLabel(propType) + ' PUT ON THE LINE' + (propType === 'filter' ? ' · EVERYTHING ELSE KEEPS THIS LANE' : propType === 'loop' ? ' · DONE KEEPS THIS LANE — LINK BACK TO AN EARLIER STEP' : ''));
-    feedback(res, ev, grant ? ('PLACED · ' + grant + ' equipment') : ('placed ' + ((typeof PropSprites !== 'undefined' && PropSprites.isUserProp && PropSprites.isUserProp(propType)) ? String((PropSprites.spec(propType) || {}).label || 'made prop').toLowerCase() : propType)));   // a made prop's id is internal; say its name
+    feedback(res, ev, grant ? ('PLACED · ' + grant + ' equipment') : ('placed ' + String(propSpec(propType).label || 'made prop').toLowerCase()));   // the name the library shows, never the id ("placed intake")
   }
   /* DRAG TO LAY A ROW (2026-10-01 build-mode upgrade). With a piece of furniture armed, a drag lays copies from where you pressed
      to where you let go — along the longer axis, one every footprint — so a row of plants or a line of chairs is one gesture and
@@ -6967,7 +6925,7 @@ const Build = (() => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'refit-hotslot refit-dropslot'; b.dataset.drop = q.t; b.setAttribute('aria-label', c.label);
       b.dataset.tip = c.label + (PALETTE_PURPOSE[q.t] ? '\n' + PALETTE_PURPOSE[q.t] : '');
       const img = document.createElement('img'); img.alt = ''; img.className = 'refit-hotart'; const url = machineStill(q.t); if (url) img.src = url;
-      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.id === 'bay' ? 'STEP' : c.label;
+      const nm = document.createElement('span'); nm.className = 'refit-hotname'; nm.textContent = c.label;
       b.append(img, nm); b.onclick = () => commitDropPick(q.t);
       // pointing at a piece shows ITS belt and footprint on the floor (a 2x2 stands where a 1x1's route ended — its belt is a tile shorter)
       const hot = on => { if (dropPick !== dp) return; dp.hot = on ? q.t : (dp.hot === q.t ? null : dp.hot); };
@@ -7469,7 +7427,7 @@ const Build = (() => {
   function linkNames(links) {
     const names = [];
     for (const l of links || []) {
-      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY STEP')
+      const n = l.t === 'bay' ? (l.label ? String(l.label).toUpperCase() : l.agentId ? String(agentLabelFor(l.agentId)).toUpperCase() : 'AN EMPTY WORKSTATION')
         : l.t === 'intake' ? lineWordOf(l)
         : l.t === 'outbox' ? 'AN OUTBOX' : 'A ' + propLabel(l.t);
       if (names.indexOf(n) < 0) names.push(n);
@@ -8645,12 +8603,12 @@ const Build = (() => {
         mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NO COMPUTE — ADD A PC IN THIS ROOM');
       }
     }
-    // a CONNECTOR PORTAL with no bound server grants nothing — surface it (amber) so the Commander binds one.
+    // a CONNECTOR with no service linked gives nothing: say so (amber) so the Commander picks one.
     for (const p of (cacheGeo.props || [])) {
       if (p.t !== 'connector_portal') continue;
       const live = station.propById(p.id);
       if (live && live.connectorId) continue;
-      mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NO SERVER — CLICK TO BIND');
+      mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NOT LINKED — CLICK TO CHOOSE');
     }
   }
   /* BELT-TOOL ENDPOINT GLOW: while the BELT tool is armed, the legal endpoints announce themselves —
@@ -9009,7 +8967,7 @@ const Build = (() => {
     // a role-carrying dock's glance names the role it wants while unbound ("BAY · needs a RESEARCHER")
     const ri = (!bound && p.role && typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(p.role) : null;
     const txt = isIntake ? lineWordOf(p)
-      : (isPc ? 'PC · ' : (p.label || 'STEP') + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
+      : (isPc ? 'PC · ' : (p.label || propLabel(p.t)) + ' · ') + (bound ? String(agentLabel(p.agentId)).replace(/^tg_/, '') : (ri ? 'needs a ' + p.role + ' — ' + ri.desc : 'unassigned'));
     // dock→dock affordance: a BOUND bay's glance also says where its OUTPUT goes — read from the compiled
     // plan's chain record (valPlan.chains — the same fact the sidecar routes by), so the tag can never
     // claim a handoff dispatch wouldn't perform. Same tag chrome, stacked one line above; still a glance,
@@ -9569,11 +9527,11 @@ const Build = (() => {
     } else if (placed && placed.t === 'plugin_terminal') {
       assign = placed.pluginId
         ? '<div class="pc-assign ok">▸ PLUGIN ' + esc(placed.pluginId) + '</div>'
-        : '<div class="pc-assign">UNBOUND — click to choose a plugin</div>';
+        : '<div class="pc-assign">NOT LINKED — click to choose a plugin</div>';
     } else if (placed && placed.t === 'connector_portal') {
       assign = placed.connectorId
-        ? '<div class="pc-assign ok">▸ BOUND ' + esc(placed.connectorId) + '</div>'
-        : '<div class="pc-assign">UNBOUND — click to bind a server</div>';
+        ? '<div class="pc-assign ok">▸ LINKED TO ' + esc(placed.connectorId) + '</div>'
+        : '<div class="pc-assign">NOT LINKED — click to choose a service</div>';
     } else if (placed && placed.t === 'intake' && placed.label) {
       // a NAMED line's INBOX hover names the line (line naming) — the card is the ONE hover voice in
       // BUILD MODE (one-voice law), so the fact rides here; the canvas glance covers the card-less contexts.
