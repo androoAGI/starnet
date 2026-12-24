@@ -8,6 +8,7 @@
      - the version is the PAGE: a schedule change (app.json) keeps it, a page change moves it;
      - POST /api/apps/schedule makes the app's own routine; a second SAVE edits that same routine in place;
        "off" removes it; already off changes nothing;
+     - a busy store of schedules (its real lock, held by this test): Off, a change and Delete say what holds, and work later;
      - rename and delete; a deleted app's routine is gone too. */
 'use strict';
 const A = require('./_assert.js');
@@ -66,6 +67,27 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     list = await fx.json('GET', '/api/apps');
     A.ok(list.body.apps.find((a) => a.id === id).digest !== a0.digest, 'a page change moves the version');
 
+    /* THE STORE OF SCHEDULES IS BUSY (OV8, 2026-12-24): another live program holds the station's own lock (this test, by its pid), so the
+       real write gives up. "Off" and "deleted" are not said then, and the same request works once the lock is gone. */
+    const lock = path.join(fx.workspace, 'cron.lock');
+    const owned = async () => ((await fx.json('GET', '/api/cron')).body.jobs || []).filter((j) => j.meta && j.meta.appId === id);
+    const hold = async () => { for (let i = 0; i < 200; i++) { try { fs.writeFileSync(lock, process.pid + ':apps-http-test', { flag: 'wx' }); return; } catch (_) { await new Promise((r) => setTimeout(r, 5)); } } throw new Error('the lock was never free'); };
+    await hold();
+    const busyOff = await fx.json('POST', '/api/apps/schedule', { id, every: 'off' });
+    const busyEdit = await fx.json('POST', '/api/apps/schedule', { id, every: 'every 15m', task: 'more often' });
+    const busyDelete = await fx.json('POST', '/api/apps/delete', { id });
+    fs.unlinkSync(lock);
+    A.ok(busyOff.status === 400 && !busyOff.body.off && /still on/.test(busyOff.body.error) && /Try again/.test(busyOff.body.error), 'a busy store: Off says that it is still on: ' + JSON.stringify(busyOff.body));
+    A.ok(busyEdit.status === 400 && /not changed/.test(busyEdit.body.error), 'a change says that nothing changed: ' + JSON.stringify(busyEdit.body));
+    A.ok(busyDelete.status === 400 && /not deleted/.test(busyDelete.body.error), 'and the app is not deleted: ' + JSON.stringify(busyDelete.body));
+    const stays = await owned(), shown = (await fx.json('GET', '/api/apps')).body.apps.find((a) => a.id === id).schedule;
+    A.eq([stays.length, stays[0].enabled, shown.jobId, shown.every, shown.task], [1, true, s1.body.jobId, 'every 6h', 'refresh it twice as rarely'], 'the schedule and what the app shows of it are as they were');
+    // the app's own record lost it (the station stopped between its two writes): shown all the same, and Off still ends it
+    const record = path.join(appDir, 'app.json');
+    fs.writeFileSync(record, JSON.stringify(Object.assign(JSON.parse(fs.readFileSync(record, 'utf8')), { schedule: null })));
+    const found = (await fx.json('GET', '/api/apps')).body.apps.find((a) => a.id === id).schedule;
+    A.eq([found && found.jobId, found && found.every, found && found.task], [s1.body.jobId, 'every 6h', 'refresh it twice as rarely'], 'a schedule its app forgot is still shown by the app');
+
     const off = await fx.json('POST', '/api/apps/schedule', { id, every: 'off' });
     A.ok(off.body.ok && off.body.off, '"off" stops it');
     const after = await fx.json('GET', '/api/cron');
@@ -81,6 +103,13 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     const gone = await fx.json('GET', '/api/apps');
     const cronGone = await fx.json('GET', '/api/cron');
     A.ok(!gone.body.apps.some((a) => a.id === id) && !(cronGone.body.jobs || []).some((j) => j.meta && j.meta.appId === id), 'a deleted app and its routine are both gone');
+    // a refresh whose app is gone (an older version could leave one behind): never started, and it says why
+    const lost = (await fx.json('POST', '/api/apps', { name: 'Lost' })).body.app.id;
+    const lostJob = (await fx.json('POST', '/api/apps/schedule', { id: lost, every: 'every 1h', task: 'x' })).body.jobId;
+    fs.rmSync(path.join(fx.workspace, 'apps', lost), { recursive: true, force: true });
+    const run = await fx.json('POST', '/api/cron/run', { id: lostJob, detach: true });
+    A.ok(run.status === 409 && /app was deleted/.test(run.body.error), 'the refresh of a deleted app is refused before a run exists: ' + JSON.stringify(run.body));
+    A.eq((await fx.json('POST', '/api/apps', { name: 'Lost' })).body.app.schedule, null, 'and a new app of that name does not inherit it');
     const bad = await fx.json('POST', '/api/apps/schedule', { id: '../x', every: 'every 1h', task: 't' });
     A.eq(bad.status, 400, 'a bad app id is refused');
   } finally { await fx.dispose(); }

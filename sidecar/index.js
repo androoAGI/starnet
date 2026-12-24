@@ -3533,7 +3533,7 @@ function routineWireOf(job) {
   return (job && (job.model || job.provider)) ? { source: 'routine', provider: job.provider || '', model: job.model || '' } : null;
 }
 function cronWireFor(job) { return runWireFor(job && job.agentId, routineWireOf(job)); }
-function appRefreshBlock(job, provider) { return refreshBlock(job, getProviderProfile(provider), (agentRoster.get(String((job && job.agentId) || 'agent')) || {}).name); }
+function appRefreshBlock(job, provider) { return refreshBlock(job, getProviderProfile(provider), (agentRoster.get(String((job && job.agentId) || 'agent')) || {}).name, apps); }
 // the READOUT of a routine's resolved pair (GET /api/cron, routine.list): null for a script-only routine, which never calls
 // a model — a pair there would claim a run that never happens
 function routineWireRow(job) {
@@ -5858,7 +5858,7 @@ const appDataStore = makeDurableJsonStore({
 const APP_TEMPLATE = fs.readFileSync(path.join(__dirname, 'app-template', 'index.html.tpl'), 'utf8');
 const appHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const apps = makeApps({
-  fsp, path, dir: APPS_DIR, store: makePluginStore({ store: appDataStore }),
+  fsp, path, statSync: fs.statSync, dir: APPS_DIR, store: makePluginStore({ store: appDataStore }),
   // an app's VERSION is its page files only: app.json (name, schedule, built/changed stamps) is the station's
   // bookkeeping, so saving a schedule or a rename never reloads the open window and loses what is on it
   treeDigest: async (d) => {
