@@ -978,7 +978,7 @@ const WorkflowStrip = (() => {
       // the latest final step owns the delivery, even without a transcript.
       const deliveredBy=j.runs?.[0] || j.stages?.at(-1);
       const ownsDelivery=!deliveredBy || (!!deliveredBy.dockId && deliveredBy.dockId===t.id &&
-        (!deliveredBy.agentId||t.aid===deliveredBy.agentId) && (!r||!deliveredBy.runId||deliveredBy.runId===r.runId));
+        (!deliveredBy.agentId||t.aid===deliveredBy.agentId) && (!r||!deliveredBy.runId||deliveredBy.runId===r.runId)) && !j.writerRunId;   // (a reviewer who only approved shows their own reply)
       const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1 && ownsDelivery &&
         (!d.dirty || t.id && t.id===line()?.steps.at(-1)?.id);
       // Job-level review never releases a step transcript, file or retry control.

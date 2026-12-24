@@ -15661,7 +15661,7 @@ async function handleLineJobId(req, res, gm) {
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id)))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.named(LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id))), lineReplyRows)) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15711,7 +15711,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: withRerun(LineJobs.whole(kept, lineReplyRows)) });
+      return respondJson(res, 200, { ok: true, job: withRerun(LineJobs.named(LineJobs.whole(kept, lineReplyRows), lineReplyRows)) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -15882,7 +15882,7 @@ async function runSampleJob(readArgs) {
     if (jobId) {
       sampleInFlight.jobId = null;
     }
-    const recordedJob = jobId ? LineJobs.get(lineJobs, jobId) : null;
+    const recordedJob = jobId ? LineJobs.get(lineJobs, jobId) : null, wrote = completed && LineJobs.writer(recordedJob, lineReplyRows), wroteRow = wrote && runs.find((r, i) => i && r.runId === wrote.runId);   // delivered.writer: whose reply the result is, when it was not the last step's
     const onward = recordedJob && recordedJob.sentTo ? { sentTo: recordedJob.sentTo } : {};
     // the OUTBOX id is plan.sendTo's KEY (as pipeline.js sendRec reads it): the values carry no outboxId, so a line with
     // two OUTBOXes used to tell the lead its destinations without saying which OUTBOX hands on to which.
@@ -15920,7 +15920,7 @@ async function runSampleJob(readArgs) {
     return json(200, Object.assign({
       ok: true, sample: true, outcome: result.outcome, stop: result.stop, chatId: SAMPLE_CHAT, streamId: streamId,
       agentId: agentId || null, isTask: isTask, workitemId: workitemId || null,
-      replies: sampleReplies.slice(), runs: runs, delivered: delivered, totalUsd: totalUsd, shipped
+      replies: sampleReplies.slice(), runs: runs, delivered: wroteRow ? Object.assign({}, delivered, { writer: Object.assign({ jobId }, wroteRow) }) : delivered, totalUsd: totalUsd, shipped
     // (GitHub #122) an unapproved job is never a receipt: that is the reason, said before any other
     }, (shipped === false && unapproved) ? { shippedWhy: 'unapproved' } : shippedWhy ? { shippedWhy } : null, unapproved ? { unapproved } : null, line ? { line: line } : null, jobId ? { jobId } : null, onward));
   } finally {
@@ -16468,7 +16468,7 @@ async function handleRoutingFixSuggest(req, res) {
   let feedbackMemory = null;
   const jobId = String(body.jobId || '');
   if (LineJobs.isId(jobId)) {
-    const job = LineJobs.get(lineJobs, jobId), last = job && (job.runs || [])[0];
+    const job = LineJobs.get(lineJobs, jobId), last = job && (LineJobs.writer(job, lineReplyRows) || (job.runs || [])[0]);
     if (last && last.runId) feedbackMemory = await recordFeedbackMemory({ agentId: last.agentId || 'agent', runId: last.runId, verdict: 'miss', words: String(body.complaint || ''), directive: job.text || '' });
   }
   const fm = feedbackMemory ? { feedbackMemory } : null;

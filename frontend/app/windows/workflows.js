@@ -423,7 +423,7 @@ const WorkflowsWindow = (() => {
     }
     schedule();
   }
-  /* ★ KEEP THIS STYLE: the result becomes the example the line's LAST step (the one whose reply came out) matches every time — written
+  /* ★ KEEP THIS STYLE: the result becomes the example the step whose reply came out (writerOf) matches every time — written
      INTO that step's instructions as one marked block, the Workflow panel's own ★ KEEP THIS STYLE block (EX_HEAD is the same
      words, so the panel and this window both see it), replacing any earlier example. PUT IT BACK restores what the step said before. */
   const EX_HEAD = 'MATCH THIS EXAMPLE of a good result — its format, length and tone, not its facts:';
@@ -433,7 +433,13 @@ const WorkflowsWindow = (() => {
     if (room < 300) return null;
     return (base ? base + '\n\n' : '') + EX_HEAD + '\n"""\n' + String(example).trim().slice(0, Math.min(1200, room)) + '\n"""';
   }
-  const lastDockOf = job => { const r = (job && job.runs || [])[0]; return r && r.dockId ? r.dockId : null; };
+  // the run whose reply the result is: the station names it when it was not the last step's (a reviewer who only approved). A style kept
+  // before stays with the step that keeps it, so PUT IT BACK finds it there.
+  const writerOf = job => {
+    const runs = (job && job.runs) || [], n = ((job && job.notes) || []).filter(x => x.kind === 'example' || x.kind === 'putback').pop();
+    return (n && n.kind === 'example' && runs.find(r => r.dockId === n.dockId)) || runs.find(r => job.writerRunId && r.runId === job.writerRunId) || runs[0] || null;
+  };
+  const lastDockOf = job => (writerOf(job) || {}).dockId || null;
   function styleKept(job) {
     const st = stationOf(), d = lastDockOf(job), p = d && st ? st.propById(d) : null;
     if (!p) return false;
@@ -464,7 +470,7 @@ const WorkflowsWindow = (() => {
   // Keep the queue outside the view so closing/changing jobs does not lose the pending withdrawal.
   const tasteWrites = new Map();
   function keptTaste(job, undo) {
-    const run = (job && job.runs || [])[0];
+    const run = writerOf(job);
     if (!run || !run.runId) return;
     const runId = run.runId;
     const sent = (tasteWrites.get(runId) || Promise.resolve()).then(() =>
@@ -1873,7 +1879,7 @@ const WorkflowsWindow = (() => {
     const fault = typeof saveInterrupted === 'function' && saveInterrupted(job);
     const evidence = (ok || fault) && l.single && S.proof?.[job.id], plain = evidence === 'text';
     const proof = plain ? 'text' : evidence?.label;
-    const delivered = ok && (job.runs || [])[0];
+    const delivered = ok && (job.runs || [])[0], writer = ok && writerOf(job);
     // A workflow made in Work is changed in Work, where each step has Improve. Only a saved one can repeat a job (repeats()).
     const made = !!l.route, canRepeat = !made || l.route.row.mode === 'saved';
     const step = l.single && l.steps?.[0];
@@ -1881,7 +1887,7 @@ const WorkflowsWindow = (() => {
     const wantsWeb = typeof webRequest === 'function' && (webRequest(job.text) || (sameStep && webRequest(step.brief)));
     const webMiss = ok && l.single && !evidence?.web && (wantsWeb || (evidence?.attempted && !evidence.otherWork));
     // the TO REVIEW row this delivered run still waits on (ReturnStore's ledger) — none once it was rated, or if it was never folded
-    const waitRow = delivered && delivered.runId && typeof ReturnStore !== 'undefined' && ReturnStore.pendingRows ? (ReturnStore.pendingRows().find(r => r && r.runId === delivered.runId) || null) : null, waits = !!waitRow;
+    const waitRow = writer && writer.runId && typeof ReturnStore !== 'undefined' && ReturnStore.pendingRows ? (ReturnStore.pendingRows().find(r => r && r.runId === writer.runId) || null) : null, waits = !!waitRow;
     // (a refusal counted on one record spans the refusals, not a run: no "took")
     const took = job.endedAt && job.startedAt && !(job.repeats > 1) ? secs(job.endedAt - job.startedAt) : '';
     const bad = runs.find(r => r.reason && !(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).ok : r.reason === 'done'));   // (typed-outcomes) a cut-short step did not finish either
@@ -1922,7 +1928,7 @@ const WorkflowsWindow = (() => {
     const prev = S.prev[job.id];
     const kept = ok && styleKept(job);
     const changes = (job.notes || []).map(n => '<li>' + esc(n.kind === 'fix' ? 'You changed the ' + (n.role || 'step') + ' step’s ' + (n.field === 'hands' ? 'hand-off' : 'instructions') + (n.why ? ' — ' + n.why : '')
-      : n.kind === 'example' ? 'You kept this result’s style for the ' + (n.role || 'last') + ' step' : 'You put the ' + (n.role || 'step') + ' step back the way it was') + ' · ' + ago(n.at) + '</li>').join('');
+      : n.kind === 'example' ? 'You kept this result’s style for ' + (n.role ? 'the ' + n.role + ' step' : 'the step that wrote it') : 'You put the ' + (n.role || 'step') + ' step back the way it was') + ' · ' + ago(n.at) + '</li>').join('');
     // SEND TO (2026-10-10): where this job came from / went on to — each line's result stays its own, the two records point at each other.
     // (10-11) A REFUSED hand-off is said as NOT sent on, with why — never "sent on" for work the station did not send. A handed-on
     // job's record keeps the job as it first arrived (`text`) and what the sending line handed in (`handedIn`) apart.
@@ -1936,7 +1942,7 @@ const WorkflowsWindow = (() => {
           : '<p class="wfw-why wfw-sent">Sent on to ' + esc(lineWord(job.sentTo)) + ' — that line works on this result next.')
         + (job.sentTo.jobId ? ' <button type="button" class="wf-link" data-job="' + esc(job.sentTo.jobId) + '">OPEN ITS JOB</button>' : '') + '</p>' : '');
     const acts = (!made && !fault && (ok || work.rest) ? '<button type="button" class="bb' + (S.fix && S.fix.jobId === job.id && S.fix.open ? ' active' : '') + '" data-act="needs" aria-expanded="' + !!(S.fix && S.fix.jobId === job.id && S.fix.open) + '">✎ NEEDS CHANGES</button>' : '')
-      + (ok && !made ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The last step stops copying this result’s format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
+      + (ok && !made ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The step that wrote this result stops copying its format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
         : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
       // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
       + (webMiss || fault || !canRepeat ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
@@ -2571,11 +2577,11 @@ const WorkflowsWindow = (() => {
       handoffCrates.delete(String(p.workitemId));
       setTimeout(() => {
         loadJob(jobId).then(job => {
-          const run = job && job.status === 'delivered' && job.from ? (job.runs || [])[0] : null;
+          const run = job && job.status === 'delivered' && job.from ? writerOf(job) : null;
           if (!run || !(typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(run).ok : run.reason === 'done') || typeof ReturnStore === 'undefined' || !ReturnStore.foldRow) return;
           // its title is the job as it first arrived (the record's own text; an older record held the frame)
           const hin = !job.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(job.text) : null;
-          ReturnStore.foldRow({ runId: run.runId, agentId: run.agentId, usd: job.usd, ts: job.endedAt || Date.now(), streamId: job.streamId, title: (hin ? hin.original : job.text) || job.name || '' });
+          ReturnStore.foldRow({ runId: run.runId, jobId: job.id, agentId: run.agentId, usd: job.usd, ts: job.endedAt || Date.now(), streamId: job.streamId, title: (hin ? hin.original : job.text) || job.name || '' });
         }).catch(() => null);
       }, 600);
     });
