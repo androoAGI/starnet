@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1f76bea16b0d576cd96d950bc45f9d45707aa7d3",
+    "sourceCommit": "0fb0defc9e611a2ae73290286bfddb5d7d8f5ab7",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2640,8 +2640,8 @@
       },
       {
         "path": "frontend/app/improvecommit.js",
-        "bytes": 12594,
-        "sha256": "edd25a60e5c7d3c1fa516aa9cdc5b562e8c1d8f5d5fddbe5dd164e17e6f9024f"
+        "bytes": 12665,
+        "sha256": "8135254468dffdcafe75c4e20ee36c5113c4216a7724117d4ff5a78d723dfb4b"
       },
       {
         "path": "frontend/app/industrialtextures.js",
@@ -3455,8 +3455,8 @@
       },
       {
         "path": "frontend/app/stripmodel.js",
-        "bytes": 23206,
-        "sha256": "9ea9bc47fe93ce8964331037c13b20dd122f06c4031960ed58a7019a91e40e8a"
+        "bytes": 23217,
+        "sha256": "707abd37266190672aee94a164d82ea9c36adbe23cf3157377b261053eef288d"
       },
       {
         "path": "frontend/app/study.js",
@@ -3690,8 +3690,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 110798,
-        "sha256": "e2be4ad9e353dcf3862c69769a5e0c0f60ca5235b117958b6d67aa387d9b566b"
+        "bytes": 112287,
+        "sha256": "4e465d6b3bb03cec121a72a867c335a084a803b4714dfaabf69cc1938c6311d3"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -3715,8 +3715,8 @@
       },
       {
         "path": "frontend/app/workflowedit.js",
-        "bytes": 13571,
-        "sha256": "f0194421ed62d238d688829df51b46184efa5c01968921b8b8265a803500b9e5"
+        "bytes": 16989,
+        "sha256": "c43686e8249de9bc344d49cf97ccef647ef8386aa414b4f669aca89679cc025c"
       },
       {
         "path": "frontend/app/workflowimprove.js",
@@ -3740,8 +3740,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 109067,
-        "sha256": "11f75a9680a0c879a3dabb3e4b4a22edbfca0cb52cbc9459141580de6463f523"
+        "bytes": 109463,
+        "sha256": "0f07ba944ff0cad7d0c303ac454a6b51899bb63785ad8505a4c2e4067e04a68f"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
