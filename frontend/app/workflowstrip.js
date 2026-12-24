@@ -318,14 +318,15 @@ const WorkflowStrip = (() => {
       if (wish.trim()===want) wish='';   // a sentence written since is the next one
       if (here) return showSteps();
       drafts.set(to.slot,to); soon();
-      tell('“'+made.name+'” is set up. It waits in Work as an unsaved workflow.');
+      tell('“'+made.name+'” is set up. It waits in Work as an unsaved workflow.',false,to.slot);
     }
     // What came of a call is said where the person is now, and as a station notice where this page has no line for it.
-    function tell(text,bad=false) {
+    function tell(text,bad=false,slot='') {
       if (current() && (!d || !S.msg && !d.bad)) {
         if (d) S.msg={text,bad}; else if (bad) shelfSay(text);
         paint();
-        if (!d && !bad && !page || shown?.textContent.includes(text)) return;   // the list shows a new draft by itself
+        // The list shows a new draft by itself, unless it lists another room.
+        if (!d && slot && Array.from(shown?.querySelectorAll('[data-resume]') || []).some(k=>k.dataset.resume===slot) || shown?.textContent.includes(text)) return;
         if (d) S.msg=null; else shelfSay('');
       }
       ui.notify?.(text,bad?'warn':'');

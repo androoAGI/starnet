@@ -205,8 +205,8 @@ const tests = {
     assert.equal(asked().length, 1, 'one call'); assert.equal(asked()[0].want, WANT);
     assert.deepEqual(asked()[0].starters.map(s => s.id).sort(), ['assembly_line', 'front_desk', 'research_line'], 'only steps that follow each other and promise no limit: this page draws no loop and keeps no limit');
     // refused: said in plain words, the words stay
-    answer({ ok: false, error: 'the station\'s model did not answer with a line — try again, or pick one below' }); await w.settle();
-    assert.match(w.text(), /Couldn’t set it up: the station's model did not answer with a line\. Try again, or write the steps yourself\./);
+    answer({ ok: false, error: 'the station\'s model did not answer with a workflow — try again, or pick one below' }); await w.settle();
+    assert.match(w.text(), /Couldn’t set it up: the station's model did not answer with a workflow\. Try again, or write the steps yourself\./);
     assert.equal(w.$('#ws-wish').value || w.$('#ws-wish').textContent, WANT);
     await w.press('[data-strip="set-up"]'); answer(made); await w.settle();
     assert.equal(w.$('#ws-wish'), null); assert.equal(w.$('#ws-name').value, 'AI digest'); assert.equal(w.$('#ws-purpose').value || w.$('#ws-purpose').textContent, 'Find the news.');
@@ -248,6 +248,12 @@ const tests = {
     await go(); await w.open(); await w.answer(failed); assert.match(w.text(), SAYS, 'on another workflow');
     await go(); w.close(); await w.answer(failed); assert.match(w.notes.join(' '), SAYS, 'with Work closed');
     await go(); w.close(); await w.answer(MADE); assert.match(w.notes.join(' '), /“AI digest” is set up\. It waits in Work/);
+  },
+  async 'a set-up that ends while the list shows another room is said'() {
+    const { w, ask, begin } = await wishes(), notes = () => w.notes.filter(n => /“AI digest” is set up/.test(n)).length, go = async room => { await begin(); await w.type('#ws-wish', ONE); await ask(); w.pickedRoom = room; w.win.openHome(); await w.settle(); await w.answer(MADE); };
+    const home = w.pickedRoom, other = w.ctx.RoomScope.rooms().map(r => r.id).find(id => id !== home);
+    await go(home); assert.match(w.$('.ws-list').textContent, /AI digest/); assert.equal(notes(), 0, 'the list shows it by itself');
+    await go(other); assert.doesNotMatch(w.text(), /AI digest/, 'it is not in this room'); assert.equal(notes(), 1, 'so it is said');
   },
   async 'a page that ran never says again that nothing has run'() {
     const { w, ask, begin } = await wishes(), runs = [];
