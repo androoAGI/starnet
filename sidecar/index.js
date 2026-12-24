@@ -20987,7 +20987,7 @@ async function handleAgentDelete(req, res) {
     console.warn('[agent.delete] roster drop failed:', (e && e.message) || e);
     return json(500, { ok: false, error: 'could not persist roster removal' });
   }
-  const archived = [];
+  const archived = [], unmoved = [];   // unmoved: what the archive could not take (a program still holds it); it stays where it was
   // the Commander's taste given on this agent's work outlives the agent: it moves to the hero's notebook BEFORE the
   // notebook is archived (FeedbackMemory.adoptTaste — a delete used to silently drop every rating it ever got)
   if (agentId !== 'agent') {
@@ -21006,7 +21006,7 @@ async function handleAgentDelete(req, res) {
         if (!fs.existsSync(archiveDir)) fs.mkdirSync(archiveDir, { recursive: true });
         fs.renameSync(src, path.join(archiveDir, destName));
         archived.push(destName);
-      } catch (e) { console.warn('[agent.delete] archive move failed for ' + destName + ':', (e && e.message) || e); }
+      } catch (e) { unmoved.push(destName); console.warn('[agent.delete] archive move failed for ' + destName + ':', (e && e.message) || e); }
     };
     // per-agent sibling stores (+ their .bak last-known-good) live at WORKSPACES/<aid>.<kind>.json — see notebookStore/workshopStore.
     for (const kind of ['notebook', 'todo', 'declined', 'workshop']) {
@@ -21047,7 +21047,7 @@ async function handleAgentDelete(req, res) {
     learningCooldown.forget(agentId);   // W1.4: its NONE streak, failure classes and feedback tokens go too, and a pass still running arms nothing
     persistStudyState();
   } catch (_) {}
-  return json(200, { ok: true, agentId, rosterRemoved: removed, archived, cronRemoved });
+  return json(200, { ok: true, agentId, rosterRemoved: removed, archived, unmoved, cronRemoved });
   } finally {
     deletion.finish();
   }

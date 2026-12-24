@@ -98,7 +98,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      a NEW Set each time and the row you just opened slams shut. Measured exactly that before moving it
      here. Ids only: an agent that is deleted simply stops being asked about. */
   const permCrewOpen = new Set();
-  const permExactOpen = new Set();   // which crew rows have MORE OPTIONS open (survives the wholesale repaint, like permCrewOpen)
+  const permExactOpen = new Set(), permShut = new Map();   // permShut: the search word a fold was shut under; permExactOpen: which crew rows have MORE OPTIONS open (survives the wholesale repaint, like permCrewOpen)
   let lastStageSummary = '';         // #8: last screen-reader summary text, so we only update the live region on change
   let access = {};           // { totals(), activity() } injected by app.js
   let sel = 0;               // selected agent index (dossier / crew)
@@ -2249,7 +2249,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   }
   // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
   const agSchedulesGo = n => n > 0 ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
-  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list' + (gone.files ? ', its files are in the _archive folder of StarNet’s workspaces' : '') + agSchedulesGo(gone.schedules);
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list' + (gone.stayed ? ', some of its files are in use and stay in its folder in StarNet’s workspaces' : gone.files ? ', its files are in the _archive folder of StarNet’s workspaces' : '') + agSchedulesGo(gone.schedules);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
@@ -3618,7 +3618,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (el.tagName !== 'BUTTON') el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
     });
     const rn = body.querySelector('#ag-rename-btn');
-    if (rn) rn.addEventListener('click', () => { agEdit['__name'] = true; sfx('click'); rerender('agents'); });
+    if (rn) rn.addEventListener('click', () => { agEdit['__name'] = true; agEditBase['__name'] = { id: a && a.id }; sfx('click'); rerender('agents'); });
     const commit = () => {
       const val = ((body.querySelector('#ag-rename-in') || {}).value || '').trim();
       if (!val) { sfx('bad'); return; }
@@ -3708,7 +3708,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function buildAgents(body) {
     const dossierWindow = body.closest('.term');
     if (dossierWindow) dossierWindow.classList.add('agent-dossier');
-    if (present.length && dropGone('agents', id => present.some(x => x.id === id.split(':')[1]))) for (const k in agEdit) delete agEdit[k];
+    if (present.length) { const there = id => present.some(x => x.id === id); dropGone('agents', id => there(id.split(':')[1])); for (const k in agEditBase) if (!there(agEditBase[k].id)) { delete agEdit[k]; delete agEditBase[k]; } }   // only the deleted agent's own editor goes
     if (!present.length) {
       // shared empty-state vocabulary rather than a bare paragraph (no agents = nothing to dossier)
       // org P10: the empty dossier carries the RECRUIT door itself (the same App.openSummonBay the CREW dock's RECRUIT opens)
@@ -9961,9 +9961,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // Wiring is its own pass so paintCrew stays a pure template; every handler is re-bound against THIS
       // paint's DOM (the rows are replaced wholesale on every repaint, so nothing survives to leak).
       const wireCrew = () => {
-        if (!crewList) return;
+        if (!crewList) return; if (!crewList.closest('.con-searching')) permShut.clear();
         // record the open/closed intent as the Commander expresses it, so the next repaint restores it (what the search opens or shuts is not theirs)
-        const keepFold = (box, id, set) => box.addEventListener('toggle', () => { if (id && !box.dataset.searchOpened) set[box.open ? 'add' : 'delete'](id); });
+        const keepFold = (box, id, set) => { if (!id) return; const key = (set === permCrewOpen ? 'row ' : 'more ') + id; box._openedFor = permShut.get(key) || ''; box.addEventListener('toggle', () => { if (!box.open && box._openedFor) { permShut.set(key, box._openedFor); delete box.dataset.searchOpened; } else permShut.delete(key); if (!box.dataset.searchOpened) set[box.open ? 'add' : 'delete'](id); }); box.addEventListener('click', ev => { if (ev.target.closest('summary')?.parentElement !== box) { set.add(id); delete box.dataset.searchOpened; } }, true); };   // shut by hand while a word stands: shut for that word, also when the list is drawn again. Opened by the search and used: the person's
         crewList.querySelectorAll('.perm-crew-row[data-profile-agent]').forEach(row => keepFold(row, row.dataset.profileAgent, permCrewOpen));
         crewList.querySelectorAll('.pc-exact[data-exact-agent]').forEach(box => keepFold(box, box.dataset.exactAgent, permExactOpen));
         // Per-agent presets use the same acknowledged writes as both sliders.

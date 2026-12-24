@@ -149,8 +149,8 @@ const box = html => el => { el.innerHTML = html; };
     const permCrewOpen = new Set(['c']), permExactOpen = new Set(), provFoldOpen = new Map();
     const host = S.mount(S.body, 'settings', [{ id: 'permissions', label: 'PERMISSIONS', build: box('<div id="crew">' + rows + '</div>') },
       { id: 'providers', label: 'AI & MODELS', build: box('<details class="prov-fold" data-group="g"><summary>API KEYS</summary><div class="prov-card">OpenAI remote host</div></details>') }], { search: true });
-    Object.assign(S.ctx, { permCrewOpen, permExactOpen, provFoldOpen, crewList: host.querySelector('#crew'), body: host });
-    S.run(between('        // record the open/closed intent', '        // Per-agent presets use'), '1');
+    Object.assign(S.ctx, { permCrewOpen, permExactOpen, provFoldOpen, permShut: new Map(), crewList: host.querySelector('#crew'), body: host });
+    const wire = () => S.run(between('        // record the open/closed intent', '        // Per-agent presets use'), '1'); wire();
     S.run(/^.*querySelectorAll\('details\.prov-fold'\).*$/m.exec(ui)[0], '1');
     const open = () => host.querySelectorAll('details').filter(d => d.open).map(d => d.dataset.profileAgent || d.dataset.exactAgent + '+' || 'g');
     await S.type('remote host', 30);
@@ -167,6 +167,18 @@ const box = html => el => { el.innerHTML = html; };
     A.eq([[...permCrewOpen], [...permExactOpen], [...provFoldOpen]], [['c'], [], []], 'and nothing was remembered as shut by the person either');
     a.open = true; await tick(10); a.open = false; await tick(10); b.open = true; await tick(10);
     A.eq([...permCrewOpen], ['c', 'b'], 'the person\'s own folds are remembered as before');
+
+    // a key pressed in one row draws the whole list again: the row that was shut stays shut, the one that was used is the person's
+    permCrewOpen.clear(); const crew = host.querySelector('#crew'), draw = () => { crew.innerHTML = rows.replace(' open>', '>'); crew.querySelectorAll('.perm-crew-row').forEach(r => { r.open = permCrewOpen.has(r.dataset.profileAgent); }); wire(); };
+    const row = id => crew.querySelector('[data-profile-agent="' + id + '"]');
+    draw(); await tick(10); await S.type('remote', 30);
+    A.ok(row('a').open && row('b').open, 'the word opens both rows');
+    row('a').open = false; await tick(10); row('b').querySelector('div').click(); draw(); await tick(300);
+    A.eq(['a', 'b'].map(id => row(id).open), [false, true], 'drawn again: the row shut by hand is still shut');
+    await S.type('', 30); A.eq(['a', 'b', 'c'].map(id => row(id).open), [false, true, false], 'the search emptied: the row that was used stays open');
+    await S.type('remote', 30); A.ok(row('a').open, 'the same word typed anew opens it again');
+    row('a').open = false; await tick(10); row('a').open = true; await tick(10); await S.type('', 30);
+    A.ok(row('a').open, 'shut and opened by hand: the person\'s');
   }
   A.report('search-box-live.test');
 })().catch(e => { console.error(e); process.exit(1); });

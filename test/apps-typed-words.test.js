@@ -48,6 +48,19 @@ function setTo(el, text) { el.dispatchEvent(event('beforeinput')); el.value = te
     type(p, 'k'); A.ok(dirty(), 'a key half typed is unsaved');
   }
 
+  /* ---------- an agent deleted elsewhere takes its own editor along, not the one being typed in ---------- */
+  {
+    const crew = [{ id: 'nova' }, { id: 'vesper' }, { id: 'rhea' }], gone = between('    if (present.length) { const there', '    if (!present.length)');
+    const { ctx, run } = station('<div class="term"></div>', { agEdit: {}, agEditBase: {} });
+    const S = run(WORDS + 'typing.agents = new Map(); const pass = () => {' + gone + '};', '{ typing, pass }');
+    S.typing.agents.set('style:rhea', { was: '', text: '' });   // RHEA was only looked at
+    S.typing.agents.set('file:vesper:purpose', { was: '', text: 'Half a sentence' }); ctx.agEdit.purpose = true; ctx.agEditBase.purpose = { id: 'vesper', text: '' };
+    ctx.present = crew.slice(0, 2); S.pass();
+    A.eq([Object.keys(ctx.agEdit), [...S.typing.agents.keys()]], [['purpose'], ['file:vesper:purpose']], 'RHEA is deleted: the editor open on VESPER stays, with its words');
+    ctx.agEdit.__name = true; ctx.agEditBase.__name = { id: 'vesper' }; ctx.present = crew.slice(0, 1); S.pass();
+    A.eq([ctx.agEdit, S.typing.agents.size], [{}, 0], 'VESPER is deleted: its editor and its open name field go');
+  }
+
   /* ---------- the open editor of a memory ---------- */
   {
     const rec = (id, body, more) => Object.assign({ id, body, kind: 'fact', trust: .5, createdAt: 1 }, more);
@@ -117,8 +130,8 @@ function setTo(el, text) { el.dispatchEvent(event('beforeinput')); el.value = te
   {
     let details = [{ id: 'b1', text: 'Sell bread', source: 'commander' }];
     const ds = { summary: () => ({ familiarity: 0 }), dims: () => [{ key: 'people' }, { key: 'goals' }], beliefs: dim => dim === 'goals' ? details : [] };
-    const noop = () => {}, agEdit = { purpose: true };
-    const { doc, ctx, run } = station('<div class="term"><div id="body"></div></div>', { Dossier, CDS: () => ds, rerender: noop, navigateWork: noop, agEdit, activity: () => '', lanes: [], agSkillsPage: noop,
+    const noop = () => {}, agEdit = { purpose: true }, agEditBase = { purpose: { id: 'atlas', text: 'Charts' } };
+    const { doc, ctx, run } = station('<div class="term"><div id="body"></div></div>', { Dossier, CDS: () => ds, rerender: noop, navigateWork: noop, agEdit, agEditBase: { purpose: { id: 'atlas', text: 'Charts' } }, activity: () => '', lanes: [], agSkillsPage: noop,
       mountConsole: () => doc.createElement('div'), wireHead: noop, wireConfig: noop, loadEffectiveAccess: noop, wireMemoryLive: noop, loadMemoryCore: noop, loadPractice: noop, drawPortrait: noop });
     const Y = run('const w = $(".term");\n' + FIELD + WORDS + between('  const cdTextMax = ', '\n  // QUEST LOG') + functionSourceIn(ui, 'buildAgents') + '\n' + functionSourceIn(ui, 'buildCommander'),
       '{ add: cdAddRow, edit: cdEdit, hold: holdTyping, agents: buildAgents, you: buildCommander, dirty: k => { w._typing = typing[k]; return windowDirty(w); } }');

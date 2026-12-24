@@ -732,7 +732,7 @@ const App = (() => {
         renderRail();
         pushRoster();   // the surviving crew replaces the whole server roster
         persist();
-        return { schedules: j.cronRemoved || 0, files: !!(j.archived && j.archived.length) };   // what went with it, as the station says
+        return { schedules: j.cronRemoved || 0, files: !!(j.archived && j.archived.length), stayed: !!(j.unmoved && j.unmoved.length) };   // what went with it, as the station says
       })
       .catch(() => false);
   }

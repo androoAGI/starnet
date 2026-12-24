@@ -168,6 +168,7 @@ const StationCommands = (() => {
     if (act === 'agent.reach') {
       const p = String(a.reach || '').trim();
       if (!App.setExecutionProfile || !await App.setExecutionProfile(x.id, p)) throw new Error('"' + p + '" could not be set (reach is one of station-gear, safe-cell, remote-ssh, trusted-project, this-computer; the station refused it otherwise)');
+      if (typeof StationUI !== 'undefined') StationUI.recheckAccess?.();   // PERMISSIONS shows it at once
       await proveCrewSaved(x.id, r => r && r.executionProfile === p, 'the reach change');
       return { agent: x.name, reach: p, applies: 'next run' };
     }
@@ -181,7 +182,7 @@ const StationCommands = (() => {
       const gone = cfg.deleteAgent && await cfg.deleteAgent(x.id);
       if (!gone) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
       await proveCrewSaved(x.id, r => !r, 'the deletion');
-      return { deleted: x.name, id: x.id, note: (gone.files ? 'its files (notebook, workspace) were archived, not wiped' : 'it had no files to archive') + (gone.schedules ? '; its ' + gone.schedules + (gone.schedules === 1 ? ' schedule was' : ' schedules were') + ' deleted' : '') };
+      return { deleted: x.name, id: x.id, note: (gone.stayed ? 'some of its files are in use and could not be archived; they stay in its folder' : gone.files ? 'its files (notebook, workspace) were archived, not wiped' : 'it had no files to archive') + (gone.schedules ? '; its ' + gone.schedules + (gone.schedules === 1 ? ' schedule was' : ' schedules were') + ' deleted' : '') };
     }
     throw new Error('unknown agent action "' + act + '"');
   }
