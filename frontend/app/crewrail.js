@@ -682,6 +682,9 @@ const CrewRail = (() => {
     }
     // An agent a search found by name can have no chat at all. Its row still offers the first one.
     d.plus.hidden=!wide || shelf || (flat() && items.length>0) || items.length-folded.size+d.feed.childElementCount>=cols;
+    // How tall its cards stand. An agent that is scrolled away is not laid out, and the list keeps this room for it (crew-wide.css).
+    const cards=items.length-folded.size+d.feed.childElementCount+(d.plus.hidden?0:1), tall=wide?Math.max(1,Math.ceil(cards/cols))+' '+(older.length?1:0):'';
+    if(tall!==(d.tall || '')) {d.tall=tall;['--cf-lines','--cf-foot'].forEach((name,i)=>tall?d.root.style.setProperty(name,tall.split(' ')[i]):d.root.style.removeProperty(name));}
     dress(d,items.filter(row=>!folded.has(row)));
   }
   /* The room a wider panel has, on the very rows it already lists: what was said last, the picture it made, the key that

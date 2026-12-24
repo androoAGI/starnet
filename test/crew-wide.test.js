@@ -244,9 +244,11 @@ const RAIL = readFrontendFile('app/crewrail.js');
   // fold() on a stand-in list: which rows it hides, what the disclosure says, when the free slot shows.
   const row = (id, special, mark) => { const cls = new Set(); return { id, dataset: { id }, cls, classList: { toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)), contains: c => cls.has(c) }, matches: () => !!special,
     querySelector: sel => (!mark ? null : sel.includes('.ws-pin') ? mark === 'pin' || null : sel.includes('.' + mark) || null) }; };
+  const rootOf = () => { const css = {}; return { css, style: { setProperty: (k, v) => { css[k] = v; }, removeProperty: k => { delete css[k]; } } }; };
+  let root = null;
   const run = ({ size, cols = 3, shelf = false, query = '', ids, feed = 0, away = [], tags = [], full = false, open = [], unseen = '', failed = '', pin = '' }) => {
     const list = ids.split('').map(id => row(id, open.includes(id), unseen.includes(id) ? 'unseen' : failed.includes(id) ? 'failed' : pin.includes(id) ? 'pin' : '')), attrs = {};
-    const d = { page: { querySelectorAll: () => list }, feed: { childElementCount: feed }, more: { setAttribute: (k, v) => { attrs[k] = v; } }, plus: {}, away: new Set(away), tags: new Map(tags.map(t => [t, 'Question'])), full };
+    const d = { page: { querySelectorAll: () => list }, feed: { childElementCount: feed }, more: { setAttribute: (k, v) => { attrs[k] = v; } }, plus: {}, away: new Set(away), tags: new Map(tags.map(t => [t, 'Question'])), full, root: root = rootOf() };
     const dressed = [];
     vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols, shelf, query, flat: () => size === 'wide' && (shelf || !!query), setText: (n, v) => { n.text = v; }, dress: (_, rows) => dressed.push(...rows) })(d);
     return { seen: list.filter(r => !r.cls.has('cf-older') && !r.cls.has('cf-away')).map(r => r.id).join(''), more: d.more.hidden ? '' : d.more.text, plus: !d.plus.hidden, dressed: dressed.map(r => r.id).join('') };
@@ -265,9 +267,15 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefghij', unseen: 'cdefg', failed: 'hi' }), { seen: 'abcd', more: 'Show 6 more · 3 new · 2 failed', plus: false, dressed: 'abcd' }, 'months of unread chats do not push the rest of the crew off the panel');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', unseen: 'h' }), { seen: 'abch', more: 'Show 4 more', plus: false, dressed: 'abch' }, 'one new chat far down is still seen at once');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', pin: 'defgh' }), { seen: 'abcdefgh', more: '', plus: false, dressed: 'abcdefgh' }, 'pinned chats stay, however many');
+  // an agent scrolled away is not laid out: the list keeps its room, whole rows of cards of one height and the line under them
+  const room = o => { run({ size: 'wide', ...o }); return Object.values(root.css).join(' '); };
+  A.eq([room({ cols: 4, ids: 'ab' }), room({ cols: 4, ids: 'abcdef' }), room({ cols: 3, ids: 'abcdefgh', open: ['h'] }), room({ cols: 3, ids: 'abcdefgh', full: true }), room({ cols: 2, ids: 'ab', feed: 1 }), room({ cols: 3, ids: '' })], ['1 0', '1 1', '2 1', '3 1', '1 1', '1 0'], 'the room of an agent out of sight is known without laying it out');
+  A.eq([run({ size: '', ids: 'abcdef' }).seen, root.css], ['abc', {}], 'the names are laid out as ever');
+  const WIDE = read('css/crew-wide.css'), CARD = /--cw-card: (\d+)px/.exec(WIDE)[1], SKIP = /content-visibility: auto; contain-intrinsic-height: calc\((\d+)px \+ var\(--cf-lines,1\) \* \(var\(--cw-card\) \+ (\d+)px\) \+ var\(--cf-foot,0\) \* 32px\)/.exec(WIDE), CLIP = /repeat\(var\(--cf-cols,3\),minmax\(0,1fr\)\); gap: (\d+)px; align-content: start; padding: (\d+)px/.exec(WIDE);
+  A.ok(CARD === '206' && SKIP && CLIP && SKIP[2] === CLIP[1] && +SKIP[1] === 2 * CLIP[2] - CLIP[1], 'that room is counted from the same card, gap and edge the cards are drawn with');
   // d is the newest run of a schedule, e to g its older ones: opened with its key they are all there, at every width
   const runs = (size, open) => { const list = 'abcdefghij'.split('').map(id => row(id)), seen = r => !r.cls.has('cf-older'); list[3].dataset.runs = 'head'; list[3].querySelector = s => s.includes('.ws-runs') && (s.includes('expanded') ? open : true) || null; for (const r of list.slice(4, 7)) r.dataset.runs = 'older';
-    vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols: 2, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => list }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {} }); return list.filter(seen).map(r => r.id).join(''); };
+    vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols: 2, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => list }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {}, root: rootOf() }); return list.filter(seen).map(r => r.id).join(''); };
   A.eq([runs('', false), runs('', true), runs('wide', false), runs('wide', true)], ['abcd', 'abcdefg', 'abcd', 'abdefg'], 'the runs of a schedule open where its key is pressed');
   A.eq(run({ size: '', ids: 'abcdefg', unseen: 'fg' }), { seen: 'abcfg', more: 'Show 2 more', plus: false, dressed: 'abcfg' }, 'the names keep every new chat in sight, as ever');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcd', away: ['b'] }), { seen: 'acd', more: '', plus: false, dressed: 'acd' }, 'a shipped chat stands on the shelf, not among the live cards');
@@ -277,7 +285,7 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq(run({ size: 'wide', cols: 2, shelf: true, ids: 'a' }).plus, false, 'nothing new starts on the shelf');
   // Tab enters the list at one chat you can see, and the arrows and the one-second beat of app.js know the wide panel's rows
   const rows = ['a', 'b', 'c'].map((id, i) => Object.assign(row(id), { tabIndex: i ? -1 : 0 }));
-  vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size: 'wide', cols: 3, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => rows }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {}, away: new Set(['a']) });
+  vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size: 'wide', cols: 3, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => rows }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {}, away: new Set(['a']), root: rootOf() });
   A.eq(rows.map(r => r.tabIndex), [-1, 0, -1], 'Tab never lands on a chat that stands on the shelf');
   const APP = readFrontendFile('app/app.js');
   A.ok(APP.includes("ul.querySelectorAll('.ws-row[data-id]:not(.cf-away)')") && /\['cf-away', 'cf-has', 'cf-asks'\]\.filter\(c => li\.classList\.contains\(c\)\)/.test(APP), 'nor do the arrows, and the beat never undoes the shape of a card');

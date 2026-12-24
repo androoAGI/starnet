@@ -131,7 +131,12 @@ html body #screen-game #left#left.cf-on.cf-wide:not(.cf-browse) #cf-stack {
     & .crew-room { display: none; }
   }
   /* its chats */
-  & .cf-drawer { align-self: stretch; margin: 0 1px 0 0; border-radius: 0 var(--cw-round) var(--cw-round) 0; transition: none; }
+  /* Hundreds of cards stand below the edge and every redraw laid them all out again. An agent that is scrolled away is
+     skipped, and its room is known without it: whole rows of cards of one height, and the line under them (crewrail.js, fold). */
+  & .cf-drawer {
+    align-self: stretch; margin: 0 1px 0 0; border-radius: 0 var(--cw-round) var(--cw-round) 0; transition: none;
+    content-visibility: auto; contain-intrinsic-height: calc(11px + var(--cf-lines,1) * (var(--cw-card) + 9px) + var(--cf-foot,0) * 32px);
+  }
   & .cf-clip {
     display: grid; grid-template-columns: repeat(var(--cf-cols,3),minmax(0,1fr)); gap: 9px; align-content: start; padding: 10px !important; transition: none;
     border-radius: 0 var(--cw-round) var(--cw-round) 0;
