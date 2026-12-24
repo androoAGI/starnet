@@ -58,7 +58,7 @@ A.ok((panel.match(/\? jobResultHTML\(mine, /g) || []).length === 2 && (panel.mat
 /* ---------- NOT RIGHT? — say what's wrong, get exact changes, use them, run the same job again ---------- */
 const nr = at(panel, '  function notRightHTML(mine, f) {', '  function testModeNow() {');
 A.ok(/notRightHTML\(mine, f\) \+ '<\/div>';/.test(res) && /✎ NEEDS CHANGES/.test(nr) && /SUGGEST CHANGES/.test(nr) && !/NOT RIGHT\?<|SUGGEST FIXES'/.test(nr), 'under a delivered job: ✎ NEEDS CHANGES — a box to say what is wrong, then SUGGEST CHANGES (the WORKFLOWS words, org P17)');
-A.ok(/api\('\/api\/routing\/fix-suggest', 'POST', \{ complaint, job: mine\.text \|\| '', result: \(mine\.output \|\| ''\)\.slice\(0, 6100\), steps \}\)/.test(nr), '…sent with the job, the result and every step (what it was told, what it produced)');
+A.ok(/api\('\/api\/routing\/fix-suggest', 'POST', \{ complaint, job: mine\.text \|\| '', result: \(mine\.output \|\| ''\)\.slice\(0, 6100\), steps, jobId: mine\.jobId \|\| '' \}\)/.test(nr), '…sent with the job, the result and every step (what it was told, what it produced)');
 A.ok(/for \(const r of \(mine\.runs \|\| \[\]\)\.slice\(\)\.reverse\(\)\) \{ if \(!r\.dockId\) continue; const got = stepOut\[r\.runId\]; byDock\.set\(r\.dockId/.test(nr), '…each BAY once, with its LAST reply (a looping line runs a BAY more than once)');
 A.ok(/const r = st\.setPropBrief\(x\.dockId, x\.does\);/.test(nr) && /st\.setPropHands\(x\.dockId, x\.hands\)/.test(nr) && /✓ USE THIS/.test(nr), 'USE THIS is the ordinary brief edit (saved, one UNDO) — nothing changes on its own');
 A.ok(/↻ SEND IT AGAIN/.test(nr) && /S\.prevJob = \{ text: mine\.text, output: mine\.output, stamp: mine\.stamp \};/.test(nr) && /H\.runSample\(cc, \{ text: mine\.text/.test(nr), '…then the same job runs again');
@@ -66,8 +66,8 @@ A.ok(/const prev = S\.prevJob && S\.prevJob\.stamp !== mine\.stamp && S\.prevJob
 A.ok(/Suggested by ' \+ esc\(fx\.model/.test(nr) && /\$' \+ \(\+fx\.usd\)\.toFixed\(4\)/.test(nr), 'the suggestion says which model made it and what it cost');
 /* ---------- ★ KEEP AS THE EXAMPLE — consistency: the last step matches a result the Commander liked ---------- */
 const ex = at(panel, '  const EX_HEAD = ', '  // after a job\'s card is painted');
-A.ok(/const last = \(mine\.runs \|\| \[\]\)\[0\], dockId = last && last\.dockId/.test(ex) && /H\.station\(\)\.setPropBrief\(dockId, next\)/.test(ex),
-  'KEEP AS THE EXAMPLE writes the result into the instructions of the step whose reply shipped (the delivered run), one UNDO');
+A.ok(/const last = writerOf\(mine\), dockId = last && last\.dockId/.test(ex) && /H\.station\(\)\.setPropBrief\(dockId, next\)/.test(ex),
+  'KEEP AS THE EXAMPLE writes the result into the instructions of the step whose reply shipped, one UNDO');
 A.ok(/replace\(\/\\n\*MATCH THIS EXAMPLE of a good result\[\\s\\S\]\*\$\/, ''\)/.test(ex) && /Math\.min\(1200, room\)/.test(ex) && /if \(room < 300\) return null;/.test(ex),
   '…as one marked block that replaces any earlier example, bounded to fit the 2000-character brief');
 A.ok(/★ KEEP THIS STYLE/.test(res) && /★ STYLE KEPT/.test(res) && !/KEEP AS THE EXAMPLE</.test(res), '…a key under the result (★ KEEP THIS STYLE, the WORKFLOWS word), then a tag saying the style is kept');

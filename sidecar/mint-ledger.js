@@ -64,9 +64,18 @@
   /* dupOf(name, liveJobs, start) — the GATE for what an AGENT mints. `liveJobs` is the agent's OWN live jobs
      ([{ name, ... }], already filtered to the target agentId by the caller). Returns the FIRST existing job that
      duplicates `name` (exact or near) AND starts the same way: `start` = { schedule, dockId, runsLine, hostTz }, so the same
-     words at another time, at another bay or down another workflow are another schedule (12-24). No `start`: the name
-     alone. The caller returns that job + the anti-retry message instead of minting. A PERSON's save never asks here. */
-  const minuteOf = t => Math.floor(Date.parse(t) / 60000);
+     words at another time, at another bay or down another workflow are another schedule (12-24). A ONE-TIME schedule asked
+     for again moves with the clock ("in 2h", a minute later): with `start.prompt` and `start.origin` too, the same name and
+     words from the same chat, not yet run, less than 5 minutes apart, are that one. No `start`: the name alone.
+     The caller returns that job + the anti-retry message instead of minting. A PERSON's save never asks here. */
+  const atMs = t => typeof t === 'number' ? t : Date.parse(t);   // a one-off's date: a number, or text in an old save (cron.js onceAt)
+  const minuteOf = t => Math.floor(atMs(t) / 60000);
+  const AGAIN_MS = 5 * 60000, chatOf = o => o ? [o.sessionId || o.streamId, o.channel, o.chatId, o.threadId, o.target].map(x => x || '').join('|') : '';
+  function askedAgain(name, start, j) {
+    const a = start.schedule, b = j.schedule;
+    return !!a && !!b && a.kind === 'once' && b.kind === 'once' && Math.abs(atMs(a.runAt) - atMs(b.runAt)) < AGAIN_MS && !j.lastRunAt && j.enabled !== false
+      && !!start.prompt && normName(start.prompt) === normName(j.prompt) && normName(name) === normName(j.name) && chatOf(start.origin) === chatOf(j.origin);
+  }
   function sameTime(a, b, hostTz) {   // a schedule with no zone of its own runs in the station's (hostTz)
     if (!a || !b || a.kind !== b.kind) return false;
     if (a.kind === 'once') return minuteOf(a.runAt) === minuteOf(b.runAt);
@@ -76,7 +85,7 @@
     const list = Array.isArray(liveJobs) ? liveJobs : [];
     for (const j of list) {
       if (!j || !isDup(name, j.name)) continue;
-      if (!start || (sameTime(start.schedule, j.schedule, start.hostTz) && String(start.dockId || '') === String(j.dockId || '') && (start.runsLine === true) === (j.runsLine === true))) return j;
+      if (!start || ((sameTime(start.schedule, j.schedule, start.hostTz) || askedAgain(name, start, j)) && String(start.dockId || '') === String(j.dockId || '') && (start.runsLine === true) === (j.runsLine === true))) return j;
     }
     return null;
   }

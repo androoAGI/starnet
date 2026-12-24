@@ -163,7 +163,7 @@
           for (const f of (it.files || [])) if (f && f.path && !cur.files.some(x => x.path === f.path)) cur.files.push(f);
           if (it.main && !cur.main) cur.main = it.main;
           if (it.summary && !cur.summary) cur.summary = String(it.summary);   // the agent's own one-line note for the glance
-          byRun.set(it.runId, cur);
+          byRun.set(it.runId, cur); if (it.jobId) byRun.set(it.jobId, cur);
         }
       } catch (_) {}                                      // library unreachable → drawers simply omit FILES (never invented)
       return byRun;
@@ -224,7 +224,7 @@
         if (j && j.name && b.textContent === provisionalTitle) b.textContent = firstLine(j.name, 64);
       }, () => {}));
       // the glance line: the library's summary of this run, when it filed one (never invented)
-      dlvJoin.then(m => { const d = m.get(rw.runId); const el = row.querySelector('.ob-desc'); if (d && d.summary && el && !el.textContent) el.textContent = firstLine(plain(d.summary), 150); }, () => {});
+      dlvJoin.then(m => { const d = m.get(rw.runId) || m.get(rw.jobId); const el = row.querySelector('.ob-desc'); if (d && d.summary && el && !el.textContent) el.textContent = firstLine(plain(d.summary), 150); }, () => {});
       // Load expanded work only, scoped by durable run identity before the transcript page limit.
       let reading = false, loaded = false;
       const readResult = async () => {
@@ -285,7 +285,7 @@
         // disk by the backend. Only rendered when the index proves the run produced something; a plain
         // conversation gets no section (an every-row "no files" line would be noise, not honesty).
         try {
-          const d = (await dlvJoin).get(rw.runId);
+          const m = await dlvJoin, d = m.get(rw.runId) || m.get(rw.jobId);
           if (d && d.files.length && DLV && DLV.fileHref) {
             const idx = dlvRows.push(d) - 1;
             row.dataset.i = String(idx);   // the join handleOpenClick reads: this row → its library files

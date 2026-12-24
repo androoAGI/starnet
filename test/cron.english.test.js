@@ -43,7 +43,7 @@ for (const [input, want] of CRON_CASES) A.eq(expr(input), want, '"' + input + '"
 for (const [input, want] of [
   ['monday-friday at 9am', '0 9 * * 1,2,3,4,5'], ['Monday–Friday at 9am', '0 9 * * 1,2,3,4,5'], ['mon - fri at 9am', '0 9 * * 1,2,3,4,5'],
   ['monday through wednesday at 9am', '0 9 * * 1,2,3'], ['tuesday to thursday at 8pm', '0 20 * * 2,3,4'], ['friday to monday at 7am', '0 7 * * 0,1,5,6'],
-  ['every night at 12', '0 0 * * *'], ['every sunday night at 12', '0 0 * * 0'], ['every 2 hours from 9am until 5pm', '0 9-17/2 * * *']
+  ['every night at 12', '0 0 * * *'], ['every sunday night at 12', '0 0 * * 1'] /* the midnight that ends Sunday: it ran in the night to Sunday */, ['every 2 hours from 9am until 5pm', '0 9-17/2 * * *']
 ]) A.eq(expr(input), want, '"' + input + '" -> ' + want);
 
 A.eq(expr('the 1st and 15th of every month at 10am'), '0 10 1,15 * *', 'two dates a month');

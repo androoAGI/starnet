@@ -17,7 +17,7 @@ function sent(file, unit, n) {
   const long = unit.repeat(Math.ceil(45000 / unit.length)).slice(0, 45000), out = {}, runs = [];
   for (let i = 0; i < n; i++) { runs.unshift({ runId: 'r' + i, agentId: 'a', dockId: 'p' + i }); out['r' + i] = { output: long }; }
   const prop = id => ({ role: 'WRITER', label: '', agentId: 'a', brief: unit.repeat(2000).slice(0, 2000), hands: 'a report', id });
-  const job = { id: 'job-abcdefgh12', stamp: 5, text: unit.repeat(2000).slice(0, 2000), output: long, runs };
+  const job = { id: 'job-abcdefgh12', jobId: 'job-abcdefgh12', stamp: 5, text: unit.repeat(2000).slice(0, 2000), output: long, runs };
   let body = null;
   const post = b => { body = b; return new Promise(() => {}); };
   const ctx = vm.createContext({ Map, S: { stepOut: out, draft: {} }, stepOut: out, prop, stationOf: () => ({ propById: prop }), nameOf: x => x, sfx() {}, notify(t) { throw new Error(t); }, blurIn() {}, schedule() {}, paint() {}, $: () => null,
@@ -29,7 +29,7 @@ function sent(file, unit, n) {
 // the station's own route, reading that body with its own limit
 async function answer(text) {
   const kept = [], prompts = [], res = { writeHead(code) { this.code = code; }, end(t) { this.body = JSON.parse(t); } };
-  const ctx = vm.createContext({ LineFix, readBody, String, JSON, Object, lineJobs: {}, LineJobs: { isId: x => /^job-/.test(x), get: () => ({ text: 'write', runs: [{ runId: 'r9', agentId: 'a' }] }) },
+  const ctx = vm.createContext({ LineFix, readBody, String, JSON, Object, lineJobs: {}, lineReplyRows: () => [], LineJobs: { writer: require('../sidecar/routing/linejobs.js').writer, isId: x => /^job-/.test(x), get: () => ({ text: 'write', runs: [{ runId: 'r9', agentId: 'a' }] }) },
     recordFeedbackMemory: async f => { kept.push(f.words); return { stored: true }; }, stationOneShot: async p => { prompts.push(p.user); return { ok: true, out: '{"diagnosis":"d","fixes":[{"step":"p0","does":"Write less.","why":"w"}]}', usd: 0, model: 'm' }; } });
   vm.runInContext(S.sidecarFunctionSource('handleRoutingFixSuggest') + '\nthis.run = handleRoutingFixSuggest;', ctx);
   await ctx.run(Readable.from([Buffer.from(text)]), res);
@@ -41,7 +41,7 @@ async function answer(text) {
     A.eq([r.code, r.body.ok, r.body.fixes && r.body.fixes.length], [200, true, 1], at + 'the model is asked and its change comes back');
     A.ok(r.prompt.includes(WORDS) && r.prompt.includes(unit.repeat(20).trim()), at + 'with the words and the beginning of the result');
     A.eq(r.prompt.split('…[cut]').length - 1, 1 + Math.min(n, 12), at + 'the result and every step say that they go on');
-    if (file.includes('windows')) A.eq(r.kept, [WORDS], at + 'the complaint is kept');
+    A.eq(r.kept, [WORDS], at + 'the complaint is kept');
   }
   const bad = await answer('{"complaint":"x');
   A.ok(bad.code === 400 && !/json/i.test(bad.body.error) && /Try again/.test(bad.body.error), 'a request that cannot be read is answered in plain words');

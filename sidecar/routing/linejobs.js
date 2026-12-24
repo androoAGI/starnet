@@ -776,7 +776,7 @@ function recordAppDelivery(state, id, attempt) {
    rowsOf(streamId, runId) -> the run's display rows; left out (a list of many jobs), nothing is read and the text says where the rest is. */
 const STATION_LINE = /(?:^|\n)(?:\[LOOP — [^\n]*\]|=== BRANCH (\d+) of (\d+) — [^\n]* ===)\n/g;
 function replyOf(job, rowsOf) {
-  const head = job.output.trim(), found = [];
+  const head = job.output.trim(), found = [], is = job.output.length < MAX_OUTPUT ? (t, x) => t === x : (t, x) => t.startsWith(x);   // (a short result is all there)
   let at = 0, branch = null, unread = false;
   for (const m of head.matchAll(STATION_LINE)) { at = m.index + m[0].length; if (m[1]) branch = { last: m[1] === m[2] }; }
   const tail = head.slice(at).trimStart();
@@ -785,9 +785,9 @@ function replyOf(job, rowsOf) {
     const said = (rowsOf(job.streamId, run.runId) || []).filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim())
       .map(m => (Verdict.parseVerdict(m.content) === 'approved' ? Verdict.stripVerdict(m.content) : m.content).trim()).reverse();
     if (!said.length) unread = true;
-    const all = said.find(t => t.startsWith(head)), rest = said.find(t => t.startsWith(tail));
-    if (all) return { text: all };
-    if (rest && !branch) return { text: head.slice(0, at) + rest };
+    const all = said.find(t => is(t, head)), rest = said.find(t => is(t, tail));
+    if (all) return { text: all, run };
+    if (rest && !branch) return { text: head.slice(0, at) + rest, run };
     if (rest) found.push({ dock: run.dockId, text: rest });
   }
   // a merge: only its last branch can be finished from one reply, and only when no other step's reply begins the same way
@@ -802,6 +802,14 @@ function whole(job, rowsOf) {
   const { text, inSteps } = rowsOf ? replyOf(job, rowsOf) : {};
   return Object.assign({}, job, { output: text || cutTo(job.output, MAX_OUTPUT, !rowsOf ? IN_WORK
     : inSteps ? 'Open the steps of this job in Work to read the rest.' : 'The rest was not found in the logbook.') });
+}
+/* WHO WROTE IT (12-24). NEEDS CHANGES, KEEP THIS STYLE and the rating taught the agent of the last step; after a bare approval that is the
+   reviewer, and the text is the writer's. writer() -> the run whose reply the result is, or null when that is not known (a merge, a reply that is
+   not in the logbook): the last step then stands for it, as before. named() -> the job for a page, with writerRunId when it was not the last step. */
+const writer = (job, rowsOf) => (job && (job.runs || []).length > 1 && String(job.output || '').trim() && replyOf(job, rowsOf).run) || null;
+function named(job, rowsOf) {
+  const w = writer(job, rowsOf);
+  return w && w.runId !== job.runs[0].runId ? Object.assign({}, job, { writerRunId: w.runId }) : job;
 }
 /* fitted(items, fits) -> an app's results (newest first), made to fit. Whole results are long (12-24): the older ones go back to the MAX_OUTPUT
    characters they always had, oldest first, then the newest is shortened, and each says so. One is left out only when all that is not enough. */
@@ -820,6 +828,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, writer, named, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };
