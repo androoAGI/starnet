@@ -22,7 +22,7 @@
 
 const PROTOCOL = '2025-06-18';
 const SERVER = { name: 'starnet-crew', version: '1' };
-const MAX_TEXT = 8000;
+const MAX_TEXT = 80000;   // what every other agent gets from a crewmate (tools/builtin/orchestration.js AGG_DEFAULT_BUDGET); that tool shortens to it and says so
 
 const TOOLS = [
   { name: 'crew_list', description: 'List your StarNet crewmates: their agent ids and names. Use an id with crew_dispatch or crew_message.',
@@ -36,6 +36,8 @@ const TOOLS = [
 ];
 
 const s = v => (v == null ? '' : String(v));
+// never shortened without a word: who reads the text sees that it was cut, and what helps
+const fit = (text, max) => (text.length <= max ? text : text.slice(0, max) + '\n[CUT HERE by StarNet: these are the first ' + max + ' of ' + text.length + ' characters. For the rest, ask for it in parts or have it written to a file.]');
 function toStationCall(name, args) {
   const a = (args && typeof args === 'object') ? args : {};
   // Use snake case on the CLI wire. Existing conversations may still have the camel-case schema.
@@ -48,11 +50,11 @@ function toStationCall(name, args) {
   switch (name) {
     case 'crew_list': return { tool: 'team.config', args: {} };
     case 'crew_dispatch': {
-      const w = { agentId, prompt: s(a.task).slice(0, 20000) };
-      if (s(a.context).trim()) w.context = s(a.context).slice(0, 8000);
+      const w = { agentId, prompt: fit(s(a.task), 20000) };
+      if (s(a.context).trim()) w.context = fit(s(a.context), 8000);
       return { tool: 'team.dispatch', args: { workers: [w] } };
     }
-    case 'crew_message': return { tool: 'team.dispatch', args: { workers: [{ agentId, prompt: s(a.message).slice(0, 20000) }], background: true } };
+    case 'crew_message': return { tool: 'team.dispatch', args: { workers: [{ agentId, prompt: fit(s(a.message), 20000) }], background: true } };
     case 'memory_search': return { tool: 'notebook.read', args: s(a.query).trim() ? { query: s(a.query).slice(0, 500) } : {} };
     default: return null;
   }
@@ -83,7 +85,7 @@ function makeCrewMcp(deps) {
         if (!toStationCall(name, p.arguments)) return bad(msg.id, -32602, 'Use one exact agent_id from crew_list and a non-empty task or message.');
         let r;
         try { r = await call(name, p.arguments || {}); } catch (e) { r = { text: 'StarNet could not run ' + name + ': ' + s(e && e.message || e).slice(0, 300), isError: true }; }
-        const text = s(r && r.text).slice(0, MAX_TEXT) || (r && r.isError ? 'failed' : 'done');
+        const text = fit(s(r && r.text), MAX_TEXT) || (r && r.isError ? 'failed' : 'done');
         return ok(msg.id, { content: [{ type: 'text', text }], isError: !!(r && r.isError) });
       }
       default:

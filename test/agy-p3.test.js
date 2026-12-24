@@ -247,6 +247,17 @@ const Crew = require('../sidecar/agy/crew.js');
     A.ok(unknown.error && /unknown tool/.test(unknown.error.message), 'an unknown tool is refused here');
     A.eq(calls.map(c => c[0]), ['crew_list', 'memory_search'], 'and never forwarded');
     A.eq(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null, 'a notification gets no reply');
+    // a crewmate's report arrives whole, as every other agent gets it (it was cut at 8,000 characters without a word)
+    let report = 'x'.repeat(60000) + ' THE CONCLUSION';
+    const long = M.makeCrewMcp({ call: async () => ({ text: report }) });
+    const got = async () => (await long.handle({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'crew_dispatch', arguments: { agent_id: 'eng', task: 't' } } })).result.content[0].text;
+    A.ok(await got() === report, 'a long report arrives whole');
+    report = 'y'.repeat(90000);
+    const cut = await got();
+    A.ok(cut.startsWith('y'.repeat(80000)) && /CUT HERE by StarNet: these are the first 80000 of 90000 characters\./.test(cut), 'one past what an agent can take says that it was cut');
+    const sent = M.toStationCall('crew_dispatch', { agent_id: 'eng', task: 'a'.repeat(20001), context: 'b'.repeat(8001) }).args.workers[0];
+    A.ok(/first 20000 of 20001/.test(sent.prompt) && /first 8000 of 8001/.test(sent.context) && /first 20000 of 20001/.test(M.toStationCall('crew_message', { agent_id: 'eng', message: 'a'.repeat(20001) }).args.workers[0].prompt),
+      'a task, context or message past its limit says so to the crewmate');
     const thrown = M.makeCrewMcp({ call: async () => { throw new Error('boom'); } });
     A.eq((await thrown.handle({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'crew_list' } })).result.isError, true, 'a thrown call is an error result');
   }
