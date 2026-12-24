@@ -243,9 +243,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return blank();
   }
   let store = load();
+  let synced = JSON.stringify(store);   // the store as this window last read or wrote it
+  // A setting this window did not change itself is taken from the storage: another window may have changed it since.
+  function takeNewer(mine, was, now) {
+    const group = v => !!v && typeof v === 'object' && !Array.isArray(v);
+    for (const k of Object.keys(now)) {
+      if (group(mine[k]) && group(was[k]) && group(now[k])) takeNewer(mine[k], was[k], now[k]);
+      else if (JSON.stringify(mine[k]) === JSON.stringify(was[k])) mine[k] = now[k];
+    }
+  }
   let lastSaveOk = true;
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); lastSaveOk = true; return true; }
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw && raw !== synced && JSON.parse(raw).v === 1) takeNewer(store.settings, JSON.parse(synced).settings, load().settings);
+    } catch (_) {}   // an unreadable store is replaced
+    try { const next = JSON.stringify(store); localStorage.setItem(KEY, next); synced = next; lastSaveOk = true; return true; }
     catch (_) {
       const wasSaved = lastSaveOk; lastSaveOk = false;
       if (wasSaved) try { notify('Could not save local settings. Changes may be lost when you restart.', 'warn', undefined, { kind: 'alert', key: 'settings-save-failed' }); } catch (_) {}
@@ -3200,19 +3213,29 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const mMsg = body.querySelector('#ag-model-msg');
     const setMMsg = (t, ok) => { if (mMsg) { mMsg.textContent = t || ''; mMsg.className = 'msg' + (ok ? ' ok' : ''); } };
     // fill + preselect the picker from the agent's current pin (async — the catalog is fetched on open)
-    const pickWrap = body.querySelector('#ag-model-pick');
+    const pickWrap = body.querySelector('#ag-model-pick'), modelIn = body.querySelector('#ag-model-in'), provIn = body.querySelector('#ag-prov-in');
     if (pickWrap && typeof ModelPicker !== 'undefined') {
       ModelPicker.populate(pickWrap, { current: { model: (a && a.model) || '', provider: (a && a.provider) || '', effort: (a && a.reasoningEffort) || '', choice: (a && a.effortChoice) || '' } }).catch(() => {});
       // re-fit the effort <select> to the newly-chosen model on every model change (clamps/clears an effort the
       // new model can't do) — without this the effort could stay 'high' on a non-reasoning model and be persisted.
-      ModelPicker.onChange(pickWrap, pick => {
-        // Keep the advanced fallback aligned with a deliberate picker change. In particular,
-        // an empty selection must clear the old pin, not resurrect its model/provider on SAVE.
-        const modelInput = body.querySelector('#ag-model-in');
-        const providerInput = body.querySelector('#ag-prov-in');
-        if (modelInput) modelInput.value = pick.model || '';
-        if (providerInput) providerInput.value = pick.provider || '';
+      // The list and the two typed fields name ONE model: whichever was edited last writes the other, so SAVE never falls back to an
+      // older one (an empty selection clears the fields too), and the line below SAVE says what a typed one will be saved as.
+      ModelPicker.onChange(pickWrap, (pick, level) => {
+        if (level) return;
+        if (modelIn) modelIn.value = pick.model || '';
+        if (provIn) provIn.value = pick.provider || '';
+        setMMsg('');
       });
+      const typed = () => {
+        const id = modelIn.value.trim(), provider = provIn.value.trim() || (present.find(x => x.id === 'agent') || {}).provider || Harness.getProv();
+        ModelPicker.choose(pickWrap, { id, provider });
+        setMMsg(id ? 'Not saved yet: ' + id + ' via ' + provider + '. Choose SAVE MODEL to use it.' : '', true);
+      };
+      if (modelIn && provIn) {
+        for (const input of [modelIn, provIn]) input.addEventListener('input', typed);
+        // a repaint in the background puts the unsaved words back into the fields once this build is done (restoreForms): the list follows them
+        Promise.resolve().then(() => { if (modelIn.value.trim() !== ((a && a.model) || '') || provIn.value.trim() !== ((a && a.provider) || '')) typed(); });
+      }
     }
     const applyModel = (model, provider, effort, own, keeps) => {   // own: a station follower's own level; keeps: no level was picked, so the agent's choice comes along (the save below)
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
@@ -3221,15 +3244,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       sfx('click'); rerender('agents');
     };
     if (mSave) mSave.addEventListener('click', () => {
-      // picker is primary; the advanced free-text is the escape hatch for a model id not in the catalog.
       const pick = (pickWrap && typeof ModelPicker !== 'undefined') ? ModelPicker.read(pickWrap) : { model: '', provider: '', effort: '' };
-      const advModel = ((body.querySelector('#ag-model-in') || {}).value || '').trim();
-      const advProv = ((body.querySelector('#ag-prov-in') || {}).value || '').trim();
+      const advModel = ((modelIn || {}).value || '').trim(), advProv = ((provIn || {}).value || '').trim();   // read alone only without a list, or before it arrived
       const model = pick.model || advModel;
       const provider = pick.model ? pick.provider : (advModel ? advProv : '');
       if (a && a.id === 'agent' && a.model && !model) { setMMsg('Choose a model: this is the station default.'); sfx('bad'); return; }
-      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only — never let an effort left in the select leak onto a typed advanced model (or onto a cleared pin); onChange above keeps pick.effort valid for pick.model.
-      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '', !!pick.model && pick.keepsChoice);
+      const wrong = !model && advProv ? 'Type a model id too, or pick a model in the list.' : advProv && typeof ModelDock !== 'undefined' && !ModelDock.labels.normProvider(advProv) ? 'StarNet knows no provider called “' + advProv + '”.' : '';
+      if (wrong) { setMMsg(wrong); sfx('bad'); return; }
+      // A STATION FOLLOWER (nothing picked, typed or pinned) keeps the select's level as its own beside the station's model (run-wire.js; 12-05 user report: it was dropped here). Otherwise effort belongs to the PICKED model only (the list fits it to that model, a typed one too), never to a cleared pin.
+      applyModel(model, provider, pick.model ? (pick.effort || '') : '', !model && !(a && a.model) ? pick.effort : '', !!model && pick.keepsChoice);
     });
     const mClear = body.querySelector('#ag-model-clear');
     if (mClear) mClear.addEventListener('click', () => applyModel('', '', ''));
@@ -7953,7 +7976,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const resetBtn = body.querySelector('#fbc-reset');
     const maxEl = body.querySelector('#fbc-max');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
-    let chain = [];          // the WORKING copy being edited (posted whole on SAVE)
+    let chain = [], base = null;   // the WORKING copy being edited (posted whole on SAVE), and the saved list it was made from: null until that was read
     let savedFlag = false;   // is the server chain a saved override (vs env default)?
     let maxEntries = 8;
     const paint = () => {
@@ -7985,12 +8008,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const applyStatus = (st) => {
       chain = Array.isArray(st && st.chain) ? st.chain.slice() : [];
-      savedFlag = !!(st && st.saved);
+      savedFlag = !!(st && st.saved); base = JSON.stringify(chain);
       if (st && typeof st.maxEntries === 'number') maxEntries = st.maxEntries;
       paint();
     };
-    Harness.api.get('/api/fallback/chain').then(applyStatus)
-      .catch(() => { if (listEl) listEl.innerHTML = '<div class="fbc-row dim">Could not load the list. The station did not answer.</div>'; });   // never paint an error body as an empty chain
+    const read = () => Harness.api.get('/api/fallback/chain');
+    const load = () => read().then(st => { if (base == null) { applyStatus(st); setMsg(''); } })
+      .catch(() => { if (base == null && listEl) listEl.innerHTML = '<div class="fbc-row dim">Could not load the list. The station did not answer.</div>'; });   // never paint an error body as an empty chain
+    load();
+    // Editing or saving without the saved list underneath would replace it unseen: say so, and ask for it again.
+    const ready = () => { if (base == null) { setMsg('The saved list is not loaded yet. Try again in a moment.'); sfx('bad'); load(); } return base != null; };
     // catalog for the ADD picker — the same warmed OpenRouter catalog the model dock uses. Best-effort: an empty
     // catalog just leaves the picker with its placeholder (the chain itself still paints + saves fine).
     openRouterCatalog().then(models => {
@@ -8006,23 +8033,35 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }).catch(() => {});
     if (addSel) addSel.addEventListener('change', () => {
       const id = addSel.value; addSel.value = '';
-      if (!id) return;
+      if (!id || !ready()) return;
       if (chain.indexOf(id) >= 0) { setMsg('already in the chain'); sfx('bad'); return; }
       if (chain.length >= maxEntries) { setMsg('the chain holds at most ' + maxEntries + ' models'); sfx('bad'); return; }
       chain.push(id); setMsg(''); sfx('click'); paint();
     });
     const post = (models, okText) => {
+      const sent = JSON.stringify(chain);
       setMsg('saving…');
       Harness.api.post('/api/fallback/chain', { models: models })
         .then(({ ok, j }) => {
           if (!ok) { setMsg((j && j.error) || 'could not save the chain'); sfx('bad'); return; }
+          const mine = chain, newer = JSON.stringify(chain) !== sent;   // edited again while this was on its way
           applyStatus(j);
+          if (newer) { chain = mine; paint(); }
           const warn = (j && j.warnings && j.warnings.length) ? ' — not in the catalog (kept anyway): ' + j.warnings.join(', ') : '';
-          setMsg('✓ ' + okText + warn, true); sfx('click');
+          setMsg('✓ ' + okText + warn + (newer ? '. Your newer change is not saved yet.' : ''), true); sfx('click');
         })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     };
-    if (saveBtn) saveBtn.addEventListener('click', () => post(chain, 'chain saved & applied'));
+    // The whole list is sent, so it is compared first: another window may have saved a different one since this was read.
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      if (!ready()) return;
+      setMsg('saving…');
+      read().then(st => {
+        const now = JSON.stringify(st.chain);
+        if (now === base || now === JSON.stringify(chain)) return post(chain, 'chain saved & applied');
+        applyStatus(st); setMsg('Not saved: the saved list has changed since you opened this. It is shown now. Make your change again.'); sfx('bad');
+      }).catch(() => { setMsg('Not saved: the station did not answer. Try again.'); sfx('bad'); });
+    });
     if (resetBtn) resetBtn.addEventListener('click', () => post(null, 'reset to environment default'));
   }
 
@@ -8030,12 +8069,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
   // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
-  const TM_TIERS = ['reasoning', 'balanced', 'fast'];
+  const TM_TIERS = ['reasoning', 'balanced', 'fast'], TM_NAMES = { reasoning: 'DEEP', balanced: 'BALANCED', fast: 'FAST' };   // the names on the screen
   function readTierModels() {
     try { const m = JSON.parse(localStorage.getItem(TIER_MODELS_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; }
     catch (_) { return {}; }
   }
-  function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); } catch (_) {} }
+  function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); return true; } catch (_) { return false; } }
   // map[tier] stays a bare model id (0.16.0 reads it); its provider rides in map.via[tier] while that names the same model (app.tierPinFor).
   function tierPinOf(map, tier, active) {
     const v = map[tier], o = (v && typeof v === 'object') ? v : { model: v }, model = String(o.model || '').trim(), via = (map.via && map.via[tier]) || {};
@@ -8046,39 +8085,41 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!form) return;
     const msgEl = body.querySelector('#tm-msg');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
-    const map = readTierModels();
+    let list = null;   // every model that can be picked, once the catalog answered
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
     const MD = (typeof ModelDock !== 'undefined' && ModelDock && ModelDock.catalog) ? ModelDock : null, selOf = tier => body.querySelector('#tm-' + tier);
     const valueOf = pin => MP ? MP.optionValue({ id: pin.model, provider: pin.provider }) : pin.model;
     // Membership is unknown until the catalog answers: rebuild so a temporary saved row never shadows the real one on reopen.
-    const paint = (models, confirmed) => TM_TIERS.forEach(tier => {
+    // Always what is stored now, never a copy from when the page opened: another window may have changed a tier since.
+    const paint = () => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
-      const pin = tierPinOf(map, tier, active);
-      MP.fillOptions(sel, models || [], '(station default)');
+      const pin = tierPinOf(readTierModels(), tier, active);
+      MP.fillOptions(sel, list || [], '(station default)');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
-        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
+        o.textContent = pin.model + '  ·  ' + pin.provider + (list && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
         sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null);   // right under the inherit row
       }
       sel.value = want;
     });
     paint();
     if (!MD) setMsg('Model catalog unavailable — saved choices are preserved.');
-    else MD.catalog({}).then(list => {
-      if (!Array.isArray(list)) throw new Error('catalog unavailable');
-      paint(list, true);
+    else MD.catalog({}).then(models => {
+      if (!Array.isArray(models)) throw new Error('catalog unavailable');
+      list = models; paint();
       if (!list.length) setMsg('No models available. Check AI & MODELS or try again.');
     }).catch(() => { paint(); setMsg('Model catalog unavailable — saved choices are preserved.'); });
     TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel) return;
       sel.addEventListener('change', () => {
         const pick = MP ? MP.parseValue(String(sel.value || '')) : { model: String(sel.value || '').trim(), provider: '' };
-        const via = map.via = (map.via && typeof map.via === 'object') ? map.via : {};
+        const map = readTierModels(), via = map.via = (map.via && typeof map.via === 'object') ? map.via : {};
         if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
-        writeTierModels(map); sfx('click');
-        setMsg(pick.model ? ('✓ ' + tier.toUpperCase() + '-class agents will summon on ' + pick.model + ' via ' + (pick.provider || active)) : ('✓ ' + tier.toUpperCase() + ' follows the station default'), true);
+        const ok = writeTierModels(map); paint(); sfx(ok ? 'click' : 'bad');
+        setMsg(!ok ? 'Could not save: this window’s storage is full or blocked. The lists show what is still saved. Pick again to retry.'
+          : '✓ New ' + TM_NAMES[tier] + ' agents will use ' + (pick.model ? pick.model + ' via ' + (pick.provider || active) : 'the station default'), ok);
       });
     });
   }
@@ -8095,9 +8136,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const msgEl = body.querySelector('#vcm-msg');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
-    let setting = { provider: '', model: '', reasoningEffort: 'none' }, configured = null, catalog = null;
+    let saved = null, configured = null, catalog = null;   // saved: what the station last said is stored
+    let edits = {}, turn = 0, busy = false;   // edits: changed here and not confirmed yet; turn: counts the changes, so an answer from before the last one is not drawn
     const optVal = (provider, model) => model ? (provider || active) + '|' + model : '';
+    const shown = () => Object.assign({ provider: '', model: '', reasoningEffort: 'none' }, saved, edits);
     const paint = () => {
+      const setting = shown();
       if (modelSel) {
         const want = optVal(setting.provider, setting.model);
         modelSel.replaceChildren();
@@ -8118,42 +8162,44 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         modelSel.value = want;
       }
       if (effortSel) {
-        const e = String(setting.reasoningEffort == null ? 'none' : setting.reasoningEffort);
+        const e = String(setting.reasoningEffort);
         if (!Array.from(effortSel.options).some(o => o.value === e)) { const o = document.createElement('option'); o.value = e; o.textContent = e.toUpperCase(); effortSel.appendChild(o); }
         effortSel.value = e;
       }
-      if (hintEl) {
-        hintEl.textContent = !setting.model ? 'Spoken replies use the agent’s own model.'
-          : configured === false ? '⚠ ' + (setting.provider || active) + ' isn’t connected — spoken replies stay on the agent’s model until it is.'
-          : 'Spoken replies run on ' + setting.model + ' via ' + (setting.provider || active) + '.';
+      if (hintEl && saved) {
+        hintEl.textContent = !saved.model ? 'Spoken replies use the agent’s own model.'
+          : configured === false ? '⚠ ' + (saved.provider || active) + ' isn’t connected — spoken replies stay on the agent’s model until it is.'
+          : 'Spoken replies run on ' + saved.model + ' via ' + (saved.provider || active) + '.';
       }
     };
-    const apply = (st) => {
-      if (st && st.setting) setting = st.setting;
-      configured = st ? st.configured : null;
-      paint();
-    };
+    const apply = (st) => { saved = st.setting; configured = st.configured; paint(); };
+    const read = () => { const n = turn; return Harness.api.get('/api/voice/chat-model').then(st => { if (n === turn) apply(st); })
+      .catch(() => { if (n === turn && hintEl) hintEl.textContent = 'Could not read which model is saved. Open Settings again to retry.'; }); };
     if (hintEl) hintEl.textContent = 'reading the voice chat model…';
-    Harness.api.get('/api/voice/chat-model').then(apply)
-      .catch(() => { if (hintEl) hintEl.textContent = 'voice chat model unavailable — the station did not answer'; });
+    read();
     const baseUrl = active === 'custom' && Harness.getBaseUrl ? Harness.getBaseUrl(active) : '';
     Harness.api.get('/api/models/' + encodeURIComponent(active) + (baseUrl ? '?baseUrl=' + encodeURIComponent(baseUrl) : '')).then(j => {
       if (!j || j.error || !Array.isArray(j.models)) throw new Error('catalog unavailable');
       catalog = j.models.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
       paint();
     }).catch(() => { paint(); });
-    const post = () => {
-      const v = modelSel ? String(modelSel.value || '') : '';
-      const cut = v.indexOf('|');
-      const next = { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '', reasoningEffort: effortSel ? String(effortSel.value) : 'none' };
-      setMsg('saving…');
-      Harness.api.post('/api/voice/chat-model', next)
-        .then(({ ok, j }) => {
-          if (!ok) { setMsg((j && j.error) || 'could not save the voice chat model'); sfx('bad'); paint(); return; }
-          apply(j);
-          setMsg('✓ ' + (next.model ? 'spoken replies will use ' + next.model : 'spoken replies use the agent’s model'), true); sfx('click');
-        })
-        .catch(() => { setMsg('the station did not answer'); sfx('bad'); paint(); });
+    // Only what was changed here is sent (the station keeps the rest), one save at a time; a change made meanwhile goes in the next one.
+    const post = async () => {
+      const was = shown(), v = modelSel ? String(modelSel.value || '') : '', cut = v.indexOf('|');
+      if (modelSel && v !== optVal(was.provider, was.model)) Object.assign(edits, { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '' });
+      if (effortSel && effortSel.value !== was.reasoningEffort) edits.reasoningEffort = effortSel.value;
+      turn++; setMsg('saving…');
+      if (busy) return;
+      busy = true;
+      for (let n = 0; n !== turn;) {
+        n = turn;
+        const r = await Harness.api.post('/api/voice/chat-model', Object.assign({}, edits)).catch(() => null);
+        if (n !== turn) continue;
+        edits = {};
+        if (r && r.ok && r.j && r.j.setting) { apply(r.j); setMsg('✓ Voice setting saved.', true); sfx('click'); }
+        else { paint(); setMsg((r && r.j && r.j.error) || 'Not confirmed: the station did not answer. Pick again to retry.'); sfx('bad'); read(); }
+      }
+      busy = false;
     };
     if (modelSel) modelSel.addEventListener('change', post);
     if (effortSel) effortSel.addEventListener('change', post);

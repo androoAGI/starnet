@@ -1883,11 +1883,10 @@ let fallbackSaved = null;   // null = never saved (use env); an array (incl. [])
 function loadFallbackChain() {
   return fallbackStore.load().value;
 }
-function saveFallbackChain() {
+function saveFallbackChain(next) {   // true only when it is on disk; otherwise the list in force stays (each caller says so)
   // null = the user reset to env default: remove the file so a torn/leftover blob can't resurrect a stale chain.
-  if (fallbackSaved == null) { try { fallbackStore.remove(); } catch (_) {} return; }
-  try { fallbackStore.save(fallbackSaved); }   // fsync-durable + .bak last-known-good + normalized read-back proof
-  catch (e) { console.warn('[fallback] persist failed:', (e && e.message) || e); }
+  try { if (next == null) fallbackStore.remove(); else fallbackStore.save(next); fallbackSaved = next; return true; }   // fsync-durable + .bak last-known-good + normalized read-back proof
+  catch (e) { console.warn('[fallback] persist failed:', (e && e.message) || e); return false; }
 }
 // the fallback chain actually in force for a run that DOESN'T carry its own per-run list = saved-or-env.
 function effectiveFallbackChain() { return fallbackChain.resolveChain(ENV_FALLBACK, fallbackSaved); }
@@ -17211,8 +17210,8 @@ async function handleFallbackChain(req, res) {
   const catalog = await warmModelCatalogSet();     // null when cold -> validation skipped (warn, never refuse)
   const v = fallbackChain.validateChainPatch(body, { catalog: catalog });
   if (!v.ok) return json(400, { error: v.error });
-  fallbackSaved = v.present ? v.chain : null;       // present:false = CLEAR -> back to env default
-  saveFallbackChain();                              // durable + .bak (or remove the file on reset)
+  // present:false = CLEAR -> back to env default. Durable + .bak (or remove the file on reset).
+  if (!saveFallbackChain(v.present ? v.chain : null)) return json(507, { ok: false, error: 'Not saved: the station could not write the list, so the saved one stays. Check free disk space and try again.' });
   // echo the fresh status + any unknown-id warnings so the panel can surface them (non-blocking).
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify({
@@ -17224,8 +17223,8 @@ async function handleFallbackChain(req, res) {
 /* ---- GET/POST /api/voice/chat-model — the VOICE CHAT MODEL slot (SETTINGS → Models). GET reports the setting in force,
    whether it is a saved choice, and whether the slot's provider can actually run right now (`configured`, the honest
    boolean — a slot whose provider is signed out is shown as such, and voice turns stay on the agent's model).
-   POST { provider, model, reasoningEffort } saves; { clear:true } restores the shipped default. Applies to the
-   next voice turn, no restart. ---- */
+   POST { provider, model, reasoningEffort } saves, and what it leaves out stays; { clear:true } restores the shipped default.
+   Applies to the next voice turn, no restart. ---- */
 function voiceChatStatus() {
   const s = effectiveVoiceChat();
   let configured = null;   // null = the slot follows the agent's model, so there is nothing of its own to check
@@ -17242,7 +17241,7 @@ function handleVoiceChatStatus(req, res) {
 async function handleVoiceChatSet(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  const v = voiceChatRoute.validatePatch(body);
+  const v = voiceChatRoute.validatePatch(body, effectiveVoiceChat());
   if (!v.ok) return json(400, { error: v.error });
   if (v.setting && v.setting.provider && !getProviderProfile(v.setting.provider)) return json(400, { error: 'unknown provider: ' + v.setting.provider });
   const prev = voiceChatSaved;
@@ -17539,7 +17538,8 @@ async function handleConfigImport(req, res) {
   }
   if (want('fallback')) {
     const models = (sec.fallback && Array.isArray(sec.fallback.models)) ? fallbackChain.cleanChain(sec.fallback.models) : [];
-    fallbackSaved = models; saveFallbackChain(); applied.push('fallback');
+    if (!saveFallbackChain(models)) return json(500, { ok: false, error: 'Not imported: the station could not write the fallback models. Check free disk space and import again.', applied });
+    applied.push('fallback');
   }
   if (want('roster') && Array.isArray(sec.roster)) {
     // MERGE over the live roster: an imported entry updates/adds metadata but preserves the live system prompt
@@ -17617,7 +17617,7 @@ async function handleConfigReset(req, res) {
       try { saveBudgetOverrides({}); }
       catch (_) { return json(500, { ok: false, section, error: 'Spending limit reset could not be confirmed on disk. Try resetting again.' }); }
       applyBudgetCaps(); break;
-    case 'fallback': fallbackSaved = null; saveFallbackChain(); break;
+    case 'fallback': if (saveFallbackChain(null)) break; return json(500, { ok: false, section, error: 'Not reset: the station could not remove the saved fallback models. Check free disk space and try again.' });
     case 'roster': agentRoster.clear(); saveAgentRoster(); break;
     case 'dossier': commanderDossier.offer('', { complete: true }); break;
     case 'permissions': {

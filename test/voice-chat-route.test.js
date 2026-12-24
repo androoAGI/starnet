@@ -33,6 +33,12 @@ const fits = { credentialOk: true, contextLimit: 200000, efforts: null };
   A.ok(!V.validatePatch({ reasoningEffort: 'turbo' }).ok, 'unknown effort refused with a reason');
   A.ok(!V.validatePatch({ model: 'x'.repeat(201) }).ok, 'over-long model refused');
   A.ok(!V.validatePatch('nope').ok, 'non-object refused');
+  const now = { provider: 'openrouter', model: 'x/fast', reasoningEffort: 'low' };
+  A.eq(V.validatePatch({ reasoningEffort: 'high' }, now).setting, { provider: 'openrouter', model: 'x/fast', reasoningEffort: 'high' }, 'only the effort sent: the saved model stays');
+  A.eq(V.validatePatch({ provider: 'openai', model: 'y' }, now).setting, { provider: 'openai', model: 'y', reasoningEffort: 'low' }, 'only the model sent: the saved effort stays');
+  A.eq(V.validatePatch({ model: 'y' }, now).setting.provider, '', 'a model never borrows the provider of the one it replaces');
+  A.eq(V.validatePatch({ provider: '', model: '' }, now).setting, { provider: '', model: '', reasoningEffort: 'low' }, 'the agent\'s own model is a choice that can be sent');
+  A.eq(V.validatePatch({ clear: true }, now), { ok: true, setting: null }, 'clear still clears both');
 }
 
 // ---------- 1b. effort ----------
@@ -113,11 +119,73 @@ const fits = { credentialOk: true, contextLimit: 200000, efforts: null };
   A.ok(/modelSel\.addEventListener\('change', post\)/.test(ui) && /effortSel\.addEventListener\('change', post\)/.test(ui), 'saves on the change');
 }
 
+// ---------- 3b. the Settings row (0.17.0 hold, OV5): a change made before the saved value is read, late answers, two windows, a failed save ----------
+const settingsRow = async () => {
+  const ui = read('frontend/app/stationui.js'), code = require('./_fnbody.js').fnBody(ui, 'function wireVoiceChatModel(body)');
+  A.ok(code && code.length > 1000, 'the row\'s wiring is sliced');
+  const tick = () => new Promise(r => setImmediate(r));
+  let station;   // what the real route keeps
+  const fresh = () => { station = { provider: 'openrouter', model: 'x/saved', reasoningEffort: 'low' }; };
+  /* one window: every answer is given by hand, read() and save() with what the station holds at that moment */
+  const page = (signedIn = true) => {
+    const nodes = { '#vcm-form': {}, '#vcm-hint': {}, '#vcm-msg': {} }, asked = [];
+    for (const which of ['model', 'effort']) {
+      const at = ui.indexOf('<select id="vcm-' + which + '"'), html = ui.slice(at, ui.indexOf('</select>', at)), options = [...html.matchAll(/<option value="([^"]*)"/g)].map(m => ({ value: m[1] }));
+      A.ok(options.length > 0, 'the ' + which + ' list is on the page');
+      nodes['#vcm-' + which] = { options, value: options[0].value, on: {}, replaceChildren() { this.options = []; }, appendChild(o) { this.options.push(o); }, addEventListener(t, f) { this.on[t] = f; } };
+    }
+    const wait = (kind, answer) => new Promise((ok, no) => { asked.push({ kind, ok: () => ok(answer()), no: () => no(new Error('no answer')) }); });
+    const state = () => ({ setting: { ...station }, configured: station.provider ? signedIn : null, saved: true });
+    const api = {
+      get: url => { if (!/voice/.test(url)) return wait('list', () => ({ models: [{ id: 'x/new' }] })); const then = state(); return wait('read', () => then); },
+      post: (url, body) => wait('save', () => { const v = V.validatePatch(body, station); A.ok(v.ok, 'the station takes the change'); station = v.setting; return { ok: true, j: state() }; })
+    };
+    new Function('Harness', 'document', 'sfx', code + '; return wireVoiceChatModel;')({ getProv: () => 'openrouter', api }, { createElement: () => ({}) }, () => {})({ querySelector: q => nodes[q] || null });
+    const answer = async (kind, how) => { const i = asked.findIndex(a => a.kind === kind); A.ok(i >= 0, 'a ' + kind + ' is waiting'); if (i >= 0) asked.splice(i, 1)[0][how || 'ok'](); await tick(); await tick(); };
+    return { answer, waiting: kind => asked.filter(a => a.kind === kind).length, shows: () => [nodes['#vcm-model'].value, nodes['#vcm-effort'].value], hint: () => nodes['#vcm-hint'].textContent, msg: () => [nodes['#vcm-msg'].textContent, nodes['#vcm-msg'].className],
+      pick: (which, value) => { const s = nodes['#vcm-' + which]; A.ok(s.options.some(o => o.value === value), value + ' can be picked'); s.value = value; s.on.change(); } };
+  };
+  fresh(); let p = page();
+  p.pick('effort', 'high'); await p.answer('save');
+  A.eq(station, { provider: 'openrouter', model: 'x/saved', reasoningEffort: 'high' }, 'an effort changed before the saved model was read keeps that model');
+  await p.answer('read'); await p.answer('list');
+  A.eq(p.shows(), ['openrouter|x/saved', 'high'], 'the answer read before the change is not drawn over it');
+  A.ok(/^Spoken replies run on x\/saved/.test(p.hint()), 'and the line under the lists names the saved model');
+
+  fresh(); p = page(); await p.answer('read'); p.pick('effort', 'high'); await p.answer('list');
+  A.eq(p.shows(), ['openrouter|x/saved', 'high'], 'the model list arriving during a save does not put the old effort back');
+  p.pick('model', 'openrouter|x/new'); A.eq(p.waiting('save'), 1, 'one save at a time');
+  await p.answer('save'); A.eq(p.msg()[0], 'saving…', 'not called saved while the newer change is on its way');
+  await p.answer('save'); A.eq([station.model, station.reasoningEffort], ['x/new', 'high'], 'both changes are saved');
+  A.eq(p.msg(), ['✓ Voice setting saved.', 'msg ok'], 'and then said');
+
+  fresh(); const left = page(), right = page(); for (const w of [left, right]) { await w.answer('read'); await w.answer('list'); }
+  left.pick('model', 'openrouter|x/new'); await left.answer('save'); right.pick('effort', 'medium'); await right.answer('save');
+  A.eq([station.model, station.reasoningEffort], ['x/new', 'medium'], 'an effort changed in an older window keeps the model chosen in another');
+  A.eq(right.shows(), ['openrouter|x/new', 'medium'], 'and that window now shows it');
+
+  fresh(); p = page(); await p.answer('read'); await p.answer('list'); p.pick('model', ''); await p.answer('save', 'no');
+  A.ok(/did not answer/.test(p.msg()[0]) && p.msg()[1] === 'msg', 'a save without an answer is not called saved');
+  await p.answer('read'); A.eq(p.shows(), ['openrouter|x/saved', 'low'], 'the lists show what the station holds');
+  p.pick('model', ''); await p.answer('save'); A.eq([station.model, p.msg()[1]], ['', 'msg ok'], 'picked again, it is saved');
+
+  fresh(); p = page(); await p.answer('read'); await p.answer('list'); p.pick('effort', 'high'); p.pick('model', 'openrouter|x/new'); await p.answer('save', 'no'); await p.answer('save');
+  A.eq([station.model, station.reasoningEffort], ['x/new', 'high'], 'a change whose save failed goes in with the next one');
+
+  fresh(); p = page(false); await p.answer('read'); await p.answer('list'); p.pick('effort', 'high'); await p.answer('save');
+  A.ok(/isn’t connected/.test(p.hint()) && !/x\/saved/.test(p.msg()[0]), 'signed out of the voice provider: saved is said, that model is not promised');
+
+  fresh(); p = page(); await p.answer('read', 'no');
+  A.ok(/Could not read/.test(p.hint()), 'a first read without an answer is said'); p.pick('effort', 'high'); await p.answer('save');
+  A.eq([station.model, ...p.shows()], ['x/saved', 'openrouter|x/saved', 'high'], 'a change made then keeps the model and brings the row up to date');
+};
+
 // ---------- 4. the turn is sized as the provider will get it (review round 2, F1) ----------
 // The attachment references expand later, in runOnceCore (expandForRun). Sized unexpanded, a 94 KB attached file counted
 // as 8 tokens instead of ~23,700 and a large turn was routed to a small voice model. The host's own applyVoiceTurnRoute
 // runs here over stubbed provider plumbing and the REAL attachments module and context estimator.
 (async () => {
+  await settingsRow();
   const apply = sidecarFunctionSource('applyVoiceTurnRoute');
   A.ok(apply.length > 0 && apply.length < 9000, 'applyVoiceTurnRoute sliced (' + apply.length + ' chars)');
   A.ok(/attachments\.expandForRun\(/.test(apply) && /est\.estimateMessages\(sized\)/.test(apply), 'the route estimate expands the attachments before it counts them');
