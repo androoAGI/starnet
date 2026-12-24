@@ -7896,8 +7896,8 @@ function lineHopRun(o) {
   if (!sc) return runOnce(o);
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
-const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
-  get: id => LineJobs.get(lineJobsRefresh(), id), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
+const lineReplyRows = (streamId, run) => streamId ? transcriptStore.view('display', streamId, { run, limit: 600 }) : []; const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
+  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows, 100000), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
@@ -15661,7 +15661,7 @@ async function handleLineJobId(req, res, gm) {
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id)))) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15711,7 +15711,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
+      return respondJson(res, 200, { ok: true, job: withRerun(LineJobs.whole(kept, lineReplyRows)) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -20271,7 +20271,7 @@ async function deliverableRows() {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
       status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
-      summary: LineJobs.glance(output, 220), output: output, authored: false, ask: String(job.text || ''),
+      summary: LineJobs.glance(output, 220), output: LineJobs.whole(job).output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }
     };

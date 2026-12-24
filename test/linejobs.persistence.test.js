@@ -58,6 +58,7 @@ function sandbox(seed, configure) {
       LineEntryAdoption: require('../sidecar/routing/line-entry-adoption.js'), chainRunner: require('../sidecar/routing/chain.js').makeChainRunner({}),
       Date: { now: () => 900 }, failNote: (tag, error) => notes.push([tag, String(error && error.message)]),
       reportDomainStoreIssue: tag => status => notes.push([tag, status]), URL,
+      lineReplyRows: () => [],
       withRerun: require('../sidecar/schedule-rerun.js').makeScheduleRerun({ redone: () => false, scheduleOf: () => null, schedule: () => null, liveRun: () => null, scheduler: () => null }),   // these jobs belong to no schedule
       readBody: async req => JSON.stringify(req.body || {}), respondJson: (res, status, body) => Object.assign(res, { status, body }) };
     const adapter = old ? '(change, strict) => lineJobsSet(change(lineJobs), !!strict)' : 'change => lineJobsSet(change)';
