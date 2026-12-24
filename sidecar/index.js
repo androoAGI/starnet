@@ -19132,7 +19132,7 @@ function handleCronUpdate(req, res) {
     });
     const id = String(body.id || '');
     if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
-    const patch = Object.assign({}, body.patch || {});
+    const patch = Object.assign({}, body.patch || {}), behind = cronStore.editBehind(cronStore.getJob(cronJobs, id), patch, body.was); if (behind) return json(409, behind);
     // INJECTION TRIPWIRE — an EDIT is the same surface as a create; without this, a routine could be created
     // clean and then patched into a payload.
     if (Object.prototype.hasOwnProperty.call(patch, 'prompt')) {
@@ -19223,7 +19223,7 @@ function handleCronUpdate(req, res) {
       // so it cannot clobber a concurrent advance and the pause/resume sees the just-updated job.
       await withCronWrite(jobs => {
         const current = cronStore.getJob(jobs, id);
-        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again');
+        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again'); const late = cronStore.editBehind(current, patch, body.was); if (late) throw Object.assign(new Error(late.error), { late });
         let edit = addGrants.length
           ? Object.assign({}, patch, { unattendedGrants: (Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : ((current && current.unattendedGrants) || [])).concat(addGrants) })
           : patch;
@@ -19245,7 +19245,7 @@ function handleCronUpdate(req, res) {
         else if (enabled === false) next = cronStore.pauseJob(next, id);
         return next;
       });
-    } catch (e) { return json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
+    } catch (e) { return e && e.late ? json(409, e.late) : json(500, { error: 'could not save: ' + ((e && e.message) || e) }); }
     // PAUSE ABORTS THE IN-FLIGHT RUN (loops parity — modelSetLoopEnabled): "pause" means stop unattended
     // work NOW, not after up to maxRunMs more spend. Only after the durable write above succeeded, so a
     // failed save never kills a run the store still says is armed.

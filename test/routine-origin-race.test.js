@@ -15,7 +15,7 @@ const end = source.indexOf('// POST /api/cron/remove', start);
     // fix-sec2 review 3: the route reads which unattended grants an edit adds (none here, so no desk confirmation)
     normalizeUnattendedGrants: require('../sidecar/inputpolicy.js').normalizeUnattendedGrants,
     // review2 #2: which grants an edit revokes is the store's own pure reducer (none: this edit changes no run field)
-    cronStore: { getJob: jobs => jobs[0], updateJob: () => { writes++; throw new Error('must not persist invalid state'); },
+    cronStore: { getJob: jobs => jobs[0], editBehind: () => null, updateJob: () => { writes++; throw new Error('must not persist invalid state'); },
       grantsRevokedByEdit: require('../sidecar/cron-store.js').grantsRevokedByEdit },
     // review2 #3: the host's own stale-script check (this routine runs no script, so it never digests one)
     cronScriptDigest: () => { throw new Error('a routine with no script is never digested'); },

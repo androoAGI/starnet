@@ -326,7 +326,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     for (const f of ['prompt', 'script', 'workdir', 'agentId', 'noAgent', 'enabledToolsets', 'skills', 'contextFrom', 'runsLine']) A.ok(scope.indexOf('s.' + f) > 0, 'the desk scope covers ' + f);
     A.ok(/if \(cronStore\.grantsRevokedByEdit\(cronStore\.getJob\(jobs, id\), patch\)\.length\) patch\.unattendedGrants = \[\];/.test(IDX), 'an app\'s schedule save that rewrites the task drops the grants, whoever saves it');
     const fe = read('frontend/app/windows/routines.js');
-    A.ok(/holds \? \{ id, patch, keepGrants: true \} : \{ id, patch \}/.test(fe) && /response\.code === 'desk_confirm_required' \|\| response\.code === 'desk_only'/.test(fe), 'the edit form asks to keep a granted routine\'s permissions, and can save without them when the desk says no');
+    A.ok(/holds \? \{ id, patch, was, keepGrants: true \} : \{ id, patch, was \}/.test(fe) && /response\.code === 'desk_confirm_required' \|\| response\.code === 'desk_only'/.test(fe), 'the edit form asks to keep a granted routine\'s permissions, and can save without them when the desk says no');
     // review2 #3: the yes is for the script's bytes; a changed file does not run, and the run is handed the recorded digest
     const exec = A.fnBody(IDX, 'async function executeCronScript(');
     A.ok(exec.indexOf('cronScriptStale(job)') > 0 && exec.indexOf('cronScriptStale(job)') < exec.indexOf('cronScriptSpec(job)'), 'a script whose bytes changed is refused before anything runs');

@@ -26,10 +26,12 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   const lifted = cut('  const CONTEXT_ID = ', '\n  function deletedWithReaders(') + '\n' + cut('    function runsLine(j)', "    /* THE LAST RUN'S SPEND") + '\n' + cut('    function perFireLine(', '\n    }\n') + '\n    }\n' + cut('    function openEdit(', '\n    }\n') + '\n    }\n';
   const page = new Function('esc', 'scheduleLines', 'roster', 'document', 'listedJobs', 'Harness', 'agentLabel', 'WorkflowsWindow', 'closeEdit', 'let editSaving = false; const EDIT_PROMPT_MAX = 8000, EDIT_BODY_MAX = 65536, human = String, notify = () => {}, sfx = () => {}, refresh = () => {}, utf8Bytes = s => s.length;\n' +
     lifted + '\nreturn { runsLine, openEdit, ownRequest, askedLine, perFireLine };');
-  function open(job) {
+  function open(job, station) {   // station: a store the save goes to; without one every save is taken as it is
     const posts = []; let host = null;
     const p = page(esc, lines, Object.keys(names).map(id => ({ id, name: names[id] })), doc, [job],
-      { api: { why: () => '', post: async (url, body) => { posts.push([url, body]); return { ok: true, j: { job: { ...job, ...body.patch } } }; } } }, id => names[id] || id, { scheduleSummary: () => '' }, () => {});
+      { api: { why: () => '', post: async (url, { was, ...body }) => {
+        posts.push([url, body]); A.eq(Object.keys(was || {}), Object.keys(body.patch), 'each changed field is sent with what the form showed for it');
+        return station ? station(body, was) : { ok: true, j: { job: { ...job, ...body.patch } } }; } } }, id => names[id] || id, { scheduleSummary: () => '' }, () => {});
     p.openEdit({ insertAdjacentElement: (_, h) => { host = doc.documentElement.appendChild(h); } }, job.id, { classList: { add() {} } });
     const press = async q => { host.dispatchEvent({ type: 'click', target: host.querySelector(q) }); await new Promise(r => setTimeout(r, 5)); };
     return { posts, runs: p.runsLine(job), own: p.ownRequest(job), asked: p.askedLine(job).replace(/<[^>]*>/g, ''), spend: p.perFireLine(job), text: host.textContent, has: q => !!host.querySelector(q), of: q => host.querySelector(q)?.value,
@@ -164,6 +166,30 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     };
     await go(true); await go(false);
     A.eq(heard, [['rescheduled — once at 9:00', 'good'], ['rescheduled — once at 9:00. It is paused: press ENABLE so it runs', 'warn']], 'a paused one says it will not run until it is enabled');
+  }
+  /* TWO OPEN FORMS (Codex on c56ba7999, R12-46; 0.16.0 did it too): the second save replaced the first without a word. The station's
+     own rule (cronStore.editBehind, POST /api/cron/update) refuses it once, and the form says what stands there now. */
+  {
+    const Store = require('../sidecar/cron-store.js');
+    let jobs = [{ ...flowJob, prompt: 'Include New York.', contextFrom: undefined }];
+    const station = async ({ id, patch }, was) => {
+      const behind = Store.editBehind(jobs[0], patch, JSON.parse(JSON.stringify(was)));
+      if (behind) return { ok: false, status: 409, j: JSON.parse(JSON.stringify(behind)) };
+      jobs = Store.updateJob(jobs, id, patch, { now: 0, defaultTz: 'UTC' });
+      return { ok: true, j: { job: jobs[0] } };
+    };
+    const a = open({ ...jobs[0] }, station), b = open({ ...jobs[0] }, station), c = open({ ...jobs[0] }, station);
+    a.type('[data-edit-prompt]', 'Only Boston.'); b.type('[data-edit-prompt]', 'Include New York and Denver.');
+    await a.save(); await b.save();
+    A.eq([jobs[0].prompt, b.of('[data-edit-prompt]')], ['Only Boston.', 'Include New York and Denver.'], 'the first save stands, and what the second form typed is still in it');
+    A.ok(/^Not saved: .*changed somewhere else.*Its runs now ask for: “Only Boston\.” Save again to replace that with what you have here, or cancel to keep it\.$/.test(b.said()), 'it says what stands there: ' + b.said());
+    await b.save();
+    A.eq(jobs[0].prompt, 'Include New York and Denver.', 'pressed again with that in view: it is replaced');
+    c.type('[data-edit-name]', 'Mornings'); c.type('[data-edit-context]', ''); await c.save();
+    A.eq([jobs[0].name, jobs[0].prompt], ['Mornings', 'Include New York and Denver.'], 'a form that changed another field is not held up');
+    const gone = { ...jobs[0], contextFrom: ['up1'] };
+    A.eq([Store.editBehind(gone, { contextFrom: ['up2'] }, { contextFrom: null })?.fields, Store.editBehind({ ...gone, contextFrom: [] }, { contextFrom: ['up2'] }, { contextFrom: null }), Store.editBehind(gone, { prompt: 'x' }, undefined),
+      Store.editBehind(gone, { prompt: gone.prompt }, { prompt: 'older' })], [['contextFrom'], null, null, null], 'an empty list is no list; nothing sent along, or the same words already there: nothing to ask');
   }
   A.report('workflow-schedule-edit.test');
 })().catch(e => { console.error(e); process.exit(1); });

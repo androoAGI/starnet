@@ -213,6 +213,14 @@ function boot(port, workspaces, attemptsLeft) {
     A.eq(res.body.job.enabled, true, 'resumed via enabled:true');
     A.eq(res.body.job.state, 'scheduled', 'state scheduled after resume');
     A.ok(res.body.job.nextRunAt, 're-armed nextRunAt on resume');
+    // an edit form that is behind: refused with the routine as it is, never written over it (0.17.0 release hold, R12-46)
+    const now = upd.body.job, form = (name, was) => j('POST', '/api/cron/update', { id, patch: { name }, was });
+    const behind = await form('From a second window', { name: 'As it was before' });
+    A.ok(behind.status === 409 && behind.body.code === 'routine_changed' && behind.body.fields.join() === 'name' && behind.body.job.name === 'Renamed brief', 'a form that showed an older name is refused, with what stands there: ' + JSON.stringify(behind.body).slice(0, 200));
+    const both = await Promise.all([form('First', { name: now.name }), form('Second', { name: now.name })]);
+    A.eq(both.map(r => r.status).sort(), [200, 409], 'two forms sent at the same moment: one is saved, the other is told');
+    const back = await form('Renamed brief', { name: both.find(r => r.status === 200).body.job.name });
+    A.ok(back.status === 200 && back.body.job.name === 'Renamed brief', 'a form that is up to date saves');
     const updMissing = await j('POST', '/api/cron/update', { id: 'nope', patch: { name: 'z' } });
     A.eq(updMissing.status, 404, 'update of an unknown id -> 404');
     const updBadAgent = await j('POST', '/api/cron/update', { id, patch: { agentId: 'bad agent!' } });

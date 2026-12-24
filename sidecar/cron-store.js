@@ -1130,6 +1130,17 @@
     return runChanged(current, patch) ? normGrants(current.unattendedGrants) : [];
   }
 
+  /* AN EDIT FROM A FORM THAT IS BEHIND (0.17.0 release hold, 12-23). The edit form sends what it showed for each field it
+     changes (`was`). When the routine says something else by now, somebody (another window, an agent) changed it after the
+     form was opened: the edit is refused with the routine as it is, so that person can look before they replace it. Fields
+     that already hold what the edit wants are fine. No `was`: nothing to compare, as before. */
+  function editBehind(current, patch, was) {
+    if (!current || !was || typeof was !== 'object') return null;
+    const val = (k, v) => Array.isArray(v) && !v.length ? '' : runValue(k, v), same = (k, a, b) => val(k, a) === val(k, b);   // no list and an empty one are the same
+    const fields = Object.keys(was).filter(k => EDITABLE.includes(k) && Object.prototype.hasOwnProperty.call(patch || {}, k) && !same(k, current[k], was[k]) && !same(k, current[k], patch[k]));
+    return fields.length ? { error: 'this routine was changed somewhere else after this form was opened', code: 'routine_changed', fields, job: current } : null;
+  }
+
   function toEnvelope(jobs, intakeReceiptFor) {
     return { version: ENVELOPE_VERSION, jobs: (jobs || []).map(job => {
       if (typeof intakeReceiptFor !== 'function') return job;
@@ -1147,7 +1158,7 @@
     autoName: autoName,
     keepAutoName: keepAutoName,
     grantsRevokedByAgentEdit: grantsRevokedByAgentEdit,
-    grantsRevokedByEdit: grantsRevokedByEdit,
+    grantsRevokedByEdit: grantsRevokedByEdit, editBehind,
     RUN_FIELDS: RUN_FIELDS,
     pauseJob: pauseJob,
     resumeJob: resumeJob,

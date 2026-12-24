@@ -888,6 +888,11 @@
       sayRequest();
       contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
+      // What this form showed for each field. The station refuses a change to a field that says something else by now, and the
+      // form then says what stands there: another window's or an agent's edit is never replaced unseen (12-23).
+      const shown = { name: job.name || '', prompt: job.prompt || '', agentId: job.agentId || '', contextFrom: job.contextFrom || [] };
+      const nowSays = { name: v => 'The name is now “' + v + '”.', prompt: v => (flow ? 'Its runs now ask for: “' : 'The instructions now say: “') + v + '”', agentId: v => 'It now runs as ' + agentLabel(v || 'agent') + '.',
+        contextFrom: v => (v || []).length ? 'It now reads from ' + contextNames(v, listedJobs) + '.' : 'It no longer reads from other routines.' };
       host.addEventListener('click', async ev2 => {
         const action = ev2.target.closest('button[data-edit]'); if (!action) return;
         if (editSaving) return;
@@ -923,7 +928,16 @@
           // own SAVE WITHOUT ITS PERMISSIONS button, shown with the reason, never a native dialog.
           // routine-deps: a NEW upstream is new text for them too; letting one go (or reordering) keeps them with no question
           const holds = !withoutGrants && Array.isArray(job.unattendedGrants) && job.unattendedGrants.length > 0 && ('prompt' in patch || 'agentId' in patch || ('contextFrom' in patch && ctx.adds.length > 0));
-          const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, keepGrants: true } : { id, patch });
+          const was = Object.fromEntries(Object.keys(patch).map(k => [k, shown[k]]));
+          const response = await Harness.api.post('/api/cron/update', holds ? { id, patch, was, keepGrants: true } : { id, patch, was });
+          if (!response.ok && response.j && response.j.code === 'routine_changed') {
+            const now = response.j.job || {};
+            errorEl.textContent = 'Not saved: this routine was changed somewhere else while this form was open. ' + (response.j.fields || []).map(k => nowSays[k] ? nowSays[k](now[k]) : '').filter(Boolean).join(' ') +
+              ' Save again to replace that with what you have here, or cancel to keep it.';
+            errorEl.hidden = false; sfx('bad');
+            for (const k of response.j.fields || []) shown[k] = now[k];
+            return;
+          }
           if (holds && !response.ok && (response.code === 'desk_confirm_required' || response.code === 'desk_only' || response.code === 'desk_locked')) {
             errorEl.textContent = 'Not saved: ' + Harness.api.why(response) + ', so this routine cannot keep its unattended permissions through this change. ' +
               'You can save it without them: it keeps running on its schedule, but no longer does what it was allowed to do with nobody watching.';
