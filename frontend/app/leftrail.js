@@ -526,7 +526,7 @@
     const w = width();
     dragging = true; moved = false; downX = e.clientX; grab = e.clientX - w; pendingW = null;
     document.body.classList.add('col-resizing');
-    seam.classList.add('crew-held');
+    seam.classList.add('crew-held', 'crew-hand');   // crew-hand: the focus below came from the hand, so the grip rests when it leaves
     try { seam.setPointerCapture(e.pointerId); } catch (_) {}
     say(w);
     e.preventDefault();
@@ -563,7 +563,9 @@
     click('close');
   });
   seam.tabIndex = 0;
+  seam.addEventListener('blur', () => seam.classList.remove('crew-hand'));
   seam.addEventListener('keydown', e => {
+    seam.classList.remove('crew-hand');
     if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
     e.preventDefault();
     const w = width(), all = stops();

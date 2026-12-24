@@ -240,9 +240,10 @@ const RAIL = readFrontendFile('app/crewrail.js');
 }
 {
   // fold() on a stand-in list: which rows it hides, what the disclosure says, when the free slot shows.
-  const row = (id, special) => { const cls = new Set(); return { id, dataset: { id }, cls, classList: { toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)), contains: c => cls.has(c) }, matches: () => !!special, querySelector: () => null }; };
-  const run = ({ size, cols = 3, shelf = false, query = '', ids, feed = 0, away = [], tags = [], full = false, open = [] }) => {
-    const list = ids.split('').map(id => row(id, open.includes(id))), attrs = {};
+  const row = (id, special, mark) => { const cls = new Set(); return { id, dataset: { id }, cls, classList: { toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)), contains: c => cls.has(c) }, matches: () => !!special,
+    querySelector: sel => (!mark ? null : sel.includes('.ws-pin') ? mark === 'pin' || null : sel.includes('.' + mark) || null) }; };
+  const run = ({ size, cols = 3, shelf = false, query = '', ids, feed = 0, away = [], tags = [], full = false, open = [], unseen = '', failed = '', pin = '' }) => {
+    const list = ids.split('').map(id => row(id, open.includes(id), unseen.includes(id) ? 'unseen' : failed.includes(id) ? 'failed' : pin.includes(id) ? 'pin' : '')), attrs = {};
     const d = { page: { querySelectorAll: () => list }, feed: { childElementCount: feed }, more: { setAttribute: (k, v) => { attrs[k] = v; } }, plus: {}, away: new Set(away), tags: new Map(tags.map(t => [t, 'Question'])), full };
     const dressed = [];
     vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols, shelf, query, flat: () => size === 'wide' && (shelf || !!query), setText: (n, v) => { n.text = v; }, dress: (_, rows) => dressed.push(...rows) })(d);
@@ -253,6 +254,16 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq(run({ size: 'wide', cols: 4, ids: 'ab' }), { seen: 'ab', more: '', plus: true, dressed: 'ab' }, 'a row with room left offers a new chat');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcd', feed: 2 }).seen, 'a', 'jobs and decisions take their places in that row first');
   A.eq(run({ size: 'wide', cols: 2, ids: 'abcd', tags: ['d'], open: ['c'] }).seen, 'abcd', 'the open chat and one that waits are never folded away');
+  // what must stay in sight past the first row brings the next chats along: no row is left with a hole while others are folded away
+  A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', open: ['h'] }), { seen: 'abcdeh', more: 'Show 2 more', plus: false, dressed: 'abcdeh' }, 'an open chat far down stands in a full second row');
+  A.eq(run({ size: 'wide', cols: 4, ids: 'abcdefgh', open: ['h'] }), { seen: 'abcdefgh', more: '', plus: false, dressed: 'abcdefgh' }, 'a second row that takes them all leaves nothing to show');
+  A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', feed: 1, open: ['h'] }).seen, 'abcdh'.slice(0, 5), 'a decision beside them counts as one of the row');
+  A.eq(run({ size: 'wide', cols: 3, ids: 'abcdefgh', open: ['h'], full: true }), { seen: 'abcdefgh', more: 'Show fewer', plus: false, dressed: 'abcdefgh' }, 'the key folds them again');
+  // new and failed chats: two rows of cards, and the foot counts what it keeps
+  A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefghij', unseen: 'cdefg', failed: 'hi' }), { seen: 'abcd', more: 'Show 6 more · 3 new · 2 failed', plus: false, dressed: 'abcd' }, 'months of unread chats do not push the rest of the crew off the panel');
+  A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', unseen: 'h' }), { seen: 'abch', more: 'Show 4 more', plus: false, dressed: 'abch' }, 'one new chat far down is still seen at once');
+  A.eq(run({ size: 'wide', cols: 2, ids: 'abcdefgh', pin: 'defgh' }), { seen: 'abcdefgh', more: '', plus: false, dressed: 'abcdefgh' }, 'pinned chats stay, however many');
+  A.eq(run({ size: '', ids: 'abcdefg', unseen: 'fg' }), { seen: 'abcfg', more: 'Show 2 more', plus: false, dressed: 'abcfg' }, 'the names keep every new chat in sight, as ever');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcd', away: ['b'] }), { seen: 'acd', more: '', plus: false, dressed: 'acd' }, 'a shipped chat stands on the shelf, not among the live cards');
   A.eq(run({ size: '', ids: 'abc', away: ['b'] }).seen, 'abc', 'the names list keeps it, as ever');
   A.eq(run({ size: 'wide', cols: 2, query: 'x', ids: 'abcd' }), { seen: 'abcd', more: '', plus: false, dressed: 'abcd' }, 'a search folds nothing away');
@@ -425,6 +436,44 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq([card(chat, []).said, reads], ['plan the pier', 2], 'and again when the chat moved on');
   files.push({ aid: 'agent', path: 'a.png' });
   A.eq([card(chat, []).file.root, card(chat, []).file.root, reads], ['C:/site', 'C:/site', 3], 'a picture whose folder only the history names has it every time');
+}
+
+{
+  // A reply in one running text: what its layout kept apart stays apart, and no mark of the layout is left.
+  const APPJS = read('app/app.js'), one = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + '\nrailInline', {});
+  for (const [from, to] of [
+    ['Three are out of date:\n\n- the pricing page\n- the FAQ\n- the footer\n\nWant me to fix them?', 'Three are out of date: the pricing page · the FAQ · the footer · Want me to fix them?'],
+    ['Here it is:\n\n| Item | Cost |\n|---|:---:|\n| Rent | 900 |', 'Here it is: Item, Cost · Rent, 900'],
+    ['```js\nconst a = b * c;\nrun();\n```\nThat line was wrong.', 'const a = b * c; run(); That line was wrong.'],
+    ['# Report\n\nAll **green**, see `my_file_v2.pdf`.\nNothing left.', 'Report · All green, see my_file_v2.pdf. Nothing left.'],
+    ['1. Open it\n2. Press __Save__\n   and wait\n\n---\nDone', '1. Open it · 2. Press Save and wait · Done'],
+    ['> quoted\n> twice', 'quoted · twice'], ['_yes_ (*really*)', 'yes (really)'], ['5 * 3 = 15', '5 * 3 = 15'], ['', ''], ['---', '']
+  ]) A.eq(one(from), to, 'reads as text: ' + JSON.stringify(from));
+  const cards = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + functionSourceIn(APPJS, 'railExcerpt') + '\nrailExcerpt', {});
+  A.eq([cards({ role: 'assistant', content: 'One. Two [here](x).' }), cards({ role: 'assistant', content: 'One. Two [here](x).' }, true), cards({ role: 'user', content: 'go' }, true)], ['One.', 'One. Two here.', 'You: go'], 'the names keep the first sentence, a card has room for the rest');
+  A.ok(cards({ role: 'assistant', content: 'x '.repeat(900) }, true).length <= 320, 'and still an end');
+}
+{
+  // A failed chat wears the word on its card, so its text is the agent's own when it said something about it.
+  const STRIP = read('app/contextstrip.js'), say = m => vm.runInNewContext(functionSourceIn(STRIP, 'card') + '\ncard', { snapshot: () => ({ files: [], ...m }), past: () => ({ goal: '', roots: new Map() }), visual: () => false, leaf: f => f, facts: new Map(), App: { railReply: () => m.reply } })({}, []).said;
+  A.eq([say({ status: 'last run failed', failed: true, reply: 'Sign in again.' }), say({ status: 'last run failed', failed: true, reply: '' }), say({ status: 'Reading', reply: 'old' })], ['Sign in again.', 'last run failed', 'Reading'], 'the reply of a failed run, else that it failed');
+  A.ok(/\.ws-dot\.failed ~ \.ws-meta \{[^}]*content: 'Failed'/.test(read('css/crew-wide.css')), 'and the card says Failed');
+}
+{
+  // The tip of an edge: beside its grip, never while it is pulled, and not again for the hand that just pressed it.
+  const nodes = {}, on = {}, timers = [];
+  const el = (id, kids) => { const n = { id, attrs: { 'data-tip': 'Drag wider' }, isConnected: true, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, hidden: false, hasAttribute: k => k in n.attrs, getAttribute: k => (k in n.attrs ? n.attrs[k] : null), setAttribute(k, v) { n.attrs[k] = v; }, removeAttribute(k) { delete n.attrs[k]; },
+    closest: s => (s.includes('data-tip]') ? n : null), contains: x => x === n || x === n.grip, querySelector: () => n.grip || null, matches: () => true, getBoundingClientRect: () => n.box, ...kids }; return n; };
+  const card = el('tip', { box: { left: 0, top: 0, width: 280, height: 50 } });
+  const grip = { getBoundingClientRect: () => ({ left: 400, top: 480, width: 16, height: 88 }) }, seam = el('seam', { box: { left: 400, top: 84, width: 12, height: 880 }, grip });
+  const doc = { body: { style: {}, appendChild() {} }, createElement: () => card, addEventListener: (t, f) => (on[t] ||= []).push(f) };
+  const Tip = vm.runInNewContext(read('app/tooltip.js') + '\n;Tooltip', { window: { innerWidth: 1920, innerHeight: 1032, addEventListener() {} }, setTimeout: f => timers.push(f), clearTimeout: () => { timers.length = 0; } });
+  Tip.init(doc);
+  const send = (t, e = {}) => { (on[t] || []).forEach(f => f({ target: seam, buttons: 0, ...e })); timers.splice(0).forEach(f => f()); return card.hidden ? '' : card.style.top; };
+  A.eq(send('pointerover'), '421px', 'the tip stands above the grip, not above a seam as tall as the window');
+  A.eq([send('pointerdown'), send('focusin'), send('pointerover', { buttons: 1 }), send('pointerover')], ['', '', '', ''], 'pressed, pulled and let go, the edge has nothing to explain');
+  send('pointerout', { relatedTarget: null });
+  A.eq(send('pointerover'), '421px', 'the next visit does');
 }
 
 /* ---- the window it replaced is gone, and the page wires the new sheet ---- */

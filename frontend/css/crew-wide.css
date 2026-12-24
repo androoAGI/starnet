@@ -19,8 +19,10 @@
 #screen-game .crew-resizer .crew-stop.crew-stop-at { background: #fff; }
 #screen-game .crew-resizer.crew-held .crew-say { display: flex; }
 #screen-game .crew-resizer.crew-held .crew-stop:not([hidden]) { display: block; }
+/* One edge is held: the other one's grip stays dark (app-features.css lights every grip during a drag). */
+#screen-game .crew-resizer.crew-held ~ #chat-panel #comms-resizer .col-resizer-grip { opacity: 0; }
 #screen-game .crew-resizer:focus-visible { outline: none; }
-#screen-game .crew-resizer:focus-visible .col-resizer-grip { opacity: 1; }
+#screen-game .crew-resizer:focus-visible:not(.crew-hand) .col-resizer-grip { opacity: 1; }
 /* The grip is a chrome key let into the seam. It lights while the edge is held, pointed at or on the keyboard. */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-grip {
   position: relative; flex: none; width: 16px; height: 88px; opacity: 1; border: 0; border-radius: 8px; corner-shape: round;
@@ -32,7 +34,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer .col-resizer-g
   content: ''; position: absolute; inset: 26px 5px;
   background: repeating-linear-gradient(180deg,#05080b 0 2px,rgba(255,255,255,.4) 2px 3px,transparent 3px 6px);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer:is(:hover,.crew-held,:focus-visible) .col-resizer-grip { background: var(--vx-cap-on); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game .crew-resizer:is(:hover,.crew-held,:focus-visible:not(.crew-hand)) .col-resizer-grip { background: var(--vx-cap-on); }
 
 /* ---- back to the names: the fold key's own look, with two arrows ---- */
 #left #crew-narrow[hidden] { display: none !important; }
@@ -68,13 +70,21 @@ html body #screen-game #left#left.cf-on:is(.cf-mid,.cf-wide):not(.cf-browse) #cf
     color: var(--deck-muted,var(--text));
   }
   &.sel > .cf-said { color: color-mix(in srgb,var(--vx-core,var(--ph-bright)) 60%,#fff); }
+  /* A chat that failed says so where its age would be, as one that waits says what it wants. */
+  #left:not(.cf-shelf) & > .ws-dot.failed ~ .ws-meta { font-size: 0 !important; &::after { content: 'Failed'; font-size: 16px; line-height: 16px; } }
   & > .cf-pic { grid-area: pic; object-fit: cover; object-position: center; box-shadow: 0 0 0 1px #000; background: #05070a; }
+}
+
+/* The line that shows an agent's archived chats is printed like the foot below it. It was 11px beside 17px of reply. */
+html body #screen-game #left#left.cf-on:not(.cf-browse) #cf-stack #workstreams > .ws-arch-row {
+  padding: 5px var(--cf-edge,8px) 5px var(--cf-lamp-x,22px); border: 0; font: 16px/1.2 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase; color: var(--cf-quiet,var(--ph-dim));
+  &:hover { color: #fff; background: rgba(var(--ph-rgb),.12); }
 }
 
 /* ---- MEDIUM: the last reply under each chat ---- */
 html body #screen-game #left#left.cf-on.cf-mid:not(.cf-browse) #cf-stack :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
   --cf-lead: var(--cf-lamp-x,22px);
-  grid-template-columns: var(--cf-lead) minmax(0,1fr) auto auto; grid-template-rows: auto !important;
+  grid-template-columns: var(--cf-lead) minmax(0,1fr) auto auto; grid-template-rows: minmax(27px,auto) !important;
   grid-template-areas: "dot title pin meta" ". said said said" ". group group group" ". runs runs runs";
   padding: 5px var(--cf-edge,8px) 7px 0 !important; align-content: center;
   & > .ws-title { font: 19px/1.2 'VT323',monospace !important; }
@@ -82,7 +92,7 @@ html body #screen-game #left#left.cf-on.cf-mid:not(.cf-browse) #cf-stack :is(#ws
   & > .ws-runs { grid-area: runs; justify-self: start; }
   &.cf-has {
     grid-template-columns: var(--cf-lead) 76px minmax(0,1fr) auto auto;
-    grid-template-areas: "dot pic title pin meta" ". pic said said said" ". pic group group group" ". . runs runs runs";
+    grid-template-areas: "dot pic title pin meta" ". pic said said said" ". . group group group" ". . runs runs runs";
     & > .cf-pic { display: block; width: 66px; height: 48px; border-radius: 4px; align-self: center; }
   }
 }
@@ -114,8 +124,11 @@ html body #screen-game #left#left.cf-on.cf-wide:not(.cf-browse) #cf-stack {
     & .cf-who { max-height: 2.56em; }
     & .cf-count {
       position: static; transform: none; justify-self: start; margin-top: 5px; text-align: left; font-size: 16px; line-height: 1.3; color: var(--deck-muted,var(--text)) !important;
+      & > b { font-weight: 400; color: var(--vx-core,var(--ph-bright)); }
       &::after { content: none !important; }
     }
+    /* The level stands on the names' card. Here the corner is the actions key's. */
+    & .crew-room { display: none; }
   }
   /* its chats */
   & .cf-drawer { align-self: stretch; margin: 0 1px 0 0; border-radius: 0 var(--cw-round) var(--cw-round) 0; transition: none; }

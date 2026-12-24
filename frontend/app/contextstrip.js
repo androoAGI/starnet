@@ -266,7 +266,8 @@ const ContextStrip = (() => {
       for (const f of m.files) f.root ||= p.roots.get(f.aid+' '+f.path) || '';
     }
     const file=m.files.find(f=>visual(f.path)) || null;
-    const said=m.status || (m.reply && (App.railReply ? App.railReply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
+    // A chat that failed wears the word (crew-wide.css), so its text is free for what the agent said about it.
+    const said=(m.failed && m.reply ? '' : m.status) || (m.reply && (App.railReply ? App.railReply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
     const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;
     return {file,said,check};
   }

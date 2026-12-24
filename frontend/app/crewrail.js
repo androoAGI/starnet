@@ -80,7 +80,7 @@ const CrewRail = (() => {
         // Agents that were open only because the panel was wide are shut at once, not one by one.
         for(const [id,d] of drawers) if(!expanded.has(id) && !d.page.contains($('ws-wrap'))) {d.root.remove();drawers.delete(id);}
         if(search.value.trim() && !mode) browse('find',true);
-      }
+      } else if(current() && !shut.has(current())) expanded.add(current());   // the replies come with the drag: at least one agent shows its own
     }
     render();
   }
@@ -259,6 +259,7 @@ const CrewRail = (() => {
       item.insertAdjacentHTML('afterbegin','<span class="ws-menu-glyph">'+RailIcons.svg(icon)+'</span>');
     }
     rooms.before(access);
+    for(const kind of ['pointerover','focusin']) stack.addEventListener(kind,quietTip);
     stack.addEventListener('scroll',()=>{
       closeActions();
       if(tail && !stack.getAnimations({subtree:true}).some(a=>a.transitionProperty==='grid-template-rows')) reserveEnd();
@@ -649,9 +650,17 @@ const CrewRail = (() => {
     // Names: three. Cards: the first row of them, whatever stands there beside the chats.
     const keep=wide?Math.max(0,cols-d.feed.childElementCount):3;
     // An archived chat is only in the list because its own line was pressed: it is never folded away behind a second one.
+    const told='.ws-dot:is(.failed,.unseen)';
     const older=flat()?[]:items.filter((row,i)=>i>=keep && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
-      !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou,.failed,.unseen),.ws-pin,.ws-runs'));
+      !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou),.ws-pin,.ws-runs') && (wide || !row.querySelector(told)));
+    if(wide && older.length) {
+      // A card is a tall thing: what is new or failed keeps an agent to two rows, and the foot counts the rest of it.
+      // Cards stand in whole rows, so one that has to stay in sight past the first brings the next chats along, not a hole.
+      const standing=()=>items.length-older.length+d.feed.childElementCount;
+      for(const row of older.filter(row=>row.querySelector(told)).slice(0,Math.max(0,cols*2-standing()))) older.splice(older.indexOf(row),1);
+      older.splice(0,(cols-standing()%cols)%cols);
+    }
     const folded=new Set(d.full?[]:older);
     for(const row of items) row.classList.toggle('cf-older',folded.has(row));
     // Tab enters the list at one row. It is never one that is folded away.
@@ -663,7 +672,8 @@ const CrewRail = (() => {
     }
     d.more.hidden=!older.length;
     if(older.length) {
-      setText(d.more,d.full?'Show fewer':'Show '+older.length+' more');
+      const of=(dot,word)=>{const n=wide?older.filter(row=>row.querySelector('.ws-dot.'+dot)).length:0;return n?' · '+n+' '+word:'';};
+      setText(d.more,d.full?'Show fewer':'Show '+older.length+' more'+of('unseen','new')+of('failed','failed'));
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
     // An agent a search found by name can have no chat at all. Its row still offers the first one.
@@ -737,6 +747,15 @@ const CrewRail = (() => {
       const card=$('station-tip');
       if(card && !card.hidden) setText(card,tip.slice(0,Tooltip.MAX_LEN));
     }
+  }
+  // Replies and cards show the whole name and say the rest themselves. A tip that only repeats them would lie over the card
+  // above, so it is kept for a name that is cut. Asked as the pointer or the keyboard arrives, before the tip is (tooltip.js).
+  function quietTip(e) {
+    const row=e.target.closest?.('.ws-row');
+    if(!row || row.closest('#cf-stack')!==stack) return;
+    if(row.hasAttribute('title')) {row.dataset.tip=row.getAttribute('title');row.removeAttribute('title');}
+    const t=size && !mode && row.querySelector(':scope > .ws-title');
+    row.toggleAttribute('data-no-tip',!!t && t.scrollHeight<=t.clientHeight+1 && t.scrollWidth<=t.clientWidth+1);
   }
   function preview(d,mine,needs) {
     // Use the same typography and row geometry for other open agents.
@@ -1002,7 +1021,7 @@ const CrewRail = (() => {
     if(!initialized && active && !aid && App.railView()==='sessions') {
       initialized=true;
       const owner=active.agentId||'agent';
-      if(rowFor(owner) && RoomScope.showsAgent(owner)) {choose(owner);return;}
+      if(rowFor(owner) && RoomScope.showsAgent(owner)) {if(size==='mid' && !shut.has(owner)) expanded.add(owner);choose(owner);return;}
     }
     initialized=true;
     if(App.railView()==='projects' && !mode) mode='projects';
@@ -1012,6 +1031,7 @@ const CrewRail = (() => {
     left.classList.toggle('cf-searching',searching);
     left.classList.toggle('cf-projects',mode==='projects');
     left.classList.toggle('cf-wait',waiting);
+    left.classList.toggle('cf-shelf',shelf);
     menu.querySelector('[data-cf=back]').hidden=!mode;
     // A result whose chat was renamed or deleted (from its own options, or elsewhere) is looked up again.
     if(searching && Array.from($('ws-search-results')?.querySelectorAll('.ws-search-hit[data-id]') || []).some(li=>{
@@ -1064,7 +1084,8 @@ const CrewRail = (() => {
       let badge=row.querySelector('.cf-count');
       if(!badge) {badge=document.createElement('span');badge.className='cf-count';badge.setAttribute('aria-hidden','true');row.append(badge);}
       const open=!searching && (wide || expanded.has(id));
-      setText(badge,(mine.length || !work.length?String(mine.length)+(wide?mine.length===1?' chat':' chats':''):'')+(pins.has(id)?' ◆':''));
+      const count=(mine.length || !work.length?mine.length+(wide?mine.length===1?' chat':' chats':''):'')+(pins.has(id)?' ◆':'');
+      if(badge.textContent!==count) badge.innerHTML=wide?count.replace(/^\d+/,'<b>$&</b>'):count;
       badge.classList.toggle('cf-pinned',pins.has(id));
       badge.classList.toggle('cf-alert',alert);
       row.setAttribute('aria-expanded',String(open));

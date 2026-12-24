@@ -94,7 +94,7 @@
        before hide(), which holds the only clearTimeout. Brush a tipped control and flick away and the card
        still popped up ~200ms later beside a control the pointer had already left, then sat there until the
        next element boundary, click, scroll or keypress. `pending` is that missing record. */
-    let anchor = null, timer = null, pending = null;
+    let anchor = null, timer = null, pending = null, pressed = null;
     const zoom = () => {
       const z = parseFloat(doc.body && doc.body.style ? doc.body.style.zoom : '');
       return z > 0 ? z : 1;
@@ -124,8 +124,9 @@
       card.classList.remove('show');
       const z = zoom();
       /* (org pass 10-14, P28 polish) a tip on a thin part of a larger instrument — the topbar COMMANDER chip's 2px XP bar — places
-         against the instrument (its [data-tip-host]), so the card never lands on that instrument's own 'Lv 1' */
-      const host = el.closest ? el.closest('[data-tip-host]') : null;
+         against the instrument (its [data-tip-host]), so the card never lands on that instrument's own 'Lv 1'. The other way
+         round, a seam as tall as the window places its tip against the grip in it: above the seam is the title bar */
+      const host = (el.closest ? el.closest('[data-tip-host]') : null) || (el.querySelector ? el.querySelector('[data-tip-host]') : null);
       const a = (host || el).getBoundingClientRect(), t = card.getBoundingClientRect();
       const p = place(
         { left: a.left / z, top: a.top / z, width: a.width / z, height: a.height / z },
@@ -144,6 +145,8 @@
     function enter(ev, immediate) {
       const el = ev.target && ev.target.closest ? ev.target.closest('[title],[data-tip]') : null;
       if (!el || el === anchor || el === pending) return;
+      // Under a held button (a seam being dragged) and on the control just pressed there is nothing left to explain.
+      if (el === pressed || (!immediate && ev.buttons)) return;
       const text = adopt(el);
       // adopt() first (it silences the OS bubble); then no card over an open dock menu
       if (!text || el.getAttribute('aria-expanded') === 'true') return;
@@ -163,16 +166,17 @@
       enter(ev, true);
     });
     doc.addEventListener('pointerout', ev => {
+      const to = ev.relatedTarget;
+      if (pressed && !(to && pressed.contains && pressed.contains(to))) pressed = null;   // left it: the next visit is a new glance
       // A tip that is merely PENDING must be cancellable too — that is the whole ghost-card bug.
       const from = anchor || pending;
       if (!from) return;
-      const to = ev.relatedTarget;
       if (to && from.contains && from.contains(to)) return;   // still inside the same anchor
       hide();
     });
     doc.addEventListener('focusout', hide);
     // any commitment (click, drag, scroll, typing) ends the glance — a tooltip must never linger over work
-    doc.addEventListener('pointerdown', hide, true);
+    doc.addEventListener('pointerdown', ev => { hide(); pressed = ev && ev.target && ev.target.closest ? ev.target.closest('[title],[data-tip]') : null; }, true);
     doc.addEventListener('wheel', hide, { capture: true, passive: true });
     doc.addEventListener('scroll', hide, true);
     doc.addEventListener('keydown', hide, true);

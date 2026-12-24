@@ -682,11 +682,11 @@
        child of #stage-wrap — the tube clips (overflow:hidden), so anything hung in the gap from
        inside it is cut away. Placed in the centre area and pulled left, it sits ON the seam the
        eye sees, exactly like #comms-resizer does. See .crew-resizer in app.css. -->
-  <div id="crew-resizer" class="crew-resizer" title="Drag wider for last replies, then chat cards · double-click to go back" role="separator" aria-orientation="vertical" aria-label="Resize crew rail"><span class="col-resizer-grip"></span></div>
+  <div id="crew-resizer" class="crew-resizer" title="Drag wider for last replies, then chat cards · double-click to go back" role="separator" aria-orientation="vertical" aria-label="Resize crew rail"><span class="col-resizer-grip" data-tip-host></span></div>
 
   <aside id="chat-panel">
     <span class="silver-rim" aria-hidden="true"></span>
-    <div id="comms-resizer" class="col-resizer" title="drag to resize COMMS" role="separator" aria-orientation="vertical" aria-label="Resize COMMS panel"><span class="col-resizer-grip"></span></div>
+    <div id="comms-resizer" class="col-resizer" title="drag to resize COMMS" role="separator" aria-orientation="vertical" aria-label="Resize COMMS panel"><span class="col-resizer-grip" data-tip-host></span></div>
     <h3 class="cf-comms-head"><span id="comms-title">COMMS</span><span class="h3-right"><span class="dim" id="chat-status" role="status" aria-live="polite" aria-atomic="true">offline</span><span class="chat-elapsed" id="chat-elapsed" aria-hidden="true"></span><button id="comms-hud" type="button" hidden aria-label="Open the HUD" title="HUD: fold StarNet into a small panel that stays above your game or video (Ctrl+Shift+H)">HUD</button></span></h3>
     <!-- AGENT LINE (chat.js): pick which roster agent you're talking to + a truthful readout of that agent's
          current model. The <select> options + the model text are filled from the LIVE roster (App.agents),

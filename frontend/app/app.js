@@ -5052,8 +5052,8 @@ const App = (() => {
       const g = step.replace(/\s+/g, ' ').trim();
       return '↻ Goal step: ' + (g.length > 147 ? g.slice(0, 146).trimEnd() + '…' : g);
     }
-    const text = latest.content
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    const links = latest.content.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    const text = whole ? railInline(links) : links
       .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s*)/g, ' ')
       .replace(/[*_\x60]/g, '')
       .replace(/\s+/g, ' ').trim();
@@ -5061,6 +5061,23 @@ const App = (() => {
     const excerpt = sentence && !whole ? sentence[0].trim() : text, cap = whole ? 320 : 160;
     const short = excerpt.length > cap ? excerpt.slice(0, cap - 3).trimEnd() + '…' : excerpt;
     return (latest.role === 'user' ? 'You: ' : '') + short;
+  }
+  // A reply's own shape, told in one running text: the items of a list, the rows of a table and a heading stay apart (·),
+  // the bars, the rules and the fence around code are left out. A name with an underscore in it keeps it.
+  function railInline(content) {
+    const parts = [];
+    let open = false;
+    for (const raw of content.split('\n')) {
+      const line = raw.trim();
+      if (!line || /^(?:\x60{3}|~{3})/.test(line) || /^[|:\s-]*-{3,}[|:\s-]*$/.test(line)) { open = false; continue; }
+      const row = /^\|.*\|$/.test(line), item = /^(?:[-*+]|\d+[.)])\s/.test(line);
+      const text = (row ? line.split('|').map(c => c.trim()).filter(Boolean).join(', ') : line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*)/, ''))
+        .replace(/\*\*|__|\x60/g, '').replace(/(^|[\s(])[*_]+(?=\S)/g, '$1').replace(/(\S)[*_]+(?=[\s).,!?:;]|$)/g, '$1').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      if (open && !row && !item && text === line.replace(/\s+/g, ' ')) parts[parts.length - 1] += ' ' + text; else parts.push(text);
+      open = !row && !/^#{1,6}\s/.test(line);
+    }
+    return parts.reduce((all, part) => !all ? part : all + (/[.!?:;,\u2026][\x22\x27\u201d\u2019)]*$/.test(all) ? ' ' : ' · ') + part, '');
   }
   function railModelFull(w) { return (w.lastModel || '').trim(); }
   function railRowLabel(w, st, project = false) {
