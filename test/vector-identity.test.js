@@ -529,7 +529,7 @@ A.ok(!/var\(--vx-slot(-hot)?\)/.test(cssI), 'nothing inside a window wears the l
 const paneI = ruleBy('background: var(--vx-pane);');
 A.eq(named(paneI.sel), ['ag-hero', 'ag-mission', 'ag-growth-hero', 'ag-achievements', 'ag-reflection-panel', 'ag-next-challenge', 'cf-group', 'cd-sec', 'cd-overview', 'cd-brief', 'cd-record',
   'q-return-card', 'q-life-goal', 'q-commander-growth', 'q-evolution', 'q-track', 'q-progress-section', 'q-refresh-options', 'q-metric-editor', 'q-card',
-  'cc-card', 'nf', 'nf-setting', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
+  'cc-card', 'ext-editor', 'up-head', 'up-card', 'rt-out', 'nf', 'nf-setting', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
   'platform-guide', 'ch-preferences', 'ch-setup', 'ch-connection', 'ch-bots', 'perm-master', 'perm-glance', 'perm-agent', 'perm-fold', 'settings-group',
   'mkt-fam', 'mkt-dossier', 'mkt-roster'].sort().join(' '),
   'every card in every window is one pane: the dossier, quests, work sheets, manual, connect, notification rows and switches, settings and market');
@@ -537,7 +537,7 @@ A.ok(/border-radius: 10px !important;/.test(paneI.body) && /box-shadow: var\(--v
   'a pane is fill, shadow and a 10px corner only: a card keeps its own border colour, so a gold wait, a red failure edge or an armed row still says so');
 // readouts
 const readI = ruleBy('background: var(--vx-well); box-shadow: var(--vx-read-shadow);');
-A.eq(named(readI.sel), ['perk', 'cf-card', 'cf', 'cf-body', 'cd-stat', 'cd-rec', 'cd-brief-text', 'stat-cell', 'ns-cell', 'ag-level-badge', 'ag-portrait-well', 'brief-block', 'up-mini',
+A.eq(named(readI.sel), ['perk', 'cf-card', 'cf', 'cf-body', 'cd-stat', 'cd-rec', 'cd-brief-text', 'stat-cell', 'ns-cell', 'ag-level-badge', 'ag-portrait-well', 'brief-block', 'up-mini', 'up-empty', 'fg-read',
   'bp-streak', 'bp-chal', 'q-journal-count', 'gx-well', 'gx-station',
   'fb-empty', 'dlv-head-strip', 'dlv-empty', 'empty-state', 'cc-filters', 'cc-details-body', 'ob-addr', 'fm-note', 'diag-pre',
   'key-row', 'key-mask', 'mkt-scoutlog', 'mkt-consent-strip', 'mkt-fam-consent'].sort().join(' '),
@@ -547,14 +547,15 @@ A.ok(new RegExp(W + ' \\.gx-tro\\.off:not\\(\\.q-card\\) \\{ background: var\\(-
   && new RegExp(W + ' \\.gx-tro\\.on:not\\(\\.q-card\\) \\{ background: var\\(--vx-tile\\); box-shadow: var\\(--vx-tile-shadow\\); \\}').test(cssI),
   'a trophy not yet earned sits in a recess and an earned one on a lifted tile of quiet glass (earned stays visible, and its dim words stay readable: the bright list slot took them from 6.0:1 to 4.7:1); a quest card that is also a trophy stays a pane');
 // tiles
-const TILES = ' :is\\(\\.ag-item, \\.ag-setup-row, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.ch-sum-row, \\.mkt-card, \\.mkt-rec, \\.mkt-build, \\.wfw-tile, \\.q-mission, \\.set-bd\\)';
+const TILES = ' :is\\(\\.ag-item, \\.ag-setup-row, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.ch-sum-row, \\.mkt-card, \\.mkt-rec, \\.mkt-build, \\.wfw-tile, \\.q-mission, \\.set-bd, \\.ext-choice, \\.lp-shape, button\\.fg-row, \\.ob-chip\\)';
 const tileI = ruleI(TILES);
 A.ok(/\{\s*background: var\(--vx-tile\);\s*box-shadow: var\(--vx-tile-shadow\);\s*\}/.test(tileI),
   'anything you press to choose is a glass tile, fill and shadow only (a colour swatch keeps its own colour, a tile its own border)');
-A.ok(new RegExp(W + TILES + ':is\\(:hover, :focus-visible\\):not\\(:is\\(\\.sel, \\.selected, \\.on, \\[aria-pressed="true"\\], \\[disabled\\]\\)\\) \\{\\s*background: var\\(--vx-tile-hot\\);\\s*\\}').test(cssI),
+A.ok(new RegExp(W + TILES + ':is\\(:hover, :focus-visible\\):not\\(:is\\(\\.sel, \\.selected, \\.on, \\[aria-pressed="true"\\], \\[aria-expanded="true"\\], \\[disabled\\]\\)\\) \\{\\s*background: var\\(--vx-tile-hot\\);\\s*\\}').test(cssI),
   'a tile brightens under the pointer or the keyboard; a chosen or disabled tile does not answer');
 A.ok(new RegExp(W + ' :is\\(\\.ag-item, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.mkt-card, \\.q-mission, \\.set-bd\\):is\\(\\.sel, \\.selected, \\[aria-pressed="true"\\]\\),\\s*'
-  + W + ' :is\\(\\.dlv-proj, \\.wfw-tile\\)\\.on \\{\\s*background: var\\(--vx-pick\\);\\s*box-shadow: var\\(--vx-pick-shadow\\);\\s*\\}').test(cssI),
+  + W + ' :is\\(\\.dlv-proj, \\.wfw-tile, \\.lp-shape, \\.fg-row, \\.ob-chip\\)\\.on,\\s*'
+  + W + ' \\.ext-choice\\[aria-expanded="true"\\] \\{\\s*background: var\\(--vx-pick\\);\\s*box-shadow: var\\(--vx-pick-shadow\\);\\s*\\}').test(cssI),
   'the chosen tile wears the pick (its ring and lit edge over dark glass): a chosen tile never looks like its neighbours and never disappears under the tile');
 // fields
 const fieldI = ruleI(' input:is\\(\\[type="number"\\], \\[type="password"\\], \\[type="url"\\], \\[type="email"\\], \\[type="tel"\\], \\[type="date"\\], \\[type="time"\\]\\):not\\(\\[readonly\\]\\)');
@@ -1304,9 +1305,10 @@ for (const f of [...scriptsIn('frontend/app'), ...scriptsIn('frontend/js')]) {
     }
   });
 }
-const FOUR = { 'app/windows/connectors.js notice': 'github-device-code', 'app/bootguard.js wrap': 'bootguard-fatal', 'app/hint.js bubble': 'hint-bubble', 'app/widgets.js ghost': 'wg-drag' };
-A.eq(Object.keys(FOUR).filter(s => !hung.some(h => h.site === s && h.toks.includes(FOUR[s]))).join(' | '), '',
-  'the sweep sees the four pieces the first one missed, under the names their modules give them');
+const THREE = { 'app/bootguard.js wrap': 'bootguard-fatal', 'app/hint.js bubble': 'hint-bubble', 'app/widgets.js ghost': 'wg-drag' };
+A.eq(Object.keys(THREE).filter(s => !hung.some(h => h.site === s && h.toks.includes(THREE[s]))).join(' | '), '',
+  'the sweep sees the three pieces the first one missed that still hang on the page, under the names their modules give them');
+A.ok(!hung.some(h => h.toks.includes('github-device-code')), 'the GitHub sign-in code stands in its window since 2026-12-24, never on the page');
 A.ok(hung.length >= 35, 'and every other piece the scripts hang on the page (' + hung.length + ')');
 A.eq(hung.filter(h => h.toks.length ? !h.toks.some(t => NOT_A_PANEL[t]) && !reached(h.toks) : !NOT_A_PANEL[h.site]).map(h => h.at + ' ' + (h.toks.join('.') || '(no name: ' + h.site.split(' ')[1] + ')')).join(' | '), '',
   'every piece a script hangs on <body> is reached by the look as it hangs there, or listed in NOT_A_PANEL with its reason; an element the sweep cannot name is reported, never skipped');
@@ -1315,7 +1317,7 @@ A.eq(Object.keys(NOT_A_PANEL).filter(k => !hung.some(h => h.site === k || h.toks
 const selsMiss = selsOf(cssMiss);
 // #bootguard-startup: the startup card (GitHub #203) is built from the boot failure card's parts and wears its look
 const MISSED = ['.github-device-code', '#bootguard-fatal', '#bootguard-startup', '> .hint-bubble:not(.dock-tip)', '> .wg-drag', '#screen-game :is(#topbar, #bottombar) .widget-rail .wg'];
-A.ok(selsMiss.length >= 30, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
+A.ok(selsMiss.length >= 24, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
 A.eq(selsMiss.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsMiss.filter(x => !MISSED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
   'and each is about one of the four pieces or the widget readings on the rails, by its exact name: .wg never reaches .wg-add or the library');
@@ -1323,15 +1325,11 @@ A.eq(stray(cssMiss, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside
 A.ok(!/\[class/.test(cssMiss) && !/@/.test(cssMiss) && !/[;{\s]filter:\s/.test(cssMiss) && !/#stage-wrap/.test(cssMiss), 'it has no [class] selector, no at-rule and no filter, and styles nothing under #stage-wrap');
 A.ok(!/animation|transition|display:|visibility|content: '[^']|position:|transform|opacity: (?!1;)|z-index|pointer-events/.test(cssMiss),
   'it adds no motion, writes no word and sets no display; each module keeps its own placement, dim, drag lift and fade: a piece the module hides stays hidden');
-A.eq((cssMiss.match(/font-family:[^;]*;/g) || []).join(' | '), 'font-family: inherit;', 'the one typeface it touches is the sign-in code’s, the browser’s own monospace until now: it takes the station’s face');
-A.ok(/\.github-device-code code \{[^}]*font-family: inherit;/.test(cssMiss), 'and that is the code to copy');
-A.eq((cssMiss.match(/!important/g) || []).length, 4, 'only the sign-in dialog needs !important: four paints');
-A.ok(/\.github-device-code \{[^}]*border: 0 !important;[^}]*#161b21 100%\) !important;[^}]*0 0 0 100vmax rgba\(0, 0, 0, \.6\) !important;[^}]*color: var\(--text\) !important;/.test(cssMiss),
-  'the sign-in dialog paints its card inline, so the look out-ranks an inline style there (border, fill, ring, ink) and only there; its dim still rides last in the ring');
-A.ok(/notice\.style\.cssText = '[^']*background:#17140e;[^']*border:1px solid var\(--gold[^']*box-shadow:0 0 0 100vmax #0009/.test(read('frontend/app/windows/connectors.js')),
-  'and the module still paints that card, hairline and dim inline: the reason for the four (drop them when the inline paint goes)');
-A.ok(/\.github-device-code code \{[^}]*var\(--vx-well\)/.test(cssMiss) && /\.github-device-code \[data-device-copy\] \{[^}]*var\(--vx-cap\)/.test(cssMiss) && /\.github-device-code \.mc-acts \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /\.github-device-code \.mc-acts \.bb \{[^}]*var\(--vx-cap\)/.test(cssMiss),
-  'the code to copy sits in a well, COPY CODE is a cap, OPEN GITHUB and CANCEL are caps on one seat');
+A.eq((cssMiss.match(/font-family:[^;]*;/g) || []).join(' | '), '', 'it touches no typeface (the sign-in code takes the station’s face in app-windows.css, for every look)');
+A.eq((cssMiss.match(/!important/g) || []).length, 0, 'and nothing needs !important: the sign-in code no longer paints itself inline');
+A.ok(/\.github-device-code code \{[^}]*var\(--vx-well\)/.test(cssMiss), 'the code to copy sits in a well');
+A.ok(/:is\(\.cc-card, \.ext-editor, \.up-head, \.up-card, \.rt-out,/.test(read('frontend/css/vector.css')) && !/github-device-code[^\n]*style|notice\.style\.cssText/.test(read('frontend/app/windows/connectors.js')),
+  'its card is a pane of the window like the forms beside it, painted by no inline colour');
 A.ok(/#bootguard-fatal \.bgf-card \{[^}]*0 0 0 2px #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-head \{[^}]*inset 0 -3px 0 #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-list \{[^}]*inset 3px 0 0 var\(--warn\)/.test(cssMiss)
   && /#bootguard-fatal \.bgf-pre \{[^}]*var\(--vx-well\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \.bgf-reload \{ background: var\(--vx-cap-on\);/.test(cssMiss),
   'the boot failure card is a bay with its head on the chrome lip, what failed a tile lit in the warning colour, the report a well, its keys caps on a seat, RELOAD the lit cap');

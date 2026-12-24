@@ -70,6 +70,8 @@
 .ext-editor { padding: 16px; margin: 12px 0 20px; border: 1px solid var(--ui-edge);
   border-radius: var(--r-sm); background: var(--panel); box-shadow: var(--ui-well); }
 .ext-workspace [hidden] { display: none; }
+.github-device-code:focus { outline: 0; }
+.github-device-code code { display: inline-block; margin: 0 8px 0 4px; font-family: inherit; font-size: 28px; line-height: 1.2; letter-spacing: 3px; color: var(--ph-bright); vertical-align: middle; user-select: all; }
 .ext-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .ext-editor-head b { color: var(--ph-bright); font-size: 18px; font-weight: normal; }
 .ext-editor label, .ext-details label { display: block; color: var(--text); margin: 7px 0 2px; font-size: 14px; }

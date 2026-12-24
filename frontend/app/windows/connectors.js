@@ -1188,7 +1188,11 @@
         overview.textContent = 'Service status unavailable'; overview.hidden = false;
         body.querySelector('#mc-notices').textContent = '';
         listEl.innerHTML = '<div class="mc-detail">Could not read connections. Retry when the station is available.</div>';
-      }
+      } finally { kyPlatformsRefresh(); }   // CONNECTED PLATFORMS on the same page shows these connections too
+    }
+    // "✓ connected" from an earlier press is no longer true once a service is removed or switched
+    function clearDone() {
+      for (const el of [msgEl, ccMsgEl, kyMsgEl]) if (el.classList.contains('ok')) { el.classList.remove('ok'); el.textContent = ''; }
     }
     // EVERY JSON EXCHANGE HERE IS Harness.api.post (truthful acks, 2026-11-03): a refusal is the station's answer, worded by
     // Harness.api.why, and "connected" / "saved" appear only on r.ok. The bare postJSON helper threw the Response away at
@@ -1200,7 +1204,7 @@
        `(await fetch(u)).json()` resolves on 4xx/5xx: a JSON error body parses fine, `j.groups` comes back
        undefined, and the panel prints "no platform directory available" / "No keyed platform connected yet" —
        a CONFIRMED EMPTY over a read that never succeeded. A non-JSON error (the plain-text `forbidden token`
-       a 403 returns) throws instead, and the catch printed "sidecar offline — start it", which is the opposite
+       a 403 returns) throws instead, and the catch printed "offline — start it", which is the opposite
        of true: the station answered, it just refused. Both readings send a Commander to fix the wrong thing —
        or to re-add a key they already have.
 
@@ -1216,7 +1220,7 @@
     // the one honest sentence for a failed read: offline vs the station refusing/erroring.
     const readFailLine = (res, offlineMsg) => res.offline
       ? '<div class="mc-detail">' + esc(offlineMsg) + '</div>'
-      : '<div class="mc-detail">couldn\'t read this from the station' + (res.status ? ' (HTTP ' + res.status + ')' : '') + ' — it is running, so this is not a start-it problem. Retry, and check the station log if it persists.</div>';
+      : '<div class="mc-detail">The station answered, but could not read this list' + (res.status ? ' (error ' + res.status + ')' : '') + '. Open this tab again to try once more. If it stays, restart StarNet.</div>';
     async function removeConnector(id, btn) {
       if (btn) btn.disabled = true;
       try {
@@ -1225,7 +1229,7 @@
           notify('Connector "' + id + '" was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); if (editing === id) resetForm(); ccRefresh();
+          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1281,7 +1285,7 @@
         const r = await Harness.api.post('/api/connectors', { id, transport: c.transport, enabled: cb.checked }, CONNECT_WAIT);
         if (!r.ok) {
           cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
-        } else sfx('tick');
+        } else { sfx('tick'); rowMsgs.delete(id); clearDone(); }
       }
       catch (e) { cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       cb.disabled = false;
@@ -1471,7 +1475,9 @@
         clickup: 'Tasks, docs & spaces'
       };
       const warning = e.releaseDeferred || e.signInAvailable === false || e.signInHeld || e.unattendedSupported === false;
-      const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service' : brief[cardId] || chip[1];
+      // the row says what the service is for; how it is set up is on the key beside it
+      const about = brief[cardId] || e.blurb || chip[1];
+      const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service · ' + about : about;
       const codeSignIn = e.deviceFlow && !warning && !e.installed;
       const name = e.id === 'gmail-app-password' && !e.installed ? 'Gmail' : e.name;
       return '<div class="cc-card' + (e.installed ? ' cc-on' : '') + '" data-id="' + esc(cardId) + '"' + alias +
@@ -1482,7 +1488,7 @@
             platformMeta + '</div>' : '') +
           '<details class="cc-details"><summary aria-label="Connection details for ' + esc(e.name) + ' — ' + esc(note) + '">' +
             '<span class="cc-head">' + ccSeal(e) + '<span class="cc-identity"><b>' + esc(name) + '</b></span></span>' +
-            '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '">' + esc(note) + '</span></summary>' +
+            '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '" data-tip="' + esc(note) + '">' + esc(note) + '</span></summary>' +
             '<div class="cc-details-body">' +
               (codeSignIn ? '' : '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>') +
               '<div class="cc-blurb">' + esc(e.blurb) + '</div>' +
@@ -1778,17 +1784,20 @@
       if (H.scopeOf) H.scopeOf(body).own('cc-signin-' + id, () => { stopCcPoll(id); ccPending.delete(id); ccPendingWin.delete(id); ccAttempts.delete(id); });   // close stops the wait at once
     }
     async function ccDeviceSignIn(id, out, device, controller) {
-      const notice = document.createElement('dialog');
+      // the question stands in this window, right above the line that reports it, as Google's does
+      body.querySelectorAll('.github-device-code').forEach(node => node.remove());
+      const notice = document.createElement('section');
       notice.className = 'ext-editor mc-form github-device-code';
+      notice.setAttribute('role', 'group');
       notice.setAttribute('aria-label', 'Sign in with GitHub');
-      notice.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:24px;background:#17140e;color:var(--ph,#ddbd83);border:1px solid var(--gold,#ac853e);z-index:10000;box-shadow:0 0 0 100vmax #0009';
-      notice.innerHTML = '<strong>CONNECT GITHUB</strong><p>1. Copy this code: <code style="font-size:20px;user-select:all">' + esc(device.userCode) + '</code> <button class="bb sm" data-device-copy>COPY CODE</button></p>' +
+      notice.tabIndex = -1;   // a click on its words keeps the keyboard, and Escape, in here
+      notice.innerHTML = '<strong>CONNECT GITHUB</strong><p>1. Copy this code: <code>' + esc(device.userCode) + '</code> <button class="bb sm" data-device-copy>COPY CODE</button></p>' +
         '<p>2. Open GitHub, enter the code, and approve StarNet’s repository, organization and workflow access.</p>' +
         '<p>3. Return here. StarNet will check and save your connection on this device.</p>' +
         '<div class="mc-acts"><button class="bb sm" data-device-open>OPEN GITHUB</button><button class="bb sm" data-device-cancel>CANCEL</button></div><p data-device-status role="status"></p>';
-      document.body.appendChild(notice); notice.showModal();
-      notice.addEventListener('cancel', ev => { ev.preventDefault(); ccCancelSignIn(id); });
-      const progress = message => { out.textContent = message; notice.querySelector('[data-device-status]').textContent = message; };
+      out.before(notice); out.textContent = '';   // the card says how it goes until it is gone, then this line says how it ended
+      notice.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); ccCancelSignIn(id); } });
+      const progress = message => { notice.querySelector('[data-device-status]').textContent = message; };
       const copy = notice.querySelector('[data-device-copy]');
       copy.addEventListener('click', () => {
         U.copyText(device.userCode).then(ok => { copy.textContent = ok ? 'COPIED' : 'SELECT CODE ABOVE'; });   // the one clipboard
@@ -1800,7 +1809,14 @@
       };
       notice.querySelector('[data-device-open]').addEventListener('click', open);
       notice.querySelector('[data-device-cancel]').addEventListener('click', () => ccCancelSignIn(id));
-      const remove = () => notice.remove();
+      const remove = () => {
+        const held = notice.contains(document.activeElement); notice.remove();
+        if (!held) return;
+        const q = (window.CSS && CSS.escape ? CSS.escape(id) : id);   // the keyboard goes back to the key that asked
+        const key = (out === ccMsgEl ? ccListEl.querySelector('.cc-card[data-id="' + q + '"] button[data-cc-act]') : listEl.querySelector('.mc-row[data-id="' + q + '"] button[data-act="resign"]'));
+        if (key) key.focus({ preventScroll: true });
+      };
+      notice.scrollIntoView({ block: 'center' }); copy.focus({ preventScroll: true });
       controller.signal.addEventListener('abort', remove, { once: true });
       try {
         await open();
@@ -1821,7 +1837,7 @@
         if (!controller.signal.aborted && body.isConnected) { out.textContent = 'GitHub code expired. Sign in again to get a new code.'; notify(out.textContent, 'bad'); }
       } catch (_) { if (!controller.signal.aborted) { out.textContent = 'Could not finish GitHub sign-in. Please try again.'; notify(out.textContent, 'bad'); } }
       finally {
-        controller.signal.removeEventListener('abort', remove); notice.remove();
+        controller.signal.removeEventListener('abort', remove); remove();
         Harness.api.post('/api/connectors/oauth/cancel', { id, attemptId: device.attemptId }).catch(() => {});
         if (ccAttempts.get(id) && ccAttempts.get(id).attemptId === device.attemptId) {
           ccPending.delete(id); ccAttempts.delete(id); ccPendingWin.delete(id); ccResetSignBtn(id);
@@ -1990,9 +2006,12 @@
       const head = body.querySelector('#ky-plat-head'); if (head) head.hidden = !on;
       const mine = body.querySelector('#ky-mine-head'); if (mine) mine.hidden = !on;
     }
+    let kyPlatTurn = 0;
     async function kyPlatformsRefresh() {
       try {
+        const turn = ++kyPlatTurn;   // two changes in a row: only the newest read may draw
         const [cRes, gRes] = await Promise.all([readJSON('/api/connectors'), readJSON('/api/connectors/catalog')]);
+        if (turn !== kyPlatTurn) return;
         // The CONNECTORS read is what decides "you have none" — if it failed, say so instead of asserting zero.
         // The catalog is only display sugar (names); a failed catalog degrades labels, never the count.
         if (!cRes.ok) { kyPlatShown(true); kyPlatEl.innerHTML = readFailLine(cRes, 'The station is not answering. Your connections show here once it is back.'); return; }
@@ -2036,7 +2055,7 @@
           '<span class="set-row mc-enable"><input type="checkbox" data-ky-act="toggle"' + (k.enabled ? ' checked' : '') + ' aria-label="Enable key ' + esc(k.name) + '"></span>' +
           '<b>' + esc(k.name) + '</b> <span class="dim">' + esc(op ? '1Password' : k.last4) + '</span>' +
           '<span class="mc-state" style="color:' + state[0] + '">' + state[1] + '</span></div>' +
-        '<div class="mc-url dim">env var <code>' + esc(k.envVar) + '</code>' + docs + '</div>' +
+        '<div class="mc-url dim">agents read it as <code>' + esc(k.envVar) + '</code>' + docs + '</div>' +
         (op ? '<div class="mc-url dim">from <code>' + esc(k.ref) + '</code>' + (k.refReady && k.refReadAt ? ' · read ' + kyReadAgo(k.refReadAt) : '') + '</div>' +
           (k.refError && !notYet ? '<div class="mc-url" style="color:' + (k.refReady ? 'var(--gold)' : 'var(--bad)') + '">' + esc(k.refError) + '</div>' : '') : '') +
         // THE UNATTENDED GRANT, stated plainly. `enabled` = an agent may spend this while you watch;
@@ -2045,10 +2064,10 @@
         '<div class="set-row ky-auto"><input type="checkbox" data-ky-act="autonomy"' + (k.autonomous ? ' checked' : '') +
           (k.enabled && unattendedSupported ? '' : ' disabled') + ' aria-label="Allow unattended use of ' + esc(k.name) + '">' +
           '<span class="dim">' + (!unattendedSupported
-            ? 'watched sessions only — ' + esc(k.unattendedReason || 'unattended use is unsupported')
+            ? 'Used only while you watch: ' + esc(k.unattendedReason || 'it does not work without you')
             : (k.autonomous
-              ? 'usable in scheduled &amp; messaged runs' + (op ? ' while 1Password can answer without you (unlocked, or a service account)' : '')
-              : 'watched sessions only — tick to allow scheduled &amp; messaged runs')) + '</span></div>' +
+              ? 'Schedules and messages may use it too' + (op ? ' while 1Password can answer without you (unlocked, or a service account)' : '')
+              : 'Used only while you watch. Switch on to let schedules and messages use it too.')) + '</span></div>' +
         '<div class="mc-acts"><button class="bb xs danger" data-ky-act="remove">✕ REMOVE</button></div>' +
       '</div>';
     }
@@ -2102,7 +2121,7 @@
           const r = await Harness.api.post('/api/servicekeys/remove', { id });
           const j = r.j || {};
           if (!r.ok || (j.error && !j.ok)) { kyMsgEl.classList.remove('ok'); kyMsgEl.textContent = '✕ ' + (r.ok ? j.error : Harness.api.why(r)) + ' — the key was NOT removed'; sfx('bad'); }
-          else { sfx('tick'); notify('Key removed'); }
+          else { sfx('tick'); notify('Key removed'); clearDone(); }
         } catch (_) { kyMsgEl.classList.remove('ok'); kyMsgEl.textContent = '✕ could not reach the station — the key was NOT removed'; sfx('bad'); }
         ccRefresh(); kyRefresh();
       }
@@ -2130,7 +2149,6 @@
       cb.disabled = false;
       ccRefresh(); kyRefresh();
     });
-    kyPlatformsRefresh();
     kyRefresh();
     // panes mount once and tab clicks only toggle visibility — re-poll both lists when the Commander
     // lands on KEYS, so a connector keyed on the CATALOG tab moments ago shows up without a window reopen.
