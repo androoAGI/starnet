@@ -41,5 +41,16 @@ const AGAIN = '↻ Try again', DOOR = '▸ OPEN AI & MODELS';
   A.eq([runs(q).length, !!runs(q)[1].body.recovery, buttons(q)], [2, true, []], 'the run goes on by itself: the button is gone while it works');
   await runs(q)[1].end('There are 4.'); await q.settle(); A.eq(buttons(q), [], 'and after it went well');
   await q.go(q.chat('Other', 'mira')); await q.go(work); A.eq(buttons(q), [], 'also when the chat is opened again');
+  // an agent without a desk: the desk line under it asks its own thing, it does not take the button away (12-24)
+  for (const [how, stop] of [['failed', (at, r) => fail(at, r, 'HTTP 503 upstream unavailable')], ['stopped', (_, r) => r.end('', 'cancelled')]]) {
+    const q = await open(); const mine = q.chat('Stamps', 'mira'), desk = () => [...q.document.querySelectorAll('.choice')].map(b => b.textContent);
+    q.App.needsWorkstation = id => id === 'mira'; await q.go(mine);
+    await q.send('count the stamps'); await stop(q, runs(q)[0]); await q.settle();
+    await q.go(q.chat('Other', 'finn')); await q.go(mine);
+    A.eq(desk(), [AGAIN, '▤ PLACE ITS DESK', 'later'], how + ', another chat and back: Try again still stands, the desk line under it');
+    [...q.document.querySelectorAll('.choice')].find(b => b.textContent === AGAIN).click(); await q.settle();
+    A.eq([runs(q).length, runs(q)[1].said, desk().includes(AGAIN)], [2, 'count the stamps', false], how + ': and it runs that message');
+    await runs(q)[1].end('There are 3 stamps.'); await q.settle();
+  }
   A.report('old-try-again');
 })();

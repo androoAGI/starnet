@@ -3019,7 +3019,7 @@ const Chat = (() => {
     // owed, so the next open of this chat says so again (it stops for good the moment the desk exists).
     const chips = choices([{ label: '▤ PLACE ITS DESK', value: 'desk' }, { label: 'later', value: 'later', skip: true }], item => {
       if (item && item.value === 'desk' && App.openDeskPlacement) { prompt.d.dataset.placing = '1'; App.openDeskPlacement(id); }
-    });
+    }, { beside: true });
     if (chips) chips.classList.add('comms-desk-prompt');
   }
 
@@ -12609,7 +12609,7 @@ const Chat = (() => {
     // beat simply goes unanswered, exactly as if the Commander never clicked, which every caller tolerates
     if (liveVoiceCall()) return;
     clearEmptyState();
-    clearChoices();   // chips are a focused prompt, never a background layer behind the next question
+    if (!(opts && opts.beside)) clearChoices();   // chips are a focused prompt, never a background layer behind the next question (beside: the desk line, no question: what stands above it keeps its keys)
     const rowEl = document.createElement('div'); rowEl.className = 'choice-row';
     activeChoiceRows.add(rowEl);
     let done = false;
