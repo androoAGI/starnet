@@ -309,5 +309,15 @@ function launch(store, opts) {
     A.eq(went, [['shown', 'updates']], 'SETTINGS › OPEN UPDATES shows the UPDATES tab, never a second SYSTEM window over the first');
   }
 
+  // ---- AGY-19: the page is written at the size of its neighbours in SYSTEM, in the theme's own colours, matte ----
+  {
+    const css = require('fs').readFileSync(require('path').join(__dirname, '../frontend/css/style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]*\.up-[a-z][^{}]*)\{([^}]*)\}/g)].filter(m => !/quit-guard/.test(m[1]));
+    A.ok(rules.length > 20, 'the page has its rules');
+    const small = rules.filter(m => (m[2].match(/font-size:\s*(\d+)px/) || [])[1] < 16).map(m => m[1].trim());
+    A.eq(small, [], 'nothing on it is under 16 px');
+    A.eq(rules.filter(m => /#[0-9a-f]{3,8}\b|rgba\(\d|box-shadow|text-shadow/i.test(m[2])).map(m => m[1].trim()), [], 'every colour is the theme’s, and nothing glows');
+  }
+
   A.report('update-center-truth');
 })().catch(e => { console.error(e); process.exit(1); });
