@@ -73,7 +73,7 @@ async function fire(jobId, runId, h, outcome, reason) {
     A.ok(W.get('cron-u0'), 'and one that did not finish');
     A.eq(W.get('cron-s0'), null, 'a stopped fire (no NEEDS YOU row) is still a receipt and goes');
     const r = rowOf('cron-f0');
-    A.ok(r && /routine "Nightly report" failed/.test(r.what), 'its NEEDS YOU row is still there: ' + (r && r.what));
+    A.ok(r && /schedule "Nightly report" failed/.test(r.what), 'its NEEDS YOU row is still there: ' + (r && r.what));
     A.ok(rowOf('cron-q0') && rowOf('cron-q0').oc === 'asked' && rowOf('cron-u0') && rowOf('cron-u0').oc === 'out_of_budget', 'and the question and the unfinished fire keep theirs, in their own words');
     A.eq(firesOf('nightly').length, KEEP + 3, 'the routine holds its newest ' + KEEP + ' plus the three that wait on the Commander');
     // the Commander opens the failure: it has done its job, and the next prune lets it go (its transcript stays on the station)
