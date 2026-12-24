@@ -9,6 +9,7 @@ const WorkflowStrip = (() => {
     const drafts = new Map(), checking = new Map(), inboxes = new Map();
     const R=ui.routes;
     let draftNo=Date.now(), allRooms=false, receipt=null, undoKey='', matchKeys=null;
+    let shelf={open:false,sure:'',gone:null,note:''}, shelfTimer=null;   // the archived workflows at the end of the list
     let page='', activity=null, request=0, floorReview=null;
     async function monitor() {
       const token=++request;
@@ -592,10 +593,11 @@ const WorkflowStrip = (() => {
       const roomId=allRooms?'':scope();
       const rows=[];
       const show=receipt || Array.from(checking.values()).reverse().find(o=>!roomId || display(o.room)===roomId);
+      const here=(key,r)=>!roomId || display(r)===roomId || !!f.lines.find(l=>l.key===key)?.route?.rooms.some(id=>display(id)===roomId);
+      const chain=tasks=>tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
       const add=(key,r,title,tasks,status,timing,action,routeKey=key)=>{
-        if ((roomId && display(r)!==roomId && !f.lines.find(l=>l.key===routeKey)?.route?.rooms.some(id=>display(id)===roomId)) ||
-            (matchKeys && !matchKeys.has(routeKey))) return;
-        const route=tasks.map(t=>t.aid?'<span'+crewInk(t.aid)+'>'+esc(name(t.aid))+'</span>':'Choose agent').join(' → ');
+        if (!here(routeKey,r) || (matchKeys && !matchKeys.has(routeKey))) return;
+        const route=chain(tasks);
         const recent=show?.key===key;
         const flag=checking.has(key) ? (checking.get(key).state==='saving'?'Saving…':'Check save') : status;
         rows.push({recent, html:'<button type="button" '+action+'="'+esc(key)+'"'+(recent?' class="ws-recent"':'')+'>'+
@@ -633,7 +635,10 @@ const WorkflowStrip = (() => {
         '<span>'+esc(show.message)+'</span>'+(show.state==='failed'?'<button data-recheck="'+esc(show.key)+'">Check again</button>':
           show.state==='confirmed' && show.record.row?btn('resolve','Place workflow ›'):
           show.state==='confirmed' && show.record.grow?btn('undo-grow','Undo expansion'):'')+'</div>' : '';
-      const undo=undoKey && !matchKeys ? '<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
+      const old=matchKeys?[]:archived(f).filter(l=>here(l.key,l.roomId));
+      const undo=matchKeys?'':shelf.note?'<div class="ws-save-notice ws-warn" role="alert"><span>'+esc(shelf.note)+'</span></div>':
+        shelf.gone?'<div class="ws-save-notice" role="status"><span>Deleted “'+esc(shelf.gone.name || 'Workflow')+'”. Its results are still in Work.</span>'+btn('undo-delete','Undo')+'</div>':
+        undoKey?'<div class="ws-save-notice" role="status"><span>Archived. Your results are still in Work.</span>'+btn('undo-archive','Undo')+'</div>' : '';
       const recent=!matchKeys && S.jobs?.find(j=>{
         if(j.entry==='steptest')return false;
         const l=lineOf(f,j.line);
@@ -644,7 +649,51 @@ const WorkflowStrip = (() => {
       return (ui.fromBuild?.()?btn('build-return','‹ Back to Build'):'')+head+kept+notice+undo+last+'<div class="ws-list">'+held.map(j=>'<button class="ws-held" data-held="'+esc(j.id)+'">Review pending job · '+esc(j.name || 'Removed workflow')+' ›</button>').join('')+
         (rows.map(r=>r.html).join('') || '<div class="ws-empty"><b>'+(matchKeys?'No matching workflows':roomId?'No workflows here yet':'No saved workflows yet')+'</b>'+
           (matchKeys?'Return to Work to see the latest list.':roomId?'Choose New workflow or look in All rooms.':'Choose New workflow. Pick an agent and describe the first step.')+
-          (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+'</div>'+foot;
+          (!matchKeys && R && demo() && ['orion','luna'].every(id=>ui.crew().some(a=>a.id===id))?btn('etsy','Try the Etsy example →','ws-example'):'')+'</div>')+
+        (old.length?'<button type="button" class="ws-shelf" data-strip="archived" aria-expanded="'+shelf.open+'">'+(shelf.open?'▾ hide archived':'▸ '+old.length+' archived')+'</button>'+
+          (shelf.open?old.map(l=>'<div class="ws-old">'+face(l.route.row.tasks[0].aid)+'<span><b>'+esc(title(l))+'</b><small class="ws-chain">'+chain(l.route.row.tasks)+'</small></span>'+
+            '<span class="ws-old-keys"><button type="button" class="bb sm" data-bring="'+esc(l.key)+'">Bring back</button>'+
+            '<button type="button" class="bb sm danger'+(shelf.sure===l.key?' armed':'')+'" data-doom="'+esc(l.key)+'">'+
+              (shelf.sure===l.key?'Delete “'+esc(title(l))+'”?':'Delete')+'</button></span></div>').join(''):''):'')+'</div>'+foot;
+    }
+    /* An archived workflow stays in the station until it is brought back or deleted. Deleting takes it away as Build takes a whole
+       line away: its results stay, and Undo puts it back. */
+    const archived=f=>f.lines.filter(l=>l.route && routeMode(l)==='archived' && !drafts.has(l.key));
+    function bringBack(id) {
+      const st=floor().st, row=R.rows(st,env().Pipeline).find(w=>w.id===id && w.mode==='archived');
+      const res=row && R.change(st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
+      if(!res?.ok) { shelfSay(res?.msg || 'This workflow changed. Look at the list again.'); return home(); }
+      ui.sync(); return loadLine(lineOf(floor(),row.id));
+    }
+    function shelfSay(note,sure='') {
+      if(shelfTimer) clearTimeout(shelfTimer);
+      shelfTimer=null;
+      Object.assign(shelf,{note,sure});
+      if(sure) shelfTimer=setTimeout(()=>{ if(shelf.sure===sure) { shelf.sure=''; if(current() && !d) paint(); } },5000);
+    }
+    async function deleteOld(id) {
+      const l=archived(floor()).find(l=>l.key===id);
+      if(!l) { shelfSay(''); return paint(); }
+      if(shelf.sure!==id) { undoKey='';shelf.gone=null;shelfSay('',id); paint(); return ui.focus('[data-doom="'+id+'"]'); }
+      shelfSay('');
+      const due=await schedules(id);
+      if(!current() || d) return;
+      const busy=pending(id) || S.jobs?.some(j=>j.line===id && ['running','held'].includes(j.status));
+      if(due!==false || busy) {
+        shelfSay(due===null?'Couldn’t check schedules. Try again.':due?'Remove this workflow’s schedule before deleting it.':
+          'A job of this workflow is not finished. Finish or stop it first.');
+        return paint();
+      }
+      const st=floor().st, all=st.doc().meta.workflows || [], row=all.find(w=>w.id===id && w.mode==='archived');
+      if(!row) return paint();
+      st.setWorkflows(all.filter(w=>w!==row));
+      shelf.gone=row; ui.sync(); paint(); ui.focus('[data-strip="undo-delete"]');
+    }
+    function undelete() {
+      const st=floor().st, row=shelf.gone, all=st.doc().meta.workflows || [];
+      shelf.gone=null;
+      if(row && !all.some(w=>w.id===row.id)) { st.setWorkflows([...all,row]); shelf.open=true; ui.sync(); }
+      paint();
     }
     // Preview is read-only. The only path that builds anything is Place & save.
     const shapeChanged=(l,n)=>!!l?.route?.row.layout && l.route.row.layout.n!==n;
@@ -1194,7 +1243,7 @@ const WorkflowStrip = (() => {
       return ok;
     }
     function saved(key,record,roomId) {
-      matchKeys=null; undoKey='';
+      matchKeys=null; undoKey=''; shelf.gone=null; shelfSay('');
       receipt={key,record,room:roomId,state:'saving',message:'Saving to Work…'};
       checking.set(key,receipt);
       drop(d); moveInput(d.slot,key);
@@ -1379,19 +1428,23 @@ const WorkflowStrip = (() => {
       if (same) d.again=j.id;
       if (!begin(l,j.text,same?j.id:null)) {d.follow=false;backTo(d);schedule();}
     }
-    async function archive(view) {
-      const l=line();
+    // Whether a schedule still starts this workflow (null: the list could not be read).
+    async function schedules(key) {
       const jobs=await get('/api/cron').catch(()=>null);
-      if(d!==view || !current() || running() || d.dirty) return;
       // a one-time schedule that had its turn is over however it ended: the scheduler never fires it again by itself (cron.js planTick)
       const over=j=>j.state==='completed' || j.enabled===false && j.schedule?.kind==='once' && !!j.lastRunAt && ['stopped','error'].includes(j.state);
-      if (!Array.isArray(jobs?.j?.jobs) || jobs.j.jobs.some(j=>String(j.dockId).startsWith(l.key+'_d') && !over(j))) {
+      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
+    }
+    async function archive(view) {
+      const l=line(), due=await schedules(l.key);
+      if(d!==view || !current() || running() || d.dirty) return;
+      if (due!==false) {
         d.options=false;
-        return warn(jobs?.j?.jobs?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
+        return warn(due?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
       }
       const res=R.change(floor().st,env(),d,'archived',l.key);
       if (!res.ok) { d.options=false; return warn(res.msg); }
-      ui.sync(); receipt=null; undoKey=l.key;
+      ui.sync(); receipt=null; undoKey=l.key; shelf.gone=null; shelfSay('');
       home();
     }
     function wire(body) {
@@ -1527,14 +1580,11 @@ const WorkflowStrip = (() => {
           if (j) return ui.details(j.id);
           return;
         }
-        if (a==='undo-archive' && undoKey) {
-          const st=floor().st, row=R.rows(st,env().Pipeline).find(w=>w.id===undoKey && w.mode==='archived');
-          undoKey='';
-          if(!row) return home();
-          const res=R.change(st,env(),{...row,routeVersion:JSON.stringify(row)},'saved',row.id);
-          if(!res.ok) return home();
-          ui.sync(); return loadLine(lineOf(floor(),row.id));
-        }
+        if (a==='undo-archive' && undoKey) { const id=undoKey; undoKey=''; return bringBack(id); }
+        if (a==='undo-delete') return undelete();
+        if (a==='archived') { shelf.open=!shelf.open; shelfSay(''); paint(); return ui.focus('[data-strip="archived"]'); }
+        if (b.hasAttribute('data-bring')) { undoKey=''; shelfSay(''); shelf.gone=null; return bringBack(b.dataset.bring); }
+        if (b.hasAttribute('data-doom')) return deleteOld(b.dataset.doom);
         if (b.hasAttribute('data-route')) {
           const l=lineOf(floor(),b.dataset.route), j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l?.key);
           if (l && matchKeys?.has(l.key)) {

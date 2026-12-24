@@ -1892,6 +1892,7 @@ test/work-draft-windows.test.js
 test/work-review-words.test.js
 test/work-run-again.test.js
 test/work-one-list.test.js
+test/work-archive.test.js
 test/work-page-words.test.js
 test/full-storage-start.test.js
 test/improve.test.js

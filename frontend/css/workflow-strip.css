@@ -134,6 +134,17 @@
 .ws-list b, .ws-list small { display: block; }
 .ws-list b { font-size: 20px; }
 .ws-list small { color: var(--text); font-size: 17px; }
+/* archived workflows: the crew list's quiet last line, and under it each one with its way back */
+.ws-strip .ws-list button.ws-shelf {
+  display: block; justify-self: start; min-height: 0; padding: 4px 8px; font-size: 16px; color: var(--text);
+  background: none !important; border: none !important; box-shadow: none !important;
+}
+.ws-strip .ws-list button.ws-shelf:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--ph-bright); }
+.ws-old { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 6px 10px;
+  border: 1px solid var(--wf-edge); border-radius: 8px; overflow-wrap: anywhere; }
+.ws-old :is(b,small,.ws-porthole) { opacity: .75; }
+.ws-old-keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.ws-strip .ws-list .ws-old button { display: block; font-size: 16px; min-height: 30px; padding: 4px 10px; white-space: normal; }
 .ws-strip > .ws-toolbar.ws-directory-toolbar { flex-wrap: wrap; }
 .ws-strip > .ws-toolbar.ws-directory-toolbar strong {
   min-width: min(100%, 156px) !important; height: auto !important;
