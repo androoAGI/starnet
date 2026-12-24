@@ -3,6 +3,11 @@
    outbox, loops, deliverables, and boot guard.
    Split from app.css (Wave 4A) and loaded immediately after css/app-features.css in exact cascade order. */
 
+/* WHAT IS HIDDEN IS GONE, in every station window: a class that sets `display` (.bb.sm, .mc-list) out-ranks the browser's
+   own [hidden] rule, and the key or list then stood there with nothing behind it. A card's body is the one exception: a
+   search opens it (easypanel.css). */
+#terms .term [hidden]:not(.ez-body) { display: none !important; }
+
 /* ---------- CONNECTORS panel (MCP) ---------- */
 .mc-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 14px; }
 .mc-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; border: 1px solid var(--ph-dim); border-radius: var(--r-sm); padding: 14px 16px; background: rgba(0,0,0,.35); box-shadow: var(--raise); font-size: 16px; line-height: 1.45; letter-spacing: .2px; overflow-wrap: anywhere; }
