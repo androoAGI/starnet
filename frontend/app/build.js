@@ -735,7 +735,7 @@ const Build = (() => {
     const del = root.querySelector('#refit-makeprop-del');
     if (del) {
       const mine = typeof UserProps !== 'undefined' && UserProps.get ? UserProps.get(propType) : null;
-      del.hidden = !mine; del.disabled = busy;
+      del.hidden = !mine; del.disabled = busy; ArmConfirm.recheck(del);
     }
     const side = root.querySelector('#refit-makeprop-side');
     if (side) {
@@ -978,8 +978,8 @@ const Build = (() => {
     box.querySelector('#refit-makeprop-side').onclick = () => { startMakeSide(); sfx('click'); };
     box.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { sizeMadeProp(Number(b.dataset.size)); sfx('click'); }; });
     const delBtn = box.querySelector('#refit-makeprop-del');
-    const copiesHere = station && UserProps.get && UserProps.get(propType) ? station.props().filter((p) => p.t === propType).length : 0;
-    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(delBtn, { armedLabel: '\u2715 DELETE FOR GOOD?' + (copiesHere ? ' \u00b7 removes ' + copiesHere + ' placed ' + (copiesHere === 1 ? 'copy' : 'copies') : '') + ' \u00b7 credits are not refunded', onArm: () => sfx('bad'), onConfirm: () => deleteMadeProp() });
+    const sure = () => { const n = station ? station.props().filter((p) => p.t === propType).length : 0; return '\u2715 DELETE FOR GOOD?' + (n ? ' \u00b7 removes ' + n + ' placed ' + (n === 1 ? 'copy' : 'copies') : '') + ' \u00b7 credits are not refunded'; };   // of the prop picked NOW
+    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(delBtn, { about: () => propType, onArm: (b) => { b.textContent = sure(); sfx('bad'); }, onConfirm: () => deleteMadeProp() });
     box.querySelector('#refit-makeprop-door').onclick = openCreditsDoor;
     box.querySelector('#refit-makeprop-cta-go').onclick = () => { openCreditsDoor(); sfx('click'); };
     setTimeout(() => { paintMakeStatus(); paintPreviewCard(); resumeMakeJob(); }, 0);
@@ -7232,7 +7232,9 @@ const Build = (() => {
     // Shift over a piece turns the pointer into the move cursor (Shift+drag moves any piece) — and back when it is let go
     // (Shift is still "any other key": it disarms a pending Esc-to-exit first — a Shift+click after one Esc never leaves BUILD MODE)
     if (ev.key === 'Shift') { escExitArmedAt = 0; if (tool === 'select' && !drag && hoverHandle < 0 && cv) cv.style.cursor = cursorFor(true); return; }
-    if (ev.key === 'Escape') {
+    // A HELD KEY IS ONE PRESS: its repeats never answer what the first press asked (delete, cut, leave). Only the arrows, undo and redo go on.
+    if (ev.repeat && !/^Arrow/.test(ev.key) && !((ev.ctrlKey || ev.metaKey) && /^[zy]$/i.test(ev.key))) { if (/^([/a-z0-9]|Delete|Backspace)$/i.test(ev.key)) ev.preventDefault(); return; }
+    if (ev.key === 'Escape') { sendCutArm = null;   // ESC is a no to an open AGAIN TO CONFIRM
       // close the TOPMOST card through ITS OWN close path (which saves what that card saves — an unsaved
       // job brief / line name / room rename). markSeen() belongs to the first-run card ALONE, and that
       // card's own registered path is what does it: `.refit-guide` is shared by eight cards, so matching
@@ -7266,6 +7268,8 @@ const Build = (() => {
       sfx(r.ok ? 'click' : 'bad'); floatHistory(r, ev.shiftKey ? 'REDID' : 'UNDID'); return;
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); return; }
+    // Ctrl, Cmd or Alt with a tool's key is another shortcut (Ctrl+0 is the text size), never the tool. (Ctrl+R stays stopped: a reload would drop the edit)
+    if ((ev.ctrlKey || ev.metaKey || ev.altKey) && /^[/frqmb0-9]$/i.test(ev.key)) { if (/^r$/i.test(ev.key)) ev.preventDefault(); return; }
     if (ev.key === '/') { ev.preventDefault(); focusPropSearch(); return; }
     if (ev.key === 'f' || ev.key === 'F') { fitCamera(); return; }
     // THE HAND: R mid-drag flips the belt's corner; Q picks up one like the piece under the pointer (Q again puts it down)

@@ -107,24 +107,33 @@
         const content = snaps.length
           ? '<div class="mc-detail rec-warning">' + triggers + ' Restoring undoes all later changes and removes new files in the listed location.</div>' + snaps.map(row).join('')
           : '<div class="fb-empty">NO RESTORE POINTS YET. <span>' + triggers + '</span></div>';
+        disarm();   // the row that asked is gone with the old list
         listEl.innerHTML = healthNote(j && j.health, snaps, j && j.enabled ? KEPT : NOT_KEPT) + content;
       } catch (_) { listEl.innerHTML = '<div class="mc-detail">The station is not answering. Restore points show here once it is back.</div>'; }
     }
-    let armTimer = 0;
+    /* ONE QUESTION AT A TIME: the line below names what the armed row would roll back, so asking about another row takes the first
+       question back. (One timer was shared by all rows: arming a second row stopped the first one's, and that row stayed on CONFIRM
+       for good. A single press on it, much later, rolled the workspace back.) */
+    let armed = null, armTimer = 0;
+    const disarm = () => {
+      clearTimeout(armTimer);
+      if (armed) { delete armed.dataset.armed; armed.textContent = '↶ RESTORE'; }
+      armed = null;
+    };
     listEl.addEventListener('click', async ev => {
       const btn = ev.target.closest('button[data-act="restore"]'); if (!btn) return;
       const rowEl = ev.target.closest('.mc-row'); const id = rowEl && rowEl.dataset.id; if (!id) return;
-      if (!btn.dataset.armed) {
+      if (armed !== btn) {
+        disarm(); armed = btn;
         // arm + STATE THE STAKES: name what a restore removes (everything created since this point's time).
         btn.dataset.armed = '1'; btn.textContent = '↶ CONFIRM'; sfx('bad');
         const when = rowEl.dataset.when || 'this point';
         const root = rowEl.dataset.root || (nm + '\'s agent workspace');
         msgEl.className = 'msg'; msgEl.innerHTML = '<span class="dim">rolls back <b>' + esc(root) + '</b> and removes anything created there since <b>' + esc(when) + '</b> — CONFIRM to continue</span>';
-        clearTimeout(armTimer);
-        armTimer = setTimeout(() => { if (btn.isConnected && btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = '↶ RESTORE'; msgEl.innerHTML = ''; } }, 5000);
+        armTimer = setTimeout(() => { disarm(); msgEl.innerHTML = ''; }, 5000);
         return;
       }
-      clearTimeout(armTimer); delete btn.dataset.armed;
+      disarm();
       sfx('bad'); btn.disabled = true; msgEl.className = 'msg'; msgEl.textContent = 'restoring…';
       try {
         const r = (await Harness.api.post('/api/checkpoint/restore', { agentId: agentId, snapshotId: id })).j;
@@ -134,7 +143,7 @@
       btn.disabled = false; refresh();
     });
     const refreshBtn = body.querySelector('#rw-refresh');
-    if (refreshBtn) refreshBtn.addEventListener('click', () => { sfx('click'); listEl.innerHTML = '<span class="loading pulse">loading…</span>'; refresh(); });
+    if (refreshBtn) refreshBtn.addEventListener('click', () => { sfx('click'); if (armed) { disarm(); msgEl.innerHTML = ''; } listEl.innerHTML = '<span class="loading pulse">loading…</span>'; refresh(); });
     refresh();
     }
 

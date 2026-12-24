@@ -154,7 +154,7 @@
     };
 
     refresh();
-    poll = setInterval(() => { if (!el.isConnected) { clearInterval(poll); closePairing(); return; } if (!pairing) refresh(); }, 5000);
+    poll = setInterval(() => { if (!el.isConnected) { clearInterval(poll); closePairing(); return; } if (!pairing && !el.querySelector('[data-armed]')) refresh(); }, 5000);   // redrawing the rows would take an open SURE? away
   }
 
   root.RemoteDevices = { mount };
