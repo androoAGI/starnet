@@ -191,7 +191,7 @@
     try {
       const r = await post('/api/cron/arm', { enabled: true });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      notify('Scheduling is on: your apps refresh on schedule.');
+      notify('Scheduling is on for the whole station: your apps and every other schedule run at their times.');
     } catch (_) { notify('Could not turn scheduling on — open WORK › AUTOMATIONS › SCHEDULES to check.', 'warn'); return; }
     await load(); paintAll();
   }
@@ -264,7 +264,8 @@
         else if (r.state !== 'empty') notify('COMMS is not ready yet — your text is kept here; press the button again in a moment.', 'warn');
       });
       bar.querySelector('.app-refresh').addEventListener('click', () => refreshNow(id));
-      bar.querySelector('.app-arm').addEventListener('click', () => turnOnRoutines());
+      // the switch is the whole station's: other schedules that would start with it are named first
+      bar.querySelector('.app-arm').addEventListener('click', e => AutoJobs.armDoor(e.currentTarget, () => Harness.api.get('/api/cron'), () => list.filter(a => a.schedule && a.schedule.jobId && !a.schedule.missing).length, turnOnRoutines));
       wireAuto(bar, id);
       if (typeof RoomDisplays !== 'undefined') RoomDisplays.mount(bar, id);
       body.appendChild(bar);
