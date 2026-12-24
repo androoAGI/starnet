@@ -10,7 +10,7 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
   const recovery = element();
   const nodes = { 'automation-resume': recovery };
   let current = snapshot(true), failRead = false, partial = false;
-  const calls = [], notices = [];
+  const calls = [], notices = [], read = [];
   let focus;
   vm.runInNewContext(source, {
     document: { getElementById: id => nodes[id], addEventListener() {}, hidden: false },
@@ -19,6 +19,7 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
       AbortSignal: {}, AbortController, DOMException, setTimeout() {}
     }),
     StationUI: { notify: m => notices.push(m) },
+    QuerySpine: { invalidate: (key, o) => { read.push(key + ' ' + o.refresh); return Promise.resolve(); } },
     fetch: async (path, opts) => {
       calls.push([path, opts]);
       if (opts.method === 'GET') { if (failRead) throw new Error('offline'); return { ok: true, json: async () => current }; }
@@ -34,7 +35,9 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
   await tick();
   assert.equal(recovery.textContent, 'RESUME AUTOMATION', 'boot reflects old persisted stops');
   assert.equal(calls.filter(c => c[1].method === 'POST').length, 0, 'hydration never resumes');
+  assert.deepEqual(read, [], 'the first answer is no change');
   await recovery.listeners.click();
+  assert.deepEqual(read, ['cron true'], 'schedules resumed: what the page says of them is read again at once');
   assert.equal(recovery.textContent, 'RESUME AUTOMATION');
   assert.equal(recovery.style.display, 'none', 'hidden wins over .bb paint');
   assert.equal(calls.at(-1)[1].method, 'GET', 'POST success is rechecked');
@@ -48,8 +51,10 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
   assert.equal(recovery.textContent, 'RESUME PAUSED (2/3)');
   assert.match(recovery.tip, /not paused by E-STOP: routines/i);
   assert.equal(calls.filter(c => c[1].method === 'POST').length, 1, 'reading a partial pause cannot resume anything');
+  assert.equal(read.length, 1, 'a stop that leaves the schedules alone reads nothing again');
   current = snapshot(true);
   await focus();
+  assert.equal(read.length, 2, 'nor does a stop from a chat wait for the next minute');
   partial = true;
   await recovery.listeners.click();
   assert.equal(recovery.textContent, 'RESUME PAUSED (1/3)');
