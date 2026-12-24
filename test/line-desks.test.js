@@ -6,6 +6,7 @@
 const A = require('./_assert.js');
 const P = require('../frontend/app/pipeline.js');
 const { blockedStep, makeLineDesks } = require('../sidecar/routing/line-desks.js');
+const { makeTriggerRunner } = require('../sidecar/routing/trigger-runner.js');
 
 /* A floor drawn in letters, one per tile (a belt next to a step belongs to it, so ways keep a tile apart): > < ^ v belts, a-z a step whose agent has that letter, I an INBOX, O an OUTBOX, F a FILTER (code goes
    south, all else east), S a SPLITTER (it copies when its ways meet at a JOINER), J a JOINER, G a LOOP gate (done east, back north). Every
@@ -82,6 +83,17 @@ each(floor(['I>a>b']), 'a', [['', null], ['b', 'b']], 'a line that ends at its l
   free('an outside agent', () => { wires.b = 'antigravity'; }, () => { delete wires.b; });
   free('a desk', () => { rooms.b = ['computer']; }, () => { rooms.b = ['workbench']; });
   A.eq([desks.ofJob({ runsLine: true, agentId: 'b', dockId: 'b' }).dock, desks.ofJob({ runsLine: true, agentId: 'b', dockId: 'b', provider: 'antigravity' })], ['b', null], 'a schedule that names an outside agent for its first step');
+  // a chat whose messages the line's own channel rules take: the rules answer for the step without a desk, and only to a message meant for them
+  let ids = 0, sent = 0;
+  const rules = makeTriggerRunner({ plan: () => plan, noDesk: desks.blocked, load: () => ({}), save: () => {}, now: () => 100, newId: () => 'idabcdefg' + (++ids), makeHub: () => ({ onInbound: () => { sent++; } }) });
+  A.eq([rules.takesChannel('telegram', first), desks.pass(second, 'c', 'c', line => rules.takesChannel('telegram', line))], [false, second], 'no rule yet');
+  const rule = rules.create({ kind: 'channel', lineId: first, config: { channel: 'telegram', conditions: [{ field: 'text', op: 'contains', value: 'order' }] } }).trigger;
+  A.eq([rules.takesChannel('telegram', first), rules.takesChannel('signal', first), rules.takesChannel('telegram', second)], [true, false, false], 'a rule takes its own channel on its own line');
+  A.eq(desks.pass(first, 'a', 'a', line => rules.takesChannel('telegram', line)), first, 'its messages are left to the rule');
+  const message = { lineId: first, channel: 'telegram:7', agentId: 'a', dockId: 'a', senderId: '22', chatId: '11', messageId: '2' };
+  A.eq(rules.channelTrigger(Object.assign({ text: 'hello' }, message)), { handled: true }, 'a message that is not for the rule gets no answer, as before');
+  A.eq(rules.channelTrigger(Object.assign({ text: 'an order' }, message)), { handled: true, reply: 'This workflow could not start: ' + SAID + '. Add the desk, then send it again.' }, 'one that is for it gets the reason');
+  A.eq([sent, rules.view(rule.id).fires, rules.preflight(rules.get(rule.id))], [0, 0, SAID + ', so its line cannot run — add the desk in Build Mode'], 'nothing was started, and the rule itself says why');
   held = true;
   let why = null; try { desks.blocked(first); } catch (e) { why = e.held; }
   A.eq(why, true, 'a floor that cannot be read keeps its own refusal');

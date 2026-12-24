@@ -322,15 +322,16 @@ function makeTriggerRunner(deps) {
   }
 
   // Only the already-resolved route owns this message. Matching replaces its usual dispatch.
+  const channelRules = (channel, lineId) => records.filter(t => t.enabled && t.kind === 'channel' && t.lineId === lineId && t.config.channel === String(channel || '').split(':')[0]);
   function channelTrigger(event) {
-    const channel = String(event.channel || '').split(':')[0];
-    const routes = records.filter(t => t.enabled && t.kind === 'channel' && t.lineId === event.lineId && t.config.channel === channel);
+    const routes = channelRules(event.channel, event.lineId);
     if (!routes.length) return null;
     for (const t of routes) {
       if (!event.text || !event.text.trim()) continue;
       const result = admitEvent(t, event);
       if (result.ignored) continue;
-      if (!result.ok) return { handled: true, reply: 'This workflow could not start. Check its status in Workflows.' };
+      const bare = result.ok ? null : noDesk(t.lineId);
+      if (!result.ok) return { handled: true, reply: bare ? 'This workflow could not start: ' + bare + '. Add the desk, then send it again.' : 'This workflow could not start. Check its status in Workflows.' };
       return result.duplicate ? { handled: true } : { handled: true, reply: 'Job received. Follow its progress in Workflows.' };
     }
     return { handled: true };
@@ -697,7 +698,7 @@ function makeTriggerRunner(deps) {
   function firing() { let n = 0; for (const s of live.values()) if (s.busy) n++; return n; }
   function seenFor(id) { return Object.assign({}, seen[id] || {}); }
 
-  return { list, view, get, records: () => records.slice(), admitEvent, channelTrigger, create, update, remove, enqueue, canAccept, tickFolders, recordError, clearError, preflight,
+  return { list, view, get, records: () => records.slice(), admitEvent, channelTrigger, takesChannel: (channel, lineId) => channelRules(channel, lineId).length > 0, create, update, remove, enqueue, canAccept, tickFolders, recordError, clearError, preflight,
     haltAll, inflights, firing, seenFor, _internals: { dispatch, live, MAX_PENDING } };
 }
 

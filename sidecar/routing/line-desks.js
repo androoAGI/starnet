@@ -22,7 +22,9 @@
        refusal(lineId, did, again)    the same for what was asked for by hand, with what to do (it was not 'sent': 'send' it again). No lineId: at
                                       any INBOX of the station
        testRefusal(agentId, dockId, steps)   the same for a line test that starts at this dock; steps: the only ones it runs, or null for all
-       pass(lineId, agentId, dockId)  lineId, or a refusal the hub says in the chat (`held`, as for a floor that cannot be read)
+       pass(lineId, agentId, dockId, ruled)   lineId, or a refusal the hub says in the chat (`held`, as for a floor that cannot be read). ruled:
+                                      whether the line's channel rules take this chat's messages: they answer for it (trigger-runner.js), and
+                                      say nothing to a message that is not for them
      A step can run without a desk of its own on Full Access, on an access that brings its own computer, and with an outside agent: that is
      asked of the same rules the run itself is under, never of the furniture alone. Work from somebody else than the owner has less than that
      and is refused by the step itself, as before.
@@ -134,8 +136,8 @@ function makeLineDesks(d) {
     blocked: lineId => { const m = missingOn(lineId); return m && sentence(m); },
     refusal: (lineId, did, again) => { const m = missingOn(lineId); return m && whole(cannot(m, did, again)); },
     testRefusal(agentId, dockId, steps) { const m = missing(agentId, dockId); return m && (!steps || steps.some(s => s.dockId === m.dock)) ? whole(cannot(m)) : null; },
-    pass(lineId, agentId, dockId) {
-      const m = lineId ? missing(agentId, dockId) : null;
+    pass(lineId, agentId, dockId, ruled) {
+      const m = lineId && !(ruled && ruled(lineId)) ? missing(agentId, dockId) : null;
       if (m) throw Object.assign(new Error(whole(cannot(m))), { held: true, status: 'no-desk', why: cannot(m) });
       return lineId;
     }

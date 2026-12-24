@@ -12974,7 +12974,7 @@ function makeHubDeps(kind, overrides) {
     resolveAgent: (ctx) => admit.resolveDock(ctx),
     lineRunner: lineRunner,
     intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
-    lineOriginFor: (agentId, dockId) => lineDesks.pass(admit.lineOriginFor(agentId, dockId), agentId, dockId),
+    lineOriginFor: (agentId, dockId) => lineDesks.pass(admit.lineOriginFor(agentId, dockId), agentId, dockId, line => triggerRunner.takesChannel(kind === 'telegram-bot' ? 'telegram' : kind, line)),
     getTag: (text) => (Classify.getTag ? Classify.getTag(text) : undefined),
     resolveStation: (agentId, dockId) => admit.stationFor(agentId, dockId),
     stageBriefFor: (agentId, dockId) => admit.stageBrief(agentId, dockId),
