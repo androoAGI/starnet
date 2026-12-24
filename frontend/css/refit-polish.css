@@ -225,7 +225,7 @@
 .station-build-sharepanel .sbs-agree input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: 0 0 34px; width: 34px; height: 20px; border: 1px solid rgba(var(--ph-rgb), .35); border-radius: 20px; background: rgba(var(--ph-rgb), .05); position: relative; margin: 0; cursor: pointer; }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]::after { content: ''; position: absolute; width: 12px; height: 12px; top: 3px; left: 3px; border-radius: 50%; background: var(--ph-dim); }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]:checked { background: rgba(var(--ph-rgb), .18); border-color: var(--ph); }
-.station-build-sharepanel .sbs-agree input[type="checkbox"]:checked::after { left: 17px; background: var(--ph-bright); }
+.station-build-sharepanel .sbs-agree input[type="checkbox"]:checked::after { left: 17px; transform: none; background: var(--ph-bright); }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]:focus-visible { outline: 2px solid var(--ph); outline-offset: 3px; }
 .station-build-sharepanel .sbs-travel { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ph-dim); }
 .station-build-sharepanel .sbs-travel b { color: var(--ph-bright); font-weight: 400; }
