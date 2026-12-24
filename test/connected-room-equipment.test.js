@@ -163,4 +163,24 @@ for(const method of ['split','airlock','remove','desk','agent','swap','local']) 
   assert.match(app,/const deskRoom = [^\n]*RoomScope\.nameRecord\(station, ?desk\.roomId\)/);
   assert.match(app,/if \(seat\) \{[^\n]*RoomScope\.nameRecord\(station, ?/);
 }
+// The airlock card says what sealing ends before anybody presses SEALED (12-24): it promised that tools and permissions stay the same.
+{
+  const {st,annex,choose,add}=setup(), {fnBody}=require('./_fnbody.js');
+  const air=add('airlock',-3,8,{w:1,h:1}), build=require('node:fs').readFileSync(require('node:path').join(__dirname,'../frontend/app/build.js'),'utf8');
+  const says=()=>{
+    const made=[], el=()=>({classList:{add(){}},querySelectorAll:()=>[],addEventListener(){}});
+    const ctx={station:st,WorldModel:W,root:{appendChild(){}},document:{createElement:()=>{const g=el();made.push(g);return g;}},agentLabel:id=>id.toUpperCase(),cardCloseAll(){},cardRegister(){},requestAnimationFrame(){},sfx(){},flashTip(){},propLabel:t=>t,workflowIntroHTML:(a,b,text)=>'<p>'+text+'</p>'};
+    require('node:vm').runInNewContext(fnBody(build,'function sealEnds(')+'\n'+fnBody(build,'function openDoorPicker(')+'\nopenDoorPicker('+JSON.stringify(air)+')',ctx);
+    return /<p>(.*?)<\/p>/.exec(made[0].innerHTML)[1];
+  };
+  assert.match(says(),/^Decide if the crew can walk in and out\. Their work, tools and permissions stay the same\.$/,'nothing is shared: nothing ends');
+  assert.ok(st.setEquipmentSharing(choose('orion'),true).ok); assert.ok(st.setEquipmentSharing(choose('luna','studio',false,annex),true).ok);
+  const before=JSON.stringify(st.serialize());
+  assert.match(says(),/Sealing ends the equipment shared from the next room: ORION \(Web\), LUNA \(Images\)\. Opening it again does not bring that back\. Share it again in Room settings\.$/);
+  assert.doesNotMatch(says(),/stay the same/);
+  assert.equal(JSON.stringify(st.serialize()),before,'looking changes nothing');
+  assert.ok(st.setDoorState(air,'closed').ok); assert.equal(st.doc().meta.roomEquipment,undefined);
+  assert.ok(st.setDoorState(air,'open').ok); assert.equal(st.doc().meta.roomEquipment,undefined,'as the card said');
+  assert.match(says(),/stay the same/);
+}
 console.log('Connected rooms: saved grants, recipient limits, gear reach, old bays, split and revocation OK');

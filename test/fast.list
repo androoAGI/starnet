@@ -2163,3 +2163,4 @@ test/goal-folder-check.test.js
 test/work-stop-started.test.js
 test/work-activity-live.test.js
 test/voice-default-key.test.js
+test/layout-backup.test.js
