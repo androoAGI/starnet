@@ -364,4 +364,26 @@ A.ok(/for \(const sid of RoomStyles\.ROOM_ORDER/.test(rc) && /propArtInto\(art, 
   'the furnish tiles: art + name, the description is the hover tip (no sentences under tiles)');
 A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an agent through the furnisher');
 
+/* ---------- 12-24: what the owner met in Build ---------- */
+{
+  const wsp = rd('frontend/css/build-workspace.css'), feat = rd('frontend/css/app-features.css'), refit = rd('frontend/css/refit.css');
+  // 1. a machine clicked with the Workflow panel up folds the library: its keys stay in reach
+  A.ok(!/\.is-collapsed \{[^}]*#refit-selection[^}]*\{ display: none/.test(wsp) && !/#refit-selection[^{}]*\{ display: none; \}/.test(wsp), 'the folded library never hides the card of the picked piece');
+  A.ok(/&\.has-selection \.refit-dock\.is-collapsed \{ width: min\(calc\(360px \* var\(--sn-unzoom, 1\)\), 47%\);/.test(wsp), '…narrower than the open library, so it does not reach the panel');
+  // 2. MAKE A PROP is one row on every shelf, not a row on one and a key cap on the others
+  A.eq((build.match(/browser\.append\(makePropMount\(\)\)/g) || []).length, 2, 'FURNITURE and the other shelves mount the very same row');
+  A.ok(!/refit-makeprop-door['" ]*;?\s*\n?\s*door\.innerHTML/.test(build) && !/\.refit-makeprop-door/.test(feat + wsp + easy), '…and the second dress for it is gone');
+  // 3. one word for the machine
+  A.ok(!/'STEP' : c\.label/.test(build) && !/p\.label \|\| 'STEP'/.test(build) && !/AN EMPTY STEP/.test(build), 'the hotbar, the hover tag and the belt card call it WORKSTATION, as its card does');
+  A.ok(/\('placed ' \+ String\(propSpec\(propType\)\.label \|\| 'made prop'\)\.toLowerCase\(\)\)/.test(fn('commitPropStamp')), 'a placed piece is named as the library names it ("placed inbox", never "placed intake")');
+  // 4. the CONNECTOR, PLUGIN TERMINAL and AIRLOCK cards: the look of the other Build cards, a named dialog, plain words, places that exist
+  const link = fn('openLinkCard'), door = fn('openDoorPicker'), cards = link + fn('openConnectorEditor') + fn('openPluginBinder') + door;
+  for (const [src, what] of [[link, 'the link card'], [door, 'the airlock card']])
+    A.ok(/refit-workflow-editor/.test(src) && /role="dialog" aria-modal="true" aria-labelledby="workflow-title"/.test(src) && /workflowIntroHTML\(/.test(src) && /workflow-footer/.test(src), what + ' is built like FILTER and BELT');
+  A.ok(cards.length > 3000 && !/unmerged|trunk hub|merge conflict|integration hub|MCP|UNBIND|\bbind an\b|ABILITIES → EXTENSIONS/.test(cards), 'no git or wiring words on them');
+  A.ok(/CONNECT › ABILITIES › EXTENSIONS/.test(cards) && /CONNECT › ABILITIES › SERVICES/.test(cards) && !/ABILITIES → EXTENSIONS|LAST JOBS shows/.test(build), 'they name the places the app has now');
+  A.ok(!/refit-position[^{}]*\{[^}]*#[0-9a-f]{3,6}/i.test(kit + easy) && (build.match(/class="refit-input" aria-label="Object grid [XY]"/g) || []).length === 2, 'the POSITION fields wear the theme, like every other field of Build');
+  A.ok(/\.refit-finline\.is-through \{ pointer-events: none;/.test(refit) && /\.refit-finline\.is-small > :not\(\.fl-head, \[data-act="overview"\]\) \{ display: none; \}/.test(refit), 'the FINISH card can fold small and let the pointer through (refit-flow-polish runs when)');
+}
+
 A.report('build-mode-easy.test');

@@ -3983,86 +3983,57 @@ const Build = (() => {
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
   }
 
-  /* ---------- CONNECTOR PORTAL editor: bind this gateway to ONE configured MCP server. The bound connectorId
-     is what bayObjects emits for the bay, so the agent in this room gains that server's live tools. The list is
-     the live /api/connectors set; a state dot mirrors the panel. Opens on place/click, like the junction editor. */
+  /* ---------- THE LINK CARDS: which service a CONNECTOR stands for, which plugin a PLUGIN TERMINAL is. One card in the look of the
+     other Build cards (FILTER, BELT): picking a row links it and closes. The connectorId / pluginId it writes is what bayObjects
+     emits for the room, so its agents get those live tools; the lists are the station's own (/api/connectors, /api/plugins).
+     o.read() -> { list: [{ id, name, dot, meta }], note } (note = a sentence about the current link, already escaped). */
+  const LINK_DOT = { up: 'ok', cached: 'warn', connecting: 'warn', down: 'warn', error: 'bad' };   // the states sidecar/mcp/manager.js sets, as theme classes
+  const LINK_WORD = { up: 'connected', cached: 'starts on use', connecting: 'starting', error: 'has a problem' };
+  function openLinkCard(p, ev, o) {
+    const g = document.createElement('div');
+    g.className = 'refit-guide refit-connector-editor refit-workflow-editor';
+    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
+    cardRegister(g, closeP);
+    g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">' + workflowIntroHTML(propLabel(p.t), o.title, o.about)
+      + '<div class="workflow-body"><div class="refit-conn-rows">Loading…</div></div><div class="workflow-footer"><span></span>'
+      + (o.now ? '<button type="button" class="btn-sm" data-link-off>UNLINK</button>' : '') + '<button type="button" class="btn-sm" data-link-cancel>CANCEL</button></div></div>';
+    root.appendChild(g);
+    requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
+    const rowsEl = g.querySelector('.refit-conn-rows'), note = t => '<div class="refit-conn-note">' + t + '</div>';
+    const link = (id, name) => { const res = o.link(id); if (res && res.ok) { sfx('click'); flashTip(ev, id ? 'linked to ' + name : 'not linked any more', true); closeP(); } else sfx('bad'); };
+    const off = g.querySelector('[data-link-off]'); if (off) off.onclick = () => link('', '');
+    g.querySelectorAll('[data-link-cancel],[data-workflow-close]').forEach(b => { b.onclick = closeP; });
+    g.addEventListener('click', e => { if (e.target === g) closeP(); });
+    if (typeof fetch === 'undefined') { rowsEl.innerHTML = note('Open the StarNet app to see your ' + o.many + ' here.'); return; }
+    o.read().then(r => {
+      rowsEl.innerHTML = (r.note ? note(r.note) : '') + (r.list.length ? r.list.map(x => '<button type="button" class="bb sm conn-row' + (x.id === o.now ? ' active' : '') + '" aria-pressed="' + (x.id === o.now) + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name) + '">'
+        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none));
+      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.';
+      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => link(b.dataset.id, b.dataset.label));
+    }).catch(() => { rowsEl.innerHTML = note('The station is not answering. Your ' + o.many + ' show here once it is back.'); });
+  }
+  const linkRead = r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }, linkCount = (n, w) => n ? n + ' ' + w + (n === 1 ? '' : 's') : '';
   function openConnectorEditor(propId, ev) {
     if (!root) return;
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'connector_portal') return;
-    const g = document.createElement('div');
-    g.className = 'refit-guide refit-connector-editor';
-    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
-    cardRegister(g, closeP);
-    g.innerHTML = '<div class="refit-guide-card"><h3>▮ CONNECTOR PORTAL — bind an MCP server</h3>'
-      + '<ul><li>This gateway gives the assigned agent the <b>live tools</b> of ONE configured connector.</li>'
-      + '<li>Bind it below — the portal then rides that server\'s state and pulses when its tools fire.</li></ul>'
-      + '<div class="refit-conn-rows" id="c-rows">loading…</div>'
-      + '<div class="refit-actions"><button type="button" class="btn-sm" id="c-unbind">✕ UNBIND</button><button type="button" class="btn-sm" id="c-cancel">CANCEL</button></div></div>';
-    root.appendChild(g);
-    requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
-    const rowsEl = g.querySelector('#c-rows');
-    // semantic state → dot class (theme vars, no inline hex): up=ok · warming/offline=warn · error=bad
-    const STATE_CLASS = { connected: 'ok', ready: 'ok', up: 'ok', cached: 'warn', warming: 'warn', offline: 'warn', down: 'warn', error: 'bad' };
-    const bind = (id, label) => { const res = station.bindConnector(propId, id); if (res && res.ok) { sfx('click'); flashTip(ev, 'bound → ' + (label || id), true); closeP(); } else sfx('bad'); };
-    g.querySelector('#c-unbind').onclick = () => { station.bindConnector(propId, ''); sfx('click'); flashTip(ev, 'portal unbound', true); closeP(); };
-    g.querySelector('#c-cancel').onclick = closeP;
-    g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your connections here.</div>'; return; }
-    fetch('/api/connectors').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
-      const list = (j && j.connectors) || [];
-      if (!list.length) { rowsEl.innerHTML = '<div class="refit-conn-note">Add a service in <b>CONNECT › ABILITIES › SERVICES</b> or use <b>CONNECTED</b> to add one by address. Then return here to link it.</div>'; return; }
-      rowsEl.innerHTML = list.map(c => {
-        const sel = (c.id === p.connectorId), scls = STATE_CLASS[c.state] || '';
-        const meta = c.toolCount ? (c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's')) : (c.state || 'idle');
-        return '<button type="button" class="bb sm conn-row' + (sel ? ' active' : '') + '" data-id="' + esc(c.id) + '" data-label="' + esc(c.label || c.id) + '">'
-          + '<span class="conn-dot' + (scls ? ' ' + scls : '') + '">●</span> ' + esc(c.label || c.id)
-          + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
-      }).join('');
-      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your connections show here once it is back.</div>'; });
+    openLinkCard(p, ev, { title: 'Choose a service', about: 'Agents with a desk in this room can use the tools of the service you pick.', many: 'services', now: p.connectorId, link: id => station.bindConnector(propId, id),
+      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.',
+      read: () => fetch('/api/connectors').then(linkRead).then(j => { const all = (j && j.connectors) || [];
+        return { note: p.connectorId && !all.some(c => c.id === p.connectorId) ? 'Linked to <b>' + esc(p.connectorId) + '</b>, which was removed.' : '',
+          list: all.map(c => { const dot = LINK_DOT[c.state] || ''; return { id: c.id, name: c.label || c.id, dot, meta: (dot === 'ok' && linkCount(c.toolCount, 'tool')) || LINK_WORD[c.state] || 'not connected' }; }) }; }) });
   }
-
-  /* PLUGIN TERMINAL binder — the connector portal's card, for plugins: which approved plugin this terminal IS. The list
-     is the sidecar's own (/api/plugins): only a plugin that is ON can be bound, and each row says what it brings. */
+  // only a plugin that is ON can be linked, and each row says what it brings
   function openPluginBinder(propId, ev) {
     if (!root) return;
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'plugin_terminal') return;
-    const g = document.createElement('div');
-    g.className = 'refit-guide refit-connector-editor';
-    const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
-    cardRegister(g, closeP);
-    g.innerHTML = '<div class="refit-guide-card"><h3>▮ PLUGIN TERMINAL — choose its plugin</h3>'
-      + '<ul><li>This terminal gives its room’s agent the chosen plugin’s <b>tools</b> (each call asks you first, unless you choose Always or Full access).</li>'
-      + '<li>Clicking it in the station opens that plugin’s window.</li></ul>'
-      + '<div class="refit-conn-rows" id="pl-rows">loading…</div>'
-      + '<div class="refit-actions"><button type="button" class="btn-sm" id="pl-unbind">✕ UNBIND</button><button type="button" class="btn-sm" id="pl-cancel">CANCEL</button></div></div>';
-    root.appendChild(g);
-    requestAnimationFrame(() => g.classList.add('refit-swap'));
-    const rowsEl = g.querySelector('#pl-rows');
-    const bind = (id, label) => { const res = station.bindPlugin(propId, id); if (res && res.ok) { sfx('click'); flashTip(ev, 'bound → ' + (label || id), true); closeP(); } else sfx('bad'); };
-    g.querySelector('#pl-unbind').onclick = () => { station.bindPlugin(propId, ''); sfx('click'); flashTip(ev, 'terminal unbound', true); closeP(); };
-    g.querySelector('#pl-cancel').onclick = closeP;
-    g.addEventListener('click', e => { if (e.target === g) closeP(); });
-    if (typeof fetch === 'undefined') { rowsEl.innerHTML = '<div class="refit-conn-note">Open the StarNet app to see your plugins here.</div>'; return; }
-    fetch('/api/plugins').then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => {
-      const all = (j && j.plugins) || [];
-      const list = all.filter(x => x.active);
-      const boundOff = p.pluginId ? all.find(x => x.id === p.pluginId && !x.active) : null;
-      const offNote = boundOff ? '<div class="refit-conn-note">Bound to <b>' + esc(boundOff.name || boundOff.id) + '</b>, which is off' + (boundOff.pending ? ' (changed since you approved it)' : '') + ' — turn it on in ⇄ ABILITIES → EXTENSIONS.</div>'
-        : (p.pluginId && !all.some(x => x.id === p.pluginId) ? '<div class="refit-conn-note">Bound to <b>' + esc(p.pluginId) + '</b>, which was removed.</div>' : '');
-      if (!list.length) { rowsEl.innerHTML = offNote + '<div class="refit-conn-note">No plugins are on yet — create or approve one in <b>⇄ ABILITIES → EXTENSIONS</b>, then bind it here.</div>'; return; }
-      rowsEl.innerHTML = list.map(x => {
-        const sel = (x.id === p.pluginId);
-        const tools = Array.isArray(x.tools) ? x.tools.length : 0, wins = Array.isArray(x.screens) ? x.screens.length : 0;
-        const meta = [tools ? tools + ' tool' + (tools === 1 ? '' : 's') : '', wins ? wins + ' window' + (wins === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'hooks only';
-        return '<button type="button" class="bb sm conn-row' + (sel ? ' active' : '') + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name || x.id) + '">'
-          + '<span class="conn-dot ok">●</span> ' + esc(x.name || x.id) + ' <span class="conn-meta">' + esc(meta) + '</span></button>';
-      }).join('');
-      if (offNote) rowsEl.insertAdjacentHTML('afterbegin', offNote);
-      rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => bind(b.dataset.id, b.dataset.label));
-    }).catch(() => { rowsEl.innerHTML = '<div class="refit-conn-note">The station is not answering. Your plugins show here once it is back.</div>'; });
+    openLinkCard(p, ev, { title: 'Choose a plugin', about: 'Agents with a desk in this room can use the tools of the plugin you pick. Each use asks you first, unless you choose Always or Full access. Clicking the terminal in the station opens the plugin’s window.',
+      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.',
+      read: () => fetch('/api/plugins').then(linkRead).then(j => { const all = (j && j.plugins) || [], now = p.pluginId && all.find(x => x.id === p.pluginId);
+        return { note: !p.pluginId || (now && now.active) ? '' : !now ? 'Linked to <b>' + esc(p.pluginId) + '</b>, which was removed.'
+            : 'Linked to <b>' + esc(now.name || now.id) + '</b>, which is off' + (now.pending ? ' because it changed since you approved it' : '') + '. Turn it on in <b>CONNECT › ABILITIES › EXTENSIONS</b>.',
+          list: all.filter(x => x.active).map(x => ({ id: x.id, name: x.name || x.id, dot: 'ok', meta: [linkCount((x.tools || []).length, 'tool'), linkCount((x.screens || []).length, 'window')].filter(Boolean).join(' · ') || 'no tools' })) }; }) });
   }
 
   // The free walkthrough runs only on the Build conveyor. A delivered crate
@@ -4738,8 +4709,8 @@ const Build = (() => {
     const to = esc((o.names || []).join(' and '));
     if (o.kind === 'refused') return '<div class="fl-result bad"><span class="fl-result-k">NOT SENT ON</span> to ' + esc(o.name) + ' — ' + esc(o.why) + '</div>';
     if (o.kind === 'sent') return '<div class="fl-result"><span class="fl-result-k">SENT ON</span> to ' + esc(o.name) + ' — its crew works this result next, at its own cost</div>';
-    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + ' — WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
-    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + ' — if this job was handed on, WORK › LAST JOBS shows that line’s job, or why it was not sent</div>';
+    if (o.kind === 'sends') return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> this line sends its finished work on to ' + to + '. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history.</div>';
+    return '<div class="fl-result"><span class="fl-result-k">SEND TO</span> an OUTBOX on this line sends on to ' + to + '. If this job was handed on, open that line in WORK and press ••• for its run history: the job, or why it was not sent.</div>';
   }
   /* POST THE LINE BEFORE RUNNING IT (2026-08-22). BUILD MODE freezes the world, so the plan the sidecar routes by
      is the one posted at the LAST BUILD MODE CLOSE — a sample fired right after an edit ran the OLD line while
@@ -4957,10 +4928,6 @@ const Build = (() => {
     return { first: true, name: (st.lineName && st.lineName(c.key)) || Pipeline.lineWord(ip && ip.label, ip && st.lineLetter ? 'LINE ' + st.lineLetter(ip.id) : 'THIS LINE'), tiles: c.tiles };
   }
 
-  /* ---------- AIRLOCK door-state picker: cycle a room's SPATIAL seal (floor containment, NOT capability
-     isolation). closed/jammed SEAL the room — its agent's BODY can't path in or out (a staging seal, the
-     unmerged-branch metaphor); open = connected to trunk. Sealing does NOT change the agent's run/tools/caps
-     — the BAY governs capability. */
   /* ---------- THE ROOM CARD (2026-08-07) ----------
      SELECT's contract was "click a machine to open it", and clicking a ROOM — the thing you spend
      build mode making — did nothing at all. The most-clicked surface in the editor was a dead
@@ -5003,43 +4970,32 @@ const Build = (() => {
     return !!(res && res.ok);
   }
 
+  /* ---------- THE AIRLOCK CARD: whether anyone walks in and out of this room. It closes doorways on the floor (closed / jammed do
+     the same); it never changes what an agent may do. The station's first room (trunkRoomId) always stays open. */
   function openDoorPicker(propId, ev) {
     if (!root) return;
     const p = station.propById(propId); if (!p || p.t !== 'airlock') return;
     cardCloseAll();
-    const cur = p.door || 'open';
-    const room = station.roomAt(p.x, p.y);
-    const isTrunk = !!(room && typeof station.doc === 'function' && station.doc().meta.trunkRoomId === room);
-    const STATES = [
-      { id: 'closed', label: '▦ SEALED' },
-      { id: 'open', label: '▢ OPEN' },
-      { id: 'jammed', label: '✖ JAMMED' },
-    ];
-    const rows = STATES.map(s => `<button type="button" class="bb sm door-state${s.id === cur ? ' active' : ''}" data-st="${s.id}">${s.label}</button>`).join('');
+    const cur = p.door || 'open', room = station.roomAt(p.x, p.y);
+    const first = !!(room && typeof station.doc === 'function' && station.doc().meta.trunkRoomId === room);
     const g = document.createElement('div');
-    g.className = 'refit-guide refit-door-picker';
-    g.innerHTML = `
-      <div class="refit-guide-card">
-        <h3>▮ AIRLOCK — ROOM SEAL</h3>
-        <ul><li>A <b>SEALED</b> room is contained on the floor — its agent’s body can’t path in or out (a staging seal, the unmerged-branch look).</li>
-        <li><b>OPEN</b> = connected to the trunk hub · <b>JAMMED</b> = a merge conflict (sealed).</li>
-        <li>A spatial seal — it doesn’t change what the agent’s run can do; its tools &amp; permissions still apply.</li>
-        ${isTrunk ? '<li><b>This is the trunk room</b> — it never seals (the integration hub).</li>' : ''}</ul>
-        <div class="refit-agents">${rows}</div>
-        <div class="refit-actions">
-          <button type="button" class="btn-sm" id="door-cancel">CANCEL</button>
-        </div>
-      </div>`;
+    g.className = 'refit-guide refit-door-picker refit-workflow-editor';
+    g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">'
+      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. Their work, tools and permissions stay the same.')
+      + '<div class="workflow-body">' + (first ? '<p class="workflow-help">This is the station’s first room. It always stays open.</p>' : '') + '<div class="workflow-start-options">'
+      + [['open', 'OPEN', 'The crew walks in and out.'], ['closed', 'SEALED', 'Nobody walks in or out.'], ['jammed', 'JAMMED', 'Sealed too, with a stuck, sparking door.']]
+        .map(([id, name, says]) => '<button type="button" class="bb workflow-choice door-state' + (id === cur ? ' active' : '') + '" aria-pressed="' + (id === cur) + '" data-st="' + id + '"><b>' + name + '</b><span>' + says + '</span></button>').join('')
+      + '</div></div><div class="workflow-footer"><span>Pick one to change it.</span><button type="button" class="btn-sm" id="door-cancel">CANCEL</button></div></div>';
     root.appendChild(g);
     requestAnimationFrame(() => g.classList.add('refit-swap'));   // soft rise-in on open (reduced-motion safe)
     const closeP = () => { if (g.parentNode) g.parentNode.removeChild(g); };
     cardRegister(g, closeP);
     g.querySelectorAll('.door-state').forEach(b => b.onclick = () => {
       const res = station.setDoorState(propId, b.dataset.st);
-      if (res && res.ok) { sfx('click'); flashTip(ev, 'airlock → ' + res.door, true); closeP(); }
+      if (res && res.ok) { sfx('click'); flashTip(ev, 'airlock · ' + b.querySelector('b').textContent.toLowerCase(), true); closeP(); }
       else sfx('bad');
     });
-    g.querySelector('#door-cancel').onclick = closeP;
+    g.querySelectorAll('#door-cancel,[data-workflow-close]').forEach(b => { b.onclick = closeP; });
     g.addEventListener('click', e => { if (e.target === g) closeP(); });
   }
 
@@ -5617,7 +5573,7 @@ const Build = (() => {
     addKey('POSITION','',()=>{positionOpen=!positionOpen;renderSelection();},'refit-sel-pos').setAttribute('aria-expanded',String(positionOpen));
     if(!positionOpen)return;
     const position=document.createElement('div');position.className='refit-position';
-    position.innerHTML='<label>X <input aria-label="Object grid X" type="number" step="1" value="'+p.x+'"></label><label>Y <input aria-label="Object grid Y" type="number" step="1" value="'+p.y+'"></label><button class="bb sm" type="button">APPLY POSITION</button>';
+    position.innerHTML='<label>X <input class="refit-input" aria-label="Object grid X" type="number" step="1" value="'+p.x+'"></label><label>Y <input class="refit-input" aria-label="Object grid Y" type="number" step="1" value="'+p.y+'"></label><button class="bb sm" type="button">APPLY POSITION</button>';
     position.querySelector('button').onclick=()=>{
       const inputs=position.querySelectorAll('input'),x=Number(inputs[0].value),y=Number(inputs[1].value);
       if(!Number.isInteger(x)||!Number.isInteger(y)){feedback({ok:false,msg:'Use whole tile coordinates'},orientEv());return;}
@@ -8647,12 +8603,12 @@ const Build = (() => {
         mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NO COMPUTE — ADD A PC IN THIS ROOM');
       }
     }
-    // a CONNECTOR PORTAL with no bound server grants nothing — surface it (amber) so the Commander binds one.
+    // a CONNECTOR with no service linked gives nothing: say so (amber) so the Commander picks one.
     for (const p of (cacheGeo.props || [])) {
       if (p.t !== 'connector_portal') continue;
       const live = station.propById(p.id);
       if (live && live.connectorId) continue;
-      mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NO SERVER — CLICK TO BIND');
+      mark({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 }, '#ffbe3c', 'NOT LINKED — CLICK TO CHOOSE');
     }
   }
   /* BELT-TOOL ENDPOINT GLOW: while the BELT tool is armed, the legal endpoints announce themselves —
@@ -9571,11 +9527,11 @@ const Build = (() => {
     } else if (placed && placed.t === 'plugin_terminal') {
       assign = placed.pluginId
         ? '<div class="pc-assign ok">▸ PLUGIN ' + esc(placed.pluginId) + '</div>'
-        : '<div class="pc-assign">UNBOUND — click to choose a plugin</div>';
+        : '<div class="pc-assign">NOT LINKED — click to choose a plugin</div>';
     } else if (placed && placed.t === 'connector_portal') {
       assign = placed.connectorId
-        ? '<div class="pc-assign ok">▸ BOUND ' + esc(placed.connectorId) + '</div>'
-        : '<div class="pc-assign">UNBOUND — click to bind a server</div>';
+        ? '<div class="pc-assign ok">▸ LINKED TO ' + esc(placed.connectorId) + '</div>'
+        : '<div class="pc-assign">NOT LINKED — click to choose a service</div>';
     } else if (placed && placed.t === 'intake' && placed.label) {
       // a NAMED line's INBOX hover names the line (line naming) — the card is the ONE hover voice in
       // BUILD MODE (one-voice law), so the fact rides here; the canvas glance covers the card-less contexts.

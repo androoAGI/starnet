@@ -151,7 +151,7 @@ const section1 = (async () => {
   const mk = (store) => {
     const ctx = vm.createContext({ opts: { getStation: () => s }, station: null, running: false, renderFinCard: () => {}, Pipeline: P,
       stationKeyOf: () => 'test', localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } } });
-    vm.runInContext(slice(build, '  const FIN_KEY = st =>', '  /* SAMPLE-JOB seam detection') + slice(build, '  /* FIRST SHIP BOOKKEEPING', '  /* ---------- AIRLOCK door-state picker')
+    vm.runInContext(slice(build, '  const FIN_KEY = st =>', '  /* SAMPLE-JOB seam detection') + slice(build, '  /* FIRST SHIP BOOKKEEPING', '  /* ---------- THE ROOM CARD')
       + '; globalThis.shipped = noteLineShipped; globalThis.mark = markLineShipped; globalThis.spent = lineShipSpent; globalThis.reg = () => finRead(opts.getStation());', ctx);
     return ctx;
   };

@@ -100,6 +100,13 @@
 .refit-room-card .step-fact { margin: 3px 0; }
 
 /* ---------- connector-portal editor state dot (a coloured ● glyph, so it themes via `color`) ---------- */
+.refit-workflow-editor:is(.refit-connector-editor, .refit-door-picker) .refit-guide-card { width: min(calc(740px * var(--sn-unzoom,1)),calc(100% - 32px)); }   /* one short choice */
+.refit-connector-editor .refit-conn-rows { gap: 8px; margin: 0; max-height: none; }
+.refit-connector-editor .refit-conn-rows .conn-row { min-height: 38px; align-items: center; font-size: 17px; }
+.refit-connector-editor .refit-conn-rows .conn-meta { font-size: 15px; }
+.refit-connector-editor .conn-row:not(.active) .conn-meta { color: var(--text); }
+.refit-connector-editor .refit-conn-note { font-size: 16px; color: var(--text); padding: 0; }
+.refit-door-picker .workflow-start-options { grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); margin: 0; }
 .refit-conn-rows .conn-dot { background: none; width: auto; height: auto; border-radius: 0; color: var(--ph-dim); }
 .refit-conn-rows .conn-dot.ok { color: var(--ok); }
 .refit-conn-rows .conn-dot.warn { color: var(--warn); }
