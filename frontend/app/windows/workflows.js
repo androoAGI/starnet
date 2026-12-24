@@ -914,6 +914,8 @@ const WorkflowsWindow = (() => {
       routine: l => ownJobs(l)[0],
       // A schedule of its own waits: the steps changed after they were approved for it (Undo in Build Mode, an older station put back).
       waits: l => { readAgain(l); return ownJobs(l).some(j => j.stepsChanged); },
+      // false only when the schedules were read and this one is not among them any more
+      scheduled: id => { const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs; return !Array.isArray(jobs) || jobs.some(j => j.id === id && j.state !== 'completed'); },
       webNote,
       // What can start this workflow by itself: its enabled schedules, and its enabled folder, webhook, mail and message rules.
       // Only what this page has read. A fact it has not read is left out, so a notice never claims it.

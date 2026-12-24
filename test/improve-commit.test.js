@@ -45,27 +45,28 @@ function fixture(mode='saved') {
       state.doc=st.serialize();
       return record.workflow?routes.recorded(state.doc,record.workflow):M.recorded(state.doc,record);
     }};
-  const c=commit.create({ui,active:v=>v===d && state.active,btn:(a,s)=>s,
+  const typed=require('../frontend/app/workflowedit').words();
+  const c=commit.create({ui,typed,active:v=>v===d && state.active,btn:(a,s)=>s,
     warn:msg=>state.warnings.push(msg),changed:(v,e)=>state.updates.push(e)});
-  return {st,line,d,state,c,apply:text=>c.apply(c.capture(d,d.i),text)};
+  return {st,line,d,state,c,typed,apply:text=>c.apply(c.capture(d,d.i),text)};
 }
 
-// Words typed for a schedule's own request in Improve's review stand on the open draft: Back keeps them, Undo never sends them (R12-22).
+// Words typed for a schedule's own request in Improve's review belong to that schedule: Back keeps them, Undo never sends them (R12-22).
 async function requestWords() {
-  const {d,state,c,apply}=fixture('saved'); let el=null;
+  const {d,state,c,typed,apply}=fixture('saved'); let el=null;
   state.jobs=[{...schedule,prompt:'Include sales for New York.'}];
   global.document={getElementById:id=>id==='ws-request-0'?el:null};
   const box=()=>(/<textarea[^>]*>([^<]*)/.exec(c.html(d))||[])[1], change=async()=>{el=null;apply('First, but shorter');for(let i=0;i<30;i++)await tick();};
   await change(); assert.equal(box(),'Include sales for New York.');
   el={dataset:{job:'morning'},defaultValue:'Include sales for New York.',value:'Include sales for Boston.'}; c.html(d);
-  assert.deepEqual([d.requests?.morning.text,d.dirty],['Include sales for Boston.',false],'on the draft, whose steps are as saved');
+  assert.deepEqual([typed.all.get('morning').text,d.dirty],['Include sales for Boston.',false],'kept for that schedule, and no step counts as changed');
   c.click('edit-back',d); await change();
   assert.equal(box(),'Include sales for Boston.','Back and the same review again: the words are there');
-  // another window's newer words come in on the open draft: the review shows them, and Apply sends what it shows
-  el=null; d.requests={morning:{from:'Include sales for New York.',text:'Include sales for Denver.'}};
+  // another window's newer words come in: the review shows them, and Apply sends what it shows
+  el=null; typed.all.get('morning').text='Include sales for Denver.';
   assert.equal(box(),'Include sales for Denver.','never an older copy');
   c.click('edit-apply',d); for(let i=0;i<60;i++)await tick();
-  assert.deepEqual([state.jobs[0].prompt,d.requests,state.warnings],['Include sales for Denver.',undefined,[]],'applied once, and nothing left over');
+  assert.deepEqual([state.jobs[0].prompt,typed.all.size,state.warnings],['Include sales for Denver.',0,[]],'applied once, and nothing left over');
   delete global.document;
 }
 async function main() {

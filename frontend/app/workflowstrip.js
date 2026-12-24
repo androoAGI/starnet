@@ -23,26 +23,26 @@ const WorkflowStrip = (() => {
     // close asks (quitguard.js), and it is tried again every few seconds.
     let unkept=new Set();
     const versions=input=>input?.others||[], written=input=>!!input && (!!input.text.trim() || versions(input).length>0);
-    const unsavedIn=key=>!!drafts.get(key)?.dirty;   // not a mere request typed in a review: that shows there again
+    // What was typed for a schedule's own request in a review (workflowedit.js): it belongs to that schedule, not to a draft.
+    const asks=typeof WorkflowEdit!=='undefined' && WorkflowEdit.words?WorkflowEdit.words(()=>soon()):null;
     const drop=v=>{ if (drafts.get(v.slot)===v) drafts.delete(v.slot); };
-    const slotFor=key=>drafts.has(key) || d?.slot===key && M.typedIn(d) ? 'draft-'+(++draftNo) : key;
+    const slotFor=key=>drafts.has(key) || d?.slot===key && d.dirty ? 'draft-'+(++draftNo) : key;
     // A second version of a workflow's draft waits under a slot of its own (slot is not its key).
     function aside(v) { drop(v); v.slot='draft-'+(++draftNo); drafts.set(v.slot,v); }
     function recall(st) {
       if (!st || (station && M.stationKey(st)===M.stationKey(station))) return;
-      if (station) { drafts.clear(); inboxes.clear(); }   // another station
-      station=st; shelves={drafts:M.shelf(st,'drafts'),inbox:M.shelf(st,'inbox')};
+      if (station) { drafts.clear(); inboxes.clear(); asks?.all.clear(); }   // another station
+      station=st; shelves={drafts:M.shelf(st,'drafts'),inbox:M.shelf(st,'inbox'),asks:M.shelf(st,'asks')};
       settle(false);
     }
     function settle(closing) {
       let moved=false;
       const say=(v,text)=>{ moved=v.bad=true; v.note=text; };
       const shown=v=>{ moved=true; trials?.reset(v); if (v===d && line()) catchUp(v,line()); };
-      const work=shelves.drafts.sync([...drafts.values()].filter(v=>M.typedIn(v) && v!==d).concat(M.typedIn(d) && !d.left?d:[]),closing);
+      const work=shelves.drafts.sync([...drafts.values()].filter(v=>v.dirty && v!==d).concat(d?.dirty && !d.left?d:[]),closing);
       for (const v of work.replace) { v.others=null; shown(v); }
       for (const v of work.gone) {
-        if (!v.dirty) { moved=true; delete v.requests; drop(v); }   // only a schedule's request was typed in it
-        else if (v===d) { v.left=true; say(v,'This draft was saved or cleared in another window.'); }
+        if (v===d) { v.left=true; say(v,'This draft was saved or cleared in another window.'); }
         else { moved=true; drop(v); }
       }
       for (const v of work.forked) {
@@ -57,8 +57,8 @@ const WorkflowStrip = (() => {
       }
       // a workflow's own row takes the workflow's place, a second version of it does not
       for (const row of work.add.sort((x,y)=>(x.slot!==x.key)-(y.slot!==y.key))) {
-        const here=(!row.key || row.idle) && (d?.slot===row.slot?d:drafts.get(row.slot));   // nothing was typed in it here yet
-        const v=shelves.drafts.take(here && !M.typedIn(here)?here:Object.assign(base(row.room,row.key),{slot:slotFor(row.key || row.slot),i:row.i}),row);
+        const here=!row.key && (d?.slot===row.slot?d:drafts.get(row.slot));   // nothing was typed in it here yet
+        const v=shelves.drafts.take(here && !here.dirty?here:Object.assign(base(row.room,row.key),{slot:slotFor(row.key || row.slot),i:row.i}),row);
         v.left=false; drafts.set(v.slot,v); shown(v);
       }
       if (d && held()) held().view=d;
@@ -78,10 +78,13 @@ const WorkflowStrip = (() => {
         inboxes.set(row.slot,shelves.inbox.take(input || {view},row));
         if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
       }
+      const typed=shelves.asks.sync([...(asks?.all.values()||[])],closing);
+      for (const v of typed.gone) asks.all.delete(v.slot);
+      for (const row of typed.add) asks?.all.set(row.slot,shelves.asks.take(asks.all.get(row.slot) || {slot:row.slot},row));
+      if (typed.replace.length || typed.gone.length || typed.add.length) moved=true;
       const before=unkept;
-      // A request typed for a schedule that no review shows any more has no key that could save it: nobody is asked about it.
-      const asked=v=>{ const l=v.key && lineOf(floor(),v.key); return reusable(l) && !!ui.waits?.(l) || v===d && (!!edits?.open?.(v) || !!commit?.open?.(v)); };
-      unkept=new Set([...work.unkept.filter(v=>v.dirty || asked(v)),...words.unkept]);
+      // Words typed for a schedule that is gone can be saved nowhere: nobody is asked about them.
+      unkept=new Set([...work.unkept,...words.unkept,...typed.unkept.filter(v=>ui.scheduled?.(v.slot)!==false)]);
       if (unkept.size!==before.size || [...unkept].some(v=>!before.has(v))) moved=true;
       if (typeof QuitGuard!=='undefined') QuitGuard.hold('work',unkept.size>0,()=>{ file(); return unkept.size>0; });
       return moved;
@@ -140,17 +143,18 @@ const WorkflowStrip = (() => {
         loadLine(l,i<0?view.i:i);
         if(d.dirty && !d.note) {d.note=KEPT;paint();}
       },
-      kept:()=>soon(),notice:()=>notKept()
+      typed:asks||undefined,notice:()=>notKept()
     });
-    const notKept=()=>unkept.has(d)?'<div role="alert" class="ws-save-notice ws-warn">'+NOT_KEPT+'</div>':'';
+    const unkeptHere=()=>unkept.has(d) || !!d?.key && [...(asks?.all.values()||[])].some(v=>v.line===d.key && unkept.has(v));
+    const notKept=()=>unkeptHere()?'<div role="alert" class="ws-save-notice ws-warn">'+NOT_KEPT+'</div>':'';
     const canImprove=view=>current() && !!view && view===d && !running() && !manual(view.key) &&
       !ui.building() && !S.when && !checking.has(view.key);
     const trials=typeof WorkflowRehearsal!=='undefined' && ui.post ? WorkflowRehearsal.create({ui,active:canImprove,paint,warn}):null;
     const testing=()=>!!trials?.busy(d);
     const previewLimit=steps=>trials?.limit?.(steps)||'';
     const commit=typeof ImproveCommit!=='undefined' && ui.post && ImproveCommit.create({
-      ui,active:canImprove,btn,warn,kept:()=>soon(),notice:()=>notKept(),changed(view,{undo,warning,index}){
-        if(!M.typedIn(view))drop(view);
+      ui,active:canImprove,btn,warn,typed:asks||undefined,notice:()=>notKept(),changed(view,{undo,warning,index}){
+        if(!view.dirty)drop(view);
         receipt=null;S.msg=null;
         improve?.forget(view,index); trials?.reset(view);
         view.mode='instructions';
@@ -212,16 +216,16 @@ const WorkflowStrip = (() => {
       improve?.hide();commit?.reset?.();
       if(floorReview) {floorReview=null;page='';projection()?.clear();}
       apps?.close();
-      if (M.typedIn(d)) d.left?drop(d):drafts.set(d.slot,d);
+      if (d?.dirty) d.left?drop(d):drafts.set(d.slot,d);
       soon();
       seq++;
     }
     // Words with no saved workflow behind them: a new one, or one that was removed or archived while they waited.
     // (An archived one with unsaved steps keeps its own row: saving them brings it back.)
     function loose(f) {
-      const all=new Map([...drafts].filter(([,v])=>v.dirty || !v.key));
+      const all=new Map(drafts);
       for (const [slot,{view}] of inboxes) if (view?.key && !all.has(slot) && unsent(slot)) all.set(slot,view);
-      return new Map([...all].filter(([slot,v])=>!v.key || slot!==v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || unsavedIn(l.key)))));
+      return new Map([...all].filter(([slot,v])=>!v.key || slot!==v.key || !f.lines.some(l=>l.key===v.key && (routeMode(l)!=='archived' || drafts.has(l.key)))));
     }
     // What was removed cannot be saved again, so its words go on as a new workflow.
     function resume(v) {
@@ -297,7 +301,7 @@ const WorkflowStrip = (() => {
       const {out,removed,back}=M.rebase(v,l), quiet=v.version===version;
       Object.assign(v,out,{version,routeVersion:row||null,bad:false,note:''});
       trials?.reset(v);
-      if (!v.dirty) {if(!M.typedIn(v)) drop(v);return;}
+      if (!v.dirty) {drop(v);return;}
       if (quiet) return;
       const met=v.tasks.flatMap((t,i)=>v.others[t.id] && v.others[t.id]!==before?.[t.id]?[i+1]:[]), many=met.length>1;
       const said=[
@@ -312,10 +316,9 @@ const WorkflowStrip = (() => {
     function loadLine(l, index, result=false, id, picked=null) {
       if (!l || S.when?.saving) return;
       if (!station) recall(floor()?.st);
-      const old = d?.key === l.key && (M.typedIn(d) || d.version===M.sig(l)) ? d : drafts.get(l.key) || [...drafts.values()].find(v=>v.key===l.key && !v.dirty);
+      const old = d?.key === l.key && (d.dirty || d.version===M.sig(l)) ? d : drafts.get(l.key);
       const next = old || Object.assign(base(l.roomId,l.key),{tasks:M.tasksOf(l),name:title(l),version:M.sig(l)});
       catchUp(next,l);
-      if (!next.dirty && next.version!==M.sig(l)) Object.assign(next,{tasks:M.tasksOf(l),name:title(l),room:l.roomId,version:M.sig(l)});
       if (l.route && !next.dirty) {
         const row=l.route.row;
         Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
@@ -596,9 +599,9 @@ const WorkflowStrip = (() => {
         const j=S.jobs?.find(j=>j.entry!=='steptest' && j.line===l.key), mode=routeMode(l);
         const working=j?.status==='running'||pending(l.key), over=mode==='past' && !working;
         // A workflow that is over stays listed while words typed in it are waiting.
-        if ((mode==='archived' || over && !unsent(l.key)) && !unsavedIn(l.key)) continue;
+        if ((mode==='archived' || over && !unsent(l.key)) && !drafts.has(l.key)) continue;
         const state=j?.continuation ? WorkHome.checkpointStatus(j) : j?.status;
-        const status=mode==='once' && !j && !pending(l.key)?'Check run':unsavedIn(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
+        const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?WorkHome.word(j):
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
           l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
@@ -1127,7 +1130,7 @@ const WorkflowStrip = (() => {
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
-        (unkept.has(d) || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkept.has(d)?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
+        (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
@@ -1493,7 +1496,7 @@ const WorkflowStrip = (() => {
             const hit=M.target([l],matchKeys.get(l.key));
             if (hit) return loadLine(l,hit.index,hit.result);
           }
-          if (l?.route && j?.status==='delivered' && !unsavedIn(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l);
+          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l);
           if (routeMode(l)==='past' && !d.dirty && unsent(l.key) && !running()) inbox();
           return;
         }
@@ -1585,7 +1588,7 @@ const WorkflowStrip = (() => {
         if (a==='discard') {
           const k=d.key, id=d.pendingId, i=d.i;
           if (!k && !id) inboxes.delete(d.slot);
-          drop(d); d.dirty=false; d=null;
+          drop(d); d.dirty=false; d=null; if(k) asks?.clear(k);
           return k?loadLine(lineOf(floor(),k),i):id?openSaved(id):home();
         }
         if (a==='add' && !d.locked && d.tasks.length<6) {
@@ -1663,7 +1666,7 @@ const WorkflowStrip = (() => {
         return true;
       },
       resultOnScreen:()=>d?.job && !d.dirty && ['step','final'].includes(d.mode) && content().finalResult ? d.job : null,
-      hasDraft:unsavedIn, attached:key=>current() && d?.key===key };
+      hasDraft:key=>drafts.has(key), attached:key=>current() && d?.key===key };
   }
   return { create };
 })();

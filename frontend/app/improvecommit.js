@@ -7,7 +7,7 @@ const ImproveCommit=(()=>{
   const fail=error=>({error});
   const stamp=d=>JSON.stringify([d.key,d.version,d.routeVersion,d.name,d.room,d.appId,d.appCreatedAt,
     d.tasks,d.i,d.dirty,!!d.requireInput,d.pendingId,d.job?.id,d.job?.line,d.job?.status,d.attempt]);
-  function create({ui,active,btn,warn,changed,kept,notice}) {
+  function create({ui,active,btn,warn,changed,typed,notice}) {
     const M=typeof StripModel!=='undefined'?StripModel:require('./stripmodel');
     const Edit=typeof WorkflowEdit!=='undefined'?WorkflowEdit:require('./workflowedit');
     const {esc,name}=ui;
@@ -64,7 +64,6 @@ const ImproveCommit=(()=>{
       d.version=M.sig(next);
       if(next.route) d.routeVersion=JSON.stringify(next.route.row);
       d.dirty=false;
-      if(op.draft && !undo) kept?.();
       last=undo?null:{view:d,index:t.index,before:t.before,mode:t.mode,version:d.version,
         routeVersion:d.routeVersion,summary:op.summary};
       const warning=receipt?.paused?'A run came due while saving. Check the paused schedule before resuming.':'';
@@ -108,10 +107,7 @@ const ImproveCommit=(()=>{
     async function saved(op,l) {
       const d=op.target.view;
       if(op.tasks.some(t=>t.text!==t.text.trim())) throw Error('Trim the other steps in Work before editing this schedule.');
-      // Words typed for a schedule's own request stand on the open draft, not on this copy: another window's come in there too.
-      // Undo never sends any along: nobody sees them there.
-      op.draft=Object.defineProperty({...d,tasks:op.tasks},'requests',op.undo?{value:undefined,writable:true}:
-        {get:()=>d.requests,set:v=>{d.requests=v;}});
+      op.draft={...d,tasks:op.tasks};
       op.edit=Edit.create({
         ui:{...ui,post:(url,body)=>{
           // Never release a hold against the old row when a local change
@@ -121,7 +117,7 @@ const ImproveCommit=(()=>{
         }},
         active:()=>pending===op,btn,esc,name,warn:msg=>stop(op,msg),
         backed:()=>{if(pending===op) pending=null;},
-        kept,notice,
+        typed:op.undo?undefined:typed,notice,   // Undo never sends words typed for a request along: nobody sees them there
         finished:(_,receipt)=>done(op,receipt),
         autoConfirm:receipt=>{
           op.held=true;
@@ -226,8 +222,7 @@ const ImproveCommit=(()=>{
     }
     const wire=strip=>pending?.edit?.wire(strip);
     function reset() {pending=null;last=null;}
-    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset,
-      open:v=>!!pending?.edit && pending.target.view===v};
+    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset};
   }
   return {create};
 })();

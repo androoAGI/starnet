@@ -13,7 +13,7 @@ const Workstreams = require('../frontend/app/workstreams.js');
 const model = new Function('localStorage', 'Workstreams', 'module', fs.readFileSync(path.join(__dirname, '../frontend/app/stripmodel.js'), 'utf8') + ';return StripModel;');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const TASKS = [{ aid: 'orion', text: 'Summarize the notes.' }, { aid: 'luna', text: 'Polish the summary.' }];
-const DRAFTS = 'starnet.workflow-drafts.v1', store = new Map(), windows = new Set();
+const kept = kind => JSON.parse(store.get('starnet.workflow-' + kind + '.v1') || '{"drafts":[]}').drafts, store = new Map(), windows = new Set();
 let limit = Infinity, tell = false, jobs = null;
 const size = () => [...store].reduce((n, [k, v]) => n + k.length + v.length, 0);
 const fresh = () => { for (const w of windows) w.over = true; windows.clear(); store.clear(); limit = Infinity; tell = false; jobs = null; };
@@ -102,12 +102,12 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     assert.equal(box(a), 'Include sales for Boston.');
     await a.press('Apply changes'); await a.settle(); await wait(600);
     assert.equal(jobs[0].prompt, 'Include sales for Boston.', 'applied: the schedule asks for it');
-    assert.deepEqual(JSON.parse(store.get(DRAFTS)).drafts, [], 'and nothing is left waiting');
+    assert.deepEqual([kept('requests'), kept('drafts')], [[], []], 'and nothing is left waiting');
     // another window that only shows the workflow never brings a draft about
     fresh(); tell = true;
     a = await open(waits); const b = await open(waits); await row(a); await row(b); await a.press('Review steps'); await b.press('Review steps');
     await a.type('#ws-request-0', 'Include sales for Boston.'); await wait(900);
-    assert.deepEqual([box(b), JSON.parse(store.get(DRAFTS)).drafts.length], ['Include sales for Boston.', 1], 'one text, in both');
+    assert.deepEqual([box(b), kept('requests').length, kept('drafts')], ['Include sales for Boston.', 1, []], 'one text, in both, and no step counts as changed');
     // it could not be kept: the review itself says so
     limit = size(); await a.type('#ws-request-0', 'Include sales for Boston, Denver and every other place in the list.'); await wait(500);
     assert.equal(a.unkept, true); await a.press('Keep this request');
@@ -154,7 +154,47 @@ const others = w => w.doc.documentElement.querySelectorAll('.ws-page .ws-receive
     await a.type('#ws-request-0', 'Include sales for Boston.'); await editStep(c, 'Summarize only the Denver notes.'); await wait(1200);   // both at once
     c.win.openHome(); await c.settle();
     assert.match(status(c), /Unsaved changes/);
+    // R13-1: in the window that shows this workflow's page, a typed request must not take the place of those unsaved steps
+    await a.press('‹ Back'); await a.press('Review steps'); await a.type('#ws-request-0', 'Include sales for Chicago.'); await a.press('‹ Back'); await a.press('‹ Work'); await wait(900);
+    assert.deepEqual(kept('drafts').map(r => r.tasks[0].text), ['Summarize only the Denver notes.'], 'the steps typed in the other window are still kept');
+    assert.match(status(c), /Unsaved changes/);
     assert.doesNotMatch(c.text(), /Other version/, 'a mere request is no other version of the workflow');
+  }
+
+  /* ---- two windows that did not hear of each other, and a key that was replaced ---- */
+  {
+    fresh();
+    const waits = w => { scheduled(w); w.changed('Summarize only the Boston notes.'); };
+    const a = await open(waits), b = await open(waits);
+    for (const w of [a, b]) { await row(w); await w.press('Review steps'); }
+    await wait(600);   // from here on neither looks at the storage by itself
+    await a.type('#ws-request-0', 'Include sales for Boston.'); await wait(600); await b.type('#ws-request-0', 'Include sales for Denver.'); await wait(600);
+    assert.equal(box(b), 'Include sales for Denver.');
+    assert.match(b.text(), /Also typed in another windowInclude sales for Boston\.Use this text/, 'both texts are there to read');
+    await b.press('Apply changes');
+    assert.match(b.text(), /Choose what runs ask for first\./); assert.equal(jobs[0].prompt, 'Include sales for New York.', 'and nothing is saved before a person chose');
+    await b.press('Use this text');
+    assert.equal(box(b), 'Include sales for Boston.'); assert.match(b.text(), /Also typed in another windowInclude sales for Denver\./, 'the two trade places');
+    await b.press('Keep the text above'); await b.press('Apply changes'); await b.settle(); await wait(600);
+    assert.deepEqual([jobs[0].prompt, kept('requests')], ['Include sales for Boston.', []], 'the chosen one is saved');
+
+    fresh();
+    const key = n => 'Fetch sales with api_key=sk-ant-' + n + 'abcdefgh12345678 for New York.';
+    const c = await open(w => { scheduled(w); jobs[0].prompt = key(1); w.changed('Summarize only the Boston notes.'); }); await row(c); await c.press('Review steps');
+    await c.type('#ws-request-0', key(1).replace('New York', 'Boston')); await c.press('‹ Back');
+    jobs[0].prompt = key(2);   // replaced in SCHEDULES
+    await c.press('Review steps');
+    assert.equal(box(c), key(2), 'R13-6: a text with the old key in it never comes back over the new key');
+
+    // R13-5: with the storage full, the words are asked about as long as their schedule is there, whatever page shows
+    fresh();
+    const d = await open(waits);
+    await row(d); await d.press('Review steps'); limit = size();
+    await d.type('#ws-request-0', 'Include sales for Boston and every other place in the list.'); await d.press('‹ Back'); await d.press('‹ Work'); await wait(600);
+    assert.equal(d.unkept, true); assert.match(d.text(), /Could not keep your changes/);
+    const facts = list => { d.ctx.World.startFacts = () => ({ cron: { enabled: true, jobs: list } }); d.heard.storage({ key: null }); };
+    facts(jobs); assert.equal(d.unkept, true, 'also while nothing waits for a review: the words still stand on this page');
+    facts([]); assert.equal(d.unkept, false, 'the schedule is gone: they could be saved nowhere');
   }
 
   /* ---- the Inbox choice ---- */

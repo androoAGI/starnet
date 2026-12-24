@@ -438,6 +438,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 #terms .ws-own-request { display:flex; flex-direction:column; gap:4px; margin:4px 0 6px; padding:6px 8px; border-left:2px solid var(--ws-accent); white-space:normal; }
 #terms .ws-own-request :is(label,div,textarea) { font-size:18px; line-height:1.2 !important; color:var(--text); }
 #terms .ws-own-request textarea { width:100%; box-sizing:border-box; min-height:3em; resize:vertical; }
+#terms .ws-own-other { max-height:5.2em; overflow:auto; padding:2px 10px; white-space:pre-wrap; overflow-wrap:anywhere; }
 #terms .ws-own-choice { display:flex; flex-wrap:wrap; gap:8px; }
 #terms .ws-own-choice button { min-height:32px; padding-inline:10px; }
 .ws-floor-review .ws-own-missing { color:var(--ws-accent); }
