@@ -1034,9 +1034,15 @@ body.rows-inbox #workstreams .ws-kebab { grid-area: meta; }
 /* archived reveal — a QUIET footer line at the end of the sessions list, never a header button
    (the rail head stays SESSIONS/PROJECTS + NEW, nothing else). Shown only when ≥1 archived exists. */
 .ws-arch-row {
-  padding: 3px 8px 4px; cursor: pointer; font-size: 11px; letter-spacing: 1px;
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 16px; letter-spacing: .3px;
   color: var(--ph-dim); background: transparent; border-left: 2px solid transparent;
 }
+/* the drawn arrow of "4 runs" (app-windows.css .ws-runs), turned when the archived chats are open */
+.ws-arch-row::before {
+  content: ''; width: 0; height: 0; border-style: solid; border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent currentColor; transition: transform var(--t-fast, .12s) ease;
+}
+.ws-arch-row.on::before { transform: rotate(90deg); }
 .ws-arch-row:hover { color: var(--ph); background: var(--ph-faint); }
 .ws-arch-row.on { color: var(--ph); }
 /* pinned rows sort to the top AND carry a small gold star so the "kept" state is legible at a glance */

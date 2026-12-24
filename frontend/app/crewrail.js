@@ -265,6 +265,7 @@ const CrewRail = (() => {
       if(!quiet) (row || (p?.all ? $('ws-search') : access.querySelector('[data-cf=projects]'))).focus({preventScroll:true});
       if(row) row.scrollIntoView({block:'nearest'});
       else if(p && !(quiet && go)) stack.scrollTop=p.scroll;   // an emptied search box gives the list back where it was
+      if(p && !row && !quiet) requestAnimationFrame(()=>{stack.scrollTop=p.scroll;});   // and once more when the cards stand again: a list still short cut it off
     });
   }
   // Another room: its cards start folded, except the ones pinned open.
