@@ -102,5 +102,39 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   }
   A.eq(await press({ status: 500, j: {} }, false), ['could not save that — the station didn’t record it', true, true], 'and turning it off that failed leaves it on');
 
+  /* ---- 5. THE PAGE SHOWS WHAT THE STATION HAS ON, not its own note. The dial at a building level gives the Overseer its away work, and "/away on"
+     gives it in COMMS; the page's note said off, so the crew page said AWAY WORK off and the first press of the box switched on what was on. ---- */
+  const grants = { agent: true, rhea: false }, live = [{ id: 'agent', workshop: false }, { id: 'rhea', workshop: true }];
+  let down = false;
+  global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  global.fetch = async (url) => { if (down) throw new Error('offline'); const id = /agent=(\w+)/.exec(String(url)); return { ok: true, json: async () => ({ ok: true, items: [], pending: [], granted: id ? grants[id[1]] : undefined }) }; };
+  const { WorkshopStore } = require('../frontend/app/workshopstore.js');
+  WorkshopStore.init({ enabled: false, agents: () => live, agentIds: () => live.map(a => a.id) });
+  const tick = () => new Promise(r => setTimeout(r, 10));
+  const head = async (i) => {
+    const key = { textContent: 'AWAY WORK ' + (live[i].workshop ? 'on' : 'off') + ' ›', addEventListener() {} };
+    const src = frontendFunctionSource('wireHead', 'stationui');
+    try { new Function('present', 'sel', 'WorkshopStore', 'window', 'access', src + '\nreturn wireHead;')(live, i, WorkshopStore, {}, {})({ querySelector: q => (q === '.ag-away' ? key : null), querySelectorAll: () => [] }); } catch (_) { /* the rest of the header is not under test */ }
+    await tick(); return key.textContent;
+  };
+  A.eq([await head(0), await head(1)], ['AWAY WORK on ›', 'AWAY WORK off ›'], 'the crew page says what the station has on, for each agent');
+  A.eq(live.map(a => a.workshop), [true, false], 'and the note the quests and the crew list read follows it');
+  down = true; A.eq(await head(0), 'AWAY WORK ›', 'a station that does not answer: neither on nor off is said'); down = false;
+
+  const loader = ui.slice(ui.indexOf('    function loadWsLive() {'), ui.indexOf('    function renderWsLive(j) {'));
+  const card = async (a, box) => {
+    new Function('wsLive', 'Harness', 'aid', 'wOn', 'a', 'renderWsLive', loader + '\nloadWsLive();')({}, { api: { get: u => fetch(u).then(r => r.json()) } }, a.id, box, a, () => {});
+    await tick(); return [box.checked, a.workshop];
+  };
+  A.eq(await card({ id: 'agent', workshop: false }, { checked: false, disabled: false }), [true, true], 'the away card: the box is on where the station has it on, so one press switches it off');
+  A.eq(await card({ id: 'rhea', workshop: true }, { checked: true, disabled: false }), [false, false], 'and off where it is off');
+  A.eq(await card({ id: 'agent', workshop: false }, { checked: false, disabled: true }), [false, false], 'a press that is being saved is not overwritten by an older answer');
+
+  live[0].workshop = false; WorkshopStore.follow('agent', true); WorkshopStore.follow('agent', null);
+  A.eq(live[0].workshop, true, 'the dial’s own answer (workshopGranted) sets the note; an answer that does not know changes nothing');
+  A.ok(/WorkshopStore\.follow\('agent', j\.workshopGranted\)/.test(app('autonomystore.js')), 'the autonomy store hands that answer on');
+  live[1].workshop = false; await WorkshopStore.openGrant('rhea');
+  A.eq(live[1].workshop, true, 'switched on from a build list entry: the note says on');
+
   A.report('workshop-toggle-ui');
 })();

@@ -46,6 +46,7 @@ const AutonomyStore = (() => {
         if (j.nightshiftStatePersisted === false || j.cronHaltPersisted === false) error = 'Autonomy saved, but emergency stop could not be resumed. Try Resume again.';
         // org P06: a write that LIFTED a standing halt says so — the route's haltLifted is the proof, never the request
         if (j.haltLifted === true && !error) announceResume(get(), j);
+        if (typeof WorkshopStore !== 'undefined' && WorkshopStore.follow) WorkshopStore.follow('agent', j.workshopGranted);   // the dial may just have given the Overseer its away work
         // W3.1 RESUME: a write that re-armed autonomy while the 24-hour unattended rail held says so — railResumed is the proof
         if (j.railResumed === true && !error) announceRail();
         return { ok: !error, posture: get(), error, haltLifted: j.haltLifted === true };

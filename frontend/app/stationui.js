@@ -3509,7 +3509,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     function loadWsLive() {
       if (!wsLive) return;
       Harness.api.get('/api/workshop/backlog?agent=' + encodeURIComponent(aid))
-        .then(j => { if (j && j.ok) renderWsLive(j); else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; })
+        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; })
         .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; });
     }
     function renderWsLive(j) {
@@ -3595,7 +3595,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // header wiring (present on EVERY tab, so it lives here rather than in a per-tab wire): the rename affordance
   // and the "model tag → CONFIG" shortcut. access.config.setName renames; a missing setName degrades to a notice.
   function wireHead(body) {
-    const a = present[sel];
+    const a = present[sel]; if (a && typeof WorkshopStore !== 'undefined') WorkshopStore.grantOf(a.id).then(on => { const key = body.querySelector('.ag-away'); if (key) key.textContent = 'AWAY WORK ' + (on == null ? '' : on ? 'on ' : 'off ') + '›'; });   // what the station has on, not this page's note; not known = not said
     /* "jump to CONFIG" = land the rail on the config section, then rerender (mountConsole reads consoleSection).
        Every element carrying data-goconfig opts in: the hero's MODEL tag (value '1' — the section, no anchor) and
        BRIEF's setup rows (value = the target card's id). The anchor scroll runs AFTER the rerender has rebuilt the

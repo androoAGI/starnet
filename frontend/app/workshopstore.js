@@ -120,11 +120,17 @@ const WorkshopStore = (() => {
   // read the agent's live "build while away" grant, and why no shift can fire now (GET /api/workshop/backlog: granted, shiftsPaused).
   // Fail-open to null (unknown) so a render site degrades to neutral copy rather than asserting a state it couldn't read.
   const grantOf = async agentId => { const away = await awayOf(agentId); return away && away.granted; };
+  // THE PAGE'S NOTE OF THE GRANT FOLLOWS THE STATION. The station also gives it by itself (the autonomy dial at a building level gives it to the
+  // Overseer, "/away on" in COMMS), and the crew page, the away card and the quests read the agent's note: every answer that names it sets it.
+  const noteOf = agentId => (deps.agents ? deps.agents() : []).find(a => a && a.id === (agentId || 'agent')) || null;
+  function follow(agentId, on) { const a = noteOf(agentId); if (a && typeof on === 'boolean') a.workshop = on; }
   async function awayOf(agentId) {
+    const a = noteOf(agentId), was = a && a.workshop;
     try {
       const r = await fetch('/api/workshop/backlog?agent=' + encodeURIComponent(agentId || 'agent'), { cache: 'no-store' });
       if (!r.ok) return null;
       const j = await r.json().catch(() => null);
+      if (j && a && a.workshop === was) follow(agentId, j.granted);   // a switch the person moved meanwhile is newer than this answer
       return j && typeof j.granted === 'boolean' ? { granted: j.granted, paused: j.shiftsPaused || '' } : null;
     } catch (_) { return null; }
   }
@@ -179,7 +185,7 @@ const WorkshopStore = (() => {
     try {
       const r = await fetch('/api/workshop/grant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agentId || 'agent', on: true }) });
       const j = await r.json().catch(() => null);
-      if (r.ok && j && j.ok) return { ok: true };
+      if (r.ok && j && j.ok) { follow(agentId, true); return { ok: true }; }
       return { ok: false, error: (j && (j.error || j.message)) || 'could not enable it' };
     } catch (_) { return { ok: false, error: 'could not reach the station' }; }
   }
@@ -602,14 +608,14 @@ const WorkshopStore = (() => {
   // init({ enabled, desktopDefault }) — called from enterGame. enabled:false (the awakening) skips the beat.
   function init(opts) {
     opts = opts || {};
-    deps = { desktopDefault: opts.desktopDefault, agentIds: opts.agentIds };
+    deps = { desktopDefault: opts.desktopDefault, agentIds: opts.agentIds, agents: opts.agents };
     state = hydrate(load());
     enabled = opts.enabled !== false;
     if (!wired && typeof U !== 'undefined' && U.bus) {
       wired = true;
       U.bus.on('workshop.built', p => { try { onBuilt(p); } catch (_) {} });
     }
-    if (opts.enabled !== false) setTimeout(() => { maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
+    if (opts.enabled !== false) setTimeout(() => { if (deps.agents) agentIds().forEach(awayOf); maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
   }
 
   // S2/new-hero: a fresh Commander inherits no prior "later" list.
@@ -617,7 +623,7 @@ const WorkshopStore = (() => {
 
   // pendingAll(): every agent's undecided builds, unfiltered (NEEDS YOU lists each one, org P01); pendingAllOk(): whether
   // that last read was answered by the station (an unreachable station is not "nothing to decide")
-  return { init, queue, decide, implement, discardIfPending, readFile, runUrl, openFile, desktopDefault, fetchPending, pendingAll: fetchRaw, pendingAllOk: () => lastRawOk, presentOnReturn, presentFor, ensureSession, sessionIdOf, sessionTitleOf, sessionLine, reset, queueConfirmLine, grantOf, openGrant, onBuilt, _hydrate: hydrate, _pfDelays: pfDelays, _maybePresent: maybePresent };
+  return { init, queue, decide, implement, discardIfPending, readFile, runUrl, openFile, desktopDefault, fetchPending, pendingAll: fetchRaw, pendingAllOk: () => lastRawOk, presentOnReturn, presentFor, ensureSession, sessionIdOf, sessionTitleOf, sessionLine, reset, queueConfirmLine, grantOf, follow, openGrant, onBuilt, _hydrate: hydrate, _pfDelays: pfDelays, _maybePresent: maybePresent };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { WorkshopStore };
