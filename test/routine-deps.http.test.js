@@ -63,7 +63,7 @@ function boot(port, ws, attemptsLeft) {
     const IDX = readSidecarSource();
     const at = IDX.indexOf('    createRoutine: async (spec) => {');
     const body = at > 0 ? IDX.slice(at, IDX.indexOf('\n    },', at)) : '';
-    A.ok(/const gate = mintGate\(spec\.agentId, spec\.name, \{ schedule \}\);/.test(body) && /if \(gate\.reason === 'declined'\) return \{ _declined: true, name: spec\.name \};/.test(body),
+    A.ok(/const gate = mintGate\(spec\.agentId, spec\.name, \{ schedule, prompt: spec\.prompt, origin: spec\.origin \}\);/.test(body) && /if \(gate\.reason === 'declined'\) return \{ _declined: true, name: spec\.name \};/.test(body),
       'the agent\'s routine.create still refuses a name the Commander deleted');
     A.ok(!/commander/.test(body), 'and nothing on the agent path can claim to be the Commander');
     const spec = A.fnBody(IDX, 'async function createCronJobFromSpec(');

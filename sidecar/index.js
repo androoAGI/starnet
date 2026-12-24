@@ -19055,7 +19055,7 @@ async function createCronJobFromSpec(body, opts) {
   // An APP's refresh routine is exempt: the app owns exactly one (sidecar/apps.js replaces it itself), and the
   // near-name match would hand "App: Tech News" the routine of "App: News" — then deleting one app deletes the other's.
   const id = (opts && opts.commander === true && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(body.requestId || ''))) ? String(body.requestId) : crypto.randomUUID();   // the form's own id for THIS save: pressed again after a lost answer, it finds the schedule it already made
-  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name, { schedule, dockId: body.dockId, runsLine: body.runsLine });
+  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name, { schedule, prompt: body.prompt, origin: body.origin, dockId: body.dockId, runsLine: body.runsLine });
   if (gate.dup && !(opts && (opts.commander === true || opts.person === true))) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
   /* A DELETED NAME IS THE AGENT'S TO LEAVE ALONE, NOT THE COMMANDER'S (routine-deps, 2026-11-30): the declined mark stops the
      agent that made a routine re-minting the one the Commander deleted. It also refused the Commander's own replacement
@@ -23564,7 +23564,7 @@ async function runOnceCore(o) {
       // W6 MINT GATE (server authority): the target agent already runs this (or a near-identical) routine → do NOT
       // mint a second. Return the EXISTING job flagged `_duplicate` so the tool answers with the anti-retry line.
       const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
-      const gate = mintGate(spec.agentId, spec.name, { schedule });
+      const gate = mintGate(spec.agentId, spec.name, { schedule, prompt: spec.prompt, origin: spec.origin });
       if (gate.dup) return Object.assign({}, gate.dup, { _duplicate: true });
       if (gate.reason === 'declined') return { _declined: true, name: spec.name };
       const id = crypto.randomUUID();

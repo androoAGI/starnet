@@ -1072,6 +1072,7 @@ test/mint-ledger.test.js
 test/schedule-save-once.test.js
 test/switch-write-truth.test.js
 test/schedule-words.test.js
+test/schedule-phrases.table.test.js
 test/line-job-whole-result.test.js
 test/group-big-store.test.js
 test/cron.dispatch.test.js
