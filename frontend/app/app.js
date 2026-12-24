@@ -3850,8 +3850,8 @@ const App = (() => {
         msg.textContent = 'StarNet couldn’t confirm your credit balance right now. Your credits are safe — try WAKE again in a moment.';
         return false;
       }
-      if (!creditState.linked) { msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
-      if (!(creditState.balanceUsd > 0)) { msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
+      if (!creditState.linked) { if (typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-link'); msg.className = 'msg bad'; msg.textContent = 'link your StarNet account first — press CONNECT STARNET ACCOUNT above.'; return false; }
+      if (!(creditState.balanceUsd > 0)) { if (typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-credits'); msg.className = 'msg bad'; msg.textContent = 'your StarNet account has no credits yet — waking your agent uses credits right away. Press ＄ ADD CREDITS above, then WAKE again.'; return false; }
       if (!model) {   // the account was linked after this screen last looked: its models can be read now
         model = await modelForWake(msg, door);
         if (door && !door.open()) return true;
@@ -3953,7 +3953,7 @@ const App = (() => {
       if (/managed credit|Managed credits/i.test(wire.why)) {
         // the account REFUSED this station's link: retrying can't fix it and the wallet isn't empty — relink is the
         // door (friendlyerror's managed_credit_link; `.?` because a quote in a regex mis-slices the fnBody test helper)
-        if (/refused this station.?s link|relink/i.test(wire.why)) {
+        if (/refused this station.?s link|relink/i.test(wire.why)) { if (pickedProvider === 'starnet' && typeof OverseerSetup !== 'undefined' && OverseerSetup.pointAt) OverseerSetup.pointAt('btn-starnet-link');
           msg.textContent = 'your StarNet account no longer accepts this station’s link (it was unlinked, or belongs to another account) — your credits are safe. '
             + (pickedProvider === 'starnet' ? 'Press CONNECT STARNET ACCOUNT above, then WAKE again.' : 'Relink this station to your StarNet account, or use your own provider key.');
           refreshStarnetGenesisStatus();

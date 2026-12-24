@@ -87,7 +87,8 @@ const page = () => {
 };
 
 async function wake() {
-  const run = Function('Harness', 'elements', 'seen', 'provider', 'wire', 'credits', `
+  const opened = [];
+  const run = Function('OverseerSetup', 'Harness', 'elements', 'seen', 'provider', 'wire', 'credits', `
     const el = id => elements[id], SFX = { boot() {}, open() {} }, none = () => {}, stopCodexPoll = none, stopStarnetLinkPoll = none, stopStarnetBalancePoll = none, stopAllOAuthPolls = none,
       providerNeedsBaseUrl = () => false, isOAuthProviderId = () => false, providerNeedsKey = () => true, wakeBtnBusy = none, saveWakeDraft = none, clearWakeDraft = none, genesisModels = [{ id: 'some-model' }];
     let pickedProvider = provider, codexConnected = false, prefilledKey = '', keyOverwriteConfirmed = false, resumingSaved = null;
@@ -97,7 +98,7 @@ async function wake() {
     ${A.fnBody(app, 'async function onWakeAttempt(')}
     return onWakeAttempt().then(() => note('end'));`);
   const Harness = { refreshProviderReadiness: async () => {}, readiness: () => ({ unattendedReady: true }), hasStoredCredential: () => true, setModel() {}, setProv() {}, getProv: () => 'openrouter' };
-  const attempt = async (provider, wire, credits) => { const seen = []; await run(Harness, page(), seen, provider, wire, credits); return Object.fromEntries(seen.map(([what, text, cls]) => [what, { text, colour: colourOf(cls) }])); };
+  const attempt = async (provider, wire, credits) => { const seen = []; opened.length = 0; await run({ pointAt: id => opened.push(id) }, Harness, page(), seen, provider, wire, credits); return Object.fromEntries(seen.map(([what, text, cls]) => [what, { text, colour: colourOf(cls) }])); };
 
   let r = await attempt('openrouter', { ok: false, why: 'no reply' });
   A.ok(/^testing the wire/.test(r.wire.text), 'the wire test says what it is doing');
@@ -114,8 +115,10 @@ async function wake() {
   r = await attempt('starnet', {}, { answered: true, linked: false });
   A.ok(/^link your StarNet account first/.test(r.end.text), 'an account that is not linked says what to do');
   A.eq(r.end.colour, RED, 'and that stop is red, as before');
+  A.eq(opened, ['btn-starnet-link'], 'the page that holds the named key is opened: from the provider list it was not on the screen');
   r = await attempt('starnet', {}, { answered: true, linked: true, balanceUsd: 0 });
   A.eq([/no credits yet/.test(r.end.text), r.end.colour], [true, RED], 'an empty account is still red');
+  A.eq(opened, ['btn-starnet-credits'], 'and ADD CREDITS is on the screen when it is named');
   r = await attempt('starnet', {}, { answered: false });
   A.eq([/couldn’t confirm your credit balance/.test(r.end.text), r.end.colour], [true, RED], 'a balance that could not be read is still red');
 }

@@ -436,6 +436,11 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     insertAdjacentHTML(at,html){const n=new El();n.innerHTML=html;const p=at==='afterend'?this.parent:this,i=at==='afterend'?p.children.indexOf(this)+1:p.children.length;for(const c of n.children) c.parent=p;p.children.splice(i,0,...n.children);}
   }
   const doc={activeElement:null,createElement:()=>new El()};
+  // a row held after its news was read wears the chat's name of now, not the one it had when it was pressed
+  {const names=load('crewactivity','CrewActivity',{Workstreams:{get:id=>id==='w'&&{id}},App:{sessionDisplayName:()=>'Prices in Boston'}});
+    const was={key:'chat:w',wsId:'w',title:'new session',state:'new',slot:0};
+    ok(names.page([],was).rows[0].title==='Prices in Boston','a renamed chat is renamed in its held row too');
+    ok(names.page([],{...was,wsId:'gone'}).rows[0].title==='new session','a chat that is gone keeps the name it had');}
   const page=load('crewactivity','CrewActivity',{});
   const words=railSource.match(/const words=\{[^}]*\};/)[0];
   let clock='';
