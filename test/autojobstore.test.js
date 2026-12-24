@@ -146,6 +146,26 @@ global.Onboarding = undefined;
     A.eq(scheduled.length, 0, 'an unparseable reply schedules nothing');
     A.eq(AutoJobStore._state().proposed, false, 'an unparseable reply does not burn the offer');
 
+    /* ---------- SUGGEST SCHEDULES never ends without a word (12-24); the offer nobody asked for stays quiet ---------- */
+    clearFakes(); AutoJobStore.reset();
+    await AutoJobStore.propose({ proactive: true });
+    A.eq(dlg.said.length, 1, 'the unasked offer says only its first line and closes');
+    clearFakes(); hn.next = { text: '[]' };
+    await AutoJobStore.propose();
+    A.eq(dlg.said.length, 2, 'pressed, and no usable idea: one closing line in the same panel');
+    A.ok(/^i have no schedule worth suggesting right now\./.test(dlg.said[1]) && /WORK › AUTOMATIONS › SCHEDULES/.test(dlg.said[1]), 'it says so and names what to do');
+    A.eq([dlg._open, dlg.noded, scheduled.length], [false, 0, 0], 'then the panel closes and nothing was scheduled');
+    global.Friendly = require('../frontend/app/friendlyerror.js');
+    clearFakes(); hn.next = { error: 'HTTP 429 rate limit', text: '' };
+    await AutoJobStore.propose();
+    A.eq(dlg.said[1], "i couldn't finish thinking that through: The model provider is busy (too many requests). press SUGGEST SCHEDULES to try again.", 'a failed call is said as a failure, with its reason');
+    clearFakes(); hn.next = { text: TWO, outcome: 'stopped' };
+    await AutoJobStore.propose();
+    A.ok(/^i couldn't finish thinking that through\. press/.test(dlg.said[1]), 'a reply that was cut off is never called "no idea"');
+    clearFakes(); const chat = hn.chat; hn.chat = () => Promise.reject(new TypeError('x is undefined'));
+    await AutoJobStore.propose(); hn.chat = chat;
+    A.ok(/^i couldn't finish/.test(dlg.said[1]) && !/undefined/.test(dlg.said[1]) && !dlg._open, 'a thrown call too, without the raw words');
+
     /* ---------- integration: a real agent.run.end emit drives onRunEnd → propose ---------- */
     clearFakes(); AutoJobStore.reset();
     hn.next = { text: TWO };
@@ -186,6 +206,10 @@ global.Onboarding = undefined;
     /* pending survives a reload (a real "waiting for you" state) ---- */
     AutoJobStore.init(deps);
     A.eq(AutoJobStore.pendingCount(), 2, 'pending proposals persist through localStorage across a reload');
+
+    clearFakes(); const again = await AutoJobStore.propose();
+    A.eq([again.pinned, dlg.said.length, dlg._open], [0, 2, false], 'pressed again with the same ideas already on the board: one line, then the panel closes');
+    A.ok(/already on your mission board/.test(dlg.said[1]), 'and it says where they wait');
 
     /* APPROVE routes the real cron POST (the same scheduleJob path) then clears the card ---- */
     const firstId = AutoJobStore.pendingList()[0].id;

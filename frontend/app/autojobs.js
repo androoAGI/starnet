@@ -246,6 +246,10 @@
     };
   }
 
+  // SUGGEST SCHEDULES was pressed and nothing came of it: one line says which of the two it was (12-24, it used to just close)
+  function noIdeaLine() { return "i have no schedule worth suggesting right now. tell me more about your work, or add one yourself in WORK › AUTOMATIONS › SCHEDULES."; }
+  function failedLine(why) { return "i couldn't finish thinking that through" + (why ? ': ' + why : '') + '. press SUGGEST SCHEDULES to try again.'; }
+  function pinnedLine() { return "what i would suggest is already on your mission board, waiting for your yes or no."; }
   function doneLine(scheduled, schedulerArmed) {
     // ROUTINES is not a door any more (WORK › AUTOMATIONS › SCHEDULES is) — a pointer to it sent people hunting
     if (scheduled <= 0) return "no worries — i'll keep waiting for your word. you can ask me to propose jobs anytime from WORK › AUTOMATIONS › SCHEDULES.";
@@ -264,7 +268,7 @@
 
   return {
     shouldPropose, buildProposalDirective, parseProposals, toCronBody, cadenceById, cadenceLabel, deviceTz,
-    introLine, proposalLines, approveChoices, doneLine, armStateLine,
+    introLine, proposalLines, approveChoices, doneLine, noIdeaLine, failedLine, pinnedLine, armStateLine,
     CADENCES, DEFAULT_CADENCE, REQUIRE_DIMS, MIN_KNOWN, MAX_PROPOSALS, MAX_JOBS, NAME_CHARS
   };
 });
