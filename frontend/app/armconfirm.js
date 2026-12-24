@@ -27,8 +27,8 @@
    DELETE that follows the picked prop) passes `about: () => id`. The answer counts only for the thing that was asked about: a press
    after it changed asks again. The site's paint calls ArmConfirm.recheck(btn), so the button never shows a question about another thing.
 
-   HELD KEYS (0.17.0): this file also holds the page's one rule that a held Enter or Space is ONE press (heldPress below),
-   for these buttons and for every row menu and key that asks twice in its own way.
+   HELD KEYS (0.17.0): this file also holds the page's one rule that a held Enter, Space or Escape is ONE press (heldPress
+   below), for these buttons and for every row menu, key and window that asks twice in its own way.
 
    UMD: an `ArmConfirm` global in the browser; module.exports under node (pure logic is unit-testable via a
    fake button, but it needs no DOM to load). */
@@ -126,12 +126,14 @@
      repeat: the first press asked SURE?, the same hold said yes, and a chat, a schedule or the whole floor was gone in half a second.
      It also pressed whatever the first press had put the keyboard on (a menu's first entry, a confirmation's yes). So a repeat stops
      here, before any handler and before the browser's own click; a second press is a new press and works at once. Only keys and menu
-     entries: a repeat in a text field, on the floor or in a web page an agent shows belongs to that. */
+     entries: a repeat in a text field, on the floor or in a web page an agent shows belongs to that.
+     Escape is one press wherever the keyboard is: held in a window with a typed draft it left the field, asked UNSAVED (close again to
+     discard) and threw the draft away; held anywhere else it closed every open window. One press, one layer. */
   const PRESSABLE = 'button, summary, a[href], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], [role="button"], [role^="menuitem"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
   function heldPress(e) {
-    if (!e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (!e.repeat || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape')) return;
     const t = e.target;
-    if (!t || typeof t.matches !== 'function' || !t.matches(PRESSABLE)) return;
+    if (e.key !== 'Escape' && (!t || typeof t.matches !== 'function' || !t.matches(PRESSABLE))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }

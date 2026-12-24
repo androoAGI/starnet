@@ -205,6 +205,15 @@ function page() {
   A.eq(arrows, 21, 'and only Enter and Space are held back: an arrow on a key repeats');
 }
 {
+  // Escape goes through layers: the draft's field, the window's UNSAVED question, the window, the one under it
+  const pg = page(), said = []; let layer = 0;
+  const win = pg.el('div'), box = pg.el('textarea');
+  for (const t of [win, box]) t.addEventListener('keydown', e => { if (e.key === 'Escape') { said.push(['left the field', 'asks about the draft', 'DRAFT GONE'][layer++]); pg.focus = win; } });
+  pg.focus = box; pg.hold('Escape'); A.eq(said, ['left the field'], 'a held Escape in a draft leaves the field and stops there');
+  pg.hold('Escape'); A.eq(said.length, 2, 'held again it asks about the draft, and the same hold does not answer');
+  pg.key('Escape'); A.eq(said[2], 'DRAFT GONE', 'the next press answers');
+}
+{
   const html = fs.readFileSync(path.join(APP, '..', 'index.html'), 'utf8');
   A.ok(html.includes('<script src="app/armconfirm.js"></script>'), 'the page loads it');
 }
