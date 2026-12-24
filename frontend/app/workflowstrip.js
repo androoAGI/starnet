@@ -866,8 +866,8 @@ const WorkflowStrip = (() => {
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
           // Which run was which: the first line of its request, and what it cost.
           const asked=String(ui.asked?.(j) || j.text || '').trim().split('\n')[0].trim();
-          return '<button data-history="'+esc(j.id)+'">'+esc([date,WorkHome.word(j),ui.cost?.(j)].filter(Boolean).join(' · '))+' ›'+
-            (asked?'<small>'+esc(asked.length>140?asked.slice(0,140).replace(/[\uD800-\uDBFF]$/,'')+'…':asked)+'</small>':'')+'</button>';
+          return '<button data-history="'+esc(j.id)+'"><span>'+esc([date,WorkHome.word(j),ui.cost?.(j)].filter(Boolean).join(' · '))+'</span>'+
+            '<small>'+esc(asked.length>140?asked.slice(0,140).replace(/[\uD800-\uDBFF]$/,'')+'…':asked)+'</small><i aria-hidden="true">›</i></button>';
         }).join('')+(history.length?'':S.jobsErr?'Couldn’t load runs.':'No recent runs.')+'</div></div>';
     }
     function crewInk(aid) {

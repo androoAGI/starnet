@@ -170,8 +170,8 @@ const tests = {
       startedAt: 1000000 - i, endedAt: 1085000, output: '', usd, notes: [], runs: [], stages: [] }));
     await w.open(); await w.press('[data-strip="options"]');
     const rows = [0, 1, 2].map(i => w.$('[data-history="job-' + i + '"]').textContent);
-    assert.match(rows[0], / · Delivered · \$0\.0234 ›Notes about the <harbor>\.$/); assert.doesNotMatch(rows[0], /Second/);
-    assert.match(rows[1], / · Problem ›x{140}…$/); assert.match(rows[2], / · Problem ›$/);
+    assert.match(rows[0], / · Delivered · \$0\.0234Notes about the <harbor>\.›$/); assert.doesNotMatch(rows[0], /Second/);
+    assert.match(rows[1], / · Problemx{140}…›$/); assert.match(rows[2], / · Problem›$/);
   },
   // W20: the library of ready-made jobs had no door once one task existed
   async 'the foot of the list always has the task library'() {
