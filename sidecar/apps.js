@@ -102,9 +102,10 @@ function makeApps(deps) {
     }
   }
   async function writeMeta(id, meta) {
-    const w = fsp.writeFile(P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8');
-    writing.set(id, w.catch(() => null));
-    try { await w; } finally { writing.delete(id); dirty(id); }
+    let ended;
+    writing.set(id, new Promise((r) => { ended = r; }));   // readers wait for its end; whether it worked is the writer's to say
+    try { await fsp.writeFile(P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8'); }
+    finally { writing.delete(id); dirty(id); ended(); }
   }
   async function need(id) {
     const a = String(id || '').trim();
