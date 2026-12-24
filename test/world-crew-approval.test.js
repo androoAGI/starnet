@@ -7,7 +7,7 @@ runtime.clear(b,null,false);A.eq([b.working,b.pendingApprovals.size],[false,0],'
 a.working=true;runtime.reconcile([{agentId:'a',promptId:'lost',runId:'r1'}]);A.eq(a.working,false,'snapshot restores missed prompt');runtime.reconcile([]);A.eq(a.working,true,'snapshot clears answered-during-disconnect prompt');
 a.working=true;runtime.enter({agentId:'a',promptId:'ended'});a.workUntil=0;runtime.reconcile([]);A.eq(a.working,false,'ended run never resumes from stale approval');
 const tags=[];const ctx={save(){},restore(){},measureText(){return {width:20}},fillRect(){},fillText:t=>tags.push(t)};
-const draw=Function('ctx','crewIsAwaiting',`const AWAIT_FONT='test',awaitPrompt=null,agent=null,bodyPosX=b=>b.px,bodyPosY=b=>b.py;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx,b=>!!b.pendingApprovals?.size);
+const draw=Function('ctx','crewIsAwaiting',`const onSign=()=>false,panY=0,scale=1,AWAIT_FONT='test',awaitPrompt=null,agent=null,bodyPosX=b=>b.px,bodyPosY=b=>b.py;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx,b=>!!b.pendingApprovals?.size);
 draw(1000,{px:10,py:30,pendingApprovals:new Map([['p',{}]])});A.eq(tags,['AWAITING APPROVAL'],'crew uses the real amber approval tag');draw(1000,{px:10,py:30});A.eq(tags.length,1,'resolved crew has no approval tag');
 A.ok(src.includes('reconcileCrewAwaits(prompts)'),'snapshot consumer reconciles crew prompts');A.ok(src.includes('if (crewIsAwaiting(b)) { b.working = false;'),'crew stepper holds waiting bodies before work or leisure');
 A.report('world-crew-approval');

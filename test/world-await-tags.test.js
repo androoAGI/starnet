@@ -11,13 +11,14 @@ const { readSidecarSource } = require('./helpers/source');
 const fs = require('fs'), path = require('path'), A = require('./_assert');
 const src = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
 const fn = n => A.fnBody(src, 'function ' + n + '(');
+const onSign = (/, (onSign=\(x,y,w,h\)=>\{.*?return false;\});/.exec(src) || [])[1] || 'onSign=()=>false';
 
 // ── 1. question vs approval, hero and crew ──
 {
   const tags = [];
   const ctx = { save() {}, restore() {}, measureText() { return { width: 20 }; }, fillRect() {}, fillText: t => tags.push(t) };
   const mk = awaitPrompt => Function('ctx', 'crewIsAwaiting', 'awaitPrompt',
-    `const AWAIT_FONT='test',agent={unplaced:false},bodyPosX=b=>b.px,bodyPosY=b=>b.py,rposX=()=>0,rposY=()=>0;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx, b => !!(b.pendingApprovals && b.pendingApprovals.size), awaitPrompt);
+    `const ${onSign},RoomScope=undefined,panY=0,scale=1,AWAIT_FONT='test',agent={unplaced:false},bodyPosX=b=>b.px,bodyPosY=b=>b.py,rposX=()=>0,rposY=()=>0;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx, b => !!(b.pendingApprovals && b.pendingApprovals.size), awaitPrompt);
   mk({ promptId: 'q', question: true })(1000);
   mk({ promptId: 'a' })(1000);
   A.eq(tags, ['AWAITING YOUR ANSWER', 'AWAITING APPROVAL'], 'the hero\'s plate says whether it waits on an answer or an approval');
@@ -31,6 +32,19 @@ const fn = n => A.fnBody(src, 'function ' + n + '(');
   A.ok(/if \(mine\) enterAwait\(\{ promptId: mine\.promptId \|\| '', agentId: mine\.agentId \|\| \(agent && agent\.id\), question: mine\.tool === 'brief\.ask' \}\)/.test(src), '...and a reconnect snapshot does too');
   const idx = readSidecarSource();
   A.ok(/const row = \{ runId: runId, agentId: \(ask && ask\.workerAgentId\) \|\| agentId, promptId: promptId \};\s*if \(ask && ask\.tool\) row\.tool = ask\.tool;/.test(idx), 'the snapshot names what each open ask is (additive), so a reloaded floor words it right');
+}
+
+// ── 1b. NEVER OVER A ROOM'S NAME (12-24): "ENGINEERAWAITING YOUR ANSWER", the tag half see-through on the sign ──
+{
+  const sign = { x: 60, y: 70, w: 90, h: 18 }, over = r => r.x < sign.x + sign.w && sign.x < r.x + r.w && r.y < sign.y + sign.h && sign.y < r.y + r.h;
+  const RoomScope = { signAt: p => p.x >= sign.x && p.x <= sign.x + sign.w && p.y >= sign.y && p.y <= sign.y + sign.h ? 'r1' : null };
+  const ctx = { save() {}, restore() {}, measureText: t => ({ width: t.length * 3 }), fillRect() {}, fillText() {} };
+  const at = (px, py, panY = 0) => Function('ctx', 'RoomScope', 'panY', `const ${onSign},scale=1,AWAIT_FONT='test',awaitPrompt=null,agent=null,crewIsAwaiting=()=>true,bodyPosX=b=>b.px,bodyPosY=b=>b.py;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx, RoomScope, panY)(1000, { px, py, pendingApprovals: new Map([['q', { question: true }]]) });
+  A.ok(over({ x: 70, y: 77, w: 60, h: 12 }) && [[100, 100], [70, 96], [140, 108], [100, 92]].every(p => !over(at(...p))), 'the waiting tag of an agent under a sign stands clear of it, wherever they stand');
+  A.eq([at(100, 200).y, at(100, 90, -65).y > 90], [200 - 31, true], 'away from a sign it stays right above the head, and where the view ends above the sign it goes under the feet');
+  const p = A.fnBody(src, 'function drawActivityPlates(');
+  A.ok(/onSign\(x,y,w,H\) \|\| placed\.some/.test(p) && /step < 3 \? hits\(x, y\) : onSign\(x, y, w, H\)/.test(p) && /if \(onSign\(x, y, w, H\) \|\| b\.operatorPost/.test(p) && /!onSign\(sx, y \+ H - 1, 0\.6, stem\)/.test(p),
+    'the working tag steps up past a sign, or beside its agent, and its stem never crosses the name');
 }
 
 // ── 2. the hero's plate clears when its last live run ends (STOP's lost run.end included) ──
