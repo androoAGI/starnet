@@ -269,7 +269,7 @@ async function publisherRun(script) {
     const win = rd('frontend/app/windows/workflows.js');
     const st = { propById: () => null };
     const wf = load(win, ['function resultHTML(l, job)', 'function workOf(text)', 'function canResend(job)'], {
-      stationOf: () => st, S: { stepOut: {}, prev: {}, fix: null }, ReturnStore: undefined, secs: () => '1s', usd: () => '$0.01', NAME: a => a.toUpperCase(),
+      stationOf: () => st, writerOf: j => j.runs[0], S: { stepOut: {}, prev: {}, fix: null }, ReturnStore: undefined, secs: () => '1s', usd: () => '$0.01', NAME: a => a.toUpperCase(),
       lineWord: () => 'LINE A', ago: () => 'now', styleKept: () => false, runningJob: () => null, fixHTML: () => '', P: () => null, Pipeline: undefined
     }, LOOP);
     const job = o => Object.assign({ id: 'job-aaaa1111', status: 'delivered', text: 'job', output: 'published', usd: 0.01, runs: [{ runId: 'r1', agentId: 'pub', reason: 'done', usd: 0.01 }], notes: [] }, o);

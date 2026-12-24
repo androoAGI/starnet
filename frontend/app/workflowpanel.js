@@ -2535,7 +2535,7 @@ const WorkflowPanel = (() => {
     S.fix = { stamp: mine.stamp, state: 'asking', complaint, fixes: [] };
     const nrIn = $('#wf-nr-in'); if (nrIn) nrIn.blur();   // the cursor leaves the box: the card can show THINKING… and the fixes
     paint(false);
-    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: (mine.output || '').slice(0, 6100), steps }).then(({ status, j }) => {
+    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: (mine.output || '').slice(0, 6100), steps, jobId: mine.jobId || '' }).then(({ status, j }) => {
       if (!S.fix || S.fix.stamp !== mine.stamp) return;
       if (status === 200 && j && j.ok) {
         S.fix = Object.assign(S.fix, { state: 'done', diagnosis: j.diagnosis || '', usd: j.usd || 0, model: j.model || '',
@@ -2555,7 +2555,7 @@ const WorkflowPanel = (() => {
     paint(false);
   }
   /* ★ KEEP THIS STYLE (was KEEP AS THE EXAMPLE) (2026-09-30 — "if the output is … not consistent"): a result the Commander likes becomes the model the
-     line's LAST step (the one whose reply ships — the delivered run, runs[0]) matches every time. It is written INTO that step's
+     step whose reply shipped (writerOf) matches every time. It is written INTO that step's
      DOES as one marked block — visible and editable on the BAY card, one UNDO, replacing any earlier example — so it rides the
      step's standing brief like every other instruction (router.stageBrief): no hidden state. */
   const EX_HEAD = 'MATCH THIS EXAMPLE of a good result — its format, length and tone, not its facts:';
@@ -2566,9 +2566,10 @@ const WorkflowPanel = (() => {
     return (base ? base + '\n\n' : '') + EX_HEAD + '\n"""\n' + String(example).trim().slice(0, Math.min(1200, room)) + '\n"""';
   }
   // is this job's result still the example? — read from the delivered step's CURRENT instructions (an UNDO takes the tag away)
-  function exampleKept(mine) { const last = (mine.runs || [])[0], p = last && last.dockId ? prop(last.dockId) : null; return !!(p && String(p.brief || '').indexOf(EX_HEAD) >= 0); }
+  const writerOf = mine => mine.writer || (mine.runs || [])[0];   // whose reply the result is: the station says when it was not the last step's
+  function exampleKept(mine) { const last = writerOf(mine), p = last && last.dockId ? prop(last.dockId) : null; return !!(p && String(p.brief || '').indexOf(EX_HEAD) >= 0); }
   function keepExample(mine) {
-    const last = (mine.runs || [])[0], dockId = last && last.dockId, p = dockId ? prop(dockId) : null;
+    const last = writerOf(mine), dockId = last && last.dockId, p = dockId ? prop(dockId) : null;
     if (!p || p.t !== 'bay') { H.sfx('bad'); H.flashTip('the step that made this result is not on the floor any more', false); return; }
     const P = typeof Pipeline !== 'undefined' ? Pipeline : null, text = loopNotes(String((P && P.stripVerdictLine ? P.stripVerdictLine(mine.output || '') : mine.output) || '')).rest.trim();
     if (!text) { H.sfx('bad'); H.flashTip('this result is empty — there is nothing to keep', false); return; }
@@ -2577,7 +2578,7 @@ const WorkflowPanel = (() => {
     const r = H.station().setPropBrief(dockId, next);
     if (!r || !r.ok) { H.sfx('bad'); H.flashTip('the example could not be saved', false); return; }
     // only the step's own fact is said now: whether the CREW learned the style is the keep-style answer's to say (keepTaste)
-    S.exampleStamp = mine.stamp; H.sfx('chime'); H.flashTip((p.label || p.role || 'the last step') + ' will match this example · UNDO takes it back', true);
+    S.exampleStamp = mine.stamp; H.sfx('chime'); H.flashTip((p.label || p.role || 'the step that wrote it') + ' will match this example · UNDO takes it back', true);
     keepTaste(mine, last.runId);
     paint(false);
   }

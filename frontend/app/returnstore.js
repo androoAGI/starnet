@@ -228,6 +228,7 @@ const ReturnStore = (() => {
      crate through the identical path. Returns false when the store isn't live or the row carries no runId. */
   function foldRow(row) {
     if (!ready() || !row || !row.runId) return false;
+    if (row.writer && row.writer.runId) row = row.writer;   // a workflow's result is reviewed as the work of whoever wrote it, not of a reviewer who only approved
     setState(Returns.fold(state, [{
       runId: String(row.runId),
       agentId: String(row.agentId || 'agent'),
@@ -236,7 +237,8 @@ const ReturnStore = (() => {
       usd: Math.max(0, +row.usd || 0),
       turns: Math.max(0, row.turns | 0),
       ts: +row.ts || Date.now(),
-      streamId: String(row.streamId || '')
+      streamId: String(row.streamId || ''),
+      ...(row.jobId ? { jobId: String(row.jobId) } : {})   // the library files a job under its last step
     }]));
     save();
     // an already-open OUTBOX window re-renders with the fresh crate (no-op when closed)

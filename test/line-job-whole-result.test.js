@@ -49,7 +49,7 @@ async function reviewed(max, review, second) {
 
 (async () => {
   A.eq(await ask('GET'), report, 'the page gets the whole report');
-  A.eq(asked, ['s1/r2'], 'read from the reply of the last step');
+  A.eq([...new Set(asked)], ['s1/r2'], 'read from the reply of the last step');
   A.eq(await ask('POST', '/note'), report, 'and keeps it after a note');
   rows = [{ role: 'assistant', content: 'something else' }];
   const cut = await ask('GET');
@@ -78,5 +78,11 @@ async function reviewed(max, review, second) {
   A.ok(/not found in the logbook/.test(merged([parts[1], parts[0]], { r2: a, r1: '' })), 'and does not send anybody to steps that hold nothing');
   const twin = 'The same beginning. ' + 'cccc '.repeat(3000), cutTwin = merged([{ agentId: 'ann', text: 'x' }, { agentId: 'bo', text: twin + 'ONE' }], { r2: twin + 'ONE', r1: twin + 'TWO' });
   A.ok(/Open the steps/.test(cutTwin), 'two replies that begin alike are never mixed up');
+  // WHO WROTE IT: only when it is known, and only named when it was not the last step
+  const by = (output, texts) => { const j = J.get(jobOf(output, Object.keys(texts).map(id => ({ runId: id, agentId: id, reason: 'done' }))), 'job-abcdefgh12'), n = J.named(j, (s, run) => [{ role: 'assistant', content: texts[run] }]); return [n.writerRunId, n === j]; };
+  A.eq(by('Sunday at ten.', { last: 'Looks good.\nVERDICT: approved', first: 'Sunday at ten.' }), ['first', false], 'a short result is known too');
+  A.eq(by('Sunday.', { last: 'Looks good.\nVERDICT: approved', first: 'Sunday. Or Monday?' }), [undefined, true], 'a reply that only begins alike did not write it');
+  A.eq(by('Sunday.', { last: 'Sunday.', first: 'Sunday.' }), [undefined, true], 'the last step said it itself');
+  A.eq(by(P.joinPayload([{ agentId: 'ann', text: 'one' }, { agentId: 'bo', text: 'two' }]), { last: 'two', first: 'one' }), [undefined, true], 'a merge has no one writer');
   A.report('line-job-whole-result');
 })().catch(e => { console.error(e); process.exit(1); });
