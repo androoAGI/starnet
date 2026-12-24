@@ -55,9 +55,9 @@ export const NAV = [
     { url: 'docs/guides/filter.html', title: 'Filter & route work', kind: 'Guide' },
     { url: 'docs/guides/splitter-joiner.html', title: 'Split & combine results', kind: 'Guide' },
   ]},
-  { id: 'automation', group: 'Repeat & automate', description: 'Reuse good work, schedule routines, and configure unattended runs.', items: [
+  { id: 'automation', group: 'Repeat & automate', description: 'Reuse good work, set up schedules, and configure unattended runs.', items: [
     { url: 'docs/guides/routines.html', title: 'Create repeatable work', kind: 'Guide' },
-    { url: 'docs/skills.html', title: 'Skills & routines reference', kind: 'Reference' },
+    { url: 'docs/skills.html', title: 'Skills & schedules reference', kind: 'Reference' },
     { url: 'docs/guides/night-shift.html', title: 'Set up autonomy', kind: 'Guide' },
     { url: 'docs/autonomy.html', title: 'Autonomy controls', kind: 'Reference' },
   ]},
