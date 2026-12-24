@@ -4843,18 +4843,12 @@ const Build = (() => {
     if (!c && finCardEl.classList.contains('refit-orders')) {
       if (!cv) return;
       finCardEl.style.display = '';
-      const osig = 'o|' + uiVer + '|' + window.innerWidth + '|' + window.innerHeight + '|' + U.uiZoom() + coachKey;
+      const osig = 'o|' + uiVer + '|' + zoom + '|' + panX + '|' + panY + '|' + geoVer + '|' + window.innerWidth + '|' + window.innerHeight + '|' + U.uiZoom() + coachKey;
       if (osig === finPosSig) return;
       const r0 = cv.getBoundingClientRect();
       if (!r0.width) return;
       finPosSig = osig;
-      const z = U.uiZoom(), cr0 = finCardEl.getBoundingClientRect();
-      const wpo = root.querySelector('.wf-panel')?.getBoundingClientRect();
-      const ox = Math.min(r0.right, (wpo && wpo.width && wpo.width < window.innerWidth * 0.9) ? wpo.left : r0.right) - (cr0.width || 236 * z) - 14 * z;
-      let oy = r0.top + 58 * z;
-      if (coach && coach.right > ox && coach.bottom > oy) oy = coach.bottom + 10 * z;   // stack under the bubble
-      finCardEl.style.left = Math.round(ox / z) + 'px';
-      finCardEl.style.top = Math.round(oy / z) + 'px';
+      restFinCard(r0, (w, h, right) => [{ x: right - w, y: r0.top + 58 * U.uiZoom() }], coach);
       return;
     }
     if (!c || !c.bbox || !cacheGeo || !cv) return;
@@ -4867,42 +4861,41 @@ const Build = (() => {
     const r = cv.getBoundingClientRect();
     if (!r.width || !r.height) return;
     finPosSig = lsig;
-    const uiz = U.uiZoom();
-    const sx = w => r.left + (w * zoom + panX) * (r.width / cv.width);
-    const sy = w => r.top + (w * zoom + panY) * (r.height / cv.height);
-    const cr = finCardEl.getBoundingClientRect();
-    const w = cr.width || 232 * uiz, h = cr.height || 118 * uiz;
-    // NEVER over the tool dock (the never-blocks-editing law): a left-sidebar dock raises the floor x
-    const dock = root.querySelector('.refit-dock');
-    let minX = 8, maxY = window.innerHeight - h - 8;
+    const sx = v => r.left + (v * zoom + panX) * (r.width / cv.width), sy = v => r.top + (v * zoom + panY) * (r.height / cv.height);
+    const x1 = sx((c.bbox.x1 + o.tx) * t), y1 = sy((c.bbox.y1 + o.ty) * t), x2 = sx((c.bbox.x2 + 1 + o.tx) * t), y2 = sy((c.bbox.y2 + 1 + o.ty) * t);
+    restFinCard(r, (w, h, right, left) => [x2 + 14 + w <= right && { x: x2 + 14, y: y1 - 4 }, x1 - 14 - w >= left && { x: x1 - 14 - w, y: y1 - 4 },   // beside the line, right or left
+      { x: x2 - w, y: y2 + 12 }, { x: x2 - w, y: y1 - h - 12 }].filter(Boolean), coach);   // under it, above it
+  }
+  /* NEVER OVER A MACHINE (2026-09-28 retest): beside-the-line is DOWNSTREAM, where a builder places the next machines — the card
+     landed on the JOINER and OUTBOX a first-time user had placed and was about to belt. The card is advice; the machines are the work.
+     (2026-12-24) With machines in all four wanted spots it fell back onto the first one and swallowed every BELT drag there. It now
+     looks for clear floor anywhere on the glass, then folds to its head and first key and looks again, and with no room even for
+     that it lets the pointer through: a belt can always be drawn. wanted(w, h, right, left) = the spots it likes, best first. */
+  const FIN_AVOID = { intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
+  function restFinCard(r, wanted, coach) {
+    const uiz = U.uiZoom(), t = T(), dock = root.querySelector('.refit-dock');
+    const sx = v => r.left + (v * zoom + panX) * (r.width / cv.width), sy = v => r.top + (v * zoom + panY) * (r.height / cv.height);
+    // the glass that is free: right of the library (above it when it is a bottom sheet), left of the docked Workflow panel
+    let left = 8, right = window.innerWidth - 8, bottom = window.innerHeight - 8;
     const wpr = root.querySelector('.wf-panel')?.getBoundingClientRect();
-    const edgeR = (wpr && wpr.width && wpr.width < window.innerWidth * 0.9) ? wpr.left : window.innerWidth;   // the docked Workflow panel is a wall
-    if (dock) {
-      const d = dock.getBoundingClientRect();
-      if (d.width < window.innerWidth * 0.6 && d.left < window.innerWidth / 2) minX = Math.max(minX, d.right + 10);
-      else maxY = Math.min(maxY, d.top - h - 10);
+    if (wpr && wpr.width && wpr.width < window.innerWidth * 0.9) right = wpr.left - 8;
+    const d = dock && dock.getBoundingClientRect();
+    if (d && d.width < window.innerWidth * 0.6 && d.left < window.innerWidth / 2) left = Math.max(left, d.right + 10);
+    else if (d) bottom = Math.min(bottom, d.top - 10);
+    const avoid = station.props().filter(p => FIN_AVOID[p.t]).map(p => ({ l: sx(p.x * t) - 6, t: sy(p.y * t) - 6, r: sx((p.x + (p.w || 1)) * t) + 6, b: sy((p.y + (p.h || 1)) * t) + 6 }));   // 6 px of air
+    if (coach) avoid.push({ l: coach.left, t: coach.top, r: coach.right, b: coach.bottom });
+    const bar = [...root.querySelectorAll('.build-coach > *')].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => ({ l: b.left, t: b.top, r: b.right, b: b.bottom }));   // the line that says what to do now
+    let at = null, w = 0, h = 0;
+    for (const [small, keep] of [[false, avoid.concat(bar)], [true, avoid.concat(bar)], [true, avoid]]) {
+      finCardEl.classList.toggle('is-small', small);
+      const cr = finCardEl.getBoundingClientRect(); w = cr.width || 232 * uiz; h = cr.height || 118 * uiz;
+      const spots = wanted(w, h, right, left);
+      if (coach) spots.push({ x: spots[0].x, y: coach.bottom + 10 });   // a coach bubble there: the checklist goes under it (never hidden, never on it)
+      at = BuildLibrary.clearSpot({ w, h, left, right, bottom, top: 56, wanted: spots, avoid: keep });
+      if (at) break;
     }
-    const rightX = sx((c.bbox.x2 + 1 + o.tx) * t) + 14;
-    const leftX = sx((c.bbox.x1 + o.tx) * t) - w - 14;
-    const topY = sy((c.bbox.y1 + o.ty) * t) - 4;
-    const cands = [];
-    if (rightX + w <= edgeR - 8) cands.push({ x: rightX, y: topY });                                            // beside, to the right
-    if (leftX >= minX) cands.push({ x: leftX, y: topY });                                                        // beside, to the left
-    cands.push({ x: sx((c.bbox.x2 + 1 + o.tx) * t) - w, y: sy((c.bbox.y2 + 1 + o.ty) * t) + 12 });              // under the line
-    cands.push({ x: sx((c.bbox.x2 + 1 + o.tx) * t) - w, y: sy((c.bbox.y1 + o.ty) * t) - h - 12 });              // above it
-    const clampX = v => Math.max(minX, Math.min(v, edgeR - w - 8)), clampY = v => Math.max(56, Math.min(v, maxY));
-    /* NEVER OVER A MACHINE (2026-09-28 retest): beside-the-line is DOWNSTREAM, where a builder places the next machines —
-       the card landed on the JOINER and OUTBOX a first-time user had placed and was about to belt. The card is advice; the
-       machines are the work. The first spot that covers no workflow machine wins; the old order is the fallback. */
-    const FIN_AVOID = { intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 };
-    const boxes = station.props().filter(p => FIN_AVOID[p.t]).map(p => ({ l: sx(p.x * t), t: sy(p.y * t), r: sx((p.x + (p.w || 1)) * t), b: sy((p.y + (p.h || 1)) * t) }));
-    const spots = cands.map(q => ({ x: clampX(q.x), y: clampY(q.y) }));
-    const clear = q => !boxes.some(m => q.x < m.r && q.x + w > m.l && q.y < m.b && q.y + h > m.t);
-    let { x, y } = spots.find(clear) || spots[0];
-    // a coach bubble over the same spot: stack the checklist UNDER it (never hide it, never cover it)
-    if (coach && x < coach.right && x + w > coach.left && y < coach.bottom && y + h > coach.top) {
-      y = Math.min(coach.bottom + 10, maxY);
-    }
+    finCardEl.classList.toggle('is-through', !at);
+    const { x, y } = at || { x: Math.max(left, right - w), y: 56 };
     finCardEl.style.left = Math.round(x / uiz) + 'px';
     finCardEl.style.top = Math.round(y / uiz) + 'px';
   }
