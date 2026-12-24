@@ -1991,7 +1991,7 @@ const Voice = (() => {
     const terms = ['StarNet'];
     const add = v => {
       const s = String(v || '').replace(/[\r\n\t]+/g, ' ').trim();
-      if (/^[A-Za-z0-9 ._'-]{1,40}$/.test(s) && !/^(?:agent|general|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
+      if (/^[A-Za-z0-9 ._'-]{1,40}$/.test(s) && !/^(?:agent|general|new chat|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
     };
     add(activeVoiceId);
     try {

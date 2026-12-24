@@ -11813,7 +11813,7 @@ const World = (() => {
     U.bus.on('agent.run.start', p => {
       if (!p || !p.agentId) return;
       const trig = String(p.trigger || '').toLowerCase();
-      const tag = (trig === 'schedule') ? ' · ROUTINE' : (trig === 'manual') ? ' · RUN NOW' : (trig === 'event') ? ' · EVENT' : (trig === 'nightshift') ? ' · AUTONOMY' : '';
+      const tag = (trig === 'schedule') ? ' · SCHEDULE' : (trig === 'manual') ? ' · RUN NOW' : (trig === 'event') ? ' · EVENT' : (trig === 'nightshift') ? ' · AUTONOMY' : '';
       pushTicker(tickerName(p.agentId) + ' ▸ RUN INITIATED' + tag, '', tickerSuit(p.agentId));
     });
     U.bus.on('agent.tool_call', p => {
@@ -12065,7 +12065,7 @@ const World = (() => {
       // no verdict, as its session keeps it (review 6.2) — never "routine failed". Review r7: cron.result says 'stopped' and carries the
       // fire's own code (runOutcome); an older station said 'failed' beside a reason whose LEADING word is the stop's ('cancelled', or
       // 'cancelled (stale-lease)' — resolving the whole suffixed string read it as no run reason at all and toasted a failure)
-      const why = String(p.reason || ''), routine = () => { const name = typeof AutoSessions !== 'undefined' && AutoSessions.nameOf ? AutoSessions.nameOf(p.jobId) : ''; return name ? 'routine “' + name + '”' : 'routine'; };
+      const why = String(p.reason || ''), routine = () => { const name = typeof AutoSessions !== 'undefined' && AutoSessions.nameOf ? AutoSessions.nameOf(p.jobId) : ''; return name ? 'schedule “' + name + '”' : 'schedule'; };
       const lead = why.split(' (')[0];
       const stopped = p.outcome === 'stopped' || p.runOutcome === 'stopped'
         || (p.outcome === 'failed' && !p.runOutcome && typeof RunOutcome !== 'undefined' && RunOutcome.resolve({ reason: lead }).outcome === 'stopped');
@@ -12083,7 +12083,7 @@ const World = (() => {
       // B1 carry-over (stabilization plan C0-5): a fire StarNet's spend check paused or refused (failureCode spend_history_unavailable: spend
       // history incomplete) is no broken routine. It stays on its schedule (cron-store markRun), so every fire ends here until the spend item
       // is settled, and "✕ routine failed — error" named neither the pause nor its way out: it says both (COUNT AS, and where it is)
-      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ ' + routine() + ' failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the routine stays on its schedule', 'warn', { kind: 'alert', go: ses });
+      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ ' + routine() + ' failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the schedule stays on', 'warn', { kind: 'alert', go: ses });
       else if (p.outcome === 'failed') (typeof AutoSessions !== 'undefined' && AutoSessions.failureWords ? AutoSessions.failureWords(p) : { then: tell => tell('') }).then(words => hudNote('✕ ' + routine() + ' failed' + (failedWhy(words) ? ' — ' + failedWhy(words) : ''), 'warn', { kind: 'alert', go: ses }));   // its plain reason, as its chat and SCHEDULES say it
       // (2026-11-30) a fire that FINISHED but was not allowed some of its actions (cron.result's refused / refusedTools: the lead run's calls a
       // gate refused or withheld, cron-driver finishFire) is no "routine completed": it says how many and which, in the words its ROUTINES row

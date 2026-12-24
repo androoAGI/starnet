@@ -230,10 +230,10 @@ function makeGateway(deps) {
 
     async routine(a, ctx) {
       const jobId = id(a.jobId);
-      if (!jobId) return bad('unknown routine');
-      if (typeof a.enabled !== 'boolean') return bad('say whether the routine should be on or off');
+      if (!jobId) return bad('unknown schedule');
+      if (typeof a.enabled !== 'boolean') return bad('say whether the schedule should be on or off');
       const r = await host.setRoutine({ jobId, enabled: a.enabled, deviceId: (ctx && ctx.deviceId) || '' });
-      return r && r.ok ? good(r) : bad((r && r.error) || 'that routine could not be changed');
+      return r && r.ok ? good(r) : bad((r && r.error) || 'that schedule could not be changed');
     }
   };
 

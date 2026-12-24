@@ -107,7 +107,7 @@ function incompleteRunMessage(reason, extra) {
   const x = extra || {};
   const r = String(reason == null ? '' : reason).trim();
   // a routine's Task Brief question has nobody to answer it: it did not finish, and "a clean finish" would hide why
-  const asked = r === 'clarifying' ? 'it asked a question instead of finishing, and a routine has nobody to answer it — put the answer in its instructions, or ask it in COMMS' : '';
+  const asked = r === 'clarifying' ? 'it asked a question instead of finishing, and a schedule has nobody to answer it — put the answer in its instructions, or ask it in COMMS' : '';
   const plain = asked || stopSentence(r || '', Object.assign({}, x, { unattended: true })) || 'it ended without a clean finish';
   // the bracket names the OUTCOME when the reason alone hides it: a provider-cut 'done' is cut_short (frontend/app/runoutcome.js)
   const cut = r === 'done' && (x.finishReason === 'length' || x.finishReason === 'content_filter');

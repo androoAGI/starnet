@@ -226,8 +226,8 @@
        STUDIO. Each names its own failureCode at the refusal (sidecar/index.js runOnceCore), so COMMS words it from the code instead of
        a text ladder that read most of them "Something went wrong — try again" (and "too many agents" as the provider's rate limit).
        The station's own sentence leads (it names the script, the skill, the limit, the model); these msgs are only the fallback. */
-    routine_precheck:   { retryable: false, action: null, msg: "This routine's pre-check script did not pass, so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again." },
-    routine_skill:      { retryable: false, action: null, msg: 'A skill this routine requires is missing or withheld, so the routine did not run. Restore the skill, or edit the routine in WORK › AUTOMATIONS › SCHEDULES.' },
+    routine_precheck:   { retryable: false, action: null, msg: "This schedule's pre-check script did not pass, so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again." },
+    routine_skill:      { retryable: false, action: null, msg: 'A skill this schedule requires is missing or withheld, so it did not run. Restore the skill, or edit the schedule in WORK › AUTOMATIONS › SCHEDULES.' },
     agent_deleting:     { retryable: false, action: null, msg: 'This agent is being deleted and cannot start new work.' },
     concurrency_limit:  { retryable: true,  action: null, msg: 'Too many agents are working at once, so this run did not start — wait for one to finish, then send it again.' },
     model_unsuitable:   { retryable: false, action: 'settings', msg: "This model can't run tasks here (it can't call tools, or it only makes images) — pick a different one from the model dock in COMMS." },
@@ -1241,7 +1241,7 @@
     // a routine's pre-check: the script's own words are its detail (they name what failed, not what happened to the routine)
     if (kind === 'routine_precheck') {
       const detail = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-      return { userMessage: "This routine's pre-check script did not pass" + (detail ? ' (' + detail + ')' : '') + ', so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again.', kind: kind, retryable: k.retryable, action: k.action, raw: raw };
+      return { userMessage: "This schedule's pre-check script did not pass" + (detail ? ' (' + detail + ')' : '') + ', so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again.', kind: kind, retryable: k.retryable, action: k.action, raw: raw };
     }
     // the station's own refusal sentence leads (typed outcomes: the kind came from its code), the kind's msg is only the fallback
     if (STATION_SENTENCE_KINDS[kind] === 1) {

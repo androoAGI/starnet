@@ -429,7 +429,7 @@ function deletionHarness(busy) {
   const remove = new Function('CTX', `
     const Workstreams = {
       get: id => CTX.streams.get(id),
-      titleOf: w => (w && w.title) || 'New session',
+      titleOf: w => (w && w.title) || 'New chat',
       activeId: () => 'work-1',
       runIdsOf: id => { CTX.events.push('runs:' + id); return ['run_w1']; },
       attachmentRefs: id => [{ path: '.attachments/own.txt', agent: 'scout' }, { path: '.attachments/shared.txt', agent: 'scout' }],

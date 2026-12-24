@@ -139,7 +139,7 @@
       // ⛔ resumeHalt:false — this route lifts the E-STOP when asked to; only the Commander lifts it
       return env.route('POST', '/api/autonomy/posture', { posture, resumeHalt: false });
     } });
-  def('scheduler.set', { takes: '{on}', power: a => onOff(a.on), card: a => (onOff(a.on) ? 'turn routines ON: scheduled jobs start running unattended.' : 'turn routines OFF.'),
+  def('scheduler.set', { takes: '{on}', power: a => onOff(a.on), card: a => (onOff(a.on) ? 'turn schedules ON: scheduled jobs start running unattended.' : 'turn schedules OFF.'),
     run: async (a, env) => {
       // ⛔ /api/cron/arm also lifts the routines E-STOP in either direction: never touch it while the station is halted
       const h = await env.route('GET', '/api/halt');
@@ -182,7 +182,7 @@
   def('skill.install', { takes: '{slug}', power: () => true, card: a => 'install ' + q(a.slug) + ' from the Skill Market (a verified package).', run: (a, env) => env.route('POST', '/api/skill-market/install', { slug: a.slug }) });
   def('skill.uninstall', { takes: '{slug}', card: a => 'uninstall the market skill ' + q(a.slug) + '.', run: (a, env) => env.route('POST', '/api/skill-market/uninstall', { slug: a.slug }) });
   def('key.set', { takes: '{id, on}', power: a => onOff(a.on), card: a => (onOff(a.on) ? 'enable' : 'disable') + ' the saved API key ' + q(a.id) + '.', run: (a, env) => env.route('POST', '/api/servicekeys/toggle', { id: a.id, enabled: onOff(a.on) }) });
-  def('key.unattended', { takes: '{id, on}', power: a => onOff(a.on), card: a => onOff(a.on) ? 'let routines spend the API key ' + q(a.id) + ' while nobody is watching.' : 'stop routines using the API key ' + q(a.id) + ' unattended.',
+  def('key.unattended', { takes: '{id, on}', power: a => onOff(a.on), card: a => onOff(a.on) ? 'let schedules spend the API key ' + q(a.id) + ' while nobody is watching.' : 'stop schedules using the API key ' + q(a.id) + ' unattended.',
     run: (a, env) => env.route('POST', '/api/servicekeys/autonomy', { id: a.id, autonomous: onOff(a.on) }) });
   def('key.remove', { takes: '{id}', card: a => 'delete the saved API key ' + q(a.id) + '.', run: (a, env) => env.route('POST', '/api/servicekeys/remove', { id: a.id }) });
   def('spotify.disconnect', { takes: '{}', card: () => 'disconnect Spotify.', run: (a, env) => env.route('POST', '/api/spotify/disconnect') });
@@ -198,7 +198,7 @@
     run: (a, env) => env.route('POST', '/api/hooks/allow', { event: a.event, command: a.command }) });
 
   // ---- apps, projects, files, deliverables ----
-  def('app.delete', { takes: '{id}', card: a => 'DELETE the app ' + q(a.id) + ' with its saved data and its refresh routine.', run: (a, env) => env.route('POST', '/api/apps/delete', { id: a.id }) });
+  def('app.delete', { takes: '{id}', card: a => 'DELETE the app ' + q(a.id) + ' with its saved data and its refresh schedule.', run: (a, env) => env.route('POST', '/api/apps/delete', { id: a.id }) });
   def('app.rename', { takes: '{id, name}', card: a => 'rename the app ' + q(a.id) + ' to ' + q(a.name) + '.', run: (a, env) => env.route('POST', '/api/apps/rename', { id: a.id, name: a.name }) });
   def('project.trust', { takes: '{path}', power: () => true, card: a => 'trust the folder ' + clip(a.path, 160) + ': agents may read and change files there.',
     run: (a, env) => env.route('POST', '/api/projects/bless', { path: a.path }) });
@@ -325,7 +325,7 @@
   def('notifications.clear', { page: true, takes: '{}', card: () => 'clear the notifications list (anything still waiting on you stays).' });
 
   // ---- E-STOP: pressing it is the SAFE direction; lifting it stays the Commander's (never here) ----
-  def('estop.engage', { takes: '{}', card: () => 'press the E-STOP: EVERY run stops (this one too), and routines, goal loops and the night shift stand down until you press RESUME AUTOMATION.',
+  def('estop.engage', { takes: '{}', card: () => 'press the E-STOP: EVERY run stops (this one too), and schedules, goal loops and the night shift stand down until you press RESUME AUTOMATION.',
     run: async (a, env) => {
       // "already halted" only when routines, the night shift AND goal loops are all down (haltParts, above): a station
       // where scheduling was switched back on after an E-STOP still reads halted:true, and this press must stop it again

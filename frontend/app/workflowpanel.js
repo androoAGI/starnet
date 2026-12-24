@@ -368,7 +368,7 @@ const WorkflowPanel = (() => {
     try {
       const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
-      if (r?.declined) return { error: r.message || 'A routine with this name was deleted. Change its name before trying again.' };
+      if (r?.declined) return { error: r.message || 'A schedule with this name was deleted. Change its name before trying again.' };
       if (r?.duplicate) return { error: 'This schedule already exists. Open Schedules to change it.' };
       if (status !== 200 || !r?.ok || !r.job?.id) return { error: unknown };
       const rb = await api('/api/cron');
@@ -1893,7 +1893,7 @@ const WorkflowPanel = (() => {
       const prompt = promptEl.value.trim(), schedule = schedEl.value.trim();
       if (!prompt || !schedule) { H.sfx('bad'); say('a task and a schedule are required', true); return; }
       const dockId = S.trgDock, agentId = agentOfDock(dockId);
-      if (!dockId || !agentId) { H.sfx('bad'); say('assign an agent to a step first — a routine fires at an agent', true); return; }
+      if (!dockId || !agentId) { H.sfx('bad'); say('assign an agent to a step first — a schedule needs an agent to run it', true); return; }
       const btns = [$('#trg-create')].filter(Boolean), hold = on => btns.forEach(b => { b.disabled = on; });
       hold(true); say('saving…');
       const ln = lineName();
@@ -1913,7 +1913,7 @@ const WorkflowPanel = (() => {
         S.drafts['trgprompt:' + p.id] = ''; delete S.drafts[schedKey]; promptEl.dataset.typed = ''; schedEl.dataset.typed = '';
         S.trgOpen = false;
         H.pollFeed().then(() => paint(true), () => paint(true));
-        say(saved.state === 'completed' ? '✓ routine completed — see its result in WORK › AUTOMATIONS' : !saved.enabled ? '✓ saved — this routine is paused; manage it in WORK › AUTOMATIONS'
+        say(saved.state === 'completed' ? '✓ schedule completed — see its result in WORK › AUTOMATIONS' : !saved.enabled ? '✓ saved — this schedule is paused; manage it in WORK › AUTOMATIONS'
           : armedHere ? '✓ saved · scheduling is now on — fires at ' + nameOf(agentId)
           : armedNow ? '✓ schedule saved — fires at ' + nameOf(agentId)
           : cur.halted ? '✓ saved — scheduling is stopped (E-STOP), so it will not run until you turn scheduling on in WORK › AUTOMATIONS › SCHEDULES'

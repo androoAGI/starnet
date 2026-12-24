@@ -319,7 +319,7 @@
         const degraded = schedulerSnapshot().degraded === true;
         const body = { schedulerArmed: !!schedulerState(), schedulerHalted: !!schedulerHalted(), schedulerNote: armedNote() || undefined, jobs: jobs };
         if (degraded) body.listUnavailable = 'the routines file could not be read in full, so this list may be missing routines: report it as incomplete (unknown), never as the complete list';
-        const out = { content: JSON.stringify(body), summary: jobs.length + ' routine(s)' + (degraded ? ' - list INCOMPLETE (store needs recovery)' : '') };
+        const out = { content: JSON.stringify(body), summary: jobs.length + (jobs.length === 1 ? ' schedule' : ' schedules') + (degraded ? ' - list INCOMPLETE (store needs recovery)' : '') };
         // routine.manage acts on any station routine, whether or not this filter listed it
         if (all.some(j => j && j.id)) out.control = { revealTools: ROUTINE_CONTROLS.slice() };
         return out;
@@ -380,7 +380,7 @@
         }
         const repeatTimes = (args && Object.prototype.hasOwnProperty.call(args, 'repeatTimes')) ? args.repeatTimes : null;
         const spec = {
-          name: clean((args && args.name) || 'Scheduled routine', NAME_CHARS),
+          name: clean((args && args.name) || 'Schedule', NAME_CHARS),
           prompt: prompt,
           schedule: schedule,
           timezone: clean((args && args.timezone) || '', 80),
@@ -406,7 +406,7 @@
         if (job && job._declined) {
           return {
             content: JSON.stringify({ ok: false, declined: true, message: ANTI_RETRY, routedTo: route.agentId }),
-            summary: 'not created — this routine was removed and must not be recreated'
+            summary: 'not created — this schedule was removed and must not be recreated'
           };
         }
         if (job && job._duplicate) {
@@ -448,7 +448,7 @@
         };
         return {
           content: JSON.stringify(body),
-          summary: 'scheduled routine for ' + route.agentId + (armError ? ' (arm failed)' : offByChoice ? ' — scheduling is off (the Commander turned it off), so it will not run yet' : ''),
+          summary: 'schedule for ' + route.agentId + (armError ? ' (arm failed)' : offByChoice ? ' — scheduling is off (the Commander turned it off), so it will not run yet' : ''),
           // the routine is saved: routine.manage rides the next call (only for a real record)
           control: job && job.id ? { revealTools: ROUTINE_CONTROLS.slice() } : undefined
         };
@@ -508,7 +508,7 @@
           await removeRoutine(job.id);
           return {
             content: JSON.stringify({ ok: true, action: action, removed: { id: job.id, name: job.name } }),
-            summary: 'deleted routine "' + job.name + '"'
+            summary: 'deleted schedule "' + job.name + '"'
           };
         }
 
@@ -517,7 +517,7 @@
           const updated = await setRoutineEnabled(job.id, action === 'resume');
           return {
             content: JSON.stringify({ ok: true, action: action, schedulerArmed: !!schedulerState(), schedulerHalted: !!schedulerHalted(), schedulerNote: armedNote() || undefined, job: pack(updated || job) }),
-            summary: (action === 'resume' ? 'resumed' : 'paused') + ' routine "' + job.name + '"'
+            summary: (action === 'resume' ? 'resumed' : 'paused') + ' schedule "' + job.name + '"'
           };
         }
 
@@ -542,7 +542,7 @@
                   : 'queued, but the scheduler is DISARMED so nothing will fire until it is armed',
               job: pack(updated || job)
             }),
-            summary: 'queued routine "' + job.name + '"' + (armed ? ' to fire on the next tick' : halted ? ' (scheduler stopped)' : degraded ? ' (scheduler storage needs recovery)' : ' (scheduler disarmed)')
+            summary: 'queued schedule "' + job.name + '"' + (armed ? ' to fire on the next tick' : halted ? ' (scheduler stopped)' : degraded ? ' (scheduler storage needs recovery)' : ' (scheduler disarmed)')
           };
         }
 
@@ -592,7 +592,7 @@
         if (cleared.length) out.standingGrantsCleared = { grants: cleared, note: 'the new instruction was not approved by the Commander, so its unattended ' + cleared.join('/') + ' grant was removed; the Commander can re-grant it in WORK › AUTOMATIONS › SCHEDULES' };
         return {
           content: JSON.stringify(out),
-          summary: 'updated routine "' + job.name + '" (' + touched.join(', ') + ')' + (own ? ' — its own request, step 1 is unchanged' : '') + (cleared.length ? ' — unattended grants cleared' : '')
+          summary: 'updated schedule "' + job.name + '" (' + touched.join(', ') + ')' + (own ? ' — its own request, step 1 is unchanged' : '') + (cleared.length ? ' — unattended grants cleared' : '')
         };
       }
     };
@@ -627,7 +627,7 @@
         const note = String(args && args.text != null ? args.text : '').slice(0, 8000);
         const saved = await setRoutineNotepad(jobId, note);
         if (saved === false) throw new Error('routine notepad could not be persisted');
-        return { content: JSON.stringify({ ok: true, characters: note.length }), summary: note ? 'routine notepad saved' : 'routine notepad cleared' };
+        return { content: JSON.stringify({ ok: true, characters: note.length }), summary: note ? 'schedule notepad saved' : 'schedule notepad cleared' };
       }
     };
 

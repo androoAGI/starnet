@@ -16,7 +16,7 @@
       loading: 'Finding ideas from your work. These starting points are available meanwhile.',
       cooldown: 'Updating ideas from your latest context. Or start with one of these.',
       error: 'Personalized ideas are unavailable right now. Try one of these starting points.',
-      ready: personalized ? 'Based on your work and goals. Choose a session to review its brief.' : 'Three substantial starting points. Your own requests will shape future suggestions.'
+      ready: personalized ? 'Based on your work and goals. Choose a chat to review its brief.' : 'Three substantial starting points. Your own requests will shape future suggestions.'
     };
     return messages[status] || messages.ready;
   }

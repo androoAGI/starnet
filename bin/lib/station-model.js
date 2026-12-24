@@ -20,7 +20,7 @@ const RUN_FLOOR = 0.6;       // a slot with a run open but nothing done in it (a
 const RECENT_MS = 8000;      // how long "done" / "stopped" stays on a row before it settles to idle
 // what an answered ask granted, in the app card's own words (the station echoes what it APPLIED: a fresh-consent ask's
 // "always" comes back as once)
-const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this session' };
+const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this task' };
 // the asks the app answers fresh every time — once or deny, no standing answer (chat.js: login windows, the station's
 // leash, a plugin install), and every COMMAND (GHSA-2hpj #4: the station never records ALWAYS for one; the app card
 // offers no Always for it either, chat.js isCommandAsk)
@@ -36,7 +36,8 @@ function sourceOf(run) {
   if (/^cli-/.test(String(r.streamId || ''))) return 'terminal';
   if (r.lineId || r.dockId) return 'flow';
   const t = String(r.trigger || ''), s = String(r.surface || r.source || '');
-  if (t === 'schedule' || t === 'manual' || t === 'loop') return 'routine';   // 'manual': a routine's Run Now
+  if (t === 'loop') return 'loop';
+  if (t === 'schedule' || t === 'manual') return 'schedule';   // 'manual': a schedule's Run Now
   if (t === 'nightshift' || s === 'nightshift') return 'autonomy';
   if (s === 'interactive' || t === 'directive') return 'desktop';
   if (t === 'event') return 'trigger';
@@ -91,7 +92,7 @@ function askGlance(tool, raw, nameOf) {
   }
   if (/^(?:shell|terminal)[._]/.test(t) && o) { const c = [o.cmd, o.command, o.input, o.data].find(v => typeof v === 'string' && v); if (c) return oneLine(c, 300); }
   if (/^web[._]?request$/.test(t) && o && typeof o.url === 'string') return (typeof o.method === 'string' && o.method ? o.method.toUpperCase() + ' ' : '') + oneLine(o.url, 280);
-  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a routine';
+  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a schedule';
   if (/^(?:station[._]|path\.trust$|browser\.login)/.test(t)) return oneLine(s.split('\n')[0], 300);
   if (o && !/^team[._]/.test(t)) {
     for (const k of ARG_KEYS) if (typeof o[k] === 'string' && o[k].trim()) return oneLine(o[k], 300);

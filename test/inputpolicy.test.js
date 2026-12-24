@@ -431,7 +431,7 @@ A.eq(backgroundOwnsLoopbackUrl({ running: true, tail: 'Local: https://[::1]:4443
     A.ok(!askProjected.tools.includes('routine.ledger'), 'the same-capability unknown tool is filtered from the unattended run');
     const routineCtx = Object.assign(makeCapCtx(askProjected), { authorize: askRoutine.authorize, consent: async () => ({ allow: false, reason: 'unattended' }), surface: 'autonomous', isTask: true, cronJobId: 'job_155' });
     const wrote = await reg.dispatch({ id: 'n1', name: 'routine.notepad', args: { action: 'write', text: 'seen: a, b' } }, routineCtx);
-    A.eq(wrote.summary, 'routine notepad saved', 'the unattended ASK routine writes its notepad');
+    A.eq(wrote.summary, 'schedule notepad saved', 'the unattended ASK routine writes its notepad');
     A.eq(notes.get('job_155'), 'seen: a, b', 'the write lands on the host-minted routine id');
     const reread = await reg.dispatch({ id: 'n2', name: 'routine.notepad', args: { action: 'read' } }, routineCtx);
     A.eq(reread.content, 'seen: a, b', 'the unattended ASK routine reads its notepad back');

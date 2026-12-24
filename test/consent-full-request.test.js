@@ -243,7 +243,7 @@ function permissionFixture(tool) {
 }
 for (const [decision, expired, label] of [
   ['once', false, '✓ approved once from your phone'],
-  ['session', false, '✓ approved for this session from your phone'],
+  ['session', false, '✓ approved for this task from your phone'],
   ['deny', false, '✕ denied from your phone'],
   ['deny', true, '✕ no answer in time — denied']
 ]) test('phone permission ' + (expired ? 'expiry' : decision) + ' settles one card and preserves sibling asks', () => {

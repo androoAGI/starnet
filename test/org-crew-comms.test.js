@@ -121,8 +121,8 @@ function titleFor(ws, opts) {
     el: id => id === 'comms-title' ? title : null,
     // the HUD's view classes live on <html> (hudmode.js, 11-28): a body that says ACTIVITY must not count
     document: { documentElement: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, body: { classList: { contains: () => false } }, createElement: () => ({ className: '', textContent: '' }) },
-    activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New session') },
-    streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New session'),
+    activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New chat') },
+    streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New chat'),
     GroupChat: { membersOf: () => opts.members || null },
     App: { agentName: id => ({ agent: 'ULTRON', cy: 'CYPHER', a3: 'NOVA', a4: 'IRIS', a5: 'ECHO' })[id] || null, sessionDisplayName: opts.displayName },
     ProjectHome: { owns: () => !!opts.project }
@@ -134,7 +134,7 @@ function titleFor(ws, opts) {
 }
 A.eq(titleFor({ id: 'general' }).text, 'COMMS · General', 'P26: General reads COMMS · General');
 A.eq(titleFor({ id: 's1', title: 'Fix the login bug' }).text, 'COMMS · Fix the login bug', 'P26: a titled session is named');
-A.eq(titleFor({ id: 's2' }).text, 'COMMS · New session', 'P26: an untitled session reads New session (Workstreams.titleOf)');
+A.eq(titleFor({ id: 's2' }).text, 'COMMS · New chat', 'P26: an untitled session reads New chat (Workstreams.titleOf)');
 A.eq(titleFor({ id: 'g1', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy', 'a3', 'a4', 'a5'] }).text, 'COMMS · ULTRON, CYPHER +3',
   'P26: an untitled group follows the rail grammar (lead first, +N), never a GROUP chip');
 A.eq(titleFor({ id: 'g3', title: 'Group chat', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy'] }).text, 'COMMS · ULTRON, CYPHER', 'D16: the server placeholder title "Group chat" reads as untitled: the members name it');
@@ -143,19 +143,19 @@ A.eq(titleFor({ id: 's1', title: 'Fix it' }, { project: true }).text, 'COMMS', '
 A.eq(titleFor({ id: 's1', title: 'Fix it' }, { hudActivity: true }).text, 'COMMS', 'P26: the HUD ACTIVITY view owns the title');
 A.eq(titleFor({ id: 's1', title: 'Fix it' }).tip, 'This conversation: Fix it', 'P26: the full name rides a data-tip when the panel clamps it');
 // org wiring (D12 x P26 x P25): the COMMS title and the busy row print the name the RAIL printed, so two untitled sessions
-// are told apart in the header exactly as in the rail ("New session · NOVA"), never a bare "New session" over both
-A.eq(titleFor({ id: 's2' }, { displayName: w => (w.id === 's2' ? 'New session · NOVA' : '') }).text, 'COMMS · New session · NOVA',
+// are told apart in the header exactly as in the rail ("New chat · NOVA"), never a bare "New chat" over both
+A.eq(titleFor({ id: 's2' }, { displayName: w => (w.id === 's2' ? 'New chat · NOVA' : '') }).text, 'COMMS · New chat · NOVA',
   'D12 x P26: an untitled session the rail disambiguated reads the same in the COMMS title');
-A.eq(titleFor({ id: 's3' }, { displayName: () => '' }).text, 'COMMS · New session', '…and with no rail name it falls back to Workstreams.titleOf');
+A.eq(titleFor({ id: 's3' }, { displayName: () => '' }).text, 'COMMS · New chat', '…and with no rail name it falls back to Workstreams.titleOf');
 {
   const APPSRC = read('frontend/app/app.js');
   const body = A.fnBody(APPSRC, 'function sessionDisplayName(');
-  const names = new Map([['s1', { base: 'New session', shown: 'New session · NOVA' }], ['s2', { base: 'New session', shown: 'New session · NOVA 2' }]]);
-  const W = { titleOf: w => w.title || 'New session' };
+  const names = new Map([['s1', { base: 'New chat', shown: 'New chat · NOVA' }], ['s2', { base: 'New chat', shown: 'New chat · NOVA 2' }]]);
+  const W = { titleOf: w => w.title || 'New chat' };
   const display = new Function('Workstreams', 'railShownNames', body + '\nreturn sessionDisplayName;')(W, names);
-  A.eq([display({ id: 's1' }), display({ id: 's2' })], ['New session · NOVA', 'New session · NOVA 2'], 'D12 x P26: the shared name is the one the rail printed');
+  A.eq([display({ id: 's1' }), display({ id: 's2' })], ['New chat · NOVA', 'New chat · NOVA 2'], 'D12 x P26: the shared name is the one the rail printed');
   A.eq(display({ id: 's1', title: 'Ship it' }), 'Ship it', 'a session titled since the last rail pass never shows the stale printed name');
-  A.eq(display({ id: 's9' }), 'New session', 'a session the rail did not print (filtered out) reads its own title');
+  A.eq(display({ id: 's9' }), 'New chat', 'a session the rail did not print (filtered out) reads its own title');
   const rail = A.fnBody(APPSRC, 'function renderRail(');
   const fill = rail.indexOf('railShownNames = new Map(rows.map((w, i) => [w.id, { base: baseTitles[i], shown: titles[i] }]));');
   A.ok(fill > 0 && rail.indexOf('Chat.paintTitle();   // ORG P26') > fill, 'renderRail records this pass\'s names BEFORE it repaints the COMMS title');
@@ -231,6 +231,6 @@ const mouseup = (WORLD.match(/cv\.addEventListener\('mouseup', ev => \{[\s\S]*?\
 A.ok(mouseup && /const gp = onGear \? capPropAt\(wp\) : null;/.test(mouseup) && !/hoverCap/.test(mouseup), 'P33: the click reports the prop under the cursor to STATION GEAR, and only when wired');
 A.ok(mouseup.indexOf('const dk = onDesk') < mouseup.indexOf('const gp = onGear') && mouseup.indexOf('const gp = onGear') < mouseup.indexOf('unboundBayAt(wp)'), 'P33: an occupied desk wins the click before STATION GEAR; a bay keeps its own');
 
-A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New session · MIRA" (and a number for the same agent), never two identical rows');
+A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New chat · MIRA" (and a number for the same agent), never two identical rows');
 
 A.report();

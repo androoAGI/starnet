@@ -288,7 +288,7 @@ const VoiceLive = (() => {
   }
 
   // the name the rail shows (Workstreams.titleOf): only the General home is "General" — an untitled other session is a
-  // "New session", so the voice model never hears two Generals or a run "in General" the rail calls something else
+  // "New chat", so the voice model never hears two Generals or a run "in General" the rail calls something else
   const sessionName = ws => (typeof Workstreams !== 'undefined' && Workstreams.titleOf) ? Workstreams.titleOf(ws) : ((ws && ws.title) || 'General');
   function statusSnapshot() {
     if (typeof Workstreams === 'undefined' || typeof Channels === 'undefined') return { active: null, workstreams: [] };
@@ -334,7 +334,7 @@ const VoiceLive = (() => {
     // the panel reports the session the CALL is bound to — not whatever the Commander is browsing, which
     // would misreport whose work the strip is showing the moment they click around mid-call.
     const ws = boundSession() || Workstreams.active();
-    if (!ws) { el.textContent = 'No active workstream.'; return; }
+    if (!ws) { el.textContent = 'No chat is open.'; return; }
     const busy = Channels.isBusy(ws.id), pending = Channels.pendingOf(ws.id);
     el.textContent = (pending ? 'APPROVAL NEEDED · ' : busy ? 'WORKING · ' : 'READY · ') + (ws.title || 'GENERAL');
     el.title = pending ? `${pending.tool || 'Action'} needs approval${pending.argsSummary ? `: ${String(pending.argsSummary).replace(/\s+/g, ' ').trim().slice(0, 120)}` : ''}` : (Channels.statusOf(ws.id) || ws.title || 'Ready');

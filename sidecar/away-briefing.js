@@ -259,7 +259,7 @@ function compose(input) {
       }
       const key = str(r.cronJobId) || ('title:' + titleKey(r.sessionTitle || r.title));
       let g = routines.get(key);
-      if (!g) { g = { kind: 'routine', jobId: str(r.cronJobId), name: jobName.get(str(r.cronJobId)) || clip(r.sessionTitle || r.title || 'Routine', TITLE_MAX), runs: 0, failed: 0, stopped: 0, silent: 0, latest: null }; routines.set(key, g); }
+      if (!g) { g = { kind: 'routine', jobId: str(r.cronJobId), name: jobName.get(str(r.cronJobId)) || clip(r.sessionTitle || r.title || 'Schedule', TITLE_MAX), runs: 0, failed: 0, stopped: 0, silent: 0, latest: null }; routines.set(key, g); }
       g.runs++;
       const fire = asFire(r);
       const halted = stopped(fire);
@@ -362,7 +362,7 @@ function compose(input) {
     else if (g.silent === g.runs) done.push('“' + g.name + '” ' + times + ' — nothing new to report.');
     else done.push('“' + g.name + '” ' + times + '.');
   }
-  if (routineList.length > MAX_ROUTINES) done.push((routineList.length - MAX_ROUTINES) + ' more routine' + (routineList.length - MAX_ROUTINES === 1 ? '' : 's') + ' ran.');
+  if (routineList.length > MAX_ROUTINES) done.push((routineList.length - MAX_ROUTINES) + ' more schedule' + (routineList.length - MAX_ROUTINES === 1 ? '' : 's') + ' ran.');
   for (const g of loopList.slice(0, MAX_LOOPS)) {
     done.push('Loop “' + g.name + '”: ' + g.runs + ' pass' + (g.runs === 1 ? '' : 'es') + tallied(g) + (g.latest && g.latest.excerpt ? '. Latest: ' + g.latest.excerpt : (g.latest && g.latest.stopped ? '. Latest: ' + STOP_WORDS + '.' : '.')));
   }

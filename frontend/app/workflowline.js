@@ -754,13 +754,13 @@
         if (r.runsLine && r.atEntry && r.paused) out.pausedSchedules.push(said(r.display));   // this line's own schedule, switched off by itself
         // on, but it waits for a person (its steps changed without a review): a start that is held, with its reason
         if (r.waits && r.runsLine && r.atEntry) {
-          out.paused.push('its routine "' + r.name + '" (' + said(r.display) + ') ' + r.waits);
+          out.paused.push('its schedule "' + r.name + '" (' + said(r.display) + ') ' + r.waits);
           out.held.push(said(r.display) + ' (' + r.waits + ')');
         }
         if (!r.startsLine) continue;
         if (armed) out.schedules.push(said(r.display));
         else {
-          out.paused.push('its routine "' + r.name + '" (' + said(r.display) + ') is saved but ' + (x.cron.halted ? 'the scheduler is stopped (E-STOP)' : 'the scheduler is off'));
+          out.paused.push('its schedule "' + r.name + '" (' + said(r.display) + ') is saved but ' + (x.cron.halted ? 'the scheduler is stopped (E-STOP)' : 'the scheduler is off'));
           // …and named apart for the INBOX node and the INBOX section (2026-09-27 audit T1: the panel said "no schedule"
           // right above the schedule the Commander had just saved)
           if (r.enabled !== false) out.offSchedules.push(said(r.display));

@@ -147,7 +147,7 @@ const REPORTED = {
   // (sidecar/cron-driver.js: the routine record's reason was listed here as "the raw end word, its outcome code on the next line" — but
   // routine.list handed that word to the lead without the code, and cron.result carried the same bare 'done' to the HUD and the routine's
   // session. Review 5.1: finishFire settles ONE fireReason from the fire's outcome for both; the FOLD below drives a cut, raised and held fire.)
-  'sidecar/cron-store.js': [["reason: String(info.reason || 'routine configuration is incomplete')", NR("a routine's configuration issue")]],
+  'sidecar/cron-store.js': [["reason: String(info.reason || 'the schedule is not set up completely')", NR("a routine's configuration issue")]],
   'sidecar/dispatch-delivery.js': [["reason: String(value.reason || 'error'), repairRunId", "the dispatch delivery's reason: orchestration.js deliveryReasonOf (a worker's non-success outcome, never a bare 'done')"]],
   'sidecar/execution-router.js': [
     ["' but ' + res.reason + '. '", NR('why the sandbox profile is unavailable')],
@@ -333,7 +333,7 @@ const REPORTED = {
   'frontend/app/world.js': [
     ["lineId: (w && w.lineId) || '', reason: (run && run.reason) || '' }", "the SLAG crate of a run the caller already judged dead (a slag reason or its failed outcome): the crate card reads the run's row through endReason (RunOutcome.reasonOf), never this field"],
     ["'FAILED · ' + String(s.reason || 'error').toUpperCase()", "the FAILED bay lamp's word: linewatch's outcome-aware reason (a raised 'done' seeded after a reload reads FAILED · ERROR since review 4.3, never FAILED · DONE)"]
-    // (review r7: the HUD's "✕ routine failed — …" toast was listed here as cron.result's reason beside a failed outcome. It decides a STOP now
+    // (review r7: the HUD's "✕ schedule failed — …" toast was listed here as cron.result's reason beside a failed outcome. It decides a STOP now
     // from cron.result's own 'stopped' / runOutcome (or the reason's leading word, an older station's) and says an auto-pause as itself
     // (pausedAfter); its words are no longer a bare `p.reason` concat, and the r7 FOLD drives the listener whole)
   ],
@@ -420,7 +420,7 @@ const OUTCOME_MAPS = {
   // (review 8.1) NEEDS YOU's door labels, keyed on the row's END bucket (endOf: RunOutcome.look's tone), never on one run's outcome
   'frontend/app/needsyou.js': [
     ["const END_LABEL = { failed: { failed: 'Work failed', asked: 'Question', unfinished: 'Work did not finish', stopped: 'Work stopped' },", 'c65d8d25bb8f', "a worker row's door label per END bucket (endOf: failed · asked · unfinished · stopped, RunOutcome.look's tones), each distinct; the row's own words (reasonOf: RunOutcome.line) say which unfinished outcome it was"],
-    ["routine: { failed: 'Routine failed', asked: 'Routine asked a question', unfinished: 'Routine did not finish', stopped: 'Routine stopped' } };", 'fbf135701235', "a routine row's door label per END bucket (endOf), each distinct; its line's verb names the unfinished outcome (routineVerb: RunOutcome.look's word)"]
+    ["routine: { failed: 'Schedule failed', asked: 'Schedule asked a question', unfinished: 'Schedule did not finish', stopped: 'Schedule stopped' } };", 'bbef26e8eacf', "a routine row's door label per END bucket (endOf), each distinct; its line's verb names the unfinished outcome (routineVerb: RunOutcome.look's word)"]
   ],
   'frontend/app/linewatch.js': [
     ["const FAILED = { error: true, refusal: true, max_iters: true, budget: true };   // the floor's dead-run (slag) set", 'e30242af5bdd', "a SET (the floor's dead-run reasons, matching line-stats: which ends the bay holds), no word map — since review 9.3 the lamp's word and colour are the outcome's (deadOutcome: FAILED for a failure, UNFINISHED in its own word for a refusal or a limit, FOLD r9.11)"],

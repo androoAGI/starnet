@@ -122,7 +122,7 @@ function boot(port, ws, attemptsLeft) {
     A.ok(!stale.body.grantsDropped, 'and says nothing was dropped');
     const stillRefused = await j('POST', '/api/cron/update', { id: down.id, patch: { contextFrom: [upC.id, upA.id] } }, {});
     A.eq(stillRefused.status, 400, 'naming the deleted routine again is still refused');
-    A.ok(/unknown upstream routine/.test(String(stillRefused.body && stillRefused.body.error)), 'with the reason: ' + JSON.stringify(stillRefused.body));
+    A.ok(/unknown upstream schedule/.test(String(stillRefused.body && stillRefused.body.error)), 'with the reason: ' + JSON.stringify(stillRefused.body));
     const self = await j('POST', '/api/cron/update', { id: down.id, patch: { contextFrom: [upC.id, down.id] } }, {});
     A.eq(self.status, 400, 'a routine still cannot read from itself');
 

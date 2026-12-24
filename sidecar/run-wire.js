@@ -64,7 +64,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const SOURCE_LABELS = {
     explicit: "this run's own choice",
-    routine: "the routine's own pair",
+    routine: "the schedule's own pair",
     agent: "the agent's own pin",
     station: 'the station default (the Overseer)',
     connect: "the channel's connect-time choice",
@@ -166,7 +166,7 @@
     const out = { provider: provider || null, model: model || null, changed: false, reason: '' };
     if (model || !provider) return out;
     out.provider = null; out.changed = true;
-    out.reason = 'provider ' + provider + ' without a model is not a pin: the routine follows its agent';
+    out.reason = 'provider ' + provider + ' without a model is not a pin: the schedule follows its agent';
     return out;
   }
 

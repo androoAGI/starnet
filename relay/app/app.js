@@ -126,7 +126,7 @@
     [/^recall/, 'recalling', 'looking back at a conversation'],
     [/^(notebook|memory)/, 'noting', 'saving a note'],
     [/^station\./, 'building', 'working on the station'],
-    [/^routine\./, 'planning', 'setting up a routine'],
+    [/^routine\./, 'planning', 'setting up a schedule'],
     [/^brief\.ask/, 'asking', 'asking you something'],
     [/^(task|quest|brief)\./, 'planning', 'planning the work'],
     [/^skill\./, 'reading', 'reading a skill'],
@@ -1009,8 +1009,8 @@
     if (/^(shell|terminal)\./.test(t)) return { line: who + ' wants to run a command on your PC', detail: tail(cut(o.command || o.cmd || o.input || o.data, 800)) || cut(raw, 600) };
     if (/notebook|memory/.test(t)) return { line: who + ' wants to save a note to its memory', detail: tail(cut(o.content || o.text || o.body, 600)) };
     if (/summon/.test(t)) return { line: who + ' wants to add a new agent to the crew', detail: tail(listOf(o)) };
-    if (/^routine\.create$/.test(t)) return { line: who + ' wants to schedule a routine' + (o.name ? ' "' + o.name + '"' : '') + (o.schedule ? ', ' + o.schedule : ''), detail: tail(cut(o.prompt || o.task || o.instructions, 600)) };
-    if (/^routine\.manage$/.test(t)) return { line: who + ' wants to ' + (o.action || 'change') + ' the routine' + (o.id ? ' "' + o.id + '"' : ''), detail: '' };
+    if (/^routine\.create$/.test(t)) return { line: who + ' wants to set up a schedule' + (o.name ? ' "' + o.name + '"' : '') + (o.schedule ? ', ' + o.schedule : ''), detail: tail(cut(o.prompt || o.task || o.instructions, 600)) };
+    if (/^routine\.manage$/.test(t)) return { line: who + ' wants to ' + (o.action || 'change') + ' the schedule' + (o.id ? ' "' + o.id + '"' : ''), detail: '' };
     if (/^station\.build$/.test(t)) return { line: who + ' wants to build on your station. One UNDO in Build mode takes it back.', detail: cut(raw, 900) };
     if (/^station\.make\.prop$/.test(t)) return { line: who + ' wants to make a new prop: ' + (raw.split('\n')[0] || 'a new prop'), detail: '' };
     if (/^web\.(request|fetch)$|^http/.test(t)) return { line: who + ' wants to reach ' + (str(o.url) || 'a website'), detail: tail(listOf(o, ['url'])) };
@@ -1359,7 +1359,7 @@
   async function refreshActivity() { try { const r = await call('activity', { limit: 30 }); if (r.ok) S.activity = r.data; } catch (_) {} }
   let activityTimer = null;
   function activitySoonish() { clearTimeout(activityTimer); activityTimer = setTimeout(() => refreshActivity().then(() => render(true)), 500); }
-  const SOURCE = { remote: 'from your phone', interactive: 'at the desk', cron: 'routine', channel: 'from a channel', host: 'autonomy', overseer: 'review' };
+  const SOURCE = { remote: 'from your phone', interactive: 'at the desk', cron: 'schedule', channel: 'from a channel', host: 'autonomy', overseer: 'review' };
   const stepLine = (name) => doing(name).phrase;
   function activityRow(w, live) {
     const box = el('div', 'act' + (live ? ' live' : ''));
@@ -1500,7 +1500,7 @@
   function renderSettings(v) {
     const ns = section('Notifications'); ns.appendChild(pushCard(false)); v.appendChild(ns);
     if (S.routines.length) {
-      const rs = section('Routines'), l = el('div', 'list');
+      const rs = section('Schedules'), l = el('div', 'list');
       for (const j of S.routines) {
         const row = el('div', 'row');
         // `held`: the station's scheduling is OFF or E-STOPped — no routine fires, so no live dot and no cadence for it

@@ -275,7 +275,7 @@ function plant(linkAt, target) {
       const fireStart = Date.now() - 60 * 1000;
       const rows = [{ agentId: 'beta', projectRoot: '', startedAt: fireStart + 1000 }, { agentId: 'alpha', projectRoot: PA, startedAt: fireStart }];
       let got = await reader.fireReader(rows, 'alpha', PA)('alpha', 'digest.md');
-      A.ok(!got.ok && /older than this routine fire/.test(got.error), 'a stale same-named file that is the only hit is refused (' + (got.ok ? JSON.stringify(got.buffer.toString()) + ' sent' : got.error) + ')');
+      A.ok(!got.ok && /older than this scheduled run/.test(got.error), 'a stale same-named file that is the only hit is refused (' + (got.ok ? JSON.stringify(got.buffer.toString()) + ' sent' : got.error) + ')');
       A.ok(noHostPath(got), 'and the refusal names no host path');
       put(path.join(PA, 'digest.md'), 'A-DIGEST-FROM-THIS-FIRE');
       got = await reader.fireReader(rows, 'alpha', PA)('alpha', 'digest.md');
@@ -306,7 +306,7 @@ function plant(linkAt, target) {
       // another row's stale same-named file is still never this fire's (the round-3 test above, from the other side)
       aged(path.join(WS, 'beta', 'weekly-beta.pdf'), 'BETA-OLD', 3 * DAY);
       const other = await reader.fireReader([{ agentId: 'beta', projectRoot: '', startedAt }, { agentId: 'alpha', projectRoot: '', startedAt }], 'alpha', '')('alpha', 'weekly-beta.pdf');
-      A.ok(!other.ok && /older than this routine fire/.test(other.error), 'another agent\'s stale file is still refused (' + (other.ok ? 'SENT' : other.error) + ')');
+      A.ok(!other.ok && /older than this scheduled run/.test(other.error), 'another agent\'s stale file is still refused (' + (other.ok ? 'SENT' : other.error) + ')');
       // a REFUSAL is not a "not found": the reader marks a missing name, so readNamed can tell the host which lines to
       // strip and name in the missed-file note (a name that is simply not there stays prose: "MEDIA: N/A")
       let hl = false;

@@ -314,7 +314,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     }
 
     // r8.12 THE ROUTINE'S COMMS SESSION and NEEDS YOU (frontend/app/autosessions.js, the real module; review r8 sweep): a fire that ASKED or hit its
-    //       spend cap read "⚠ Routine failed — clarifying" / "— budget" with ok=false — the rail's "last run failed", NEEDS YOU's 'routine "X" failed'
+    //       spend cap read "⚠ Schedule failed — clarifying" / "— budget" with ok=false — the rail's "last run failed", NEEDS YOU's 'routine "X" failed'
     {
       const saved = { Workstreams: global.Workstreams, Channels: global.Channels, App: global.App, fetch: global.fetch };
       const WS = require('../../frontend/app/workstreams.js');
@@ -348,7 +348,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         A.ok(lines.asked.tone === 'ask' && lines.cut_short.tone === 'warn' && lines.failed.tone === 'bad' && lines.failed.reason === 'error', 'review 8.1: a routine\'s question marker is drawn in the ask gold, an unfinished one in the warn tone, a failed one red (got ' + JSON.stringify(lines) + ')');
         A.ok(/sysLine\(m\.content, !!m\.error, m\.tone\)/.test(read8('frontend/app/chat.js')) && /\.cmsg\.system\.ask > \.body \{ color: var\(--gold\); \}/.test(read8('frontend/css/comms-convo.css')) && /\.cmsg\.system\.warn > \.body \{ color: var\(--warn\); \}/.test(read8('frontend/css/comms-convo.css')),
           'review 8.1: COMMS replays a marker\'s own tone (the ask gold, the warn tone), never the failure red for a question');
-        A.ok(/asked a question/.test(said.asked.word) && said.failed.tone === 'bad' && /Routine failed — error/.test(said.failed.word),
+        A.ok(/asked a question/.test(said.asked.word) && said.failed.tone === 'bad' && /Schedule failed — error/.test(said.failed.word),
           'review r8: a routine fire that asked or did not finish settles no failure, each in its own words; a failed one stays failed (got ' + JSON.stringify(said) + ')');
       } finally {
         if (AutoSessions && AutoSessions.reset) AutoSessions.reset();
@@ -358,7 +358,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     }
 
     // r8.13 THE HUD's cron.result toast (frontend/app/world.js, the listener sliced whole; review r8 sweep): every fire that did not succeed and was
-    //       no stop toasted "✕ routine failed — <machine word>" at warn — a question "— clarifying", a cut reply "— cut_short"
+    //       no stop toasted "✕ schedule failed — <machine word>" at warn — a question "— clarifying", a cut reply "— cut_short"
     {
       const worldSrc = read8('frontend/app/world.js');
       const at = worldSrc.indexOf("U.bus.on('cron.result', p => {");
@@ -546,7 +546,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     }
 
     // r8.23 A SLASH-COMMAND ROUTINE (sidecar/index.js runSlashRoutine, sliced, into cron-driver's fireOutcome; review r8 missing-outcome): a refused,
-    //       unknown, client-only or timed-out command hand-emitted an unstamped 'done' end, and the fire settled SUCCEEDED (✓ ok, "routine completed",
+    //       unknown, client-only or timed-out command hand-emitted an unstamped 'done' end, and the fire settled SUCCEEDED (✓ ok, "schedule completed",
     //       the streak reset, its crate to the OUTBOX) while Run Now's twin recorded it failed
     {
       const src = sidecarTopLevelFunction('runSlashRoutine');
@@ -576,7 +576,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     }
 
     // r8.24 NEEDS YOU, RENDERED (frontend/app/needsyou.js, the real module: items → html; review 8.1): r8 reworded a routine row's `what`, but the
-    //       rail line read "routine failed · <name>" for every routine row, its door "Routine failed", its strip "Failed" and its key Retry — a
+    //       rail line read "schedule failed · <name>" for every routine row, its door "Schedule failed", its strip "Failed" and its key Retry — a
     //       question shown as a failure. A worker the ledger filed status 'error' with reason 'budget' / 'clarifying' read "failed: budget" under
     //       "Failed" ("Work failed"), while the delegated card said it did not finish / asked
     {
@@ -616,7 +616,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         const workers = { out_of_budget: { word: row('worker:w1').what + ' / ' + doorOf('worker:w1'), tone: toneOf('worker:w1') },
           asked: { word: row('worker:w2').what + ' / ' + doorOf('worker:w2'), tone: toneOf('worker:w2') }, failed: { word: row('worker:w3').what + ' / ' + doorOf('worker:w3'), tone: toneOf('worker:w3') } };
         law('NEEDS YOU\'s worker rows, rendered', workers);
-        A.ok(!/fail/i.test(said.asked.word + said.cut_short.word) && /routine failed/.test(said.failed.word) && I.familyOf(row('routine:cron-f1')) === 'questions'
+        A.ok(!/fail/i.test(said.asked.word + said.cut_short.word) && /schedule failed/.test(said.failed.word) && I.familyOf(row('routine:cron-f1')) === 'questions'
           && !/data-ny-act="retry" data-ny-key="routine:cron-f1"/.test(html) && /data-ny-act="retry" data-ny-key="routine:cron-f3"/.test(html)
           && !/fail/i.test(workers.out_of_budget.word + workers.asked.word) && /^failed/.test(row('worker:w3').what) && workers.asked.tone === 'ask' && I.familyOf(row('worker:w2')) === 'questions'
           && groups.some(g => /^failed:Failed or did not finish|^failed:Failed, did not finish/.test(g)) && !groups.some(g => /^failed:Failed:/.test(g) && /routine:cron-f1|worker:w2/.test(g)),

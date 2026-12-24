@@ -717,7 +717,7 @@ function runDashboard(station, opts) {
     { name: 'flow', aliases: ['flows'], desc: 'list workflows · /flow run <name> <text> sends one job down one', argsHint: '[run <name> <text>]' },
     { name: 'stat', desc: 'the STAT page: the station\'s level, spend, crew and work' },
     { name: 'crew', desc: 'the CREW page: every agent on one line' },
-    { name: 'work', desc: 'the WORK page: workflows, routines, the away shift' },
+    { name: 'work', desc: 'the WORK page: workflows, schedules, the away shift' },
     { name: 'floor', desc: 'the FLOOR: the whole crew in one room, handoffs flying desk to desk' },
     { name: 'comms', desc: 'back to the conversation' },
     { name: 'split', desc: 'talk to more agents at once — a pane each, side by side, each scrolling on its own (/split close · /split off)', argsHint: '<agent> …' },
@@ -766,7 +766,7 @@ function runDashboard(station, opts) {
   }
   async function loadRoutines() {
     const r = await get('/api/cron', 10000);
-    if (!(r.ok && r.status === 200 && r.json)) { ui.pageData.cron = { error: 'the routines could not be read (' + (r.error || 'HTTP ' + r.status) + ') — their state is unknown' }; return; }
+    if (!(r.ok && r.status === 200 && r.json)) { ui.pageData.cron = { error: 'the schedules could not be read (' + (r.error || 'HTTP ' + r.status) + ') — their state is unknown' }; return; }
     try { CronHuman = CronHuman || appModule('cronhuman.js'); } catch (_) { CronHuman = null; }
     const nameOf = id => { const a = model.state.agents.get(String(id || '')); return a ? a.name : ''; };
     const jobs = (Array.isArray(r.json.jobs) ? r.json.jobs : []).filter(j => j && j.id).map(j => {
@@ -1130,14 +1130,14 @@ function runDashboard(station, opts) {
     const on = /^(on|enable|enabled|arm)$/.test(raw), off = /^(off|disable|disabled|disarm)$/.test(raw);
     if (on || off) {
       const r = await client.request('POST', '/api/cron/arm', { enabled: on }, { timeoutMs: 10000 });
-      return say(r.ok && r.status === 200 && r.json ? 'Routines scheduler ' + (r.json.enabled ? 'enabled' : 'disabled') + '.' : 'Could not update the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ').', r.ok && r.status === 200);
+      return say(r.ok && r.status === 200 && r.json ? 'Schedules are ' + (r.json.enabled ? 'on' : 'off') + '.' : 'Could not turn schedules on or off (' + (r.error || 'HTTP ' + r.status) + ').', r.ok && r.status === 200);
     }
-    if (raw) return say('/cron takes on or off — /routine lists, adds, pauses and deletes routines.', false);
+    if (raw) return say('/cron takes on or off — /routine lists, adds, pauses and deletes schedules.', false);
     const r = await get('/api/cron');
-    if (!(r.ok && r.status === 200 && r.json)) return say('Could not read the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ') — its real state is unknown.', false);
+    if (!(r.ok && r.status === 200 && r.json)) return say('Could not read whether schedules are on (' + (r.error || 'HTTP ' + r.status) + ') — that is unknown for now.', false);
     const j = r.json, jobs = Array.isArray(j.jobs) ? j.jobs : [];
-    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
-    say('Routines: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
+    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'schedule') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
+    say('Schedules: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
       (bits.length ? ' - ' + bits.join(' | ') : '.') + (j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
   }
   /* THE APP'S COMMANDS, HERE (Andrew 10-24: "they should also be able to use any command they would use in starnet"). Each

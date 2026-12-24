@@ -31,7 +31,7 @@ for (const [family, label, target] of [['crew', 'YOU', 'commander'], ['crew', 'Q
 
 const TERMS = [
   { key: 'quests', title: 'QUEST LOG', builder: 'buildQuests' },
-  { key: 'updates', title: 'UPDATE CENTER', builder: 'buildUpdates' }
+  { key: 'updates', title: 'UPDATES', builder: 'buildUpdates' }
 ];
 for (const t of TERMS) {
   if (t.key==='quests') A.ok(sui.includes("mkEl('button', 'bb sm', 'Quests ›')") &&

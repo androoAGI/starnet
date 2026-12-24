@@ -35,7 +35,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'new',
     aliases: ['reset'],
     category: 'Session',
-    desc: 'start a fresh workstream',
+    desc: 'start a new chat',
     argsHint: '[title]',
     action: 'new'
   }),
@@ -43,7 +43,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'branch',
     aliases: ['fork'],
     category: 'Session',
-    desc: 'fork this conversation into a new workstream',
+    desc: 'fork this conversation into a new chat',
     argsHint: '[title]',
     action: 'branch'
   }),
@@ -91,7 +91,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'title',
     category: 'Session',
-    desc: 'show or rename the current workstream',
+    desc: 'show or rename the current chat',
     argsHint: '[name]',
     action: 'title'
   }),
@@ -99,7 +99,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'resume',
     aliases: ['sessions', 'switch'],
     category: 'Session',
-    desc: 'list or switch workstreams',
+    desc: 'list or switch chats',
     argsHint: '[name|number]',
     action: 'resume'
   }),
@@ -120,7 +120,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'background',
     aliases: ['bg', 'btw'],
     category: 'Session',
-    desc: 'run a prompt in a new background workstream',
+    desc: 'run a prompt in a new background chat',
     argsHint: '<prompt>',
     action: 'background'
   }),
@@ -142,7 +142,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'clear',
     aliases: ['cls'],
     category: 'Session',
-    desc: 'clear COMMS and start a fresh workstream',
+    desc: 'clear COMMS and start a new chat',
     argsHint: '[title]',
     action: 'clear'
   }),
@@ -150,7 +150,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'history',
     aliases: ['hist'],
     category: 'Session',
-    desc: 'show recent turns of this workstream',
+    desc: 'show recent turns of this chat',
     argsHint: '[n]',
     action: 'history'
   }),
@@ -237,7 +237,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'cron',
     category: 'Tools',
-    desc: 'show or arm scheduled routines',
+    desc: 'show schedules, or turn them on or off',
     argsHint: '[on|off|status]',
     action: 'cron'
   }),
@@ -245,7 +245,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'routine',
     aliases: ['routines'],
     category: 'Tools',
-    desc: 'list, create, preview, pause or delete a scheduled routine',
+    desc: 'list, create, preview, pause or delete a schedule',
     argsHint: '[list | add <schedule> | <task> | preview <schedule> | pause N | resume N | rm N]',
     action: 'routine',
     dispatch: 'server'
@@ -262,7 +262,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'loop',
     category: 'Session',
-    desc: 'repeat a prompt on an interval in this workstream',
+    desc: 'repeat a prompt on an interval in this chat',
     argsHint: '<interval> <prompt> | status | off',
     action: 'loop'
   }),
@@ -576,7 +576,7 @@ const CHANNEL_COMMANDS = Object.freeze([
     { command: 'model', description: 'Show or change the current agent\'s model', usage: '/model [id]', owner: 'write' },
     { command: 'usage', description: 'Real spend from the station ledger', slash: true, owner: 'always' },
     { command: 'tools', description: 'The tools this agent can actually call', slash: true },
-    { command: 'routine', description: 'List, create or pause scheduled routines', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
+    { command: 'routine', description: 'List, create or pause schedules', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
     { command: 'away', description: 'Queue work to build on the away shift', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
     { command: 'approvals', description: 'Approve/deny buttons for this chat (on or off)', usage: '/approvals [on|off]', owner: 'write' },
     { command: 'mention', description: 'In a group: when I answer, and whether I follow the rest', usage: '/mention [on|observe|off]', owner: 'write' },

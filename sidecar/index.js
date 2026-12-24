@@ -4037,7 +4037,7 @@ function cronHasCredential(provider, key) {
 function cronCredentialError(provider, what) {
   // `what` names the job the credential is for — it surfaces verbatim in user-facing panels
   // (the QUEST LOG's refresh is NOT a routine; calling it one crossed the vocabularies).
-  return engineCredentialError(provider, what || 'this routine');
+  return engineCredentialError(provider, what || 'this schedule');
 }
 /* #89 THE ONE "no credential" SENTENCE for every run with no page attached — the scheduled fire (cron-driver
    credentialError), Run Now and the quest refresh (cronCredentialError). It says what the station is missing and the
@@ -5873,12 +5873,12 @@ const apps = makeApps({
   now: () => Date.now(),
   template: ({ name, description, workflowResults }) => ({ 'index.html': (workflowResults ? fs.readFileSync(path.join(__dirname, 'app-template', 'workflow-results.html.tpl'), 'utf8') : APP_TEMPLATE).split('{{NAME_HTML}}').join(appHtml(name)).split('{{DESCRIPTION_HTML}}').join(appHtml(description || '')) }),
   cron: {
-    create: async (spec) => { const o = await createCronJobFromSpec(spec); return (o && o.body && o.body.ok && o.body.job) ? { ok: true, job: o.body.job } : { ok: false, error: (o && o.body && (o.body.error || o.body.message)) || 'the routine could not be created' }; },
+    create: async (spec) => { const o = await createCronJobFromSpec(spec); return (o && o.body && o.body.ok && o.body.job) ? { ok: true, job: o.body.job } : { ok: false, error: (o && o.body && (o.body.error || o.body.message)) || 'the schedule could not be created' }; },
     remove: async (id) => { const lease = cronDriver.leases.get(id); if (lease && lease.ac) { try { lease.ac.abort(); } catch (e) { failNote('apps.routine-abort', e); } } await withCronWrite(jobs => cronStore.removeJob(jobs, id)); },
     get: (id) => cronStore.getJob(cronJobs, id) || null,
     update: async (id, p) => {
       const cur = cronStore.getJob(cronJobs, id);
-      if (!cur) return { ok: false, error: 'the routine is gone' };
+      if (!cur) return { ok: false, error: 'the schedule is gone' };
       const scan = cronGuard.scanRoutinePrompt(p.prompt);
       if (!scan.ok) return { ok: false, error: scan.error };
       let schedule;
@@ -7319,15 +7319,15 @@ function cronContextCycle(jobId, refs) {
 function cronCanonicalWorkdir(raw) {
   if (raw == null || String(raw).trim() === '') return null;
   const abs = fs.realpathSync(String(raw).trim());
-  if (!fs.statSync(abs).isDirectory()) throw new Error('routine workdir must be an existing directory');
-  if (!isBlessedRoot(abs)) throw new Error('routine workdir must be a currently approved project folder');
+  if (!fs.statSync(abs).isDirectory()) throw new Error('the working folder of a schedule must be an existing directory');
+  if (!isBlessedRoot(abs)) throw new Error('the working folder of a schedule must be a currently approved project folder');
   return abs;
 }
 /* A run whose working folder lapsed says WHOSE folder and WHY (run-paths review round 2, F8). A loop used to stop with the
    routine's wording ("routine workdir must be a currently approved project folder"), or with a raw ENOENT that quoted
    the host path, when its folder was revoked or deleted between the precheck and the run. */
 function workdirLapsedError(trigger, e) {
-  const whose = trigger === 'loop' ? "This loop's folder" : (trigger === 'schedule' ? "This routine's folder" : "This run's working folder");
+  const whose = trigger === 'loop' ? "This loop's folder" : (trigger === 'schedule' ? "This schedule's folder" : "This run's working folder");
   const gone = !!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || /existing directory/.test(String(e.message || ''))));
   const err = new Error(whose + (gone ? ' no longer exists' : ' is no longer an approved project folder') + ', so nothing ran: '
     + (gone ? 'restore it, or pick another folder,' : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
@@ -7336,13 +7336,13 @@ function workdirLapsedError(trigger, e) {
 }
 function cronScriptSpec(job) {
   if (!job || !job.script) return null;
-  if (!Array.isArray(job.unattendedGrants) || job.unattendedGrants.indexOf('workbench') < 0) throw new Error('routine scripts require the unattended workbench grant');
+  if (!Array.isArray(job.unattendedGrants) || job.unattendedGrants.indexOf('workbench') < 0) throw new Error('scripts of a schedule require the unattended workbench grant');
   const ref = String(job.script).trim();
-  if (!ref || ref.length > 512 || !/^[A-Za-z0-9_. \\/-]+$/.test(ref) || path.isAbsolute(ref) || ref.split(/[\\/]+/).indexOf('..') >= 0) throw new Error('routine script must be a safe relative file path');
+  if (!ref || ref.length > 512 || !/^[A-Za-z0-9_. \\/-]+$/.test(ref) || path.isAbsolute(ref) || ref.split(/[\\/]+/).indexOf('..') >= 0) throw new Error('the script of a schedule must be a safe relative file path');
   const cwd = job.workdir ? cronCanonicalWorkdir(job.workdir) : executionEnvironment.ensureWorkspace(job.agentId);
   const abs = fs.realpathSync(path.resolve(cwd, ref));
   const rel = path.relative(cwd, abs);
-  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel) || !fs.statSync(abs).isFile()) throw new Error('routine script escapes its approved folder');
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel) || !fs.statSync(abs).isFile()) throw new Error('the script of a schedule must stay in its approved folder');
   const ext = path.extname(abs).toLowerCase();
   const quoted = '"' + rel.replace(/"/g, '') + '"';
   let cmd;
@@ -7350,7 +7350,7 @@ function cronScriptSpec(job) {
   else if (ext === '.py') cmd = (process.platform === 'win32' ? 'python ' : 'python3 ') + quoted;
   else if (ext === '.sh' || ext === '.bash') cmd = 'bash ' + quoted;
   else if (ext === '.ps1' && process.platform === 'win32') cmd = 'powershell -NoProfile -NonInteractive -File ' + quoted;
-  else throw new Error('routine script type is not supported');
+  else throw new Error('this type of schedule script is not supported');
   return { cwd, cmd };
 }
 /* THE SCRIPT A GRANT WAS GIVEN TO (fix-sec2, review2 #3). A script routine's grants cover the file's CONTENT as it was when
@@ -7382,7 +7382,7 @@ function routineScriptFolders() {
     try {
       const cwd = fs.realpathSync(j.workdir ? String(j.workdir).trim() : executionEnvironment.ensureWorkspace(j.agentId));
       const abs = fs.realpathSync(path.resolve(cwd, String(j.script).trim()));
-      const reason = 'code beside routine "' + String(j.name || j.id || '').slice(0, 60) + '" script, which runs with nobody watching';
+      const reason = 'code beside schedule "' + String(j.name || j.id || '').slice(0, 60) + '" script, which runs with nobody watching';
       let dir = path.dirname(abs);
       out.push({ dir, reason });
       const inside = d => { const r = path.relative(cwd, d); return r === '' || (!!r && !r.startsWith('..') && !path.isAbsolute(r)); };
@@ -7497,11 +7497,11 @@ function cronScriptExcerpt(job) {
 async function executeCronScript(job, signal) {
   // final review B3: while the seal is held a routine runs without its grants; say that, not "requires the workbench grant"
   if (job && job.script && authoritySeal.held) {
-    throw new Error('the script ' + String(job.script) + ' did not run: ' + authoritySeal.held + ' Until then, routines run without their unattended grants. Nothing is lost.');
+    throw new Error('the script ' + String(job.script) + ' did not run: ' + authoritySeal.held + ' Until then, schedules run without their unattended grants. Nothing is lost.');
   }
   // review2 #3: only the bytes the desk's yes was given to run with nobody watching
   if (job && job.script && cronScriptStale(job)) {
-    throw new Error('the script ' + String(job.script) + ' changed since you allowed this routine to run it with nobody watching, so it did not run. Check the file; to run this version, press ALLOW THIS VERSION on the routine (StarNet asks you to confirm).');
+    throw new Error('the script ' + String(job.script) + ' changed since you allowed this schedule to run it with nobody watching, so it did not run. Check the file; to run this version, press ALLOW THIS VERSION on the schedule (StarNet asks you to confirm).');
   }
   const spec = cronScriptSpec(job);
   if (!spec) return null;
@@ -7518,7 +7518,7 @@ async function executeCronScript(job, signal) {
   const m = content.match(/\n\[exit (-?\d+)[^\]]*\]\s*$/);
   const output = content.replace(/\n\[exit [^\]]*\]\s*$/, '').trim();
   const exitCode = m ? Number(m[1]) : 1;
-  if (exitCode !== 0) throw new Error('routine script exited ' + exitCode + (output ? ': ' + output.slice(-4000) : ''));
+  if (exitCode !== 0) throw new Error('schedule script exited ' + exitCode + (output ? ': ' + output.slice(-4000) : ''));
   const lines = output.split(/\r?\n/).filter(x => x.trim());
   let wakeAgent = true;
   if (lines.length) { try { const gate = JSON.parse(lines[lines.length - 1]); if (gate && gate.wakeAgent === false) { wakeAgent = false; lines.pop(); } } catch (_) {} }
@@ -7979,8 +7979,8 @@ function holdAuthority(q) {
          decision is refused and the job stays held; a STOP never gets here. */
       if (c.origin.kind === 'schedule' || c.origin.kind === 'manual') {
         const r = routineOf(c.origin.routineId);
-        if (!r) return { refused: 'the routine this job came from is gone, so the limits it ran under can no longer be applied to the stages it would run' };
-        if (routinePolicyDigest(routinePolicyOf(r)) !== c.origin.policyDigest) return { refused: 'the routine this job came from was changed while it waited (its tools, folder or skills), so the limits it ran under can no longer be vouched for' };
+        if (!r) return { refused: 'the schedule this job came from is gone, so the limits it ran under can no longer be applied to the stages it would run' };
+        if (routinePolicyDigest(routinePolicyOf(r)) !== c.origin.policyDigest) return { refused: 'the schedule this job came from was changed while it waited (its tools, folder or skills), so the limits it ran under can no longer be vouched for' };
       }
       /* every agent the job went through AND every agent on its line (the stage it will run next is one of them) can run NOW — on the
          config the stage itself would resolve (sampleRunConfigFor, the SEND TO hub's): a crew that has not loaded since a restart, a deleted
@@ -8754,8 +8754,8 @@ function cronOpenAuthority(raw, jobs) {
         : r.stale && r.reset
         ? 'cron.jobs.json cannot be checked against the record of what was last taken away (authority-seal.json was missing or did not match)'
         : 'cron.jobs.json was changed outside StarNet' + (r.stale ? ' (an older copy was put back)' : '')) + ', so ' +
-      (lost.length ? 'the routine' + (lost.length > 1 ? 's ' : ' ') + lost.slice(0, 6).join(', ') + (lost.length > 6 ? ' and ' + (lost.length - 6) + ' more' : '') + ' run' + (lost.length > 1 ? '' : 's') + ' without unattended grants (grant them again in SCHEDULES)' : '') +
-      (lost.length && notepads ? ', and ' : '') + (notepads ? notepads + ' routine notepad' + (notepads > 1 ? 's count' : ' counts') + ' as outside content' : '') + '.');
+      (lost.length ? 'the schedule' + (lost.length > 1 ? 's ' : ' ') + lost.slice(0, 6).join(', ') + (lost.length > 6 ? ' and ' + (lost.length - 6) + ' more' : '') + ' run' + (lost.length > 1 ? '' : 's') + ' without unattended grants (grant them again in SCHEDULES)' : '') +
+      (lost.length && notepads ? ', and ' : '') + (notepads ? notepads + ' schedule notepad' + (notepads > 1 ? 's count' : ' counts') + ' as outside content' : '') + '.');
   }
   cronGrantsSealed = new Map((Array.isArray(out) ? out : []).filter(j => j && typeof j === 'object').map(j => [j.id, cronGrantKey(j)]));
   return out;
@@ -8989,7 +8989,7 @@ if (cronWiresPairedOnLoad && !cronToolsetsRepairedOnLoad) {
 })();
 let _cronWriteOverride = false;   // set ONLY inside clearCronDegraded() for the one acknowledged empty write
 function saveCronJobs() {   // throws on failure (the CRUD routes let it surface); the driver's setJobs catches+logs
-  if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The routine store is read-only until its saved publication metadata is confirmed');
+  if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The schedules file is read-only until its saved publication metadata is confirmed');
   const prior = inspectCronPublicationPrimary();
   // G4.2: crash-SAFE persistence. The advance-before-run window (cron-driver persists the ADVANCED nextRunAt
   // BEFORE launching a fire) is the one place a lost/zero-length write would DOUBLE-FIRE a routine on restart,
@@ -9016,14 +9016,14 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
   const primaryProof = cronStore.hasPublicationMetadata(intended) || (prior.kind === 'ok' && cronStore.hasPublicationMetadata(prior.value));
   const saved = saveJsonVerified({
     save: () => {
-      if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The routine publication store remains read-only');
+      if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The schedules file remains read-only');
       inspectCronPublicationPrimary();
       saveResilient(CRON_FILE, intended);
     },
     load: () => {
       if (!primaryProof) return loadResilient(CRON_FILE, 'cron');
       const current = cronPersistence.readOne(fs, CRON_FILE);
-      if (current.kind !== 'ok') throw new Error('The routine publication primary could not be read back');
+      if (current.kind !== 'ok') throw new Error('The schedules file could not be read back');
       try { cronStore.assertPublicationEnvelope(current.value); } catch (error) { throw holdCronPublication(error); }
       return current.value;
     },
@@ -9154,7 +9154,7 @@ async function withCronWrite(mutate) {
   const run = () => {
     const prior = cronJobs;
     const loaded = loadCronJobs();
-    if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The saved routine publication metadata is read-only');
+    if (cronDegraded && cronDegraded.publicationReadOnly) throw cronStore.publicationError('The saved schedule publication metadata is read-only');
     cronJobs = pairCronJobWires(mutate(loaded)).jobs; cronJobs = tieSchedules(cronJobs);   // a write never stores a provider without a model (pairCronJobWires), nor a workflow's schedule that is not tied to its steps
     try { saveCronJobs(); }
     catch (e) {
@@ -9168,7 +9168,7 @@ async function withCronWrite(mutate) {
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error('routine store is busy — retry after the current writer finishes');
+  throw new Error('the schedules file is busy — retry after the current writer finishes');
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.
@@ -9297,7 +9297,7 @@ const autoNotifier = makeAutoNotifier({
     // chatId rides on the record; legacy records keep key==chatId.
     try { const map = channelStore.loadChatMap(); return Object.keys(map.chats || {}).filter(cid => map.chats[cid] && map.chats[cid].agentId === agentId).map(cid => ({ chatId: (map.chats[cid] && map.chats[cid].chatId) || cid, channel: (map.chats[cid] && map.chats[cid].channel) || 'telegram' })); } catch (_) { return []; }
   },
-  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && routineName(j)) || 'a routine'; },
+  jobName: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && routineName(j)) || 'a schedule'; },
   jobAgent: (jobId) => { const j = (cronJobs || []).find(x => x && x.id === jobId); return (j && j.agentId) || null; }
 });
 // NS-0: fold a cron.fire / cron.skipped into the durable autonomy ledger — the ONE place every cron decision
@@ -9392,8 +9392,8 @@ function cronContextFor(job, jobs) {
     if (id === job.id || seen.has(id)) throw new Error('invalid self/cyclic context reference ' + id);
     seen.add(id);
     const src = cronStore.getJob(jobs, id);
-    if (!src) throw new Error('upstream routine ' + id + ' does not exist');
-    if (src.lastStatus !== 'ok' || !String(src.lastOutput || '').trim() || String(src.lastOutput).trim() === '[SILENT]') throw new Error('upstream routine ' + (src.name || id) + ' has no successful output');
+    if (!src) throw new Error('upstream schedule ' + id + ' does not exist');
+    if (src.lastStatus !== 'ok' || !String(src.lastOutput || '').trim() || String(src.lastOutput).trim() === '[SILENT]') throw new Error('upstream schedule ' + (src.name || id) + ' has no successful output');
     const body = PromptScrub.scrubStored(String(src.lastOutput)).slice(0, Math.min(8000, budget)); budget -= body.length;   // scrub, then cut
     blocks.push('### ' + String(src.name || id).slice(0, 120) + ' [' + id + ']\n' + body);
     if (budget <= 0) break;
@@ -9497,7 +9497,7 @@ const cronDriver = makeCronDriver({
   providerForJob: (job) => cronProviderFor(job),
   wireForJob: (job) => cronWireFor(job), closedNote: (id) => closedRunNote(id),   // the routine's ONE {provider, model} resolution (run-wire.js), the same Run Now reads
   hasCredential: (provider, key) => cronHasCredential(provider, key),
-  credentialError: (provider) => engineCredentialError(provider, 'this scheduled routine'),   // #89: the ONE sentence Run Now says too
+  credentialError: (provider) => engineCredentialError(provider, 'this schedule'),   // #89: the ONE sentence Run Now says too
   defaultModel: CRON_DEFAULT_MODEL, maxRunMs: CRON_MAX_RUN_MS, maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
   maxWallMs: CRON_MAX_WALL_MS,                             // a run that keeps heartbeating but never ends is stopped here
   tickMs: CRON_TICK_MS, replaySafe: ENV('ROUTINE_RETRY_AFTER_CHANGES') === '1' ? null : require('./replay-safety.js').makeReplaySafety({ buildCatalog: () => ToolCatalog.buildCatalog(), connectorObserves: (n) => idempotencyLedger.isObserve(n), connectorOf: (n) => idempotencyLedger.connectorOf(n), connectorToolInfo: (id, tool) => connectors.toolInfo(id, tool), onError: (e) => failNote('cron.replay-safety', e) }).repeatable,   // tickMs: a sweep gap far past the tick period (a sleep) gives live leases that time back; replaySafe: a fire that changed something gets no automatic retry (replay-safety.js)
@@ -9596,8 +9596,8 @@ function cronTickHealthy() {
   if (cronDegraded) {
     // a degraded store must not tick: the list in RAM is a phantom of what was on disk, and a reconcile over
     // it would fire/advance/settle against state that no longer exists. Honest health: an error, not idle.
-    cronHealth.lastTickError = cronDegraded.publicationReadOnly ? 'The saved routine publication metadata is unconfirmed; routines are paused'
-      : 'cron store degraded — routines frozen (quarantined ' + (cronDegraded.quarantinePath || 'unknown') + ')';
+    cronHealth.lastTickError = cronDegraded.publicationReadOnly ? 'The saved schedule publication metadata is unconfirmed; schedules are paused'
+      : 'the schedules file needs recovery — schedules are frozen (quarantined ' + (cronDegraded.quarantinePath || 'unknown') + ')';
     return { ran: false, degraded: true };
   }
   try {
@@ -9608,7 +9608,7 @@ function cronTickHealthy() {
     // (the lock holder may be ticking fine — its own health says so).
     if (r && r.ran === false) return r;
     if (r && r.result && r.result.unpersisted) {
-      cronHealth.lastTickError = 'routine dispatch deferred — schedule could not be saved';
+      cronHealth.lastTickError = 'scheduled runs wait — the schedules could not be saved';
       return r;
     }
     cronHealth.lastSuccessAt = Date.now();
@@ -14153,7 +14153,7 @@ function remoteAskWords(row) {
   if (/^browser\.login/.test(t)) return 'wants you to log in to ' + (raw.slice(0, 80) || 'a website') + ' on your PC';
   if (/^station\.build$/.test(t)) return 'wants to build on your station';
   if (/^station\.make\.prop$/.test(t)) return 'wants to make a new prop';
-  if (/^routine\./.test(t)) return 'wants to set up a routine';
+  if (/^routine\./.test(t)) return 'wants to set up a schedule';
   if (/notebook|memory/.test(t)) return 'wants to save a note to its memory';
   if (/summon/.test(t)) return 'wants to add a new agent to the crew';
   if (/^plugin\.submit$/.test(t)) return 'wants to install a plugin it built';
@@ -14306,7 +14306,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
   scheduler: () => schedulerState(),
   setRoutine: async (jobId, enabled) => {
     const was = cronStore.getJob(cronJobs, jobId);
-    if (!was) return { ok: false, error: 'no such routine' };
+    if (!was) return { ok: false, error: 'no such schedule' };
     if (SchedulerState.doneOf(was)) return { ok: false, error: SchedulerState.DONE_SAY };
     try {
       await withCronWrite(jobs => enabled
@@ -14316,7 +14316,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
     // pause means stop unattended work now (the same rule as the ROUTINES panel's pause)
     if (!enabled) { const lease = cronDriver.leases.get(jobId); if (lease && lease.ac) { try { lease.ac.abort(); } catch (e) { failNote('remote.index.lease.ac.abort', e); } } }
     const job = cronStore.getJob(cronJobs, jobId);   // the answer is the routine's own state, never the wish
-    if (!job || (enabled && job.enabled === false)) return { ok: false, error: job ? SchedulerState.DONE_SAY : 'no such routine' };
+    if (!job || (enabled && job.enabled === false)) return { ok: false, error: job ? SchedulerState.DONE_SAY : 'no such schedule' };
     return { ok: true, enabled: job.enabled !== false };
   }
 });
@@ -16117,7 +16117,7 @@ function resumeProfileFor(job, c, rec) {
      checked the routine is still there and still says what the job was admitted with; if it vanished in between, the stage is not run. */
   if (kind === 'schedule' || kind === 'manual') {
     const routine = routineOf(o.routineId);
-    if (!routine) throw new Error('the routine this job came from is gone');
+    if (!routine) throw new Error('the schedule this job came from is gone');
     const policy = routinePolicyOf(routine), base = profile.options;
     profile.options = h => Object.assign({}, base(h), { preloadSkills: policy.preloadSkills, requiredPreloads: policy.requiredPreloads, workdir: policy.workdir, enabledToolsets: policy.enabledToolsets });
   }
@@ -17865,24 +17865,24 @@ function deskWords(action, d) {
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
-      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in routines, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
+      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in schedules, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
     // review2 #9: the away workshop is a standing unattended write grant, asked like the station-wide one below
     case 'toolset-on': return { title: 'StarNet — turn a toolset back on', verb: 'Turn it on',
       summary: 'Turn the ' + (o.label || 'toolset') + ' toolset back on?\n\nEvery agent can use its tools again'
         + (o.tools ? ' (' + o.tools + (o.more ? ' and ' + o.more + ' more' : '') + ')' : '') + ', within each agent\'s own approval setting, until you switch it off again in CONNECT › ABILITIES › TOOLS.' };
     case 'quit': return { title: 'StarNet — stop this station', verb: 'Stop it',
-      summary: 'Stop this StarNet station now?\n\nEvery run, routine and loop stops. A station kept running by pm2 or another service manager starts again on its own.' };
+      summary: 'Stop this StarNet station now?\n\nEvery run, schedule and loop stops. A station kept running by pm2 or another service manager starts again on its own.' };
     // the census's spend routes (handleBudgetCaps, handleBudgetResume, handleBudgetSettle; a restored backup or a reset too)
     case 'budget-raise': return { title: 'StarNet — raise ' + (o.count === 1 ? 'a spending limit' : 'spending limits'),
       verb: o.via === 'import' ? 'Restore the backup' : o.via === 'reset' ? 'Reset the limits' : o.count === 1 ? 'Raise the limit' : 'Raise the limits',
       summary: (o.via === 'import' ? 'This backup raises your spending limits:' : o.via === 'reset' ? 'Resetting your spending limits to their defaults raises them:' : 'Raise your spending limits?')
-        + '\n' + o.lines + '\n\nYour agents, routines and the night shift can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
+        + '\n' + o.lines + '\n\nYour agents, schedules and the night shift can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
     case 'budget-resume': return { title: 'StarNet — keep spending', verb: 'Resume spending',
-      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, routines and the night shift can spend it, with nobody watching.' };
+      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, schedules and the night shift can spend it, with nobody watching.' };
     case 'budget-settle': return { title: 'StarNet — settle an unknown charge', verb: 'Settle it',
       summary: 'Book ' + o.what + ' at ' + o.usd + '?'
         + (o.below ? '\n\nThat is less than the ' + o.floor + ' StarNet counts it at until it is settled, so your spending limits get ' + o.room + ' more room.' : '')
-        + (o.last ? '\n\nIt is the last charge StarNet does not know: limits you chose stop refusing paid calls, and routines and other work nobody watches start again.' : '')
+        + (o.last ? '\n\nIt is the last charge StarNet does not know: limits you chose stop refusing paid calls, and schedules and other work nobody watches start again.' : '')
         + '\n\nBook only what was really charged (your provider dashboard, or Recent Activity in the StarNet store).' };
     case 'grant': if (o.workshop) return o.dial
       ? { title: 'StarNet — let the night shift build', verb: 'Raise the dial',
@@ -17912,16 +17912,16 @@ function deskWords(action, d) {
     case 'device-desk-permissions': return { title: 'StarNet — phone permissions', verb: 'Allow',
       summary: 'Let the phone "' + o.name + '" (' + o.fingerprint + ') work with this computer’s own permissions?\n\nAgents on Full Access will act without asking when this phone gives them work.' };
     // fix-sec2, review 3, 6 and 7
-    case 'consent-session': if (o.command) return { title: 'StarNet — allow for this session', verb: 'Allow for this session',
+    case 'consent-session': if (o.command) return { title: 'StarNet — allow for this task', verb: 'Allow for this task',
       // GHSA-2hpj #4: a command's session grant is that exact command with these exact settings (final review B9), and its
       // words come last. One too long to show whole here is never asked for the session at all (commandSessionFits, B8)
-      summary: 'Allow ' + who + ' to run this exact command' + (o.tool ? ' (' + o.tool + ')' : '') + ' again without asking, for the rest of this session? Any other command still asks.\n\n'
+      summary: 'Allow ' + who + ' to run this exact command' + (o.tool ? ' (' + o.tool + ')' : '') + ' again without asking, until this task ends? Any other command still asks.\n\n'
         + 'This covers only the command below with these exact settings: a different folder, time limit or background setting asks again.\n\n' + o.command };
-      return { title: 'StarNet — allow for this session', verb: 'Allow for this session',
-      summary: 'Allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking, for the rest of this session?\n\nEvery later request of this kind in the session is allowed, not only this one.' };
-    case 'routine-grants': return { title: 'StarNet — let a routine work unattended', verb: o.changed ? 'Keep allowing' : 'Allow unattended',
-      summary: (o.changed ? 'The routine "' + o.name + '" (' + o.agentName + ') is changing what it runs. Keep letting it ' : 'Let the routine "' + o.name + '" (' + o.agentName + ') ')
-        + o.grants + ' with nobody watching, every time it runs?' + (o.model ? '\n\nModel: ' + o.model : '') + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in Routines.' };
+      return { title: 'StarNet — allow for this task', verb: 'Allow for this task',
+      summary: 'Allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking, until this task ends?\n\nEvery later request of this kind in the task is allowed, not only this one.' };
+    case 'routine-grants': return { title: 'StarNet — let a schedule work unattended', verb: o.changed ? 'Keep allowing' : 'Allow unattended',
+      summary: (o.changed ? 'The schedule "' + o.name + '" (' + o.agentName + ') is changing what it runs. Keep letting it ' : 'Let the schedule "' + o.name + '" (' + o.agentName + ') ')
+        + o.grants + ' with nobody watching, every time it runs?' + (o.model ? '\n\nModel: ' + o.model : '') + (o.task ? '\n\nWhat it runs: ' + o.task : '') + '\n\nIt keeps this until you remove it in SCHEDULES.' };
     case 'telegram-owner-pair': return { title: 'StarNet — pair a Telegram owner', verb: 'Make a pairing code',
       summary: (o.connecting ? 'Connect this station’s Telegram bot and make' : 'Make') + ' a one-time code that makes a Telegram account the OWNER of this station’s bot?\n\nThe owner can give your agents work from Telegram and answer their permission requests there.' };
     // review2 #1: Discord, Slack, Matrix, Signal and every agent's own Telegram bot
@@ -18075,9 +18075,9 @@ async function handleEngineKeySet(req, res) {
   if (!r.ok) {
     const label = providerLabelOf(id);
     return json(500, { ok: false, provider: id, persisted: false, removing: !!r.removing, error: !r.removing
-      ? 'the station could not save this ' + label + ' setting to disk (its log has the reason) — chat in this browser still works, but routines and other unattended runs will not see the change until a retry succeeds'
-      : r.held ? 'the station could not delete its copy of this ' + label + ' connection (its log has the reason) — routines and other unattended runs will KEEP using it until a retry succeeds'
-        : 'the station could not record removing this ' + label + ' connection (its log has the reason) — it holds no copy, so routines are not using one' });
+      ? 'the station could not save this ' + label + ' setting to disk (its log has the reason) — chat in this browser still works, but schedules and other unattended runs will not see the change until a retry succeeds'
+      : r.held ? 'the station could not delete its copy of this ' + label + ' connection (its log has the reason) — schedules and other unattended runs will KEEP using it until a retry succeeds'
+        : 'the station could not record removing this ' + label + ' connection (its log has the reason) — it holds no copy, so schedules are not using one' });
   }
   // stale: a boot hand-over the station did not take, because another page changed this provider since — its rev is
   // not handed out, so this page's older config can never be pushed over the newer one
@@ -18678,7 +18678,7 @@ function lifecycleArmedSnapshot(now) {
   const nsArmedActive = nightshift.armed && !nightshift.halted;
   const armed = routines.armed || channels.armed || nsArmedActive || terminals.armed;
   const reasons = [];
-  if (routines.armed) reasons.push(routines.count === 1 ? '1 routine armed' : (routines.count + ' routines armed'));
+  if (routines.armed) reasons.push(routines.count === 1 ? '1 schedule armed' : (routines.count + ' schedules armed'));
   for (const id of channels.connected) reasons.push((id.charAt(0).toUpperCase() + id.slice(1)) + ' connected');
   if (nsArmedActive) reasons.push('Autonomy armed');
   if (terminals.armed) reasons.push(terminals.count === 1 ? '1 terminal running' : (terminals.count + ' terminals running'));
@@ -18876,22 +18876,22 @@ function handleCronDegradedClear(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   readBody(req, 4096).then(async raw => {
     let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-    if (body.confirm !== true) return json(400, { error: 'confirm:true is required to accept the loss of the quarantined routine store' });
+    if (body.confirm !== true) return json(400, { error: 'confirm:true is required to accept the loss of the quarantined schedules file' });
     if (!cronDegraded) return json(200, { ok: true, degraded: null });
     const was = cronDegraded;
     if (was.publicationReadOnly) {
       try {
         const checked = cronLock.withLock(() => {
           const primary = cronPersistence.readOne(fs, CRON_FILE);
-          if (primary.kind !== 'ok') throw cronStore.publicationError('The saved routine primary is still unavailable');
+          if (primary.kind !== 'ok') throw cronStore.publicationError('The saved schedules file is still unavailable');
           const validated = cronStore.loadEnvelope(primary.value);
           if (!primary.value || !Array.isArray(primary.value.jobs) || validated.jobs.length !== primary.value.jobs.length) {
-            throw cronStore.publicationError('The saved routine primary cannot be restored without dropping records');
+            throw cronStore.publicationError('The saved schedules file cannot be restored without dropping records');
           }
           cronJobs = cronOpenAuthority(primary.value, validated.jobs);   // review 4a: checked like any load
         });
-        if (!checked.ran) return json(409, { error: 'The routine store is busy; retry the confirmation' });
-      } catch (error) { holdCronPublication(error); return json(409, { error: (error && error.message) || 'The saved routine publication is still unavailable' }); }
+        if (!checked.ran) return json(409, { error: 'The schedules file is busy; retry the confirmation' });
+      } catch (error) { holdCronPublication(error); return json(409, { error: (error && error.message) || 'The saved schedule publication is still unavailable' }); }
       cronDegraded = null;
       cronHealth.lastTickError = null;
       return json(200, { ok: true, degraded: null, restored: true });
@@ -18918,7 +18918,7 @@ function handleCronHistory(req, res) {
     const id = String(u.searchParams.get('id') || '').slice(0, 100);
     const limit = Math.max(1, Math.min(50, parseInt(u.searchParams.get('limit'), 10) || 10));
     const job = id ? cronStore.getJob(cronJobs, id) : null;
-    if (!job) return json(404, { ok: false, error: 'no such routine' });
+    if (!job) return json(404, { ok: false, error: 'no such schedule' });
     const out = [];
     const rows = runStore.all();
     for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
@@ -18935,7 +18935,7 @@ function handleCronHistory(req, res) {
         outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
     }
     return json(200, { ok: true, id, runs: out });
-  } catch (e) { return json(200, { ok: false, error: 'could not read routine history' }); }
+  } catch (e) { return json(200, { ok: false, error: 'could not read the history of this schedule' }); }
 }
 
 // POST /api/cron — create a routine. body: { name, prompt, schedule:<string>, agentId?, model?, provider?, deliver?, enabled?, repeat?, meta? }
@@ -19043,17 +19043,17 @@ async function createCronJobFromSpec(body, opts) {
     body.skills = cronStringList(body.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
     for (const ref of body.skills) if (!skillStore.view(agentId, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '" for ' + agentId);
     body.contextFrom = cronStringList(body.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
-    for (const ref of body.contextFrom) if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream routine ' + ref);
+    for (const ref of body.contextFrom) if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream schedule ' + ref);
     body.enabledToolsets = cronToolsetList(body.enabledToolsets);
     body.workdir = cronCanonicalWorkdir(body.workdir);
     body.noAgent = body.noAgent === true;
     body.attachToSession = body.attachToSession === true;
-    if (body.noAgent && !body.script) throw new Error('script-only routines require a script');
+    if (body.noAgent && !body.script) throw new Error('a script-only schedule requires a script');
     // A routine with NOTHING TO RUN must be refused here, not stored: an empty prompt sailed through
     // (scanRoutinePrompt passes empty, makeJob coerces to ''), minting a routine that fires every tick with
     // an empty user message and fails at the provider until auto-pause. The panel guards this client-side;
     // the API (routine.create tool, recipes, raw POST) did not.
-    if (!String(body.prompt || '').trim() && !body.script) throw new Error('a routine needs a prompt (or a script)');
+    if (!String(body.prompt || '').trim() && !body.script) throw new Error('a schedule needs a prompt (or a script)');
     if (body.script) cronScriptSpec({ id: 'validate', agentId, script: body.script, workdir: body.workdir, unattendedGrants: body.unattendedGrants });
     const mode = String(body.deliver || 'local');
     if (String(body.deliver || 'local').trim() === 'local' && body.attachToSession && !(body.origin && (body.origin.sessionId || body.origin.streamId))) throw new Error('follow-up needs a captured session origin');
@@ -19113,7 +19113,7 @@ async function createCronJobFromSpec(body, opts) {
       meta: body.meta
     }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ });
     });
-  } catch (e) { return out(500, { error: 'could not save the routine: ' + ((e && e.message) || e) }); }
+  } catch (e) { return out(500, { error: 'could not save the schedule: ' + ((e && e.message) || e) }); }
   if (takeoverDuplicate) return out(200, { ok: true, duplicate: true, job: takeoverDuplicate });
   recordMint(agentId, { name: body.name, kind: 'routine' });   // W6: log the creation in the agent's ledger
   return out(200, { ok: true, job: cronStore.getJob(cronJobs, id) });
@@ -19131,7 +19131,7 @@ function handleCronUpdate(req, res) {
       scan: cronGuard.scanRoutinePrompt, degraded: () => !!cronDegraded, tie: tieSchedules, off: () => !!schedulerState().held, waits: routineWaits, plan: () => admit.getPlan(), spend: spendWait.waits, cut: jobs => cronDriver.closeCut(jobs, Date.now()), claimLive: j => cron.claimLive(j, Date.now(), { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS })
     });
     const id = String(body.id || '');
-    if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such routine' });
+    if (!cronStore.getJob(cronJobs, id)) return json(404, { error: 'no such schedule' });
     const patch = Object.assign({}, body.patch || {}), behind = cronStore.editBehind(cronStore.getJob(cronJobs, id), patch, body.was); if (behind) return json(409, behind);
     // INJECTION TRIPWIRE — an EDIT is the same surface as a create; without this, a routine could be created
     // clean and then patched into a payload.
@@ -19167,8 +19167,8 @@ function handleCronUpdate(req, res) {
         patch.contextFrom = cronStringList(patch.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
         const reads = cronStringList(current.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
         const fresh = patch.contextFrom.filter(ref => reads.indexOf(ref) < 0);
-        for (const ref of fresh) { if (ref === id) throw new Error('a routine cannot depend on itself'); if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream routine ' + ref); }
-        if (fresh.length && cronContextCycle(id, patch.contextFrom)) throw new Error('routine context dependencies cannot form a cycle');
+        for (const ref of fresh) { if (ref === id) throw new Error('a schedule cannot depend on itself'); if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream schedule ' + ref); }
+        if (fresh.length && cronContextCycle(id, patch.contextFrom)) throw new Error('schedules that read each other cannot form a circle');
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'enabledToolsets')) patch.enabledToolsets = cronToolsetList(patch.enabledToolsets);
       if (Object.prototype.hasOwnProperty.call(patch, 'deliver')) {
@@ -19179,7 +19179,7 @@ function handleCronUpdate(req, res) {
       if (Object.prototype.hasOwnProperty.call(patch, 'workdir')) patch.workdir = cronCanonicalWorkdir(patch.workdir);
       const candidate = Object.assign({}, current, patch);
       if (String(candidate.deliver || 'local').trim() === 'local' && candidate.attachToSession && !(candidate.origin && (candidate.origin.sessionId || candidate.origin.streamId))) throw new Error('follow-up needs a captured session origin');
-      if (candidate.noAgent && !candidate.script) throw new Error('script-only routines require a script');
+      if (candidate.noAgent && !candidate.script) throw new Error('a script-only schedule requires a script');
       if (candidate.script) cronScriptSpec(candidate);
     } catch (e) { return json(400, { error: (e && e.message) || String(e) }); }
     // pause/resume is not an EDITABLE field on updateJob — pull it out and apply via the dedicated reducers.
@@ -19223,7 +19223,7 @@ function handleCronUpdate(req, res) {
       // so it cannot clobber a concurrent advance and the pause/resume sees the just-updated job.
       await withCronWrite(jobs => {
         const current = cronStore.getJob(jobs, id);
-        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('routine changed during access review — review it again'); const late = cronStore.editBehind(current, patch, body.was); if (late) throw Object.assign(new Error(late.error), { late });
+        if (confirmed.size && priorScope(current) !== confirmedBase) throw new Error('the schedule changed during access review — review it again'); const late = cronStore.editBehind(current, patch, body.was); if (late) throw Object.assign(new Error(late.error), { late });
         let edit = addGrants.length
           ? Object.assign({}, patch, { unattendedGrants: (Array.isArray(patch.unattendedGrants) ? patch.unattendedGrants : ((current && current.unattendedGrants) || [])).concat(addGrants) })
           : patch;
@@ -19330,7 +19330,7 @@ function cronPreviewOf(scheduleStr, tzIn) {
 async function handleCronRun(req, res) {
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
   const spendSaid = SchedulerState.whyOf(await spendWait.press(cronStore.getJob(cronJobs, String(body.id || '')))), job = cronStore.getJob(cronJobs, String(body.id || ''));   // asked first: nothing may wait between the lease check below and the lease
-  if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such routine' })); }
+  if (!job) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'no such schedule' })); }
   if (cronStore.undeliveredCount(job) >= cronStore.MAX_PENDING_DELIVERIES || updateHolding()) {   // refused by the update inside the run, the press would be saved as the schedule's own failure
     res.writeHead(409, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: updateHolding() ? 'StarNet is busy with an update or a backup, so nothing new starts now. Try again when that is done.' : 'delivery backlog is full — reconnect the destination before running again' }));
@@ -19343,7 +19343,7 @@ async function handleCronRun(req, res) {
     const live = cronDriver.leases.get(job.id);
     if (live) {
       res.writeHead(409, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: live.settlement ? 'this routine is waiting for its result to be saved — retry when storage recovers' : 'this routine is already running — wait for it to finish' }));
+      return res.end(JSON.stringify({ error: live.settlement ? 'this schedule is waiting for its result to be saved — retry when storage recovers' : 'this schedule is already running — wait for it to finish' }));
     }
   }
   // INJECTION TRIPWIRE at FIRE time (defense in depth): re-scan the assembled prompt before spending anything.
@@ -19373,7 +19373,7 @@ async function handleCronRun(req, res) {
   { const why = appRefreshBlock(job, provider) || spendSaid; if (why) { res.writeHead(409, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: why })); } }   // before any run exists, signed in or not
   if (!job.noAgent && (!model || !cronHasCredential(provider, key))) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: (!model ? (runWire.unknownProvider ? runWire.error : 'choose a model for this routine agent first') : cronCredentialError(provider)) }));
+    return res.end(JSON.stringify({ error: (!model ? (runWire.unknownProvider ? runWire.error : 'choose a model for the agent of this schedule first') : cronCredentialError(provider)) }));
   }
   // a saved floor that cannot be proved right now: this press would pick a bay, a brief and a line off a guess. Refused like every Run Now
   // refusal (409 and its words), before anything is spent or started
@@ -21210,7 +21210,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     create: async (spec) => {
       const r = await createCronJobFromSpec(spec);
       const b = r.body || {};
-      if (r.status !== 200) return { ok: false, error: b.error || 'the station refused that routine' };
+      if (r.status !== 200) return { ok: false, error: b.error || 'the station refused that schedule' };
       /* ONE ARM RULE (org wire AUTO-P16-1): /routine add is a save like the SCHEDULES form's — a switch nobody ever set is
          turned on, an explicit OFF is kept (armOnSaveIfUnset); the reply says which (scheduler.armedNow / offByChoice) */
       let armedNow = false;
@@ -21225,7 +21225,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     // a future caller cannot hand it {prompt:'x'} and have the prompt silently discarded (and the job resumed as
     // a side effect) while being told ok:true. Field edits belong on handleCronUpdate's cronStore.updateJob path.
     setEnabled: async (id, on) => {
-      if (!cronStore.getJob(cronJobs, id)) return { ok: false, error: 'no such routine' };
+      if (!cronStore.getJob(cronJobs, id)) return { ok: false, error: 'no such schedule' };
       const want = on === true;
       try {
         await withCronWrite(jobs => want ? cronStore.resumeJob(jobs, id, { now: Date.now(), defaultTz: CRON_HOST_TZ }) : cronStore.pauseJob(jobs, id));
@@ -21234,7 +21234,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     },
     remove: async (id) => {
       const doomed = cronStore.getJob(cronJobs, id);
-      if (!doomed) return { ok: false, error: 'no such routine' };
+      if (!doomed) return { ok: false, error: 'no such schedule' };
       try { await withCronWrite(jobs => cronStore.removeJob(jobs, id)); }
       catch (e) { return { ok: false, error: (e && e.message) || 'the write failed' }; }
       // same sticky decline as the HTTP route: a routine the Commander deletes must not be re-minted by its agent.
@@ -22793,7 +22793,7 @@ async function runOnceCore(o) {
       execution.latchTaint('scheduled pre-check script');
     }
   } else if (o.noAgent) {
-    refuse({ message: 'script-only routine has no script', failureCode: 'routine_script_missing' }, '');
+    refuse({ message: 'script-only schedule has no script', failureCode: 'routine_script_missing' }, '');
     return;
   }
 
@@ -23584,7 +23584,7 @@ async function runOnceCore(o) {
       const skillRefs = cronStringList(spec.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
       for (const ref of skillRefs) if (!skillStore.view(spec.agentId, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '" for ' + spec.agentId);
       const contextRefs = cronStringList(spec.contextFrom, 8, /^[A-Za-z0-9_-]{1,40}$/);
-      for (const ref of contextRefs) if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream routine ' + ref);
+      for (const ref of contextRefs) if (!cronStore.getJob(cronJobs, ref)) throw new Error('unknown upstream schedule ' + ref);
       const toolsetRefs = cronToolsetList(spec.enabledToolsets);
       await withCronWrite(jobs => {
         const next = cronStore.createJob(jobs, {
@@ -23902,7 +23902,7 @@ async function runOnceCore(o) {
     }
   }
   if (Array.isArray(o.preloadSkills) && o.preloadSkills.length && resolved.tools.indexOf('skill.view') < 0) {
-    refuse({ message: 'This routine requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
+    refuse({ message: 'This schedule requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
     return;
   }
   if (o.requiredPreloads && Array.isArray(o.preloadSkills)) {
@@ -23910,7 +23910,7 @@ async function runOnceCore(o) {
       const saved = skillStore.view(agentId, ref, { bump: false });
       const verdict = saved ? skillGate.verify(saved) : null;
       if (!saved || (verdict && verdict.visible === false)) {
-        refuse({ message: !saved ? ('Required routine skill "' + ref + '" no longer exists.') : ('Required routine skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
+        refuse({ message: !saved ? ('Required schedule skill "' + ref + '" no longer exists.') : ('Required schedule skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
         return;
       }
     }
@@ -24277,7 +24277,7 @@ async function runOnceCore(o) {
     .concat(fallbackModels.map(m => ({ provider, providerId, model: m })))
     .concat(providerFallbacks);
   const fallbacks = unattendedGrants.length ? fallbacksAll.filter(f => f && f.providerId === providerId && f.model === model) : fallbacksAll;
-  if (fallbacks.length < fallbacksAll.length && runNotices.length < 4) runNotices.push('its fallbacks to other models were skipped: a routine allowed to run unattended runs only on the model its grants were given for');
+  if (fallbacks.length < fallbacksAll.length && runNotices.length < 4) runNotices.push('its fallbacks to other models were skipped: a schedule allowed to run unattended runs only on the model its grants were given for');
   /* W3.5 — A SESSION TITLE RUNS ON THE FAMILY'S SMALL MODEL. The page marks its title run (oneShot 'title', internal only):
      oneShotPlan picks the small model from this provider's catalog; the run starts there behind OneShot.guard, and the run's
      own model heads the fallback chain. A reply that is no title (empty, a refusal, a sentence) or a failed call books its
@@ -30129,7 +30129,7 @@ function consentSummary(call, where) {
   }
   // a routine approval shows what the routine will run every time it fires, not a 77-char clip of it
   if (/^routine[._](?:create|manage)$/.test(String(call && call.name || ''))) {
-    try { return JSON.stringify(redact(a)).slice(0, 4000); } catch (_) { return '[routine details unavailable]'; }
+    try { return JSON.stringify(redact(a)).slice(0, 4000); } catch (_) { return '[schedule details unavailable]'; }
   }
   // the station builder: the card shows what the dry run found (the plan's summary + every step's instructions), never the model's words
   if (/^station[._]build$/.test(String(call && call.name || ''))) return stationPlanSummary(stationPlanMemo, a.planId) || 'an unknown or expired plan: it will be refused, and nothing will be built';

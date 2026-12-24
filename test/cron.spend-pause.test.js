@@ -106,7 +106,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
   /* ---- 1. the reducer (cron-store markRun) ---- */
   {
     const paused = (runId, extra) => Object.assign({ runId, status: 'error', reason: 'error', outcome: 'failed', failureCode: SPEND, transient: false,
-      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.' }, extra || {});
+      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.' }, extra || {});
     let jobs = [intervalJob('r1', 'report')];
     for (let k = 1; k <= 8; k++) jobs = cronStore.markRun(jobs, 'r1', paused('p' + k), { now: T0 + k * HOUR });
     const j = cronStore.getJob(jobs, 'r1');
@@ -170,7 +170,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
       const ws = W.get('cron-' + fired.runId);
       A.eq(ws && ws.lastRunOk, false, label + ': fire ' + k + '\'s session settles as failed');
       const marker = ws && ws.history.filter(m => m && m.marker === 'fire-end').pop();
-      A.ok(!!marker && /^⚠ Routine failed — /.test(marker.content) && /COUNT AS \$2\.00/.test(marker.content),
+      A.ok(!!marker && /^⚠ Schedule failed — /.test(marker.content) && /COUNT AS \$2\.00/.test(marker.content),
         label + ': fire ' + k + '\'s session says the way out: ' + (marker && marker.content));
       const row = rowOf(fired.runId);
       A.ok(!!row && row.kind === 'routine' && row.oc === 'failed', label + ': fire ' + k + ' is a NEEDS YOU row (failed): ' + JSON.stringify(row && { kind: row.kind, oc: row.oc }));
@@ -221,7 +221,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     const b = cronStore.getJob(store, 'broken');
     A.eq([runs, b.enabled, b.disabledReason, b.consecutiveFailures, b.nextRunAt], [5, false, 'consecutive-failures', 5, null], 'an ordinary error still auto-pauses after 5 (the sixth tick fires nothing)');
     const note = String(b.finalization && b.finalization.error);
-    A.ok(/Routine paused after 5 consecutive failures\. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES\./.test(note), 'the pause note names WORK › AUTOMATIONS › SCHEDULES: ' + note);
+    A.ok(/Schedule paused after 5 consecutive failures\. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES\./.test(note), 'the pause note names WORK › AUTOMATIONS › SCHEDULES: ' + note);
     A.ok(!/from ROUTINES/.test(note), 'and never ROUTINES, which is no door');
     A.eq(events.filter(e => e.name === 'cron.result').pop().payload.pausedAfter, 5, 'cron.result says it paused after 5');
   }

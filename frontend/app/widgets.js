@@ -209,7 +209,7 @@ const Widgets = (() => {
     },
     active: { stats: true, lbl: 'ACTIVE COMMS', tip: 'Confirmed running conversations in COMMS. Connecting requests are shown separately; background jobs are not included.', paint: () => commsReadout(false) },
     approvals: { lbl: 'NEEDS YOU', action: 'Review waiting conversation', tip: 'Conversations waiting for your approval or answer. Use the arrow to open the first waiting conversation.', paint: () => ({ ...commsReadout(true), tone: typeof Channels !== 'undefined' && Channels.pendingIds().length ? 'warn' : null }) },
-    next: { lbl: 'NEXT ROUTINE', action: 'Open scheduled routines', tip: 'The next enabled routine on the scheduler. Use the arrow to view or change your schedule. A due time does not mean the job has started.', paint: () => nextRoutine(cron, Date.now()) },
+    next: { lbl: 'NEXT SCHEDULE', action: 'Open schedules', tip: 'The next run of a schedule that is switched on. Use the arrow to view or change your schedules. A due time does not mean the job has started.', paint: () => nextRoutine(cron, Date.now()) },
     runs24: {
       stats: true,
       lbl: 'RUNS · 24H',
@@ -232,7 +232,7 @@ const Widgets = (() => {
     },
     cron: {
       stats: true,
-      lbl: 'ROUTINES',
+      lbl: 'SCHEDULES',
       tip: 'How many jobs are scheduled, and whether the schedule is on. It pulses when one runs.',
       paint() {
         if (!cron) return { val: null, sub: '' };

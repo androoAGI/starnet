@@ -764,9 +764,9 @@ function world(opts) {
     const gone = lapsed('loop', enoent);
     A.ok(/^This loop's folder no longer exists/.test(gone.message) && /resume the loop/.test(gone.message) && gone.code === 'WORKDIR_GONE', 'a deleted loop folder: ' + gone.message);
     A.ok(gone.message.indexOf(osx.tmpdir()) < 0 && !/ENOENT|routine/.test(gone.message), 'no raw ENOENT, no host path, no routine wording');
-    const revoked = lapsed('loop', new Error('routine workdir must be a currently approved project folder'));
+    const revoked = lapsed('loop', new Error('the working folder of a schedule must be a currently approved project folder'));
     A.ok(/^This loop's folder is no longer an approved project folder/.test(revoked.message) && !/routine/.test(revoked.message) && revoked.code === 'WORKDIR_UNAPPROVED', 'a revoked loop folder: ' + revoked.message);
-    A.ok(/^This routine's folder is no longer an approved/.test(lapsed('schedule', new Error('x')).message), 'a routine still says routine');
+    A.ok(/^This schedule's folder is no longer an approved/.test(lapsed('schedule', new Error('x')).message), 'a schedule says schedule');
     const core = sidecarTopLevelFunction('runOnceCore');
     A.ok(/try \{ cronRoot = cronCanonicalWorkdir\(o\.workdir\); \}[^\n]*\n\s*catch \(e\) \{ throw workdirLapsedError\(o\.trigger, e\); \}/.test(core), 'runOnceCore raises it when the run\'s workdir lapsed');
   }

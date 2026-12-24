@@ -409,7 +409,7 @@
   function homeOf(id) { const w = find(id); return w && isHidden(w) ? w.parentStreamId : id; }
   /* THE NAME A SESSION IS SHOWN BY (rc walk 2026-10-13: the rail read "General" twice). Only the General home is "General";
      any other session without a title yet — a +NEW session nothing was sent in, a session made for an agent — is a
-     "New session" until its first message names it (autoTitle). One word everywhere a session is named.
+     "New chat" until its first message names it (autoTitle). One word everywhere a session is named.
      A delivery session ('workshop-<runId>') was stored as "⚒ <title>" until 10-27: that fallback-font hammer pushed its
      name off the rail's title column (Andrew: "misaligned"), so the name is the title alone, everywhere. */
   const BUILD_MARK = /^\s*⚒\s*/;
@@ -417,7 +417,7 @@
     w = (w && w.id) ? w : find(w);
     if (!w) return '';
     const t = w.title && String(w.id).indexOf('workshop-') === 0 ? w.title.replace(BUILD_MARK, '') : w.title;
-    return t || (w.id === generalId ? 'General' : 'New session');
+    return t || (w.id === generalId ? 'General' : 'New chat');
   }
 
   // display order: pinned first, then most-recently-active; archived hidden unless asked; delegated workers'
@@ -470,9 +470,9 @@
     const sameScope = !scoped || ((cur && cur.projectRoot) || null) === wantedRoot;
     if (opts.reuseActive !== false && blank(cur) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
     /* …and an untouched blank already in the rail, just not the open one, is the same blank line (org live walk 10-14:
-       +NEW from another session minted a SECOND empty 'New session' row beside it). Same untouched test, same scope rule
+       +NEW from another session minted a SECOND empty 'New chat' row beside it). Same untouched test, same scope rule
        — scoped: the exact stored root; unscoped (+NEW on the sessions rail): an unanchored blank only. Never the General
-       home (its own row, not a 'New session'), a worker's hidden thread or an automation's session. The newest wins and
+       home (its own row, not a 'New chat'), a worker's hidden thread or an automation's session. The newest wins and
        is focused here, exactly as create() focuses a fresh one (activate:false leaves the focus to the caller). */
     if (opts.reuseActive !== false) {
       const free = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
@@ -1022,8 +1022,8 @@
     return cutOut(s, SECRET_RES, () => '[redacted]');
   }
   // the exported file's heading / name and the search title are the name the rail shows (titleOf): an untitled
-  // session exports as "New session", never as a second "General"
-  function safeTitle(w) { return scrubSecrets(titleOf(w) || 'New session'); }
+  // session exports as "New chat", never as a second "General"
+  function safeTitle(w) { return scrubSecrets(titleOf(w) || 'New chat'); }
 
   /* THE WHOLE CHAT, FOR ITS EXPORT (0.17 sweep B9). GET /api/transcript answers at most 500 rows, whatever limit is asked: the
      newest are read first, then the ones before them page by page (?after=<rowId>, oldest first) until the two meet.

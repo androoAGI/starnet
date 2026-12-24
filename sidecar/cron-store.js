@@ -95,7 +95,7 @@
   }
   function assertPublicationEnvelope(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-    if (owns(raw, 'version') && raw.version !== ENVELOPE_VERSION) throw publicationError('The saved routine store version is unknown');
+    if (owns(raw, 'version') && raw.version !== ENVELOPE_VERSION) throw publicationError('The saved schedules file has an unknown version');
     if (!Array.isArray(raw.jobs)) return; // preserve the unrelated legacy envelope policy
     try {
       for (const job of raw.jobs) {
@@ -116,11 +116,11 @@
           if (rows.length && (!['pending', 'delivered'].includes(f.state) || (f.deliveryContext || job).attachToSession !== true ||
               !Array.isArray(f.deliveredTargets) || rows.some(r => !f.deliveredTargets.includes(r.target)) ||
               (Array.isArray(f.givenUpTargets) && rows.some(r => f.givenUpTargets.includes(r.target))))) {
-            throw new Error('The saved publication contradicts its routine transport receipt');
+            throw new Error('The saved publication contradicts its schedule transport receipt');
           }
         }
       }
-    } catch (error) { throw publicationError('The saved routine publication metadata could not be confirmed: ' + error.message, error); }
+    } catch (error) { throw publicationError('The saved schedule publication metadata could not be confirmed: ' + error.message, error); }
   }
 
   // fields a user may edit via updateJob. `id`, timestamps, run-state and counters are NOT editable here.
@@ -559,7 +559,7 @@
     return mode.startsWith('targets:') ? [...new Set(mode.slice(8).split(',').map(t => t.trim()).filter(Boolean))] : [];
   }
   function publicationReceipts(job, f, raw) {
-    if (!historyPublication) throw new Error('The routine publication owner is unavailable');
+    if (!historyPublication) throw new Error('The schedule publication owner is unavailable');
     return historyPublication.receipts(raw, { jobId: job.id, runId: f.runId,
       agentId: (f.deliveryContext || job).agentId, targets: publicationTargets(f) });
   }
@@ -569,7 +569,7 @@
       const update = f => {
         const current = publicationReceipts(job, f, f.historyPublications);
         const proof = publicationReceipts(job, f, result.historyPublications);
-        if (f.state !== 'delivered' || !current.length) throw new Error('Only completed routine publications can be released');
+        if (f.state !== 'delivered' || !current.length) throw new Error('Only completed schedule publications can be released');
         if (!historyPublication.same(current, proof)) throw new Error('The released publication receipt changed');
         return Object.assign({}, f, { historyReleased: true });
       };
@@ -604,15 +604,15 @@
           const added = publicationReceipts(job, f, hasNext ? result.historyPublications : []);
           const byTarget = new Map(old.map(p => [p.target, p]));
           for (const proof of added) {
-            if (byTarget.has(proof.target) && !historyPublication.same(byTarget.get(proof.target), proof)) throw new Error('The routine publication receipt conflicts with its saved identity');
+            if (byTarget.has(proof.target) && !historyPublication.same(byTarget.get(proof.target), proof)) throw new Error('The schedule publication receipt conflicts with its saved identity');
             byTarget.set(proof.target, proof);
           }
           const all = publicationReceipts(job, f, [...byTarget.values()]);
           const givenUp = Array.isArray(result.givenUpTargets) ? result.givenUpTargets : f.givenUpTargets || [];
           const delivered = Array.isArray(result.deliveredTargets) ? result.deliveredTargets.slice(0, 16) : f.deliveredTargets || [];
-          if (all.some(p => !delivered.includes(p.target))) throw new Error('The routine publication has no completed transport receipt');
-          if (all.some(p => givenUp.includes(p.target))) throw new Error('A refused target cannot claim routine publication');
-          if (ok && attached && f.outcome !== 'silent' && publicationTargets(f).some(t => !byTarget.has(t))) throw new Error('The routine publication is incomplete');
+          if (all.some(p => !delivered.includes(p.target))) throw new Error('The schedule publication has no completed transport receipt');
+          if (all.some(p => givenUp.includes(p.target))) throw new Error('A refused target cannot claim schedule publication');
+          if (ok && attached && f.outcome !== 'silent' && publicationTargets(f).some(t => !byTarget.has(t))) throw new Error('The schedule publication is incomplete');
           publication = { historyPublications: all, historyReleased: f.historyReleased === true && historyPublication.same(old, all) };
         }
         return Object.assign({}, f, {
@@ -715,7 +715,7 @@
       const same = !!(job.blockedConfig && job.blockedConfig.fingerprint === fingerprint);
       const blocked = {
         fingerprint: fingerprint,
-        reason: String(info.reason || 'routine configuration is incomplete').slice(0, 1000),
+        reason: String(info.reason || 'the schedule is not set up completely').slice(0, 1000),
         since: same ? job.blockedConfig.since : iso(now),
         alertedAt: info.alerted ? (same && job.blockedConfig.alertedAt ? job.blockedConfig.alertedAt : iso(now))
           : (same ? job.blockedConfig.alertedAt || null : null)
@@ -993,9 +993,9 @@
 
       // terminal: finalize this occurrence.
       const releases = publicationReleases(job);
-      if (releases.some(f => f.runId === String(next.lastRunId || ''))) throw new Error('The prior routine publication is still awaiting release');
+      if (releases.some(f => f.runId === String(next.lastRunId || ''))) throw new Error('The prior schedule publication is still awaiting release');
       const pending = pendingDeliveries(job).concat(releases).filter(f => f.runId !== String(next.lastRunId || ''));
-      if (pending.length >= MAX_PENDING_DELIVERIES) throw new Error('routine delivery backlog is full; reconnect the destination');
+      if (pending.length >= MAX_PENDING_DELIVERIES) throw new Error('the delivery backlog of this schedule is full; reconnect the destination');
       next.deliveryBacklog = pending;
       next.lastUsd = Number.isFinite(Number(result.usd)) ? Number(result.usd) : 0;
       // (additive, 0.17 sweep F10) what that amount is: 'subscription' | 'unknown' | '' (RunOutcome.billOf). No key: nobody could say
@@ -1057,7 +1057,7 @@
         next.disabledAt = iso(now);
         next.finalization.error = String(next.finalization.error || 'The run failed.')
           // ENABLE is on the routine's row in WORK › AUTOMATIONS › SCHEDULES (windows/routines.js); ROUTINES is no door any more
-          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES.';
+          + '\n\nSchedule paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES.';
       } else {
         // a failed extra run (RUN NOW on a repeat-limited routine) takes no retry and leaves the routine's next time where it was:
         // re-arming from `now` moved an interval routine later by however long before its time the press was made
@@ -1138,7 +1138,7 @@
     if (!current || !was || typeof was !== 'object') return null;
     const val = (k, v) => Array.isArray(v) && !v.length ? '' : runValue(k, v), same = (k, a, b) => val(k, a) === val(k, b);   // no list and an empty one are the same
     const fields = Object.keys(was).filter(k => EDITABLE.includes(k) && Object.prototype.hasOwnProperty.call(patch || {}, k) && !same(k, current[k], was[k]) && !same(k, current[k], patch[k]));
-    return fields.length ? { error: 'this routine was changed somewhere else after this form was opened', code: 'routine_changed', fields, job: current } : null;
+    return fields.length ? { error: 'this schedule was changed somewhere else after this form was opened', code: 'routine_changed', fields, job: current } : null;
   }
 
   function toEnvelope(jobs, intakeReceiptFor) {

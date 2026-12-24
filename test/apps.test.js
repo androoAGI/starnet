@@ -170,7 +170,7 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     jobs.set('foreign', { id: 'foreign', name: 'App: Tech News', meta: { appId: 'tech-news' } });
     const realCreate = cron.create;
     cron.create = async () => ({ ok: true, job: jobs.get('foreign') });
-    A.ok(/another routine/.test(await throwsMsg(() => apps.schedule(a.id, { every: 'every 2h', task: 't' }))), 'a routine that is not this app\'s own new one is refused');
+    A.ok(/another schedule/.test(await throwsMsg(() => apps.schedule(a.id, { every: 'every 2h', task: 't' }))), 'a routine that is not this app\'s own new one is refused');
     A.ok(jobs.has('job2') && jobs.has('foreign') && (await apps.describe(a.id)).schedule.jobId === 'job2', 'and both the app\'s routine and the other one are untouched');
     cron.create = realCreate;
     // app.json pointed at someone else's routine (however it got there): deleting/rescheduling never removes it

@@ -237,7 +237,7 @@ function station(label, up, env) {
       let made;
       for (let tries = 0; tries < 40; tries++) {   // the routine store answers "busy, retry" while a run that just ended still writes it
         made = await fx.json('POST', '/api/cron', Object.assign({ name: 'pair ' + marker, prompt: marker + ' say done', schedule: 'every 1h', agentId, provider, model: MODELS[provider], runsLine: false }, opts));
-        if (!/routine store is busy/.test(made.text)) break;
+        if (!/schedules file is busy/.test(made.text)) break;
         if (tries === 0 || tries === 39) diagnostic(label, fx, 'routine:busy', { marker, attempt: tries + 1, status: made.status, reply: made.text.slice(0, 400) });
         await sleep(150);
       }

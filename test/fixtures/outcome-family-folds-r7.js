@@ -22,7 +22,7 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     const worldSrc = read('frontend/app/world.js');
 
     // 1. THE HUD's cron.result toast (world.js, the listener sliced whole): a fire cron.result reports 'stopped' (or an older station's 'failed'
-    //    beside a reason the stop's word LEADS — 'cancelled (stale-lease)') is "■ routine stopped", never "✕ routine failed"; a failure that
+    //    beside a reason the stop's word LEADS — 'cancelled (stale-lease)') is "■ routine stopped", never "✕ schedule failed"; a failure that
     //    tripped the auto-pause says the pause as itself (pausedAfter), never inside a reason no reader can resolve
     {
       const src = sliceListener(worldSrc, "U.bus.on('cron.result', p => {");
@@ -35,9 +35,9 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         olderPaused: toast({ jobId: 'j', runId: 'r3', outcome: 'failed', reason: 'cancelled (paused: consecutive-failures x5)' }),
         pausedFailure: toast({ jobId: 'j', runId: 'r4', outcome: 'failed', runOutcome: 'failed', failureCode: 'rate_limit', reason: 'error (paused: consecutive-failures x5)', pausedAfter: 5 })
       };
-      A.ok(!!on && ['stopped', 'staleLease', 'olderPaused'].every(k => /^■ routine stopped before it finished\|$/.test(got[k]))
-        && got.pausedFailure === '✕ routine failed — error — paused after 5 failures in a row|warn',
-        'review r7: the HUD reads a stopped fire as a stop — cron.result\'s own \'stopped\', or a reason the stop leads — never "✕ routine failed"; an auto-pause is said as itself (got ' + JSON.stringify(got) + ')');
+      A.ok(!!on && ['stopped', 'staleLease', 'olderPaused'].every(k => /^■ schedule stopped before it finished\|$/.test(got[k]))
+        && got.pausedFailure === '✕ schedule failed — error — paused after 5 failures in a row|warn',
+        'review r7: the HUD reads a stopped fire as a stop — cron.result\'s own \'stopped\', or a reason the stop leads — never "✕ schedule failed"; an auto-pause is said as itself (got ' + JSON.stringify(got) + ')');
     }
 
     // 2. THE HUD TICKER (world.js's agent.run.end listener): RUN COMPLETE only for a run that SUCCEEDED — a stopped, cut or failed end raised
@@ -81,7 +81,7 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         const I = AutoSessions._internals;
         const view = runId => { const w = WS.get('cron-' + runId) || {}; return { ok: w.lastRunOk, marker: (w.history || []).filter(m => m && m.sys).map(m => m.content).join(' | ') }; };
         const job = { id: 'j1', name: 'digest', agentId: 'agent', prompt: 'do it' };
-        const STOP_MARK = '■ routine stopped before it finished';
+        const STOP_MARK = '■ schedule stopped before it finished';
         JOBS = [stoppedJob('live1')]; BOOT = [stopRow('live1')];
         I.beginSession('live1', job);
         await I.onResult({ jobId: 'j1', runId: 'live1', outcome: 'stopped', runOutcome: 'stopped', reason: 'cancelled' });
@@ -103,8 +103,8 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
         I.beginSession('gone2', job);
         await I.onResult({ jobId: 'j1', runId: 'gone2', outcome: 'failed', reason: 'cancelled (stale-lease)' });
         const gone = { deleted: view('gone1'), fetchFailed: view('gone2') };
-        A.ok([gone.deleted, gone.fetchFailed].every(v => v.ok == null && !/Routine failed/.test(v.marker)),
-          'review r7: with no receipt to read (a routine deleted mid-run, GET /api/cron failing) a stop is still no verdict — never "⚠ Routine failed — cancelled" (got ' + JSON.stringify(gone) + ')');
+        A.ok([gone.deleted, gone.fetchFailed].every(v => v.ok == null && !/Schedule failed/.test(v.marker)),
+          'review r7: with no receipt to read (a routine deleted mid-run, GET /api/cron failing) a stop is still no verdict — never "⚠ Schedule failed — cancelled" (got ' + JSON.stringify(gone) + ')');
       } finally {
         if (AutoSessions && AutoSessions.reset) AutoSessions.reset();
         WS.reset();
@@ -428,7 +428,7 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
     }
 
     // 20. THE ROUTINES WINDOW'S RUN NOW (frontend/app/windows/routines.js, the press's stream reader and verdict sliced): a Stop toasted a red
-    //     "routine did not finish" warn; a press whose WORK LINE someone stopped (its entry run clean) toasted green "routine ran" — the stream
+    //     "schedule did not finish" warn; a press whose WORK LINE someone stopped (its entry run clean) toasted green "routine ran" — the stream
     //     carries the entry run only, so the verdict reads the fire's receipt
     {
       const btnSrc = read('frontend/app/windows/routines.js');

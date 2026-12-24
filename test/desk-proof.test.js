@@ -386,7 +386,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   }
   {
     const acp = read('sidecar/acp/core.js');
-    A.ok(/if \(decision !== 'session' \|\| !r \|\| r\.status !== 403[\s\S]{0,300}decision: 'once' \}\)/.test(acp), 'an editor\'s "for this session" that meets the desk is allowed once');
+    A.ok(/if \(decision !== 'session' \|\| !r \|\| r\.status !== 403[\s\S]{0,300}decision: 'once' \}\)/.test(acp), 'an editor\'s "for this task" that meets the desk is allowed once');
     const sc = read('bin/lib/station-commands.js');
     A.ok(/if \(asked === 'session' && deskRefused\(r\)\)[\s\S]{0,700}decision: 'once', via: 'terminal'/.test(sc), '`starnet allow --session` that meets the desk is allowed once, and says so');
     const dash = read('bin/lib/dashboard.js');

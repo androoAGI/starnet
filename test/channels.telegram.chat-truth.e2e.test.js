@@ -231,7 +231,7 @@ async function waitUntil(fn, ms, label) {
     tg.dm(OWNER, '/routine add every day at 9am | morning digest for the phone');
     await waitUntil(() => sentTo(OWNER, mark).length > 0, 8000, 'the /routine add answer');
     const addReply = textOf(sentTo(OWNER, mark)[0]);
-    A.ok(/Routine created/.test(addReply) && /Results will come back to this chat\./.test(addReply), 'the reply says where results go: ' + addReply);
+    A.ok(/Schedule created/.test(addReply) && /Results will come back to this chat\./.test(addReply), 'the reply says where results go: ' + addReply);
     const cron = await (await fetch(B + '/api/cron', { headers: H })).json();
     const job = ((cron && cron.jobs) || []).find(j => /morning digest for the phone/.test(String(j.prompt || j.name || '')));
     A.ok(job, 'the routine is on the station');

@@ -126,7 +126,7 @@ function profileFor(rig, kind, policy) {
     };
     await allocated(async env => {
       const h = await held(env);
-      await refused('the routine\'s tool families were widened', env, h, cron => { cron[0].enabledToolsets = null; }, /routine .* was changed while it waited/);
+      await refused('the routine\'s tool families were widened', env, h, cron => { cron[0].enabledToolsets = null; }, /schedule .* was changed while it waited/);
       h.rig.dispose();
     });
     await allocated(async env => {
@@ -136,7 +136,7 @@ function profileFor(rig, kind, policy) {
     });
     await allocated(async env => {
       const h = await held(env);
-      await refused('the routine was deleted', env, h, cron => { cron.length = 0; }, /routine .* is gone/);
+      await refused('the routine was deleted', env, h, cron => { cron.length = 0; }, /schedule .* is gone/);
       h.rig.dispose();
     });
     await allocated(async env => {   // control: a routine edited in a way its hops do not read (its prompt, its name) changes nothing

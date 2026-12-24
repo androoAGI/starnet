@@ -96,17 +96,17 @@ function makeSlashActions(deps) {
   // healthy, and never fire. Every routine readout that could be misread as "this will run" carries this.
   function armedNote() {
     const s = scheduler();
-    if (s.halted) return " Routines are STOPPED by the Commander's E-STOP, so nothing will fire — /cron on to resume them.";
-    if (s.degraded) return ' Scheduler storage needs recovery; no routine fire is promised until it is recovered.';
+    if (s.halted) return " Schedules are STOPPED by the Commander's E-STOP, so nothing will fire — /cron on to resume them.";
+    if (s.degraded) return ' Scheduler storage needs recovery; no scheduled run is promised until it is recovered.';
     if (typeof cron.armed !== 'function') return '';
     if (cron.armed()) return '';
     // the Commander turned scheduling OFF (org wire AUTO-P16-1): a save keeps it off — said as their choice, never as a fault
     if (typeof cron.offByChoice === 'function' && cron.offByChoice()) return ' Scheduling is off (you turned it off), so nothing will fire — /cron on to turn it on.';
-    return ' Routines are NOT armed right now, so nothing will fire — /cron on to arm them.';
+    return ' Schedules are NOT armed right now, so nothing will fire — /cron on to arm them.';
   }
 
   async function routineAction(args, ctx) {
-    if (!cron || typeof cron.jobs !== 'function') return fail('Routines are not available on this station.');
+    if (!cron || typeof cron.jobs !== 'function') return fail('Schedules are not available on this station.');
     const { verb, rest } = splitVerb(args);
     const all = (cron.jobs() || []).filter(Boolean);
     // The routine belongs to the agent this workstream is talking to — same rule /away uses. Without this every
@@ -115,13 +115,13 @@ function makeSlashActions(deps) {
     const me = String((ctx && ctx.agentId) || 'agent');
 
     if (!verb || verb === 'list') {
-      if (!all.length) return say('No routines yet. /routine add <schedule> | <task> — e.g. /routine add every 30m | check the build.' + armedNote());
+      if (!all.length) return say('No schedules yet. /routine add <schedule> | <task> — e.g. /routine add every 30m | check the build.' + armedNote());
       const shown = all.slice(0, MAX_LIST);
       const lines = shown.map((j, i) => jobLine(j, i, me));
       if (all.length > shown.length) lines.push('… and ' + (all.length - shown.length) + ' more (see WORK › AUTOMATIONS › SCHEDULES).');
       const note = armedNote();
       if (note) lines.push(note.trim());
-      return card('Routines (' + all.length + ')', lines);
+      return card('Schedules (' + all.length + ')', lines);
     }
 
     if (verb === 'preview') {
@@ -156,9 +156,9 @@ function makeSlashActions(deps) {
       }
       const schedule = rest.slice(0, bar).trim();
       const task = rest.slice(bar + 1).trim();
-      if (!schedule) return fail('That routine has no schedule — /routine add <schedule> | <task>.');
-      if (!task) return fail('That routine has no task — say what it should do after the pipe.');
-      if (typeof cron.create !== 'function') return fail('Creating routines is not wired on this station.');
+      if (!schedule) return fail('Say when it should run — /routine add <schedule> | <task>.');
+      if (!task) return fail('That schedule has no task — say what it should do after the pipe.');
+      if (typeof cron.create !== 'function') return fail('Creating schedules is not wired on this station.');
       /* WHERE ITS RESULTS GO (bug 3b958e41). Typed in a messaging chat, the routine reports back to THAT chat — the
          same default the routine.create tool takes from the run's deliveryOrigin, so the two doors make one kind of
          routine. Typed on the desktop there is no origin and the spec is exactly what it always was. */
@@ -171,14 +171,14 @@ function makeSlashActions(deps) {
         // The mint ledger's decline is STICKY and has no un-decline API, so "you deleted this before" is a dead
         // end unless we name the way out. Names normalize to lowercase-alphanumeric (mint-ledger normName), so a
         // slightly different wording genuinely mints — say that rather than leaving the user stuck.
-        if (r && r.declined) return fail('You deleted a routine by that name before, so the station will not re-create it. Give this one a slightly different name.');
-        return fail(String((r && r.error) || 'The station refused that routine.'));
+        if (r && r.declined) return fail('You deleted a schedule by that name before, so the station will not re-create it. Give this one a slightly different name.');
+        return fail(String((r && r.error) || 'The station refused that schedule.'));
       }
       if (r.duplicate) {
         const j = r.job || {};
         // armedNote here too: this reply NAMES a routine, and the atlas promise is that any reply naming a
         // routine which cannot fire says so. The duplicate branch used to be the one that stayed silent.
-        return say('A routine named "' + (j.name || task.slice(0, 60)) + '" already exists (' + (j.scheduleDisplay || 'no schedule') + ') — not creating a second one.' + armedNote());
+        return say('A schedule named "' + (j.name || task.slice(0, 60)) + '" already exists (' + (j.scheduleDisplay || 'no time set') + ') — not creating a second one.' + armedNote());
       }
       const j = r.job || {};
       // Render the first fire in LOCAL wall-clock via the same preview path the panel uses. j.nextRunAt is a raw
@@ -192,7 +192,7 @@ function makeSlashActions(deps) {
       }
       // ONE ARM RULE (org wire AUTO-P16-1): the host's save turned a never-set switch on — said as it happened
       const nowOn = !!(r.scheduler && r.scheduler.armedNow);
-      return say('Routine created: "' + (j.name || task.slice(0, 60)) + '" — ' + (j.scheduleDisplay || schedule)
+      return say('Schedule created: "' + (j.name || task.slice(0, 60)) + '" — ' + (j.scheduleDisplay || schedule)
         + first + '.' + (j.deliver === 'origin' ? toChat : '') + (nowOn ? ' Scheduling is now on.' : '') + armedNote());
     }
 
@@ -205,8 +205,8 @@ function makeSlashActions(deps) {
 
     if (verb === 'pause' || verb === 'resume') {
       const j = pickFrom(all, rest);
-      if (!j) return fail(rest ? ('No routine ' + rest + ' — /routine list to see them.') : ('Usage: /routine ' + verb + ' <number>'));
-      if (typeof cron.setEnabled !== 'function') return fail('Editing routines is not wired on this station.');
+      if (!j) return fail(rest ? ('No schedule ' + rest + ' — /routine list to see them.') : ('Usage: /routine ' + verb + ' <number>'));
+      if (typeof cron.setEnabled !== 'function') return fail('Editing schedules is not wired on this station.');
       const want = verb === 'resume';
       if (SchedulerState.doneOf(j)) return fail('Could not ' + verb + ' "' + (j.name || j.id) + '": ' + SchedulerState.DONE_SAY + '.');
       const r = await cron.setEnabled(j.id, want);
@@ -217,7 +217,7 @@ function makeSlashActions(deps) {
       // A resume only re-arms if the schedule still has a future fire. resumeJob leaves nextRunAt null for an
       // expired one-shot, so "is now scheduled" would assert a run that can never happen — /routine list would
       // immediately contradict it with "no next fire".
-      if (!nj.nextRunAt) return say('"' + nm + '" is un-paused, but its schedule has no future fire left, so it will not run. Delete it, or make a new routine with a fresh schedule.');
+      if (!nj.nextRunAt) return say('"' + nm + '" is un-paused, but it has no future run left, so it will not run. Delete it, or make a new schedule.');
       const next = SchedulerState.nextFireOf(scheduler(), nj), waits = SchedulerState.waitOf(scheduler(), nj);
       if (waits) return say('"' + nm + '" is un-paused, but ' + waits.why + '.' + armedNote());
       if (!next) return say('"' + nm + '" is un-paused.' + armedNote());
@@ -226,11 +226,11 @@ function makeSlashActions(deps) {
 
     if (verb === 'rm' || verb === 'remove' || verb === 'delete') {
       const j = pickFrom(all, rest);
-      if (!j) return fail(rest ? ('No routine ' + rest + ' — /routine list to see them.') : 'Usage: /routine rm <number>');
-      if (typeof cron.remove !== 'function') return fail('Deleting routines is not wired on this station.');
+      if (!j) return fail(rest ? ('No schedule ' + rest + ' — /routine list to see them.') : 'Usage: /routine rm <number>');
+      if (typeof cron.remove !== 'function') return fail('Deleting schedules is not wired on this station.');
       const r = await cron.remove(j.id);
       if (!r || r.ok === false) return fail('Could not delete "' + (j.name || j.id) + '": ' + String((r && r.error) || 'the write failed') + '.');
-      return say('Deleted routine "' + (j.name || j.id) + '".');
+      return say('Deleted schedule "' + (j.name || j.id) + '".');
     }
 
     return fail('Unknown: /routine ' + verb + '. Try list, add, preview, pause, resume, rm.');
@@ -403,7 +403,7 @@ function makeSlashActions(deps) {
     if (cut) lines.push(plural(cut) + ' stopped mid-answer before the provider reported usage — the dollars above are at least what was spent.');
     // The point of moving this server-side: say WHOSE numbers these are, so the figure is not read as
     // "what I watched happen in this window".
-    lines.push('From the station ledger — includes routines, away shifts and messaging runs, not just this window.');
+    lines.push('From the station ledger — includes schedules, away shifts and messaging runs, not just this window.');
     return card('Spend', lines);
   }
 

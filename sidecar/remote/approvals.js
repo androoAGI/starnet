@@ -78,7 +78,7 @@ function makeApprovals(deps) {
 
   function answer(runId, promptId, decision) {
     let d = String(decision || '');
-    if (!REMOTE_DECISIONS.has(d)) return { ok: false, error: 'a phone can approve once or for this session, or deny. Standing grants are made at the desk.' };
+    if (!REMOTE_DECISIONS.has(d)) return { ok: false, error: 'a phone can approve once or for this task, or deny. Standing grants are made at the desk.' };
     const e = open.get(keyOf(runId, promptId));
     if (!e) return { ok: false, error: 'that request was already answered or has expired' };
     if (e.tool === 'brief.ask' && d !== 'deny') return { ok: false, error: 'this is a question — answer it with text' };

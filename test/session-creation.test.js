@@ -41,17 +41,17 @@ A.ok(other !== scoped, 'another project cannot steal or re-anchor the existing b
 A.eq(W.list().length, 3, 'different project scope creates exactly one additional row');
 
 /* ---------- an untouched blank in the rail is reused even when another session is open (org live walk 10-14) ---------- */
-// the rail held an untouched 'New session' plus a real conversation; opening the conversation and pressing +NEW minted a
-// SECOND empty 'New session' row. +NEW now focuses the blank that is already there.
+// the rail held an untouched 'New chat' plus a real conversation; opening the conversation and pressing +NEW minted a
+// SECOND empty 'New chat' row. +NEW now focuses the blank that is already there.
 W.reset();
 W.get(W.generalId()).history.push({ role: 'user', content: 'Brief review' });   // the Commander works in General…
-const blank = W.startSession();              // …an empty 'New session' sits in the rail…
+const blank = W.startSession();              // …an empty 'New chat' sits in the rail…
 W.switch(W.generalId());                     // …and General is open again
 const before = W.list().length;
 const again = W.startSession();
 A.ok(again === blank, '+NEW from another session focuses the untouched blank already in the rail');
 A.eq(W.activeId(), blank.id, 'and makes it the open session');
-A.eq(W.list().length, before, 'no second empty "New session" row is minted');
+A.eq(W.list().length, before, 'no second empty "New chat" row is minted');
 A.ok(W.list().filter(w => W.isUntouched(w)).length === 1, 'exactly one blank line remains');
 // the same untouched test as the starter path: a used, titled or pinned row is never taken over
 blank.history.push({ role: 'user', content: 'now it is a real conversation' });

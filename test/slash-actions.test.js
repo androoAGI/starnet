@@ -72,7 +72,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
   {
     const { S } = mk({ cron: { jobs: () => [job(), job({ id: 'j2', name: 'paused one', enabled: false })] } });
     const r = await S.run('routine', 'list');
-    A.eq(r.title, 'Routines (2)', 'listing counts the routines');
+    A.eq(r.title, 'Schedules (2)', 'listing counts the schedules');
     A.ok(/^1\. check build/.test(r.lines[0]), 'listing numbers routines from 1');
     A.ok(/paused/.test(r.lines[1]), 'a paused routine reads as paused, not scheduled');
   }
@@ -215,7 +215,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     A.ok(/paused/.test(r.text), 'the pause is confirmed');
     const miss = await S.run('routine', 'pause 9');
     A.eq(miss.ok, false, 'an out-of-range position is refused');
-    A.ok(/No routine 9/.test(miss.text), 'the refusal names what was not found');
+    A.ok(/No schedule 9/.test(miss.text), 'the refusal names what was not found');
   }
 
   {
@@ -396,7 +396,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     A.ok(/scout/.test(r.lines[2]) && /\$9\.50/.test(r.lines[2]), 'per-agent spend is scoped to the asking agent');
     A.ok(/per run \$10\.00/.test(r.lines[3]), 'configured caps are named');
     // THE POINT of moving this server-side: the number must be legible as the STATION's, not this window's.
-    A.ok(r.lines.some(l => /routines, away shifts and messaging runs/.test(l)), 'the readout says the ledger covers headless runs too');
+    A.ok(r.lines.some(l => /schedules, away shifts and messaging runs/.test(l)), 'the readout says the ledger covers headless runs too');
   }
 
   {

@@ -197,7 +197,7 @@ function crew() {
   A.eq(m.front().agentId, 'cypher', "a worker's ask is filed under the worker");
   A.eq(m.findAgent('cyp').id, 'cypher', 'agents are found by a name prefix');
   A.eq(m.findAgent('@NOVA').id, 'agent', '…or by name, @ and case ignored');
-  A.eq(sourceOf({ streamId: 'cli-x' }) + sourceOf({ lineId: 'L1' }) + sourceOf({ trigger: 'schedule' }), 'terminalflowroutine', 'run sources');
+  A.eq(sourceOf({ streamId: 'cli-x' }) + sourceOf({ lineId: 'L1' }) + sourceOf({ trigger: 'schedule' }), 'terminalflowschedule', 'run sources');
 }
 {
   // budget + flows
@@ -372,7 +372,7 @@ function screen(m, ui, cols, rows, now) { return tui.render(m, Object.assign({ f
     A.ok(t4.some(l => /│▌ ⠋ COMMUNICATIONS… +▌{6} │/.test(l)), 'a long name keeps its words and shortens with … beside its meter: ' + t4.find(l => /COMMUNICATIONS/.test(l) && /^│▌/.test(l)));
     const t4i = screen(m4, { focus: 'comms-lead', images: true }, 119, 30, T0).map(tui.toPlain);
     A.ok(t4i.some(l => /^├─ COMMUNICATIONS… ⠋ +● REC ─/.test(l)), 'on the camera\'s rule a long name keeps the room: its run time steps aside: ' + t4i.find(l => /^├─/.test(l)));
-    A.ok(/┘ COMMS ▸ COMMUNICATIONS LEAD └/.test(t4[3]) && t4.some(l => /│ ROUTINE +nightly digest/.test(l)), 'the tab names it whole, and its speaker column fits the name');
+    A.ok(/┘ COMMS ▸ COMMUNICATIONS LEAD └/.test(t4[3]) && t4.some(l => /│ SCHEDULE +nightly digest/.test(l)), 'the tab names it whole, and its speaker column fits the name');
     const { askGlance, fmtDur } = require('../bin/lib/station-model.js');
     A.eq([fmtDur(65000), fmtDur(3725000)], ['1m05s', '1h02m'], 'durations: minutes and seconds, then hours and minutes');
     A.eq(askGlance('web.request', JSON.stringify({ method: 'post', url: 'https://hooks.example.com/deploy' })), 'POST https://hooks.example.com/deploy', 'a web request asks with its method');
@@ -786,11 +786,11 @@ async function awakenRun(o) {
   A.ok(wt.some(l => /^│ WORKFLOWS 1 +│/.test(l.slice(29))) || wt.some(l => / WORKFLOWS 1 /.test(l)), 'WORK: the workflows under their strip');
   const fy = wt.findIndex((l, i) => i > 3 && /✓ RELEASE/.test(l));
   A.eq((mouse.hitAt(wp.hits, 60, fy) || {}).act, { t: 'flow', name: 'RELEASE' }, 'a click on a workflow readies a job for it');
-  A.ok(wt.some(l => / ROUTINES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
+  A.ok(wt.some(l => / SCHEDULES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
   const held = screen(m, { page: 'work', pageData: { cron: { enabled: true, halted: false, jobs: [{ name: 'sales digest', when: 'every hour', agent: '', enabled: true, waits: 'waits for a review in WORK', next: '' }] } } }, 110, 34, T0).map(tui.toPlain);
   A.ok(held.some(l => /○ sales digest +every hour · waits for a review in WORK/.test(l)), 'WORK: one that waits for a person says so and has no lit lamp');
   A.ok(wt.some(l => / AWAY SHIFT · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away shift of the agent shown, in the station\'s words');
-  A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the routines could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
+  A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the schedules could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
 
   const sk = screen(m, { picker: { kind: 'skills', title: 'SKILLS · Astra', filter: '', sel: 0, items: [{ name: 'plan', search: 'plan', cols: [['/plan', 'ph']] }] } }, 110, 34, T0).map(tui.toPlain);
   A.ok(/┘ SKILLS └/.test(sk[3]), 'the skills list is the SKILLS tab');

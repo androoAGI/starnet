@@ -140,7 +140,7 @@ function makeStation(opts) {
     if (url === '/api/cron/run') {   // a routine's Run now / Retry: refused, or a run whose lines end with its outcome
       const body = JSON.parse(init.body);
       st.log.push({ phase: 'routine', viaStream: !!body.stream });
-      if (body.id === 'busy') { release(); return json(409, { error: 'this routine is already running — wait for it to finish' }); }
+      if (body.id === 'busy') { release(); return json(409, { error: 'this schedule is already running — wait for it to finish' }); }
       const lines = [['agent.run.start', { runId: 'routine-run', agentId: 'crew1' }], ['agent.token', { runId: 'routine-run', delta: 'digest' }], ['agent.run.end', { runId: 'routine-run', reason: 'done' }]];
       if (body.stream) {
         const sink = st.rs.attach(body.stream.id, body.stream.key);

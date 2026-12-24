@@ -1156,7 +1156,7 @@ function makeDeliveryLedger(deps) {
         const receipt = Publication.receipt(publication, { jobId: destination.jobId, targets: [destination.target], runId: d.runId, agentId: d.agentId });
         const ack = Publication.acknowledgement(d.sessionTurns, d);
         if (receipt.deliveryId !== d.id || ['channel', 'chatId', 'runId', 'agentId'].some(k => receipt[k] !== d[k]) ||
-            ['streamId', 'rowId', 'turnId'].some(k => receipt[k] !== ack[k])) Publication.refuse('The recorded routine result does not cover this publication');
+            ['streamId', 'rowId', 'turnId'].some(k => receipt[k] !== ack[k])) Publication.refuse('The recorded schedule result does not cover this publication');
         confirmedPublication(d);
         // Its caller has already confirmed the cron receipt. A failed removal cannot
         // silently erase the only retryable record from the running process.

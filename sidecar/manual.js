@@ -174,7 +174,7 @@ const CONCEPTS =
   'You: deliverable_note names your own work there; station.control deliverables.cleanup clears discarded/failed records (records only, ' +
   'deliverables.restore undoes it). Trap: never say an OUTBOX holds every result.\n' +
   '- RECIPES, in the TASK LIBRARY [recipes]: ready-made job templates; launching one opens a new session and sends the filled-in job to the current ' +
-  'agent (refused while that agent is mid-run). MAKE ROUTINE + RUN AS schedules one as a chosen crew member. You: open it with ' +
+  'agent (refused while that agent is mid-run). MAKE SCHEDULE + RUN AS schedules one as a chosen crew member. You: open it with ' +
   'station.show; to run a recipe-like job on a timer use routine.create. Trap: a recipe never changes who an agent is.\n' +
   '- SCHEDULES vs UNTIL COMPLETE vs AWAY WORK: a SCHEDULE [schedules] (a routine) answers WHEN — StarNet\'s own scheduler, never OS ' +
   'cron; a goal under UNTIL COMPLETE [goal-loops] answers UNTIL — it repeats toward one objective and its changes wait for the Commander; AWAY ' +
