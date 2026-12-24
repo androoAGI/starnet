@@ -181,7 +181,7 @@ const StationCommands = (() => {
       const gone = cfg.deleteAgent && await cfg.deleteAgent(x.id);
       if (!gone) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
       await proveCrewSaved(x.id, r => !r, 'the deletion');
-      return { deleted: x.name, id: x.id, note: 'its notebook and workspace were archived, not wiped' + (gone === true ? '' : '; its ' + gone + (gone === 1 ? ' schedule was' : ' schedules were') + ' deleted') };
+      return { deleted: x.name, id: x.id, note: (gone.files ? 'its files (notebook, workspace) were archived, not wiped' : 'it had no files to archive') + (gone.schedules ? '; its ' + gone.schedules + (gone.schedules === 1 ? ' schedule was' : ' schedules were') + ' deleted' : '') };
     }
     throw new Error('unknown agent action "' + act + '"');
   }

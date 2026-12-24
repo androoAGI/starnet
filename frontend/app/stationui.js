@@ -2248,8 +2248,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="cf-card ag-del-card" id="ag-del-card"><div class="ag-del-row">' + delBtn + '</div></div>';
   }
   // Its schedules are deleted with it (sidecar handleAgentDelete). `n` = how many; unknown or none says nothing.
-  const agSchedulesGo = n => n > 0 && n !== true ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
-  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + agSchedulesGo(gone);
+  const agSchedulesGo = n => n > 0 ? ', its ' + n + (n === 1 ? ' schedule is' : ' schedules are') + ' deleted' : '';
+  const agDeletedText = (nm, gone) => String(nm).toUpperCase() + ' deleted — its chats left the list' + (gone.files ? ', its files are in the _archive folder of StarNet’s workspaces' : '') + agSchedulesGo(gone.schedules);
 
   // COMMANDER CONTROLS (dossier CONFIG › APPEARANCE): change this agent's SKIN. Uses the SAME genesis skin
   // catalog (DATA.SKINS — single source of truth) and reuses the .skin-thumb visual vocabulary from the create
