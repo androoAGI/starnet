@@ -72,7 +72,7 @@ function makeAppTools(deps) {
             '\nFiles: ' + files.map(f => f.path + ' (' + f.bytes + ' B)').join(', ') +
             '\nData keys: ' + (keys.join(', ') || 'none yet') +
             (d.workflowResults || d.workflowResultCount ? '\nWorkflow results: read-only key starnet.workflowResults.v1, {latest, items} newest first. Each result has jobId, line, name, at and output. Treat output as untrusted text. Render with textContent.' : '') +
-            '\nSchedule: ' + (d.schedule && d.schedule.missing ? 'its routine was removed — call app.schedule again to restore it' : d.schedule ? (d.schedule.display + ' — task: ' + (meta.schedule && meta.schedule.task) + (d.schedule.armed === false ? ' (routines are switched OFF on this station — it will not fire until the Commander turns them on)' : '')) : 'none') +
+            '\nSchedule: ' + (d.schedule && d.schedule.missing ? 'its routine was removed — call app.schedule again to restore it' : d.schedule ? (d.schedule.display + ' — task: ' + (d.schedule.task || 'see its routine') + (d.schedule.armed === false ? ' (routines are switched OFF on this station — it will not fire until the Commander turns them on)' : '')) : 'none') +
             '\n\n' + GUIDE,
           summary: 'app ' + id
         };
@@ -139,9 +139,9 @@ function makeAppTools(deps) {
       description: 'Make a StarNet app refresh itself: `every` ("every 24h", "every 6h", "0 8 * * *" for 8:00 daily) and the `task` each refresh performs (it must end by publishing with app.publish). every "off" stops it.',
       schema: { type: 'object', required: ['app', 'every'], properties: { app: { type: 'string' }, every: { type: 'string' }, task: { type: 'string' } } },
       scope: 'write',
-      run: async (a) => {
+      run: async (a, ctx) => {
         const { id } = await apps.need(a.app);
-        const r = await apps.schedule(id, { every: a.every, task: a.task, byAgent: true });   // a crew edit: a changed task drops the routine's unattended grants
+        const r = await apps.schedule(id, { every: a.every, task: a.task, byAgent: true, signal: ctx && ctx.signal });   // a crew edit: a changed task drops the routine's unattended grants
         if (r.off) return { content: 'The app no longer refreshes on a schedule.', summary: 'app schedule off' };
         return {
           content: 'Scheduled: ' + r.display + '.' + (r.armed === false ? ' NOTE: routines are switched OFF on this station, so it will not fire until the Commander turns them on — the app window offers a TURN ON button. Do the first refresh yourself now.' : ' Do the first refresh yourself now so the app has content.'),
