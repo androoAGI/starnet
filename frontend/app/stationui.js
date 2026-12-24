@@ -7963,7 +7963,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const resetBtn = body.querySelector('#fbc-reset');
     const maxEl = body.querySelector('#fbc-max');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
-    let chain = [];          // the WORKING copy being edited (posted whole on SAVE)
+    let chain = [], base = null;   // the WORKING copy being edited (posted whole on SAVE), and the saved list it was made from: null until that was read
     let savedFlag = false;   // is the server chain a saved override (vs env default)?
     let maxEntries = 8;
     const paint = () => {
@@ -7995,12 +7995,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const applyStatus = (st) => {
       chain = Array.isArray(st && st.chain) ? st.chain.slice() : [];
-      savedFlag = !!(st && st.saved);
+      savedFlag = !!(st && st.saved); base = JSON.stringify(chain);
       if (st && typeof st.maxEntries === 'number') maxEntries = st.maxEntries;
       paint();
     };
-    Harness.api.get('/api/fallback/chain').then(applyStatus)
-      .catch(() => { if (listEl) listEl.innerHTML = '<div class="fbc-row dim">Could not load the list. The station did not answer.</div>'; });   // never paint an error body as an empty chain
+    const read = () => Harness.api.get('/api/fallback/chain');
+    const load = () => read().then(st => { if (base == null) { applyStatus(st); setMsg(''); } })
+      .catch(() => { if (base == null && listEl) listEl.innerHTML = '<div class="fbc-row dim">Could not load the list. The station did not answer.</div>'; });   // never paint an error body as an empty chain
+    load();
+    // Editing or saving without the saved list underneath would replace it unseen: say so, and ask for it again.
+    const ready = () => { if (base == null) { setMsg('The saved list is not loaded yet. Try again in a moment.'); sfx('bad'); load(); } return base != null; };
     // catalog for the ADD picker — the same warmed OpenRouter catalog the model dock uses. Best-effort: an empty
     // catalog just leaves the picker with its placeholder (the chain itself still paints + saves fine).
     openRouterCatalog().then(models => {
@@ -8016,23 +8020,35 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     }).catch(() => {});
     if (addSel) addSel.addEventListener('change', () => {
       const id = addSel.value; addSel.value = '';
-      if (!id) return;
+      if (!id || !ready()) return;
       if (chain.indexOf(id) >= 0) { setMsg('already in the chain'); sfx('bad'); return; }
       if (chain.length >= maxEntries) { setMsg('the chain holds at most ' + maxEntries + ' models'); sfx('bad'); return; }
       chain.push(id); setMsg(''); sfx('click'); paint();
     });
     const post = (models, okText) => {
+      const sent = JSON.stringify(chain);
       setMsg('saving…');
       Harness.api.post('/api/fallback/chain', { models: models })
         .then(({ ok, j }) => {
           if (!ok) { setMsg((j && j.error) || 'could not save the chain'); sfx('bad'); return; }
+          const mine = chain, newer = JSON.stringify(chain) !== sent;   // edited again while this was on its way
           applyStatus(j);
+          if (newer) { chain = mine; paint(); }
           const warn = (j && j.warnings && j.warnings.length) ? ' — not in the catalog (kept anyway): ' + j.warnings.join(', ') : '';
-          setMsg('✓ ' + okText + warn, true); sfx('click');
+          setMsg('✓ ' + okText + warn + (newer ? '. Your newer change is not saved yet.' : ''), true); sfx('click');
         })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     };
-    if (saveBtn) saveBtn.addEventListener('click', () => post(chain, 'chain saved & applied'));
+    // The whole list is sent, so it is compared first: another window may have saved a different one since this was read.
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      if (!ready()) return;
+      setMsg('saving…');
+      read().then(st => {
+        const now = JSON.stringify(st.chain);
+        if (now === base || now === JSON.stringify(chain)) return post(chain, 'chain saved & applied');
+        applyStatus(st); setMsg('Not saved: the saved list has changed since you opened this. It is shown now. Make your change again.'); sfx('bad');
+      }).catch(() => { setMsg('Not saved: the station did not answer. Try again.'); sfx('bad'); });
+    });
     if (resetBtn) resetBtn.addEventListener('click', () => post(null, 'reset to environment default'));
   }
 
