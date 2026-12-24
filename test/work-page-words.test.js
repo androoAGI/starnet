@@ -11,6 +11,17 @@ async function start({ kind = 'save', tasks = TASKS, ...opts } = {}) {
   w.pickedRoom = null;
   w.key = w[kind]('Weekly digest', tasks);
   w.open = async () => { w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]'); };
+  // a line from the Build Library, with roles: a review loop (build_test) or a straight one (research_line)
+  w.shelf = (id, crew = []) => {
+    for (let y = 0; y < 60; y++) for (let x = 0; x < 90; x++) {
+      const was = w.win._floor().lines.map(l => l.key);
+      if (!w.env.LineEdit.placeBlueprint(w.st, id, { x, y }).ok) continue;
+      const l = w.win._floor().lines.find(l => !was.includes(l.key));
+      l.steps.forEach((s, i) => { if (crew[i]) { w.st.assignPropAgent(s.id, crew[i]); w.st.setPropBrief(s.id, 'Do part ' + (i + 1) + '.'); } });
+      return l.key;
+    }
+    throw Error('no space for ' + id);
+  };
   w.alert = () => w.$('[role="alert"]')?.textContent || '';
   w.foot = () => w.$('footer')?.textContent || '';
   return w;
@@ -96,6 +107,18 @@ const tests = {
     await w.press('[data-strip="final"]'); assert.equal(w.$('.ws-spent')?.textContent, '1m 25s · $0.0090');
     await w.press('.ws-tile[data-pos="0"]'); assert.equal(w.$('.ws-spent'), null, 'one step is not the whole run');
     assert.doesNotMatch(w.foot(), /Last run/);
+  },
+  // W15: five boxes with a name each, and nowhere what each step is there for
+  async 'the role of a step is in its hover tip and in the opened step, and the tile itself is unchanged'() {
+    const w = await start(); w.key = w.shelf('research_line', ['orion', 'luna']); await w.open();
+    const tile = i => w.$('.ws-tile[data-pos="' + i + '"]');
+    assert.deepEqual([tile(0).getAttribute('title'), tile(1).getAttribute('title')], ['ORION · Researcher', 'LUNA · Writer']);
+    assert.match(tile(0).getAttribute('aria-label'), /^Step 1 · Researcher · ORION/i);
+    assert.equal(tile(0).textContent.replace(/\s+/g, ''), '1ORION', 'number, face and name, as before');
+    assert.match(w.$('.ws-current').textContent, /1 · ORION.*Researcher · Passes to LUNA/i);
+    await w.press('.ws-tile[data-pos="1"]'); assert.match(w.$('.ws-current').textContent, /2 · LUNA.*Writer · /i);
+    const own = await start(); await own.open();   // made in Work: no role to name
+    assert.doesNotMatch(own.$('.ws-current').textContent, /generalist/i); assert.ok(!own.$('.ws-tile[data-pos="0"]').getAttribute('title'));
   }
 };
 (async () => {

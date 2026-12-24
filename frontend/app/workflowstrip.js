@@ -819,8 +819,14 @@ const WorkflowStrip = (() => {
       const color=ui.crew().find(a=>a.id===aid)?.color;
       return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color)?' style="--crew-ink:'+color+'"':'';
     }
-    function describe(t,i,label,choose) {
-      return 'Step '+(i+1)+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
+    // What a step is there for (Researcher, Reviewer, or the name it was given in Build). A step made here has none: its instructions say it.
+    function roleOf(t,l) {
+      const s=t.id && l?.steps.find(s=>s.id===t.id), role=s?.role;
+      return s?.label || (role && role!=='GENERALIST'?role.charAt(0).toUpperCase()+role.slice(1).toLowerCase():'');
+    }
+    function describe(t,i,label,choose,l) {
+      const role=roleOf(t,l || line());
+      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
     }
     function cards(l) {
       const editable=!running() && !testing() && !d.locked;
@@ -831,9 +837,9 @@ const WorkflowStrip = (() => {
         (!d.locked&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
         const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
-        const detail=esc(describe(t,i,label,choose));
+        const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(name(t.aid).length>8?' title="'+esc(name(t.aid))+'"':'')+crewInk(t.aid)+'>'+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role || name(t.aid).length>8?' title="'+esc(name(t.aid)+(role?' · '+role:''))+'"':'')+crewInk(t.aid)+'>'+
           '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
@@ -1029,7 +1035,7 @@ const WorkflowStrip = (() => {
         (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
       const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
       const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
-      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc(flow)+'</span>'+
+      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc([roleOf(t,l),flow].filter(Boolean).join(' · '))+'</span>'+
         (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
       const v=content();
       const receive=received(v);
