@@ -1876,12 +1876,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (moved) searchEmpty.querySelector('button').onclick = () => { sfx('click'); moved.open(); };
         }
         // a tablist keeps one selected tab, also when nothing was found; clearing the search restores the user's own section
-        setSearchContext(matches[0] || activeId);
+        const hit = ConsoleSearch.first(host, q);
+        setSearchContext(matches.find(id => panes[id].contains(hit)) || matches[0] || activeId);
         // new results start at the top ("gmail" in CONNECT sat cut off above the fold, UX night 10-25), or at the first one found
-        if (fresh) {
-          const hit = Array.from(host.querySelectorAll('.con-hit')).find(el => el.offsetHeight), at = hit ? topIn(hit, host) : 0;
-          host.scrollTop = at > host.clientHeight * .7 ? at - 60 : 0;
-        }
+        if (fresh) host.scrollTop = hit && topIn(hit, host) > host.clientHeight * .7 ? topIn(hit, host) - 60 : 0;
       };
       // rows that are read late (a memory, a run) are looked at when they arrive
       if (typeof MutationObserver === 'function') new MutationObserver(() => { if (lastQuery) { clearTimeout(again); again = setTimeout(doFilter, 120); } }).observe(host, { childList: true, subtree: true });
@@ -13186,6 +13184,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (back && to==='workflows' && ['tasks','automation','deliverables'].includes(from) && !windowDirty(open[from])) closeTerm(from);
       else suspendTerm(from);
     }
+    if (back && to === 'workflows' && !open[to] && typeof WorkflowsWindow !== 'undefined') WorkflowsWindow.openHome?.();   // it was closed meanwhile: Work's home page, no old list
     openTerm(to, section);
     const w = open[to]; if (!w) return;
     if (back && to==='workflows' && typeof WorkflowsWindow!=='undefined') WorkflowsWindow.returned?.();

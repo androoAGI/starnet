@@ -8,7 +8,7 @@
      words   any other word a person can read there (find). A name found this way brings its card along.
 
    mark(pane, word, page) marks .con-hit / .con-miss, opens the folds that hold a hit and shuts the ones the last word
-   opened; clear(pane) puts everything back. stationui.js (mountConsole) owns the box, the tabs and the empty line. */
+   opened; first(host, word) is the hit to scroll to; clear(pane) puts everything back. stationui.js (mountConsole) owns the box, the tabs and the empty line. */
 'use strict';
 const ConsoleSearch = (() => {
   // `.cc-card` is the platform card of ABILITIES: without it 48 platforms on the screen were found by none of their names
@@ -88,6 +88,11 @@ const ConsoleSearch = (() => {
     }
     return all || found.length + loose.length > 0;
   }
-  return { mark, clear, find };
+  // where the page is scrolled to: a card or heading of that name, before a memory that happens to use the word
+  function first(host, q) {
+    const hits = [...host.querySelectorAll('.con-hit')].filter(el => el.offsetHeight), name = el => el.closest('summary, .ez-head') || headOf(el);
+    return hits.find(el => name(el) && plain(name(el).textContent).trim().startsWith(plain(q))) || hits[0] || null;
+  }
+  return { mark, clear, find, first };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ConsoleSearch;
