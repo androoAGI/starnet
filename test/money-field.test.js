@@ -28,6 +28,7 @@ const panel = read('app/workflowpanel.js'), ui = read('app/stationui.js'), loops
   A.ok(/type="decimal" inputmode="decimal"/.test(field(loops, 'lp-cap')), 'the daily limit of a goal too');
   A.ok(/usd\.setAttribute\('type', 'decimal'\)/.test(ui), 'the charge of an interrupted run too');
   A.ok(/input\[type=decimal\]\.key-input,[^{]*input\[type=number\]\.key-input \{/.test(read('css/app-windows.css')), 'and it looks like the number fields beside it');
+  A.ok(/input\[type="decimal"\]:not\(\[readonly\]\),[^{]*input:is\(\[type="number"\][^{]*\{/.test(read('css/vector.css')), 'in the chrome look as well');
 
   // 3. a workflow's limits: the real field builder and the real save
   const save = () => {
