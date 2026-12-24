@@ -7050,13 +7050,13 @@ const Chat = (() => {
     const evLine = prop.evidence ? recWhy(recCite(prop.evidence, prop.evidenceRef && prop.evidenceRef.kind))
       : (prop.kind === 'retire' ? recWhy(prop.text) : '');
     // the card's main text is what will actually happen: the belief to be ADDED, or (retire) the EXACT stored
-    // belief that would be deleted — never just the model's paraphrase of it.
-    const card0 = recCard({
-      kind: 'study', evidence: evLine,
+    // belief that would be deleted — never just the model's paraphrase of it. `by`: whose work it came from, not whose chat is open.
+    const by = runWho(agentId) || name, card0 = recCard({
+      kind: 'study', eyebrow: by.toUpperCase() + ' NOTICED', evidence: evLine,
       label: prop.kind === 'retire' ? 'RETIRE' : String(dimName),
       proposal: prop.kind === 'retire' ? target.text : prop.text,
       note: prop.kind === 'retire' ? 'this belief would be removed from every agent’s briefing'
-        : (name + ' would remember this about your ' + String(dimName).toLowerCase())
+        : (by + ' would remember this about your ' + String(dimName).toLowerCase())
     });
     if (!card0) return false;
     const r = { d: card0.row };
