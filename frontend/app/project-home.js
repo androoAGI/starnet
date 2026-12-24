@@ -2,7 +2,7 @@
 
 // Projects own an existing COMMS workstream. Activity projects the existing worker ledger.
 const ProjectHome = (() => {
-  let panel, updates, actions, root = '', homeId = '', noteIn = '', epoch = 0, timer, crewDirty = false;
+  let panel, updates, actions, root = '', homeId = '', noteIn = '', epoch = 0, timer, crewDirty = false, crewSaves = 0;
   const cards = new Map();
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   /* review 8.1: the worker ledger folds every unsuccessful end into status 'error' and keeps the end in its reason, so a worker that asked a
@@ -223,8 +223,13 @@ const ProjectHome = (() => {
   }
   async function saveCrew() {
     const token = epoch, button = panel.querySelector('.ph-save'), note = panel.querySelector('.ph-crew-note'); button.disabled = true;
-    const preferredAgents = Array.from(panel.querySelectorAll('.ph-crew-list input:checked')).map(n => n.value);
-    try { const data = await request('/api/projects/workspace', { root, preferredAgents }); if (token !== epoch) return; crewDirty = false; render(data); note.textContent = 'Crew preferences saved.'; }
+    const chosen = () => Array.from(panel.querySelectorAll('.ph-crew-list input:checked')).map(n => n.value), preferredAgents = chosen();
+    crewSaves++;
+    try {
+      const data = await request('/api/projects/workspace', { root, preferredAgents }); if (token !== epoch) return;
+      crewSaves++; crewDirty = chosen().join() !== preferredAgents.join();   // a choice made after the save went out is not saved yet
+      render(data); note.textContent = crewDirty ? 'Unsaved changes' : 'Crew preferences saved.';
+    }
     catch (error) { if (token === epoch) note.textContent = error.message; }
     finally { if (token === epoch) button.disabled = false; }
   }
@@ -232,7 +237,8 @@ const ProjectHome = (() => {
     timer = setTimeout(async () => {
       if (token !== epoch) return;
       if (homeId && Workstreams.activeId() !== homeId) { close(); return; }
-      try { const data = await request('/api/projects/workspace?root=' + encodeURIComponent(root)); if (token !== epoch) return; render(data); }
+      const saves = crewSaves;   // an answer that was asked for before a save still holds the crew of before it
+      try { const data = await request('/api/projects/workspace?root=' + encodeURIComponent(root)); if (token !== epoch) return; if (saves === crewSaves) render(data); }
       catch (error) {
         // 404 is the station's answer, not an outage: the project was forgotten under this open home (PROJECTS › Forget).
         // Hand COMMS back instead of polling forever under a "reconnecting…" the station already answered.

@@ -179,6 +179,32 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
     assert.equal(said(), '', 'a chat opened without telling the project page clears it too');
     assert.equal(group.querySelector('.ph-updates'), undefined, 'nothing of the project page is left in the group');
   }
+  /* 12-24: a crew choice made while an earlier save was still on its way was called saved, or thrown away with the answer;
+     and a look at the station that was sent before a save drew the crew of before it. */
+  {
+    let stored = ['mira'], hold = null;
+    const answer = () => ({ ...data('crewed'), project: { root: 'crewed', blessed: true, preferredAgents: stored.slice() }, crew: [{ id: 'agent', name: 'Lead' }, { id: 'mira', name: 'Mira' }, { id: 'finn', name: 'Finn' }] });
+    request = async (_url, opts) => {
+      const body = opts && opts.body ? JSON.parse(opts.body) : {}; if (body.preferredAgents) stored = body.preferredAgents;
+      const now = answer(); if (hold) { const wait = hold; hold = null; await wait; } return { ok: true, json: async () => now };
+    };
+    const later = () => { let go; hold = new Promise(r => { go = r; }); return go; };
+    await ctx.controller.open('crewed');
+    const boxes = () => panel.querySelectorAll('.ph-crew-list input'), on = () => boxes().filter(b => b.checked).map(b => b.value).join();
+    const set = (id, v) => { const b = boxes().find(x => x.value === id); b.checked = v; b.onchange(); };
+    const note = () => panel.querySelector('.ph-crew-note').textContent, save = () => panel.querySelector('.ph-save').onclick();
+    const poll = () => [...timers.values()].filter(t => t.ms === 2500).pop().fn();
+    set('finn', true); let go = later(), saving = save(); set('mira', false); go(); await saving;
+    assert.equal(note(), 'Unsaved changes', 'only what went out is saved'); assert.equal(on(), 'finn', 'the later choice stays on the screen');
+    await poll(); assert.equal(on(), 'finn', 'also after the next look at the station'); assert.equal(note(), 'Unsaved changes');
+    await save(); assert.equal(note(), 'Crew preferences saved.'); assert.deepEqual(stored, ['finn']);
+    go = later(); saving = save(); set('mira', true); go(); await saving;
+    assert.equal(on(), 'mira,finn', 'a choice made during a save of nothing new is not thrown away'); assert.equal(note(), 'Unsaved changes');
+    go = later(); const look = poll(); await save(); go(); await look;
+    assert.equal(on(), 'mira,finn', 'a look from before the save does not draw the old crew'); assert.equal(note(), 'Crew preferences saved.');
+    await poll(); assert.equal(on(), 'mira,finn');
+    ctx.controller.close();
+  }
   {
     const css = fs.readFileSync(path.join(__dirname, '../frontend/css/project-home.css'), 'utf8');
     assert.match(css, /#chat-panel\.ph-view #group-chat \{ display:none !important; \}/, 'the open view hides the group section');
