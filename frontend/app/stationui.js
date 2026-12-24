@@ -1016,23 +1016,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const drafts = w && w.querySelector && w.querySelector('.term-body')?._questDrafts;
     // sent, and emptied by its own form: nothing is left to lose (a field the person emptied keeps its mark when it held saved words)
     if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
-    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept])'))   // data-kept: its owner holds the text, so closing loses nothing
+    return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept]):not([data-held])'))   // data-kept: its owner holds the text, so closing loses nothing; data-held: judged by w._typing below
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
       || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
-      || !!(w && w._typing && Array.from(w._typing.values()).some(d => d.text !== d.was))
+      || !!(w && w._typing && Array.from(w._typing.values()).some(d => d.text !== d.was && !d.bare?.(d.text)))
       || !!(drafts && Array.from(drafts.values()).some(d => d.dirty));
   }
   /* WORDS BEING TYPED IN AN EDITOR (a CONFIG file, a memory, a detail on YOU) belong to the window, not to the field: a SAVE next door,
      a pin or a station event rebuilds the page, and the rebuilt editor takes them back. Saved, cancelled or closed = gone. */
-  const typing = {};   // window key -> Map(editor id -> { was, text })
+  const typing = {};   // window key -> Map(editor id -> { was, text, bare }); bare(text) = true: these words are the station's, nothing was typed
   const typed = (key, id) => (typing[key] && typing[key].get(id)) || null;
-  function holdTyping(key, id, ta) {
+  // what is gone (an agent deleted, a detail removed, here or elsewhere) takes its unsaved mark along; there(id) = its owner still exists
+  const dropGone = (key, there) => [...(typing[key]?.keys() || [])].filter(id => !there(id) && typing[key].delete(id)).length;
+  function holdTyping(key, id, ta, bare) {
     const all = typing[key] || (typing[key] = new Map()), old = all.get(id);
-    const held = { was: ta.value, text: old && old.text !== old.was ? old.text : ta.value, ta };   // untouched: the newest saved words win
-    all.set(id, held); ta.value = held.text;
+    const held = { was: ta.value, text: old && old.text !== old.was ? old.text : ta.value, ta, bare };   // untouched: the newest saved words win
+    all.set(id, held); ta.value = held.text; ta.dataset.held = '';
     ta.addEventListener('input', () => { held.text = ta.value; });
     return () => all.delete(id);
   }
@@ -3706,6 +3708,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function buildAgents(body) {
     const dossierWindow = body.closest('.term');
     if (dossierWindow) dossierWindow.classList.add('agent-dossier');
+    if (present.length && dropGone('agents', id => present.some(x => x.id === id.split(':')[1]))) for (const k in agEdit) delete agEdit[k];
     if (!present.length) {
       // shared empty-state vocabulary rather than a bare paragraph (no agents = nothing to dossier)
       // org P10: the empty dossier carries the RECRUIT door itself (the same App.openSummonBay the CREW dock's RECRUIT opens)
@@ -10925,6 +10928,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     questsKey.type = 'button'; questsKey.onclick = () => navigateWork('commander','quests');
     if (!ds || !sum) { body.innerHTML = '<p class="dim">The Commander Dossier warms up once your agent is awake.</p>'; body.appendChild(questsKey); return; }
     const dims = ds.dims();
+    dropGone('commander', id => id.startsWith('add:') || dims.some(d => ds.beliefs(d.key).some(b => id === d.key + ':' + b.id)));
     body.innerHTML = '';
 
     // header: the honest familiarity meter + the observed work-mix + the local-first promise.
@@ -11174,6 +11178,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   };
   // a starter nobody finished says nothing about the person: it is not a detail yet, so it is not saved and fills no topic
   const cdStarts = Object.values(CD_PROMPTS).flat().map(p => p.s.trim());
+  const cdBare = text => text.split('\n').every(l => !l.trim() || cdStarts.includes(l.trim()));   // only pressed, nothing typed
   function cdUnfinished(ta) {
     const line = ta.value.split('\n').map(l => l.trim()).find(l => cdStarts.includes(l));
     if (line) { sfx('bad'); notify('Finish the sentence first: “' + line + ' …”', 'warn'); }
@@ -11204,7 +11209,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { const sib = row.parentElement && row.parentElement.querySelector(':scope > .cd-starters'); if (sib) sib.style.display = 'none'; } catch (_) {}
       row.innerHTML = '';
       const ta = mkEl('textarea', 'cd-edit'); ta.placeholder = 'What should your agents know?'; ta.spellcheck = false; ta.maxLength = cdTextMax(); ta.setAttribute('aria-label', 'New ' + dim.replace(/_/g, ' ') + ' detail');
-      const drop = holdTyping('commander', 'add:' + dim, ta), count = cdCount(ta);
+      const drop = holdTyping('commander', 'add:' + dim, ta, cdBare), count = cdCount(ta);
       // typed words stay: a starter begins a new line under them, and only takes the place of another bare starter
       const start = s => {
         const kept = ta.value.split('\n').filter(l => l.trim() && !cdStarts.includes(l.trim())).join('\n'), next = (kept ? kept + '\n' : '') + s;

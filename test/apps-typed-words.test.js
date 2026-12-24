@@ -113,6 +113,41 @@ function setTo(el, text) { el.dispatchEvent(event('beforeinput')); el.value = te
     A.ok(!Y.add('goals').querySelector('textarea'), 'and the editor is gone with them');
   }
 
+  /* ---------- a starter alone is nothing typed; what is gone takes its unsaved mark along (review of 12-24) ---------- */
+  {
+    let details = [{ id: 'b1', text: 'Sell bread', source: 'commander' }];
+    const ds = { summary: () => ({ familiarity: 0 }), dims: () => [{ key: 'people' }, { key: 'goals' }], beliefs: dim => dim === 'goals' ? details : [] };
+    const noop = () => {}, agEdit = { purpose: true };
+    const { doc, ctx, run } = station('<div class="term"><div id="body"></div></div>', { Dossier, CDS: () => ds, rerender: noop, navigateWork: noop, agEdit, activity: () => '', lanes: [], agSkillsPage: noop,
+      mountConsole: () => doc.createElement('div'), wireHead: noop, wireConfig: noop, loadEffectiveAccess: noop, wireMemoryLive: noop, loadMemoryCore: noop, loadPractice: noop, drawPortrait: noop });
+    const Y = run('const w = $(".term");\n' + FIELD + WORDS + between('  const cdTextMax = ', '\n  // QUEST LOG') + functionSourceIn(ui, 'buildAgents') + '\n' + functionSourceIn(ui, 'buildCommander'),
+      '{ add: cdAddRow, edit: cdEdit, hold: holdTyping, agents: buildAgents, you: buildCommander, dirty: k => { w._typing = typing[k]; return windowDirty(w); } }');
+    const draw = (fn) => { try { fn(doc.querySelector('#body')); } catch (_) { /* the rest of the page is not this test's */ } };
+    const row = doc.querySelector('.term').appendChild(Y.add('people')); row.children[0].click();
+    row.querySelector('textarea').defaultValue = '';
+    const ta = row.querySelector('textarea'), chip = row.querySelectorAll('.cd-starter')[1];
+    chip.click();
+    A.ok(ta.value.trim() && !Y.dirty('commander'), 'a starter that was only pressed ("I work with") is not unsaved');
+    setTo(ta, ta.value + 'Ann'); A.ok(Y.dirty('commander'), 'the words after it are');
+    setTo(ta, ''); A.ok(!Y.dirty('commander'), 'an empty field is not');
+
+    const field = v => Object.assign(doc.createElement('textarea'), { value: v });
+    const goal = field('Sell bread'); Y.hold('commander', 'goals:b1', goal); setTo(goal, 'Sell bread by June');
+    draw(Y.you); A.ok(Y.dirty('commander'), 'a detail being changed is unsaved, also when YOU is drawn again');
+    details = []; draw(Y.you);
+    row.remove();
+    A.ok(!Y.dirty('commander'), 'the detail was removed elsewhere: nothing is called unsaved any more');
+
+    ctx.present = [{ id: 'nova', name: 'NOVA' }, { id: 'atlas', name: 'ATLAS' }];
+    const file = field('Charts'); Y.hold('agents', 'file:atlas:purpose', file); setTo(file, 'Charts and maps');
+    const mem = field('Tea'); Y.hold('agents', 'mem:nova:m1', mem); setTo(mem, 'Green tea');
+    draw(Y.agents); A.ok(Y.dirty('agents') && agEdit.purpose, 'both agents are there: both are kept');
+    ctx.present = [{ id: 'nova', name: 'NOVA' }]; draw(Y.agents);
+    A.ok(Y.dirty('agents'), 'ATLAS is deleted: what is typed on NOVA is still unsaved');
+    A.ok(!agEdit.purpose, 'and its open editor does not open on the next agent');
+    setTo(mem, 'Tea'); A.ok(!Y.dirty('agents'), 'ATLAS left no unsaved mark behind');
+  }
+
   /* ---------- wiring ---------- */
   A.ok(/body\.querySelectorAll\('\.cf-acts \[data-save\]'\)\.forEach\(b => holdTyping\('agents', fileId\(b\.dataset\.save\)/.test(ui), 'the instruction files on CONFIG are held the same way');
   A.ok(/w\._typing = typing\[key\] = new Map\(\);/.test(ui), 'a window starts with nothing held, and closing it asks what is');
