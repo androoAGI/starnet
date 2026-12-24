@@ -79,12 +79,12 @@ const WorkflowStrip = (() => {
         if (view && !view.key && !drafts.has(row.slot) && d?.slot!==row.slot) drafts.set(row.slot,view);
       }
       const typed=shelves.asks.sync([...(asks?.all.values()||[])],closing);
-      for (const v of typed.gone) asks.all.delete(v.slot);
+      for (const v of typed.gone) if (edits?.holds?.(v.slot) || commit?.holds?.(v.slot)) soon(); else asks.all.delete(v.slot);
       for (const row of typed.add) asks?.all.set(row.slot,shelves.asks.take(asks.all.get(row.slot) || {slot:row.slot},row));
       if (typed.replace.length || typed.gone.length || typed.add.length) moved=true;
       const before=unkept;
       // Words typed for a schedule that is gone can be saved nowhere: nobody is asked about them.
-      unkept=new Set([...work.unkept,...words.unkept,...typed.unkept.filter(v=>ui.scheduled?.(v.slot)!==false)]);
+      unkept=new Set([...work.unkept,...words.unkept,...typed.unkept.filter(v=>ui.scheduled?.(v.slot)!==false && !asks.idle(v))]);
       if (unkept.size!==before.size || [...unkept].some(v=>!before.has(v))) moved=true;
       if (typeof QuitGuard!=='undefined') QuitGuard.hold('work',unkept.size>0,()=>{ file(); return unkept.size>0; });
       return moved;
@@ -1588,7 +1588,10 @@ const WorkflowStrip = (() => {
         if (a==='discard') {
           const k=d.key, id=d.pendingId, i=d.i;
           if (!k && !id) inboxes.delete(d.slot);
-          drop(d); d.dirty=false; d=null; if(k) asks?.clear(k);
+          drop(d); d.dirty=false; d=null;
+          // Words for a schedule's request go along only when this window showed them, and no other version of these steps is left
+          // and no schedule waits for its review: those have their own use for them.
+          if(k && ![...drafts.values()].some(v=>v.key===k) && !ui.waits?.(lineOf(floor(),k))) asks?.forget(k);
           return k?loadLine(lineOf(floor(),k),i):id?openSaved(id):home();
         }
         if (a==='add' && !d.locked && d.tasks.length<6) {

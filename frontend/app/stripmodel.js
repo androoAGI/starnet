@@ -160,7 +160,7 @@ const StripModel = (() => {
     asks:{ key:KEPT_ASKS, max:40, chars:200000,
       whole:v=>v && [v.slot,v.line,v.from,v.text].every(text) && others(v) && v,
       row:v=>({...fields(v,['line','from','text']),others:v.others?.length?v.others:undefined}),
-      take:(v,row)=>Object.assign(takeText(v,row),{line:row.line,from:row.from}),
+      take:(v,row)=>Object.assign(takeText(v,row),{line:row.line,from:row.from,mine:false}),
       words:v=>JSON.stringify([v.line,v.from,versions(v).map(s=>s.trim()).sort()]), same:(v,row)=>v.slot===row.slot, join:joinText }
   };
   function shelf(st, kind) {

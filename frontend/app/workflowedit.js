@@ -7,30 +7,33 @@ const WorkflowEdit=(()=>{
   /* A SCHEDULE'S OWN REQUEST goes out along with step 1. The review shows it beside that step, and when the step changes, somebody
      chooses what runs ask for. What was typed for it and not applied yet belongs to that schedule, never to a draft of the steps: the
      two cannot take each other along. It outlives a repaint, Back, a refused save and a restart (StripModel.shelf 'asks'):
-       slot: the schedule · line: its workflow · from: the request it was typed for · others: typed for it in another window meanwhile */
+       slot: the schedule · line: its workflow · from: the request it was typed for · others: typed for it in another window meanwhile ·
+       mine: typed in this window. `saw` is what this window showed of each, or typed: only those may go without a question. */
   function words(changed=()=>{}) {
-    const all=new Map();
+    const all=new Map(), saw=new Map();
     // What is kept on this computer has no key in it, neither the typed words nor the request they were typed for (Workstreams.cutKeys).
     const cut=s=>typeof Workstreams!=='undefined' && Workstreams.cutKeys?Workstreams.cutKeys(s):String(s||'');
     const of=j=>{const t=all.get(j.id);return t && (t.from===j.request || t.from===cut(j.request))?t:null;};
     const drop=id=>{if(all.delete(id)) changed();};
-    return {all,of,
-      others:j=>of(j)?.others||[],
-      type(line,j,text) {
-        const t=of(j);
-        if(lines(text)===lines(j.request) && !t?.others?.length) return drop(j.id);   // typed back to the saved request: nothing to keep
-        all.set(j.id,Object.assign(all.get(j.id)||{slot:j.id,typed:true},{line,from:j.request,text,others:t?.others||null}));
-        changed();
+    // Typed for the request as it was before somebody replaced it: not in the box, but there to read and to take.
+    const others=j=>{const t=all.get(j.id);return !t?[]:of(j)?t.others||[]:[t.text,...(t.others||[])].filter(s=>s.trim() && lines(s)!==lines(j.request));};
+    const seen=j=>stand(all.get(j.id)), saws=j=>saw.set(j.id,seen(j));
+    const put=(line,j,text,rest)=>{all.set(j.id,Object.assign(all.get(j.id)||{slot:j.id,typed:true},{line,from:j.request,text,others:rest.length?rest:null,mine:true}));saws(j);changed();};
+    const idle=t=>lines(t.text)===lines(t.from) && !t.others?.length;
+    return {all,of,others,seen,saws,idle,
+      type(line,j,text,unseen) {   // unseen: another window's words came in that this box did not show yet
+        const t=of(j), rest=others(j);
+        if(unseen && t?.text.trim() && t.text!==text) rest.unshift(t.text);
+        put(line,j,text,rest);   // typed back to the saved request too: that is an edit the other window follows. It goes with Back (idle)
       },
-      use(j,i) {   // the two texts trade places
-        const t=of(j), text=t?.others?.[i];
-        if(text==null) return;
-        Object.assign(t,{text,others:[t.text,...t.others.filter((_,n)=>n!==i)].filter(s=>s.trim())}); changed();
+      use(line,j,i) {   // the two texts trade places
+        const rest=others(j), text=rest[i];
+        if(text!=null) put(line,j,text,[of(j)?.text||'',...rest.filter((_,n)=>n!==i)].filter(s=>s.trim()));
       },
-      seen:j=>stand(all.get(j.id)),
+      forget(line) {for(const t of [...all.values()]) if(t.line===line && saw.get(t.slot)===stand(t)) drop(t.slot);},   // Undo changes
       done(sent) {for(const [id,was] of sent) if(was && stand(all.get(id))===was) drop(id);},   // not what another window typed meanwhile
-      // Nobody asks for these any more: the edit was undone, or the schedule was removed or got another request.
-      clear(line,jobs=[]) {for(const t of [...all.values()]) if(t.line===line && !jobs.some(j=>j.id===t.slot && of(j))) drop(t.slot);}};
+      // Nothing asks for these any more: the schedule was removed or runs step 1 only, or they say what is saved already.
+      clear(line,jobs=[]) {for(const t of [...all.values()]) if(t.line===line && (idle(t) || !jobs.some(j=>j.id===t.slot && (of(j) || others(j).length)))) drop(t.slot);}};
   }
   function create({ui,active,btn,esc,name,warn,finished,backed,autoConfirm,moved,notice,typed=words()}) {
     let review=null;
@@ -43,17 +46,20 @@ const WorkflowEdit=(()=>{
         const n=document.getElementById('ws-request-'+i);
         // Only what was typed since this box was drawn or last read. Another window's words may have come in since.
         if(!n || n.dataset.job!==j.id || lines(n.value)===lines(n.wsRead ?? n.defaultValue)) return;
+        const unseen=lines(n.wsRead ?? n.defaultValue)!==lines(wordsFor(j));
         n.wsRead=n.value;
-        if(lines(n.value)!==lines(wordsFor(j))) typed.type(r.view.key,j,n.value);
+        if(lines(n.value)===lines(wordsFor(j))) return;
+        if(changed(r,j)) r.pick.delete(j.id);
+        typed.type(r.view.key,j,n.value,unseen); r.met.set(j.id,typed.seen(j));
       });
     }
     function wire(strip) {
       const r=review;
       if(r?.receipt && !r.busy) for(const n of strip.querySelectorAll('.ws-own-request textarea')) n.oninput=()=>{if(review===r && !r.busy) readTyped(r);};
     }
-    // A choice is one between the texts that stood there: another window's text that came in since asks again.
-    const met=j=>JSON.stringify(typed.others(j));
-    const picked=(r,j)=>{const p=r.pick.get(j.id);return p?.met===met(j)?p.use:'';};
+    // A choice is one between the texts that stood there (met): what another window typed since asks again.
+    const changed=(r,j)=>r.met.get(j.id)!==typed.seen(j);
+    const picked=(r,j)=>changed(r,j)?'':r.pick.get(j.id)||'';
     // What the save sends for each one: {requests}, or the one still to choose: {left, say}.
     function choices(r) {
       const requests={}, same=j=>lines(wordsFor(j)).trim()===lines(j.request).trim();
@@ -61,6 +67,7 @@ const WorkflowEdit=(()=>{
         const pick=picked(r,j);
         if(pick==='step') requests[j.id]={use:'step'};
         else if(typed.others(j).length && !pick) return {left:i,say:'Choose what runs ask for first.'};
+        else if(changed(r,j)) return {left:i,say:'This request changed in another window. Choose what runs ask for.'};
         else if(!wordsFor(j).trim()) return {left:i,say:'Write the request, or use step 1 only.'};
         else if(!same(j)) {
           if(typeof Workstreams!=='undefined' && Workstreams.KEY_GONE && wordsFor(j).includes(Workstreams.KEY_GONE)) return {left:i,say:'A key is missing in this request. Paste it again.'};
@@ -73,8 +80,10 @@ const WorkflowEdit=(()=>{
     }
     const taskList=d=>d.tasks.map(t=>({aid:t.aid,text:t.text.trim()}));
     const stamp=d=>JSON.stringify([d.routeVersion,d.key,d.room,d.name,taskList(d),d.appId,d.appCreatedAt]);
-    const valid=r=>review===r && active(r.view) && stamp(r.view)===r.version;
-    const back=()=>{const v=review.view;review=null;backed?.(v);ui.paint();};
+    // The steps under this review were changed, saved or undone by another window since it opened.
+    const stale=r=>!!r.view.left && !r.left?'left':stamp(r.view)!==r.version?'steps':'';
+    const valid=r=>review===r && active(r.view) && !stale(r);
+    const back=()=>{const v=review.view;typed.clear(v.key,own(review));review=null;backed?.(v);ui.paint();};
     async function send(request) {
       const res=await ui.post('/api/cron/update',{workflowEdit:request});
       if(res?.status!==200 || !res.j?.ok) throw Error(res?.j?.error || 'Could not confirm schedules. Try again.');
@@ -96,7 +105,7 @@ const WorkflowEdit=(()=>{
       if(review?.busy) return;
       const tasks=taskList(d);
       if(!waits && row.tasks[0].id===d.tasks[0].id && JSON.stringify(taskList(row))===JSON.stringify(tasks)) return apply();
-      const r=review={view:d,version:stamp(d),tasks,apply,busy:true,pick:new Map(),say:''};
+      const r=review={view:d,version:stamp(d),tasks,apply,left:!!d.left,busy:true,pick:new Map(),met:new Map(),say:''};
       ui.paint();
       try {
         let refused=Error('This workflow changed. Open it again in Work.');
@@ -113,15 +122,18 @@ const WorkflowEdit=(()=>{
           throw Error('Keep the current app while editing a schedule. Change the app separately.');
         Object.assign(r,{receipt,busy:false});
         typed.clear(d.key,own(r));
+        for(const j of own(r)) r.met.set(j.id,typed.seen(j));
         const settled=autoConfirm?.(receipt);
-        if(settled && !own(r).some(j=>j.ask))return confirm(r);
+        if(settled && !own(r).some(j=>j.ask || typed.seen(j)))return confirm(r);
         ui.paint(); ui.focus('[data-strip="edit-back"]');
       } catch(e) {
         if(review===r) {review=null;if(active(d)) warn(e.message || 'Check the schedule before saving.');}
       }
     }
     async function confirm(r) {
-      if(!valid(r) || !r.receipt || r.busy) return;
+      if(review!==r || !r.receipt || r.busy) return;
+      if(stale(r)) return ui.paint();   // the page says why
+      if(!active(r.view)) {r.say='This workflow is running or open in Build Mode. Apply this when that is finished.';return ui.paint();}
       const {requests,left,say}=choices(r);
       if(say) {r.say=say;ui.paint();ui.focus('#ws-request-'+left);return;}
       r.busy=true; ui.paint();
@@ -154,18 +166,19 @@ const WorkflowEdit=(()=>{
     }
     const toggle=(action,label,on)=>btn(action,label).replace('<button','<button aria-pressed="'+on+'"');
     // The request of each schedule that has one, under step 1.
-    function requestHTML(r) {
+    function requestHTML(r,over) {
       const all=own(r);
       return all.map((j,i)=>{
         const step=picked(r,j)==='step', id='ws-request-'+i, others=step?[]:typed.others(j);
+        if(!step) typed.saws(j);
         const who=r.receipt.summary.length===1?'Your schedule':'“'+j.name+'”';
         return '<div class="ws-own-request">'+(step?'<div>'+esc(who+' asks for step 1 only.')+'</div>':
           '<label for="'+id+'">'+esc(who+(j.earlier?' also asks for:':' also sends its own request:'))+'</label><textarea id="'+id+'" data-job="'+esc(j.id)+
           '" rows="2" maxlength="'+WORDS+'">'+esc(wordsFor(j))+'</textarea>'+
-          (others.length?'<b>Also typed in another window</b>'+others.map((s,n)=>'<div class="ws-own-other" tabindex="0">'+esc(s)+'</div>'+
-            '<div class="ws-own-choice">'+btn('edit-use:'+i+':'+n,'Use this text')+'</div>').join(''):''))+
-          '<div class="ws-own-choice">'+toggle('edit-own:'+i,others.length?'Keep the text above':'Keep this request',picked(r,j)==='own')+
-          toggle('edit-step:'+i,'Use step 1 only',step)+'</div></div>';
+          (others.length?'<b>'+(typed.of(j)?'Also typed in another window':'Typed before this request changed')+'</b>'+others.map((s,n)=>'<div class="ws-own-other" tabindex="0">'+esc(s)+'</div>'+
+            (over?'':'<div class="ws-own-choice">'+btn('edit-use:'+i+':'+n,'Use this text')+'</div>')).join(''):''))+
+          (over?'':'<div class="ws-own-choice">'+toggle('edit-own:'+i,others.length?'Keep the text above':'Keep this request',picked(r,j)==='own')+
+          toggle('edit-step:'+i,'Use step 1 only',step)+'</div>')+'</div>';
       }).join('');
     }
     function html(d) {
@@ -185,12 +198,15 @@ const WorkflowEdit=(()=>{
       if(paused) info.push(paused===1?'One stays paused.':paused+' stay paused.');
       if(jobs.some(j=>j.ask)) info.push('Step 1 changes: choose what runs ask for.');
       if(jobs.some(j=>j.approvals)) info.push('Changed steps need new tool approvals. Previous approvals will be removed.');
+      const over=stale(r);   // nothing can be applied from here any more, and what was typed stays to read
+      if(over) r.say=over==='steps'?'The steps changed in another window. Go back and review them again.':
+        'This change was saved or undone in another window. Go back to see it.'+(own(r).some(j=>typed.seen(j))?' Copy what you typed here if you still need it.':'');
       return '<section class="ws-strip ws-floor-review"><div class="ws-toolbar">'+btn('edit-back','‹ Back')+
-        '<strong>Apply to future runs?</strong></div>'+(notice?.()||'')+'<div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>'+
+        '<strong>Apply to future runs?</strong></div>'+(notice?.()||'')+(over?'':'<div class="ws-floor-summary" role="status">'+esc(info.join(' '))+'</div>')+
         (r.say?'<div class="ws-floor-summary ws-own-missing" role="alert">'+esc(r.say)+'</div>':'')+
         '<ol class="ws-scheduled-steps" tabindex="0" aria-label="Steps for future runs">'+
-        r.tasks.map((t,i)=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+(i?'':requestHTML(r))+'</li>').join('')+'</ol><div class="ws-actions">'+
-        btn('edit-apply','Apply changes','ws-primary')+'</div></section>';
+        (over==='steps'?taskList(r.view):r.tasks).map((t,i)=>'<li><b>'+esc(name(t.aid))+'</b> '+esc(t.text)+(i?'':requestHTML(r,over))+'</li>').join('')+'</ol>'+
+        (over?'':'<div class="ws-actions">'+btn('edit-apply','Apply changes','ws-primary')+'</div>')+'</section>';
     }
     function click(action,d) {
       if(!review || review.view!==d) return false;
@@ -198,17 +214,19 @@ const WorkflowEdit=(()=>{
       const pick=!review?.busy && /^edit-(own|step):(\d+)$/.exec(action), job=pick && own(review)[pick[2]];
       const swap=!review?.busy && /^edit-use:(\d+):(\d+)$/.exec(action), into=swap && own(review)[swap[1]];
       if(into) {
-        readTyped(review); typed.use(into,+swap[2]); review.pick.delete(into.id); review.say='';
+        readTyped(review); typed.use(review.view.key,into,+swap[2]); review.met.set(into.id,typed.seen(into)); review.pick.set(into.id,'own'); review.say='';
         ui.paint(); ui.focus('#ws-request-'+swap[1]);
       }
       if(job) {
-        readTyped(review); review.pick.set(job.id,{use:pick[1],met:met(job)}); review.say='';
+        readTyped(review); review.pick.set(job.id,pick[1]); review.met.set(job.id,typed.seen(job)); review.say='';
         ui.paint(); ui.focus('[data-strip="'+action+'"]');
       }
       if(!review?.busy && action==='edit-apply') {readTyped(review);confirm(review);}
       return true;
     }
-    return {check,html,click,wire};
+    // Words typed here that stand in the open review: another window's save or Undo does not take them off the page.
+    const holds=id=>!!review?.receipt && own(review).some(j=>j.id===id) && !!typed.all.get(id)?.mine;
+    return {check,html,click,wire,holds};
   }
   return {create,words};
 })();

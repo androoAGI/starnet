@@ -51,7 +51,7 @@ function fixture(mode='saved') {
   return {st,line,d,state,c,typed,apply:text=>c.apply(c.capture(d,d.i),text)};
 }
 
-// Words typed for a schedule's own request in Improve's review belong to that schedule: Back keeps them, Undo never sends them (R12-22).
+// Words typed for a schedule's own request in Improve's review belong to that schedule: Back keeps them, and Undo never sends them unseen (R12-22).
 async function requestWords() {
   const {d,state,c,typed,apply}=fixture('saved'); let el=null;
   state.jobs=[{...schedule,prompt:'Include sales for New York.'}];
@@ -62,11 +62,21 @@ async function requestWords() {
   assert.deepEqual([typed.all.get('morning').text,d.dirty],['Include sales for Boston.',false],'kept for that schedule, and no step counts as changed');
   c.click('edit-back',d); await change();
   assert.equal(box(),'Include sales for Boston.','Back and the same review again: the words are there');
-  // another window's newer words come in: the review shows them, and Apply sends what it shows
+  // another window's newer words come in: the review shows them, and Apply sends them only once a person here chose them
   el=null; typed.all.get('morning').text='Include sales for Denver.';
   assert.equal(box(),'Include sales for Denver.','never an older copy');
+  c.click('edit-apply',d); for(let i=0;i<30;i++)await tick();
+  assert.match(c.html(d),/This request changed in another window\. Choose what runs ask for\./); assert.equal(state.jobs[0].prompt,'Include sales for New York.');
+  c.click('edit-own:0',d);
   c.click('edit-apply',d); for(let i=0;i<60;i++)await tick();
   assert.deepEqual([state.jobs[0].prompt,typed.all.size,state.warnings],['Include sales for Denver.',0,[]],'applied once, and nothing left over');
+  // Undo with words typed for that request: it asks first, and Back leaves them there
+  el=null; const undo=async()=>{await c.undo(d);for(let i=0;i<30;i++)await tick();};
+  await undo(); assert.match(c.html(d),/Apply to future runs/);
+  el={dataset:{job:'morning'},defaultValue:'Include sales for Denver.',value:'Include sales for Chicago.'}; c.html(d);
+  assert.equal(typed.all.get('morning')?.text,'Include sales for Chicago.','typed in the review of an Undo: kept like any other');
+  c.click('edit-back',d); el=null; await undo();
+  assert.equal(box(),'Include sales for Chicago.');
   delete global.document;
 }
 async function main() {

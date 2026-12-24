@@ -117,7 +117,7 @@ const ImproveCommit=(()=>{
         }},
         active:()=>pending===op,btn,esc,name,warn:msg=>stop(op,msg),
         backed:()=>{if(pending===op) pending=null;},
-        typed:op.undo?undefined:typed,notice,   // Undo never sends words typed for a request along: nobody sees them there
+        typed,notice,   // with words typed for a request, Undo opens the review too: nothing goes along unseen
         finished:(_,receipt)=>done(op,receipt),
         autoConfirm:receipt=>{
           op.held=true;
@@ -220,9 +220,9 @@ const ImproveCommit=(()=>{
       }
       return true;
     }
-    const wire=strip=>pending?.edit?.wire(strip);
+    const wire=strip=>pending?.edit?.wire(strip), holds=id=>!!pending?.edit?.holds(id);
     function reset() {pending=null;last=null;}
-    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset};
+    return {wire,capture,apply:(target,text)=>start(target,text),canUndo,undo,html,click,reset,holds};
   }
   return {create};
 })();
