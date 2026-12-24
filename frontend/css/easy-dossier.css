@@ -113,6 +113,9 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
   & :is(#rw-health[data-state="failing"],.rec-warning) { color: var(--ag-ink); }
   & :is(.rec-restore-controls,.mc-acts) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   & .rec-restore-controls { min-width: 0; gap: 6px 12px; }
+  /* what a restore undoes stands beside its own CONFIRM; the key stays where it was pressed */
+  & #rw-list .mc-acts { align-items: flex-start; }
+  & #rw-list .mc-acts #rw-msg { flex: 1 1 260px; margin: 0; padding: 3px 0; color: var(--ag-ink); }
   & .lb-tx-btn { margin-left: auto; flex: none; }
   & #lb-chat-rows:not([hidden]) { margin-top: 8px; }
   & :is(#lb-chat-rows,.lb-tx)[hidden], & #rw-msg:empty { display: none !important; }
