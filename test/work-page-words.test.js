@@ -249,6 +249,12 @@ const tests = {
     await go(); w.close(); await w.answer(failed); assert.match(w.notes.join(' '), SAYS, 'with Work closed');
     await go(); w.close(); await w.answer(MADE); assert.match(w.notes.join(' '), /“AI digest” is set up\. It waits in Work/);
   },
+  async 'a set-up whose answer got lost says that it may have been paid for'() {
+    const w = await start(); w.reply = url => url.endsWith('/api/routing/line-draft') ? Promise.reject(new Error('connection reset')) : null;
+    w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); await w.type('#ws-wish', ONE); await w.press('[data-strip="set-up"]'); await w.settle();
+    assert.match(w.$('.ws-wish').textContent, /Couldn’t set it up: no answer came from the station\. The call may have been paid for already, and another try can cost again\. Try again, or write the steps yourself\./);
+    assert.equal(w.$('#ws-wish').value || w.$('#ws-wish').textContent, ONE);
+  },
   async 'a set-up that ends while the list shows another room is said'() {
     const { w, ask, begin } = await wishes(), notes = () => w.notes.filter(n => /“AI digest” is set up/.test(n)).length, go = async room => { await begin(); await w.type('#ws-wish', ONE); await ask(); w.pickedRoom = room; w.win.openHome(); await w.settle(); await w.answer(MADE); };
     const home = w.pickedRoom, other = w.ctx.RoomScope.rooms().map(r => r.id).find(id => id !== home);

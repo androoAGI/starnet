@@ -16440,7 +16440,7 @@ async function stationOneShot(prompt, tag, failLead) {
     }
   } catch (e) {
     book();
-    return { ok: false, status: 502, error: improve ? (ctrl.signal.aborted ? 'Improve stopped or timed out.' : 'The agent could not suggest a change. Check its connection and try again.') : (failLead || 'the call failed') + ' — ' + String((e && e.message) || e).slice(0, 200) };
+    return { ok: false, status: 502, error: improve ? (ctrl.signal.aborted ? 'Improve stopped or timed out.' : 'The agent could not suggest a change. Check its connection and try again.') : (failLead || 'the call failed') + ' — ' + String((e && e.message) || e).slice(0, 200), usd, model: cfg.model };
   } finally { clearTimeout(timer); stationOneShots.delete(ctrl); }
   book();
   return { ok: true, out, usd, model: cfg.model };
@@ -16490,7 +16490,7 @@ async function handleRoutingLineDraft(req, res) {
   const input = LineDraft.normalizeInput(body);
   if (!input.ok) return json(400, { ok: false, error: input.error });
   const call = await stationOneShot(LineDraft.buildPrompt(input), 'linedraft', 'the set-up call failed');
-  if (!call.ok) return json(call.status, { ok: false, error: call.error });
+  if (!call.ok) return json(call.status, { ok: false, error: call.error, usd: call.usd, model: call.model });
   const parsed = LineDraft.parseDraft(call.out, input);
   if (!parsed.ok) return json(502, { ok: false, error: parsed.error, usd: call.usd, model: call.model });
   return json(200, Object.assign({ ok: true, usd: call.usd, model: call.model }, parsed));

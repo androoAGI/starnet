@@ -576,7 +576,9 @@ const WorkflowsWindow = (() => {
     const starters = ids.map(starterOf).filter(s => s && s.roles.length && fits(bpOf(s.id)));
     // a reply that is no use was paid for all the same, so what it cost is said with the reason
     return postJSON('/api/routing/line-draft', { want, starters }).then(({ status, j }) => status === 200 && j && j.ok && bpOf(j.starter) ? j
-      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')'), cost: j?.usd > 0 ? 'The call cost ' + usd(j.usd) + '.' : '' }, () => ({ error: 'the station could not be reached' }));
+      : { error: (j && j.error) || ('the station refused (HTTP ' + status + ')'), cost: j?.usd > 0 ? 'The call cost ' + usd(j.usd) + '.' : '' }, 
+      // the connection broke: whether the call was made is not known, so nobody is told to try again as if it were free
+      () => ({ error: 'no answer came from the station', cost: 'The call may have been paid for already, and another try can cost again.' }));
   }
   // The Work page draws steps that follow each other, so it asks for one of those: no loop, no side branch. Nor one with a
   // spending limit of its own ("One agent, $5 a day"): this page keeps no limit, so the promise in its name would be lost.
