@@ -14,6 +14,19 @@ const EARLIER_CHARS = 12000, EARLIER_ONE = 4000;   // the records of the message
 const UPDATE_WAIT = 'Waiting: StarNet is busy with an update or a backup';   // the station's own words for its barrier
 const ACTIVE = new Set(['connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping']);
 const clone = x => JSON.parse(JSON.stringify(x));
+/* SHARED PHOTOS NEVER HOLD THE STATION UP (12-24). The bytes of every shared file ride in the one store as text, and since a file may be 8 MiB
+   ten photos made it 53 MB: every step of every reply, in any group, copied, read, parsed and wrote it all on the station's only thread
+   (1.2 s each). A copy of a group hands the text of its files on as it is, for a string cannot change; and a store with more than BIG of it
+   is written beside the work, under the same lock, in the same order and as safely (temp file, sync, rename), without reading our own last
+   write back first. A smaller store is written exactly as before. */
+const BIG = 4 * 1024 * 1024;
+const cloneGroup = g => {
+  if (!g || !Array.isArray(g.artifacts) || !g.artifacts.length) return clone(g);
+  const out = clone({ ...g, artifacts: g.artifacts.map(({ content, ...a }) => a) });
+  g.artifacts.forEach((a, i) => { if (typeof a.content === 'string') out.artifacts[i].content = a.content; });
+  return out;
+};
+const filesOf = s => { let n = 0; for (const g of Object.values(s.groups)) for (const a of g.artifacts || []) n += a.content ? a.content.length : 0; return n; };
 // test seam (d.freezeCommitted): a write to a committed snapshot in place throws instead of silently showing unsaved state
 function deepFreeze(x) { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); for (const v of Object.values(x)) deepFreeze(v); } return x; }
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
@@ -30,7 +43,7 @@ function askedBefore(g, t) {
 // one JSON record: whatever a file or a name says, it cannot start a line of the message it rides in
 const record = x => JSON.stringify(x).replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
 function makeGroupSessions(d) {
-  const store = makeDurableJsonStore({ fs: d.fs, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json') });
+  const store = makeDurableJsonStore({ fs: d.fs, fsp: d.fs.promises, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json') });
   const workers = new Map();
   const controllers = new Map();
   const drafts = new Map();
@@ -71,20 +84,23 @@ function makeGroupSessions(d) {
   const freeze = d.freezeCommitted ? deepFreeze : x => x;
   function committed() { if (!committedState) fail('Group session storage is unavailable', 503); return committedState; }
   function peek(id) { const g = committed().groups[identifier(id)]; if (!g || g.deleted) fail('Group session not found', 404); return g; }
-  function get(id) { return clone(peek(id)); }
+  function get(id) { return cloneGroup(peek(id)); }
   // fn(next, draft) edits `next`, a shallow copy of the committed state; draft(key) swaps in a private clone of that group
   // to mutate. Every group fn replaced or added is committed as its JSON round trip, so memory holds exactly what disk
   // holds (no undefined/NaN, and nothing a caller still references).
-  function transact(fn) {
+  // now: written before this turn of the thread ends, whatever its size (a stop may be the last thing this process does)
+  let wrote = false;   // the main file is this process's own last write
+  function transact(fn, now) {
     return store.mutex.run('all', () => {
       const cur = committed(), next = { groups: Object.assign({}, cur.groups), templates: cur.templates };
-      const out = fn(next, key => (next.groups[key] = clone(cur.groups[key])));
-      for (const k of Object.keys(next.groups)) if (next.groups[k] !== cur.groups[k]) next.groups[k] = clone(next.groups[k]);
+      const out = fn(next, key => (next.groups[key] = cloneGroup(cur.groups[key])));
+      for (const k of Object.keys(next.groups)) if (next.groups[k] !== cur.groups[k]) next.groups[k] = cloneGroup(next.groups[k]);
       if (next.templates !== cur.templates) next.templates = clone(next.templates);
-      store.set('all', next);
-      committedState = freeze(next);
-      syncAsks();
-      return out;
+      const done = () => { wrote = true; committedState = freeze(next); syncAsks(); return out; };
+      const prior = wrote ? { status: 'ok' } : undefined;
+      wrote = false;
+      if (now || !d.fs.promises || filesOf(next) <= BIG) { store.set('all', next); return done(); }
+      return store.setAsync('all', next, prior).then(done);
     });
   }
   function update(id, fn) {
@@ -1035,7 +1051,7 @@ function makeGroupSessions(d) {
       try { for (const g of Object.values(committed().groups)) if (!g.deleted) haltedGroups.add(g.id); }
       catch (e) { failNote('group.halt.read', e); }
       for (const ac of controllers.values()) ac.abort();
-      try { return transact((s, draft) => { for (const key of Object.keys(s.groups)) if (!s.groups[key].deleted) { const g = draft(key); haltedGroups.add(g.id); g.paused = true; cancelQuestions(g, () => true); g.revision++; } }); }
+      try { return transact((s, draft) => { for (const key of Object.keys(s.groups)) if (!s.groups[key].deleted) { const g = draft(key); haltedGroups.add(g.id); g.paused = true; cancelQuestions(g, () => true); g.revision++; } }, true); }
       catch (e) { return Promise.reject(e); }
     },
     dropAgent: async agentId => {
