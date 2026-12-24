@@ -586,6 +586,7 @@ const DeskScreen = (() => {
     body.querySelector('.ds-steer').hidden = !liveRid;
     body.querySelector('.ds-in').placeholder = 'Tell ' + v.name + ' something mid-run…';
     body.querySelector('.ds-stop').hidden = !liveRid;
+    if (typeof ArmConfirm !== 'undefined') ArmConfirm.recheck(body.querySelector('.ds-stop'));   // asked about one run: never answered for the next one
     const action = body.querySelector('[data-a="chat"]');
     action.deskTarget = currentDestination(v);
     action.textContent = cur.workflow && !v.live && !v.unseen && !v.last ? 'OPEN CHAT' : action.deskTarget.label;
@@ -699,7 +700,7 @@ const DeskScreen = (() => {
       stopAt = clock(); stopNote = 'Stop sent. Waiting for the station to confirm…'; paint();
       postJson('/api/cancel', { runId: rid }).then(r => { if (!r.ok) { stopNote = 'The station refused the stop (http ' + r.status + ').'; paint(); } });
     };
-    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(stop, { armedLabel: 'CONFIRM STOP', onConfirm: doStop });
+    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(stop, { armedLabel: 'CONFIRM STOP', about: () => (view().live || {}).runId, onConfirm: doStop });
     else stop.addEventListener('click', doStop);
     body.querySelector('.ds-steer').addEventListener('submit', e => {
       e.preventDefault();

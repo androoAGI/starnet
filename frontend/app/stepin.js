@@ -143,7 +143,7 @@ const StepIn = (() => {
     q('.si-take').addEventListener('click', () => act('take'));
     q('.si-back').addEventListener('click', () => act('back'));
     const cancelBtn = q('.si-cancel');
-    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(cancelBtn, { armedLabel: 'CAN\'T DO IT — SURE?', onConfirm: () => act('cancel') });
+    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(cancelBtn, { armedLabel: 'CAN\'T DO IT — SURE?', about: () => (focused() || {}).id, onConfirm: () => act('cancel') });
     else cancelBtn.addEventListener('click', () => act('cancel'));
     q('.si-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; focusId = b.getAttribute('data-id'); stopStream(); paint(); });
     view.clockTimer = setInterval(() => { if (!view || !view.host.isConnected) { unmount(); return; } paintClock(); if (++view.ticks % 5 === 0 && q('.si-more').open) refreshSignins(); }, 1000);   // what is open or signed in changes elsewhere while this window stays up
@@ -196,6 +196,7 @@ const StepIn = (() => {
     tabs.hidden = live.length < 2;
     tabs.innerHTML = live.length < 2 ? '' : live.map(x => '<button type="button" class="bb sm' + (h && x.id === h.id ? ' on' : '') + '" data-id="' + esc(x.id) + '">' + esc(agentName(x.agentId)) + ' · ' + esc(x.host || '') + '</button>').join('');
     const take = q('.si-take'), back = q('.si-back'), cancel = q('.si-cancel');
+    if (typeof ArmConfirm !== 'undefined') ArmConfirm.recheck(cancel);   // asked about one agent: never answered for the next one
     if (!h) {
       const last = recent[0];
       root.setAttribute('data-state', last ? 'ended' : 'idle');

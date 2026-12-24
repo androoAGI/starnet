@@ -23,6 +23,10 @@
    `.armed` class + data-armed for styling parity with the existing sites); a second click within the
    window confirms and calls onConfirm; no second click and it silently disarms. Returns a disposer.
 
+   ONE QUESTION, ONE THING (0.17.0): a button that stays while the thing it acts on changes (a STOP that follows the running job, a
+   DELETE that follows the picked prop) passes `about: () => id`. The answer counts only for the thing that was asked about: a press
+   after it changed asks again. The site's paint calls ArmConfirm.recheck(btn), so the button never shows a question about another thing.
+
    HELD KEYS (0.17.0): this file also holds the page's one rule that a held Enter or Space is ONE press (heldPress below),
    for these buttons and for every row menu and key that asks twice in its own way.
 
@@ -37,12 +41,14 @@
   'use strict';
 
   const DEFAULT_TIMEOUT = 4000;
+  const checks = new WeakMap();   // button → "is the open question still about the same thing?"
 
   /* wire(btn, opts) → disposer(). opts:
        armedLabel (string, required) — the "are you sure" label shown while armed.
        onConfirm  (function, required) — called on the confirming (second) click; may return a Promise.
        timeoutMs  (number) — auto-disarm delay; default 4000. <=0 means never auto-disarm.
        restLabel  (string) — override the resting label (default: the button's current textContent).
+       about      (function) — returns the id of the thing the button acts on right now (see ONE QUESTION, ONE THING).
        onArm      (function) — fired after the button arms (first click); use for the danger sfx or
                                extra DOM the site wants armed alongside (e.g. a red row hairline + hint).
        onDisarm   (function) — fired after a real disarm (auto-timeout or the confirming click); the
@@ -56,9 +62,11 @@
     const onConfirm = (typeof opts.onConfirm === 'function') ? opts.onConfirm : function () {};
     const onArm = (typeof opts.onArm === 'function') ? opts.onArm : null;
     const onDisarm = (typeof opts.onDisarm === 'function') ? opts.onDisarm : null;
+    const about = (typeof opts.about === 'function') ? opts.about : null;
     const restLabel = (opts.restLabel != null) ? String(opts.restLabel) : String(btn.textContent || '');
 
     let armed = false;
+    let asked;            // what the open question is about
     let timer = null;
 
     function clearTimer() { if (timer) { try { clearTimeout(timer); } catch (_) {} timer = null; } }
@@ -73,8 +81,12 @@
       if (wasArmed && onDisarm) { try { onDisarm(btn); } catch (_) {} }
     }
 
+    // the thing changed under an open question: that question is over
+    function recheck() { if (armed && about && about() !== asked) disarm(); }
+
     function arm() {
       armed = true;
+      if (about) asked = about();
       try { btn.textContent = armedLabel; } catch (_) {}
       if (btn.classList) btn.classList.add('armed');
       if (btn.dataset) btn.dataset.armed = '1';
@@ -82,28 +94,33 @@
       clearTimer();
       if (timeoutMs > 0 && typeof setTimeout === 'function') {
         timer = setTimeout(function () {
-          // only auto-disarm if the button is still in the DOM and still armed.
-          if (armed && (btn.isConnected === undefined || btn.isConnected)) disarm();
+          // also while the button is out of the page: put back later, it would still be armed, and one press would confirm
+          if (armed) disarm();
         }, timeoutMs);
       }
     }
 
     function onClick(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      recheck();
       if (!armed) { arm(); return; }
       disarm();
       onConfirm(e);
     }
 
     btn.addEventListener('click', onClick);
+    checks.set(btn, recheck);
 
     // disposer: unbind + restore the resting state.
     return function dispose() {
       clearTimer();
       btn.removeEventListener('click', onClick);
+      checks.delete(btn);
       if (armed) disarm();
     };
   }
+
+  function recheck(btn) { const check = btn && checks.get(btn); if (check) check(); }
 
   /* A HELD KEY NEVER ANSWERS WHAT IT ASKED. Holding Enter on a focused key makes the browser click it again with every automatic
      repeat: the first press asked SURE?, the same hold said yes, and a chat, a schedule or the whole floor was gone in half a second.
@@ -120,5 +137,5 @@
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', heldPress, true);
 
-  return { wire, heldPress, DEFAULT_TIMEOUT };
+  return { wire, recheck, heldPress, DEFAULT_TIMEOUT };
 });

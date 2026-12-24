@@ -735,7 +735,7 @@ const Build = (() => {
     const del = root.querySelector('#refit-makeprop-del');
     if (del) {
       const mine = typeof UserProps !== 'undefined' && UserProps.get ? UserProps.get(propType) : null;
-      del.hidden = !mine; del.disabled = busy;
+      del.hidden = !mine; del.disabled = busy; ArmConfirm.recheck(del);
     }
     const side = root.querySelector('#refit-makeprop-side');
     if (side) {
@@ -978,8 +978,8 @@ const Build = (() => {
     box.querySelector('#refit-makeprop-side').onclick = () => { startMakeSide(); sfx('click'); };
     box.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { sizeMadeProp(Number(b.dataset.size)); sfx('click'); }; });
     const delBtn = box.querySelector('#refit-makeprop-del');
-    const copiesHere = station && UserProps.get && UserProps.get(propType) ? station.props().filter((p) => p.t === propType).length : 0;
-    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(delBtn, { armedLabel: '\u2715 DELETE FOR GOOD?' + (copiesHere ? ' \u00b7 removes ' + copiesHere + ' placed ' + (copiesHere === 1 ? 'copy' : 'copies') : '') + ' \u00b7 credits are not refunded', onArm: () => sfx('bad'), onConfirm: () => deleteMadeProp() });
+    const sure = () => { const n = station ? station.props().filter((p) => p.t === propType).length : 0; return '\u2715 DELETE FOR GOOD?' + (n ? ' \u00b7 removes ' + n + ' placed ' + (n === 1 ? 'copy' : 'copies') : '') + ' \u00b7 credits are not refunded'; };   // of the prop picked NOW
+    if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(delBtn, { about: () => propType, onArm: (b) => { b.textContent = sure(); sfx('bad'); }, onConfirm: () => deleteMadeProp() });
     box.querySelector('#refit-makeprop-door').onclick = openCreditsDoor;
     box.querySelector('#refit-makeprop-cta-go').onclick = () => { openCreditsDoor(); sfx('click'); };
     setTimeout(() => { paintMakeStatus(); paintPreviewCard(); resumeMakeJob(); }, 0);

@@ -497,6 +497,7 @@
     function disarm(id, btn, label) { if (armTimers[id]) { clearTimeout(armTimers[id]); delete armTimers[id]; } if (btn) { btn.dataset.armed = ''; btn.classList.remove('armed'); btn.textContent = label; } }
     function armed(id, btn, label, confirmLabel, run) {
       if (btn.dataset.armed === '1') { disarm(id, btn, label); btn.dataset.armed = ''; run(); return; }
+      disarm(id);   // the rows are redrawn: an earlier button's timer would stop this one's, and it stayed on SURE? for good
       btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = confirmLabel;
       armTimers[id] = setTimeout(() => { btn.dataset.armed = ''; disarm(id, btn, label); }, 2000);
     }
