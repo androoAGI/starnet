@@ -1428,7 +1428,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e), to: e.to })), held: id => heldBack.has(id), note: sayHere });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e), to: e.to })), held: id => heldBack.has(id), note: sayHere, redraw: () => { if (log) { log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus(); maybeEmptyState(); } } });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -2418,7 +2418,7 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
+    readOpened(activeWs, historyPin, 0);
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
     // An automatic step must never answer a stored question while its read is in flight.
     const returning = activeWs;
@@ -2458,6 +2458,18 @@ const Chat = (() => {
     if (activeWs) { const w = activeWs; setTimeout(() => { if (isActiveWs(w)) recoverSafeRun(w, true); }, 0); }
   }
 
+  /* AN OPEN'S READ IS ASKED AGAIN BY ITSELF: a station that is still starting can take longer than the 8 s it gets, and the chat stood
+     there with what this page had kept until the person sent something. Only the chat on screen, as quietly as another device's reply. */
+  const OPEN_AGAIN_MS = [1000, 3000, 8000, 20000, 45000];
+  function readOpened(w, pin, tries) {
+    Promise.resolve(loadServerHistory(w, pin, 0, tries ? { keepView: true } : null)).catch(() => false).then(read => {
+      if (w && read) { Composer.arrived(w); Composer.unheard(w); }
+      if (w && (read || !tries)) reconcileSentNow(w);
+      const asked = historyLoads.get(w), again = () => { if (!isActiveWs(w) || historyPinSeq !== pin || historyLoads.get(w) !== asked) return;   // left, opened anew, or a send asked for itself
+        if (foreignRefreshBlocked(w)) setTimeout(again, FOREIGN_RETRY_MS); else readOpened(w, pin, tries + 1); };
+      if (!read && asked && asked.retryable && tries < OPEN_AGAIN_MS.length) setTimeout(again, OPEN_AGAIN_MS[tries]);
+    });
+  }
   /* THE SEAL PASS (save v7, history by reference). A save names a row instead of repeating it only for rows this page has PROVED the
      station holds (Workstreams.sealTurns), and the page proves them by reading: the open-time reconcile does, at open. A run that
      ends leaves its own rows — the Commander's directive and the reply — unproven until the conversation is opened again, so a save
@@ -10767,7 +10779,7 @@ const Chat = (() => {
     if (!activeWs) return localLine('No active chat.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
-    if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
+    if (text.length > 2000) { Composer.back(activeWs.id, '/steer ' + text); return localLine('Direction not sent. Shorten it to 2,000 characters.'); }
     const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
@@ -10798,7 +10810,8 @@ const Chat = (() => {
       return steerQueueFallback(note);
     }
     // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer: refuse honestly. The old fallthrough send(note) silently minted a FULL model run out of a steering note.
-    localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
+    Composer.back(activeWs.id, text);   // …and the words are not lost
+    localLine('Nothing is running to steer, so this was not sent. Your words are back in the message box: send them as a message, or put /queue in front to stage them for the next run.');
   }
   function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
     const ws = to || activeWs;

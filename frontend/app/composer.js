@@ -96,6 +96,44 @@ const Composer = (() => {
     if (waited.length > n) view.note('StarNet closed before your command was answered — it is back in the message box.');
     touched(true);
   }
+  /* A MESSAGE THAT NEVER LEFT. A chat shows a message as you press Enter and keeps it, and asks the station for the run a moment later. When
+     StarNet was closed in that moment it stood there like any other, while nobody had it and nobody worked on it. So the last message
+     of a chat that is opened, if the station gave it no place, is asked about: a run in this chat, a record of one, a row written
+     since. Only a station that answers and has none of them lets it go back into the box; it is never sent by itself. A page that was
+     only reloaded may still have it on its way to the station (another window too), so it is asked HEARD_AFTER ms after it was written. */
+  const HEARD_AFTER = 20000, HEARD_AGAIN = [2000, 5000, 15000, 40000, 60000], hearings = new Set();
+  function lastSaid(ws, busy) {   // busy: also while the station is asked for it
+    const m = ws.conversationMode === 'group' || Workstreams.get(ws.id) !== ws || !busy && Channels.isBusy(ws.id) ? null : (ws.history || []).findLast(r => r && !r.sys);
+    return m && m.role === 'user' && m.turnId && m.turnAt > 0 && !m.rowId && !m.sourceRunId && !TurnMerge.stationSent(m) && !TurnKinds.goalOf(m) ? m : null;
+  }
+  async function stationHas(ws, m) {   // true, false, or null when it could not say
+    const agent = encodeURIComponent(ws.agentId || 'agent'), id = encodeURIComponent(ws.id), ask = url => Harness.api.get(url);
+    try {
+      const now = await ask('/api/state/snapshot');   // first: a run that ends while the rest is asked has written its rows by then
+      const cut = await ask('/api/run-recoveries?limit=100&streamId=' + id), done = await ask('/api/runs?agent=' + agent + '&limit=100&since=' + m.turnAt), said = await ask('/api/transcript?agent=' + agent + '&stream=' + id + '&limit=50');
+      if (![now?.runs, cut?.recoveries, done?.runs, said?.turns].every(Array.isArray)) return null;
+      return now.runs.some(r => r.streamId === ws.id) || cut.recoveries.some(r => r.streamId === ws.id && !(r.startedAt < m.turnAt)) || done.runs.some(r => r.streamId === ws.id)
+        || said.turns.some(t => t.turnId === m.turnId || !(t.ts < m.turnAt));
+    } catch (_) { return null; }
+  }
+  async function unheard(ws, tries = 0) {
+    if (!tries && hearings.has(ws.id)) return;   // it is being asked about
+    hearings.delete(ws.id);
+    const m = lastSaid(ws);
+    if (!m) return;
+    hearings.add(ws.id);
+    const later = ms => { setTimeout(() => unheard(ws, tries + 1), ms); }, early = m.turnAt + HEARD_AFTER - Date.now();
+    if (early > 0) return later(Math.min(early, HEARD_AFTER));
+    const has = await stationHas(ws, m), still = lastSaid(ws);
+    if (has === null && tries < HEARD_AGAIN.length) return later(HEARD_AGAIN[tries]);
+    hearings.delete(ws.id);
+    if (has !== false || !still || still.turnId !== m.turnId) return;
+    ws.history.splice(ws.history.indexOf(still), 1);
+    if (ws.id === shown) view.redraw();
+    back(ws.id, String((m.typedText != null ? m.typedText : m.content) || ''), m.attachments);
+    if (ws.id === shown) view.note('Your message was not sent — it is back in the message box.');
+    touched(true);
+  }
   function went(ws, part, at, group) {   // (what was said is compared as the save holds it: without its keys, whoever took them out)
     const words = s => Workstreams.cutKeys(String(s || '').replace(/^\[steering\] /, '')).replace(/\[redacted-[a-z-]+\]/g, Workstreams.KEY_GONE).replace(/\s+/g, ' ').trim(), text = words(part.text);
     if (group && part.key && group.messages.some(m => m.key === part.key)) return true;
@@ -147,8 +185,11 @@ const Composer = (() => {
   }
   function save() {
     clearTimeout(timer); timer = 0; soon = false;
-    if (view && typeof App !== 'undefined' && Workstreams.all().some(changed)) App.persist();
+    const on = view && typeof App !== 'undefined' ? Workstreams.all().filter(leaving) : [];   // a message on its way that no save holds yet: it is not in the box any more
+    if (view && typeof App !== 'undefined' && (on.length || Workstreams.all().some(changed))) App.persist();
+    for (const w of on) saved.add(lastSaid(w, true).turnId);
   }
+  const saved = new Set(), leaving = w => { const m = lastSaid(w, true); return !!m && !saved.has(m.turnId); };
   // the page may be going away: the last words go into the save CloudSave sends as it does (this runs before its own listeners)
   if (typeof window !== 'undefined' && window.addEventListener) for (const type of ['pagehide', 'visibilitychange']) window.addEventListener(type, () => { if (type === 'pagehide' || document.hidden) save(); }, true);
 
@@ -366,6 +407,6 @@ const Composer = (() => {
     });
   }
 
-  return { connect, leave, show, arrived, touched, put, back, missing, isEmpty: id => empty(held(id)), asking, listen, heard, hearing, move, sent, remember, recall, drop, home, attach, prune, attachmentOwner, hasAttachments };
+  return { connect, leave, show, arrived, unheard, touched, put, back, missing, isEmpty: id => empty(held(id)), asking, listen, heard, hearing, move, sent, remember, recall, drop, home, attach, prune, attachmentOwner, hasAttachments };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Composer;
