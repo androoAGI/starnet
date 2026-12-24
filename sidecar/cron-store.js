@@ -388,6 +388,16 @@
           next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null; delete next.cutOffAt;
           if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
+        /* HOW MANY TIMES GOES WITH THE KIND OF SCHEDULE. A one-time routine moved to "every day" kept its "1 time": it ran once and switched
+           itself off. One time is 1; a repeating one runs on unless a number was chosen, which it keeps, and it starts that number afresh
+           once it is used up. A repeating one that is done after 1 run is that same old fault on a saved routine: it runs on too. */
+        if (next.schedule) {
+          const once = next.schedule.kind === 'once', was = !!job.schedule && job.schedule.kind === 'once', had = next.repeat || {};
+          const chosen = !!patch.repeat && patch.repeat.times !== undefined, old = job.repeat || {};
+          const used = old.times != null && (Number(old.completed) || 0) >= Number(old.times);
+          if (once !== was || (used && !once)) next.repeat = { times: once ? 1 : chosen || !(was || (used && Number(old.times) === 1)) ? had.times : null, completed: 0 };
+          if (used && !once && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // it can be switched on again
+        }
         if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
         next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
