@@ -100,6 +100,13 @@
 .refit-room-card .step-fact { margin: 3px 0; }
 
 /* ---------- connector-portal editor state dot (a coloured ● glyph, so it themes via `color`) ---------- */
+.refit-workflow-editor:is(.refit-connector-editor, .refit-door-picker) .refit-guide-card { width: min(calc(740px * var(--sn-unzoom,1)),calc(100% - 32px)); }   /* one short choice */
+.refit-connector-editor .refit-conn-rows { gap: 8px; margin: 0; max-height: none; }
+.refit-connector-editor .refit-conn-rows .conn-row { min-height: 38px; align-items: center; font-size: 17px; }
+.refit-connector-editor .refit-conn-rows .conn-meta { font-size: 15px; }
+.refit-connector-editor .conn-row:not(.active) .conn-meta { color: var(--text); }
+.refit-connector-editor .refit-conn-note { font-size: 16px; color: var(--text); padding: 0; }
+.refit-door-picker .workflow-start-options { grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); margin: 0; }
 .refit-conn-rows .conn-dot { background: none; width: auto; height: auto; border-radius: 0; color: var(--ph-dim); }
 .refit-conn-rows .conn-dot.ok { color: var(--ok); }
 .refit-conn-rows .conn-dot.warn { color: var(--warn); }
@@ -199,6 +206,9 @@
   box-shadow: 0 0 0 1.5px var(--ph), 0 0 0 3px rgba(0,0,0,.9), 0 0 18px var(--ph-glow2), inset 0 0 30px rgba(0,0,0,.85);
   font-family: 'VT323', monospace;
 }
+/* no clear floor for the whole card (build.js restFinCard): its head and first key only; not even for that: the pointer goes through */
+.refit-finline.is-small > :not(.fl-head, [data-act="overview"]) { display: none; }
+.refit-finline.is-through { pointer-events: none; opacity: .5; }
 .refit-finline .fl-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
 .fl-overview { color: var(--ph-bright); font-size: 16px; line-height: 1.2; margin: 8px 0; overflow-wrap: anywhere; }
 .refit-workflow { border-block: 1px solid var(--ph-dim); margin: 12px 0; padding: 6px 0; }
