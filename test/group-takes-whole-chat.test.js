@@ -34,6 +34,15 @@ const { open, settle } = require('./helpers/chat-rig.js');
     A.ok(/## Commander\n\nhello\n/.test(file.text) && !/not in this group|could not be read/.test(file.text), n + ' messages: its export begins with the first one');
   }
 
+  { // what the chat never shows as somebody's words stays out: a tool's answer, a reply without words, a screen capture the station sent
+    for (const n of [4, 160]) {
+      const { p, chat } = await long(n);
+      const hidden = [{ role: 'assistant', content: '', ts: 5e8 }, { role: 'tool', content: '{"ok":true}', ts: 5e8 }, { role: 'user', content: '[BEGIN EXTERNAL SCREEN CAPTURE — the actual pixel output of the tool call above.]', ts: 5e8 }];
+      chat.history.push(...hidden, { role: 'assistant', content: 'the last word', ts: 5e8 + 1 });
+      await p.GroupChat.addAgents(chat, ['finn']); await settle();
+      A.eq(group(p).messages.map(m => m.content), expected(n).concat('the last word'), n + ' messages: only what somebody said is in the group');
+    }
+  }
   { // what the page has and the station does not show yet is not lost, and what both have is there once; files come along
     const { p, chat } = await long(150, undefined, i => i === 5 ? { attachments: [{ id: 'old', name: 'plan.txt', path: '.attachments/0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f.txt', kind: 'file' }] } : {});
     await p.send('one more'); await p.station.runs[0].end('done');

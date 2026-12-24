@@ -1451,15 +1451,16 @@ const GroupChat = (() => {
   const CREATE_BYTES = (2 << 20) - 16384, MESSAGE_MAX = 100000;   // (…of one message the station keeps that many characters, and says that it was cut)
   const cutShort = origin => (origin.history || []).some(m => m && m.truncated) || typeof HistoryFit !== 'undefined' && (origin.history || []).length >= HistoryFit.HISTORY_CAP;
   // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
-  // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
-  const dialogueHere = origin => (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error)));
+  // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom).
+  // Nor what a tool gave back, a reply without words, or what the station itself sent a run (a screen capture): the chat shows none of them
+  const isSaid = m => !!m && !m.truncated && !m.sys && !m.error && (m.role === 'user' || m.role === 'assistant') && !!(String(m.content || '').trim() || m.attachments?.length) &&
+    !(typeof TurnMerge !== 'undefined' && TurnMerge.stationSent && TurnMerge.stationSent(m));
+  const dialogueHere = origin => (origin.history || []).filter(isSaid);
   async function wholeDialogue(origin) {
     const unread = () => new Error('The earlier messages of this chat could not be read, so no group was made. Try again in a moment.');
     const all = await Workstreams.readForExport(origin, url => Harness.api.get(url)).catch(() => { throw unread(); });
     if (all && all.partial) throw unread();
-    const said = !all ? [] : all.rows.filter(m => m && (m.role === 'user' || m.role === 'assistant') && !m.sys && !m.error && (!m.kind || m.kind === 'turn') &&
-      (String(m.content || '').trim() || m.attachments?.length));
-    const mine = dialogueHere(origin), first = Math.min(...mine.map(m => Number(m && m.rowId) || Infinity));
+    const said = !all ? [] : all.rows.filter(isSaid), mine = dialogueHere(origin), first = Math.min(...mine.map(m => Number(m && m.rowId) || Infinity));
     if (first === Infinity) return said.length > mine.length ? said : mine;   // none of the page's rows names its place: the station's own copy is the chat
     // a message the page holds without its place yet (ahead of the first that has one) is not taken twice
     const loose = mine.slice(0, mine.findIndex(m => Number(m && m.rowId) === first)), same = m => m.role + '\n' + m.content, known = new Set(loose.map(same));
