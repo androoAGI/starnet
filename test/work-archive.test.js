@@ -51,6 +51,8 @@ const tests = {
     for (const [reply, jobs, says] of [
       [{ jobs: [{ id: 'c1', dockId: 'KEY_d0', enabled: true, state: 'scheduled', schedule: { kind: 'cron' } }] }, [], /Remove this workflow’s schedule before deleting it\./],
       [{ __status: 500 }, [], /Couldn’t check schedules\. Try again\./],
+      // the station lost its list of schedules and says so beside an empty one: nothing is known (12-24)
+      [{ jobs: [], degraded: { since: 1 } }, [], /Your saved schedules can’t be read, so one may still start this workflow\. Open Schedules to recover them\./],
       [{ jobs: [] }, [{ status: 'held' }], /A job of this workflow is not finished\. Finish or stop it first\./]]) {
       const w = await start();
       jobs.forEach((j, i) => w.jobs.set('job-' + i, { id: 'job-' + i, line: w.key, name: 'Weekly digest', startedAt: 1, runs: [], stages: [], ...j }));
@@ -61,6 +63,13 @@ const tests = {
       assert.ok(w.row(), 'still there'); assert.match(w.text(), says);
       assert.ok(w.keys().includes('Bring back'));
     }
+  },
+  async 'a workflow is not archived either while its schedules cannot be known'() {
+    const w = await start(); await w.press('[data-strip="archived"]'); await w.press('Bring back');
+    w.reply = url => url.includes('/api/cron') ? { jobs: [], degraded: { since: 1 } } : null;
+    await w.archive(w.key);
+    assert.equal(w.row().mode, 'saved', 'it stays'); assert.match(w.text(), /Open Schedules to recover them\./);
+    w.reply = null; await w.archive(w.key); assert.equal(w.row().mode, 'archived', 'and goes once the list can be read');
   },
   // F7: the page was drawn anew and nobody had the keyboard
   async 'the keyboard stays in the archived list'() {

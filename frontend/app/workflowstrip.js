@@ -789,7 +789,7 @@ const WorkflowStrip = (() => {
       const op=shelf.op={id}; paint();
       const due=await schedules(id), read=due===false && await get('/api/line-jobs?line='+encodeURIComponent(id)+'&limit=100').catch(()=>null);
       if(shelf.op!==op || !current() || d) return;
-      if(due!==false) return refuse(due?'Remove this workflow’s schedule before deleting it.':'Couldn’t check schedules. Try again.');
+      if(due!==false) return refuse(dueSays(due,'deleting it'));
       if(read?.status!==200 || !Array.isArray(read.j?.jobs)) return refuse('Couldn’t check this workflow’s jobs, so nothing was deleted. Try again.');
       if(pending(id) || read.j.jobs.some(j=>j.line===id && ['running','held','paused'].includes(j.status)))
         return refuse('A job of this workflow is not finished. Finish or stop it first.');
@@ -1590,19 +1590,19 @@ const WorkflowStrip = (() => {
         backTo(d);schedule();
       } else if (input?.sent) input.requestId=requestId;
     }
-    // Whether a schedule still starts this workflow (null: the list could not be read).
+    // Whether a schedule still starts this workflow (null: no answer; 'lost': the station lost its list, so an empty one proves nothing).
     async function schedules(key) {
       const jobs=await get('/api/cron').catch(()=>null);
       // a one-time schedule that had its turn is over however it ended: the scheduler never fires it again by itself (cron.js planTick)
       const over=j=>j.state==='completed' || j.enabled===false && j.schedule?.kind==='once' && !!j.lastRunAt && ['stopped','error'].includes(j.state);
-      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
+      return !Array.isArray(jobs?.j?.jobs)?null:jobs.j.degraded?'lost':jobs.j.jobs.some(j=>String(j.dockId).startsWith(key+'_d') && !over(j));
     }
     async function archive(view) {
       const l=line(), due=await schedules(l.key);
       if(d!==view || !current() || running() || d.dirty) return;
       if (due!==false) {
         d.options=false;
-        return warn(due?'Remove this workflow’s schedule before archiving.':'Couldn’t check schedules. Try again.');
+        return warn(dueSays(due,'archiving'));
       }
       const res=R.change(floor().st,env(),d,'archived',l.key);
       if (!res.ok) { d.options=false; return warn(res.msg); }
@@ -1615,6 +1615,8 @@ const WorkflowStrip = (() => {
       if (!strip) return;
       edits?.wire?.(strip); commit?.wire?.(strip);
       // The in-flight handler only accepts Stop. Match that in the rendered
+    const dueSays=(due,doing)=>due==='lost'?'Your saved schedules can’t be read, so one may still start this workflow. Open Schedules to recover them.':
+      due?'Remove this workflow’s schedule before '+doing+'.':'Couldn’t check schedules. Try again.';
       // controls, including keyboard edits that could cancel a draft test.
       if (testing()) {
         for (const el of strip.querySelectorAll('button, select, input:not([readonly]), textarea:not([readonly])')) {
