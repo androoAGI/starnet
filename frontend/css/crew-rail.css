@@ -202,7 +202,12 @@ body:not(.rows-inbox) #screen-game #left.cf-browse #cf-stack #workstreams > .ws-
 #screen-game #left.cf-browse #cf-stack #ws-wrap {flex:1;order:0!important;}
 #screen-game #left.cf-searching #cf-stack #ws-wrap {flex:none;overflow:visible;}
 #screen-game #left.cf-searching #cf-stack .ws-search-hit b {font-size:18px;}
-#screen-game #left.cf-searching #cf-stack .ws-search-hit small {font-size:16px;white-space:normal;overflow-wrap:anywhere;}
+/* Whose chat it is, then the words found: one line for a chat found by its title, at most three for one found by its text. */
+#screen-game #left.cf-searching #cf-stack .ws-search-hit small {font-size:16px;}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit:not([data-match=title]) small {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere;
+}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit .ws-agent-more {margin-left:.4em;}
 #screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
   content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
 }

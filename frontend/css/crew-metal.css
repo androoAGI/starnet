@@ -58,7 +58,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     border-radius: 9px; padding: 4px;
     & .ws-search-hit {
       padding: 8px; color: var(--deck-screen); line-height: 1.1;
-      & b, & small { display: block; }
+      & b { display: block; }
       & small { color: var(--deck-muted); margin-top: 3px; }
       &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); border-radius: 6px; }
     }

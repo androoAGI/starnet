@@ -73,11 +73,11 @@ A.ok(/ws\.id === Workstreams\.generalId\(\) \|\| !Workstreams\.setAgent\(ws\.id,
   W.init({ generalId: hero.id, activeId: hero.id, workstreams: [hero, direct, group, unknownGroup].map(w =>
     ({ ...w, kind: 'chat', title: 'Quartz', history: [] })) });
   const ctx = vm.createContext({
-    Workstreams: W, GroupChat: { membersOf }, railAgentFilter: null, railView: 'sessions',
+    Workstreams: W, GroupChat: { membersOf }, railAgentFilter: null, railView: 'sessions', agents: new Map(), U: { esc: String },
     el: id => id === 'ws-search' ? search : id === 'ws-search-results' ? out : null,
     document: { createElement: () => ({ dataset: {}, append() {} }) }
   });
-  vm.runInContext(A.fnBody(app, 'function railHasAgent(') + '\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+  vm.runInContext(['railHasAgent(', 'railAgentName(', 'railAgentLine(', 'railAgentColorAttr(', 'renderSessionSearch()'].map(n => A.fnBody(app, 'function ' + n)).join('\n'), ctx);
   const results = agent => {
     ctx.railAgentFilter = agent;
     ctx.renderSessionSearch();
