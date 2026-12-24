@@ -7,7 +7,7 @@
    work on it, so a workflow does not start a step that the next one cannot follow. Nothing is reserved, settled or let through here: the run's
    own check still stands behind it. */
 'use strict';
-const { runsAsCommand } = require('./routine-identity.js');
+const { startsAsCommand } = require('./routine-identity.js');
 const { LIMIT_NAMES } = require('./budget.js');
 const BINDING = 'spend';
 // what the record keeps of it (cron-driver noteHold): true after the wait is over too
@@ -20,7 +20,7 @@ const SAID = { charge: () => 'An earlier call had no settled charge, so it did n
 function makeSpendWait(d) {
   const last = new Map();   // schedule id -> its last answer, kept while a sign-in is asked again
   // a script or a command calls no model and is never refused
-  const callsModel = job => job.runsLine === true || !(job.noAgent === true || runsAsCommand(job.prompt, job.script) && !(job.contextFrom && job.contextFrom.length));
+  const callsModel = job => job.runsLine === true || !(job.noAgent === true || startsAsCommand(job));
   function refusedOn(route) {
     const on = d.account(route.provider), no = d.admit('run', { providerId: route.provider, account: on, agentId: route.agentId, attended: false });
     if (!no) return null;

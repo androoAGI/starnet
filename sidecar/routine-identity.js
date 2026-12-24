@@ -11,6 +11,8 @@
 
      routineRunIdentity(job, firedAt) -> { cronJobId, cronJobName, recipeId?, idempotencyScope }
      runsAsCommand(promptText, script) -> bool
+     startsAsCommand(job)              -> bool   the same, read off a schedule before it fires: one that takes another schedule's result
+                                                 gets it put in front of its prompt, so its '/' is not the first character any more
      isRoutineTrigger(trigger) -> bool — a run the routine fired: 'schedule' (the clock) or 'manual' (Run Now, pressed by hand).
        Run Now labels its runs 'manual' (agent.run.start, the run row) but runs the scheduled fire's real unattended path, so
        every routine-only rule (routine.notepad, the widget publish grant, the images refusal hint, the routine history row)
@@ -49,8 +51,12 @@ function runsAsCommand(promptText, script) {
   return String(promptText == null ? '' : promptText).charAt(0) === '/' && !script;
 }
 
+function startsAsCommand(job) {
+  return runsAsCommand(job.prompt, job.script) && !(job.contextFrom && job.contextFrom.length);
+}
+
 function isRoutineTrigger(trigger) {
   return trigger === 'schedule' || trigger === 'manual';
 }
 
-module.exports = { routineRunIdentity, runsAsCommand, isRoutineTrigger };
+module.exports = { routineRunIdentity, runsAsCommand, startsAsCommand, isRoutineTrigger };

@@ -86,6 +86,7 @@ each(floor(['I>a>b']), 'a', [['', null], ['b', 'b']], 'a line that ends at its l
   // a schedule whose first step runs a script or a slash command: no model is asked there, so that step needs no desk. The next one does
   const first1 = extra => desks.ofJob({ runsLine: true, agentId: 'b', dockId: 'b', prompt: 'Check the facts', ...extra }), early = extra => desks.ofJob({ runsLine: true, agentId: 'a', dockId: 'a', prompt: 'Go', ...extra });
   A.eq([first1().dock, first1({ noAgent: true, script: 'x.js' }), first1({ prompt: '/usage' }), first1({ prompt: '/usage', script: 'x.js' }).dock, early({ noAgent: true }).dock], ['b', null, null, 'b', 'b'], 'a first step without a model needs no desk');
+  A.eq([(first1({ prompt: '/usage', contextFrom: ['j1'] }) || {}).dock, first1({ prompt: '/usage', contextFrom: [] })], ['b', null], 'a command behind another schedule\'s result is a message to the model');
   // a chat whose messages the line's own channel rules take: the rules answer for the step without a desk, and only to a message meant for them
   let ids = 0, sent = 0;
   const rules = makeTriggerRunner({ plan: () => plan, noDesk: desks.blocked, load: () => ({}), save: () => {}, now: () => 100, newId: () => 'idabcdefg' + (++ids), makeHub: () => ({ onInbound: () => { sent++; } }) });

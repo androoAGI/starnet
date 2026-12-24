@@ -35,7 +35,7 @@ const Authorize = require('../authorize.js');
 const ProjectTools = require('../capability/project-tools.js');
 const { resolveTools } = require('../capability/resolve.js');
 const { isOutside } = require('../agy/steps.js');
-const { runsAsCommand } = require('../routine-identity.js');
+const { startsAsCommand } = require('../routine-identity.js');
 const { crewedDocksOnLine } = require('./trigger-runner.js');
 const { DIRV, key, outLanes, splitLanes, loopLanes } = Pipeline._internals;
 
@@ -134,7 +134,7 @@ function makeLineDesks(d) {
   return {
     missing,
     // a first step that only runs a script or a slash command asks no model and needs no desk; the steps after it do
-    ofJob: job => (job && job.runsLine === true ? missing(job.agentId, job.dockId, job.provider, job.noAgent === true || runsAsCommand(job.prompt, job.script)) : null),
+    ofJob: job => (job && job.runsLine === true ? missing(job.agentId, job.dockId, job.provider, job.noAgent === true || startsAsCommand(job)) : null),
     blocked: lineId => { const m = missingOn(lineId); return m && sentence(m); },
     refusal: (lineId, did, again) => { const m = missingOn(lineId); return m && whole(cannot(m, did, again)); },
     testRefusal(agentId, dockId, steps) { const m = missing(agentId, dockId); return m && (!steps || steps.some(s => s.dockId === m.dock)) ? whole(cannot(m)) : null; },
