@@ -448,7 +448,7 @@ async function runR7Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
       const stopPress = body ? await press([start, ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'cancelled', outcome: 'stopped' }]], { runId: 'rn1', outcome: 'stopped' }) : [];
       const linePress = body ? await press([start, ['agent.token', { runId: 'rn1', delta: 'stage one draft' }], ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'done', outcome: 'succeeded' }]], { runId: 'rn1', outcome: 'stopped' }) : [];
       const cleanPress = body ? await press([start, ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'done', outcome: 'succeeded' }]], { runId: 'rn1', outcome: 'succeeded' }) : [];
-      A.ok(stopPress[0] === 'routine stopped before it finished' && stopPress[1] === '' && linePress[0] === 'routine stopped before it finished' && cleanPress[0] === 'routine ran' && cleanPress[1] === 'good',
+      A.ok(stopPress[0] === 'schedule stopped before it finished' && stopPress[1] === '' && linePress[0] === 'schedule stopped before it finished' && cleanPress[0] === 'schedule ran' && cleanPress[1] === 'good',
         'review r7: Run Now says a stop as a stop — its own, or its work line\'s by the fire\'s receipt — never a red warn or a green "routine ran" (got ' + JSON.stringify({ stopPress, linePress, cleanPress }) + ')');
     }
 

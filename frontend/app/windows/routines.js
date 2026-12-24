@@ -740,7 +740,7 @@
       propBtn.disabled = true; sfx('click');
       try {
         const r = await AutoJobStore.propose();
-        if (r && r.scheduled) { notify(r.scheduled + ' schedule' + (r.scheduled === 1 ? '' : 's') + ' scheduled', 'good'); refresh(); }
+        if (r && r.scheduled) { notify(r.scheduled + ' schedule' + (r.scheduled === 1 ? '' : 's') + ' added', 'good'); refresh(); }
       } catch (_) {} finally { propBtn.disabled = false; }
     });
 

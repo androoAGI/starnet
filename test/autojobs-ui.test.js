@@ -17,6 +17,7 @@ const { AutoJobStore } = require('../frontend/app/autojobstore.js');
 A.ok(/id="rt-propose"/.test(src), 'the ROUTINES panel has a propose-standing-jobs button (#rt-propose)');
 // it routes through the store's propose() (not some ad-hoc path).
 A.ok(/AutoJobStore\.propose\(/.test(src), 'the button calls AutoJobStore.propose()');
+A.ok(/r\.scheduled \+ ' schedule' \+ \(r\.scheduled === 1 \? '' : 's'\) \+ ' added'/.test(src), 'the toast says "2 schedules added", never "schedules scheduled"');
 // it is guarded so a missing store degrades, never throws.
 A.ok(/typeof AutoJobStore\s*[!=]==\s*'undefined'/.test(src), 'the handler guards on AutoJobStore being present');
 // after scheduling it refreshes the routines list so new jobs appear inline.

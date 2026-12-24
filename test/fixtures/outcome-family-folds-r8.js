@@ -397,8 +397,8 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
       const start = ['agent.run.start', { agentId: 'agent', runId: 'rn1', trigger: 'manual' }];
       const blocked = body ? await press([start, ['agent.run.error', { runId: 'rn1', message: 'the provider blocked this request', failureCode: 'content_policy_blocked' }], ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'error' }]]) : [];
       const asked = body ? await press([start, ['agent.run.end', { agentId: 'agent', runId: 'rn1', reason: 'clarifying', outcome: 'asked' }]]) : [];
-      A.ok(!!body && !/routine run failed/.test(blocked[0] || '') && /declined/.test(blocked[0] || '') && /asked a question/.test(asked[0] || ''),
-        'review r8: RUN NOW says a provider safety block as the refusal it is and a question as one, never "routine run failed" (got ' + JSON.stringify({ blocked, asked }) + ')');
+      A.ok(!!body && !/schedule run failed/.test(blocked[0] || '') && /declined/.test(blocked[0] || '') && /asked a question/.test(asked[0] || ''),
+        'review r8: RUN NOW says a provider safety block as the refusal it is and a question as one, never "schedule run failed" (got ' + JSON.stringify({ blocked, asked }) + ')');
     }
 
     // r8.15 A LOOP PASS (sidecar/loopjob-store.js settleIteration + loopjob-driver's unfinished hand-off + the LOOPS history; review r8 sweep): a pass
