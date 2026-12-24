@@ -7234,7 +7234,7 @@ const Build = (() => {
     if (ev.key === 'Shift') { escExitArmedAt = 0; if (tool === 'select' && !drag && hoverHandle < 0 && cv) cv.style.cursor = cursorFor(true); return; }
     // A HELD KEY IS ONE PRESS: its repeats never answer what the first press asked (delete, cut, leave). Only the arrows, undo and redo go on.
     if (ev.repeat && !/^Arrow/.test(ev.key) && !((ev.ctrlKey || ev.metaKey) && /^[zy]$/i.test(ev.key))) { if (/^([/a-z0-9]|Delete|Backspace)$/i.test(ev.key)) ev.preventDefault(); return; }
-    if (ev.key === 'Escape') {
+    if (ev.key === 'Escape') { sendCutArm = null;   // ESC is a no to an open AGAIN TO CONFIRM
       // close the TOPMOST card through ITS OWN close path (which saves what that card saves — an unsaved
       // job brief / line name / room rename). markSeen() belongs to the first-run card ALONE, and that
       // card's own registered path is what does it: `.refit-guide` is shared by eight cards, so matching

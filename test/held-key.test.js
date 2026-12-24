@@ -105,6 +105,13 @@ for (const [name, key, o] of [['Delete', 'Delete', {}], ['Backspace', 'Backspace
   A.ok(f.s.undo().ok && !!f.s.propById(f.dock), '…and Undo puts it back');
 }
 {
+  const f = floor({ scheduled: true }); f.ctx.selectedPropId = f.dock;
+  f.key('Delete'); f.key('Escape'); A.eq(f.ctx.selectedPropId, null, 'Escape after the warning lets the piece go');
+  f.ctx.selectedPropId = f.dock; f.key('Delete');
+  A.ok(!!f.s.propById(f.dock) && f.said.length === 2, 'Escape was a no: picking the same piece again and pressing Delete once asks again');
+  f.key('Delete'); A.ok(!f.s.propById(f.dock), '…and the second press takes it');
+}
+{
   const f = floor({ card: true }); f.ctx.selectedRoomId = f.room;
   f.hold('Escape');
   A.eq([f.ctx.cardTop(), f.ctx.selectedRoomId, f.left], [false, f.room, 0], 'a held Escape closes the card and nothing under it');
