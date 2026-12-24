@@ -71,7 +71,7 @@ A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name:
   A.ok(at > 0 && form.length > 1000, 'openEdit is found');
   A.ok(/<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas"/.test(form), 'EDIT carries the create form\'s upstream field');
   A.ok(/contextEl\.value = Array\.isArray\(job\.contextFrom\) \? job\.contextFrom\.join\(', '\) : '';/.test(form), 'it opens on the saved list');
-  A.ok(/const ctx = contextEdit\(job\.contextFrom, contextEl\.value\);/.test(form) && /if \(ctx\.changed\) patch\.contextFrom = ctx\.list;/.test(form), 'and sends contextFrom only when it changed');
+  A.ok(/const shown = \{[^\n]*contextFrom: job\.contextFrom \|\| \[\] \};/.test(form) && /const ctx = contextEdit\(shown\.contextFrom, contextEl\.value\);/.test(form) && /if \(ctx\.changed\) patch\.contextFrom = ctx\.list;/.test(form), 'and sends contextFrom only when it changed');
   A.ok(/\('contextFrom' in patch && ctx\.adds\.length > 0\)/.test(form), 'only a NEW upstream asks the desk to keep the routine\'s permissions');
   A.ok(form.indexOf("const savedAs = (got, want) => Array.isArray(want) ? JSON.stringify((Array.isArray(got) ? got : []).map(String)) === JSON.stringify(want) : got === want;") > 0 &&
     /Object\.keys\(patch\)\.some\(k => !savedAs\(result\.job\[k\], patch\[k\]\)\)/.test(form), 'the read-back compares a list by its items');

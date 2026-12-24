@@ -185,6 +185,13 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     A.ok(/^Not saved: .*changed somewhere else.*Its runs now ask for: “Only Boston\.” Save again to replace that with what you have here, or cancel to keep it\.$/.test(b.said()), 'it says what stands there: ' + b.said());
     await b.save();
     A.eq(jobs[0].prompt, 'Include New York and Denver.', 'pressed again with that in view: it is replaced');
+    // told about the newer text, the person types the text this form opened with: that is a change now, and it is saved (R12-59)
+    const d = open({ ...jobs[0] }, station), was = jobs[0].prompt; jobs[0].prompt = 'Only Boston.';
+    d.type('[data-edit-prompt]', 'Something else.'); await d.save(); d.type('[data-edit-prompt]', was); await d.save();
+    A.eq(jobs[0].prompt, was, 'the opening text again: saved over the newer one, not closed as if nothing had changed');
+    const e = open({ ...jobs[0] }, station); jobs[0].prompt = 'Only Boston.';
+    e.type('[data-edit-prompt]', 'Something else.'); await e.save(); const sent = e.posts.length; e.type('[data-edit-prompt]', 'Only Boston.'); await e.save();
+    A.eq([e.posts.length, jobs[0].prompt], [sent, 'Only Boston.'], 'typed what stands there already: nothing to send'); jobs[0].prompt = was;
     c.type('[data-edit-name]', 'Mornings'); c.type('[data-edit-context]', ''); await c.save();
     A.eq([jobs[0].name, jobs[0].prompt], ['Mornings', 'Include New York and Denver.'], 'a form that changed another field is not held up');
     const gone = { ...jobs[0], contextFrom: ['up1'] };

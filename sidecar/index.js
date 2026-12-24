@@ -19122,7 +19122,7 @@ async function createCronJobFromSpec(body, opts) {
 // POST /api/cron/update — edit fields + pause/resume (folded via an `enabled` flag in the patch). body: { id, patch }
 function handleCronUpdate(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  readBody(req, 1 << 16).then(async raw => {
+  readBody(req, 3 << 16).then(async raw => {   // an edit form sends the old text along with the new one
     let body; try { body = JSON.parse(raw) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     if (body.workflowEdit) return require('./workflow-edit.js').handle(body.workflowEdit, {
       json, jobs: () => cronJobs, read: () => saveStore.loadState('agent'), withCronWrite, leases: cronDriver.leases,

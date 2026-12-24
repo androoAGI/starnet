@@ -898,8 +898,8 @@
         if (editSaving) return;
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
         if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
-        const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(job.prompt) ? job.prompt || '' : promptEl.value.trim();
-        const ctx = contextEdit(job.contextFrom, contextEl.value);
+        const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(shown.prompt) ? shown.prompt : promptEl.value.trim();
+        const ctx = contextEdit(shown.contextFrom, contextEl.value);
         const error = !name ? 'give this routine a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this routine') : '')
           || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a routine ID' : ctx.list.length > CONTEXT_MAX ? 'a routine can read from at most ' + CONTEXT_MAX + ' others' : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
@@ -907,10 +907,10 @@
         // Only send changed fields. An agent may have edited the other field since this form opened;
         // posting both old values would silently undo that newer edit.
         const patch = {};
-        if (name !== (job.name || '')) patch.name = name;
-        if (prompt !== (job.prompt || '')) patch.prompt = prompt;
+        if (name !== shown.name) patch.name = name;
+        if (prompt !== shown.prompt) patch.prompt = prompt;
         const agentEl = host.querySelector('[data-edit-agent]');
-        if (agentEl && agentEl.value && agentEl.value !== curAgent) patch.agentId = agentEl.value;
+        if (agentEl && agentEl.value && agentEl.value !== (shown.agentId || 'agent')) patch.agentId = agentEl.value;
         if (flowAgent) patch.agentId = flowAgent;
         if (ctx.changed) patch.contextFrom = ctx.list;   // sent only when changed, like the fields above
         if (!Object.keys(patch).length) { closeEdit(); return; }
@@ -935,7 +935,7 @@
             errorEl.textContent = 'Not saved: this routine was changed somewhere else while this form was open. ' + (response.j.fields || []).map(k => nowSays[k] ? nowSays[k](now[k]) : '').filter(Boolean).join(' ') +
               ' Save again to replace that with what you have here, or cancel to keep it.';
             errorEl.hidden = false; sfx('bad');
-            for (const k of response.j.fields || []) shown[k] = now[k];
+            for (const k of response.j.fields || []) shown[k] = now[k] || (k === 'contextFrom' ? [] : '');
             return;
           }
           if (holds && !response.ok && (response.code === 'desk_confirm_required' || response.code === 'desk_only' || response.code === 'desk_locked')) {

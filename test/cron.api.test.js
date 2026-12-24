@@ -221,6 +221,11 @@ function boot(port, workspaces, attemptsLeft) {
     A.eq(both.map(r => r.status).sort(), [200, 409], 'two forms sent at the same moment: one is saved, the other is told');
     const back = await form('Renamed brief', { name: both.find(r => r.status === 200).body.job.name });
     A.ok(back.status === 200 && back.body.job.name === 'Renamed brief', 'a form that is up to date saves');
+    // the old text rides along with the new one: two long texts still fit (R12-57)
+    const long = c => c.repeat(40000), one = await j('POST', '/api/cron/update', { id, patch: { prompt: long('a') } });
+    const two = await j('POST', '/api/cron/update', { id, patch: { prompt: long('b') }, was: { prompt: long('a') } });
+    A.eq([one.status, two.status, two.body.job && two.body.job.prompt === long('b')], [200, 200, true], 'a very long routine can still be edited: ' + JSON.stringify(two.body).slice(0, 160));
+    await j('POST', '/api/cron/update', { id, patch: { prompt: now.prompt } });
     const updMissing = await j('POST', '/api/cron/update', { id: 'nope', patch: { name: 'z' } });
     A.eq(updMissing.status, 404, 'update of an unknown id -> 404');
     const updBadAgent = await j('POST', '/api/cron/update', { id, patch: { agentId: 'bad agent!' } });
