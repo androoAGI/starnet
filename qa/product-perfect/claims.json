@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "27ec74d7fedddd8b0eb7b5a9690ade1f6289fc97",
+    "sourceCommit": "1f76bea16b0d576cd96d950bc45f9d45707aa7d3",
     "pathSetSha256": "d0a8ea231418c45a3d82ba91b49e9dc99ba43cd36c43b138ae35e044d573b01f",
     "files": [
       {
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 16586,
-        "sha256": "427846c56e4aefc159b27c2a68c7efa738baa1194ff6785175a15dde8bc86417"
+        "bytes": 16778,
+        "sha256": "d94552ceb31a80ee820ac03c2439bab09e1b1fea0d1e91c52e1b32e0827c98db"
       },
       {
         "path": "TERMS.md",
@@ -2600,8 +2600,8 @@
       },
       {
         "path": "frontend/app/harness.js",
-        "bytes": 188539,
-        "sha256": "155fad63ada4fadb1a365eb3194c00dcc5d658f2df7136c4ef518598d394a052"
+        "bytes": 191231,
+        "sha256": "d4540d8ff0fcc3387470ce32b312ca382d8dd92d296914dcaf023fca00ccdbc9"
       },
       {
         "path": "frontend/app/hint.js",
@@ -2640,8 +2640,8 @@
       },
       {
         "path": "frontend/app/improvecommit.js",
-        "bytes": 12402,
-        "sha256": "c23bddf7d0947a9b84e008dbf1cc2ae670f5bce1250710777ff5578f3325606b"
+        "bytes": 12594,
+        "sha256": "edd25a60e5c7d3c1fa516aa9cdc5b562e8c1d8f5d5fddbe5dd164e17e6f9024f"
       },
       {
         "path": "frontend/app/industrialtextures.js",
@@ -3090,8 +3090,8 @@
       },
       {
         "path": "frontend/app/quitguard.js",
-        "bytes": 9240,
-        "sha256": "5c1ea5b2882850200158e49475a1d2d5b28a8eaf897b095c15ef0eb64d8b2833"
+        "bytes": 10982,
+        "sha256": "44ca39126172e3ad72f89216ffc1fd97a9b7fc9f36b467d8c34218502f7fc800"
       },
       {
         "path": "frontend/app/railicons.js",
@@ -3455,8 +3455,8 @@
       },
       {
         "path": "frontend/app/stripmodel.js",
-        "bytes": 20784,
-        "sha256": "f8c0798c21a7c9aab931253012a33fc33655636959c2146c08493fa72327ef0f"
+        "bytes": 23206,
+        "sha256": "9ea9bc47fe93ce8964331037c13b20dd122f06c4031960ed58a7019a91e40e8a"
       },
       {
         "path": "frontend/app/study.js",
@@ -3585,8 +3585,8 @@
       },
       {
         "path": "frontend/app/updates.js",
-        "bytes": 49484,
-        "sha256": "ed9bf78b1c8144d319fa8ec134f87da9bd4481a9d55d7c9670e51460e211311c"
+        "bytes": 52706,
+        "sha256": "0ac8362c78d40d02c50549fe588cd454e2fac1a3bbdc09fd8df5bf3d4e475296"
       },
       {
         "path": "frontend/app/userprops.js",
@@ -3690,8 +3690,8 @@
       },
       {
         "path": "frontend/app/windows/routines.js",
-        "bytes": 110699,
-        "sha256": "5e5dec3ba052f51946d64c9752adf8ba4e6e95efe40b5d6f4bd085695a7f5456"
+        "bytes": 110798,
+        "sha256": "e2be4ad9e353dcf3862c69769a5e0c0f60ca5235b117958b6d67aa387d9b566b"
       },
       {
         "path": "frontend/app/windows/trophies.js",
@@ -3700,8 +3700,8 @@
       },
       {
         "path": "frontend/app/windows/workflows.js",
-        "bytes": 204110,
-        "sha256": "8f58ce6522fedca749098fa7dd02697334da5e04cde5da933b9a235bda43330f"
+        "bytes": 204393,
+        "sha256": "0cdbe8b341ab1345f9ec5ef67a3a16a0c5da81e080df6284e5a286c49873a452"
       },
       {
         "path": "frontend/app/workactivity.js",
@@ -3715,8 +3715,8 @@
       },
       {
         "path": "frontend/app/workflowedit.js",
-        "bytes": 9642,
-        "sha256": "93d1f7032699ebd63d8694082f8843534d20f3ad3a718e3a5ff89ff3e81b7e21"
+        "bytes": 13571,
+        "sha256": "f0194421ed62d238d688829df51b46184efa5c01968921b8b8265a803500b9e5"
       },
       {
         "path": "frontend/app/workflowimprove.js",
@@ -3740,8 +3740,8 @@
       },
       {
         "path": "frontend/app/workflowstrip.js",
-        "bytes": 104560,
-        "sha256": "f9748c065fceb6b4fef06efec648046cf592a5bdd6ebf67e9192aeab146acdb8"
+        "bytes": 109067,
+        "sha256": "11f75a9680a0c879a3dabb3e4b4a22edbfca0cb52cbc9459141580de6463f523"
       },
       {
         "path": "frontend/app/workflowtakeoverstore.js",
@@ -4260,8 +4260,8 @@
       },
       {
         "path": "frontend/css/workflow-strip.css",
-        "bytes": 30049,
-        "sha256": "ed473bb9d91dca8e67dac532f41178f9f3e0ebdbb13738c94fae041cba2470a0"
+        "bytes": 30171,
+        "sha256": "ba4013dd0a2b4f5f8eaab081970d1ea064abe5c7c264eb36054055df48208988"
       },
       {
         "path": "frontend/css/workflow-studio.css",
