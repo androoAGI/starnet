@@ -7232,6 +7232,8 @@ const Build = (() => {
     // Shift over a piece turns the pointer into the move cursor (Shift+drag moves any piece) — and back when it is let go
     // (Shift is still "any other key": it disarms a pending Esc-to-exit first — a Shift+click after one Esc never leaves BUILD MODE)
     if (ev.key === 'Shift') { escExitArmedAt = 0; if (tool === 'select' && !drag && hoverHandle < 0 && cv) cv.style.cursor = cursorFor(true); return; }
+    // A HELD KEY IS ONE PRESS: its repeats never answer what the first press asked (delete, cut, leave). Only the arrows, undo and redo go on.
+    if (ev.repeat && !/^Arrow/.test(ev.key) && !((ev.ctrlKey || ev.metaKey) && /^[zy]$/i.test(ev.key))) { if (/^([/a-z0-9]|Delete|Backspace)$/i.test(ev.key)) ev.preventDefault(); return; }
     if (ev.key === 'Escape') {
       // close the TOPMOST card through ITS OWN close path (which saves what that card saves — an unsaved
       // job brief / line name / room rename). markSeen() belongs to the first-run card ALONE, and that
@@ -7266,6 +7268,8 @@ const Build = (() => {
       sfx(r.ok ? 'click' : 'bad'); floatHistory(r, ev.shiftKey ? 'REDID' : 'UNDID'); return;
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); dropPickOff(); const r = station.redo(); sfx(r.ok ? 'click' : 'bad'); floatHistory(r, 'REDID'); return; }
+    // Ctrl, Cmd or Alt with a tool's key is another shortcut (Ctrl+0 is the text size), never the tool. (Ctrl+R stays stopped: a reload would drop the edit)
+    if ((ev.ctrlKey || ev.metaKey || ev.altKey) && /^[/frqmb0-9]$/i.test(ev.key)) { if (/^r$/i.test(ev.key)) ev.preventDefault(); return; }
     if (ev.key === '/') { ev.preventDefault(); focusPropSearch(); return; }
     if (ev.key === 'f' || ev.key === 'F') { fitCamera(); return; }
     // THE HAND: R mid-drag flips the belt's corner; Q picks up one like the piece under the pointer (Q again puts it down)

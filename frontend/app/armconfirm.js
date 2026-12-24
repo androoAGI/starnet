@@ -23,6 +23,9 @@
    `.armed` class + data-armed for styling parity with the existing sites); a second click within the
    window confirms and calls onConfirm; no second click and it silently disarms. Returns a disposer.
 
+   HELD KEYS (0.17.0): this file also holds the page's one rule that a held Enter or Space is ONE press (heldPress below),
+   for these buttons and for every row menu and key that asks twice in its own way.
+
    UMD: an `ArmConfirm` global in the browser; module.exports under node (pure logic is unit-testable via a
    fake button, but it needs no DOM to load). */
 'use strict';
@@ -102,5 +105,20 @@
     };
   }
 
-  return { wire, DEFAULT_TIMEOUT };
+  /* A HELD KEY NEVER ANSWERS WHAT IT ASKED. Holding Enter on a focused key makes the browser click it again with every automatic
+     repeat: the first press asked SURE?, the same hold said yes, and a chat, a schedule or the whole floor was gone in half a second.
+     It also pressed whatever the first press had put the keyboard on (a menu's first entry, a confirmation's yes). So a repeat stops
+     here, before any handler and before the browser's own click; a second press is a new press and works at once. Only keys and menu
+     entries: a repeat in a text field, on the floor or in a web page an agent shows belongs to that. */
+  const PRESSABLE = 'button, summary, a[href], input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], [role="button"], [role^="menuitem"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
+  function heldPress(e) {
+    if (!e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const t = e.target;
+    if (!t || typeof t.matches !== 'function' || !t.matches(PRESSABLE)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', heldPress, true);
+
+  return { wire, heldPress, DEFAULT_TIMEOUT };
 });
