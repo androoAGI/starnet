@@ -22,7 +22,7 @@ function station(crew) {
   const st = M.create(M.defaultDoc(222)), kept = new Map(), key = 'starnet.layoutBackup.' + st.doc().meta.createdAt;
   for (let i = 0; i < crew; i++) A.ok(st.ensureWorkstation('crew' + i).ok, 'crew ' + i + ' has a desk');
   const panel = selected => {
-    const c = { apply: {}, backupButton: {}, status: {}, armed: false, selected, station: st, backupKey: key, WorldModel: M, BuildShare, fitCamera() {}, closeP() {}, sfx() {}, currentPresetExample: () => null,
+    const c = { apply: {}, backupButton: {}, status: {}, armed: false, selected, station: st, backupKey: key, WorldModel: M, BuildShare, opts: null, fitCamera() {}, closeP() {}, sfx() {}, currentPresetExample: () => null,
       localStorage: { getItem: k => kept.has(k) ? kept.get(k) : null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) } };
     vm.runInNewContext(code, c); return c;
   };
