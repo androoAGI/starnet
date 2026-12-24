@@ -201,6 +201,8 @@ function makeGroupSessions(d) {
     const scope = projectRoot ? { projectRoot } : {};
     // crew an agent brought in at the Commander's request: the lead gets the next turn, to hand them their parts
     const kickoff = b.kickoff ? text(b.kickoff, 1000).trim() : '';
+    // the chat it was made from is longer than one request: how many of its oldest messages are only there (group-chat.js wholeDialogue)
+    const earlier = b.earlier && Number.isSafeInteger(b.earlier.count) && b.earlier.count > 0 ? { count: b.earlier.count, chatId: identifier(b.earlier.chatId) } : null;
     const conversionFingerprint = conversionKey ? createHash('sha256').update(JSON.stringify({ history: b.history || [], originalAgentId: b.originalAgentId || leadId, members: ids, leadId, title: b.title || 'Group chat', instructions: b.instructions || '', ...scope })).digest('hex') : null;
     const sameConversion = g => conversionKey && g.conversionKey === conversionKey && g.conversionFingerprint === conversionFingerprint && !g.deleted;
     const existing = committed().groups[id];
@@ -236,7 +238,7 @@ function makeGroupSessions(d) {
       }
       const g = { id, title: text(b.title || 'Group chat', 80), members: ids, leadId, ...scope, ...(why ? { projectGone: { root: text(b.projectRoot, 4096), why } } : {}),
         questions: [], instructions: text(b.instructions, 8000), maxTurns: 6, revision: 1, paused: false,
-        messages: [], turns: [], artifacts, ...(conversionKey ? { conversionKey, conversionFingerprint } : {}), createdAt: d.now(), updatedAt: d.now() };
+        messages: [], turns: [], artifacts, ...(conversionKey ? { conversionKey, conversionFingerprint } : {}), ...(earlier ? { earlier } : {}), createdAt: d.now(), updatedAt: d.now() };
       // Explicit direct-session conversion: preserve historical author labels as context only.
       for (const { source: m, artifactIds, missing } of imported) {
         let body = String(m.content || '') + (missing.length ? (m.content ? '\n' : '') + missing.join('\n') : '');
@@ -994,6 +996,7 @@ function makeGroupSessions(d) {
       await ready;
       // updatedAt + what is waiting on the Commander, so a group you are NOT looking at can still light its rail row
       const row = g => ({ id: g.id, title: g.title, members: g.members.slice(), leadId: g.leadId, updatedAt: g.updatedAt, paused: !!g.paused,
+        newsAt: Math.max(0, g.messages.at(-1)?.at || 0, ...g.turns.map(t => t.endedAt || 0)),   // the last thing there is to read (updatedAt: any change)
         ...(g.projectRoot ? { projectRoot: g.projectRoot } : {}),
         approvals: g.turns.filter(t => t.state === 'waiting for approval').length,
         questions: (g.questions || []).filter(q => q.state === 'pending').length,

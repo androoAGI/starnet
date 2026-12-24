@@ -1427,7 +1427,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e), to: e.to })), held: id => heldBack.has(id), note: sayHere, redraw: () => { if (log) { log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus(); maybeEmptyState(); } } });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1618,7 +1618,6 @@ const Chat = (() => {
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
     const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
-    const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
     if (!t && !hasStaged) return;
@@ -1648,6 +1647,7 @@ const Chat = (() => {
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('paste kept — selected model context is too small', 'warn');
       return;
     }
+    if (!heard && pendingAtts.some(e => e && e.status === 'error')) return sayHere(Composer.missing(pendingAtts));   // a file that could not be uploaded: the message waits in the box, it never goes without it
     if (t && !heard) recordSent(t);
     if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
       const id = activeWs ? activeWs.id : null, asked = setupQuestion(), answered = id ? Composer.asking(id, t, true) : () => {};   // kept until its last words are in: StarNet can close meanwhile
@@ -1661,33 +1661,20 @@ const Chat = (() => {
     }
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
-    // still mid-run, the backend said no) keeps the words in the box and says why.
-    const pulled = activeWs && activeWs.conversationMode !== 'group' && t && typeof GroupChat !== 'undefined' && GroupChat.mentionTargets ? GroupChat.mentionTargets(t, activeWs) : [];
-    if (pulled.length) {
-      const g = await GroupChat.startWith(pulled);
-      const ws = g && Workstreams.get(g.id);
-      if (!ws || activeWs?.id !== ws.id) return;
-      recordSent(t);   // said in the group: ↑ brings it back there
-      if (hasStaged) await settleAttachments();
-      if (activeWs?.id !== ws.id) return;   // you moved on while the files uploaded: the message stays in the box
-      const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
-      stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
-      const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
-      if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
-      return;
-    }
-    if (heard && activeWs && !interview) {   // they leave the box now, with the files, and go when the rest is in
+    // still mid-run, the backend said no) puts the words back in the box and says why.
+    const forGroup = activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined', uploading = pendingAtts.some(e => e && e.status === 'uploading');
+    /* A MESSAGE OWNS ITS WORDS AND FILES FROM ENTER. One that cannot go yet leaves the box with all it was entered with; what is typed, attached or picked after that is the next one's (0.17.0 review, F1 and F9). */
+    const hold = group => {
       const files = pendingAtts;
       pendingAtts = []; renderAttachStrip(); input.value = ''; closeSlash(); autoGrowInput();
-      holdForUploads(activeWs, t, files, heard); stepOfferAside('turn');
-      return;
-    }
-    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
-      const ws = activeWs;
-      if (hasStaged) await settleAttachments();
-      if (activeWs?.id !== ws.id || focusVersion !== submissionFocusVersion) return;
-      const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
+      holdForUploads(activeWs, t, files, heard, group); stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
+    };
+    const pulled = activeWs && activeWs.conversationMode !== 'group' && t && typeof GroupChat !== 'undefined' && GroupChat.mentionTargets ? GroupChat.mentionTargets(t, activeWs) : [];
+    if (pulled.length) return hold(GroupChat.startWith(pulled).then(g => g && GroupChat.order(t, g)));
+    if (heard && activeWs && !interview) return hold(forGroup ? GroupChat.order(t) : null);   // they leave the box now, with the files, and go when the rest is in
+    if (forGroup) {
+      if (uploading || (queued.get(activeWs.id) || []).length) return hold(GroupChat.order(t));
+      const ws = activeWs, atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
       stepOfferAside('turn');   // a group turn never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
@@ -1706,18 +1693,8 @@ const Chat = (() => {
       if (!(await answerPendingAsk(ws, t))) Composer.back(ws.id, t);
       return;
     }
-    // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
-    if (pendingAtts.some(e => e && e.status === 'uploading')) {
-      const files = pendingAtts;
-      pendingAtts = [];
-      renderAttachStrip();
-      input.value = ''; closeSlash(); autoGrowInput();
-      holdForUploads(activeWs, t, files);
-      stepOfferAside('turn');
-      return;
-    }
+    if (uploading) return hold();
     const atts = takeAttachments();   // snapshot the READY refs + clear the composer strip
-    if (!t && !atts.length) return;   // everything failed to upload and there's no text → nothing to send
     input.value = ''; closeSlash(); autoGrowInput();   // COMPOSER: collapse back to one line after a send
     if (isBusy() || (queued.get(activeWs.id) || []).length) {
       enqueue(t, atts); stepOfferAside('turn'); if (t) typedTaskCompletesHandoff(t, activeWs);
@@ -1811,11 +1788,6 @@ const Chat = (() => {
     window.addEventListener('blur', reset);
   }
   function handleFiles(files) { Composer.attach(files); }
-  // Wait for pending uploads to settle before sending so an in-flight attachment cannot disappear.
-  async function settleAttachments() {
-    const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
-    if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
-  }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
     if (typeof Composer !== 'undefined') Composer.touched(true);
@@ -2377,21 +2349,8 @@ const Chat = (() => {
      rail's repaint (renames, a first message's auto-title, group membership) call paintTitle. Two owners borrow it and
      hand it back: a PROJECT HOME (project-home.js) while it is shown, and the HUD's ACTIVITY view (hudmode.js titleWas)
      — on exit each calls paintTitle again. A title names WHICH conversation, never run state (comms-header-no-run-state).
-     An untitled group reads like its rail row ('ULTRON, CYPHER +3'); every other name is Workstreams.titleOf. */
-  function sessionTitleText(ws) {
-    if (!ws) return '';
-    // 'Group chat' is the server's placeholder for an untitled group (group-sessions.js create), not a name anyone gave it
-    if ((!ws.title || ws.title === 'Group chat') && ws.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.membersOf) {
-      const members = GroupChat.membersOf(ws.id) || [];
-      if (members.length >= 2) {
-        const ids = [ws.agentId].concat(members.filter(id => id !== ws.agentId)).filter(id => members.includes(id));
-        const nm = id => (typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id;
-        const more = ids.length - 2;
-        return ids.slice(0, 2).map(nm).join(', ') + (more > 0 ? ' +' + more : '');
-      }
-    }
-    return shownName(ws);
-  }
+     The name is the rail's (shownName): an untitled group is its members there too ('ULTRON, CYPHER +3': Workstreams.titleOf). */
+  function sessionTitleText(ws) { return ws ? shownName(ws) : ''; }
   // the name the RAIL prints for a session (App.sessionDisplayName: D12's "New session · NOVA" / "… 2" included), else
   // streamLabel — so the COMMS title and the busy row never name a session the rail no longer shows by that name
   function shownName(w) {
@@ -2458,7 +2417,7 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
+    readOpened(activeWs, historyPin, 0);
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
     // An automatic step must never answer a stored question while its read is in flight.
     const returning = activeWs;
@@ -2498,6 +2457,18 @@ const Chat = (() => {
     if (activeWs) { const w = activeWs; setTimeout(() => { if (isActiveWs(w)) recoverSafeRun(w, true); }, 0); }
   }
 
+  /* AN OPEN'S READ IS ASKED AGAIN BY ITSELF: a station that is still starting can take longer than the 8 s it gets, and the chat stood
+     there with what this page had kept until the person sent something. Only the chat on screen, as quietly as another device's reply. */
+  const OPEN_AGAIN_MS = [1000, 3000, 8000, 20000, 45000];
+  function readOpened(w, pin, tries) {
+    Promise.resolve(loadServerHistory(w, pin, 0, tries ? { keepView: true } : null)).catch(() => false).then(read => {
+      if (w && read) { Composer.arrived(w); Composer.unheard(w); }
+      if (w && (read || !tries)) reconcileSentNow(w);
+      const asked = historyLoads.get(w), again = () => { if (!isActiveWs(w) || historyPinSeq !== pin || historyLoads.get(w) !== asked) return;   // left, opened anew, or a send asked for itself
+        if (foreignRefreshBlocked(w)) setTimeout(again, FOREIGN_RETRY_MS); else readOpened(w, pin, tries + 1); };
+      if (!read && asked && asked.retryable && tries < OPEN_AGAIN_MS.length) setTimeout(again, OPEN_AGAIN_MS[tries]);
+    });
+  }
   /* THE SEAL PASS (save v7, history by reference). A save names a row instead of repeating it only for rows this page has PROVED the
      station holds (Workstreams.sealTurns), and the page proves them by reading: the open-time reconcile does, at open. A run that
      ends leaves its own rows — the Commander's directive and the reply — unproven until the conversation is opened again, so a save
@@ -9102,7 +9073,7 @@ const Chat = (() => {
   // catch keeps what already streamed instead of logging an error, and take that stream's type-ahead queue off the
   // belt — a deliberate stop means "I'm taking over", not "now run my backlog" — and back into the box (restoreQueued).
   function stopActive(how) {
-    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') return GroupChat.stop();
+    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') { restoreQueued(activeWs.id); return GroupChat.stop(); }
     // /loop: Stop ends the interval watcher too, or the next tick fires a run the user just said they didn't
     // want. Checked BEFORE the isBusy() guard on purpose — a loop is usually WAITING between ticks when you
     // reach for Stop, and an idle-but-armed loop must still be stoppable. Worded "you stopped it" rather than
@@ -9161,9 +9132,8 @@ const Chat = (() => {
      auto-sends behind your back), but the words go back into the message box, ahead of whatever is typed there, unsent,
      and one line says so — the same "give the typed text back" a refused /skill command does. */
   function restoreQueued(id, only) {
-    const all = queued.get(id) || [];
-    const arr = only ? [only] : all;
-    const rest = only ? all.filter(e => e !== only) : [];
+    const all = queued.get(id) || [], arr = (only ? [only] : all).filter(e => !(e && e.going));   // (one already on its way to a group stays)
+    const rest = all.filter(e => !arr.includes(e));
     rest.length ? queued.set(id, rest) : queued.delete(id);
     renderQueued();
     if (!arr.length || !input) return;
@@ -9177,7 +9147,8 @@ const Chat = (() => {
       return qAtts(e).map(ref => ({ name: ref.name, kind: ref.kind, localUrl: null, status: 'ready', ref }));
     });
     if (back.length) { pendingAtts = back.concat(pendingAtts); renderAttachStrip(); }
-    localLine(arr.length === 1 ? 'Your queued message was not sent — it is back in the message box.'
+    const last = arr[arr.length - 1]; if (last && last.to && !typed) GroupChat.reaim(id, last.to, input.value);   // …and whom of the group it was for
+    sayHere(arr.length === 1 ? 'Your queued message was not sent — it is back in the message box.'
       : 'Your ' + arr.length + ' queued messages were not sent — they are back in the message box.');
   }
   /* A STOPPED RUN'S ASKS LEAVE EVERY SURFACE (live walk 2026-10-14). The station denies a killed run's open prompts, but the
@@ -9246,13 +9217,22 @@ const Chat = (() => {
   function qAtts(e) { return (e && typeof e === 'object' && Array.isArray(e.atts)) ? e.atts : []; }
   function qFiles(e) { return (e && e.uploads) || qAtts(e); }
   // heard: the text itself is still being heard too (voice.js finishTake). ask = the question that was waiting when it was entered.
-  function holdForUploads(ws, text, files, heard) {
+  // group: it is for a group. = GroupChat.order, what it was entered with; or the promise of one for the group its words ask for (null: that could not be made)
+  function holdForUploads(ws, text, files, heard, group) {
     const id = ws.id;
     const entry = { text: text || '', atts: [], uploads: files };
+    if (group) Object.assign(entry, { group: true, order: group.then ? null : group, to: group.to });
     if (heard) Object.assign(entry, { heard: true, hearing: true, ask: !files.length && pendingAskFor(ws) });
     const arr = queued.get(id) || []; arr.push(entry); queued.set(id, arr);
     renderQueued();
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
+    if (group && group.then) group.then(order => {
+      if (!entry.uploads) return;   // taken back meanwhile
+      if (!order) { backInBox(id, entry); return afterQueueMove(id); }   // the group said why
+      entry.order = order;   // from General it is another chat: the message waits there now, and ↑ brings it back there
+      if (order.id !== id) { recordSent(entry.text, order.id); unqueue(id, entry); queued.set(order.id, (queued.get(order.id) || []).concat([entry])); renderQueued(); afterQueueMove(id); }
+      sendWaiting(order.id);
+    });
     Promise.allSettled(files.map(f => f.p)).then(() => { if (!entry.hearing) uploadsSettled(ws, entry); });
     if (heard) heard.when(words => {
       entry.hearing = false;
@@ -9269,21 +9249,37 @@ const Chat = (() => {
   function uploadsSettled(ws, entry) {
     const files = entry.uploads;
     if (!files) return;   // it already went back to the composer, or was cancelled
-    const id = ws.id;
+    const id = ws.id, arr = queued.get(id) || [], at = arr.indexOf(entry);
+    if (entry.group) return entry.order && sendWaiting(entry.order.id);
+    if (at >= 0 && files.some(f => f.status === 'error')) { backInBox(id, entry); return afterQueueMove(id); }
     entry.uploads = null;
     entry.atts = files.filter(f => f.status === 'ready' && f.ref).map(f => f.ref);
     for (const f of files) { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } }
-    const arr = queued.get(id) || [], at = arr.indexOf(entry);
     if (at < 0) return;   // the queue was cleared around it (a session re-entry): it is not going, so it spends no hand-off and drains nothing
     if (entry.heard && sendHeard(ws, entry)) return;
-    if (!entry.atts.length) {
-      // no file survived (each failure already said so): words are plain queued words again, send now key and all; no words, nothing to send
-      if (entry.text) arr[at] = entry.text; else arr.splice(at, 1);
-      if (!arr.length) queued.delete(id);
-    }
+    if (!entry.atts.length) arr[at] = entry.text;   // dictated, and no file with it: plain queued words, send now key and all
     // its files are settled, so it counts as typed from here, as a busy Enter does: a typed task completes a pending first-task hand-off. At Enter it could still be taken back, or lost to a reload
     if (entry.text) typedTaskCompletesHandoff(entry.text, ws);
     renderQueued();
+    afterQueueMove(id);
+  }
+  // a waiting message that does not go is back in its chat's box: the words, the files, and whom of a group it was for
+  function backInBox(id, entry, unsure) {
+    const files = entry.uploads, why = Composer.missing(files), alone = Composer.isEmpty(id);
+    entry.uploads = null; unqueue(id, entry); Composer.back(id, entry.text, files, unsure);
+    if (entry.to && alone) GroupChat.reaim(id, entry.to, entry.text);
+    if (why && activeWs && activeWs.id === id) sayHere(why);
+  }
+  /* A GROUP'S WAITING MESSAGES go in the order they were entered, each once the group is there, its files are uploaded and its last words are
+     heard: to the chat and the agents it was entered for, whatever is on screen by then. It stands above the box until the station has it. */
+  async function sendWaiting(id) {
+    const e = (queued.get(id) || []).find(x => x && x.group), files = e && e.uploads;
+    if (!files || e.going || e.hearing || !e.order || files.some(f => f.status === 'uploading')) return;
+    const whole = !files.some(f => f.status === 'error');
+    e.going = whole; renderQueued(); if (e.heard) recordSent(e.text, id);
+    const sent = whole && await GroupChat.sendText(e.text, { order: e.order, attachments: files.map(f => f.ref), attachmentAgent: e.order.agentId });
+    if (!sent) backInBox(id, e, whole && GroupChat.unsure(id));
+    else { unqueue(id, e); for (const f of files) if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } typedTaskCompletesHandoff(e.text, Workstreams.get(id)); }
     afterQueueMove(id);
   }
   /* A dictated message whose last words are in goes the way the same words typed would: to the group, or as the answer to the
@@ -9301,7 +9297,7 @@ const Chat = (() => {
   }
   // the queue changed with no run ending: it drains, and if that leaves nothing to do, a standing goal the queue was holding up continues
   function afterQueueMove(id) {
-    flushQueued(id);
+    flushQueued(id); sendWaiting(id);
     if (activeWs && activeWs.id === id && !(queued.get(id) || []).length && !isBusy() && typeof GoalLoop !== 'undefined') kickGoal(activeWs);
   }
   function sendOrQueue(text) {
@@ -9335,6 +9331,8 @@ const Chat = (() => {
     const e = arr[i], files = qFiles(e), n = files.length, photos = files.every(f => f && f.kind === 'image');
     const what = n ? n + (photos ? ' photo' : ' file') + (n === 1 ? '' : 's') : '', back = ' · ✕ takes it back to the message box', its = n ? ' with its ' + what : '';
     if (e && e.hearing) return { next: false, what, tip: 'goes when your last words are worked out' + back };
+    if (e && e.going) return { next: false, what, tip: 'on its way to the group' };
+    if (e && e.group && !files.some(f => f.status === 'uploading')) return { next: false, what, tip: (e.order ? 'goes after the message ahead of it' : 'goes when the group is ready') + back };
     if (e && e.uploads) return { next: false, what, tip: 'goes when its ' + what + (n === 1 ? ' finishes' : ' finish') + ' uploading' + back };
     const busy = isBusy(), full = autoSteerFull.has(id), refused = busy && !full && !!autoSteerWait.get(id) && autoSteerWait.get(id) === Channels.runIdOf(id), later = k => refused || !busy || arr.slice(0, k + 1).some(x => x && x.afterRun);
     if (!later(i)) return { next: false, what, tip: full ? 'waiting for room in the running task' : n ? 'joins the running task' + its : 'waiting for delivery · joins the running task at its next step' };
@@ -9371,7 +9369,7 @@ const Chat = (() => {
         files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + when.what));
         pill.appendChild(files);
       }
-      pill.appendChild(x);
+      if (!(e && e.going)) pill.appendChild(x);
       strip.appendChild(pill);
     });
     /* SENT, NOT READ YET (Andrew 10-26: a SYSTEM line announced every send-now, then the note showed up under the agent's
@@ -9824,9 +9822,9 @@ const Chat = (() => {
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
     if (!id || !activeWs || activeWs.id !== id) return;
     if (crewJoining.has(id)) return;   // the chat is becoming a group: a turn sent now would run under the change (the teardown drains when they have joined)
-    // this chat became a group while a message with files waited: nothing here can send it (a kickoff keeps the group busy and its
+    // this chat became a group while a message to its one agent waited: nothing here can send it (a kickoff keeps the group busy and its
     // turns end elsewhere), so its words and files go back to the composer, which sends to the group. Last first, to keep the order.
-    if (activeWs.conversationMode === 'group') (queued.get(id) || []).filter(e => e && !e.uploads && qAtts(e).length).reverse().forEach(e => restoreQueued(id, e));
+    if (activeWs.conversationMode === 'group') (queued.get(id) || []).filter(e => !(e && e.uploads)).reverse().forEach(e => restoreQueued(id, e));
     if (isBusy()) { steerQueued(id); return; }
     if (autoSteerBusy.has(id)) return;
     const arr = queued.get(id); if (!arr || !arr.length) return;
@@ -10780,7 +10778,7 @@ const Chat = (() => {
     if (!activeWs) return localLine('No active chat.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
-    if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
+    if (text.length > 2000) { Composer.back(activeWs.id, '/steer ' + text); return localLine('Direction not sent. Shorten it to 2,000 characters.'); }
     const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
@@ -10811,7 +10809,8 @@ const Chat = (() => {
       return steerQueueFallback(note);
     }
     // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer: refuse honestly. The old fallthrough send(note) silently minted a FULL model run out of a steering note.
-    localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
+    Composer.back(activeWs.id, text);   // …and the words are not lost
+    localLine('Nothing is running to steer, so this was not sent. Your words are back in the message box: send them as a message, or put /queue in front to stage them for the next run.');
   }
   function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
     const ws = to || activeWs;

@@ -5355,10 +5355,10 @@ const App = (() => {
       out.appendChild(li);
       if (focused === hit.id) li.focus({ preventScroll: true });
     }
-    const partial = Workstreams.searchIncomplete(inScope);
-    if (partial || (!hits.length && !agentHits)) {
+    const partial = Workstreams.searchIncomplete(inScope), cut = !partial && Workstreams.searchCut(w => inScope(w) && !hits.some(hit => hit.id === w.id));   // cut: a long chat without a hit, of which only the newest messages are here
+    if (partial || cut || (!hits.length && !agentHits)) {
       const li = document.createElement('li'); li.className = 'ws-search-empty';
-      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.()) || 'No agents or chats found.'; out.appendChild(li);
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : [!hits.length && !agentHits && ((typeof RoomScope !== 'undefined' && RoomScope.noMatch?.()) || 'No agents or chats found.'), cut && 'Only the newest messages of long chats are searched.'].filter(Boolean).join(' '); out.appendChild(li);
     }
   }
   function wireRailSearch() {

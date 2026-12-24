@@ -395,8 +395,11 @@ const base = over => Object.assign({ id: 'g1', title: 'Launch', members: ['agent
     const g = base({ updatedAt: 5000 }), p = page(g);
     p.G.bind(p.ws); await p.settle();
     A.eq([p.ws.lastActiveAt, p.ws.lastReadAt >= 5000], [5000, true], 'the group on screen is read as it moves');
-    const q = page(base({ updatedAt: 5000 })); q.G.bind(q.ws); q.leave('other'); await q.settle();
-    A.eq([q.ws.lastActiveAt, q.ws.lastReadAt], [5000, 10], 'one that is not the open chat stays unread');
+    const news = base({ updatedAt: 6000 }); news.messages.push({ id: 'n', author: 'copy', content: 'new words', at: 5000 });
+    const q = page(news); q.G.bind(q.ws); q.leave('other'); await q.settle();
+    A.eq([q.ws.lastActiveAt, q.ws.lastReadAt], [5000, 10], 'one that is not the open chat stays unread: it is as new as its last message');
+    const same = page(base({ updatedAt: 6000 })); same.G.bind(same.ws); same.leave('other'); await same.settle();
+    A.eq([same.ws.lastActiveAt, same.ws.lastReadAt], [10, 10], '…a change without a message (a new name) is not news');
   }
   A.report('group-page.test');
 })().catch(e => { console.error(e); process.exitCode = 1; });

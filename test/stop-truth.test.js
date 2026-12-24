@@ -64,7 +64,7 @@ function stopRig(opts) {
   const promptStart = src.indexOf('  const promptNeeds = new Map();');
   const promptEnd = src.indexOf('  function backgroundPermissionNotify(', promptStart);
   A.ok(settleStart > 0 && settleEnd > settleStart && promptStart > 0 && promptEnd > promptStart, 'the bell settlement helpers are present');
-  const helperNames = ['function restoreQueued', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
+  const helperNames = ['function restoreQueued', 'function sayHere', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
     'function steerWire', 'function markSentNowLanded', 'function restoreSentNow', 'function settleSentNow', 'function giveBack', 'function returnHeld', 'function stopReportHolding',
     'function sentNowDisk', 'function keepSentNow', 'function sentNowOverdue', 'function dropSentNow', 'function releaseSentNow', 'function reconcileSentNow', 'async function askSentNow',
     'function sentNowVerdict', 'function shownSteer', 'function showSentNowRead'];
@@ -557,7 +557,7 @@ function stopRig(opts) {
       const abortFn = A.fnBody(src, '  function abort() {');
       A.ok(abortFn.length > 100 && abortFn.length < 4000 && /for \(const id of Array\.from\(sentNow\.keys\(\)\)\) releaseSentNow\(id\);/.test(abortFn), 'DISCONNECT lets go of every sent-now line before it aborts (no re-queue into the wiped queue)');
       const load = A.fnBody(src, '  function load(ws) {');
-      A.ok(/Promise\.resolve\(loadServerHistory\(activeWs, historyPin\)\)[^\n]*reconcileSentNow\(/.test(load), 'a conversation\'s load asks the station about its leftover lines once its history is merged');
+      A.ok(/readOpened\(activeWs, historyPin, 0\)/.test(load) && /Promise\.resolve\(loadServerHistory\(w, pin, [\s\S]*?reconcileSentNow\(w\)/.test(A.fnBody(src, 'function readOpened(')), 'a conversation\'s load asks the station about its leftover lines once its history is merged');
       A.ok(/releaseSentNow\(ws\.id, thisRunId, acc\); else settleSentNow\(ws\.id, thisRunId, acc\); \}(?:[ \t]*\/\/[^\n]*)?\s*reconcileSentNow\(ws\);/.test(src), 'a run\'s end asks right away about any line it let go');
     }
   }

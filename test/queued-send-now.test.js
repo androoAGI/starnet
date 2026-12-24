@@ -325,15 +325,17 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     // Enter, executed: the real submit, queue, take-back and drain together, with each upload and each run ending under the test's control.
     // Every scenario below is a way two messages, a Stop or a switch could once take or lose words and files held in the shared box and strip.
     const code = ['async function submitComposer', 'function enqueue', 'function qText', 'function qAtts', 'function qFiles', 'function holdForUploads',
-      'function uploadsSettled', 'function afterQueueMove', 'function restoreQueued', 'function flushQueued', 'function takeAttachments', 'function clearAttachments', 'function removePending'].map(name => A.fnBody(src, name)).join('\n');
+      'function uploadsSettled', 'function backInBox', 'function unqueue', 'async function sendWaiting', 'function sayHere', 'function afterQueueMove', 'function restoreQueued', 'function flushQueued', 'function takeAttachments', 'function clearAttachments', 'function removePending'].map(name => A.fnBody(src, name)).join('\n');
     const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     const rig = (opts = {}) => {
-      const h = { queued: new Map(), sent: [], handoffs: [], lines: [], pruned: [], revoked: [], kicks: [], busy: opts.busy !== false, input: { value: '' } };
+      const h = { queued: new Map(), sent: [], handoffs: [], lines: [], back: [], pruned: [], revoked: [], kicks: [], busy: opts.busy !== false, input: { value: '' } };
       h.ws1 = { id: 'ws1' }; h.ws2 = { id: 'ws2' };
       const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  input: h.input, activeWs: h.ws1, focusVersion: 0, queued: h.queued, crewJoining: new Set(), stoppedOutside: new Set(), GoalLoop: {}, kickGoal: ws => h.kicks.push(ws.id), console, pendingAtts: [],
         URL: { revokeObjectURL: url => h.revoked.push(url) }, isBusy: () => h.busy,
         recordSent() {}, closeSlash() {}, autoGrowInput() {}, renderQueued() {}, renderAttachStrip() {}, stepOfferAside() {}, composerContextIssue: () => null, pendingAskFor: () => false,
         pruneUpload: ref => h.pruned.push(ref), localLine: line => h.lines.push(line),
+        Composer: { isEmpty: id => id === ctx.activeWs.id && !h.input.value && !ctx.pendingAtts.length, missing: files => files.some(f => f.status === 'error') ? 'not sent: a file is missing' : '',
+          back: (id, text, files) => { h.back.push([id, text, files.map(f => f.name + ' ' + f.status)]); if (id !== ctx.activeWs.id) return; h.input.value = [text, h.input.value].filter(Boolean).join('\n'); ctx.pendingAtts = files.concat(ctx.pendingAtts); } },
         typedTaskCompletesHandoff: t => h.handoffs.push(t),
         send: (text, o) => { h.sent.push(o && o.attachments && o.attachments.length ? [text, o.attachments.map(r => r.id)] : [text]); if (opts.sendStartsRun) h.busy = true; } });
       vm.runInContext(code + '\n;this.__submit = submitComposer; this.__flush = flushQueued; this.__restore = restoreQueued; this.__remove = removePending; this.__after = afterQueueMove;', ctx);
@@ -507,26 +509,34 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     f1 = h.file('f1');
     await h.enter('words');
     f1.finish(false); await tick();
-    A.eq(h.sent, [['words']], 'words whose only file failed still go (the failure already said so)');
+    A.eq([h.sent, h.line(), h.back, h.lines], [[], [], [['ws1', 'words', ['f1 error']]], ['not sent: a file is missing']], 'words whose file failed never go without it: they are back in the box with it, and it is said (0.17.0 review)');
+    await h.enter();
+    A.eq([h.sent, h.input.value, h.lines.length], [[], 'words', 2], 'Enter with a file that failed sends nothing, and says so again');
+    h.ctx.__remove(0); await h.enter();
+    A.eq(h.sent, [['words']], 'the file taken out, the words go');
     h = rig();
     f1 = h.file('f1');
     await h.enter('words');
     f1.finish(false); await tick();
-    A.eq(h.line(), ['words'], 'with a run working they are plain queued words again, so the send now key works');
+    A.eq([h.line(), h.input.value, h.handoffs], [[], 'words', []], 'with a run working they do not join it either, and a hand-off is not spent');
     h = rig();
     f1 = h.file('f1');
     await h.enter('');
     h.queued.get('ws1').push('next');
     f1.finish(false); await tick();
-    A.eq(h.line(), ['next'], 'files only, all failed: the empty message leaves the queue');
-    A.eq(h.sent, [], 'and sends nothing');
+    A.eq(h.line(), ['next'], 'a file alone that failed leaves the queue, what stood behind it stays');
+    A.eq([h.sent, h.back], [[], [['ws1', '', ['f1 error']]]], 'nothing is sent, and its chip is back');
+    h = rig({ busy: false });
+    f1 = h.file('f1');
+    await h.enter('words'); h.ctx.activeWs = h.ws2; f1.finish(false); await tick();
+    A.eq([h.sent, h.back, h.lines], [[], [['ws1', 'words', ['f1 error']]], []], 'you are in another chat: back in its own box (the notice is composer.js back\'s)');
 
     // a standing goal is not left waiting on a message that will not go
     h = rig({ busy: false });
     f1 = h.file('f1');
     await h.enter('');
     f1.finish(false); await tick();
-    A.eq(h.kicks, ['ws1'], 'files only, all failed, nothing queued: a standing goal continues');
+    A.eq(h.kicks, ['ws1'], 'a file alone that failed, nothing queued: a standing goal continues');
     h = rig({ busy: false });
     f1 = h.file('f1');
     await h.enter('take me back');
@@ -568,7 +578,8 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     // holding nothing back from the group path, which stays where it was
     A.ok(/crewJoining\.add\(ws\.id\);\s*setTimeout\(\(\) => \{ Promise\.resolve\(joining\)\.catch\(\(\) => null\)\.then\(\(\) => \{ crewJoining\.delete\(ws\.id\); flushQueued\(ws\.id\); \}\); \}, 0\);/.test(src), 'the run\'s teardown holds the queue until the crew have joined, then drains it');
     const sc = A.fnBody(src, 'async function submitComposer');
-    A.ok(!/\bawait\b/.test(sc.slice(sc.indexOf('A MESSAGE OWNS ITS WORDS'))), 'after the Enter decision begins, nothing waits');
+    const decides = sc.slice(sc.indexOf('A MESSAGE OWNS ITS WORDS')), waits = decides.match(/\bawait [\w.]+\(/g) || [];
+    A.ok(sc.includes('A MESSAGE OWNS ITS WORDS') && waits.join() === 'await GroupChat.sendText(,await answerPendingAsk(', 'after the Enter decision begins, nothing waits but for the station\'s answer to what was sent: ' + waits);
     const pill = A.fnBody(src, 'function renderQueued');
     A.ok(/const t = qText\(e\), atts = qFiles\(e\), uploading = !!\(e && e\.uploads\);/.test(pill) && /if \(atts\.length\) \{/.test(pill), 'a message still uploading gets the files pill, so it never offers send now (a steering line cannot carry files)');
     A.ok(/if \(uploading\) \{[^\n]*restoreQueued\(id, e\); afterQueueMove\(id\);/.test(pill), 'its ✕ takes it back rather than discarding the words');

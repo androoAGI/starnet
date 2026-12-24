@@ -163,6 +163,14 @@ A.ok(/Search agents, chat titles and transcripts[\s\S]*id="ws-search"/.test(html
   const partial = 'Some chat history hasn’t loaded yet.';
   A.eq(find('nebula-needle'), [true, true, [partial]], 'unread chat history prevents a false no-match result');
   A.eq(find('Orchid'), [false, true, ['s17', partial]], 'known matches stay available while other chats load');
+  // a long chat has only its newest messages here: a word said before them is not found, and the line says where it was not looked for
+  W.hydrate('s23', saved);
+  W.setHistory('s23', [{ role: 'system', truncated: true, content: '…' }].concat(saved));
+  const newest = 'Only the newest messages of long chats are searched.';
+  A.eq(find('no-such-match'), [true, true, ['No agents or chats found. ' + newest]], 'nothing found: it says what was not searched');
+  A.eq(find('Orchid'), [false, true, ['s17', newest]], 'something else found: the long chat may still have it');
+  A.eq(find('nebula-needle'), [true, true, ['s23']], 'found in the long chat itself: nothing more to say');
+  W.setHistory('s23', [{ $ref: 'e' }]);
   // The real rooms (roomscope.js). Orchid and every chat of the Overseer's belong to HOME; CODE LAB is empty.
   const station = require('../frontend/app/worldmodel.js').create(), home = station.spawnRoomId(), rooms = require('../frontend/app/roomscope.js');
   station.placeHallway({ rect: { x1: 18, y1: 4, x2: 20, y2: 6 } });
