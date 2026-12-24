@@ -273,8 +273,9 @@
       } catch (_) { StationUI.notify('Could not load this run. Try again.', 'warn'); }
       finally { b.disabled = false; }
     };
-    // ONE KEY PER JOB, at the end of its last words: when more of the same run is drawn (its answer handed back in pieces), the key moves down
-    for (const old of el.parentNode && el.parentNode.querySelectorAll ? el.parentNode.querySelectorAll('.cmsg-repeat') : []) if (old.dataset.sourceRunId === source.runId) old.remove();
+    // ONE KEY PER JOB, at the end of its last words: when more of the same run is drawn (its answer handed back in pieces), the key moves down.
+    // The keys of older jobs are quiet beside a mouse (comms-layout.css).
+    for (const old of el.parentNode && el.parentNode.querySelectorAll ? el.parentNode.querySelectorAll('.cmsg-repeat') : []) if (old.dataset.sourceRunId === source.runId) old.remove(); else old.classList.add('older');
     el.appendChild(b);
   }
 

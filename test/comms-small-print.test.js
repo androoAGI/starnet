@@ -61,6 +61,7 @@ const { functionSourceIn } = require('./helpers/source.js'), { readFrontendFile 
     const chat = readFrontendFile('app/chat.js');
     A.ok(/input\.placeholder = 'correct anything here'; input\.setAttribute\('aria-label', 'correct anything — it folds straight into the run'\)/.test(chat), 'C17: a hint that fits, the whole sentence for a screen reader');
     A.eq(chat.split('\n').filter(l => /(localLine|sayHere|reply|line)\(['"`][^'"`]*\b(workstreams?|\(HTTP)\b/i.test(l) && !/^\s*\/\//.test(l)).map(l => l.trim().slice(0, 90)), [], 'COMMS says chat, and never a bare code');
+    A.eq(chat.split('\n').filter(l => /(return |reply\(|localLine\()[^;]*'[^']*\b(routines?|scheduler)\b[^']*'/i.test(l) && !/automateDoor|\{ kind: 'routine'/.test(l)).map(l => l.trim().slice(0, 90)), [], 'COMMS says schedule, never routine');
     const p = await rig.open(); await p.go(p.chat('Budget', 'agent')); await p.send('/new');
     A.ok(/Started a new chat\./.test(p.document.getElementById('chat-log').textContent), 'as /new does');
   }

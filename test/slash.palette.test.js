@@ -170,11 +170,12 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
         return { ok, lines, doors: nodes.map(doorOf).filter(Boolean) };
       };
       const live = await runCron({ ok: true, status: 200, json: () => Promise.resolve({ enabled: true, halted: false, jobs: [{ name: 'Morning brief' }] }) });
-      A.ok(live.ok && /^Routines: scheduler on, 1 job/.test(live.lines[0] || ''), '/cron prints its own status line: ' + live.lines[0]);
+      A.ok(live.ok && /^Schedules: on, 1 saved/.test(live.lines[0] || ''), '/cron prints its own status line: ' + live.lines[0]);
       A.ok(live.doors.length === 1 && live.doors[0].textContent === '▸ SCHEDULES', '/cron reply carries ONE SCHEDULES door');
       live.doors[0].onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
       const down = await runCron({ ok: false, status: 503, json: () => Promise.resolve(null) });
       A.ok(/real state is unknown/.test(down.lines[0] || '') && down.doors.length === 1, 'an unread /cron still says the state is unknown and keeps the door');
+      A.eq([live, down].flatMap(x => x.lines).filter(l => /routine|scheduler/i.test(l)), [], 'and it speaks of schedules, as the screens do');
     }
     const other = await run('usage', { type: 'say', text: '$0.12 today' });
     A.ok(other.ok && !other.door, 'any other server command\'s reply is unchanged (no door)');

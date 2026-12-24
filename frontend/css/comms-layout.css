@@ -241,7 +241,14 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
           color: var(--focus-copy);
           background: rgba(var(--ph-rgb), .12);
         }
-      }   /* one key for each finished job, below its last words, at every panel width (repeatwork.js) */
+      }   /* one key for each finished job, below its last words (repeatwork.js) */
+      /* Beside a mouse only the newest job's key stands there. An older one keeps its room, so nothing moves, and shows while the pointer
+         or the keyboard is on its message. Touch and small panels show them all. */
+      @media (hover: hover) and (pointer: fine) {
+        @container vx-comms (min-width: 400px) {
+          &.agent:not(:hover, :focus-within) > .cmsg-repeat.older { opacity: 0; }
+        }
+      }
     }
     & > .cmsg-timebreak + .cmsg.user:not(.brief) { margin-top: 6px; }
     & > .tool-rail { margin: 14px 0 0; }

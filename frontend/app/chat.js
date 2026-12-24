@@ -4491,9 +4491,9 @@ const Chat = (() => {
       const s = String(ev.argsSummary || '');
       const pick = k => { const m = new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"').exec(s); return m ? m[1].replace(/\\(["\\\\])/g, '$1') : ''; };
       const nm = pick('name'), when = pick('schedule');
-      if (/create$/.test(t)) return 'schedule a routine' + (nm ? ' “' + nm + '”' : '') + (when ? ' — ' + when : '') + ' (results come back here)';
+      if (/create$/.test(t)) return 'make a schedule' + (nm ? ' “' + nm + '”' : '') + (when ? ' — ' + when : '') + ' (results come back here)';
       const act = pick('action'), ref = pick('id');
-      return (act || 'change') + ' the routine' + (ref ? ' “' + ref + '”' : '') + (when ? ' — ' + when : '');
+      return (act || 'change') + ' the schedule' + (ref ? ' “' + ref + '”' : '') + (when ? ' — ' + when : '');
     }
     // DELEGATION (2026-10-11): say WHO gets the work, by name, never the raw worker JSON (the inspect panel holds it).
     // Read the ids by pattern: argsSummary may be clipped mid-object.
@@ -11251,19 +11251,19 @@ const Chat = (() => {
         const want = /^(on|enable|enabled|arm)$/.test(raw);
         const r = await fetch('/api/cron/arm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: want }) });
         const j = await r.json().catch(() => null);
-        return reply(r.ok && j ? ('Routines scheduler ' + (j.enabled ? 'enabled' : 'disabled') + '.') : 'Could not update the routines scheduler.');
+        return reply(r.ok && j ? ('Schedules are ' + (j.enabled ? 'on' : 'off') + '.') : 'Could not turn your schedules ' + (want ? 'on' : 'off') + '. Try again in a moment.');
       }
       const r = await fetch('/api/cron', { cache: 'no-store' });
       // an errored read is NOT "scheduler off, 0 jobs" — that reassuring line is exactly the lie to avoid.
-      if (!r.ok) { console.warn('[comms] /api/cron: HTTP', r.status); return reply('Could not read the routines scheduler, so its real state is unknown. Try again in a moment.'); }
+      if (!r.ok) { console.warn('[comms] /api/cron: HTTP', r.status); return reply('Could not read your schedules, so their real state is unknown. Try again in a moment.'); }
       const j = await r.json();
       const jobs = (j && Array.isArray(j.jobs)) ? j.jobs : [];
-      const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
+      const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'schedule') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
       const scheduler = j && (j.scheduler || j);
       const schedulerLine = scheduler && scheduler.halted ? 'stopped (E-STOP)' : scheduler && scheduler.degraded ? 'paused for storage recovery' : (scheduler && scheduler.enabled ? 'on' : 'off');
-      reply('Routines: scheduler ' + schedulerLine + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's')
-        + (bits.length ? ' - ' + bits.join(' | ') : '.') + (j && j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
-    } catch (_) { reply('Could not load routines: the station did not answer.'); }
+      reply('Schedules: ' + schedulerLine + ', ' + jobs.length + ' saved'
+        + (bits.length ? ' - ' + bits.join(' | ') : '') + '.' + (j && j.halted ? ' Use /cron on to resume.' : ' /cron on and /cron off turn them all on or off.'));
+    } catch (_) { reply('Could not read your schedules: the station did not answer.'); }
   }
   async function reloadMcpCommand(args) {
     const target = String(args || '').trim();

@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const A = require('./_assert.js');
-const rig = require('./helpers/chat-rig.js');
+const rig = require('./helpers/chat-rig.js'), { openPage } = require('./helpers/page-cascade.js');
 const { functionSourceIn } = require('./helpers/source.js');
 const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").trim();\n' + functionSourceIn(fs.readFileSync(path.join(__dirname, '../frontend/app/repeatwork.js'), 'utf8'), 'chatButton') + '\nreturn { chatButton }; })();';
 
@@ -25,6 +25,18 @@ const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").tri
     A.eq(said.filter(x => x[1]).map(x => x[0]), ['The note is saved.', 'All done now.'], 'one key for each finished job, under its last words; none under the job that was stopped');
     A.eq(said.map(x => [x[0], x[2]]), [['I will check the folder first.', false], ['Writing it now.', true], ['The note is saved.', true], ['Starting.', false], ['Now the broom.', true], ['All done now.', false]],
       'the steps of one answer stand under one speaker line, though minutes passed between them; the next run has its own');
+    A.eq([...p.document.querySelectorAll('#chat-log .cmsg-repeat')].map(b => b.classList.contains('older')), [true, false], 'the newest finished job has the key that stands there; an older job\'s key is a quiet one');
+    // Beside a mouse, at 400px and wider, the quiet one shows with the pointer or the keyboard on its message, and always keeps its room
+    const seen = (win, state) => {
+      const page = openPage(win), log = page.find('#chat-log'); page.find('#screen-game').className += ' active';
+      log.innerHTML = '<div class="cmsg agent"><div class="body">a</div><button class="cmsg-repeat older">k</button></div><div class="cmsg agent"><div class="body">b</div><button class="cmsg-repeat">k</button></div>';
+      if (state) log.kids[0].states.add(state);
+      return log.kids.map(r => [page.value(r.kids[1], 'opacity') !== '0', page.value(r.kids[1], 'display')]);
+    };
+    const wide = { w: 1440, h: 900, widths: { 'chat-panel': 460, 'chat-log': 430 } }, slim = { w: 1920, h: 1032, widths: { 'chat-panel': 360, 'chat-log': 322 } };
+    A.eq([seen(wide), seen(wide, 'hover'), seen(wide, 'focus-within'), seen(slim), seen({ ...wide, touch: true })].map(x => x.map(k => k[0])), [[false, true], [true, true], [true, true], [true, true], [true, true]],
+      'quiet; pointer on it; keyboard on it; a small panel; touch');
+    A.eq([...new Set([seen(wide), seen(wide, 'hover')].flat().map(k => k[1]))], ['block'], 'nothing moves when it shows');
     await p.settle(); void old;
   }
   { // C10
