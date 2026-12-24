@@ -90,7 +90,7 @@ const { open } = require('./helpers/chat-rig.js');
   }
   /* The chat was busy with a run this page did not start. The real modules that end those runs are asked: a phone task (remotesessions.js),
      a schedule's own chat (autosessions.js), work the lead handed out (stationcommands.js). */
-  const real = (p, file, name) => { new vm.Script(fs.readFileSync(path.join(__dirname, '../frontend/app', file), 'utf8'), { filename: file }).runInContext(p.ctx); return p.get(name); };
+  const real = (p, file, name) => { if (!p.get(name)) new vm.Script(fs.readFileSync(path.join(__dirname, '../frontend/app', file), 'utf8'), { filename: file }).runInContext(p.ctx); return p.get(name); };
   const steered = (p, notes) => p.station.refuse.set('/api/run/steer', { status: 200, body: notes });
   for (const [how, over] of [
     ['a phone task', async (p, chat, fine) => {

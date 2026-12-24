@@ -86,7 +86,7 @@ const SAID = 'Your message was not sent — it is back in the message box.';
     let p = await open(); const chat = p.chat('Launch', 'agent'), other = p.chat('Other', 'mira'); await p.go(chat);
     p.station.write(chat.id, 'user', 'step one', { ts: Date.now() }); p.station.write(chat.id, 'assistant', 'step one is done', { ts: Date.now() + 1 });
     await p.go(other); p = await p.reopen(); await p.go(other.id);
-    p.station.refuse.set('/api/transcript', 'dead'); await p.go(chat.id);
+    p.station.refuse.set('/api/transcript', 'dead'); await p.go(chat.id); await p.sleep(80);   // (the open's own scroll to the end is over)
     A.ok(!p.log().includes('step one is done'), 'the station does not answer: the chat shows what the page had');
     const reads = () => p.station.asked.filter(a => a.route === '/api/transcript').length;
     let n = reads(); await p.ring(1000); A.eq(reads() - n, 1, 'asked again a second later'); n = reads(); await p.ring(1000); A.eq(reads() - n, 0, 'not every second');

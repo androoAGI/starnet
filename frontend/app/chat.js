@@ -2462,7 +2462,7 @@ const Chat = (() => {
   const OPEN_AGAIN_MS = [1000, 3000, 8000, 20000, 45000];
   function readOpened(w, pin, tries) {
     Promise.resolve(loadServerHistory(w, pin, 0, tries ? { keepView: true } : null)).catch(() => false).then(read => {
-      if (w && read) { Composer.arrived(w); Composer.unheard(w); }
+      if (w && read) { Composer.arrived(w); Composer.unheard(w); if (isActiveWs(w) && typeof RemoteSessions !== 'undefined') RemoteSessions.look(w); }
       if (w && (read || !tries)) reconcileSentNow(w);
       const asked = historyLoads.get(w), again = () => { if (!isActiveWs(w) || historyPinSeq !== pin || historyLoads.get(w) !== asked) return;   // left, opened anew, or a send asked for itself
         if (foreignRefreshBlocked(w)) setTimeout(again, FOREIGN_RETRY_MS); else readOpened(w, pin, tries + 1); };
@@ -2523,7 +2523,7 @@ const Chat = (() => {
   function foreignRefreshBlocked(ws) {
     if (Channels.isBusy(ws.id)) return 'busy';
     if (historyPinPending) return 'pinning';
-    if (interview || activeTurnin || activeChoiceRows.size || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
+    if (interview || activeTurnin || [...activeChoiceRows].some(r => r.isConnected !== false && !deskChips(r)) || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
     const f = typeof document !== 'undefined' ? document.activeElement : null;
     if (log && f && f !== log && log.contains(f)) return 'focus';
     return '';
@@ -3006,6 +3006,7 @@ const Chat = (() => {
     maybeEmptyState();   // the desk prompt can be the empty stream's only content; restore its normal starter state
     return true;
   }
+  function deskChips(r) { return !!r.classList && r.classList.contains('comms-desk-prompt'); }   // no question a redraw would lose: it is derived from the floor, and holdAsked puts it back
   function maybeDeskPrompt() {
     if (!log || interview || !activeWs || isBusy()) return;
     const id = activeWs.agentId || 'agent';
@@ -5165,9 +5166,9 @@ const Chat = (() => {
      just before that answer landed. */
   const reannounced = new Set();
   function reconcileBackgroundAsks(snap) {
+    if (typeof RemoteSessions !== 'undefined') RemoteSessions.seen(snap);   // (the same snapshot says whether another window's run in this chat is over)
     if (!snap || !Array.isArray(snap.prompts) || typeof Channels === 'undefined' || !Channels.allPending) return;
-    const open = new Set();
-    let filedLate = 0;
+    const open = new Set(); let filedLate = 0;
     for (const row of snap.prompts) {
       if (!row || row.background !== true || !row.promptId) continue;
       const id = String(row.promptId);
@@ -12559,7 +12560,7 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
-  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
+  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : [...activeChoiceRows].some(r => r.isConnected && deskChips(r)) ? maybeDeskPrompt : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null; opts = opts || {}; interviewAt = opts.onAway ? { key: interviewKey(), away: opts.onAway } : null;
     clearChoices(); askRows = opts.keepRows ? new WeakSet() : null;
