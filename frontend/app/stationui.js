@@ -8040,12 +8040,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
   // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
-  const TM_TIERS = ['reasoning', 'balanced', 'fast'];
+  const TM_TIERS = ['reasoning', 'balanced', 'fast'], TM_NAMES = { reasoning: 'DEEP', balanced: 'BALANCED', fast: 'FAST' };   // the names on the screen
   function readTierModels() {
     try { const m = JSON.parse(localStorage.getItem(TIER_MODELS_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; }
     catch (_) { return {}; }
   }
-  function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); } catch (_) {} }
+  function writeTierModels(m) { try { localStorage.setItem(TIER_MODELS_KEY, JSON.stringify(m || {})); return true; } catch (_) { return false; } }
   // map[tier] stays a bare model id (0.16.0 reads it); its provider rides in map.via[tier] while that names the same model (app.tierPinFor).
   function tierPinOf(map, tier, active) {
     const v = map[tier], o = (v && typeof v === 'object') ? v : { model: v }, model = String(o.model || '').trim(), via = (map.via && map.via[tier]) || {};
@@ -8056,39 +8056,41 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (!form) return;
     const msgEl = body.querySelector('#tm-msg');
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
-    const map = readTierModels();
+    let list = null;   // every model that can be picked, once the catalog answered
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
     const MD = (typeof ModelDock !== 'undefined' && ModelDock && ModelDock.catalog) ? ModelDock : null, selOf = tier => body.querySelector('#tm-' + tier);
     const valueOf = pin => MP ? MP.optionValue({ id: pin.model, provider: pin.provider }) : pin.model;
     // Membership is unknown until the catalog answers: rebuild so a temporary saved row never shadows the real one on reopen.
-    const paint = (models, confirmed) => TM_TIERS.forEach(tier => {
+    // Always what is stored now, never a copy from when the page opened: another window may have changed a tier since.
+    const paint = () => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
-      const pin = tierPinOf(map, tier, active);
-      MP.fillOptions(sel, models || [], '(station default)');
+      const pin = tierPinOf(readTierModels(), tier, active);
+      MP.fillOptions(sel, list || [], '(station default)');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
-        o.textContent = pin.model + '  ·  ' + pin.provider + (confirmed && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
+        o.textContent = pin.model + '  ·  ' + pin.provider + (list && MD?.catalogConfirmed?.(pin.provider) ? '  ·  (not in catalog)' : '  ·  (catalog unverified)');
         sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null);   // right under the inherit row
       }
       sel.value = want;
     });
     paint();
     if (!MD) setMsg('Model catalog unavailable — saved choices are preserved.');
-    else MD.catalog({}).then(list => {
-      if (!Array.isArray(list)) throw new Error('catalog unavailable');
-      paint(list, true);
+    else MD.catalog({}).then(models => {
+      if (!Array.isArray(models)) throw new Error('catalog unavailable');
+      list = models; paint();
       if (!list.length) setMsg('No models available. Check AI & MODELS or try again.');
     }).catch(() => { paint(); setMsg('Model catalog unavailable — saved choices are preserved.'); });
     TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel) return;
       sel.addEventListener('change', () => {
         const pick = MP ? MP.parseValue(String(sel.value || '')) : { model: String(sel.value || '').trim(), provider: '' };
-        const via = map.via = (map.via && typeof map.via === 'object') ? map.via : {};
+        const map = readTierModels(), via = map.via = (map.via && typeof map.via === 'object') ? map.via : {};
         if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
-        writeTierModels(map); sfx('click');
-        setMsg(pick.model ? ('✓ ' + tier.toUpperCase() + '-class agents will summon on ' + pick.model + ' via ' + (pick.provider || active)) : ('✓ ' + tier.toUpperCase() + ' follows the station default'), true);
+        const ok = writeTierModels(map); paint(); sfx(ok ? 'click' : 'bad');
+        setMsg(!ok ? 'Could not save: this window’s storage is full or blocked. The lists show what is still saved. Pick again to retry.'
+          : '✓ New ' + TM_NAMES[tier] + ' agents will use ' + (pick.model ? pick.model + ' via ' + (pick.provider || active) : 'the station default'), ok);
       });
     });
   }

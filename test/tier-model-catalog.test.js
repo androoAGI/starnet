@@ -121,3 +121,33 @@ test('catalog failure preserves saved pins without claiming absence; successful 
     assert.deepEqual(JSON.parse(r.values.get('starnet.tierModels.v1')), stored, 'opening never rewrites the saved pin');
   }
 });
+
+// 0.17.0 hold, OV4: a form that says saved when the write failed, and one that writes back a whole old copy
+const pick = (r, tier, value) => { const sel = r.nodes.get('#tm-' + tier); assert.ok(sel.options.some(o => o.value === value), value + ' is in the list'); sel.value = value; sel.handlers.change(); return r.nodes.get('#tm-msg'); };
+const stored = r => JSON.parse(r.values.get('starnet.tierModels.v1'));
+
+test('a choice the storage refused is not called saved, and the list goes back to what is stored', async () => {
+  const r = rig({ fast: 'gpt-6', via: { fast: { model: 'gpt-6', provider: 'openai' } } }, Promise.resolve(CATALOG), 'claude-cli');
+  r.open(); await tick();
+  const set = r.values.set; r.values.set = () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); };
+  const msg = pick(r, 'fast', 'claude-cli|claude-opus-5-5');
+  assert.match(msg.textContent, /^Could not save/); assert.equal(msg.className, 'msg', 'said as a failure');
+  assert.equal(r.nodes.get('#tm-fast').value, 'openai|gpt-6', 'the list shows the model that is still saved');
+  r.values.set = set;
+  assert.match(pick(r, 'fast', 'claude-cli|claude-opus-5-5').textContent, /^✓ New FAST agents will use claude-opus-5-5 via claude-cli$/, 'picked again once there is room, it is saved');
+  assert.equal(stored(r).fast, 'claude-opus-5-5');
+});
+
+test('two windows: a change in one keeps what the other chose since it was opened, and shows it', async () => {
+  const left = rig({}, Promise.resolve(CATALOG), 'claude-cli'), right = rig({}, Promise.resolve(CATALOG), 'claude-cli');
+  right.values.get = k => left.values.get(k); right.values.set = (k, v) => left.values.set(k, v);
+  left.open(); right.open(); await tick();
+  pick(left, 'fast', 'openai|gpt-6');
+  const msg = pick(right, 'balanced', 'openrouter|openai/gpt-6-astra');
+  assert.equal(msg.className, 'msg ok');
+  const now = stored(left);
+  assert.deepEqual([now.fast, now.via.fast.provider, now.balanced, now.via.balanced.provider], ['gpt-6', 'openai', 'openai/gpt-6-astra', 'openrouter']);
+  assert.equal(right.nodes.get('#tm-fast').value, 'openai|gpt-6', 'the other window\'s choice is on the screen too');
+  assert.match(pick(right, 'reasoning', 'openai|gpt-6').textContent, /New DEEP agents/, 'a tier is called what its row is called');
+  pick(right, 'fast', ''); assert.equal(stored(left).fast, undefined, 'and can be cleared from here'); assert.equal(stored(left).balanced, 'openai/gpt-6-astra');
+});
