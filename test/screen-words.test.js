@@ -77,6 +77,13 @@ for (const [f, label] of [['frontend/app/widgets.js', "lbl: 'ROUTINES'"], ['fron
   A.eq(words.filter(s => /\broutines?\b(?!\s+approvals?\b)/i.test(s)), [], 'no confirmation calls a schedule a "routine"');
 }
 
+// ---- what the station itself says: the reason under a suggestion, and the answer when a schedule is already there ----
+{
+  const why = decomment(read('sidecar/nightfocus.js')) + '\n' + S.readSidecarIndex().split('\n').filter(l => /b\.duplicate\) return \{ ok: false/.test(l)).join('\n');
+  A.ok(/you asked for this /.test(why) && /a similar schedule already exists/.test(why), 'both are read');
+  A.eq(literals(why).filter(s => /\s/.test(s.trim()) && /\broutines?\b/i.test(s)), [], 'neither calls a schedule a "routine"');
+}
+
 // ---- "for this task": what the station keeps until the run ends is never promised for the session ----
 {
   const PROMISE = /\b(?:approved?|allow(?:ed)?)\b[^.;]{0,24}\bfor (?:this|the) session\b|without asking[^.;]{0,24}(?:until|for)[^.;]{0,16}\bsession\b/i;

@@ -159,7 +159,7 @@ This is a plain `GET` for a static file. **No user data, no identifier, and no t
 sent** — it's the same request your browser would make to view that file. Each update's
 integrity is cryptographically verified against a key baked into the app before anything is
 installed. You can stop automatic checks by turning off **AUTO-CHECK FOR UPDATES** in
-**SYSTEM > SETTINGS > APP & BACKUP**; the Update Center still lets you check manually.
+**SYSTEM > SETTINGS > APP & BACKUP**; **SYSTEM > UPDATES** still lets you check manually.
 
 ### 7. Google Workspace — only when you connect an account
 

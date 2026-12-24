@@ -13,7 +13,7 @@ phone that reaches your own station from anywhere, with no port forwarding and n
 - see your crew: who is idle, who is working and on what, and who is waiting on you
 - give any agent a task, with pictures if you want, and watch the reply stream in live
 - read every session, the same ones the desk shows, and open the files the crew delivered
-- pause or resume routines
+- pause or resume schedules
 - get a push notification ("SCOUT needs your OK") even when the app is closed
 
 **The idea:** the phone is a window onto the station, not a second station. Every word, picture and state on the
@@ -159,7 +159,7 @@ The full list with arguments is in the `gateway.js` header.
   open inline, and SHOW EARLIER pages older turns in.
 - **Composer**: TO (agent picker sheet), a picture button (photos are shrunk on the phone before upload), the text
   box, and the send key. A half-typed message survives the app reloading.
-- **SETTINGS** (gear): Notifications, Routines (Pause and Resume), **This phone** (Station, Phone name, Phone code,
+- **SETTINGS** (gear): Notifications, Schedules (Pause and Resume), **This phone** (Station, Phone name, Phone code,
   Relay, **App version**), and Forget station.
 - **Top bar**: back, the title, and the **link lamp**: CONNECTING, LINKED, OFFLINE · how long ago, or NOT PAIRED.
   The lamp never says linked on a guess. It reads the `ping` verb.

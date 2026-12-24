@@ -77,7 +77,7 @@ const signedInChatGPT = id => id === 'codex';
   const ed = compose({ rosterSystem: true, client: 'editor', agentId: 'agent' }).system;
   A.ok(ed.indexOf('DESKTOP-PERSONA') === 0 && ed.indexOf('[EDITOR] The Commander is talking to you from their code editor') > 0,
     'an editor run gets the roster persona, then the [EDITOR] note: ' + ed.slice(0, 160));
-  A.ok(ed.indexOf('no COMMS panel, no buttons') > 0 && ed.indexOf('allow once, allow for the rest of this session, or reject') > 0,
+  A.ok(ed.indexOf('no COMMS panel, no buttons') > 0 && ed.indexOf('allow once, allow until this task ends, or reject') > 0,
     "the note says there are no station buttons and names the editor's real three answers");
   A.ok(ed.indexOf('[TERMINAL]') < 0, 'and never the terminal note');
   const term = compose({ rosterSystem: true, client: 'terminal', agentId: 'agent' }).system;

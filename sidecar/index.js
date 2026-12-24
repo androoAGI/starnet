@@ -14091,7 +14091,7 @@ const EDITOR_NOTE = '\n\n[EDITOR] The Commander is talking to you from their cod
   + 'the desktop app. There is no station on their screen: no COMMS panel, no buttons, cards, windows, dock or one-tap rows — '
   + 'anything earlier in these instructions about clicking, tapping, approve/deny buttons, FORK rows or placing props does not '
   + 'apply here. In their editor your tool calls show in a live list, and an approval shows as the editor\'s own prompt: allow '
-  + 'once, allow for the rest of this session, or reject. Never write a FORK: line; when you need their answer, end your reply '
+  + 'once, allow until this task ends, or reject. Never write a FORK: line; when you need their answer, end your reply '
   + 'with the question in plain words. When something can only be done in the StarNet desktop app (placing props, building the '
   + 'station, connecting accounts or keys), say so plainly.';
 const remoteCrypto = require('./remote/crypto.js');
@@ -16182,7 +16182,7 @@ async function startLineFor(spec) {
     const out = await createCronJobFromSpec({ name: (name ? name + ' — ' : '') + (job.length > 48 ? job.slice(0, 45) + '…' : job), prompt: job, schedule: s.schedule, tz: s.tz || undefined,
       agentId, dockId: dockId || undefined, runsLine: true });
     const b = out.body || {};
-    if (b.duplicate) return { ok: false, error: 'a similar routine already exists ("' + ((b.job && b.job.name) || '') + '"): nothing new was made' };
+    if (b.duplicate) return { ok: false, error: 'a similar schedule already exists ("' + ((b.job && b.job.name) || '') + '"): nothing new was made' };
     if (!((out.status || 200) === 200 && b.ok && b.job && b.job.id)) return { ok: false, error: b.error || b.message || 'the schedule was not saved' };
     try { armOnSaveIfUnset(); } catch (e) { console.warn('[cron] arm-on-create failed:', (e && e.message) || e); }   // the one arm rule (org P16)
     const asked = String(s.schedule || '').replace(/\s+/g, ' ').trim(), shown = String(b.job.scheduleDisplay || '');
