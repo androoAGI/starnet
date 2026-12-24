@@ -16170,8 +16170,8 @@ async function startLineFor(spec) {
     if (!cur || String(cur.lineId) !== lineId) return { ok: false, error: 'there is no trigger ' + String(s.id || '').slice(0, 40) + ' on ' + name + ' (a schedule is a routine: routine.manage pauses or removes it)' };
     const r = triggerRunner.update(cur.id, { enabled: false }, {});
     return r.ok ? { ok: true, kind: 'off', id: cur.id, was: cur.kind } : { ok: false, error: r.error };
-  }
-  if (!job || lineDesks.blocked(lineId)) return { ok: false, error: job ? lineDesks.refusal(lineId, 'set', 'set') : 'a start needs the job it sends down the line each time' };
+  } else if (lineDesks.blocked(lineId)) return { ok: false, error: lineDesks.refusal(lineId, 'set', 'set') };
+  if (!job) return { ok: false, error: 'a start needs the job it sends down the line each time' };
   // the routine tripwire, for EVERY start (a schedule meets it again in createCronJobFromSpec; a trigger's task is the same
   // standing words): an override or exfil payload is refused before anything is saved
   { const scan = cronGuard.scanRoutinePrompt(job); if (!scan.ok) return { ok: false, error: scan.error }; }
