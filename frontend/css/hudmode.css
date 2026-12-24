@@ -292,6 +292,13 @@ html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3
 /* in a 400px head every pixel the keys leave is the readout's: it grows into the title's room before it gives way to an
    ellipsis (left at its own width it cut "ALL QUIET" short with 16px of the bay still empty) */
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .comms-session { flex: 1 1 auto; }
+/* ACTIVITY's readout is there whole or not at all: "ALL Q…" beside the keys said nothing. The words are one piece that wraps onto a
+   hidden second line when they do not fit beside an empty first one; the ACTIVITY key below and the hover tip still tell. Closer
+   set, and closer to its key, the short ones fit a window of the usual width */
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum {
+  display: flex; flex-wrap: wrap; align-content: flex-start; height: 18px; line-height: 18px; margin-left: 12px; letter-spacing: 0; text-indent: -2ch;
+}
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum::before { content: ''; flex: none; width: 0; height: 18px; }
 html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="ask"] {
   color: color-mix(in srgb, var(--gold, #e9c46a) 80%, #fff); text-shadow: 0 0 7px rgba(var(--gold-rgb, 233, 196, 106), .7);
 }
