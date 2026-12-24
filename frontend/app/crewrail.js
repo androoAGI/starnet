@@ -456,8 +456,11 @@ const CrewRail = (() => {
     const folded=new Set(d.full?[]:older);
     for(const row of items) row.classList.toggle('cf-older',folded.has(row));
     // Tab enters the list at one row. It is never one that is folded away.
-    const stop=items.find(row=>row.tabIndex===0 && row.dataset.id), first=items.find(row=>!folded.has(row));
-    if(stop && first && folded.has(stop)) {stop.tabIndex=-1;first.tabIndex=0;}
+    const stops=items.filter(row=>row.tabIndex===0 && row.dataset.id), first=items.find(row=>!folded.has(row));
+    if(first && stops.length) {
+      for(const row of stops) if(folded.has(row)) row.tabIndex=-1;
+      if(!stops.some(row=>row.tabIndex===0)) first.tabIndex=0;
+    }
     d.more.hidden=!older.length;
     if(older.length) {
       setText(d.more,d.full?'Show fewer':'Show '+older.length+' more');

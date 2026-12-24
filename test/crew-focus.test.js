@@ -334,6 +334,15 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   walk.reach(long[9]);eq([d.full,long.some(r=>r.classList['cf-older'])],[true,false],'a folded row is shown before it takes the focus');
   const app=readFrontendFile('app/app.js');
   ok(/CrewRail\.reach\(target\);[^\n]*\n\s*target\.focus\(\);/.test(app),'the list walk asks for that first');
+  // a press puts the focus on a row that is not the Tab stop: walking on from there leaves ONE stop, and folding again never hides it (H8)
+  const step=/const target = items\[next\];[\s\S]*?target\.focus\(\);/.exec(app)[0]+'}';
+  const four=Array.from({length:4},(_,i)=>({...make(i),tabIndex:i===2?0:-1,focus(){this.focused=true;}}));
+  vm.runInNewContext(step,{items:four,next:3,li:four[0],railFocusId:null});
+  eq([four.map(r=>r.tabIndex),!!four[3].focused],[[-1,-1,-1,0],true],'walking from a pressed row leaves one Tab stop');
+  long.forEach((r,i)=>{r.tabIndex=i===1||i===9?0:-1;});d.full=false;walk.fold(d);
+  eq(long.map(r=>r.tabIndex).map((t,i)=>t===0?i:-1).filter(i=>i>=0),[1],'a second stop that folds away is gone');
+  long.forEach((r,i)=>{r.tabIndex=i===9?0:-1;});walk.fold(d);
+  eq(long.map(r=>r.tabIndex).map((t,i)=>t===0?i:-1).filter(i=>i>=0),[0],'the only stop moves to the first row on the screen');
   // the one-second beat rewrites a row's classes: it must not unfold sixty chats and fold them again every second
   ok(/li\.classList\.contains\('cf-older'\) \? ' cf-older' : ''\); if \(li\.className !== cls\)/.test(app),'the beat keeps a folded row folded');
 }

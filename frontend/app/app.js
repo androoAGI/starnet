@@ -5196,7 +5196,8 @@ const App = (() => {
           else next = Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
           const target = items[next];
           if (target && target !== li) {
-            li.tabIndex = -1; target.tabIndex = 0; railFocusId = target.dataset.id;
+            for (const row of items) if (row !== target && row.tabIndex === 0) row.tabIndex = -1;   // also the row Tab came in by
+            target.tabIndex = 0; railFocusId = target.dataset.id;
             if (typeof CrewRail !== 'undefined') CrewRail.reach(target);   // a folded row takes no focus: unfold first
             target.focus(); if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
           }

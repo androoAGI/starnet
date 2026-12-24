@@ -1557,6 +1557,21 @@ async function habitCrewList(me) {
     for (let i = 0; i < 40; i++) { seen.add((await under('agent')).length); await sleep(60); }
     await me.check('S3', LONG, seen.size === 1 && [...seen][0] >= 3 && [...seen][0] < 11, 'chats on the screen over two and a half seconds: ' + [...seen].join(', '));
   });
+
+  const REACH = 'The keyboard reaches the last chat of a folded list, and it is on the screen';
+  const STOP = 'Folded again, Tab comes in on a chat you can see';
+  await me.part([['S4', REACH], ['S4', STOP]], async () => {
+    const list = '.cf-drawer[data-owner="agent"]';
+    if ((await under('agent')).length > 3) throw new CannotDo('NOVA’s list is not folded');
+    await me.js(`${ROWS}.find(r => r.closest('${list}')).focus()`);
+    await me.press('ArrowDown'); await me.press('End'); await sleep(400);
+    const at = await me.js(`(() => { const a = document.activeElement, r = a.getBoundingClientRect(), h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { chat: a.querySelector?.('.ws-title')?.textContent || a.id || a.tagName, seen: !!h && a.contains(h) }; })()`);
+    await me.press('F10', { shift: true }); const has = (await menu()).length; await me.press('Escape');
+    await me.check('S4', REACH, at.seen && /^Older job/.test(at.chat) && has === WANT.length, `the keyboard stands on ${J(at.chat)}, ${at.seen ? 'which is on the screen' : 'which is not on the screen'}, with ${has} options`);
+    await me.click(list + ' [data-cf=older]', 'Show fewer'); await sleep(500);
+    const stops = await me.js(`[...document.querySelectorAll('${list} .ws-row')].filter(r => r.tabIndex === 0).map(r => r.checkVisibility())`);
+    await me.check('S4', STOP, stops.length === 1 && stops[0], 'places Tab stops at in the list, and whether each is on the screen: ' + J(stops));
+  });
 }
 
 /* ═══════════════════════════ the list ═══════════════════════════ */
