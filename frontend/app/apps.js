@@ -96,6 +96,7 @@
       else parts.push('refreshes ' + s.display + (next ? ' · next ' + when(next) : ''));
       if (s.lastStatus === 'error') parts.push('last refresh failed' + (s.lastError ? ': ' + String(s.lastError).slice(0, 90) : ''));
       else if (s.lastStatus === 'stopped') parts.push('last refresh was stopped before it finished');   // a stop is no failure (review r7)
+      if (s.others) parts.push(s.others + (s.others === 1 ? ' older schedule of this app is' : ' older schedules of this app are') + ' on too: open AUTO-UPDATE and save it again');
     }
     return parts.join(' · ');
   }
@@ -197,7 +198,7 @@
   async function removeApp(id) {
     try {
       const r = await post('/api/apps/delete', { id });
-      if (!r.ok) { const j = await r.json().catch(() => ({})); notify((j && j.error) || 'Could not delete that app.', 'warn'); return false; }
+      if (!r.ok) { const j = await r.json().catch(() => ({})); notify((j && j.error) || 'Could not delete that app.', 'warn'); await load(); paintAll(id); return false; }
     } catch (_) { notify('Could not delete that app — the station did not answer.', 'warn'); return false; }
     dropLocal(id);
     await load();
@@ -275,13 +276,15 @@
   // the shortest here is 15 minutes; anything that must tick live is the page's own JS)
   const CADENCES = [['off', 'Off'], ['every 15m', 'Every 15 min'], ['every 1h', 'Hourly'], ['every 6h', 'Every 6h'], ['every 1d', 'Daily'], ['every 7d', 'Weekly']];
   const DEFAULT_TASK = 'Bring it up to date: refresh what it shows with current information.';
+  // the chosen key is the lit one: aria-pressed alone has no look of its own on these keys
+  const lit = (keys, on) => keys.forEach((k) => { k.setAttribute('aria-pressed', String(on(k))); k.classList.toggle('primary', on(k)); });
   function wireAuto(bar, id) {
     const panel = bar.querySelector('.app-auto'), toggle = bar.querySelector('.app-auto-toggle');
     let chips = bar.querySelectorAll('.app-auto-every [data-every]');
     const task = bar.querySelector('.app-auto-task');
     const note = bar.querySelector('.app-auto-note'), save = bar.querySelector('.app-auto-save');
     let pick = 'off';
-    const press = (every) => { pick = every; chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.every === every))); task.disabled = every === 'off'; };
+    const press = (every) => { pick = every; lit(chips, (c) => c.dataset.every === every); task.disabled = every === 'off'; };
     toggle.addEventListener('click', () => {
       const open = panel.hidden;
       panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
@@ -308,14 +311,16 @@
       if (pick !== 'off' && !t) { note.textContent = 'Say what each update should do.'; task.focus(); return; }
       save.disabled = true; note.textContent = 'Saving…';
       try {
-        const r = await post('/api/apps/schedule', { id, every: pick, task: t });
+        const r = await post('/api/apps/schedule', { id, every: pick, task: t }).catch(() => { throw new Error('The station did not answer, so this may not be saved. Try again.'); });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error((j && j.error) || 'the station could not save that');
         await load();
         panel.hidden = true; toggle.setAttribute('aria-expanded', 'false');
         paintAll(id);   // said inline: the toggle and the status line under the window now read the new schedule
-      } catch (e) { note.textContent = (e && e.message) || String(e); }
-      finally { save.disabled = false; }
+      } catch (e) {
+        note.textContent = (e && e.message) || String(e);
+        await load(); paintAll(id);   // it was not saved, or not all of it: the toggle and the status line show what holds now
+      } finally { save.disabled = false; }
     });
   }
   function paintBar(bar, a) {
@@ -444,13 +449,13 @@
     });
     form.addEventListener('input', () => {
       home.dataset.view = 'new';
-      chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+      lit(chips, () => false);
     });
     chips.forEach(b => b.addEventListener('click', () => {
       home.dataset.view = 'new';
       const e = EXAMPLES[+b.dataset.appExample];
       nameEl.value = e[0]; whatEl.value = e[1]; whatEl.dataset.dirty = '1';
-      chips.forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+      lit(chips, (c) => c === b);
       whatEl.focus();
     }));
     form.addEventListener('submit', async (ev) => {
@@ -466,7 +471,7 @@
       try {
         const out = await create(name, what);
         nameEl.value = ''; whatEl.value = ''; delete whatEl.dataset.dirty;
-        chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+        lit(chips, () => false);
         home.dataset.view = 'list';
         msg.textContent = out.sent.ok
           ? (out.sent.state === 'pending' ? 'Created — your request is waiting for delivery to the running task.' : 'Sent to your crew. Follow along in COMMS.')

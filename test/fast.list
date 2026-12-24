@@ -275,6 +275,7 @@ test/plugin-windows.test.js
 test/plugin-runtime.test.js
 test/plugin-author.test.js
 test/apps.test.js
+test/app-schedule-truth.test.js
 test/app-workflow-delivery.test.js
 test/workflow-apps.test.js
 test/display-prop.test.js
