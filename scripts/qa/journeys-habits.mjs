@@ -380,7 +380,7 @@ export class Station {
   }
   /** Rest the pointer on something without pressing. */
   async hover(sel, words, options) {
-    const s = await this.spot(sel, words, options);
+    const s = await this.untilThat(async () => { const at = await this.spot(sel, words, options); return at && at.on && at.still && at; }, 3000) || await this.spot(sel, words, options);   // a list that is sliding open is waited for
     if (!s || !s.on) throw new CannotDo((words || sel) + ' cannot be pointed at: it is ' + (s ? 'covered by ' + s.cover : 'not on the screen'));
     for (const x of [s.x - 3, s.x]) await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: s.y });
     this.note('pointed at ' + (words || sel));
@@ -447,7 +447,8 @@ export class Station {
       const judged = new Set(this.A.results.slice(before).map(r => r.name));
       const why = (e instanceof CannotDo ? '' : 'the check itself broke: ') + (e && e.message || e) + ' · after: ' + this.did.slice(-4).join(', ');
       await this.picture('_BLOCKED-' + this.id + '-' + (++this.shots));
-      for (const [ref, name] of checks) if (!judged.has(name)) this.A.blocked(name, why, ref);
+      const open = checks.filter(([, name]) => !judged.has(name)), last = checks[checks.length - 1];
+      for (const [ref, name] of open.length ? open : [[last[0], 'What follows after: ' + last[1]]]) this.A.blocked(name, why, ref);   // a step that fails after its check is said too
     }
   }
   async picture(name) { try { if (this.cdp) await capture(this.cdp, this.outDir, name); } catch (_) {} }
@@ -1487,7 +1488,8 @@ async function habitCrewList(me) {
   await me.part([['S2', PINNED]], async () => {
     const held = await me.untilThat(async () => { const u = await under('rhea'); return u.length && u; }, 6000) || [];
     await me.check('S2', PINNED, J(held) === '["Price list"]', 'under RHEA, not opened yet: ' + J(held));
-    await me.unfold('RHEA'); await me.rightClick('#cf-stack .ws-row', 'Price list'); await me.click(MENU + ' .ws-menu-item', 'Unpin'); await sleep(400);
+    await me.unfold('RHEA'); await me.rightClick('#cf-stack .ws-row', 'Price list'); await me.click(MENU + ' .ws-menu-item', 'Unpin');
+    if (!(await me.until("!Workstreams.get('ws_bad2').pinned", 3000))) throw new CannotDo('Unpin was pressed and the chat is still pinned');
   });
 
   const REST = 'A closed agent shows none of its chats, however many are new or failed';
