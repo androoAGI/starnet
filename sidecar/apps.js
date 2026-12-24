@@ -325,7 +325,7 @@ function makeApps(deps) {
   // why(error, what?) — the store's own words are for its log; a schedule nobody can read, or a prompt that is refused, keeps its sentence
   function why(e, what) {
     const s = String((e && e.message) || e || '');
-    if (/ENOSPC/.test(s)) return 'the disk is full. Free some space, then try again.';
+    if (/ENOSPC|disk is full/.test(s)) return 'the disk is full. Free some space, then try again.';
     return what || !s || /(?:store|file) is busy|read-back|degraded|E(?:BUSY|PERM|ACCES|IO|MFILE|ROFS)\b/i.test(s) ? 'the station could not write ' + (what || 'its schedules') + '. Try again in a moment.' : s;
   }
   async function scheduleNow(id, spec) {

@@ -9160,15 +9160,15 @@ async function withCronWrite(mutate) {
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
       else { try { cronJobs = loadCronJobs(); } catch (_) { cronJobs = prior; } }
-      throw e;
+      throw e && e.code === 'ENOSPC' ? Object.assign(new Error('the disk is full. Free some space, then try again'), { code: e.code }) : e;
     }
-  };   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
+  }; let why = '';   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
   for (let i = 0; i < CRON_WRITE_RETRIES; i++) {
-    const r = cronLock.withLock(run);
+    const r = cronLock.withLock(run); why = r.why;
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error('the schedules file is busy — retry after the current writer finishes');
+  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full (cron-lock.js)
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.
@@ -18890,7 +18890,7 @@ function handleCronDegradedClear(req, res) {
           }
           cronJobs = cronOpenAuthority(primary.value, validated.jobs);   // review 4a: checked like any load
         });
-        if (!checked.ran) return json(409, { error: 'The schedules file is busy; retry the confirmation' });
+        if (!checked.ran) return json(409, { error: checked.why || 'The schedules file is busy; retry the confirmation' });
       } catch (error) { holdCronPublication(error); return json(409, { error: (error && error.message) || 'The saved schedule publication is still unavailable' }); }
       cronDegraded = null;
       cronHealth.lastTickError = null;
