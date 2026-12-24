@@ -839,6 +839,7 @@ function makeGroupSessions(d) {
           if (s) { Object.assign(s, { done: true, isError: !!p.isError, summary: String(p.summary || ''), ms: Number.isFinite(p.ms) ? p.ms : null }); setDraft(id, t.id, { text: streamed, steps: steps.slice() }); }
         }
         if (name === 'agent.run.error') { error = String(p.message || 'Run failed'); runErr = p; }
+        if (name === 'capdenied') error = error || ('no ' + (p.need || 'capability') + ' — ' + (p.reason || ''));   // no computer in the room: the reason, as every other run says it (hub.js)
         if (name === 'agent.run.end') runEnd = p;   // this run's own end, as the station stamped it (outcome, finishReason)
         if (name === 'agent.cost' && p.reconciled && Number.isFinite(p.usd)) usd = (usd || 0) + p.usd;
         if (name === 'agent.run.start') chain = chain.then(() => update(id, state => { const turn = state.turns.find(x => x.id === t.id); if (turn.state !== 'stopping') turn.state = 'running'; }));

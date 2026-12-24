@@ -31,6 +31,13 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
     await assert.rejects(api.send(g.id, { key: 'bad', text: '@Missing do it' }), /Unknown/);
     await api.send(g.id, { key: 'quote', text: 'Discuss `@Missing`' }); await api.idle(g.id);
     assert.equal(seen.at(-1).t.agentId, 'agent');
+    // an agent with no computer: the station knows why and says it, in the words every other run uses. It said only "failed: error"
+    execute = async o => { o.emit('capdenied', { agentId: 'agent', need: 'compute', reason: 'no compute capability in room' }); o.emit('agent.run.end', { runId: o.runId, reason: 'error' }); return { reason: 'error', messages: [] }; };
+    await api.send(g.id, { key: 'nodesk', text: 'hello' }); await api.idle(g.id);
+    const refused = (await api.get(g.id)).turns.at(-1);
+    assert.deepEqual([refused.state, refused.reason], ['failed', 'no compute — no compute capability in room']);
+    assert.match(JSON.stringify(require('../frontend/app/friendlyerror.js').friendlyError(refused.reason)), /WORKSTATION/, 'the page turns that into what to do');
+    execute = async () => finish('Hello');
     // A pick is bound to one occurrence and one live agent, even if its handle also
     // matches another person's name. Ordinary typed names still use longest match.
     {
