@@ -295,12 +295,12 @@ const NeedsYou = (() => {
       // it ran well since, or its schedule is gone — a question it asked still waits for its answer
       if (kind !== 'asked' && typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;
       if (kind !== 'asked' && ws.automation && waiting.some(j => j.id === ws.automation.id)) continue;   // its schedule waits: that is its one row, and running it again would be refused
-      const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
+      const name = (ws.automation && ws.automation.name) || ws.title || 'schedule';
       const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
       // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's
       // is. "in ROUTINES" named a place that is no door any more (AUTOMATE › SCHEDULES is the routines' window, where cron-store's
       // auto-pause note sends the Commander to re-enable one) and not where the row goes (B1 carry-over, stabilization plan C0-5)
-      out.push({ key: 'routine:' + ws.id, kind: 'routine', oc: kind, wsId: ws.id, who: nameOf(ws.agentId), aid: ws.agentId, what: 'routine "' + name + '" ' + (kind === 'failed' ? 'failed' : kind === 'asked' ? 'asked you a question' : 'did not finish — ' + RunOutcome.line({ outcome: kind })), routineName: name,
+      out.push({ key: 'routine:' + ws.id, kind: 'routine', oc: kind, wsId: ws.id, who: nameOf(ws.agentId), aid: ws.agentId, what: 'schedule "' + name + '" ' + (kind === 'failed' ? 'failed' : kind === 'asked' ? 'asked you a question' : 'did not finish — ' + RunOutcome.line({ outcome: kind })), routineName: name,
         ...(tip ? { tip } : {}), where: titleOf(ws), since: Number(ws.lastActiveAt) || 0, routineId: (ws.automation && ws.automation.id) || '' });
     }
     blockingWaits(out, now);
@@ -345,8 +345,8 @@ const NeedsYou = (() => {
   const END_OF_TONE = { bad: 'failed', ask: 'asked', stop: 'stopped' };
   const endOf = i => i.oc ? (typeof RunOutcome !== 'undefined' ? (END_OF_TONE[RunOutcome.look(i.oc).tone] || 'unfinished') : (i.oc === 'interrupted' ? 'unfinished' : i.oc))
     : (i.kind === 'routine' || /^failed\b/.test(String(i.what))) ? 'failed' : 'stopped';
-  const routineVerb = i => endOf(i) === 'asked' ? 'routine asked you' : endOf(i) === 'unfinished'
-    ? 'routine did not finish' + (typeof RunOutcome !== 'undefined' ? ' (' + RunOutcome.look(i.oc).word + ')' : '') : 'routine failed';
+  const routineVerb = i => endOf(i) === 'asked' ? 'schedule asked you' : endOf(i) === 'unfinished'
+    ? 'schedule did not finish' + (typeof RunOutcome !== 'undefined' ? ' (' + RunOutcome.look(i.oc).word + ')' : '') : 'schedule failed';
   function lineHtml(i) {
     if (i.rail) return '<span class="ny-verb">' + esc(i.rail.verb) + '</span> · ' + esc(i.rail.text);
     if (i.kind === 'routine' && i.routineName) return '<span class="ny-verb">' + esc(routineVerb(i)) + '</span> · ' + esc(i.routineName);
@@ -358,7 +358,7 @@ const NeedsYou = (() => {
   const KIND_LABEL = { approval: 'Approval', question: 'Question', asked: 'Question', stepin: 'Step-in', attest: 'Quest done?',
     loop: 'Goal', held: 'Workflow', extension: 'Extensions' };
   const END_LABEL = { failed: { failed: 'Work failed', asked: 'Question', unfinished: 'Work did not finish', stopped: 'Work stopped' },
-    routine: { failed: 'Routine failed', asked: 'Routine asked a question', unfinished: 'Routine did not finish', stopped: 'Routine stopped' } };
+    routine: { failed: 'Schedule failed', asked: 'Schedule asked a question', unfinished: 'Schedule did not finish', stopped: 'Schedule stopped' } };
   function kindLabel(i) {
     if (i.kind === 'group') return /approval/.test(String(i.what)) ? 'Approval' : 'Question';
     if (i.kind === 'build') return (i.n > 1 ? i.n + ' builds' : 'Build') + ' to review';

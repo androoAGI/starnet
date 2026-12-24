@@ -266,7 +266,7 @@ function sanitizeManagedJson(rel, raw, options = {}) {
     }) };
     for (const row of keys) reauthentication.push({ kind: 'service-key', id: safeId(row && (row.id || row.env || row.name), 'custom-service'), reason: 'Service API key is intentionally excluded.', fields: ['key'] });
   } else if (p === 'cron.armed.json') {
-    if (doc && doc.armed === true) reauthentication.push({ kind: 'approval', id: 'cron.armed.json', reason: 'Routines are off after a restore. Turn them on again in SCHEDULES when you have read them.', fields: ['armed'] });
+    if (doc && doc.armed === true) reauthentication.push({ kind: 'approval', id: 'cron.armed.json', reason: 'Schedules are off after a restore. Turn them on again in SCHEDULES when you have read them.', fields: ['armed'] });
     return { data: DISARMED(), redacted, reauthentication };
   } else if (p === 'hooks.json') {
     // its commands stay (each is inert until approved again); what a hook was handed in env does not. Its seal does not
@@ -376,7 +376,7 @@ function quietStore(rel, raw) {
       const grants = Array.isArray(j.unattendedGrants) ? j.unattendedGrants.filter(g => typeof g === 'string' && g) : [];
       if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined || j.imagesDrive !== undefined) {
         const id = safeId(j.id, 'routine-' + i);
-        if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Routine "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
+        if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Schedule "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
         out = Object.assign({}, out, { unattendedGrants: [] });
         delete out.scriptDigest;
         delete out.grantDrive;
@@ -384,7 +384,7 @@ function quietStore(rel, raw) {
       }
       if (!waiting(out) || (out.enabled === false && out.state === 'paused')) return out;
       const id = safeId(j.id, 'routine-' + i);
-      rows.push({ kind: 'routine', id, reason: 'Routine "' + name(j, id) + '" has a result that was not sent. It is paused so nothing goes out after a restore. Resume it in SCHEDULES to send it.', fields: ['enabled'] });
+      rows.push({ kind: 'routine', id, reason: 'Schedule "' + name(j, id) + '" has a result that was not sent. It is paused so nothing goes out after a restore. Resume it in SCHEDULES to send it.', fields: ['enabled'] });
       return Object.assign({}, out, { enabled: false, state: 'paused', disabledReason: 'paused', disabledAt: null });
     });
   } else if (p === 'subagents.json') {

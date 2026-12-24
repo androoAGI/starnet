@@ -190,7 +190,7 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   const soft = () => makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior(0.5)], [{ runId: 'open', agentId: 'agent', ts: NOW - 60000 }]).L, clock, strictScope: SOFT });
   const paused = await loopUnder(soft())('routine-run');
   A.eq([paused.calls, paused.res.reason, paused.res.failureCode], [0, 'error', 'spend_history_unavailable'], 'an unwatched run pauses before any paid call');
-  const SENTENCE = 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' +
+  const SENTENCE = 'An earlier call has no settled charge, so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. ' +
     'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.';
   A.eq(paused.error && paused.error.message, SENTENCE, 'the loop says what paused and why, then the way to settle');
   const head = friendlyError(paused.error.message);
@@ -200,7 +200,7 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   A.ok(!/limits you set/i.test(head.userMessage), 'and never blames a limit the user did not set');
   const strictHead = friendlyError('An earlier call has no settled charge, so the spending limits you set can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set GLOBAL to 0.');
   A.ok(/^Your spending limits can't be checked/.test(strictHead.userMessage), 'a chosen limit\'s refusal keeps its own headline');
-  const restartHead = friendlyError('Spend history could not be saved to disk, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Restart StarNet: it replays the spend it could not save.');
+  const restartHead = friendlyError('Spend history could not be saved to disk, so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. Restart StarNet: it replays the spend it could not save.');
   A.ok(/paused this unattended run/.test(restartHead.userMessage) && /Restart StarNet to recover it\.$/.test(restartHead.userMessage), 'a failed save keeps its own exit: ' + restartHead.userMessage);
   const watched = await loopUnder(soft(), true)('desk-run');
   A.eq([watched.calls, watched.res.reason, watched.error], [1, 'done', undefined], 'a watched run proceeds against the floor');

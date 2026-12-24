@@ -326,13 +326,13 @@ function makeApps(deps) {
   function why(e, what) {
     const s = String((e && e.message) || e || '');
     if (/ENOSPC/.test(s)) return 'the disk is full. Free some space, then try again.';
-    return what || !s || /store is busy|read-back|degraded|E(?:BUSY|PERM|ACCES|IO|MFILE|ROFS)\b/i.test(s) ? 'the station could not write ' + (what || 'its schedules') + '. Try again in a moment.' : s;
+    return what || !s || /(?:store|file) is busy|read-back|degraded|E(?:BUSY|PERM|ACCES|IO|MFILE|ROFS)\b/i.test(s) ? 'the station could not write ' + (what || 'its schedules') + '. Try again in a moment.' : s;
   }
   async function scheduleNow(id, spec) {
     // a refresh that was stopped (Off stops the one that is running) may still have this call waiting for its turn
     if (spec && spec.signal && spec.signal.aborted) throw new Error('this run was stopped, so the schedule was left as it is');
     const { meta } = await need(id);
-    if (!cron) throw new Error('routines are not available on this station');
+    if (!cron) throw new Error('schedules are not available on this station');
     const every = plain(spec && spec.every, 80);
     const task = plain(spec && spec.task, 2000);
     if (!every || /^(?:off|none|never|stop)$/i.test(every)) {
@@ -370,7 +370,7 @@ function makeApps(deps) {
       if (landed) out = { ok: true, job: landed };
       if (!out.ok) throw new Error('Auto-update was not switched on: ' + why(out.error));
       // the routine must be THIS app's own new one — never an existing routine handed back as a "duplicate"
-      if (mine.some((j) => j.id === out.job.id) || !out.job.meta || out.job.meta.appId !== id) throw new Error('the routine could not be created (the station answered with another routine)');
+      if (mine.some((j) => j.id === out.job.id) || !out.job.meta || out.job.meta.appId !== id) throw new Error('the schedule could not be created (the station answered with another schedule)');
     }
     meta.schedule = { jobId: out.job.id, every, task };
     try { await writeMeta(id, meta); } catch (e) {

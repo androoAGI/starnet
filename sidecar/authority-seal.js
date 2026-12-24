@@ -133,7 +133,7 @@ const CONSEQUENCE = Object.freeze({
   'permissions.allow.json': 'every standing permission and every trusted project folder is off. Give them again in PERMISSIONS.',
   'remote.json': 'remote access is off and every paired phone waits for your approval at the desk again, asking first.',
   'channel-owners.json': 'no chat bot has an owner: each one answers nobody until you pair its owner again from the desk.',
-  'cron.jobs.json': 'those routines run without their unattended grants, and a notepad counts as outside content. Grant them again in SCHEDULES.'
+  'cron.jobs.json': 'those schedules run without their unattended grants, and a notepad counts as outside content. Grant them again in SCHEDULES.'
 });
 
 const plainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -713,7 +713,7 @@ function makeAuthoritySeal(opts) {
       if (!restoredBoot) notice({ kind: 'marker-' + lost, text: (lost === 'mismatch'
         ? MARKER_NAME + ' does not match this computer\'s key (the credential-store entry changed, or the file was edited).'
         : MARKER_NAME + ' is missing, although these permission files were sealed.') +
-        ' It is the record of what was last taken away, so StarNet cannot tell an older copy of a permission file from the current one: none of them is used until you set it again here, and routines run without their unattended grants until you grant them again in SCHEDULES. Nothing was re-sealed.' });
+        ' It is the record of what was last taken away, so StarNet cannot tell an older copy of a permission file from the current one: none of them is used until you set it again here, and schedules run without their unattended grants until you grant them again in SCHEDULES. Nothing was re-sealed.' });
       return { mode: 'enforce', sealed: [], failed: [] };
     }
     // no marker and no trace: the upgrade (or a new station). What is sealed in parts is sealed by its owner, once, as it is.

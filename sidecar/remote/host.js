@@ -620,7 +620,7 @@ function makeRemoteHost(d) {
      agent's standing (Full Access) authority, which that phone is not allowed to hand out — the same line
      run-origin.js standingWorkEscalates draws for tool calls (QA 2026-10-02). */
   async function setRoutine(o) {
-    if (o.enabled === true && phoneAsksFirst(o.deviceId)) return { ok: false, error: 'this phone is set to ALWAYS ASK, so it can pause routines but not switch them back on — turn it on at the desk' };
+    if (o.enabled === true && phoneAsksFirst(o.deviceId)) return { ok: false, error: 'this phone is set to ALWAYS ASK, so it can pause schedules but not switch them back on — turn it on at the desk' };
     return d.setRoutine(o.jobId, o.enabled);
   }
 

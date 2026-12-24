@@ -65,7 +65,7 @@ function imagesAlone(added, held, withheld) {
 
 // what a run that went without some of it says at its start
 function notice(access) {
-  return 'this routine ran without its unattended grants' + (access.active.length ? ' (' + access.missing.map(g => NAMES[g] || g).join(' and ') + ')' : '') + ': ' + access.why
+  return 'this schedule ran without its unattended grants' + (access.active.length ? ' (' + access.missing.map(g => NAMES[g] || g).join(' and ') + ')' : '') + ': ' + access.why
     + '. Press REVIEW ACCESS on it in SCHEDULES (StarNet asks you to confirm)';
 }
 

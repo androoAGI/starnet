@@ -88,7 +88,7 @@ function makeRoutineDelivery(deps) {
     const mode = String((job && job.deliver) || 'local').trim();
     if (mode === 'local') {
       if (job && job.attachToSession && !(job.origin && (job.origin.sessionId || job.origin.streamId))) {
-        return { ok: false, code: 'missing-session-origin', reason: 'session delivery has no captured session; re-save the routine from the intended session' };
+        return { ok: false, code: 'missing-session-origin', reason: 'session delivery has no captured session; re-save the schedule from the intended session' };
       }
       return { ok: true };
     }
@@ -97,7 +97,7 @@ function makeRoutineDelivery(deps) {
       if (cronReturnsToSession(job)) return { ok: true };
       if (job && job.origin && job.origin.target) targets = [String(job.origin.target)];
       else if (job && job.origin && job.origin.channel && job.origin.chatId) targets = ['@origin'];
-      else return { ok: false, code: 'missing-origin', reason: 'origin delivery has no captured channel target; re-save the routine from the intended chat' };
+      else return { ok: false, code: 'missing-origin', reason: 'origin delivery has no captured channel target; re-save the schedule from the intended chat' };
     } else if (mode.indexOf('targets:') === 0) {
       targets = mode.slice(8).split(',').map(s => s.trim()).filter(Boolean);
       if (!targets.length) return { ok: false, code: 'empty-targets', reason: 'delivery target list is empty; choose at least one connected chat or local delivery' };
@@ -123,7 +123,7 @@ function makeRoutineDelivery(deps) {
   function cronSupersededNote(n) {
     n = Math.max(0, parseInt(n, 10) || 0);
     if (!n) return '';
-    return '\n\n(' + n + ' earlier result' + (n === 1 ? '' : 's') + ' of this routine ' + (n === 1 ? 'was' : 'were') + ' not delivered and will not be resent.)';
+    return '\n\n(' + n + ' earlier result' + (n === 1 ? '' : 's') + ' of this schedule ' + (n === 1 ? 'was' : 'were') + ' not delivered and will not be resent.)';
   }
 
   // ---- the records: one per target of one run ------------------------------------------------------------------------
@@ -190,26 +190,26 @@ function makeRoutineDelivery(deps) {
   async function confirmPublished(proof) {
     const chat = historyContext(proof.channel, proof.chatId, proof.streamId);
     const row = await d.history.deliver({ chat, agentId: proof.agentId, runId: proof.runId, text: '', existingOnly: true });
-    if (!row || row.rowId !== proof.rowId || row.turnId !== proof.turnId) Publication.refuse('The saved routine publication no longer matches its row');
+    if (!row || row.rowId !== proof.rowId || row.turnId !== proof.turnId) Publication.refuse('The saved schedule publication no longer matches its row');
     return proof;
   }
   async function publishRecord(job, result, target, prior) {
     const id = recordId(job.id, result.runId, target), record = ledger().publication(id);
     const destination = Publication.record(record);
     if (destination.jobId !== job.id || destination.target !== target || record.runId !== result.runId || record.agentId !== job.agentId) {
-      Publication.refuse('The completed delivery belongs to another routine result');
+      Publication.refuse('The completed delivery belongs to another schedule result');
     }
     if (prior && (prior.deliveryId !== id || ['channel', 'chatId', 'agentId', 'runId'].some(k => prior[k] !== record[k]) || prior.streamId !== destination.streamId)) {
-      Publication.refuse('The saved routine publication conflicts with its delivery');
+      Publication.refuse('The saved schedule publication conflicts with its delivery');
     }
     const parts = record.parts.filter(p => p.kind === 'text').sort((a, b) => a.n - b.n);
-    if (!parts.length) Publication.refuse('The completed routine has no delivered text');
-    if (parts.some(p => Publication.owns(p, 'raw') && typeof p.raw !== 'string')) Publication.refuse('The completed routine text is ambiguous');
+    if (!parts.length) Publication.refuse('The completed schedule has no delivered text');
+    if (parts.some(p => Publication.owns(p, 'raw') && typeof p.raw !== 'string')) Publication.refuse('The completed schedule text is ambiguous');
     const text = parts.map(p => typeof p.raw === 'string' ? p.raw : p.text).join('');
     const chat = historyContext(record.channel, record.chatId, destination.streamId);
     const row = await d.history.deliver({ chat, agentId: record.agentId, runId: record.runId, text, sourceStream: 'cron-' + record.runId,   // the routine run's own rows name the sessions it read: the delivered copy quotes them too
       existingOnly: !!record.sessionTurns || !!prior });
-    if (prior && (!row || row.rowId !== prior.rowId || row.turnId !== prior.turnId)) Publication.refuse('The saved routine publication conflicts with its canonical row');
+    if (prior && (!row || row.rowId !== prior.rowId || row.turnId !== prior.turnId)) Publication.refuse('The saved schedule publication conflicts with its canonical row');
     const ack = ledger().noteSession(id, { streamId: destination.streamId, rowId: row && row.rowId, turnId: row && row.turnId });
     Publication.acknowledgement(ack, record);
     return Publication.receipt({ v: 1, target, deliveryId: id, channel: record.channel, chatId: record.chatId,
@@ -268,7 +268,7 @@ function makeRoutineDelivery(deps) {
       if (named.length || refused.length) {
         const parsed = RoutineMedia.parseReply(result.text, named.concat(refused.map(m => m.path)));
         chatBody = parsed.text;
-        chatText = '✦ ' + (job.name || 'Routine') + (parsed.text.trim() ? '\n\n' + parsed.text : '') + supersededNote;
+        chatText = '✦ ' + (job.name || 'Schedule') + (parsed.text.trim() ? '\n\n' + parsed.text : '') + supersededNote;
       }
     }
     return { chatBody: chatBody, chatText: chatText, attach: attach, named: named, runs: runs, refused: refused };
@@ -306,8 +306,8 @@ function makeRoutineDelivery(deps) {
     // never "✦ <routine> failed" (its coarse finalization outcome stays 'failed': it is no result to deliver as done)
     const stoppedFire = result.runOutcome === 'stopped';
     const text = (result.outcome === 'failed'
-      ? ('✦ ' + (job.name || 'Routine') + (stoppedFire ? ' — ' + RunOutcome.line({ outcome: 'stopped' }) : ' failed') + '\n\n' + String(result.error || (stoppedFire ? 'Someone stopped this run.' : 'The run failed.')))
-      : ('✦ ' + (job.name || 'Routine') + '\n\n' + String(result.text || '(completed with no text)'))) + supersededNote;
+      ? ('✦ ' + (job.name || 'Schedule') + (stoppedFire ? ' — ' + RunOutcome.line({ outcome: 'stopped' }) : ' failed') + '\n\n' + String(result.error || (stoppedFire ? 'Someone stopped this run.' : 'The run failed.')))
+      : ('✦ ' + (job.name || 'Schedule') + '\n\n' + String(result.text || '(completed with no text)'))) + supersededNote;
     const mode = String(job.deliver || 'local').trim(), targets = [];
     if (mode === 'origin' && job.origin && job.origin.target) targets.push(String(job.origin.target));
     else if (mode === 'origin' && job.origin && job.origin.channel && job.origin.chatId) targets.push('@origin');
@@ -343,7 +343,7 @@ function makeRoutineDelivery(deps) {
     const list = Array.from(new Set(targets)).slice(0, 16);
     const savedPublications = Publication.receipts(Publication.owns(result, 'historyPublications') ? result.historyPublications : [],
       { jobId: job.id, runId: result.runId, agentId: job.agentId, targets: list });
-    if (savedPublications.some(p => givenUp.includes(p.target))) Publication.refuse('A refused destination cannot claim routine publication');
+    if (savedPublications.some(p => givenUp.includes(p.target))) Publication.refuse('A refused destination cannot claim schedule publication');
     if (savedPublications.some(p => !prior.includes(p.target))) Publication.refuse('The saved publication has no completed transport receipt');
     let plan = null;
     const planOnce = () => plan || (plan = chatPlan(job, result, text, supersededNote));
@@ -356,7 +356,7 @@ function makeRoutineDelivery(deps) {
         if (job.attachToSession) {
           const destination = Publication.record(held);
           if (destination.jobId !== job.id || destination.target !== target || held.runId !== result.runId || held.agentId !== job.agentId) {
-            Publication.refuse('The saved delivery belongs to another routine result');
+            Publication.refuse('The saved delivery belongs to another schedule result');
           }
           if (savedPublications.some(p => p.target === target) && held.state !== 'done') Publication.refuse('The published delivery is not confirmed complete');
         }
@@ -395,7 +395,7 @@ function makeRoutineDelivery(deps) {
       });
       if (out.refused || !out.id) return { target, error: out.error || 'could not be queued' };   // the channel is down: asked again later
       return { target, id };
-      } catch (e) { return { target, error: (e && e.message) || 'The routine delivery could not be confirmed' }; }
+      } catch (e) { return { target, error: (e && e.message) || 'The schedule delivery could not be confirmed' }; }
     }));
 
     let failed = 0, firstError = '';
@@ -435,7 +435,7 @@ function makeRoutineDelivery(deps) {
           if (!old) Publication.refuse('The original delivery destination is unknown; the result will not be sent again');
           await confirmPublished(old);
         }
-      } catch (e) { failed++; firstError = firstError || (e && e.message) || 'The routine publication could not be confirmed'; }
+      } catch (e) { failed++; firstError = firstError || (e && e.message) || 'The schedule publication could not be confirmed'; }
     }
     return { ok: failed === 0, error: firstError || null, deliveredTargets: Array.from(deliveredTargets), givenUpTargets: Array.from(givenUpTargets),
       ...(job.attachToSession ? { historyPublications: [...published.values()] } : {}) };

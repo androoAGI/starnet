@@ -131,8 +131,8 @@ const HELP = [
   ['/status', 'the agent, its model, its folder, the station'],
   ['/skills', 'its skills · run one: /<skill> <task>'],
   ['/usage  /tools', 'what is left on each provider · what it can call'],
-  ['/routine', 'scheduled routines: list, create, pause'],
-  ['/cron  on · off', 'the routines scheduler: its state, arm it'],
+  ['/routine', 'schedules: list, create, pause'],
+  ['/cron  on · off', 'turn schedules on or off, or see which it is'],
   ['/away', 'work it builds on its own away shift'],
   ['/flow [run name text]', 'list workflows · send one job down one'],
   ['/version', 'the CLI and the station'],
@@ -634,8 +634,8 @@ function drawWorkPage(g, flows, focusRow, ui, top, bot, x0, x1, now, hit) {
   }
   L.push(null);
   const c = D.cron;
-  L.push({ strip: 'ROUTINES' + (c && c.jobs ? ' ' + c.jobs.length + ' · scheduler ' + (c.halted ? 'stopped (E-STOP)' : c.enabled ? 'on' : 'off') : '') });
-  if (!c || c.loading) L.push({ segs: [['reading the routines…', 'dim']] });
+  L.push({ strip: 'SCHEDULES' + (c && c.jobs ? ' ' + c.jobs.length + ' · scheduler ' + (c.halted ? 'stopped (E-STOP)' : c.enabled ? 'on' : 'off') : '') });
+  if (!c || c.loading) L.push({ segs: [['reading the schedules…', 'dim']] });
   else if (c.error) L.push({ segs: [[c.error, 'am']] });
   else if (!c.jobs.length) L.push({ segs: [['none yet · /routine creates one', 'dim']] });
   else for (const j of c.jobs) {
@@ -815,7 +815,7 @@ function paneRows(log, focusRow, tw, now) {
     let label = '', lc = '', tc = 'fg', text = e.text, note = '';
     if (e.k === 'you') { label = 'YOU'; lc = 'hi b'; tc = e.queued ? 'dim' : 'hi'; }
     else if (e.k === 'start' && e.source === 'desktop') { label = 'YOU'; lc = 'hi b'; tc = 'hi'; note = '· from the app'; if (!text) text = e.adopted ? '(a run already under way when this terminal attached)' : '(a run from the app)'; }
-    else if (e.k === 'start') { label = e.source.toUpperCase().slice(0, 7); lc = 'dim b'; tc = 'fg'; if (!text) text = e.adopted ? '(a ' + e.source + ' run, already under way when this terminal attached)' : '(' + e.source + ' run)'; }
+    else if (e.k === 'start') { label = e.source.toUpperCase(); lc = 'dim b'; tc = 'fg'; if (!text) text = e.adopted ? '(a ' + e.source + ' run, already under way when this terminal attached)' : '(' + e.source + ' run)'; }
     else if (e.k === 'agent') {
       // the agent's words, rendered as markdown: each block line wrapped under its own prefix (bullet, code bar)
       let first = true;
@@ -846,8 +846,8 @@ function paneRows(log, focusRow, tw, now) {
 function drawPane(g, log, focusRow, top, bot, x0, x1, ui, now, hit) {
   const H = bot - top;
   if (H <= 0) return;
-  // the label column fits the agent's name and any command whose answer is shown (/routine, /version …)
-  const L = Math.max(8, Math.min(14, Math.max(focusRow ? width(focusRow.name) : 0, ...log.filter(e => e.k === 'say').map(e => width(e.cmd))) + 2));
+  // the label column fits the agent's name, any command whose answer is shown (/routine, /version …) and where a run came from (SCHEDULE)
+  const L = Math.max(8, Math.min(14, Math.max(focusRow ? width(focusRow.name) : 0, ...log.map(e => e.k === 'say' ? width(e.cmd) : e.k === 'start' && e.source !== 'desktop' ? width(e.source) : 0)) + 2));
   const all = paneRows(log, focusRow, x1 - x0 + 1 - L, now);
   if (!all.length) { g.put(x0 + L, top, trunc(focusRow ? 'nothing yet · type a message for ' + focusRow.name + ' and press enter' : '', x1 - x0 - L), 'dim'); return; }
   const maxScroll = Math.max(0, all.length - H);

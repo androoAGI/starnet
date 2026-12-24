@@ -236,7 +236,7 @@ function unpairedExits(o) {
 function credentialError(o) {
   o = o || {};
   const label = String(o.label || o.id || 'this provider');
-  const what = String(o.what || 'this routine');
+  const what = String(o.what || 'this schedule');
   switch (o.kind) {
     case 'codex': return 'ChatGPT is not signed in on this station, so ' + what + ' can\'t run — sign in under ' + WHERE;
     case 'oauth': return label + ' is not signed in on this station, so ' + what + ' can\'t run — sign in under ' + WHERE;

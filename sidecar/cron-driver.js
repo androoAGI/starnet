@@ -177,7 +177,7 @@
     // #89: the blocked-config reason is the SAME sentence Run Now and the quest refresh say (index.js injects the
     // registry-aware form); a host that injects nothing gets the same builder with only the provider id
     const credentialError = typeof d.credentialError === 'function' ? d.credentialError
-      : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this scheduled routine' }); };
+      : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this schedule' }); };
     const defaultModel = d.defaultModel || '';
     /* A RETRY REPLAYS THE RUN FROM ITS FIRST TURN (replay-safety.js, 2026-12-10). replaySafe(toolName) -> true when doing that
        call a second time cannot change anything more. Every call of a fire that STARTED and is not repeatable is kept on its
@@ -760,12 +760,12 @@
       if (cannotRun) try { unable = cannotRun(job, { provider: provider, model: model }) || null; } catch (e) { failNote('cron.cannotRun', e); }
       let configIssue = null;
       // a routine saved on a provider this station does not know is refused by the resolution (run-wire.js): say which
-      if (!job.noAgent && !model) configIssue = { code: 'missing-model', reason: (wired && wired.unknownProvider && wired.error) ? String(wired.error) : 'no model is configured; choose a model for this routine or its assigned agent' };
+      if (!job.noAgent && !model) configIssue = { code: 'missing-model', reason: (wired && wired.unknownProvider && wired.error) ? String(wired.error) : 'no model is configured; choose a model for this schedule or its assigned agent' };
       else if (!job.noAgent && !hasCredential(provider, key, job)) configIssue = { code: 'missing-credential', reason: String(credentialError(provider, job)) };
       if (!configIssue && preflightConfig) {
         try {
           const checked = preflightConfig(job, { provider: provider, model: model, key: key, identity: ident });
-          if (checked && checked.ok === false) configIssue = { code: String(checked.code || 'invalid-delivery'), reason: String(checked.reason || checked.error || 'routine delivery is not configured') };
+          if (checked && checked.ok === false) configIssue = { code: String(checked.code || 'invalid-delivery'), reason: String(checked.reason || checked.error || 'its delivery is not configured') };
         } catch (e) { configIssue = { code: 'config-check-error', reason: 'configuration could not be verified: ' + ((e && e.message) || e) }; }
       }
       if (configIssue && !unable) {
@@ -1084,7 +1084,7 @@
           try { lease.ac.abort(); } catch (e) { failNote('cron.wallclock.abort', e); }
           finishFire(jobId, lease.runId, {
             reason: 'wall-clock-exceeded',
-            errMsg: 'run stopped: still running after ' + Math.round(maxWallMs / 60000) + ' min (the routine time limit)', transient: false
+            errMsg: 'run stopped: still running after ' + Math.round(maxWallMs / 60000) + ' min (the time limit for scheduled runs)', transient: false
           }, null);
           skips++;
           continue;
@@ -1365,7 +1365,7 @@
     const ownError = state.errMsg ? { failureCode: state.failureCode || '' } : null;
     const succeeded = RunOutcome.ofEnd(state.end || null, ownError).ok;
     if (!succeeded) return false;   // an existing STOP, fault, cap or incomplete execution keeps its own cause
-    const why = "Verification required: the routine's completion checks were not proven; nothing was handed on.";
+    const why = "Verification required: the schedule's completion checks were not proven; nothing was handed on.";
     const stop = { code: 'blocked', why };
     state.completionHold = stop;
     state.lineStop = stop;

@@ -36,7 +36,8 @@ function sourceOf(run) {
   if (/^cli-/.test(String(r.streamId || ''))) return 'terminal';
   if (r.lineId || r.dockId) return 'flow';
   const t = String(r.trigger || ''), s = String(r.surface || r.source || '');
-  if (t === 'schedule' || t === 'manual' || t === 'loop') return 'routine';   // 'manual': a routine's Run Now
+  if (t === 'loop') return 'loop';
+  if (t === 'schedule' || t === 'manual') return 'schedule';   // 'manual': a schedule's Run Now
   if (t === 'nightshift' || s === 'nightshift') return 'autonomy';
   if (s === 'interactive' || t === 'directive') return 'desktop';
   if (t === 'event') return 'trigger';
@@ -91,7 +92,7 @@ function askGlance(tool, raw, nameOf) {
   }
   if (/^(?:shell|terminal)[._]/.test(t) && o) { const c = [o.cmd, o.command, o.input, o.data].find(v => typeof v === 'string' && v); if (c) return oneLine(c, 300); }
   if (/^web[._]?request$/.test(t) && o && typeof o.url === 'string') return (typeof o.method === 'string' && o.method ? o.method.toUpperCase() + ' ' : '') + oneLine(o.url, 280);
-  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a routine';
+  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a schedule';
   if (/^(?:station[._]|path\.trust$|browser\.login)/.test(t)) return oneLine(s.split('\n')[0], 300);
   if (o && !/^team[._]/.test(t)) {
     for (const k of ARG_KEYS) if (typeof o[k] === 'string' && o[k].trim()) return oneLine(o[k], 300);

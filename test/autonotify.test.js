@@ -13,8 +13,8 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
 
 // --- composeMessage ---
 eq(composeMessage('Weekly digest'), '✦ "Weekly digest" ran on its own.', 'names the routine');
-eq(composeMessage(''), '✦ "a routine" ran on its own.', 'empty name falls back');
-eq(composeMessage(null), '✦ "a routine" ran on its own.', 'null name falls back');
+eq(composeMessage(''), '✦ "a schedule" ran on its own.', 'empty name falls back');
+eq(composeMessage(null), '✦ "a schedule" ran on its own.', 'null name falls back');
 
 // harness: jobId→{agent,name}; per-agent chats (as {chatId,channel}); records every send (chatId,text,channel).
 function harness(jobs, chatsByAgent) {

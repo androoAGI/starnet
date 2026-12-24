@@ -4475,7 +4475,7 @@ const Build = (() => {
   // already came by (a sample, a test) starts nothing, so it never ticks this step (2026-10-12, M7 + build-12)
   function finFeedText(st, senders) {
     if (st.feedDone) return senders && senders.length ? '✓ FED BY ' + senders.join(' + ') : st.autoStart ? '✓ AUTOMATIC START CONFIGURED' : '✓ ANOTHER LINE SENDS IT WORK';
-    if (!st.hasIntake) return '② FEED IT — TASK THE AGENT, OR WIRE A ROUTINE';
+    if (!st.hasIntake) return '② FEED IT — TASK THE AGENT, OR ADD A SCHEDULE';
     if (!st.feed.known) return '② CHECKING WHAT STARTS THIS LINE…';
     return st.schedOff ? '② SCHEDULING IS OFF — TURN IT ON' : '② CHOOSE WHAT STARTS THIS LINE';
   }

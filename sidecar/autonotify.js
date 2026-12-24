@@ -27,7 +27,7 @@
 
   // the message body — honest + compact. Names the routine. Pure (the live `redact` scrub is applied at send).
   function composeMessage(name) {
-    const n = String(name == null ? '' : name).trim() || 'a routine';
+    const n = String(name == null ? '' : name).trim() || 'a schedule';
     return '✦ "' + n + '" ran on its own.';
   }
 
@@ -35,7 +35,7 @@
     const o = opts || {};
     const send = typeof o.send === 'function' ? o.send : function () {};
     const chatsFor = typeof o.chatsFor === 'function' ? o.chatsFor : function () { return []; };
-    const jobName = typeof o.jobName === 'function' ? o.jobName : function () { return 'a routine'; };
+    const jobName = typeof o.jobName === 'function' ? o.jobName : function () { return 'a schedule'; };
     const jobAgent = typeof o.jobAgent === 'function' ? o.jobAgent : function () { return null; };
     // DELIVERY OUTCOME (2026-07-15 audit): every send attempt reports its result — onDelivery(jobId,
     // { ok, error?, channel? }) — so a failed ping is durably recorded instead of vanishing (the old

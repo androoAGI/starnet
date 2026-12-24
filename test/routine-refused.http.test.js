@@ -3,7 +3,7 @@
    A community report: scheduled runs showed a green "succeeded" while nothing was published, and the agent itself said the green
    only meant "the agent finished its run, even if the result was skipped or blocked". The mechanism: a tool call a gate refused or
    withheld is only a tool error handed back to the model, so the run goes on, ends 'done', the fire settles ok (cron-driver
-   fireOutcome), the ROUTINES row draws "✓ ok", routine.list says lastStatus 'ok' and the HUD toasts "routine completed".
+   fireOutcome), the ROUTINES row draws "✓ ok", routine.list says lastStatus 'ok' and the HUD toasts "schedule completed".
 
    The real sidecar, as the desktop app runs it, an ask-first agent and a fake model. Routine ONE's model calls fs_write (nobody is
    there to approve it, so the consent gate refuses it) and then says it is done; routine TWO's model only answers. Run Now on each:
@@ -11,10 +11,10 @@
        lastStatus is owed);
      - the fire's record keeps how many of the lead run's calls were not allowed, and which tools (lastRefused);
      - the ROUTINES row, routine.list and the completion toast say the run finished but an action was not allowed, and name it;
-     - TWO (nothing refused) reads exactly as a clean fire always did: no lastRefused on its record, "✓ ok", no look, "routine completed".
+     - TWO (nothing refused) reads exactly as a clean fire always did: no lastRefused on its record, "✓ ok", no look, "schedule completed".
 
    RED at a41235372 (public v0.15.5): ROUTINE_REFUSED_ROOT=<that tree> runs these same cases against it — the record has no
-   lastRefused, the row is "✓ ok" and the toast is "◷ routine completed" for the refused fire. */
+   lastRefused, the row is "✓ ok" and the toast is "◷ schedule completed" for the refused fire. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -134,8 +134,8 @@ async function listed(job) {
     // the completion toast
     A.eq([one.result && one.result.refused, one.result && one.result.refusedTools], [1, ['fs_write']], 'cron.result carries the count and the tools beside its outcome');
     const t1 = toastOf(one.result || {});
-    A.ok(!/routine completed/.test(t1[0]), 'the toast is not "routine completed" (got ' + t1[0] + ')');
-    A.ok(/routine finished/.test(t1[0]) && /1 action was not allowed/.test(t1[0]) && /fs_write/.test(t1[0]) && t1[1] === 'warn', 'it says the routine finished but 1 action was not allowed, naming it, as a warning (got ' + JSON.stringify(t1) + ')');
+    A.ok(!/schedule completed/.test(t1[0]), 'the toast is not "schedule completed" (got ' + t1[0] + ')');
+    A.ok(/schedule finished/.test(t1[0]) && /1 action was not allowed/.test(t1[0]) && /fs_write/.test(t1[0]) && t1[1] === 'warn', 'it says the schedule finished but 1 action was not allowed, naming it, as a warning (got ' + JSON.stringify(t1) + ')');
 
     /* ---- TWO: nothing refused — exactly the clean fire it always was ---- */
     const two = await press(j2);
@@ -146,7 +146,7 @@ async function listed(job) {
     A.eq(cardOf(two.row), '<span class="pos">✓ ok</span> <span class="dim">just now</span>', 'the ROUTINES row is the same "✓ ok", byte for byte');
     A.ok(!('look' in (await listed(two.row))), 'routine.list adds no look to it');
     A.ok(two.result && two.result.outcome === 'ok' && !('refused' in two.result) && !('refusedTools' in two.result), 'cron.result carries no refused fields (got ' + JSON.stringify(two.result) + ')');
-    A.eq(toastOf(two.result || {}), ['◷ routine completed', 'good'], 'the toast is the same "routine completed"');
+    A.eq(toastOf(two.result || {}), ['◷ schedule completed', 'good'], 'the toast is the same "schedule completed"');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2000) : ''));
   } finally {

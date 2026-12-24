@@ -2676,7 +2676,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      stay quiet, or the label becomes noise nobody reads. */
   // 'feedback' = the Commander's OWN rating / correction of a run (sidecar/feedbackmemory.js): it is theirs, so its
   // tip must never say it was learned unwatched. 'failure-review' = a lesson from a run that failed.
-  const ORIGIN_LABEL = { schedule: '⏱ routine', nightshift: '◈ autonomy', api: '⇄ external app', feedback: '★ your rating', 'failure-review': '⚠ failed run' };
+  const ORIGIN_LABEL = { schedule: '⏱ schedule', nightshift: '◈ autonomy', api: '⇄ external app', feedback: '★ your rating', 'failure-review': '⚠ failed run' };
   const ORIGIN_TIP = { feedback: 'from your own rating of a run — every agent shapes its work to this', 'failure-review': 'a lesson taken from a run that failed' };
   function originChip(origin) {
     const o = String(origin || 'commander');
@@ -3162,7 +3162,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="cf-card" id="ag-model-card">' +
       '<div class="cf-head"><span class="cf-file">▣ model</span></div>' +
       '<div class="cf-desc">' + (station ? 'What this agent runs on, and every agent that follows the station default. SETTINGS › AI & MODELS and the model key in COMMS change the same choice.'
-        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, scheduled routines — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
+        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, schedules — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
       picker +
       '<details class="mc-adv"' + ((pinned && !hasPicker) ? ' open' : '') + '><summary>Advanced — type a model id</summary>' +
         '<div class="set-row"><label for="ag-model-in">MODEL</label><input id="ag-model-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="exact model name" value="' + esc(model) + '"></div>' +
@@ -5837,8 +5837,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const e = res && res.engine;
     if (e && e.ok === true && !e.skipped && !e.stale) {
       return e.keySource === 'environment'
-        ? 'stored in this browser and on this station (routines use the API key variable this station was started with)'
-        : 'stored in this browser and on this station, so routines can use it';
+        ? 'stored in this browser and on this station (schedules use the API key variable this station was started with)'
+        : 'stored in this browser and on this station, so schedules can use it';
     }
     if (keychainModeKnown === false) return 'stored locally in this browser';
     return 'stored on this machine';
@@ -8813,7 +8813,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="adv-msg" class="msg"></div>' +
       // #119 RECOVERY BUNDLE — the whole station as one verified file a restore can use. STATION BACKUP below is the configuration.
       '<h4 class="ms-h">RECOVERY BUNDLE <span class="dim">— the whole station, for a restore</span></h4>' +
-      '<p class="set-about">Saves your agents, rooms, conversations, memories, routines, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore routines, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p>' +
+      '<p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p>' +
       '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div>' +
       '<div id="rb-msg" class="msg" aria-live="polite"></div>' +
       '<pre id="rb-detail" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
@@ -9233,7 +9233,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             const why = (v.reasons && v.reasons.length) ? v.reasons.join(', ') : 'armed background work';
             lifeDesc.textContent = 'Right now, closing the window KEEPS the station running in the background (' + why + '). Quit fully from the tray icon.';
           } else {
-            lifeDesc.textContent = 'Right now, nothing is armed: closing the window fully quits StarNet (no background process), and asks first while agents are working. Arm a routine, connect a channel, or set ON ITS OWN to ' + initiativeLabel('leash') + ' or ' + initiativeLabel('free') + ' in SETTINGS › AUTONOMY to keep it running while closed.';
+            lifeDesc.textContent = 'Right now, nothing is armed: closing the window fully quits StarNet (no background process), and asks first while agents are working. Turn on a schedule, connect a channel, or set ON ITS OWN to ' + initiativeLabel('leash') + ' or ' + initiativeLabel('free') + ' in SETTINGS › AUTONOMY to keep it running while closed.';
           }
         }).catch(() => { lifeDesc.textContent = 'Closing the window keeps the station running only when armed work needs it. Otherwise it fully quits, and asks first while agents are working.'; });
       };
@@ -10908,7 +10908,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     const grid = cell(snap.tasksKnown, snap.tasks, 'Tasks done', 'goals')
       + cell(snap.deliverablesKnown, snap.deliverables, 'Deliverables', 'ambition')
-      + cell(snap.routinesKnown, snap.routines, 'Routine runs', 'schedule')
+      + cell(snap.routinesKnown, snap.routines, 'Schedule runs', 'schedule')
       + cell(snap.workKnown, snap.workMinutes, 'Agent minutes', 'pain');
     let founded = '';
     if (snap.founded && snap.foundedAt) {

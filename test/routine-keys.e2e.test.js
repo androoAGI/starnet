@@ -82,7 +82,7 @@ const toolNames = call => ((call && call.body.tools) || []).map(t => (t && t.fun
     }
     const refused = await runNow(ids.empty);
     A.eq(refused.status, 400, 'Run Now with no station key is refused before any spend');
-    const SENTENCE = 'no OPENROUTER API key is saved on this station for this routine — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet';
+    const SENTENCE = 'no OPENROUTER API key is saved on this station for this schedule — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet';
     A.eq(refused.body && refused.body.error, SENTENCE, 'the refusal is the shared sentence (was "connect a OpenRouter API key to run this scheduled routine")');
 
     /* ---- 2. legacy toolset lists heal on load and are persisted ---- */

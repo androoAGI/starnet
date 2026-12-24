@@ -111,7 +111,7 @@ const projectbless = require('../sidecar/projectbless.js');
      or in a node_modules between it and its routine's folder, asks a watched run and is refused unattended. Data flows. */
   {
     const scripts = path.join(own, 'scripts');
-    const reason = 'code beside routine "Daily" script, which runs with nobody watching';
+    const reason = 'code beside schedule "Daily" script, which runs with nobody watching';
     let folders = [{ dir: scripts, reason }, { dir: path.join(own, 'node_modules'), reason }];
     const gp = makePathTrust({ fsp: fs.promises, pathMod: path, workspaceRoot: workspaces, roots: () => [project],
       bless: async () => true, now: () => 1, guardedFolders: () => folders });
@@ -125,7 +125,7 @@ const projectbless = require('../sidecar/projectbless.js');
       const name = path.relative(base, f);
       asked.length = 0;
       const ok = await gg(f, { tainted: true, prompt: say('always') });
-      A.ok(ok && asked.length === 1 && /routine "Daily"/.test(String(asked[0].standing || '')), '#7 ' + name + ': a tainted write asks a watched run, naming the routine');
+      A.ok(ok && asked.length === 1 && /schedule "Daily"/.test(String(asked[0].standing || '')), '#7 ' + name + ': a tainted write asks a watched run, naming the routine');
       A.ok(/read outside content/.test(await no(f, { tainted: true, surface: 'autonomous' })), '#7 ' + name + ': an unattended tainted write is refused');
       asked.length = 0;
       A.ok(!!(await gg(f, { tainted: false, prompt: say('deny') })) && asked.length === 0, '#7 ' + name + ': an untainted write is unchanged');

@@ -111,14 +111,14 @@ function boot(port, workspaces, attemptsLeft) {
     const cronId = cronExpr.body.job.id;
 
     // ---- create: a provider WITHOUT a model names no model, so it pins nothing (run-wire-resolver, RunWire.pairSavedWire):
-    // the create is kept, the provider is cleared so the routine follows its agent, and the note keeps what was sent ----
+    // the create is kept, the provider is cleared so the schedule follows its agent, and the note keeps what was sent ----
     const halfPair = await j('POST', '/api/cron', { name: 'Half pair', prompt: 'p', schedule: 'every 1h', agentId: 'cron_brief', provider: 'codex' });
     A.eq(halfPair.status, 200, 'a provider-only create -> 200 (kept, never refused)');
     A.eq(halfPair.body.job && halfPair.body.job.provider, null, 'a provider-only routine is no pin: its provider is cleared and it follows its agent');
     const halfNote = (halfPair.body.job && halfPair.body.job.wireMigration) || {};
     A.eq(halfNote.was, { provider: 'codex', model: null }, 'the wire migration note keeps the provider the create sent');
     A.eq(halfNote.now, { provider: null, model: null }, 'the wire migration note records the cleared provider');
-    A.eq(halfNote.reason, 'provider codex without a model is not a pin: the routine follows its agent', 'the note carries the resolver\'s reason');
+    A.eq(halfNote.reason, 'provider codex without a model is not a pin: the schedule follows its agent', 'the note carries the resolver\'s reason');
     if (halfPair.body.job) await j('POST', '/api/cron/remove', { id: halfPair.body.job.id });   // keeps the restart job count below exact
 
     // ---- create: an optional IANA tz is HONORED so a wall-clock cadence fires on LOCAL time (item #4, additive) ----
@@ -322,7 +322,7 @@ function boot(port, workspaces, attemptsLeft) {
       A.ok(!String(JSON.stringify(refused.body)).includes('swapped bytes'), 'the swapped script does not run');
       let after = null;
       for (let tries = 0; tries < 50; tries++) { after = (await j('GET', '/api/cron')).body.jobs.find(x => x.id === did); if (after && after.lastError) break; await sleep(100); }
-      A.ok(/changed since you allowed this routine/.test(String((after && after.lastError) || '') + JSON.stringify(refused.body)), 'and the routine says why: ' + String(after && after.lastError).slice(0, 200));
+      A.ok(/changed since you allowed this schedule/.test(String((after && after.lastError) || '') + JSON.stringify(refused.body)), 'and the routine says why: ' + String(after && after.lastError).slice(0, 200));
       const unconfirmed = await j('POST', '/api/cron/update', { id: did, patch: {}, keepGrants: true }, {});
       A.eq(unconfirmed.status, 403, 'allowing the new version asks at the desk');
       A.ok(/swapped bytes/.test(String((unconfirmed.body.deskConfirm || {}).summary || '')), 'and the question shows the new script');

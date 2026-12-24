@@ -329,7 +329,7 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
       emit('agent.run.end', { agentId, runId, reason: 'done', turns: 0, usd: 0 }); }],
     ['} else if (o.noAgent) {', { o: { noAgent: true } }, (emit, { agentId, runId, trigger, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger: trigger, model: '', ...runStartExtra });
-      emit('agent.run.error', { agentId, runId, transient: false, message: 'script-only routine has no script', failureCode: 'routine_script_missing' });
+      emit('agent.run.error', { agentId, runId, transient: false, message: 'script-only schedule has no script', failureCode: 'routine_script_missing' });
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ['if (!agentLifecycle.canStart(agentId)) {', {}, (emit, { agentId, runId, trigger, model, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger: trigger, model, ...runStartExtra });
@@ -354,12 +354,12 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ["resolved.tools.indexOf('skill.view') < 0) {", {}, (emit, { agentId, runId, trigger, model, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });
-      emit('agent.run.error', { agentId, runId, transient: false, message: 'This routine requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
+      emit('agent.run.error', { agentId, runId, transient: false, message: 'This schedule requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ...[{ saved: null }, { saved: { id: 'weekly-digest' } }].map(x => (
       ['const verdict = saved ? skillGate.verify(saved) : null;', x, (emit, { agentId, runId, trigger, model, runStartExtra, ref, saved }) => {
         emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });
-        emit('agent.run.error', { agentId, runId, transient: false, message: !saved ? ('Required routine skill "' + ref + '" no longer exists.') : ('Required routine skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
+        emit('agent.run.error', { agentId, runId, transient: false, message: !saved ? ('Required schedule skill "' + ref + '" no longer exists.') : ('Required schedule skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
         emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }])),
     ...[Object.assign(new Error('Sign in with ChatGPT again'), { reloginRequired: true }), new Error('token endpoint 503')].map(err => (
       ['try { codexToken = await ensureCodexAccessToken(); }', { e: err }, (emit, { agentId, runId, trigger, model, runStartExtra, e }) => {

@@ -61,7 +61,7 @@ A.eq(of({ now: null, stamp: null, scriptOnly: true }), [ALL, [], ''], 'a script-
 A.eq(of({ grants: [] }), [[], [], ''], 'nothing saved, nothing missing');
 
 A.eq(R.notice(R.accessOf({ grants: ALL, stamp: YES, now: drive('a', 'b', 'd') })),
-  'this routine ran without its unattended grants: its agent\'s instructions or the skills it loads changed since its grants were given. Press REVIEW ACCESS on it in SCHEDULES (StarNet asks you to confirm)', 'a run without all of it says why and which button');
+  'this schedule ran without its unattended grants: its agent\'s instructions or the skills it loads changed since its grants were given. Press REVIEW ACCESS on it in SCHEDULES (StarNet asks you to confirm)', 'a run without all of it says why and which button');
 A.ok(/unattended grants \(the terminal and your connected accounts\): /.test(R.notice(R.accessOf({ grants: ALL, stamp: YES, now: drive('a', 'b', 'd'), imagesStamp: drive('a', 'b', 'd') }))), 'a run without part of it names that part');
 
 // ---------- 2. images' own yes ----------

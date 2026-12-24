@@ -130,10 +130,10 @@ function boot(port, workspaces, attemptsLeft, extraEnv) {
     A.eq(on.body.armed, true, 'after arming a routine: armed:true (the process must survive window close)');
     A.eq(on.body.categories.routines.armed, true, 'routines category armed:true');
     A.ok(on.body.categories.routines.count >= 1, 'routines count reflects the real routine (>=1)');
-    A.ok(on.body.reasons.some(r => /routine/.test(r)), 'a human "routine(s) armed" reason is surfaced for the tray');
+    A.ok(on.body.reasons.some(r => /^\d+ schedules? armed$/.test(r)), 'a human "schedule(s) armed" reason is surfaced for the tray');
 
     // A saved paused routine has no unattended work. It must not keep an idle desktop
-    // resident or claim "1 routine armed", including after the process reloads its store.
+    // resident or claim "1 schedule armed", including after the process reloads its store.
     const routineId = create.body.job.id;
     const paused = await j('POST', '/api/cron/update', { id: routineId, patch: { enabled: false } });
     A.eq(paused.status, 200, 'pause the only routine');
@@ -314,7 +314,7 @@ function boot(port, workspaces, attemptsLeft, extraEnv) {
     const heldLife = await j('GET', '/api/lifecycle/armed');
     A.eq(heldLife.body.categories.routines.count, 0, 'a paused routine with an undelivered result is not counted as armed');
     A.eq(heldLife.body.armed, false, 'only a paused routine (its result held until resume) does not keep the desktop resident');
-    A.eq(heldLife.body.reasons, [], 'a paused routine\'s held result leaves no "1 routine armed" tray reason');
+    A.eq(heldLife.body.reasons, [], 'a paused routine\'s held result leaves no "1 schedule armed" tray reason');
   } finally {
     try { child.kill(); } catch (_) {}
     await sleep(150);

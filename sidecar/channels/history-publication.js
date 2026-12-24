@@ -57,27 +57,27 @@ function receipt(raw, expected) {
   if (!exact(raw, ['v', 'target', 'deliveryId', 'channel', 'chatId', 'streamId', 'agentId', 'runId', 'rowId', 'turnId']) || raw.v !== 1 ||
       !bounded(raw.target, 200) || !bounded(raw.deliveryId, 1024) || !bounded(raw.channel, 200) || !bounded(raw.chatId, 200) ||
       !stream(raw.streamId) || !agent(raw.agentId) || !bounded(raw.runId, 200) || !Kinds.runTurnId(raw.runId) ||
-      !Number.isSafeInteger(raw.rowId) || raw.rowId <= 0 || raw.turnId !== Kinds.runTurnId(raw.runId)) refuse('The saved routine publication could not be confirmed');
+      !Number.isSafeInteger(raw.rowId) || raw.rowId <= 0 || raw.turnId !== Kinds.runTurnId(raw.runId)) refuse('The saved schedule publication could not be confirmed');
   // This is only a shape check: delimiters cannot prove job/target identity when both
   // may contain colons. Authority-bearing callers compare the independently captured binding.
   const suffix = ':' + raw.runId + ':' + raw.target;
   if (!raw.deliveryId.startsWith('routine:') || !raw.deliveryId.endsWith(suffix) || raw.deliveryId.length <= 'routine:'.length + suffix.length) {
-    refuse('The saved routine publication target does not match its delivery');
+    refuse('The saved schedule publication target does not match its delivery');
   }
   const o = expected || {};
   if ((o.runId !== undefined && raw.runId !== o.runId) || (o.agentId !== undefined && raw.agentId !== o.agentId) ||
       (o.targets && !o.targets.includes(raw.target)) || (o.jobId !== undefined && raw.deliveryId !== 'routine:' + o.jobId + ':' + raw.runId + ':' + raw.target)) {
-    refuse('The saved routine publication belongs to another result');
+    refuse('The saved schedule publication belongs to another result');
   }
   return { v: 1, target: raw.target, deliveryId: raw.deliveryId, channel: raw.channel, chatId: raw.chatId,
     streamId: raw.streamId, agentId: raw.agentId, runId: raw.runId, rowId: raw.rowId, turnId: raw.turnId };
 }
 function receipts(raw, expected) {
-  if (!Array.isArray(raw) || raw.length > 16) refuse('The saved routine publications could not be confirmed');
+  if (!Array.isArray(raw) || raw.length > 16) refuse('The saved schedule publications could not be confirmed');
   const targets = new Set(), ids = new Set(), out = [];
   for (const value of raw) {
     const r = receipt(value, expected);
-    if (targets.has(r.target) || ids.has(r.deliveryId)) refuse('The saved routine publications contain conflicting destinations');
+    if (targets.has(r.target) || ids.has(r.deliveryId)) refuse('The saved schedule publications contain conflicting destinations');
     targets.add(r.target); ids.add(r.deliveryId); out.push(r);
   }
   return out;

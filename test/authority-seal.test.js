@@ -869,7 +869,7 @@ const roundTrip = v => JSON.parse(JSON.stringify(v));
       A.eq(rr.ok, [], 'B2: and a restored grant still verifies nothing here');
     }
     A.ok(Number(mk.value.floors['cron.jobs.json']) > granted.g, '#4: the rewritten marker carries the routine store\'s new floor');
-    A.ok(next.notices().some(n => n.kind === 'marker-missing' && /routines run without their unattended grants/.test(n.text)), '#4: the missing-marker notice names the routines');
+    A.ok(next.notices().some(n => n.kind === 'marker-missing' && /schedules run without their unattended grants/.test(n.text)), '#4: the missing-marker notice names the routines');
     // the same for a foreign marker (another key, or edited)
     mk.value = Object.assign({}, mk.value, { sealedAt: 1 });
     const foreign = S.makeAuthoritySeal({ key: KEY, now: () => 4000, marker: mk });

@@ -292,7 +292,7 @@
     if (c) bits.push(plural(c, 'connected channel'));
     if (t) bits.push(plural(t, 'learned topic'));
     const sch = arr(ctx.scheduled).length;
-    if (sch) bits.push(plural(sch, 'routine') + ' already running');
+    if (sch) bits.push(plural(sch, 'schedule') + ' already running');
     return bits.length ? bits.join(' · ') : '';
   }
 

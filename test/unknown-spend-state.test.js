@@ -188,7 +188,7 @@ for (const receipt of [{ runId: 'old-capped', agentId: 'agent', ts: NOW - 3 * DA
   // run proceeds against the floor ($0.50 + the torn line at $2, under $25)
   const pausedLoop = await loopUnder(makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior], [tornLine]), clock, strictScope: () => false }))('r-soft');
   assert.deepEqual([pausedLoop.calls, pausedLoop.res.reason, pausedLoop.res.failureCode], [0, 'error', 'spend_history_unavailable'], 'the shipped soft rail pauses unattended work with unknown history');
-  assert.equal(pausedLoop.error.message, 'A line in the spend record is damaged, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' +
+  assert.equal(pausedLoop.error.message, 'A line in the spend record is damaged, so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. ' +
     'Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.');
   const proceeds = await loopUnder(makeBudget({ caps: { day: 25 }, ledger: ledgerWith([prior], [tornLine]), clock, strictScope: () => false }), true)('r-soft-watched');
   assert.deepEqual([proceeds.calls, proceeds.res.reason, proceeds.error], [1, 'done', undefined], 'a watched run proceeds under the floor-counted shipped rail');

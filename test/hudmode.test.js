@@ -322,7 +322,7 @@ const T0 = 1_800_000_000_000;
 {
   const f = H.createFeed();
   H.onRunStart(f, { agentId: 'agent', runId: 'e1', trigger: 'schedule', model: 'm' }, T0);
-  A.eq(H.view(f, who, T0).live[0].trigger, 'ROUTINE', 'a scheduled run is labelled a routine');
+  A.eq(H.view(f, who, T0).live[0].trigger, 'SCHEDULE', 'a scheduled run is labelled a schedule');
   H.onRunError(f, { agentId: 'agent', runId: 'e1', message: 'boom', transient: false }, T0 + 10);
   H.onRunEnd(f, { agentId: 'agent', runId: 'e1', reason: 'error', turns: 1, usd: 0 }, T0 + 20);
   let v = H.view(f, who, T0 + 30);
@@ -377,7 +377,7 @@ const T0 = 1_800_000_000_000;
   A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1', 'done:sched1'],
     'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out, a finished schedule kept; every run once');
   const [cron, ask, live, worker, stopped, old] = items;
-  A.eq([cron.state, cron.status, cron.task, cron.name, cron.time], ['ask', 'Needs your OK', 'Scheduled routine', 'ORION', '1m 30s'], 'a routine waiting on a permission prompt');
+  A.eq([cron.state, cron.status, cron.task, cron.name, cron.time], ['ask', 'Needs your OK', 'Schedule', 'ORION', '1m 30s'], 'a routine waiting on a permission prompt');
   A.eq([live.state, live.status, live.task, live.streamId, live.canSteer, live.canStop], ['live', 'Using WEB.SEARCH', 'Summarise today\'s inbox', 'ws1', true, true],
     'a live run names its tool and the Commander\'s own words from the conversation that owns it; it can be steered and stopped');
   A.eq([worker.kind, worker.status, worker.task, worker.canSteer, worker.generation, worker.directions], ['worker', 'Working', 'Fix the flaky test', true, 2, ['Direction applied: use the fixture']],

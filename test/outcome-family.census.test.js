@@ -49,7 +49,7 @@
       trigger / SEND TO runners and chain.js's own receipt refused it — the routine paths are held by the invariant table).
       Since 5.1 (the REASON a routine's fire hands on, which no line-regex saw: a local, a function argument, a `.lastReason`): a cut,
       raised or held fire's cron.result and record read cut_short / error / blocked on the scheduled path and through Run Now's settle
-      (the HUD's "✕ routine failed — done"); routine.list carries the outcome-aware lastReason and the outcome; the routine's COMMS
+      (the HUD's "✕ schedule failed — done"); routine.list carries the outcome-aware lastReason and the outcome; the routine's COMMS
       session marker, live and after a reload (the backfill and the busy reconcile); WorkView's last run; and team.resume, the third
       settle site of a background worker (its record, its durable delivery and team.subagents { runId }). The REPORT census now also
       reads a record's `lastReason` and a row's `x.error || x.reason` handed on as why it failed.
@@ -72,7 +72,7 @@
       runOnceCore's learning-eligibility input, hand on the bare reason that way — PARKED then, closed by the unpark below.
       Since 6.2 (a coarse event word read as the outcome, a receipt kept for one fire only, and a predicate no pattern saw): a stopped fire's
       live cron.result ('failed' for every fire that did not succeed) settles its session by the fire's receipt, as a reload does — no
-      verdict, never "⚠ Routine failed — cancelled" — and the HUD never toasts it as a failure; a held fire stays failed on the page once its
+      verdict, never "⚠ Schedule failed — cancelled" — and the HUD never toasts it as a failure; a held fire stays failed on the page once its
       routine fires again cleanly (the record keeps each unsucceeded fire's receipt: cron-store fireReceipts; RUN HISTORY and the away
       briefing are the table's). The decision census reads a reason PREDICATE (REVIEWABLE: `reviewableReason(result.reason)`): runOnceCore's
       _auxFail gate, the failure review's table and learning-eligibility's 'failed' kind — PARKED then, closed by the unpark below.
@@ -276,7 +276,7 @@ const REPORT_KEY = new RegExp('\\b(?:reason|ended|end|result|status|state|said|w
 const REPORT_CONCAT = new RegExp('\\+\\s*' + WRAP + RREF + '|' + RREF + '\\)?\\s*\\+\\s*[\'"`]');   // '■ ' + p.reason / x.reason + ' …'
 const REPORT_TEMPLATE = new RegExp('\\$\\{\\s*' + WRAP + RREF);                                    // `${x.reason}`
 const REPORT_LABEL = /\.reason\s*\)*\s*\|\|\s*'(?:unknown|ended|finished|ok|none)'/;                            // x.reason || 'unknown', (x && x.reason) || 'unknown'
-// review 5.1: a row's error words, else its bare reason, handed on as why it failed (a routine session's "⚠ Routine failed — done" after a
+// review 5.1: a row's error words, else its bare reason, handed on as why it failed (a routine session's "⚠ Schedule failed — done" after a
 // reload: a run-history row keeps no error field). A comparison (`run.error || run.reason === 'error'`) is the decision family's.
 // The receiver is a run's by name (an HTTP answer's `j.error || j.reason` is a route's refusal, not a run's end).
 const REPORT_ERR_OR_REASON = /\b(run|row|done|rec|recent|last|entry|res|result|job)\.error\s*\|\|\s*\1\.reason\b(?!\s*(?:===|!==|\())/;

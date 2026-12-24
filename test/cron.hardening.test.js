@@ -75,7 +75,7 @@ const failRun = (o) => { o.emit('agent.run.error', { agentId: 'a', runId: o.runI
     A.ok(paused.disabledAt, 'disabledAt stamped');
     A.eq(paused.nextRunAt, null, 'no next fire while auto-paused');
     A.eq(paused.state, 'error', 'state stays error (visible)');
-    A.ok(/Routine paused after 3 consecutive failures/.test(paused.finalization.error), 'the finalization (delivery) text tells the Commander it was paused');
+    A.ok(/Schedule paused after 3 consecutive failures/.test(paused.finalization.error), 'the finalization (delivery) text tells the Commander it was paused');
     A.ok(/e6/.test(paused.finalization.error), 'the delivery text still carries the underlying error');
     // a transient failure with retries left does NOT count (the occurrence isn't finalized)
     let t = [intervalJob('t1', 'every 1h')];
@@ -119,7 +119,7 @@ const failRun = (o) => { o.emit('agent.run.error', { agentId: 'a', runId: o.runI
     A.eq(last.outcome, 'failed', 'last cron.result is failed');
     A.ok(/paused: consecutive-failures x2/.test(last.reason), 'cron.result reason announces the auto-pause: ' + last.reason);
     A.eq(s.deliveries.length, 2, 'both failures were delivered through deliverResult');
-    A.ok(/Routine paused after 2 consecutive failures/.test(s.deliveries[1].result.error), 'the delivered error text says the routine was paused');
+    A.ok(/Schedule paused after 2 consecutive failures/.test(s.deliveries[1].result.error), 'the delivered error text says the routine was paused');
     // a subsequent tick does nothing with the paused job (no fire, no re-arm)
     s.clock.set(s.clock.now() + 3600000 * 3);
     s.driver.applyTick(s.clock.now());

@@ -544,9 +544,9 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         if (!viaRunNow) fired[kind] = { result, job };
         A.ok(result.outcome === (kind === 'ok' ? 'ok' : 'failed') && result.reason === want && job.lastReason === want,
           path_ + ': a ' + kind + ' fire\'s cron.result and record name its end as ' + want + (kind === 'ok' ? '' : ', never "done"') + ' (got ' + JSON.stringify({ outcome: result.outcome, reason: result.reason, lastReason: job.lastReason }) + ')');
-        // (review r8: a cut or held fire did not FINISH — "⚠ routine did not finish — <its outcome's words>", never "✕ routine failed"; a raised one failed)
-        const toastWant = kind === 'raised' ? '✕ routine failed — ' + want : '⚠ routine did not finish — ' + RunOutcome.line({ outcome: want === 'cut_short' ? 'cut_short' : 'blocked' });
-        if (kind !== 'ok') A.eq(toast(result), toastWant, path_ + ': the HUD toast for a ' + kind + ' fire never reads "routine failed — done", and a cut or held fire is no failure');
+        // (review r8: a cut or held fire did not FINISH — "⚠ schedule did not finish — <its outcome's words>", never "✕ schedule failed"; a raised one failed)
+        const toastWant = kind === 'raised' ? '✕ schedule failed — ' + want : '⚠ schedule did not finish — ' + RunOutcome.line({ outcome: want === 'cut_short' ? 'cut_short' : 'blocked' });
+        if (kind !== 'ok') A.eq(toast(result), toastWant, path_ + ': the HUD toast for a ' + kind + ' fire never reads "schedule failed — done", and a cut or held fire is no failure');
       }
     }
 
@@ -617,9 +617,9 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         sessions.set('cron-busycut', { id: 'cron-busycut', agentId: 'agent', history: [{ role: 'user', content: 'do it' }] }); busy = ['cron-busycut'];
         if (typeof I.reconcileBusy === 'function') await I.reconcileBusy();
         const said = { live: marker('cron-livecut'), boot: marker('cron-bootcut'), raised: marker('cron-bootraised'), busy: marker('cron-busycut') };
-        const CUT_MARK = '⚠ Routine did not finish — the reply was cut short';   // review r8: a cut fire did not finish — never "Routine failed"
-        A.ok(said.live === CUT_MARK && said.boot === CUT_MARK && said.raised === '⚠ Routine failed — error' && said.busy === CUT_MARK,
-          'the routine\'s session: a cut or raised fire\'s marker never reads "Routine failed — done", live, after the boot backfill or after the busy reconcile (got ' + JSON.stringify(said) + ')');
+        const CUT_MARK = '⚠ Schedule did not finish — the reply was cut short';   // review r8: a cut fire did not finish — never "Schedule failed"
+        A.ok(said.live === CUT_MARK && said.boot === CUT_MARK && said.raised === '⚠ Schedule failed — error' && said.busy === CUT_MARK,
+          'the routine\'s session: a cut or raised fire\'s marker never reads "Schedule failed — done", live, after the boot backfill or after the busy reconcile (got ' + JSON.stringify(said) + ')');
       } finally {
         if (AutoSessions && AutoSessions.reset) AutoSessions.reset();   // stops the bounded reconcile poll a fire armed
         for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete global[k]; else global[k] = saved[k]; }
@@ -699,7 +699,7 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         JOBS = JOBS.map(j => (j.id === 'jbusy' ? recordOf('jbusy', 'held', 'heldbusy') : j));   // the line's reviewer held it: the fire settles
         await I.reconcileBusy();
         const got = { live, reload: view('heldlive'), older: view('heldold'), away: view('heldaway'), inFlight, reconciled: view('heldbusy'), clean: view('okaway') };
-        const HELD_MARK = '⚠ Routine did not finish — held: the work was not accepted';   // review r8: a held fire is no failure — and never a success
+        const HELD_MARK = '⚠ Schedule did not finish — held: the work was not accepted';   // review r8: a held fire is no failure — and never a success
         A.ok(live.ok == null && live.marker === HELD_MARK, 'fixture: a held fire\'s live cron.result fails its session (got ' + JSON.stringify(live) + ')');
         A.ok(got.reload.ok == null && got.older.ok == null && got.reload.marker === HELD_MARK && got.older.marker === HELD_MARK,
           'a held fire\'s session stays failed after a reload: its routine\'s record holds the fire\'s outcome, and an entry run\'s row (an older fire\'s) never clears it (got ' + JSON.stringify({ reload: got.reload, older: got.older }) + ')');
@@ -736,8 +736,8 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
     // ---- review 5.3 (it reuses the real fires above, and the real cron-store reducers) ----
     // The 5.2 settle read a fire's outcome from its routine's lastStatus. A config block (markBlockedConfig: a missing model or credential,
     // a delivery channel not connected at tick time) and an unfireable mark (markUnfireable) run no fire, yet write lastStatus 'error' beside
-    // the PREVIOUS fire's lastRunId — so a clean fire's session failed on the next reload ("⚠ Routine failed — blocked_config" when the page
-    // was closed) and stayed failed after the routine's next good fire. A stopped fire read "⚠ Routine failed — cancelled" after a reload. An
+    // the PREVIOUS fire's lastRunId — so a clean fire's session failed on the next reload ("⚠ Schedule failed — blocked_config" when the page
+    // was closed) and stayed failed after the routine's next good fire. A stopped fire read "⚠ Schedule failed — cancelled" after a reload. An
     // older fire settled from its row gave no verdict for a step-limit / budget / refused / empty row. A reload while a fire's work line still
     // ran settled it ok from its entry row and cleared busy; the busy reconcile's bounded poll expired under a long line; and a session a row
     // had settled ok kept a red lamp over a clean-looking transcript once its fire's record said it was held.
@@ -804,17 +804,17 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
           'a clean fire\'s session stays ok after its routine is config-blocked or marked unfireable — after a reload, a closed-page backfill and a busy reconcile (neither runs a fire; the record\'s lastStatus is no fire\'s outcome) (got ' + JSON.stringify(got) + ')');
         const stop = { away: view('stopaway'), busy: view('stopbusy') };
         A.ok(stop.away.ok == null && stop.busy.ok == null && !stop.away.marker && !stop.busy.marker && !stop.busy.busy,
-          'a stopped fire is no verdict after a closed-page backfill and a busy reconcile, never "⚠ Routine failed — cancelled" (got ' + JSON.stringify(stop) + ')');
+          'a stopped fire is no verdict after a closed-page backfill and a busy reconcile, never "⚠ Schedule failed — cancelled" (got ' + JSON.stringify(stop) + ')');
         const older = { limit: view('oldlimit'), budget: view('oldbudget'), refused: view('oldrefused'), empty: view('oldempty'), stopped: view('oldstop') };
-        A.ok(older.limit.ok == null && older.limit.marker === '⚠ Routine did not finish — reached the step limit' && older.budget.ok == null && older.budget.marker === '⚠ Routine did not finish — hit a spending limit'
-          && older.refused.ok == null && older.refused.marker === '⚠ Routine did not finish — the model declined the request' && older.empty.ok == null && older.empty.marker === '⚠ Routine did not finish — the model sent back an empty reply'
+        A.ok(older.limit.ok == null && older.limit.marker === '⚠ Schedule did not finish — reached the step limit' && older.budget.ok == null && older.budget.marker === '⚠ Schedule did not finish — hit a spending limit'
+          && older.refused.ok == null && older.refused.marker === '⚠ Schedule did not finish — the model declined the request' && older.empty.ok == null && older.empty.marker === '⚠ Schedule did not finish — the model sent back an empty reply'
           && older.stopped.ok == null && !older.stopped.marker,
           'an older fire settled from its row (its routine fired again since): a step-limit, budget, refused or empty row fails its session with why, a stop is no verdict (got ' + JSON.stringify(older) + ')');
         const fly = { open: view('fly'), away: view('flyaway'), olderFire: view('flyold') };
         A.ok(fly.open.busy && fly.open.ok == null && !fly.open.marker && fly.away.exists && fly.away.busy && fly.away.ok == null && !fly.away.marker && fly.olderFire.ok === true && !fly.olderFire.busy,
           'a reload while a fire\'s work line still runs leaves its session busy (or forms it busy, the page closed) — its entry run\'s row is no settlement — while an older fire of that routine still settles (got ' + JSON.stringify(fly) + ')');
         const held = view('heldok');
-        A.ok(held.ok == null && held.marker === '⚠ Routine did not finish — held: the work was not accepted', 'a session a row had settled ok says "⚠ Routine failed — blocked" once its fire\'s record holds it, never a red lamp over a clean-looking transcript (got ' + JSON.stringify(held) + ')');
+        A.ok(held.ok == null && held.marker === '⚠ Schedule did not finish — held: the work was not accepted', 'a session a row had settled ok says "⚠ Schedule failed — blocked" once its fire\'s record holds it, never a red lamp over a clean-looking transcript (got ' + JSON.stringify(held) + ')');
         // the routine fires again, cleanly: the session the block failed stays ok (a row never clears a settled failure — so it must never be failed)
         JOBS = JOBS.map(j => (j.id === 'jblock' ? rec('jblock', 'nextblock', { lastOutcome: 'succeeded' }) : j));
         await I.backfill({ sleep: () => Promise.resolve() });
@@ -885,12 +885,12 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         A.ok(fixture, 'fixture: after a held (or interrupted) fire, the real block / unfireable reducers clear lastOutcome beside that fire\'s lastRunId (got ' + JSON.stringify(JOBS.map(j => j && ({ id: j.id, lastRunId: j.lastRunId, lastOutcome: j.lastOutcome, lastReason: j.lastReason }))) + ')');
         await I.backfill({ sleep: () => Promise.resolve() });   // the reload: the closed page's fires form from their rows
         await I.reconcileBusy();                                // the busy session's lost cron.result
-        const HELD_MARK = '⚠ Routine did not finish — held: the work was not accepted';   // review r8: a held fire is no failure — and never a success
+        const HELD_MARK = '⚠ Schedule did not finish — held: the work was not accepted';   // review r8: a held fire is no failure — and never a success
         const got = { awayBlock: view('awayblock'), awayUnfire: view('awayunfire'), busyBlock: view('busyheld'), awayInterrupted: view('awayint') };
         A.ok(['awayBlock', 'awayUnfire', 'busyBlock'].every(k => got[k].ok == null && got[k].marker === HELD_MARK && !got[k].busy),
           'a held fire stays "' + HELD_MARK + '" after its routine is config-blocked or marked unfireable — after a closed-page backfill and a busy reconcile (its entry run\'s row reads \'succeeded\'; the fire\'s receipt keeps the hold) (got ' + JSON.stringify(got) + ')');
-        A.ok(got.awayInterrupted.ok == null && got.awayInterrupted.marker === '⚠ Routine did not finish — interrupted when StarNet stopped',
-          'an interrupted fire stays "⚠ Routine failed — interrupted" after its routine is config-blocked, never ok from its row (got ' + JSON.stringify(got.awayInterrupted) + ')');
+        A.ok(got.awayInterrupted.ok == null && got.awayInterrupted.marker === '⚠ Schedule did not finish — interrupted when StarNet stopped',
+          'an interrupted fire stays "⚠ Schedule failed — interrupted" after its routine is config-blocked, never ok from its row (got ' + JSON.stringify(got.awayInterrupted) + ')');
       } finally {
         if (AutoSessions && AutoSessions.reset) AutoSessions.reset();
         WS.reset();
@@ -900,9 +900,9 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
     // ---- review 6.2 (the real driver's stopped and held fires, the real cron-store reducers, the page's own cron.result handler) ----
     // A STOPPED FIRE, LIVE. cron-driver finishFire reports every fire that did not succeed as 'failed' — a stop someone made (Stop, pausing
     // the routine mid-run, E-STOP) included — and the page handed that coarse word straight to the session (onResult -> completeSession):
-    // "⚠ Routine failed — cancelled" and a failed run end, which a reload kept (the saved session has readable output, so the backfill only
+    // "⚠ Schedule failed — cancelled" and a failed run end, which a reload kept (the saved session has readable output, so the backfill only
     // re-records the verdict, and no verdict leaves false), while a closed-page backfill of the same fire read it as no verdict. The HUD toast
-    // said "✕ routine failed — cancelled". A live cron.result now settles by the fire's receipt, the rule a reload reads.
+    // said "✕ schedule failed — cancelled". A live cron.result now settles by the fire's receipt, the rule a reload reads.
     // A HELD FIRE, THEN A CLEAN ONE — the routine's normal next event. The record's receipt kept only its LAST fire, so the held fire fell back
     // to its entry run's 'succeeded' row: a closed-page backfill and a busy reconcile read it ok (RUN HISTORY and the away briefing read it
     // as "✓ ok" and "ran": the invariant table). The record keeps the receipt of each recent fire that did not succeed (cron-store fireReceipts).
@@ -944,12 +944,12 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         await I.backfill({ sleep: () => Promise.resolve() });   // a reload: the page saved the session
         const stopReload = view(stopId);
         A.ok(stopLive.ok == null && !stopLive.marker && !stopLive.busy && stopReload.ok == null && !stopReload.marker,
-          'a stopped fire\'s live cron.result is no verdict, and stays none after a reload — never "⚠ Routine failed — cancelled" (got ' + JSON.stringify({ live: stopLive, reload: stopReload }) + ')');
+          'a stopped fire\'s live cron.result is no verdict, and stays none after a reload — never "⚠ Schedule failed — cancelled" (got ' + JSON.stringify({ live: stopLive, reload: stopReload }) + ')');
         // the same receipt keeps a held fire's live session failed (its cron.result says failed / blocked; its record, blocked)
         WS.reset(); busy = [];
         JOBS = [named(fired.held.job)]; BOOT = [row(heldId)];
         const heldLive = await live(fired.held, heldId);
-        A.ok(heldLive.ok == null && heldLive.marker === '⚠ Routine did not finish — held: the work was not accepted' && !heldLive.busy, 'a held fire\'s live cron.result still fails its session by its receipt (got ' + JSON.stringify(heldLive) + ')');
+        A.ok(heldLive.ok == null && heldLive.marker === '⚠ Schedule did not finish — held: the work was not accepted' && !heldLive.busy, 'a held fire\'s live cron.result still fails its session by its receipt (got ' + JSON.stringify(heldLive) + ')');
         // the HUD's toast for the same cron.result (world.js's cron.result listener, sliced whole)
         const at = worldSrc.indexOf("U.bus.on('cron.result', p => {");
         const listenerSrc = at < 0 ? '' : worldSrc.slice(at, worldSrc.indexOf('\n    });', at) + '\n    });'.length);
@@ -958,8 +958,8 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         if (listenerSrc) new Function('U', 'hudNote', 'RunOutcome', listenerSrc)({ bus: { on: (n, fn) => { if (n === 'cron.result') onCron = fn; } } }, (txt, cls) => toasts.push(txt + '|' + (cls || '')), RunOutcome);
         const toastOf = p => { toasts.length = 0; if (onCron) onCron(p); return toasts.join(' ; ') || '(none)'; };
         const said = { stopped: toastOf(stopped.result), held: toastOf(fired.held.result), ok: toastOf(fired.ok.result) };
-        A.ok(!!onCron && !/failed/.test(said.stopped) && /stopped/.test(said.stopped) && !/\|warn$/.test(said.stopped) && said.held === '⚠ routine did not finish — held: the work was not accepted|warn' && said.ok === '◷ routine completed|good',
-          'the HUD never toasts a stopped fire as "✕ routine failed — cancelled"; a held fire still warns, a clean one completes (got ' + JSON.stringify(said) + ')');
+        A.ok(!!onCron && !/failed/.test(said.stopped) && /stopped/.test(said.stopped) && !/\|warn$/.test(said.stopped) && said.held === '⚠ schedule did not finish — held: the work was not accepted|warn' && said.ok === '◷ schedule completed|good',
+          'the HUD never toasts a stopped fire as "✕ schedule failed — cancelled"; a held fire still warns, a clean one completes (got ' + JSON.stringify(said) + ')');
         // the held fire, then its routine's next fire runs clean (markRun as finishFire settles it): the record keeps the held fire's receipt
         WS.reset(); busy = [];
         const thenClean = cronStore.getJob(cronStore.markRun([fired.held.job], 'j1', { runId: 'cleannext', status: 'ok', reason: 'done', outcome: 'succeeded', output: 'All done.', transient: false }, { now: T }), 'j1');
@@ -973,9 +973,9 @@ async function runCoreFolds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSou
         I.beginSession(heldId, job);   // the page open: the held fire went busy, its cron.result lost to an SSE drop; the routine has fired again since
         await I.reconcileBusy();
         const reconciled = view(heldId);
-        A.ok(closed.held.ok == null && closed.held.marker === '⚠ Routine did not finish — held: the work was not accepted' && closed.clean.ok === true && !closed.clean.marker
-          && reconciled.ok == null && reconciled.marker === '⚠ Routine did not finish — held: the work was not accepted' && !reconciled.busy,
-          'a held fire stays "⚠ Routine failed — blocked" once its routine fires again cleanly — after a closed-page backfill and a busy reconcile; the clean fire settles ok (got ' + JSON.stringify({ closed, reconciled }) + ')');
+        A.ok(closed.held.ok == null && closed.held.marker === '⚠ Schedule did not finish — held: the work was not accepted' && closed.clean.ok === true && !closed.clean.marker
+          && reconciled.ok == null && reconciled.marker === '⚠ Schedule did not finish — held: the work was not accepted' && !reconciled.busy,
+          'a held fire stays "⚠ Schedule failed — blocked" once its routine fires again cleanly — after a closed-page backfill and a busy reconcile; the clean fire settles ok (got ' + JSON.stringify({ closed, reconciled }) + ')');
         // the ring is bounded (RUN HISTORY's page): the oldest receipts go first, a succeeded fire writes none
         let many = [fired.held.job];
         const MAX = cronStore.MAX_FIRE_RECEIPTS || 0;

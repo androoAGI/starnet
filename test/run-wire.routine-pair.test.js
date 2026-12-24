@@ -4,7 +4,7 @@
    routine.create/manage could pass a provider alone; the fire path then ran the agent's model on that provider, field by
    field. index.js pairCronJobWires normalises every load and every write through the one resolver (sidecar/run-wire.js
    pairSavedWire):
-     - a bare PROVIDER names no model, so it is cleared and the routine follows its agent;
+     - a bare PROVIDER names no model, so it is cleared and the schedule follows its agent;
      - a bare MODEL is left exactly as it is — no provider is stamped on it. Each run borrows the provider at run time (its
        agent's, else the station's), so the routine follows a station provider switch, as it did before the lane, and a
        boot with an empty or lost roster can never freeze it on the environment's provider;
@@ -55,7 +55,7 @@ const r = api.pairCronJobWires(jobs);
 const by = id => r.jobs.find(j => j.id === id);
 A.eq(r.changed, 3, 'three provider-only routines cleared (a stamped provider, two re-migrated ones); nothing else changed');
 A.eq(by('j-model'), jobs[0], 'a bare model is left exactly as it is: same object, no provider stamped, no migration note');
-A.eq([by('j-prov').provider, by('j-prov').model], [null, null], 'a bare provider is cleared: the routine follows its agent');
+A.eq([by('j-prov').provider, by('j-prov').model], [null, null], 'a bare provider is cleared: the schedule follows its agent');
 A.eq(by('j-pair'), jobs[2], 'a whole pair is untouched (same object)');
 A.eq(by('j-none'), jobs[3], 'no pair at all is untouched');
 A.eq(by('j-script'), jobs[4], 'a script-only routine never calls a model and is left alone');

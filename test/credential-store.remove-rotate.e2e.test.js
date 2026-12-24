@@ -257,11 +257,11 @@ async function waitFor(pred, label) {
       let prov = await s.providers();
       A.eq(prov.anthropic && prov.anthropic.configured, false, 'desktop: GET /api/providers says anthropic is not configured, at once');
       const refused = await s.runNow(s.routines.ant);
-      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('anthropic', 'this routine')], 'desktop: Run Now refuses with the shared credential sentence');
+      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('anthropic', 'this schedule')], 'desktop: Run Now refuses with the shared credential sentence');
       const v1 = await s.v1('ant');
       A.eq([v1.status, v1.body && v1.body.error && v1.body.error.code], [503, 'provider_not_configured'], '/v1 refuses the removed provider before any run: ' + JSON.stringify(v1.body));
       const fire = await s.scheduled('ant', 'SCHED-ANT-AFTER-REMOVE');
-      A.ok(!!fire.blocked && fire.blocked.lastError === sentence('anthropic', 'this scheduled routine'), 'desktop: the scheduled fire is blocked with the shared sentence: ' +
+      A.ok(!!fire.blocked && fire.blocked.lastError === sentence('anthropic', 'this schedule'), 'desktop: the scheduled fire is blocked with the shared sentence: ' +
         JSON.stringify(fire.blocked ? { lastReason: fire.blocked.lastReason, lastError: fire.blocked.lastError } : fire));
       const tg = await s.fx.deskJson('POST', '/api/channels/telegram/connect', { token: '123456:REMOVE-ROTATE-TOKEN', agentId: 'ant', provider: 'anthropic', model: MODELS.anthropic });
       A.ok(tg.status === 400 && /cannot run on this station/.test(String(tg.body && tg.body.error)), 'desktop: the Telegram connect gate refuses a bot on the removed key: ' + tg.status + ' ' + JSON.stringify(tg.body));
@@ -361,7 +361,7 @@ async function waitFor(pred, label) {
       A.eq(pageGone.body && [pageGone.status, pageGone.body.keySource, pageGone.body.unattendedReady, pageGone.body.credentialSource], [200, 'none', false, 'none'], 'browser: the page REMOVE answers that nothing serves');
       A.eq((await s.providers()).openrouter.configured, false, 'browser: /api/providers agrees at once');
       const refused = await s.runNow(s.routines.orr);
-      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('openrouter', 'this routine')], 'browser: the routine is refused with the shared sentence');
+      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('openrouter', 'this schedule')], 'browser: the routine is refused with the shared sentence');
       A.ok(!keysSince(up, mark).includes(K.pg), 'browser: the removed page key is never sent again');
       // a page key beside the operator's env key: the env key keeps serving, before and after the page's REMOVE
       const pageAnt = await s.engineKey({ provider: 'anthropic', key: K.pga, keyPool: [], baseUrl: '' });
@@ -388,9 +388,9 @@ async function waitFor(pred, label) {
       const prov = (await s.providers()).anthropic;
       A.eq([prov.configured, prov.credentialSource], [false, 'none'], 'browser: GET /api/providers says Anthropic is not configured, at once');
       const refused = await s.runNow(s.routines.ant);
-      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('anthropic', 'this routine')], 'browser: Run Now refuses with the shared credential sentence');
+      A.eq([refused.status, refused.body && refused.body.error], [400, sentence('anthropic', 'this schedule')], 'browser: Run Now refuses with the shared credential sentence');
       const fire = await s.scheduled('ant', 'SCHED-PAGE-ANT-AFTER-REMOVE');
-      A.ok(!!fire.blocked && fire.blocked.lastError === sentence('anthropic', 'this scheduled routine'), 'browser: the scheduled fire is blocked with the shared sentence: ' +
+      A.ok(!!fire.blocked && fire.blocked.lastError === sentence('anthropic', 'this schedule'), 'browser: the scheduled fire is blocked with the shared sentence: ' +
         JSON.stringify(fire.blocked ? { lastReason: fire.blocked.lastReason, lastError: fire.blocked.lastError } : fire));
       A.ok(!keysSince(up, mark).includes(K.pgAlone), 'browser: no upstream request after the REMOVE carries the removed Anthropic key');
     }

@@ -2,9 +2,9 @@
 /* node test/schedule-failure-follows.test.js: what the chats, NEEDS YOU and the bell say of a schedule's run follows the schedule as it is
    now (12-22, findings 10 to 13 of the use-it-for-real check).
 
-   A run stayed under the agent the schedule had before; a renamed workflow kept its old name on its chats; "routine failed — error" said
+   A run stayed under the agent the schedule had before; a renamed workflow kept its old name on its chats; "schedule failed — error" said
    neither which nor why; and a failure stood in NEEDS YOU after the next run went well or the schedule was deleted, with a RETRY that
-   answered "no such routine". The real autosessions.js, needsyou.js and world.js listener over the real cron store. */
+   answered "no such schedule". The real autosessions.js, needsyou.js and world.js listener over the real cron store. */
 const A = require('./_assert.js');
 const fs = require('node:fs'), path = require('node:path');
 require('./helpers/frontend-esc.js').installEsc();
@@ -24,7 +24,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
     return { ok: true, status: 200, json: async () => ({ turns: [], runs: [], pending: [], plugins: [] }) };
   };
 
-  global.Harness = { streamPost: async (url, body) => { posts.push(url); return jobs.some(j => j.id === body.id) ? { ok: true, status: 200, j: { ok: true } } : { ok: false, status: 404, j: { error: 'no such routine' } }; } };
+  global.Harness = { streamPost: async (url, body) => { posts.push(url); return jobs.some(j => j.id === body.id) ? { ok: true, status: 200, j: { ok: true } } : { ok: false, status: 404, j: { error: 'no such schedule' } }; } };
 
   // ---- the page ----
   const sessions = new Map(), on = {}, said = [];
@@ -59,14 +59,14 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   A.ok(plain && !/ENOTFOUND|getaddrinfo/.test(plain), 'fixture: SCHEDULES has plain words for it');
   settle('news', 'r1', T, { reason: 'error', error: raw });
   await result({ jobId: 'news', runId: 'r1', outcome: 'failed', reason: 'error' });
-  A.eq(notes, ['✕ routine “Collect three facts” failed — ' + plain], 'the bell names the schedule and says why');
+  A.eq(notes, ['✕ schedule “Collect three facts” failed — ' + plain], 'the bell names the schedule and says why');
   const words = JSON.stringify(sessions.get('cron-r1').history);
   A.ok(words.includes(plain.slice(0, 40)) && !/ENOTFOUND/.test(words), 'the chat says the same: ' + words.slice(0, 200));
 
   // one made elsewhere, that failed before this page had read of it
   make('ping', 'Ping check', 'nova'); settle('ping', 'r7', T, { reason: 'error', error: raw });
   await result({ jobId: 'ping', runId: 'r7', outcome: 'failed', reason: 'error' });
-  A.eq(notes, ['✕ routine “Ping check” failed — ' + plain], 'a schedule this page did not know yet is named too');
+  A.eq(notes, ['✕ schedule “Ping check” failed — ' + plain], 'a schedule this page did not know yet is named too');
   sessions.delete('cron-r7');
 
   // a fire refused before it began sent no cron.fire: still the schedule's own chat
@@ -78,7 +78,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
 
   // a success names its schedule too
   await result({ jobId: 'scout', runId: 'r9', outcome: 'ok' });
-  A.eq(notes, ['◷ routine “Daily scout” completed'], 'a finished one is named');
+  A.eq(notes, ['◷ schedule “Daily scout” completed'], 'a finished one is named');
 
   // ---- 11: the workflow was renamed (GET /api/cron carries the new name) ----
   sessions.set('cron-mine', { id: 'cron-mine', title: 'My own title', titleAuto: false, agentId: 'nova', history: [], automation: { kind: 'routine', id: 'news', name: 'Collect three facts' } });
@@ -118,7 +118,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   sessions.get('cron-r0').lastActiveAt = Date.now();   // act() reads the list on the real clock
   await NY._internals.act('retry', 'routine:cron-r0', null);
   A.eq(posts, ['/api/cron/run'], 'it asked the station');
-  A.ok(said.some(t => /its schedule was deleted, so there is nothing to run again/.test(t)) && !said.some(t => /no such routine/.test(t)), 'plain words: ' + said.join(' | '));
+  A.ok(said.some(t => /its schedule was deleted, so there is nothing to run again/.test(t)) && !said.some(t => /no such schedule/.test(t)), 'plain words: ' + said.join(' | '));
   A.eq(failures(), [], 'and the row is gone');
   Object.assign(sessions.get('cron-r0'), { lastRunOk: null, lastRunReason: 'clarifying' });
   A.eq(NY.items().filter(i => i.kind === 'routine').map(i => i.wsId + ' ' + i.oc), ['cron-r0 asked'], 'a question it asked still waits for you');

@@ -87,7 +87,7 @@ const call = (name, args) => ({ id: 'c1', name, args: args || {}, argsRaw: JSON.
     const unavailable = await tools.notepadTool.run({ action: 'read' }, { agentId: 'agent' });
     A.eq(unavailable.summary, 'unavailable', 'routine.notepad is unavailable outside a host-minted scheduled run');
     const saved = await tools.notepadTool.run({ action: 'write', text: 'checkpoint A' }, { cronJobId: 'job_1' });
-    A.eq(saved.summary, 'routine notepad saved', 'the current routine can persist bounded scratch state');
+    A.eq(saved.summary, 'schedule notepad saved', 'the current routine can persist bounded scratch state');
     const read = await tools.notepadTool.run({ action: 'read', id: 'another-job' }, { cronJobId: 'job_1' });
     A.eq(read.content, 'checkpoint A', 'a model-supplied job id cannot escape the host-minted routine scope');
     A.ok(!('taintedBy' in read), 'a note from an older host (a bare string) carries no taint');

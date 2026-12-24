@@ -26,7 +26,7 @@ const { appsPage } = require('./helpers/apps-page.js');
 
 const T0 = Date.UTC(2026, 11, 24, 8);
 const HOUR = 3600000;
-const BUSY = 'routine store is busy — retry after the current writer finishes';   // withCronWrite's own words (sidecar/index.js)
+const BUSY = 'the schedules file is busy — retry after the current writer finishes';   // withCronWrite's own words (sidecar/index.js)
 const roots = [];
 
 /* one station on one folder. boot() again on the same folder is the next start: only what is on disk is left. */
@@ -114,7 +114,7 @@ function station(root) {
 }
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 const failed = async (fn) => { try { await fn(); return ''; } catch (e) { return (e && e.message) || 'threw'; } };
-const plain = (t) => !/EBUSY|EPERM|store is busy|read-back|[\\/]app\.json|routine store/i.test(String(t || ''));   // no code words, no path
+const plain = (t) => !/EBUSY|EPERM|(?:store|file) is busy|read-back|[\\/]app\.json|routine store/i.test(String(t || ''));   // no code words, no path
 
 (async () => {
   try {

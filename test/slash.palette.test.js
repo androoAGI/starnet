@@ -143,7 +143,7 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
       const ok = await dispatch({ name }, '/' + name);
       return { ok, door: doorOf(node) };
     };
-    const routine = await run('routine', { type: 'say', title: 'Routines', lines: ['1. Morning brief'] });
+    const routine = await run('routine', { type: 'say', title: 'Schedules', lines: ['1. Morning brief'] });
     A.ok(routine.ok && routine.door && routine.door.textContent === '▸ SCHEDULES', '/routine reply carries the SCHEDULES door');
     routine.door.onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
     const away = await run('away', { type: 'say', text: 'queued: a small dashboard' });

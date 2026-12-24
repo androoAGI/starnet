@@ -172,10 +172,10 @@ const AutoSessions = ((TurnMerge) => {
   // the marker's `why` too, which the fire's NEEDS YOU row shows (needsyou.js)
   function failedMarker(reason, words) {
     const said = String(reason || 'run failed').trim(), kind = unsucceededKind(said), rest = said.slice(said.split(' (')[0].length);
-    if (kind === 'failed' && words) return { role: 'system', sys: true, content: '⚠ Routine failed — ' + words + rest, error: true, marker: 'fire-end', why: String(words) };
-    const content = kind === 'asked' ? '▲ Routine asked a question — answer it here' + rest
-      : kind !== 'failed' ? '⚠ Routine did not finish — ' + RunOutcome.line({ outcome: kind }) + rest
-      : '⚠ Routine failed — ' + said;
+    if (kind === 'failed' && words) return { role: 'system', sys: true, content: '⚠ Schedule failed — ' + words + rest, error: true, marker: 'fire-end', why: String(words) };
+    const content = kind === 'asked' ? '▲ Schedule asked a question — answer it here' + rest
+      : kind !== 'failed' ? '⚠ Schedule did not finish — ' + RunOutcome.line({ outcome: kind }) + rest
+      : '⚠ Schedule failed — ' + said;
     // review 8.1: the failure red (error, COMMS' .err line) is a FAILED fire's alone; a question is drawn in the ask gold and an unfinished
     // fire in the warn tone (tone). `marker` names the fire's end line whatever its outcome, so saysFailed still finds it
     return kind === 'failed' ? { role: 'system', sys: true, content, error: true, marker: 'fire-end' }
@@ -199,7 +199,8 @@ const AutoSessions = ((TurnMerge) => {
      prompt and the quiet marker, keeps it: the open session, a pin, a rename, a follow-up, a deliverable, a second run, a
      failed / stopped / unread-transcript line, a run still going. A packed history (save v7) is judged by its row count: the
      prompt alone may be packed, never a second row. */
-  const QUIET_MARK = '— routine ran, nothing to report —';
+  const QUIET_MARK = '— schedule ran, nothing to report —';
+  const QUIET_MARKS = [QUIET_MARK, '— routine ran, nothing to report —'];   // the second: what 0.16 and older saved, still read as a quiet run
   function isQuietSession(ws) {
     if (!ws || !validStream(ws.id) || !hasWS()) return false;
     if (Workstreams.activeId && Workstreams.activeId() === ws.id) return false;
@@ -211,7 +212,7 @@ const AutoSessions = ((TurnMerge) => {
     let marker = false, users = 0;
     for (const m of (Array.isArray(ws.history) ? ws.history : [])) {
       if (!m) continue;
-      if (m.sys) { if (m.content === QUIET_MARK && !m.error && !m.transcriptPending) { marker = true; continue; } return false; }
+      if (m.sys) { if (QUIET_MARKS.includes(m.content) && !m.error && !m.transcriptPending) { marker = true; continue; } return false; }
       if (m.role === 'user') { users++; continue; }
       return false;
     }
@@ -285,12 +286,13 @@ const AutoSessions = ((TurnMerge) => {
     } catch (_) { routines = routines || {}; }   // fail-open: names are cosmetic, a session still forms
     return routines;
   }
+  const NO_NAME = ['Schedule', 'Routine'];   // a run's chat before its schedule's name is known; 'Routine': what 0.16 and older saved
   function routineFor(jobId) { return (routines && routines[jobId]) || null; }
   /* A SESSION IS CALLED WHAT ITS SCHEDULE IS CALLED NOW (12-22): a workflow renamed in WORK renames its schedule, and the chats of its
      runs, their NEEDS YOU rows and their bell rows say that name. A title somebody gave the chat stays. */
   function follow(ws, job) {
     if (!job.name || !ws.automation || ws.automation.name === job.name) return false;
-    if (ws.titleAuto !== false && ['', 'Routine', String(ws.automation.name || '').trim()].includes(String(ws.title || '').trim())) ws.title = job.name;
+    if (ws.titleAuto !== false && ['', ...NO_NAME, String(ws.automation.name || '').trim()].includes(String(ws.title || '').trim())) ws.title = job.name;
     ws.automation.name = job.name;
     return true;
   }
@@ -340,7 +342,7 @@ const AutoSessions = ((TurnMerge) => {
     if (!hasWS()) return null;
     const id = streamOf(runId);
     if (!validStream(id)) return null;
-    const title = (job && job.name) || 'Routine';
+    const title = (job && job.name) || NO_NAME[0];
     const agentId = (job && job.agentId) || 'agent';
     const seed = (job && job.prompt) ? [seedRow(runId, job.prompt)] : [];
     const ws = Workstreams.adopt({ id: id, title: title, agentId: agentId, lane: 'active', history: seed,
@@ -400,7 +402,7 @@ const AutoSessions = ((TurnMerge) => {
       if (t.role === 'user') { next.push(TurnMerge.stationRow(t)); continue; }
       // assistant: a bare '[SILENT]' reply is a REAL, honest outcome (the routine chose to stay quiet) — mark it as
       // a status line rather than dropping it to a blank thread. Empty prose (tool-only turn) is skipped.
-      if (content.trim() === '[SILENT]') { next.push(sysMarker('— routine ran, nothing to report —')); continue; }
+      if (content.trim() === '[SILENT]') { next.push(sysMarker(QUIET_MARK)); continue; }
       if (content.trim()) next.push(TurnMerge.stationRow(t));
     }
     // "said something" = a real assistant reply OR an honest sys status line we already added (e.g. a [SILENT]
@@ -413,12 +415,12 @@ const AutoSessions = ((TurnMerge) => {
     } else if (outcome === 'stopped') {
       // a STOPPED fire (review r7): no verdict, and no clean "routine ran, nothing to report" either — a stop usually lands while the run is
       // still thinking, before any reply, and that marker is what a succeeded [SILENT] run says. Said as the HUD says it.
-      if (!next.some(m => m.role === 'assistant')) next.push(fetchOk ? sysMarker('■ routine stopped before it finished') : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
+      if (!next.some(m => m.role === 'assistant')) next.push(fetchOk ? sysMarker('■ schedule stopped before it finished') : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
     } else if (!saidSomething) {
       // no assistant prose AND not failed. Be precise about WHY there's nothing: a FAILED transcript fetch is NOT
       // the same as a run that settled quietly — never claim "nothing to report" when we simply couldn't read it.
       next.push(fetchOk
-        ? sysMarker('— routine ran, nothing to report —')
+        ? sysMarker(QUIET_MARK)
         : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
     }
     // the transcript IS this session's history (it replaces it): a saved history that named rows is replaced with it, never kept beside it
@@ -550,10 +552,10 @@ const AutoSessions = ((TurnMerge) => {
         // prompt, which used to rename every routine group header to its raw instructions on each boot)
         const job = run.cronJobId ? routineFor(run.cronJobId) : null;
         const jobName = (job && job.name) || run.cronJobName || '';
-        if (existing && run.cronJobId) Workstreams.adopt({ id: sid, automation: { kind: 'routine', id: run.cronJobId, name: jobName || (existing.automation && existing.automation.name) || run.title || 'Routine' } });
-        // a fire that landed before the catalogue loaded (a boot catch-up) was adopted as the placeholder 'Routine' —
+        if (existing && run.cronJobId) Workstreams.adopt({ id: sid, automation: { kind: 'routine', id: run.cronJobId, name: jobName || (existing.automation && existing.automation.name) || run.title || NO_NAME[0] } });
+        // a fire that landed before the catalogue loaded (a boot catch-up) was adopted as the placeholder (NO_NAME) —
         // heal it to the routine's real name (only the placeholder; a Commander rename is theirs)
-        if (existing && jobName && existing.title === 'Routine' && existing.titleAuto !== false) existing.title = jobName;
+        if (existing && jobName && NO_NAME.includes(existing.title) && existing.titleAuto !== false) existing.title = jobName;
         const runId = String(sid).slice(STREAM_PREFIX.length);
         // A FIRE WHOSE WORK LINE STILL RUNS (review 5.3, the rule reconcileBusy keeps): its entry run's row lands before the line has run, and
         // its routine's record still names an earlier fire, so the row is no settlement — a reload mid-line settled it ok and cleared busy.
@@ -593,7 +595,7 @@ const AutoSessions = ((TurnMerge) => {
         // adopt (idempotent) — an existing seed-only session is preserved by adopt; a while-away run is already DONE.
         // A run that finished while the station was CLOSED arrives UNREAD (lastReadAt 0: the Commander has never
         // opened it), so the rail lamp shows what ran while you were gone. A session already on this page keeps its own.
-        Workstreams.adopt({ id: sid, title: jobName || String(run.title || 'Routine').split('\n')[0].slice(0, 80) || 'Routine', agentId: String(run.agentId || 'agent'), lane: 'active', history: (existing && existing.history) || [], automation: { kind: 'routine', id: run.cronJobId || '', name: jobName || run.title || 'Routine' }, lastReadAt: existing ? undefined : 0 });
+        Workstreams.adopt({ id: sid, title: jobName || String(run.title || NO_NAME[0]).split('\n')[0].slice(0, 80) || NO_NAME[0], agentId: String(run.agentId || 'agent'), lane: 'active', history: (existing && existing.history) || [], automation: { kind: 'routine', id: run.cronJobId || '', name: jobName || run.title || NO_NAME[0] }, lastReadAt: existing ? undefined : 0 });
         const ws = Workstreams.get(sid);
         if (!ws) continue;
         const loaded = early && early.fetchOk ? early : await fetchTranscript(ws.agentId, sid, options);
@@ -630,7 +632,7 @@ const AutoSessions = ((TurnMerge) => {
     if (p.jobId) {
       // The list this page holds can be older than a change of the schedule's name or agent, and its fire runs as it is NOW: read it again on
       // every fire, then title the session and put it under the agent that is really running it (12-22: it stayed under the one before).
-      loadRoutines().then(() => { const j = routineFor(p.jobId); const ws = Workstreams.get && Workstreams.get(streamOf(p.runId)); if (j && ws) { if (ws.title === 'Routine' || !ws.title) ws.title = j.name || 'Routine'; if (j.agentId) ws.agentId = j.agentId; if (!ws.history.length && !packedRows(ws) && j.prompt) ws.history.push(seedRow(p.runId, j.prompt)); refreshRail(); persist(); } });
+      loadRoutines().then(() => { const j = routineFor(p.jobId); const ws = Workstreams.get && Workstreams.get(streamOf(p.runId)); if (j && ws) { if (NO_NAME.includes(ws.title) || !ws.title) ws.title = j.name || NO_NAME[0]; if (j.agentId) ws.agentId = j.agentId; if (!ws.history.length && !packedRows(ws) && j.prompt) ws.history.push(seedRow(p.runId, j.prompt)); refreshRail(); persist(); } });
     }
     beginSession(p.runId, Object.assign({ id: p.jobId || '' }, job || {}));
   }

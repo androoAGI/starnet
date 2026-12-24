@@ -975,14 +975,14 @@ const Harness = (() => {
       } else {
         retry = r.status >= 500;
         out = { ok: false, error: j.error ? String(j.error) : removing
-          ? 'the station refused to delete its copy of this connection (HTTP ' + r.status + ') — routines and other unattended runs keep using it until a retry succeeds'
-          : 'the station refused to keep a copy for routines (HTTP ' + r.status + ') — chat in this browser still works' };
+          ? 'the station refused to delete its copy of this connection (HTTP ' + r.status + ') — schedules and other unattended runs keep using it until a retry succeeds'
+          : 'the station refused to keep a copy for schedules (HTTP ' + r.status + ') — chat in this browser still works' };
       }
     } catch (_) {
       retry = true;
       out = { ok: false, error: removing
-        ? 'the station could not be reached to delete its copy of this connection — routines and other unattended runs keep using it until a retry succeeds'
-        : 'the station could not be reached to keep a copy for routines — chat in this browser still works' };
+        ? 'the station could not be reached to delete its copy of this connection — schedules and other unattended runs keep using it until a retry succeeds'
+        : 'the station could not be reached to keep a copy for schedules — chat in this browser still works' };
     }
     if (!out.ok) {
       if (retry) { setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }

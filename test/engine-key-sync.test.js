@@ -111,7 +111,7 @@ function sandbox(opts) {
   }
   /* ---- a failed REMOVE says the station KEEPS the key, and is retried at the next boot ---- */
   {
-    const REMOVE_500 = 'the station could not delete its copy of this OpenRouter connection (its log has the reason) — routines and other unattended runs will KEEP using it until a retry succeeds';
+    const REMOVE_500 = 'the station could not delete its copy of this OpenRouter connection (its log has the reason) — schedules and other unattended runs will KEEP using it until a retry succeeds';
     let phase = 'fail';
     const s = sandbox({
       storage: { 'starnet.byok.key.openrouter': 'sk-or-v1-leaked', [SYNC + 'openrouter']: JSON.stringify({ rev: 'r7', pending: false }) },
@@ -188,7 +188,7 @@ function sandbox(opts) {
   A.ok(/Promise\.resolve\(h\.setKey\('', row\.provider\)\)\.then\(gone\(/.test(station), 'after REMOVE');
   A.ok(/Promise\.resolve\(h\.setBaseUrl\('', 'custom'\)\)\.then\(gone\(/.test(station), 'and after the keyless CUSTOM endpoint REMOVE');
   A.ok(/const count = \(res && typeof res === 'object'\) \? Number\(res\.count\) \|\| 0 : res;/.test(station), 'the backup-pool toast reads the count out of { count, engine }');
-  A.ok(/'stored in this browser and on this station, so routines can use it'/.test(station) && /keyStoreClause\(res\)/.test(station) && !/keyStoreClause\(\)/.test(station),
+  A.ok(/'stored in this browser and on this station, so schedules can use it'/.test(station) && /keyStoreClause\(res\)/.test(station) && !/keyStoreClause\(\)/.test(station),
     'a key the station proved it holds is never described as "stored locally in this browser" only');
   A.ok(/notify, warnIfStationLacksKey, settleNotifs,/.test(station), 'StationUI exports the warning for onboarding');
   const app = read('frontend', 'app', 'app.js');

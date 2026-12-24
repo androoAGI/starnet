@@ -237,7 +237,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'cron',
     category: 'Tools',
-    desc: 'show or arm scheduled routines',
+    desc: 'show schedules, or turn them on or off',
     argsHint: '[on|off|status]',
     action: 'cron'
   }),
@@ -245,7 +245,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'routine',
     aliases: ['routines'],
     category: 'Tools',
-    desc: 'list, create, preview, pause or delete a scheduled routine',
+    desc: 'list, create, preview, pause or delete a schedule',
     argsHint: '[list | add <schedule> | <task> | preview <schedule> | pause N | resume N | rm N]',
     action: 'routine',
     dispatch: 'server'
@@ -576,7 +576,7 @@ const CHANNEL_COMMANDS = Object.freeze([
     { command: 'model', description: 'Show or change the current agent\'s model', usage: '/model [id]', owner: 'write' },
     { command: 'usage', description: 'Real spend from the station ledger', slash: true, owner: 'always' },
     { command: 'tools', description: 'The tools this agent can actually call', slash: true },
-    { command: 'routine', description: 'List, create or pause scheduled routines', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
+    { command: 'routine', description: 'List, create or pause schedules', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
     { command: 'away', description: 'Queue work to build on the away shift', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
     { command: 'approvals', description: 'Approve/deny buttons for this chat (on or off)', usage: '/approvals [on|off]', owner: 'write' },
     { command: 'mention', description: 'In a group: when I answer, and whether I follow the rest', usage: '/mention [on|observe|off]', owner: 'write' },
