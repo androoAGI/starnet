@@ -25,16 +25,7 @@ A.ok(render, 'renderQueued exists in chat.js');
 const rb = render ? render[1] : '';
 A.ok(!/className = 'queued-now'/.test(rb), 'ordinary sends need no separate steering key');
 A.ok(/steerQueued\(id\)/.test(A.fnBody(src, 'function enqueue')), 'ordinary enqueue automatically attempts live delivery');
-{
-  // the pill's tip names what it does now that the key exists: it sends after this run, or send now hands it to the run.
-  // Run the tip line for real: the clipped pill's whole message reads in the tip, and the hint survives the 400-char cap.
-  const line = rb.slice(rb.indexOf('      const QHINT'), rb.indexOf("const label = document.createElement('span')"));
-  A.ok(line.length > 40 && !/pill\.title\s*=/.test(rb), 'the pill tip is a station data-tip (no native title)');
-  const tipOf = t => { let tip = null; new Function('pill', 't', line)({ setAttribute: (k, v) => { if (k === 'data-tip') tip = v; } }, t); return tip; };
-  A.eq(tipOf('use the blue folder'), '“use the blue folder” · waiting for delivery · joins the running task at its next step', 'the tip names SEND NOW, not a slash command');
-  const ht = tipOf('x'.repeat(2000));
-  A.ok(ht.length <= 400 && /…” · waiting for delivery · joins the running task at its next step$/.test(ht), 'a message past the tip cap gives way, never the hint');
-}
+A.ok(/pill\.setAttribute\('data-tip'/.test(rb) && !/pill\.title\s*=/.test(rb), 'the pill tip is a station data-tip (no native title); its words are run in comms-stop-queue-tips.test.js');
 
 const fn = /function\s+sendQueuedNow\s*\(id, i, text\)\s*\{([\s\S]*?)\n  \}/.exec(src);
 A.ok(fn, 'sendQueuedNow exists in chat.js');
@@ -250,8 +241,9 @@ const ok200 = { status: 200, json: () => Promise.resolve({ ok: true }) };
     const sentNow = new Map();
     const ctx = vm.createContext({ autoSteerBusy: new Set(), steerQueued: () => {},  document: { createElement: mk, createTextNode: t => ({ text: t }) }, el: id => id === 'chat-queued' ? strip : null,
       log: { scrollTop: 0, contains: () => false }, heldCard: null, activeWs: { id: 'ws1' }, queued: new Map([['ws1', ['use the blue folder']]]), sentNow,
-      nearBottom: () => false, topInLog: () => 0, sendQueuedNow: () => {}, SVG_IMAGE: '<svg/>', SVG_FILE: '<svg/>', pruneUpload: () => {} });
-    vm.runInContext(rq + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;this.__rq = renderQueued;', ctx);
+      nearBottom: () => false, topInLog: () => 0, sendQueuedNow: () => {}, SVG_IMAGE: '<svg/>', SVG_FILE: '<svg/>', pruneUpload: () => {},
+      isBusy: () => true, Channels: { runIdOf: () => 'run-1' }, autoSteerWait: new Map(), autoSteerFull: new Set() });
+    vm.runInContext(rq + '\n' + A.fnBody(src, 'function queuedWhen') + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;this.__rq = renderQueued;', ctx);
     const rows = () => strip.children.map(p => [p.className, p.children.map(c => c.className + ':' + c.text).join(' ')]);
     ctx.__rq();
     A.eq(rows(), [['queued-pill', 'queued-tag:waiting queued-text:use the blue folder queued-x:✕']], 'a queued line: NEXT, its words, a SEND NOW key, a cancel key');

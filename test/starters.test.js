@@ -43,6 +43,17 @@ vm.runInContext(A.fnBody(source, 'function openStarter('), scope); scope.idea = 
 vm.runInContext('openStarter(idea, hint)', scope);
 A.eq(loaded.id, original.id, 'Selection resumes original session'); A.eq(original.history[0].content, request, 'History preserved'); A.eq(prepared[1], original.id, 'Attribution bound to selected session'); A.ok(input.value.includes(request), 'Draft includes source context');
 loaded = null; vm.runInContext('openStarter(idea, hint)', scope); A.eq(loaded, null, 'Existing draft never overwritten or moved');
+A.eq([hint.textContent, hint.className], ['Send or clear what you typed first. It stays in the message box.', 'cmsg-empty-hint said'], 'and the press says why nothing opened');
+A.ok(/\.cmsg-empty-hint:not\(\.said\) \{ display: none; \}/.test(fs.readFileSync(require('node:path').join(__dirname, '../frontend/css/comms-layout.css'), 'utf8')), 'VECTOR hides the standing hint, never that answer');
+{
+  // 0.17 audit, AGY-16: the press itself. A chat you pinned or renamed is not blank any more and the press did nothing at all; 0.16.0 opened the starter in a chat of its own.
+  const press = (/b\.addEventListener\('click', (\(\) => \{.*\})\);/.exec(A.fnBody(source, 'function renderStarterIdeas(')) || [])[1], calls = [];
+  const run = (blank, owner) => { calls.length = 0; new Function('b', 'ctx', 'st', 'hint', 'starterBlank', 'starterOwner', 'starterContext', 'openStarter', 'clearEmptyState', 'maybeEmptyState', '(' + press + ')()')(
+    { isConnected: true }, { who: 'agent' }, 'st', {}, () => blank, c => c.who, () => ({ who: owner }), () => calls.push('open'), () => calls.push('clear'), () => calls.push('draw')); return calls.slice(); };
+  A.eq(run(true, 'agent'), ['open'], 'a blank chat: the starter opens');
+  A.eq(run(false, 'agent'), ['open'], 'a chat that is pinned, named or holds a draft: the press still reaches openStarter, which answers');
+  A.eq(run(true, 'other'), ['clear', 'draw'], 'the chat moved to another agent: the ideas are drawn for that agent, never opened for the old one');
+}
 input.value = ''; scope.idea = S.defaults()[0]; prepared = null; vm.runInContext('openStarter(idea, hint)', scope);
 A.ok(loaded.id !== original.id && loaded.title === S.defaults()[0].label, 'General starter creates named session'); A.eq(prepared, null, 'General starter is not called personalized');
 // org P25 (2026-10-14): a starter picked on a BLANK open session fills THAT session — no second empty row

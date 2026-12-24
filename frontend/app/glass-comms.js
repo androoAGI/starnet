@@ -46,8 +46,6 @@
     new MutationObserver(sync).observe(voice,{attributes:true,attributeFilter:['class'],childList:true});
     sync();
   }
-  const input=document.querySelector('#chat-input');
-  if(input)input.placeholder='Message \u00b7 / commands';
   // FIT LAW for the COMMS popups (Andrew 10-15, a user's shot: on a short COMMS the model picker ran up UNDER the
   // agent header, its + and globe painted through REASONING MAX). The composer row is z 4 and the header z 6, so a
   // popup taller than the room between them slides beneath the header. Each popup is capped to that room

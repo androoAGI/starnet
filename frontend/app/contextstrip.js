@@ -26,26 +26,46 @@ const ContextStrip = (() => {
     let serial=0;
     const links=new WeakMap();
     function link(head, target, kind, label) {
-      if (links.has(target) || head.querySelector('.cf-'+kind)) return;
+      const run=kind==='run', made=links.get(target);
+      // A settled run is one text under one speaker line: its shortcut follows that line.
+      if (made && run && !head.contains(made)) head.querySelector('.who').appendChild(made);
+      if (made || head.querySelector('.cf-'+kind)) return;
       const b=document.createElement('button');
       b.type='button';
       b.className='cf-detail cf-'+kind;
-      b.title=label;
-      b.setAttribute('aria-label',label);
-      const run=kind==='run';
       const body=run ? target.nextElementSibling : target;
       if (!body.id) body.id='cf-detail-'+(++serial);
       b.setAttribute('aria-controls',body.id);
-      const sync=()=>{
-        const state=String(target.classList.contains('open'));
-        if (b.getAttribute('aria-expanded')!==state) b.setAttribute('aria-expanded',state);
+      // At a glance: time, steps and model, in the receipt's own words. Its numbers can land after the answer, so they are read on demand.
+      const say=()=>{
+        const facts=run ? [...target.querySelector('.cp-sum').textContent.split(' · ').slice(1),body.querySelector('.rt-run')?.dataset.model].filter(Boolean).join(' · ') : '';
+        b.setAttribute('data-tip',facts || (run ? 'Run details' : label));
+        b.setAttribute('aria-label',label+(facts?' · '+facts:''));
       };
+      let here=false, home=null;
+      const sync=()=>{
+        const open=target.classList.contains('open');
+        if (open && here && !home) {
+          // The details open under the speaker line, where the reader is, never at the far end of a long answer.
+          home=document.createComment('run details');
+          target.before(home);
+          b.closest('.cmsg-head').after(target,body);
+        } else if (!open && home) {
+          const held=target.contains(document.activeElement);
+          if (home.isConnected) home.replaceWith(target,body); else b.closest('.cmsg').after(target,body);
+          home=null;
+          if (held) b.focus({preventScroll:true});
+        }
+        if (b.getAttribute('aria-expanded')!==String(open)) b.setAttribute('aria-expanded',String(open));
+      };
+      say();
       sync();
       if (run) {
         // Same toggle for mouse, keyboard and the original footer.
         target.addEventListener('click',sync);
         target.addEventListener('keydown',sync);
-        b.onclick=()=>target.click();
+        b.onpointerover=b.onfocus=say;
+        b.onclick=()=>{here=true;target.click();here=false;};
         head.querySelector('.who').appendChild(b);
       } else {
         b.onclick=()=>{target.classList.toggle('open');sync();};
@@ -59,13 +79,15 @@ const ContextStrip = (() => {
       if (!card?.matches('.comms-presence.resolved.cp-succeeded.tone-ok.has-fold') || !card.dataset.runId) return;
       // Success with a verification warning or a cut reply stays in view.
       if (card.querySelector('.cp-sum')?.textContent.split(' · ')[0]!=='■ RUN COMPLETE') return;
+      let own=false;
       for (let row=card.previousElementSibling;row;row=row.previousElementSibling) {
-        if (row.matches('.comms-presence,.user:not(.steer-echo)')) break;
-        if (row.querySelector(':scope > .cmsg-repeat')?.dataset.sourceRunId!==card.dataset.runId) continue;
+        if (row.matches('.comms-presence,.user:not(.steer-echo)')) return;
+        if (!own && row.querySelector(':scope > .cmsg-repeat')?.dataset.sourceRunId!==card.dataset.runId) continue;
+        own=true;   // the answer's last words carry the run's id; the speaker line can stand some paragraphs above them
+        if (!row.matches('.cmsg.agent') || row.matches('.ts-repeat,.err,.tool,.brief,.reply,.consent,.deliverable,.nudge,.turnin')) continue;
         const head=row.querySelector(':scope > .cmsg-head');
         const who=head?.querySelector('.who');
-        if (!who || row.matches('.ts-repeat,.err,.tool,.brief,.reply,.consent,.deliverable,.nudge,.turnin')) return;
-        link(head,card,'run',who.textContent+' · Run details');
+        if (who) link(head,card,'run',who.textContent+' · Run details');
         return;
       }
     }
@@ -111,7 +133,7 @@ const ContextStrip = (() => {
     new MutationObserver(records=>{
       for (const change of records) {
         for (const node of change.removedNodes) {
-          if (node.parentNode===log) continue; // a moved footer
+          if (log.contains(node)) continue; // a moved footer, or one open under its speaker line
           const b=links.get(node);
           if (b) {b.remove();node.classList.remove('cf-linked');links.delete(node);}
         }
@@ -124,7 +146,7 @@ const ContextStrip = (() => {
   // Only fold a plain first request. Pending decisions, checks, task goals
   // and deliverables always retain their own context strip.
   function requestKey() {
-    const title=document.querySelector('#comms-title .comms-session');
+    const title=document.querySelector('#comms-title .comms-session:not(.hud-sum)');   // the HUD's ACTIVITY writes its own summary there (hudmode.js): no chat, no request key
     const old=title?.querySelector('.cf-request');
     if (!host?.classList.contains('cf-request-only') || host.hidden || !title) {
       if (old) old.remove();

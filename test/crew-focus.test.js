@@ -127,43 +127,56 @@ eq([model().check,model().goal],[undefined,prompt.content],'deletion clears cont
 // The speaker shortcut is only a second door into a verified run's own
 // receipt. A successful outcome can still carry a warning: leave that visible.
 {
-  let observe, button;
-  const log={children:[],before(){},addEventListener(){}};
-  const strip={classList:{toggle(){}},setAttribute(){},replaceChildren(){}};
-  const document={
-    getElementById:id=>id==='chat-log'?log:null,
-    createElement:tag=>tag==='button'?{
-      setAttribute(key,value){this[key]=value;},getAttribute(key){return this[key];},
-      remove(){button=null;}
-    }:strip
-  };
-  const view=load('contextstrip','ContextStrip',{...env,document,U:{bus:{on(){}}},
-    MutationObserver:class {constructor(fn){observe=fn;} observe(){}}
+  const Dom=require('./helpers/page-dom.js'), {document}=Dom.page('<div id="chat-panel"><div id="comms-title"></div><div id="chat-log"></div><div id="cf-context"></div></div>');
+  document.createComment=document.createComment || (()=>document.createTextNode(''));
+  const log=document.getElementById('chat-log'), html=h=>{const t=document.createElement('div');t.innerHTML=h;return t.children[0];};
+  let observe;
+  const view=load('contextstrip','ContextStrip',{...env,document,U:{bus:{on(){}}},CrewRail:{sync(){}},
+    MutationObserver:class {constructor(fn){this.fn=fn;} observe(n){if(n===log)observe=this.fn;}}
   });
-  view.render(null,[]);
-  const who={textContent:'LUNA',appendChild:b=>{button=b;}};
-  const head={querySelector:key=>key==='.who'?who:null};
-  const reply={matches:()=>false,querySelector:key=>key.endsWith('.cmsg-head')?head:{dataset:{sourceRunId:'one'}}};
-  const sum={textContent:'■ RUN COMPLETE · 2s'}, classes=new Set(), listeners={};
-  const card={
-    previousElementSibling:reply,dataset:{runId:'other'},matches:()=>true,
-    querySelector:()=>sum,addEventListener:(k,fn)=>{listeners[k]=fn;},
-    classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)},
-    click(){fold.hidden=!fold.hidden;if(fold.hidden)classes.delete('open');else classes.add('open');listeners.click();}
-  };
-  const fold={hidden:true,parentNode:log,previousElementSibling:card,classList:{contains:k=>k==='run-fold'}};
-  card.nextElementSibling=fold;
-  const add=()=>observe([{addedNodes:[fold],removedNodes:[]}]);
-  add();ok(!button,'a nearby run cannot borrow a different reply');
-  card.dataset.runId='one';sum.textContent='■ RUN COMPLETE — VERIFICATION REQUIRED';
-  add();ok(!button,'verification warnings stay visible');
-  sum.textContent='■ RUN COMPLETE · 2s';
-  add();const original=button;add();
-  ok(original && button===original && classes.has('cf-linked'),'moving a receipt does not duplicate the shortcut');
-  button.onclick();ok(!fold.hidden && button['aria-expanded']==='true','speaker opens the existing run fold');
-  card.click();ok(fold.hidden && button['aria-expanded']==='false','closing the footer syncs the speaker');
-  observe([{removedNodes:[card],addedNodes:[]}]);
-  ok(!button,'removing the receipt removes the shortcut');
+  try {view.render(null,[]);} catch (_) {/* the strip itself is drawn above; here only its watch over the log counts */}
+  const words=(run,more='')=>html('<div class="cmsg agent'+more+'"><span class="cmsg-head"><span class="who">LUNA</span></span><span class="body">words</span>'+(run?'<button class="cmsg-repeat" data-source-run-id="'+run+'"></button>':'')+'</div>');
+  // a run as chat.js leaves it: its receipt and fold under the last words, the fold bound to the receipt
+  const receipt=(run,sum)=>{const card=html('<div class="comms-presence resolved cp-succeeded tone-ok has-fold" data-run-id="'+run+'"><span class="cp-sum">'+sum+'</span></div>');
+    const fold=html('<div class="run-fold"><div class="run-telemetry"><div class="rt-run"></div></div></div>');fold.hidden=true;
+    card.addEventListener('click',()=>{fold.hidden=!card.classList.toggle('open');});return [card,fold];};
+  const start=(rows,run,sum)=>{log.replaceChildren(html('<div class="cmsg user"><span class="body">ask</span></div>'),...rows);const [card,fold]=receipt(run,sum);log.append(card,fold);observe([{addedNodes:[card,fold],removedNodes:[]}]);
+    return {card,fold,key:()=>log.querySelector('.cf-run'),order:()=>[...log.children].map(n=>n.className.split(' ')[0]).join()};};
+  const DONE='■ RUN COMPLETE · 2s · 3 steps';
+  ok(!start([words('one')],'other',DONE).key(),'a nearby run cannot borrow a different reply');
+  ok(!start([words('one')],'one','■ RUN COMPLETE — VERIFICATION REQUIRED').key(),'verification warnings stay visible');
+  const first=words(''), last=words('one',' ts-repeat'), r=start([first,last],'one',DONE), key=r.key();
+  ok(key && key.closest('.cmsg')===first && r.card.classList.contains('cf-linked'),'an answer in several paragraphs keeps its shortcut in the one speaker line it shows');
+  observe([{addedNodes:[r.fold],removedNodes:[r.card,r.fold]}]);
+  eq([log.querySelectorAll('.cf-run').length,r.key()===key],[1,true],'moving a receipt does not duplicate the shortcut');
+  // 0.17, C8: the tip says it at a glance, also when the numbers land after the answer
+  r.fold.querySelector('.rt-run').dataset.model='test/alpha';
+  key.dispatchEvent(Dom.event('pointerover'));
+  eq([key.getAttribute('data-tip'),key.getAttribute('aria-label')],['2s · 3 steps · test/alpha','LUNA · Run details · 2s · 3 steps · test/alpha'],'the tip says time, steps and model');
+  const before=r.order();
+  key.click();
+  ok(!r.fold.hidden && key.getAttribute('aria-expanded')==='true','speaker opens the existing run fold');
+  eq([...first.children].map(n=>n.className.split(' ')[0]).slice(0,3),['cmsg-head','comms-presence','run-fold'],'directly under the speaker line, not at the far end of the answer');
+  observe([{addedNodes:[],removedNodes:[r.card,r.fold]}]);
+  ok(r.key()===key,'opening it does not cost the shortcut');
+  key.click();
+  eq([r.fold.hidden,key.getAttribute('aria-expanded'),r.order()],[true,'false',before],'pressing again closes it and puts everything back where it was');
+  key.click();r.card.click();
+  eq([r.fold.hidden,key.getAttribute('aria-expanded'),r.order()],[true,'false',before],'closing the receipt itself syncs the speaker');
+  key.click();first.classList.add('ts-repeat');key.click();const top=words('');log.insertBefore(top,first);
+  observe([{addedNodes:[r.fold],removedNodes:[]}]);
+  ok(key.closest('.cmsg')===top,'when the run settles into one text the shortcut goes to the speaker line that is left');
+  observe([{removedNodes:[r.card],addedNodes:[]}]);ok(r.key(),'a receipt still in the log keeps it');
+  r.card.remove();observe([{removedNodes:[r.card],addedNodes:[]}]);
+  ok(!r.key(),'removing the receipt removes the shortcut');
+}
+// One "Turn into workflow" for each finished job, at the end of its last words (0.17, C9).
+{
+  const Dom=require('./helpers/page-dom.js'), {document}=Dom.page('<div id="log"></div>'), log=document.getElementById('log'), {functionSourceIn}=require('./helpers/source.js');
+  const button=new Function('document','clean',functionSourceIn(fs.readFileSync(path.join(__dirname,'../frontend/app/repeatwork.js'),'utf8'),'chatButton')+'\nreturn chatButton;')(document,s=>String(s||'').trim());
+  const put=(run,text)=>{const d=document.createElement('div');d.className='cmsg agent';d.textContent=text;log.append(d);button(d,{id:'w',title:'t'},{sourceRunId:run},text);};
+  put('one','I will check the folder first.');put('one','Writing it now.');put('one','The note is saved.');put('two','Another job.');
+  eq([...log.children].filter(d=>d.querySelector('.cmsg-repeat')).map(d=>d.firstChild.textContent),['The note is saved.','Another job.'],'an answer handed back in pieces has one key, under the last');
 }
 const sessions=ids=>ids.split('').map(id=>({id}));
 const first=B.arrange([],sessions('abcdefg'));

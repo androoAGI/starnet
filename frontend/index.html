@@ -691,7 +691,7 @@
          current model. The <select> options + the model text are filled from the LIVE roster (App.agents),
          never hardcoded — the header is honest about who's on the line and what they run on. -->
     <div id="comms-idbar" class="comms-idbar">
-      <div class="comms-portrait" aria-hidden="true"><img id="comms-agent-portrait" alt="" hidden></div>
+      <div class="comms-portrait" role="button" tabindex="0"><img id="comms-agent-portrait" alt="" hidden></div>
       <div class="comms-identity">
       <span class="comms-overline">ON THE LINE</span>
       <label class="comms-agent-wrap" data-tip-below data-tip="Who you’re talking to. Another agent opens its latest session; an empty session, not General, takes that agent.">
@@ -723,7 +723,7 @@
              to "speak to your agent… ( / for" — cutting off the ONLY in-app hint that slash commands exist.
              Any future edit must re-measure against that budget; SEND cannot give the space back (its label
              is drawn by .chat-send ::before/::after brackets, so hiding it renders an empty "[ ]"). -->
-        <textarea id="chat-input" rows="1" maxlength="100000" placeholder="speak to your agent · / commands" autocomplete="off" aria-label="Message your agent" aria-controls="chat-slash" aria-expanded="false" aria-autocomplete="list"></textarea>
+        <textarea id="chat-input" rows="1" maxlength="100000" placeholder="Message · / commands" autocomplete="off" aria-label="Message your agent" aria-controls="chat-slash" aria-expanded="false" aria-autocomplete="list"></textarea>
         <!-- SEND: an explicit send affordance beside Enter (Enter sends · Shift+Enter = newline). chat.js wires it to submitComposer(). -->
         <button id="chat-send" class="chat-send" type="button" title="Enter sends · Shift+Enter = newline" aria-label="Send message"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5V9.2l6-1.2-6-1.2V2.5L14 8z" fill="currentColor"/></svg><span class="cs-label">SEND</span></button>
       </div>

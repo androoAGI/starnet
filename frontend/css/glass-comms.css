@@ -129,7 +129,7 @@ body.glass-demo .gd-agent-menu button:focus-visible { outline: 1px solid var(--p
   body.glass-demo #chat-panel .chat-send { min-width: 28px; }
 }
 /* Pickers share the crew card's thin edge, restrained inset highlight and row selection. */
-body.glass-demo :is(#model-dock,.gd-agent-menu,#chat-slash,.model-dock-tip) {
+body.glass-demo :is(#model-dock,.gd-agent-menu,#chat-slash) {
   background: var(--gd-pop); border: 1px solid rgba(var(--ph-rgb),.32); border-radius: 5px;
   box-shadow: inset 0 1px 0 var(--gd-light), 0 10px 28px rgba(0,0,0,.35);
 }

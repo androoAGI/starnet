@@ -74,7 +74,7 @@ A.ok(/\.rate-inline \.work-rate-reference \{ display: none; \}/.test(css), 'the 
 A.ok(/\.cmsg\.user > \.body \{[^}]*border: 0; border-right: 2px solid/.test(css), 'the Commander turn is a rail + prompt, not an outlined plate');
 A.ok(/\.cmsg\.user > \.body::before \{ content: '> '/.test(css), 'the Commander turn opens with a > prompt');
 A.ok(/\.cmsg\.broadcast \.bc-line \{[^}]*border: 0;[^}]*background: none;/.test(css), 'station lines are ruled ASCII lines, not boxed tags');
-A.ok(/\.choice-row \.choice::before \{ content: '\[ '/.test(css), 'choices are [ bracketed ] terminal keys');
+A.ok(/\.choice-row \.choice::before \{ content: '\[\\00a0'/.test(css), 'choices are [ bracketed ] terminal keys, and no bracket stands alone on a line');
 
 /* ---------- 7. the agent's line mirrors the Commander's: name as is, no portrait (Andrew 10-03: "without the pfp") ---------- */
 A.ok(!/agentFace|cmsg-face/.test(src) && !/cmsg-face/.test(css), 'no portrait beside the agent callsign');

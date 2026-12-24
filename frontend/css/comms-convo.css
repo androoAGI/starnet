@@ -195,12 +195,14 @@ body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice {
   background: none; box-shadow: none; color: var(--ph);
   font-size: var(--sn-type-control, 15px) !important; letter-spacing: 1px; text-transform: uppercase; text-shadow: var(--pg-glow-soft, none);
 }
-body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice::before { content: '[ '; color: rgba(var(--ph-rgb), .55); }
-body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice::after { content: ' ]'; color: rgba(var(--ph-rgb), .55); }
+body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice::before { content: '[\00a0'; color: rgba(var(--ph-rgb), .55); }
+body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice::after { content: '\00a0]'; color: rgba(var(--ph-rgb), .55); }   /* a space that cannot break: no bracket stands alone on a line */
 body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice:is(:hover, :focus-visible) {
   color: var(--ph-bright); background: rgba(var(--ph-rgb), .1); border-color: rgba(var(--ph-rgb), .35);
 }
 body #chat-panel :is(#chat-log, #gc-log) .choice-row .choice.quiet { color: var(--text); opacity: .7; }
+body #chat-panel .comms-portrait[role="button"] { cursor: pointer; }
+body #chat-panel .comms-portrait[role="button"]:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
 /* a summary too long for a narrow panel wraps as TEXT: the fold chevron rides its last word, never stranded hard-right */
 body #chat-panel :is(#chat-log, #gc-log) .comms-presence.resolved.has-fold { display: block; }
 body #chat-panel :is(#chat-log, #gc-log) .comms-presence.resolved .cp-chev { display: inline-block; margin-left: 6px; }

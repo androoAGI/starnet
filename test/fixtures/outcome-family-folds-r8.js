@@ -541,7 +541,7 @@ async function runR8Folds({ A, ROOT, RunOutcome, CUT, DONE, RAISED, sidecarSourc
       const END = mapOf(wf, 'const END ?'), RUN_END = mapOf(panel, 'const RUN_END');
       A.ok(/DID NOT FINISH/.test(html) && !/REFUSED/.test(html) && /const stopped = !!sampleInFlight\.stopRequested \|\| stepStopped;/.test(idx)
         && END.cancelled === 'was stopped' && RUN_END.cancelled === 'was stopped' && /asked/.test(END.clarifying || '') && /asked/.test(RUN_END.clarifying || '')
-        && /fail\(String\(\(res\.j && res\.j\.error\) \|\| \('the station refused \(http ' \+ res\.status \+ '\)'\)\), !!\(res\.j && res\.j\.stopped === true\)\)/.test(read8('frontend/app/chat.js')),
+        && /fail\(String\(\(res\.j && res\.j\.error\) \|\| \(console\.warn\([^)]*res\.status\), 'the station could not run it just now\. Try again in a moment\.'\)\), !!\(res\.j && res\.j\.stopped === true\)\)/.test(read8('frontend/app/chat.js')),
         'review r8: a line job a step STOP stopped answers stopped; a job whose steps ran is "did not finish", never REFUSED; a stopped step says so (got ' + JSON.stringify({ html, END, RUN_END }) + ')');
     }
 

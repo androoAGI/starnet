@@ -85,7 +85,7 @@ html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; b
 
 /* ---- ACTIVITY: the feed takes the conversation's place ---- */
 html.hud-mode.hud-view-activity body #hud-activity { display: block; }
-html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
+html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #cf-context, #chat-handoff, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
 html.hud-mode.hud-view-activity body #chat-panel > .project-home:not(.hud-activity) { display: none !important; }
 html.hud-mode body #hud-activity .ph-empty[hidden] { display: none; }
 /* a key the card holds back (finished work, a run the station cannot stop or steer) is GONE, whatever the silver device's
