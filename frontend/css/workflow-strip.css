@@ -119,6 +119,7 @@
 .ws-options { gap: 12px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
 .ws-strip .ws-options [data-strip="locate"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ws-history button { text-align: left; }
+.ws-history small { display: block; margin-top: 2px; color: var(--text); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-strip .ws-list button.ws-recent { border-color: var(--ws-accent); box-shadow: inset 3px 0 var(--ws-accent); }
 .ws-list button.ws-held { display: block; }
 .ws-save-notice { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 10px; border-left: 3px solid currentColor;

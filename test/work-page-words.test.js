@@ -163,6 +163,23 @@ const tests = {
     // everything there: nothing is said
     const whole = await start(); await whole.open(); assert.equal(whole.$('.ws-need'), null);
   },
+  // W14: ten rows with a date each, and no way to tell which run was which
+  async 'a row of the run history has the first line of its request and what it cost'() {
+    const w = await start(), long = 'x'.repeat(300);
+    [['Notes about the <harbor>.\nSecond line.', .0234], [long, 0], ['', 0]].forEach(([text, usd], i) => w.jobs.set('job-' + i, { id: 'job-' + i, line: w.key, name: 'x', text, status: i ? 'problem' : 'delivered', outcome: i ? 'stopped_short' : 'delivered',
+      startedAt: 1000000 - i, endedAt: 1085000, output: '', usd, notes: [], runs: [], stages: [] }));
+    await w.open(); await w.press('[data-strip="options"]');
+    const rows = [0, 1, 2].map(i => w.$('[data-history="job-' + i + '"]').textContent);
+    assert.match(rows[0], / · Delivered · \$0\.0234 ›Notes about the <harbor>\.$/); assert.doesNotMatch(rows[0], /Second/);
+    assert.match(rows[1], / · Problem ›x{140}…$/); assert.match(rows[2], / · Problem ›$/);
+  },
+  // W20: the library of ready-made jobs had no door once one task existed
+  async 'the foot of the list always has the task library'() {
+    const opened = [], w = await start(); w.ctx.App.openRecipes = () => opened.push('library');
+    w.win.openHome(); await w.settle();
+    assert.match(w.$('.ws-links').textContent, /^Tasks ›Task library ›Automations ›$/); await w.press('[data-strip="library"]');
+    assert.deepEqual(opened, ['library']);
+  },
   // W22: the press on the floor kept the keyboard, so Escape did nothing until the window was clicked
   async 'another machine pressed on the floor hands the keyboard back to the open window'() {
     const w = await start({ kind: 'place' }), other = w.save('Other', TASKS); w.win.openHome(); await w.settle();

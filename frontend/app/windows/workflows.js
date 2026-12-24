@@ -880,7 +880,7 @@ const WorkflowsWindow = (() => {
       routes: typeof WorkRoutes!=='undefined' && WorkRoutes,
       alive, crew: roster, live: liveNow, loadJob, poll: pollStarts, refresh: loadJobs, starts: startsText,
       web: webRequest, evidence: runEvidence, plain: t => workOf(t).rest, focus: focusIn, pending, runningJob: key => key ? runningJob(key) : null, canDemo, building: () => !!B()?.isOpen?.(),
-      sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), locate: l => RoomScope.showLine(l, true),
+      sync: syncSoon, planGate, stop, send, canResend, spent: j => [jobTook(j), jobCost(j)].filter(Boolean).join(' · '), cost: jobCost, asked: jobAsked, locate: l => RoomScope.showLine(l, true),
       testAlert: text=>notify(text,'warn'),
       // These requests acknowledge a command or report status. A normal
       // sample or coaching POST can span the entire model run.
@@ -1437,6 +1437,7 @@ const WorkflowsWindow = (() => {
     if (!rows.length) return '<p class="wfw-note">No recorded jobs on this line yet.</p>';
     return jobTable(rows);
   }
+  const jobAsked = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
   // What a job took and what it cost, in the words of its own page. A refusal counted on one record spans the refusals, not a run.
   const jobTook = j => j.endedAt && j.startedAt && !(j.repeats > 1) ? secs(j.endedAt - j.startedAt) : '';
   const jobCost = j => j.usd || RunOutcome.billOf(j.runs || []) ? RunOutcome.costWords(j.runs || '', j.usd, usd) : '';
@@ -1446,8 +1447,7 @@ const WorkflowsWindow = (() => {
     const mark = (word, tone, more) => '<span class="wfw-st' + (TONE[tone] || '') + '">' + esc((MARK[word] || '') + word.toUpperCase() + (more || '')) + '</span>';
     // a handed-on job reads as FROM LINE A · the job (its text is the job as it first arrived); a standing refusal says ×N
     // (an older record held the hand-off frame as its text: read the job back out of it)
-    const jobOf = j => { const h = j.from && !j.handedIn && P() && P().parseHandoffInput ? P().parseHandoffInput(j.text) : null; return h && h.original ? h.original : String(j.text || ''); };
-    const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobOf(j).replace(/\s+/g, ' ');
+    const said = j => (j.from ? 'FROM ' + lineWord(j.from) + ' · ' : '') + jobAsked(j).replace(/\s+/g, ' ');
     // a job HELD at a reviewer's gate waits for a person (line-hold lane): not a problem and not delivered — the chip says whose move it is
     const markOf = j => {
       const look = RunOutcome.jobLook(j, typeof WorkHome !== 'undefined' && WorkHome.checkpointStatus(j) === 'pending');

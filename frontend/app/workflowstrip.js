@@ -652,6 +652,7 @@ const WorkflowStrip = (() => {
       const planned=(ui.planned?.() || []).filter(t=>t.lane==='todo').length;
       const reviews=typeof LoopsReview==='undefined'?0:LoopsReview.waiting().reduce((n,l)=>n+l.count,0);
       const foot=matchKeys?'':'<footer class="ws-links">'+btn('tasks','Tasks'+(planned?' · '+planned+' planned':'')+' ›')+
+        (ui.recipes?btn('library','Task library ›'):'')+
         btn('activity',reviews?'Automations · Review '+reviews+' ›':'Automations ›',reviews?'ws-review':'')+'</footer>';
       const notice=rows[0]?.recent ? '<div role="status" class="ws-save-notice'+(show.state==='failed'?' ws-warn':'')+'">'+
         '<span>'+esc(show.message)+'</span>'+(show.state==='failed'?'<button data-recheck="'+esc(show.key)+'">Check again</button>':
@@ -812,7 +813,10 @@ const WorkflowStrip = (() => {
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString():'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
-          return '<button data-history="'+esc(j.id)+'">'+esc(date)+' · '+esc(WorkHome.word(j))+' ›</button>';
+          // Which run was which: the first line of its request, and what it cost.
+          const asked=String(ui.asked?.(j) || j.text || '').trim().split('\n')[0].trim();
+          return '<button data-history="'+esc(j.id)+'">'+esc([date,WorkHome.word(j),ui.cost?.(j)].filter(Boolean).join(' · '))+' ›'+
+            (asked?'<small>'+esc(asked.length>140?asked.slice(0,140).replace(/[\uD800-\uDBFF]$/,'')+'…':asked)+'</small>':'')+'</button>';
         }).join('')+(history.length?'':S.jobsErr?'Couldn’t load runs.':'No recent runs.')+'</div></div>';
     }
     function crewInk(aid) {
@@ -1600,6 +1604,7 @@ const WorkflowStrip = (() => {
         if (a==='build-return') return ui.backToBuild();
         if (a==='new') return fresh();
         if (a==='tasks') return ui.tasks();
+        if (a==='library') return ui.recipes();
         if (a==='activity'||a==='refresh-activity') return monitor();
         if (a==='schedules'||a==='goals'||b.dataset.manager) {
           const section=b.dataset.manager || (a==='goals'?'loops':'routines');
