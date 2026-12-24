@@ -119,6 +119,60 @@ const tests = {
     await w.press('.ws-tile[data-pos="1"]'); assert.match(w.$('.ws-current').textContent, /2 · LUNA.*Writer · /i);
     const own = await start(); await own.open();   // made in Work: no role to name
     assert.doesNotMatch(own.$('.ws-current').textContent, /generalist/i); assert.ok(!own.$('.ws-tile[data-pos="0"]').getAttribute('title'));
+  },
+  // W10: a workflow with a review loop, or any picture out of the Build Library, had neither Run nor Repeat on its page
+  async 'a workflow whose route is changed in Build is run and repeated from its page like every other one'() {
+    for (const id of ['build_test', 'research_line']) {
+      const opened = [], w = await start({ globals: { WorkflowPanel: { revealStarts: () => opened.push('starts') } } });
+      w.key = w.shelf(id, ['orion', 'luna']); await w.open();
+      assert.ok(w.$('[data-strip="run"]') && w.$('[data-strip="repeat"]') && w.$('[data-strip="advanced"]'), id + ': ' + w.keys().join(' | '));
+      let done; w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(go => { done = go; }) : null;
+      await w.press('[data-strip="run"]');
+      assert.ok(w.$('#ws-run-input'), 'its Inbox is open'); assert.ok(w.$('[data-strip="start-run"]').disabled, 'an empty job is not sent');
+      assert.equal(w.$('#ws-require'), null, 'no setting here that only Build can keep'); assert.doesNotMatch(w.text(), /Leave blank/);
+      await w.type('#ws-run-input', 'Build the harbor page.'); await w.press('[data-strip="start-run"]');
+      const sent = w.posts.filter(p => p.url.endsWith('/api/routing/sample')).map(p => p.body);
+      assert.equal(sent.length, 1); assert.equal(sent[0].line, w.key); assert.equal(sent[0].text, 'Build the harbor page.');
+      const steps = w.line(w.key).steps;
+      w.jobs.set('job-1', { id: 'job-1', line: w.key, name: 'x', text: sent[0].text, entry: 'sample', streamId: 's1', status: 'delivered', outcome: 'delivered', startedAt: 1000000, endedAt: 1085000, output: 'The page.', usd: .009, notes: [],
+        runs: ['done', 'done'].map((reason, i) => ({ runId: 'r' + i, dockId: steps[i].id, agentId: steps[i].agentId, reason, outcome: 'succeeded' })).reverse() });
+      done({ ok: true, jobId: 'job-1' }); await w.settle();
+      assert.match(w.text(), /The page\./);
+      await w.press('[data-strip="repeat"]'); assert.match(w.text(), /Start it by itself.*Opens its Inbox in Build/);
+      await w.press('[data-strip="automatic"]'); await w.settle();
+      assert.deepEqual(w.edits, [w.line(w.key).intakeId]); assert.deepEqual(opened, ['starts']);
+    }
+  },
+  // W11: it said Saved in the list, and its page showed four boxes called AGENT and no word why nothing runs
+  async 'a workflow that cannot run yet says so in the list and names what is missing on its page'() {
+    const w = await start(); w.key = w.shelf('build_test'); w.win.openHome(); await w.settle();
+    assert.match(w.$('[data-route="' + w.key + '"]').textContent, /Choose an agent/); assert.doesNotMatch(w.$('[data-route="' + w.key + '"]').textContent, /Saved/);
+    await w.press('[data-route="' + w.key + '"]');
+    assert.equal(w.$('.ws-need')?.textContent, 'Choose agents for steps 1 and 2 before it can run.Choose agents');
+    assert.ok(!w.$('[data-strip="run"]') && !w.$('[data-strip="repeat"]'), 'and nothing is offered that cannot work');
+    await w.press('[data-strip="setup"]'); assert.ok(w.$('[data-assign]'), 'the page where the agents are chosen: ' + w.text().slice(0, 200));
+    await w.press('[data-assign]'); w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]');
+    assert.equal(w.$('.ws-need')?.textContent, 'Choose an agent for step 2 before it can run.Choose agent');
+    // the same workflow with its people but one step cut off
+    const cut = await start(); cut.key = cut.shelf('research_line', ['orion', 'luna']);
+    const last = cut.line(cut.key).outbox; cut.st.removeProp(last); cut.win.openHome(); await cut.settle();
+    const row = cut.$('[data-strip="new"]') && cut.win._floor().lines.find(l => l.steps.length === 2 && l.steps[0].agentId === 'orion' && !l.route && !l.ready.ready);
+    assert.match(cut.$('[data-route="' + row.key + '"]').textContent, /Needs setup/);
+    await cut.press('[data-route="' + row.key + '"]');
+    assert.match(cut.$('.ws-need').textContent, /^Before it can run: .*OUTBOX.*Finish setup ›$/); assert.doesNotMatch(cut.$('.ws-need').textContent, /STEP \d/);
+    // everything there: nothing is said
+    const whole = await start(); await whole.open(); assert.equal(whole.$('.ws-need'), null);
+  },
+  // W22: the press on the floor kept the keyboard, so Escape did nothing until the window was clicked
+  async 'another machine pressed on the floor hands the keyboard back to the open window'() {
+    const w = await start({ kind: 'place' }), other = w.save('Other', TASKS); w.win.openHome(); await w.settle();
+    for (const door of ['openOutbox', 'openInbox']) {
+      const l = w.line(w.key); w.doc.activeElement = null;
+      if (door === 'openOutbox') w.win.openOutbox(l.outbox); else w.win.openInbox({ propId: l.intakeId, onMachine: true });
+      await w.settle();
+      const at = w.doc.activeElement; assert.ok(at && at.closest('.wfw-win'), door + ' left the keyboard on the floor');
+    }
+    assert.ok(w.$('.ws-strip') && other);
   }
 };
 (async () => {

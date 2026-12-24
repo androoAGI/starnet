@@ -640,7 +640,7 @@ const WorkflowStrip = (() => {
         const status=mode==='once' && !j && !pending(l.key)?'Check run':drafts.has(l.key)?'Unsaved changes':working?'Working':over?'Unsaved':
           state==='held'||state==='pending'||j?.unapproved||j?.from?.unapproved?WorkHome.word(j):
           j?.status==='delivered' && j.appDelivery?.state==='failed'?'App save failed':
-          l.route && !l.ready.ready?l.steps.some(s=>!ui.crew().some(a=>a.id===s.agentId))?'Choose an agent':'Needs computer':shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
+          !l.ready.ready?missing(l).word:shapeChanged(l,l.route?.row.tasks.length)?'Update conveyor':l.route?.displaced?'Check layout':j?WorkHome.word(j):'Saved';
         add(l.key,l.displayRoom || l.roomId,title(l),M.tasksOf(l),status,start(l),'data-route');
       }
       rows.sort((a,b)=>Number(b.recent)-Number(a.recent));
@@ -834,7 +834,7 @@ const WorkflowStrip = (() => {
         '" aria-pressed="'+(act===d.mode)+'"><img alt="" src="assets/industrial/dispatch-polish/'+art+'.png"><b>'+text+'</b></button>';
       const arrow='<b class="ws-link" aria-hidden="true">→</b>';
       return '<nav class="ws-path" aria-label="Workflow steps"><div class="ws-track">'+
-        (!d.locked&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
+        ((!d.locked||l?.ready?.ready)&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
         const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
         const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
@@ -981,6 +981,27 @@ const WorkflowStrip = (() => {
       return '<div class="ws-need ws-home" role="status"><span>'+esc(name(aid))+' needs a computer. '+
         esc(choice.note)+'</span>'+picker+'<button type="button" data-strip="home-bay" data-operator="'+esc(aid)+'" data-home="'+esc(p.id)+'" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+esc(choice.label)+'</button></div>';
     }
+    /* What keeps a saved workflow from running: one word for its row in the list, one line for its page, and where that is chosen.
+       A workflow drawn in Build answers for its whole route (workflowline.js readiness), one made here for its agents' computers. */
+    function missing(l) {
+      const none=l.steps.filter(s=>!s.agentId || !ui.crew().some(a=>a.id===s.agentId)), more=l.ready.blocking || [];
+      const said=t=>String(t).replace(/^STEP (\d+)(?: \([^)]*\))?/,'step $1').replace(/[.\s]+$/,'')+'.'+(more.length>1?' '+(more.length-1)+' more after that.':'');
+      if (none.length) return {word:'Choose an agent',at:l.steps.indexOf(none[0]),key:none.length>1?'Choose agents':'Choose agent',
+        text:'Choose '+(none.length>1?'agents for steps ':'an agent for step ')+none.map(s=>s.n).join(', ').replace(/, (\d+)$/,' and $1')+' before it can run.'};
+      const desk=l.route || l.steps.some(s=>!s.desk);
+      return {word:desk?'Needs computer':'Needs setup',key:'Finish setup ›',
+        text:'Before it can run: '+said(more[0]?.what || (desk?'give each agent a computer in Build':'check its route'))};
+    }
+    function missingBanner(l) {
+      const m=missing(l);
+      return '<div class="ws-need" role="status"><span>'+esc(m.text)+'</span>'+btn('setup',m.key)+'</div>';
+    }
+    function setup(l) {
+      const at=missing(l).at;
+      if (d.locked || at==null) return ui.advanced(l);   // its agents, desks and belts are all chosen on that page
+      select(at,true);
+      return ui.focus('.ws-pick button');
+    }
     function placeDesk(b) {
       const st=floor().st, issue=homeIssue(st);
       if(!issue || issue.bays.length || issue.aid!==b.operator || issue.i!==Number(b.step) || d.room!==b.room ||
@@ -1116,7 +1137,7 @@ const WorkflowStrip = (() => {
       soon(); trials?.reset(d); paint(); ui.focus('#ws-run-input');
     }
     function runPanel(l) {
-      const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput;
+      const text=inboxText(), {over,count}=reviewedInput(text), required=!!d.requireInput||d.locked;
       const waiting=running()||!!manual(d.key)||checking.has(d.key);
       const team=d.tasks.map(t=>esc(name(t.aid))).join(' → ');
       const others=versions(held()), reuse=others.length?'':lastInput();
@@ -1127,13 +1148,13 @@ const WorkflowStrip = (() => {
         '<textarea id="ws-run-input" data-kept aria-label="Input for this run" aria-describedby="ws-run-help ws-run-count" aria-invalid="'+over+'" rows="3"'+
         (waiting?' readonly':'')+(required?' required':'')+' placeholder="Paste feedback or describe this run…">'+esc(text)+'</textarea>'+
         otherTexts(others,text,waiting)+
-        '<div class="ws-actions">'+(auto()?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
+        '<div class="ws-actions">'+(auto()&&!d.locked?'<label class="ws-required"><input id="ws-require" type="checkbox"'+
           (required?' checked':'')+(waiting?' disabled':'')+'> Require Inbox text for manual runs</label>':'')+
         (needSave?'<span>Save changes before running.</span>':others.length?'<span>'+CHOOSE+'</span>':btn('start-run','▶ Run workflow','ws-primary',over || waiting || required&&!text.trim()))+'</div>'+
         '<div id="ws-run-help">'+(required?'Inbox text is required. ':'Leave blank to use the first step’s instructions. ')+
         'Runs use your model. Stop cancels the rest when it can.</div>'+
-        '<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
-        '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details></div>';
+        (d.locked?'':'<details class="ws-guide"><summary>How the handoff works</summary><b>'+team+'</b>'+
+        '<p>Each agent gets the Inbox text and its own instructions. Later steps also get the previous reply. “INPUT NEEDED” won’t pause a run. Stop can’t undo completed work.</p></details>')+'</div>';
     }
     function html(f) {
       recall(f?.st);
@@ -1164,9 +1185,13 @@ const WorkflowStrip = (() => {
       if (page==='repeat' && !live && !timing) {
         const step=d.i;
         const who=name(d.tasks[step].aid);
+        // Its machines stand on the floor, so its INBOX in Build can take more than a schedule.
+        const starts=l && !l.route && !demo()?[['automatic',d.locked && !routine?'Start it by itself':'More ways to start it',
+          'On a schedule, or when a message, an email, a file or a webhook arrives. Opens its Inbox in Build.']]:[];
+        if (d.locked) return choices('How should it repeat?',(routine?[['manage','Manage schedule','Change, pause or remove the times it runs.']]:[]).concat(starts));
         return choices('How should it repeat?',[
           [routine?'manage':'time',routine?'Manage schedule':'On a schedule',d.tasks.length>1?'Run all '+d.tasks.length+' steps at the times you choose.':'Choose the days and time for '+who+' to run this task.'],
-          ['goal','Until complete · '+who,(d.tasks.length>1?'Step '+(step+1)+' only. ':'')+'Set a goal, a stopping rule and a daily budget.']
+          ['goal','Until complete · '+who,(d.tasks.length>1?'Step '+(step+1)+' only. ':'')+'Set a goal, a stopping rule and a daily budget.'],...starts
         ]);
       }
       if (page==='templates' && !live) return choices('Start from a template',[
@@ -1195,7 +1220,7 @@ const WorkflowStrip = (() => {
         '<input id="ws-name" aria-label="Workflow name" maxlength="48" placeholder="'+(l?'Workflow name':'New workflow')+'" value="'+esc(d.name)+'"'+(change?'':' readonly')+'>'+roomBox(l)+
         (timing?'':testing()?btn('stop-test','Stop test'):live?(outgoing?btn('stop',outgoing.stopping?'Stopping…':'Stop','',outgoing.phase!=='run'||outgoing.stopping):
           stoppable?btn('stop','Stop'):'<span>In progress</span>'):
-          d.locked ? btn('advanced','Route settings ›')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
+          d.locked ? (l.ready.ready?btn('repeat',when,'ws-clock'):'')+btn('advanced','Route settings ›')+(l.ready.ready && d.mode!=='inbox'?btn('run','▶ Run…','ws-primary',!!outgoing || !!manual(d.key)):'')+more : plan? (d.space?btn('place',d.space.rect?'Expand & place':'Place conveyor','ws-primary'):'') :
           btn('repeat',when,'ws-clock')+(save?btn('save',keep,readyToKeep || preview || needsSave || waits?'ws-primary':''):'')+
           (retry?btn('step-try',d.job?'Try again':'Try step'):'')+
           (needsSave || preview || issue || d.mode==='inbox'?'':btn('run',runLabel,readyToKeep?'':'ws-primary',!!outgoing || !!manual(d.key) || !!ack && ack.state!=='confirmed'))+more)+'</div>';
@@ -1233,7 +1258,7 @@ const WorkflowStrip = (() => {
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
-            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+homeBanner(issue,f.st)+
+            (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+(issue?homeBanner(issue,f.st):l && !l.ready.ready && !live && !testing() && !timing && !d.dirty && !d.pick && !d.expanded && (!l.route || missing(l).at!=null)?missingBanner(l):'')+
         (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
     function changed() {
@@ -1416,10 +1441,10 @@ const WorkflowStrip = (() => {
       if (d.key && !d.dirty && checking.has(d.key)) return;
       if (running() || manual(d.key)) return warn('This workflow is already running.');
       const entry=held();
-      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
+      const review=!demo() && (reusable(line()) && !d.dirty || d.mode==='inbox' || d.locked || !!trials && !d.locked && (!!entry || d.requireInput || d.key && !auto()));
       if (confirm && (!review || !entry || entry.sent || d.mode!=='inbox')) return;
       if (confirm && versions(entry).length) return warn(CHOOSE);
-      if (confirm && d.requireInput && !inboxText().trim()) return warn('Add Inbox text first.');
+      if (confirm && (d.requireInput || d.locked) && !inboxText().trim()) return warn('Add Inbox text first.');
       const input=confirm && reviewedInput(entry.text);
       if (input?.over) return;
       if (review && !confirm) return inbox();
@@ -1427,7 +1452,7 @@ const WorkflowStrip = (() => {
       if (!text) { warn('Give the first step a purpose.'); return; }
       if (demo() && !ui.canDemo(text)) return warn('Offline preview. Try “Draft a welcome email for Jo at Sunrise Bakery.”');
       if (auto() && reusable(line()) && d.dirty) return warn('Save changes before running this workflow.');
-      const l=save(false,false,true); if (!l) return;
+      const l=d.locked?line():save(false,false,true); if (!l) return;   // its steps are changed in Route settings, so there is nothing to save here
       if (confirm) entry.sent=true;
       const requestId=begin(l,text);
       if(!requestId) {   // nothing was sent, and the page says why
@@ -1513,7 +1538,7 @@ const WorkflowStrip = (() => {
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
           const start=strip.querySelector('[data-strip="start-run"]');
-          if(start)start.disabled=over || !!d.requireInput&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
+          if(start)start.disabled=over || !!(d.requireInput||d.locked)&&!n.value.trim() || !!manual(d.key) || checking.has(d.key);
           const clear=strip.querySelector('[data-strip="cancel-run"]');
           if(clear)clear.disabled=!n.value || versions(input).length>0;
           const mineKey=strip.querySelector('[data-strip="inbox-mine"]'), all=strip.querySelector('[data-strip="inbox-all"]'), empty=!n.value.trim();
@@ -1648,6 +1673,8 @@ const WorkflowStrip = (() => {
             previous:d.i?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
         }
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
+        if (a==='setup' && line() && !line().ready.ready && !running()) return setup(line());
+        if (a==='automatic' && line() && !line().route) { page=''; paint(); if (!ui.automatic(line())) warn('Couldn’t open its Inbox in Build. Reopen the workflow and try again.'); return; }
         if (a==='archive' && reusable(line()) && !running()) return archive(d);
         if (a==='options') { d.options=!d.options; d.pick=false; return paint(); }
         if (a==='locate' && line()) {

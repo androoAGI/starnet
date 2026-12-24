@@ -892,6 +892,7 @@ const WorkflowsWindow = (() => {
       layout: l => !!B()?.editLineLayout?.(l.intakeId),
       held: heldStrays,
       advanced: l => open({ view: 'line', line: l.key, more: false, job: null, step: null, msg: null }),
+      automatic,
       stationFile,
       async confirmWorkflow(record) {
         const doc = await stationFile();
@@ -1775,6 +1776,12 @@ const WorkflowsWindow = (() => {
     if (!auto.length && !off.length) return (st.pausedSchedules || []).length ? 'Schedule paused' + unknown : unknown ? 'by hand' + unknown : 'by hand only';
     return ['by hand'].concat(auto, off).join(' · ') + unknown;
   }
+  function automatic(l) {
+    sfx('click');
+    if (!(B() && B().editLine && B().editLine(l.intakeId))) return false;
+    if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.revealStarts) setTimeout(() => { try { WorkflowPanel.revealStarts(); } catch (e) { /* the editor is open on the INBOX either way */ } }, 0);
+    return true;
+  }
   function startsHTML(l) {
     const t = startsText(l);
     // a line that already has a start (on or off) is not offered MAKE IT AUTOMATIC beside it — the key says it changes the starts
@@ -2263,11 +2270,7 @@ const WorkflowsWindow = (() => {
       if (B() && B().editLine) B().editLine(l.intakeId);
     });
     // ⊕ MAKE IT AUTOMATIC (org P15): the full editor on this line's INBOX, scrolled to 'Or start it automatically'
-    on('[data-act="automatic"]', () => {
-      const l = line(); if (!l) return; sfx('click');
-      if (!(B() && B().editLine && B().editLine(l.intakeId))) return;
-      if (typeof WorkflowPanel !== 'undefined' && WorkflowPanel.revealStarts) setTimeout(() => { try { WorkflowPanel.revealStarts(); } catch (e) { /* the editor is open on the INBOX either way */ } }, 0);
-    });
+    on('[data-act="automatic"]', () => { const l = line(); if (l) automatic(l); });
     on('[data-starter]', n => n.dataset.starter === 'front_desk' ? oneAgent() : pickStarter(n.dataset.starter));
     on('[data-act="draft"]', () => draftIt(String(S.draft.describe || '').trim()));
     on('[data-pick-agent]', n => { if (!S.pick) return; S.pick.agents[+n.dataset.pickAgent] = n.dataset.aid; sfx('click'); schedule(); });
@@ -2417,10 +2420,18 @@ const WorkflowsWindow = (() => {
       return openJob(hit.id, from);
     }, () => false);
   }
+  // A press on the floor takes the keyboard out of an open window. The one that answers takes it back, so one Escape closes it.
+  function takeKeyboard() {
+    setTimeout(() => {
+      const w = body?.closest('.term'), at = document.activeElement;
+      if (w && !w.contains(at)) w.focus({ preventScroll: true });
+    }, 0);
+    return true;
+  }
   // A saved Build test is an editable suggestion. It never changes where the
   // machine opens and never supersedes an unsent request for this Inbox.
   function openInbox(opts) {
-    if (dock()?.machine(opts.propId)) return true;
+    if (dock()?.machine(opts.propId)) return takeKeyboard();
     if (!UI()?.openTerm) return false;
     const f = floor(), inbox = f?.st.propById(opts.propId);
     if (!inbox || inbox.t !== 'intake') return false;
@@ -2449,7 +2460,7 @@ const WorkflowsWindow = (() => {
      finished result first (NEW JOB + its last jobs one key away), or the job riding it right now. Never DELIVERABLES, never another
      line's work. An OUTBOX on no workflow ships nothing: it says so and shows the workflows (false = the caller had no window to open). */
   function openOutbox(propId) {
-    if (dock()?.machine(propId)) return true;
+    if (dock()?.machine(propId)) return takeKeyboard();
     if (keepDraft()) return true;
     const f = floor();
     const l = f && propId ? f.lines.find(x => x.outbox === propId || (x.outboxes || []).indexOf(propId) >= 0) : null;
