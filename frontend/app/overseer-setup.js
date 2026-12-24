@@ -48,6 +48,8 @@ window.OverseerSetup = (() => {
     el('ov-brain').scrollTop = 0;
     el('ov-change-provider').focus();
   }
+  // A refusal that names a key of the provider's own page opens that page first: from the list, that key was not on the screen.
+  function pointAt(id) { beginConnection(); el(id)?.focus(); }
   function showProviders() {
     screen().dataset.connection = 'choose';
     screen().querySelector('.ov-connection').hidden = true;
@@ -189,5 +191,5 @@ window.OverseerSetup = (() => {
     if (recovery) beginConnection();
   }
   // showStep: a setup restored after the page reloaded mid wire test (#181, app.js restoreWakeDraft) opens on the brain step
-  return { init, agyModelRequired, reflectProvider, reflectModel, beginConnection, modelPicked, cancelModel, showStep: select };
+  return { init, agyModelRequired, reflectProvider, reflectModel, beginConnection, pointAt, modelPicked, cancelModel, showStep: select };
 })();

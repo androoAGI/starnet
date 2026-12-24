@@ -274,6 +274,12 @@ const CrewRail = (() => {
     openCard(aid);choose(aid);
     if(!RoomScope.belongsToRoom(w)) RoomScope.setRoom(null,{pan:false});
   }
+  // A new agent joins at the end of the list, below what a full crew shows: its card is opened and brought into view.
+  function arrived(w,aid) {
+    if(!left?.classList.contains('cf-on')) return;
+    reveal(w,aid);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>rowFor(aid)?.scrollIntoView({block:'center'})));
+  }
   function found(id) {
     const w=Workstreams.get(id);
     if(mode && w && Workstreams.activeId()===id) back(w);
@@ -422,7 +428,7 @@ const CrewRail = (() => {
     const active=list.find(r=>r.id===id);
     const label=active?.name || 'All rooms';
     setText(trigger.querySelector('span'),label);
-    trigger.title='Filter by room · '+label;
+    trigger.title=active?'Only the agents of '+label+' are listed · press to choose a room or all of them':'Filter by room · '+label;
     trigger.setAttribute('aria-label',trigger.title);
     trigger.classList.toggle('cf-scoped',!!active);
     trigger.setAttribute('aria-expanded',String(!rooms.hidden));
@@ -911,5 +917,5 @@ const CrewRail = (() => {
     if(held) {held.style.removeProperty('height');held=null;}
     if(typeof CrewBench!=='undefined') CrewBench.refresh(needs);
   }
-  return {sync,reach,talk,attention,start,choose,found,reveal,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
+  return {sync,reach,talk,attention,start,choose,found,reveal,arrived,summary:()=>summary,opening:()=>picking,nested:()=>!!left && !mode};
 })();

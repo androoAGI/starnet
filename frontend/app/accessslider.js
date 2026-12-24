@@ -54,14 +54,18 @@ const CrewAccess = (() => {
   // Mirror the server's per-agent rule for previews and receipt checks.
   // The server derives its own plan, never a reach supplied by the page.
   function plan(members, preset) {
-    const full = preset === 'open';
-    const projects = preset === 'balanced' && !members.some(m => m.approvalMode === 'full');
+    const full = preset === 'open', asking = !members.some(m => m.approvalMode === 'full');
+    const projects = preset === 'balanced' && asking, gear = preset === 'careful' && asking;
     return members.map(m => ({
       approvalMode: full ? 'full' : 'ask',
       executionProfile: full && m.approvalMode !== 'full' && m.executionProfile === 'trusted-project' ? 'this-computer'
-        : projects && ['station-gear', 'this-computer'].includes(m.executionProfile) ? 'trusted-project' : m.executionProfile
+        : projects && ['station-gear', 'this-computer'].includes(m.executionProfile) ? 'trusted-project'
+        : gear && ['trusted-project', 'this-computer'].includes(m.executionProfile) ? 'station-gear' : m.executionProfile
     }));
   }
+  const moves = (members, next) => next.some((r,i) => r.executionProfile !== members[i].executionProfile);
+  // The preset an access reads as (the page's agentPostureOf).
+  const presetOf = m => m.approvalMode === 'full' ? 'open' : m.executionProfile === 'trusted-project' ? 'balanced' : 'careful';
   const labels = { 'remote-ssh':'Remote SSH', 'safe-cell':'Safe Cell', 'station-gear':'Station Gear',
     'trusted-project':'Trusted Project', 'this-computer':'This Computer' };
   function reach(a, full) {
@@ -75,9 +79,11 @@ const CrewAccess = (() => {
     }
   }
   function describe(preset, agents) {
-    const members = agents.map(member), next = plan(members, preset), full = preset === 'open';
-    const changes = next.some((r,i) => r.executionProfile !== members[i].executionProfile);
-    const off = !full && members.some(m => m.approvalMode === 'full');
+    // where everybody already is: said as it is. Otherwise what the press leads to, Full Access off first (applyCrew)
+    const members = agents.map(member), full = preset === 'open', off = !full && members.some(m => m.approvalMode === 'full');
+    const asked = off ? members.map(m => ({ ...m, approvalMode: 'ask' })) : members;
+    const next = asked.every(m => presetOf(m) === preset) && !off ? asked : plan(asked, preset);
+    const changes = moves(asked, next);
     const counts = new Map();
     for (const r of next) {
       const label = reach(r, full);
@@ -85,8 +91,8 @@ const CrewAccess = (() => {
     }
     const scope = [...counts].map(([label,n]) => (counts.size > 1 ? n + ' ' : '') + label).join(' · ');
     const action = full ? (changes ? 'Trusted Project moves to This Computer for agents turning Full Access on. ' : '') +
-      'Skips routine approvals. ' : off ? 'Ask first. Keep current reach. ' :
-      changes ? 'Review local access to approved project folders. ' : 'Asks before risky steps. ';
+      'Skips routine approvals. ' : (off ? 'Full Access goes off. ' : '') + 'Asks before risky steps. ' +
+      (!changes ? '' : preset === 'balanced' ? 'Local work goes to approved project folders. ' : 'Local work goes back to what you placed on the station. ');
     return action + scope + '.' + (agents.length > 1 ? ' Autonomy stays unchanged.' : '');
   }
   function snapshot(agents, liveAgents, single = false) {
@@ -156,7 +162,19 @@ const CrewAccess = (() => {
     }
     return null;
   }
-  async function applyCrew(agents, choice, { api, liveAgents, accepted, persist, single = false }) {
+  // One press, two steps when somebody has Full Access: it goes off at once, whatever is answered about the reach after it.
+  // choice.approvalOnly: only the asking was changed (More options), so the reach stays.
+  async function applyCrew(agents, choice, deps) {
+    const off = choice.id !== 'open' && agents.some(a => a.approvalMode === 'full');
+    const failed = await applyOnce(agents, choice, deps);
+    if (failed || !off || choice.approvalOnly) return failed;
+    const members = agents.map(member);
+    if (!moves(members, plan(members, choice.id))) return '';
+    const rest = await applyOnce(agents, choice, deps);
+    return rest && 'Full Access is off. ' + (rest === CANCELLED ? 'The rest was cancelled: the reach stays as it was.' : rest);
+  }
+  const CANCELLED = 'Crew access change cancelled.';
+  async function applyOnce(agents, choice, { api, liveAgents, accepted, persist, single = false }) {
     if (pending) return 'A crew access change is already pending.';
     let done;
     pending = new Promise(resolve => { done = resolve; });
@@ -173,7 +191,7 @@ const CrewAccess = (() => {
       let saved = result?.ok && result.j?.ok === true ? result.j.crewAccess : null;
       if (!Array.isArray(saved)) {
         // Only the person's own No is a cancel. Every other refusal is told in the station's words.
-        if (result?.declined) return 'Crew access change cancelled.';
+        if (result?.declined) return CANCELLED;
         if (result?.j?.error) return result.j.error;
         try {
           const truth = await api.get('/api/execution-profiles');
@@ -262,12 +280,8 @@ const CrewAccess = (() => {
       preview = saving = p;
       sound(p.id === 'open' ? 'bad' : 'click');
       paint();
-      const leavingFull = p.id === 'balanced' && live.agents?.some(a => a.approvalMode === 'full');
       try {
         error.textContent = await apply(p) || '';
-        if (leavingFull && !live.lock && !error.textContent && live.agents.some(a => ['station-gear', 'this-computer'].includes(a.executionProfile))) {
-          hint = 'Full Access off. Reach unchanged. Choose Let It Work again to review project access.';
-        }
       }
       catch (_) { error.textContent = 'Access change not confirmed. Try again.'; }
       finally { saving = preview = null; paint(); }
@@ -278,12 +292,10 @@ const CrewAccess = (() => {
       error.textContent = '';
       hint = '';
       if (p === current) return paint();
-      if (live.agents?.length && p.id !== 'open' && live.agents.every(a => a.approvalMode !== 'full') &&
-          (p.id === 'careful' || live.agents.every(a => !['station-gear', 'this-computer'].includes(a.executionProfile)))) {
-        // Part of the crew on LET IT WORK: Check With Me keeps every reach, so say who keeps what (0.17 list: it looked like a dead key).
-        const some = live.agents.filter(a => a.executionProfile === 'trusted-project').length;
-        hint = !current && p.id === 'careful' && some ? 'All ' + live.agents.length + ' already ask first. ' + some + (some === 1 ? ' keeps its' : ' keep their') + ' project folders. Change that in More options.'
-          : 'Already asks first. Change reach in More options.';
+      const members = (live.agents || []).map(member);
+      if (members.length && p.id !== 'open' && members.every(m => m.approvalMode !== 'full') && !moves(members, plan(members, p.id))) {
+        // Remote SSH and Safe Cell are kept by every preset, so there is nothing to change for them here.
+        hint = 'Already asks first. Remote SSH and Safe Cell change in More options.';
         return paint();
       }
       if (p.id !== 'open') return save(p);

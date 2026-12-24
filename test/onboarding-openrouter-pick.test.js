@@ -239,7 +239,8 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
     const own = setupPage({ custom: [row('hermes-agent')] }, { provider: 'custom', base: 'http://127.0.0.1:1/v1' });
     await own.api.loadPickedModels(); own.els['in-base-url'].value = 'http://127.0.0.1:2/v1'; const moved = own.api.loadPickedModels();
     A.eq(own.field(), '', 'E: ...the same for a custom address changed since'); await moved;
-    A.ok(/el\('in-key'\)\.onkeydown = e => \{ if \(e\.key === 'Enter' && !e\.isComposing && genesisFrom !== genesisRoute\(\) && el\('in-key'\)\.onchange\) el\('in-key'\)\.onchange\(\); enterWakes\(e\); \};/.test(app), 'E: Enter in the key box asks for that key\'s list before it wakes');
+    A.ok(/el\('in-key'\)\.onkeydown = e => \{ if \(e\.key === 'Enter' && !e\.isComposing && !e\.repeat && genesisFrom !== genesisRoute\(\) && el\('in-key'\)\.onchange\) el\('in-key'\)\.onchange\(\); enterWakes\(e\); \};/.test(app), 'E: Enter in the key box asks for that key\'s list before it wakes');
+    A.ok(/const enterWakes = e => \{ if \(e\.key === .Enter. && !e\.isComposing\) \{ e\.preventDefault\(\); if \(!e\.repeat\) onWake\(\); \} \};/.test(app), "E: a held Enter never answers the question WAKE asked (replace the stored key)");
   }
   {
     // another card clicked while WAKE reads: that WAKE was not for it

@@ -207,8 +207,8 @@ global.Onboarding = undefined;
     AutoJobStore.init(deps);
     A.eq(AutoJobStore.pendingCount(), 2, 'pending proposals persist through localStorage across a reload');
 
-    clearFakes(); const again = await AutoJobStore.propose();
-    A.eq([again.pinned, dlg.said.length, dlg._open], [0, 2, false], 'pressed again with the same ideas already on the board: one line, then the panel closes');
+    clearFakes(); const pressedAgain = await AutoJobStore.propose();
+    A.eq([pressedAgain.pinned, dlg.said.length, dlg._open], [0, 2, false], 'pressed again with the same ideas already on the board: one line, then the panel closes');
     A.ok(/already on your mission board/.test(dlg.said[1]), 'and it says where they wait');
 
     /* APPROVE routes the real cron POST (the same scheduleJob path) then clears the card ---- */

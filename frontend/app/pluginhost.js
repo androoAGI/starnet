@@ -448,7 +448,7 @@
   function renameApp(id, name) {
     const key = APP_PREFIX + id, def = screens.get(key);
     if (def) { def.plugin.name = name; def.screen.title = name; registerApp({ id, name, digest: def.plugin.digest }); }
-    for (const f of frames) if (f.key === key) { const t = f.iframe.closest('.term') && f.iframe.closest('.term').querySelector('.term-title'); if (t) t.textContent = plainTitle(name); }
+    for (const f of frames) if (f.key === key) { const w = f.iframe.closest('.term'), t = w && w.querySelector('.term-title'), x = w && w.querySelector('.term-x'); if (t) t.textContent = plainTitle(name); if (x) x.setAttribute('aria-label', 'Close ' + plainTitle(name)); }
   }
 
   function init() {

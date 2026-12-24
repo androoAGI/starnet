@@ -619,6 +619,11 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       applyCrewAccess({preset:off, members:members()}, hooks);
       A.eq(members().map(m=>m.executionProfile), expected, off+' never changes reach when switching Full Access off');
       A.ok(members().every(m=>m.approvalMode==='ask') && sent.length===1, 'turning Full Access off asks nothing');
+      // the same press again on a crew that asks: the reach the preset stands for. Narrowing asks nothing, project folders are named first
+      const back=new Map([...crew].map(([id,a])=>[id,{...a}])), rows=()=>[...back].map(([agentId,a])=>({agentId,...a})), asked=[];
+      applyCrewAccess({preset:off, members:rows()}, {...hooks, roster:back, raw:new Map(back), confirm:(scope,words)=>{asked.push(words.summary);return true;}});
+      A.eq(rows().map(m=>m.executionProfile), ['remote-ssh','safe-cell',...Array(4).fill(off==='careful'?'station-gear':'trusted-project')], off+' takes local work where it says, Remote SSH and Safe Cell stay');
+      A.ok(rows().every(m=>m.approvalMode==='ask') && asked.length===(off==='careful'?0:1), off==='careful'?'less reach needs no question':'project folders are asked about');
       const single = {preset:'open', agentId:'a0', members:[members()[0]]};
       A.eq(applyCrewAccess({...single,agentId:'a1'},hooks).status,409,'single-member proof must match the target');
       applyCrewAccess(single, hooks);
