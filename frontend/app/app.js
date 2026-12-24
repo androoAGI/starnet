@@ -5026,15 +5026,6 @@ const App = (() => {
   // from the end of the history and re-excerpt only when that message's text changed (a 26-agent station spent
   // ~18ms of every second copying whole histories and re-running these regexes over the same text).
   const railExcerpts = new WeakMap();
-  const railReplies = new WeakMap();
-  function railReply(w) {
-    const latest = Workstreams.latestVisibleMessage(w); if (!latest) return railReceipt(w);
-    const memo = railReplies.get(latest);
-    if (memo && memo.content === latest.content) return memo.out;
-    const out = railExcerpt(latest, true);
-    railReplies.set(latest, { content: latest.content, out });
-    return out;
-  }
   function railReceipt(w) {
     const latest = Workstreams.latestVisibleMessage ? Workstreams.latestVisibleMessage(w)
       : (Workstreams.visibleMessages ? Workstreams.visibleMessages(w) : []).slice().reverse().find(m => m.content.trim());
@@ -5045,19 +5036,15 @@ const App = (() => {
     railExcerpts.set(latest, { content: latest.content, role: latest.role, out });
     return out;
   }
-  function railExcerpt(latest, whole) {   // whole = a chat card of the wide crew panel, which has room for more than one sentence
+  function railExcerpt(latest, whole) {   // whole = how a card of the wide crew panel tells all of it (contextstrip.js); the names have one sentence
     // a goal-loop step is the station's line, never "You:" + the internal continuation prompt (org P29-sys wiring)
     const step = (typeof GoalLoop !== 'undefined' && GoalLoop.stepOfTurn) ? GoalLoop.stepOfTurn(latest) : null;
     if (step != null) {
       const g = step.replace(/\s+/g, ' ').trim();
       return '↻ Goal step: ' + (g.length > 147 ? g.slice(0, 146).trimEnd() + '…' : g);
     }
-    // The agent's own words, as COMMS shows them: a question kept at the end of a run is its question and its answers, never the
-    // line of marks it is saved as, and a direction folded into the reply is the Commander's.
-    const words = latest.role === 'user' ? latest.content
-      : (typeof Fork !== 'undefined' && Fork.readable ? Fork.readable(latest.content) : latest.content).replace(/(^|\n)\[steering\] [^\n]*/g, '$1');
-    const links = words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
-    const text = whole ? railInline(links) : links
+    const words = typeof ContextStrip !== 'undefined' && ContextStrip.words ? ContextStrip.words(latest) : latest.content.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    const text = whole ? whole(words) : words
       .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s*)/g, ' ')
       .replace(/[*_\x60]/g, '')
       .replace(/\s+/g, ' ').trim();
@@ -5065,30 +5052,6 @@ const App = (() => {
     const excerpt = sentence && !whole ? sentence[0].trim() : text, cap = whole ? 320 : 160;
     const short = excerpt.length > cap ? excerpt.slice(0, cap - 3).trimEnd() + '…' : excerpt;
     return (latest.role === 'user' ? 'You: ' : '') + short;
-  }
-  // A reply's own shape, told in one running text: the items of a list, the rows of a table and a heading stay apart (·),
-  // the bars, the rules and the fence around code are left out, and so is the source of a picture drawn in the reply
-  // (comms-visual.js). A name with an underscore in it keeps it.
-  function railInline(content) {
-    const parts = [];
-    let open = false, fence = '';
-    for (const raw of content.split('\n')) {
-      const line = raw.trim(), mark = /^(?:\x60{3,}|~{3,})/.exec(line);
-      if (mark && (!fence || line[0] === fence[0])) { fence = fence ? '' : /^\W+visual\b/i.test(line) ? line[0] + 'x' : line[0]; open = false; continue; }
-      if (fence) {   // code is code: nothing in it is a mark
-        if (!line || fence[1]) continue;
-        if (open) parts[parts.length - 1] += ' ' + line.replace(/\s+/g, ' '); else parts.push(line.replace(/\s+/g, ' '));
-        open = true; continue;
-      }
-      if (!line || /^[|:\s-]*-{3,}[|:\s-]*$/.test(line)) { open = false; continue; }
-      const row = /^\|.*\|$/.test(line), item = /^(?:[-*+]|\d+[.)])\s/.test(line);
-      const text = (row ? line.split('|').map(c => c.trim()).filter(Boolean).join(', ') : line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*)/, ''))
-        .replace(/\*\*|__|\x60/g, '').replace(/(^|[\s(])[*_]+(?=\S)/g, '$1').replace(/(\S)[*_]+(?=[\s).,!?:;]|$)/g, '$1').replace(/\s+/g, ' ').trim();
-      if (!text) continue;
-      if (open && !row && !item && text === line.replace(/\s+/g, ' ')) parts[parts.length - 1] += ' ' + text; else parts.push(text);
-      open = !row && !/^#{1,6}\s/.test(line);
-    }
-    return parts.reduce((all, part) => !all ? part : all + (/[.!?:;,\u2026][\x22\x27\u201d\u2019)]*$/.test(all) ? ' ' : ' · ') + part, '');
   }
   function railModelFull(w) { return (w.lastModel || '').trim(); }
   function railRowLabel(w, st, project = false) {
@@ -6999,7 +6962,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railRunRows, railPendingIds, railReceipt, railReply, railRelTime, setRailView,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railRunRows, railPendingIds, railReceipt, railExcerpt, railRelTime, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

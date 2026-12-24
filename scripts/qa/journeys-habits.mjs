@@ -1582,6 +1582,17 @@ async function habitCrewList(me) {
     await me.click('#crew-narrow'); await me.until("!document.querySelector('#left.cf-wide')", 2000);
   });
 
+  const SAID = 'A crew list left at the replies opens with them again';
+  await me.part([['S1', SAID]], async () => {
+    await me.js("localStorage.setItem('starnet.crewrail.stop', 'mid')"); await me.reopen();
+    if (!(await me.until("!!document.querySelector('#left.cf-mid')", 4000))) throw new CannotDo('the crew list did not come back at the replies');
+    const said = () => me.js("[...document.querySelectorAll('#cf-stack .cf-said')].filter(x => x.checkVisibility()).map(x => x.textContent)");
+    await me.untilThat(async () => (await said()).length, 4000); await sleep(800);
+    const now = await said();
+    await me.check('S1', SAID, now.length > 0, 'replies on the screen: ' + J(now));
+    await me.js("localStorage.removeItem('starnet.crewrail.stop')"); await me.reopen(); await me.until("!document.querySelector('#left.cf-mid')", 4000);
+  });
+
   const LONG = 'A long list of chats stays folded to its newest while you look at it';
   await me.part([['S3', LONG]], async () => {
     await me.unfold('NOVA'); await sleep(800);

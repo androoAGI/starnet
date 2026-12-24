@@ -258,7 +258,52 @@ const ContextStrip = (() => {
     }
     return p;
   }
-  function card(w,needs) {
+  // A message in words, as COMMS shows it: a question kept at the end of a run is its question and its answers, never the line of
+  // marks it is saved as, a direction folded into the reply is the Commander's, and a picture is its name.
+  function words(m) {
+    const own=m.role==='user' ? m.content : (typeof Fork!=='undefined' && Fork.readable ? Fork.readable(m.content) : m.content).replace(/(^|\n)\[steering\] [^\n]*/g,'$1');
+    return own.replace(/!\[([^\]]*)\]\(([^)\s]*)[^)]*\)/g,(_,alt,src)=>alt || (/^data:/.test(src) ? 'Picture' : leaf(src))).replace(/\[([^\]]+)\]\([^)]*\)/g,'$1');
+  }
+  // A reply's own shape, told in one running text: the items of a list, the rows of a table and a heading stay apart (·),
+  // the bars, the rules and the fence around code are left out, and so is the source of a picture drawn in the reply
+  // (comms-visual.js). A name with an underscore in it keeps it. A card shows its first 320 characters, so a book is not read.
+  function inline(content) {
+    const parts=[];
+    let open=false, fence='';
+    for (const raw of content.slice(0,4000).split('\n')) {
+      const line=raw.trim();
+      // A fence is alone on its line, but for the name of its language: ```npm test``` in a sentence is words.
+      if (fence ? line[0]===fence[0] && /^(?:\x60{3,}|~{3,})$/.test(line) : /^(?:\x60{3,}[^\x60]*|~{3,}\s*[\w+#.-]*)$/.test(line)) {
+        fence=fence ? '' : /^\W+visual\s*$/i.test(line) ? line[0]+'x' : line[0]; open=false; continue;
+      }
+      if (fence) {   // code is code: nothing in it is a mark
+        if (!line || fence[1]) continue;
+        if (open) parts[parts.length-1]+=' '+line.replace(/\s+/g,' '); else parts.push(line.replace(/\s+/g,' '));
+        open=true; continue;
+      }
+      if (!line || /^[|:\s-]+$/.test(line) && line.includes('---') || /^([*_])(?:\s*\1){2,}$/.test(line)) { open=false; continue; }
+      const row=/^\|.*\|$/.test(line), item=/^(?:[-*+]|\d+[.)])\s/.test(line);
+      const text=(row ? line.split('|').map(c=>c.trim()).filter(Boolean).join(', ') : line.replace(/^(?:#{1,6}\s+|[-*+]\s+|>\s*)/,''))
+        .replace(/\*\*|__|\x60/g,'').replace(/(^|[\s(])[*_]+(?=\S)/g,'$1').replace(/(\S)[*_]+(?=[\s).,!?:;]|$)/g,'$1').replace(/\s+/g,' ').trim();
+      if (!text) continue;
+      if (open && !row && !item && text===line.replace(/\s+/g,' ')) parts[parts.length-1]+=' '+text; else parts.push(text);
+      open=!row && !/^#{1,6}\s/.test(line);
+    }
+    return parts.reduce((all,part)=>!all ? part : all+(/[.!?:;,\u2026][\x22\x27\u201d\u2019)]*$/.test(all.slice(-8)) ? ' ' : ' · ')+part,'');
+  }
+  // The reply as a card tells it, worked out once per message: forty cards ask every second.
+  const replies=new WeakMap();
+  function reply(w) {
+    const latest=Workstreams.latestVisibleMessage(w);
+    if (!latest) return App.railReceipt(w);
+    const memo=replies.get(latest);
+    if (memo && memo.content===latest.content) return memo.out;
+    const out=App.railExcerpt(latest,inline);
+    replies.set(latest,{content:latest.content,out});
+    return out;
+  }
+  // worded: the card says Failed itself (crew-wide.css), so its text is free for what the agent said about it.
+  function card(w,needs,worded=true) {
     const m=snapshot(w,needs);
     if (m.files.some(f=>!f.root && visual(f.path)) || !(m.status || m.reply || m.files.length)) {
       const p=past(w,needs,m.rid,m.files);
@@ -266,8 +311,7 @@ const ContextStrip = (() => {
       for (const f of m.files) f.root ||= p.roots.get(f.aid+' '+f.path) || '';
     }
     const file=m.files.find(f=>visual(f.path)) || null;
-    // A chat that failed wears the word (crew-wide.css), so its text is free for what the agent said about it.
-    const said=(m.failed && m.reply ? '' : m.status) || (m.reply && (App.railReply ? App.railReply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
+    const said=(worded && m.failed && m.reply && !m.waiting ? '' : m.status) || (m.reply && (App.railExcerpt ? reply(w) : m.reply)) || (m.files[0] ? leaf(m.files[0].path) : '') || m.goal || '';
     const check=m.busy?undefined:facts.get(JSON.stringify([m.rid,w.agentId || 'agent']))?.check;
     return {file,said,check};
   }
@@ -369,5 +413,5 @@ const ContextStrip = (() => {
     }
     draw(w,m);
   }
-  return {render,model,card,detail,remember,forget,image,open,review,visual};
+  return {render,model,card,words,detail,remember,forget,image,open,review,visual};
 })();

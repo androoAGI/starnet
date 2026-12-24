@@ -277,6 +277,9 @@ const RAIL = readFrontendFile('app/crewrail.js');
   const runs = (size, open) => { const list = 'abcdefghij'.split('').map(id => row(id)), seen = r => !r.cls.has('cf-older'); list[3].dataset.runs = 'head'; list[3].querySelector = s => s.includes('.ws-runs') && (s.includes('expanded') ? open : true) || null; for (const r of list.slice(4, 7)) r.dataset.runs = 'older';
     vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols: 2, shelf: false, flat: () => false, setText() {}, dress() {} })({ page: { querySelectorAll: () => list }, feed: { childElementCount: 0 }, more: { setAttribute() {} }, plus: {}, root: rootOf() }); return list.filter(seen).map(r => r.id).join(''); };
   A.eq([runs('', false), runs('', true), runs('wide', false), runs('wide', true)], ['abcd', 'abcdefg', 'abcd', 'abdefg'], 'the runs of a schedule open where its key is pressed');
+  const month = (size, cols) => { const list = Array.from({ length: 40 }, (_, i) => row('r' + i)), more = { setAttribute() {} }; list.forEach((r, i) => { r.dataset.runs = i ? 'older' : 'head'; }); list[0].querySelector = s => s.includes('.ws-runs') || null;
+    vm.runInNewContext(functionSourceIn(RAIL, 'fold') + '\nfold', { size, cols, shelf: false, flat: () => false, setText(n, v) { n.text = v; }, dress() {} })({ page: { querySelectorAll: () => list }, feed: { childElementCount: 0 }, more, plus: {}, root: rootOf() }); return [list.filter(r => !r.cls.has('cf-older')).length, more.text]; };
+  A.eq([month('', 3), month('wide', 3)], [[7, 'Show 33 more'], [9, 'Show 31 more']], 'a schedule that ran all month opens to its last runs, and the foot has the rest');
   A.eq(run({ size: '', ids: 'abcdefg', unseen: 'fg' }), { seen: 'abcfg', more: 'Show 2 more', plus: false, dressed: 'abcfg' }, 'the names keep every new chat in sight, as ever');
   A.eq(run({ size: 'wide', cols: 3, ids: 'abcd', away: ['b'] }), { seen: 'acd', more: '', plus: false, dressed: 'acd' }, 'a shipped chat stands on the shelf, not among the live cards');
   A.eq(run({ size: '', ids: 'abc', away: ['b'] }).seen, 'abc', 'the names list keeps it, as ever');
@@ -454,7 +457,7 @@ const RAIL = readFrontendFile('app/crewrail.js');
 
 {
   // A reply in one running text: what its layout kept apart stays apart, and no mark of the layout is left.
-  const APPJS = read('app/app.js'), one = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + '\nrailInline', {});
+  const APPJS = read('app/app.js'), TOLD = functionSourceIn(read('app/contextstrip.js'), 'inline'), one = vm.runInNewContext(TOLD + '\ninline', {});
   for (const [from, to] of [
     ['Three are out of date:\n\n- the pricing page\n- the FAQ\n- the footer\n\nWant me to fix them?', 'Three are out of date: the pricing page · the FAQ · the footer · Want me to fix them?'],
     ['Here it is:\n\n| Item | Cost |\n|---|:---:|\n| Rent | 900 |', 'Here it is: Item, Cost · Rent, 900'],
@@ -462,13 +465,21 @@ const RAIL = readFrontendFile('app/crewrail.js');
     ['# Report\n\nAll **green**, see `my_file_v2.pdf`.\nNothing left.', 'Report · All green, see my_file_v2.pdf. Nothing left.'],
     ['1. Open it\n2. Press __Save__\n   and wait\n\n---\nDone', '1. Open it · 2. Press Save and wait · Done'],
     ['```visual\n<svg><text>Sales</text></svg>\n```\nSales doubled.', 'Sales doubled.'], ['~~~\n# a **comment**\n- x\n~~~', '# a **comment** - x'],
-    ['> quoted\n> twice', 'quoted · twice'], ['_yes_ (*really*)', 'yes (really)'], ['5 * 3 = 15', '5 * 3 = 15'], ['', ''], ['---', '']
+    ['> quoted\n> twice', 'quoted · twice'], ['_yes_ (*really*)', 'yes (really)'], ['5 * 3 = 15', '5 * 3 = 15'], ['', ''], ['---', ''],
+    // marks that only look like a fence or a rule, and a rule drawn another way
+    ['```npm test``` runs the tests.\nThen push it.', 'npm test runs the tests. · Then push it.'.replace(' · ', ' ')], ['~~~ 5 minutes later\nit worked', '~~~ 5 minutes later it worked'],
+    ['Before\n\n***\n\nAfter\n\n_ _ _\nEnd', 'Before · After · End'], ['```\n```js is how it starts\n```\nSo.', '```js is how it starts · So.']
   ]) A.eq(one(from), to, 'reads as text: ' + JSON.stringify(from));
-  const cards = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + functionSourceIn(APPJS, 'railExcerpt') + '\nrailExcerpt', {});
+  const cards = vm.runInNewContext(TOLD + functionSourceIn(APPJS, 'railExcerpt') + '\n(m, whole) => railExcerpt(m, whole && inline)', {});
   A.eq([cards({ role: 'assistant', content: 'One. Two [here](x).' }), cards({ role: 'assistant', content: 'One. Two [here](x).' }, true), cards({ role: 'user', content: 'go' }, true)], ['One.', 'One. Two here.', 'You: go'], 'the names keep the first sentence, a card has room for the rest');
   A.ok(cards({ role: 'assistant', content: 'x '.repeat(900) }, true).length <= 320, 'and still an end');
   // what COMMS never shows raw, a card and the names' hover line never do either
-  const reads = vm.runInNewContext(functionSourceIn(APPJS, 'railInline') + functionSourceIn(APPJS, 'railExcerpt') + '\nrailExcerpt', { Fork: require('../frontend/app/fork.js') });
+  const WORDS = "const leaf = p => p.split(/[\\\\/]/).pop();\n" + functionSourceIn(read('app/contextstrip.js'), 'words') + '\nconst ContextStrip = { words };\n';
+  const reads = vm.runInNewContext(WORDS + TOLD + functionSourceIn(APPJS, 'railExcerpt') + '\n(m, whole) => railExcerpt(m, whole && inline)', { Fork: require('../frontend/app/fork.js') });
+  const agent = (content, whole = true) => reads({ role: 'assistant', content }, whole);
+  A.eq([agent('![](shots/a.png)'), agent('![The shop](b.png) is up.'), agent('![](data:image/png;base64,iVBORw0)'), agent('[](int a) { return a; }', false)], ['a.png', 'The shop is up.', 'Picture', '[](int a) { return a; }'], 'a reply that is only a picture says which, and code with empty brackets keeps them');
+  // one odd reply never holds the page up: only what a card can show is read
+  for (const odd of ['-'.repeat(3000) + ' x', Array.from({ length: 20000 }, (_, i) => '- item ' + i).join('\n'), '*'.repeat(3000) + 'x', '| - '.repeat(3000) + 'x']) { const t = process.hrtime.bigint(); agent(odd); A.ok(Number(process.hrtime.bigint() - t) / 1e6 < 400, 'a reply of ' + odd.length + ' characters is read at once'); }
   const kept = { role: 'assistant', content: 'I checked both.\nTASK_QUESTION: Which headline do you want? || Bigger files | Search, rebuilt' };
   A.eq([reads(kept, true), reads({ ...kept, content: kept.content.split('\n')[1] })], ['I checked both. Which headline do you want? Bigger files · Search, rebuilt', 'Which headline do you want?'], 'an unanswered question reads as its words');
   A.eq(reads({ role: 'assistant', content: 'On it.\n[steering] make it blue\nBlue now. ![shot](a.png)' }, true), 'On it. Blue now. shot', 'a direction sent during the run is not the agent speaking');
@@ -476,8 +487,13 @@ const RAIL = readFrontendFile('app/crewrail.js');
 }
 {
   // A failed chat wears the word on its card, so its text is the agent's own when it said something about it.
-  const STRIP = read('app/contextstrip.js'), say = m => vm.runInNewContext(functionSourceIn(STRIP, 'card') + '\ncard', { snapshot: () => ({ files: [], ...m }), past: () => ({ goal: '', roots: new Map() }), visual: () => false, leaf: f => f, facts: new Map(), App: { railReply: () => m.reply } })({}, []).said;
+  const STRIP = read('app/contextstrip.js'), say = m => vm.runInNewContext(functionSourceIn(STRIP, 'card') + '\ncard', { reply: () => m.reply, snapshot: () => ({ files: [], ...m }), past: () => ({ goal: '', roots: new Map() }), visual: () => false, leaf: f => f, facts: new Map(), App: { railExcerpt() {} } })({}, []).said;
   A.eq([say({ status: 'last run failed', failed: true, reply: 'Sign in again.' }), say({ status: 'last run failed', failed: true, reply: '' }), say({ status: 'Reading', reply: 'old' })], ['Sign in again.', 'last run failed', 'Reading'], 'the reply of a failed run, else that it failed');
+  const card = (m, worded) => vm.runInNewContext(functionSourceIn(STRIP, 'card') + '\ncard', { reply: () => m.reply, snapshot: () => ({ files: [], ...m }), past: () => ({ goal: '', roots: new Map() }), visual: () => false, leaf: f => f, facts: new Map(), App: { railExcerpt() {} } })({}, [], worded).said;
+  A.eq(card({ status: 'last run failed', failed: true, reply: 'Sign in again.' }, false), 'last run failed', 'where the word has no place on the card, the text says it');
+  A.eq(card({ status: 'Which one?', waiting: 'Which one?', failed: true, reply: 'old' }), 'Which one?', 'a question outranks the reply of the run before it');
+  A.ok(/const worded=!shelf && !matchMedia\('\(hover: none\)'\)\.matches;/.test(functionSourceIn(RAIL, 'dress')) && /ContextStrip\.card\(w,d\.needs \|\| \[\],worded\)/.test(functionSourceIn(RAIL, 'dress')), 'the shelf and a touch screen are such places');
+  A.ok(/left\.classList\.toggle\('cf-shelf',shelf\)/.test(RAIL) && /#left:not\(\.cf-shelf\) & > \.ws-dot\.failed ~ \.ws-meta/.test(read('css/crew-wide.css')), 'on the shelf the word is Archived or Shipped');
   A.ok(/\.ws-dot\.failed ~ \.ws-meta \{[^}]*content: 'Failed'/.test(read('css/crew-wide.css')), 'and the card says Failed');
 }
 {
@@ -501,6 +517,24 @@ const RAIL = readFrontendFile('app/crewrail.js');
 const HTML = read('index.html');
 A.ok(!fs.existsSync(path.join(__dirname, '../frontend/app/crewbench.js')) && !/crewbench/.test(HTML), 'the Session Overview window is gone');
 A.ok(HTML.indexOf('css/crew-metal.css') > 0 && HTML.indexOf('css/crew-wide.css') > HTML.indexOf('css/crew-metal.css'), 'the wide layout is styled after the panel\'s own look');
+{ // the hover tip: gone where the row says it all, kept where it is the only place that does
+  const row = (cut, cf) => ({ dataset: { cf, tip: 'Name — what it is about' }, hasAttribute: () => false, closest(q) { return q === '.ws-row' ? this : 'stack'; }, querySelector: () => ({ scrollHeight: cut ? 60 : 20, clientHeight: 20, scrollWidth: 9, clientWidth: 9 }), toggleAttribute(n, on) { this.quiet = on; } });
+  const quiet = (size, r, mode = '') => { vm.runInNewContext(functionSourceIn(RAIL, 'quietTip') + '\nquietTip', { size, mode, $: () => 'stack', stack: 'stack' })({ target: r }); return r.quiet; };
+  A.eq(['', 'mid', 'wide'].map(size => [quiet(size, row(false)), quiet(size, row(true)), quiet(size, row(false, 'activity'))]), [[false, false, false], [true, false, false], [true, false, true]], 'names keep it; a reply or a card only for a name that is cut; a one-line job at the replies keeps what it is about');
+  A.eq(quiet('wide', row(false), 'find'), false, 'a list that is being searched keeps it');
+  A.ok(RAIL.includes("for(const kind of ['pointerover','focusin']) stack.addEventListener(kind,quietTip);"), 'asked on the list itself, before the page draws the tip, for the pointer and the keyboard');
+}
+{ // StarNet opens in a room: that is no change of room, which folds every agent. At the replies nothing was open after a restart.
+  const mount = functionSourceIn(RAIL, 'mount'), open = scope => { const expanded = new Set(['nova']); vm.runInNewContext(functionSourceIn(RAIL, 'rescope') + '\nrescope', { RoomScope: { activeRoomId: () => 'lab' }, scope, anchor: null, drawers: new Map(), tail: 0, stack: { style: { removeProperty() {} } }, expanded, pins: new Set() })(); return [...expanded]; };
+  A.eq([open('lab'), open('')], [['nova'], []], 'only another room folds them');
+  A.ok(/^\s*left=\$\('left'\);\s*scope=RoomScope\.activeRoomId\(\)\|\|'';/m.test(mount), 'the room it opens in is known from the start');
+}
+{ // the seam: its tip and its grip
+  const SEAM = read('app/leftrail.js');
+  A.ok(/id="crew-resizer"[\s\S]{0,400}?col-resizer-grip[^>]*data-tip-host/.test(read('index.html')), 'the tip of the seam stands at its grip');
+  A.eq([/classList\.add\('crew-held', 'crew-hand'\)/.test(SEAM), (SEAM.match(/classList\.remove\('crew-hand'\)/g) || []).length], [true, 2], 'a grip the hand let go rests, and lights for the keyboard');
+  A.ok(/grid-template-columns: calc\(var\(--crew-w, 232px\) \* var\(--cz\)\) minmax\(0,1fr\)/.test(read('css/app.css')), 'a covered station takes no room at all');
+}
 { // each extra part of a card takes one line from the reply: the text never runs into the key, the check or the runs under it
   const css = read('css/crew-wide.css'), part = /--said-lines: calc\(5((?: - var\(--took-\w+,0\))+)\)/.exec(css)[1].match(/--took-\w+/g);
   A.eq(part, ['--took-who', '--took-runs', '--took-check', '--took-key'], 'four parts can stand beside the words of a card');

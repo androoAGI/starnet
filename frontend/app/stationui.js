@@ -10338,8 +10338,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       return r && r.width > 0 && r.height > 0 ? r : null;
     };
-    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
-    // With the station covered (COMMS or the wide Crew panel) a card has only a side panel to stand on: the Crew panel's foot.
+    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');   // with the station covered, a card stands on this panel's foot
     const bar = box('bottombar'), stage = box('stage-wrap') || rail;
     if (!bar || !stage) return;
     const z = uiZoom();

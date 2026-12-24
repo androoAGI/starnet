@@ -186,6 +186,7 @@ const CrewRail = (() => {
   }
   function mount() {
     left=$('left');
+    scope=RoomScope.activeRoomId()||'';   // the room StarNet opens in is no change of room: what is opened first stays open
     menu=document.createElement('nav');
     menu.id='cf-menu'; menu.setAttribute('aria-label','Rooms and conversations');
     menu.innerHTML='<div id="cf-rooms"></div>'+
@@ -651,10 +652,11 @@ const CrewRail = (() => {
     const keep=wide?Math.max(0,cols-d.feed.childElementCount):3;
     // An archived chat is only in the list because its own line was pressed: it is never folded away behind a second one.
     const told='.ws-dot:is(.failed,.unseen)';
-    // The older runs of a schedule stand behind its newest one. Opened with its key they are what was asked for.
+    // The older runs of a schedule stand behind its newest one. Opened with its key they are what was asked for: the last of
+    // them, and the foot has the rest of a schedule that ran all month.
     const asked=new Set();
-    let open=false;
-    for(const row of items) {if(row.dataset.runs!=='older') open=!!row.querySelector('.ws-runs[aria-expanded="true"]'); else if(open) asked.add(row);}
+    let open=0;
+    for(const row of items) {if(row.dataset.runs!=='older') open=row.querySelector('.ws-runs[aria-expanded="true"]')?(wide?cols*2:6):0; else if(open-->0) asked.add(row);}
     const older=flat()?[]:items.filter((row,i)=>i>=keep && !asked.has(row) && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
       !row.querySelector('.ws-dot:is(.working,.connecting,.needsyou),.ws-pin,.ws-runs') && (wide || !row.querySelector(told)));
@@ -701,10 +703,12 @@ const CrewRail = (() => {
       for(const row of rows) for(const mark of ['cf-has','cf-asks']) row.classList.toggle(mark,false);   // toggle writes nothing where nothing changes
       return;
     }
+    // "Failed" stands where the age would be. A touch screen has the options key there, and the shelf says Archived or Shipped.
+    const worded=!shelf && !matchMedia('(hover: none)').matches;
     for(const row of rows) {
       const id=row.dataset.id || row.dataset.session, w=id && Workstreams.get(id);
       if(!w || row.classList.contains('renaming')) continue;
-      const m=ContextStrip.card(w,d.needs || []), said=(query && size==='wide' && found_?.get(id)?.said) || m.said;
+      const m=ContextStrip.card(w,d.needs || [],worded), said=(query && size==='wide' && found_?.get(id)?.said) || m.said;
       put(row,'cf-said',said===App.sessionDisplayName(w)?'':said);
       // The whole card already goes to the decision (historyDecision). The key says so.
       const waits=size==='wide' && !shelf && d.linked?.has(id);
@@ -761,7 +765,8 @@ const CrewRail = (() => {
     const row=e.target.closest?.('.ws-row');
     if(!row || row.closest('#cf-stack')!==stack) return;
     if(row.hasAttribute('title')) {row.dataset.tip=row.getAttribute('title');row.removeAttribute('title');}
-    const t=size && !mode && row.querySelector(':scope > .ws-title');
+    // At the replies' width a job or a decision under a folded agent is one line: what it is about is in its tip alone.
+    const t=size && !mode && (size==='wide' || row.dataset.cf!=='activity') && row.querySelector(':scope > .ws-title');
     row.toggleAttribute('data-no-tip',!!t && t.scrollHeight<=t.clientHeight+1 && t.scrollWidth<=t.clientWidth+1);
   }
   function preview(d,mine,needs) {
