@@ -2161,3 +2161,4 @@ test/key-hover-words.test.js
 test/run-name.test.js
 test/goal-folder-check.test.js
 test/work-stop-started.test.js
+test/work-activity-live.test.js
