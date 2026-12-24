@@ -233,9 +233,9 @@ A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it to move it, its b
   'the status line under a just-clicked machine says both: a drag moves it, BELT connects it; and names the card with its keys, never "the build kit", which stands nowhere on the screen');
 {
   const tut = rd('frontend/app/tutorial.js'), lines = tut.slice(tut.indexOf("if (tab === 'LINES') {"), tut.indexOf("if (tab === 'PROGRESS') {"));
-  const same = lines.indexOf('This works even with a workstation selected'), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');
+  const same = lines.indexOf("then <b>drag from one machine to the next</b>: the belt lays itself"), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');
   A.ok(/Click the WORKSTATION to open the <b>Workflow panel<\/b>/.test(lines) && same > 0 && route > same && !/deselect/i.test(lines),
-    'the Field Manual LINES steps crew the BAY (selecting it) and then say the drag belts it all the same — no deselect step');
+    'the Field Manual LINES steps crew the BAY (selecting it) and then connect it as BUILD MODE itself says it: BELT, then a drag — no deselect step');
   const wfp = rd('frontend/app/workflowpanel.js');
   A.ok(!/Esc lets go of it first|deselect it first/.test(wfp) && /'Drag from one machine onto the next to connect them\.'\]/.test(wfp),
     'the Workflow panel teaches the drag alone (selected or not, it belts)');

@@ -246,6 +246,10 @@
     };
   }
 
+  // SUGGEST SCHEDULES was pressed and nothing came of it: one line says which of the two it was (12-24, it used to just close)
+  function noIdeaLine() { return "i have no schedule worth suggesting right now. tell me more about your work, or add one yourself in WORK › AUTOMATIONS › SCHEDULES."; }
+  function failedLine(why) { return "i couldn't finish thinking that through" + (why ? ': ' + why : '') + '. press SUGGEST SCHEDULES to try again.'; }
+  function pinnedLine() { return "what i would suggest is already on your mission board, waiting for your yes or no."; }
   /* ONE SWITCH FOR EVERY SCHEDULE. A door that stands beside one app, one workflow or one saved job turns on all of them, and a
      schedule whose time has passed runs at once: said and asked before it happens (two old schedules started, and cost money, from
      an app's own key). jobs: GET /api/cron. mine: how many of them this door speaks of. -> the question, or '' when there are no others. */
@@ -287,7 +291,7 @@
 
   return {
     shouldPropose, buildProposalDirective, parseProposals, toCronBody, cadenceById, cadenceLabel, deviceTz,
-    introLine, proposalLines, approveChoices, doneLine, armStateLine, armAllQuestion, armDoor,
+    introLine, proposalLines, approveChoices, doneLine, noIdeaLine, failedLine, pinnedLine, armStateLine, armAllQuestion, armDoor,
     CADENCES, DEFAULT_CADENCE, REQUIRE_DIMS, MIN_KNOWN, MAX_PROPOSALS, MAX_JOBS, NAME_CHARS
   };
 });

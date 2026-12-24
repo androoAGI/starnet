@@ -157,7 +157,7 @@ const DeskScreen = (() => {
     const r = typeof RunOutcome !== 'undefined' ? RunOutcome.reasonOf(row) : String((row && row.reason) || '');
     return { state: outcomeState(r), word: r === 'done' ? 'IDLE' : (OUTCOME[r] || 'IDLE') };
   };
-  const TRIGGER = { schedule: 'A scheduled routine', manual: 'A routine you ran by hand', event: 'An incoming event', loop: 'A loop iteration', nightshift: 'Autonomy' };   // 'nightshift' stays the internal trigger id; the user-facing name is Autonomy
+  const TRIGGER = { schedule: 'A schedule', manual: 'A schedule you ran by hand', event: 'An incoming event', loop: 'A goal, the next pass', nightshift: 'Autonomy' };   // 'nightshift' stays the internal trigger id; the user-facing name is Autonomy
 
   // the task this run is working: the Commander's own words when this page launched it (the workstream whose live
   // run IS this run — Channels.runIdOf), else an honest label for what started it. Never a guess.
@@ -343,6 +343,8 @@ const DeskScreen = (() => {
       .then(async r => { let j = null; try { j = await r.json(); } catch (_) {} return { status: r.status, ok: r.ok, body: j }; })
       .catch(() => ({ status: 0, ok: false, body: null }));
   }
+  // a refusal in the station's own words, or a plain full stop
+  const said = r => { const e = String((r.body && r.body.error) || '').trim().replace(/[.\s]+$/, ''); return e ? ': ' + e + '.' : '.'; };
   // this agent's server-live runs, minus the harness's own self-talk (`internal`: session ideas, a title, a goal plan) —
   // it is not the agent's job, exactly as the run history below leaves it out. null = the snapshot could not be read.
   function liveRowsFor(runs, agentId) {
@@ -698,7 +700,7 @@ const DeskScreen = (() => {
     const doStop = () => {
       const v = view(); const rid = v.live && v.live.runId; if (!rid) return;
       stopAt = clock(); stopNote = 'Stop sent. Waiting for the station to confirm…'; paint();
-      postJson('/api/cancel', { runId: rid }).then(r => { if (!r.ok) { stopNote = 'The station refused the stop (http ' + r.status + ').'; paint(); } });
+      postJson('/api/cancel', { runId: rid }).then(r => { if (!r.ok) { stopNote = r.status ? 'The station did not stop it' + said(r) + ' Look at the chat, then try STOP again.' : 'The station did not answer, so the work may still be running. Try STOP again.'; paint(); } });
     };
     if (typeof ArmConfirm !== 'undefined' && ArmConfirm.wire) ArmConfirm.wire(stop, { armedLabel: 'CONFIRM STOP', about: () => (view().live || {}).runId, onConfirm: doStop });
     else stop.addEventListener('click', doStop);
@@ -712,7 +714,7 @@ const DeskScreen = (() => {
         else if (r.body && r.body.outside) steerNote = 'Not sent. ' + r.body.error + '.';   // the run is still going: an outside agent has it
         else if (r.status === 404 || r.status === 409) steerNote = 'That run already finished. Use OPEN CHAT to give it a new task.';
         else if (r.status === 429) steerNote = 'It already has notes waiting. Give it a moment.';
-        else steerNote = 'Not sent (http ' + r.status + ').';
+        else steerNote = r.status ? 'Not sent' + said(r) + ' Try again, or use OPEN CHAT.' : 'Not sent. The station did not answer. Try again.';
         paint();
       });
     });

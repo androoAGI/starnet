@@ -40,16 +40,16 @@
 .manual-win .fm-cover h2 { margin: 0 0 6px; font-size: 25px; letter-spacing: .3px; color: var(--ph-bright); }
 .manual-win .fm-cover p { color: var(--ph-dim); line-height: 1.45; }
 .manual-win .fm-tabs { padding: 5px; gap: 4px; margin-bottom: 22px; border: 1px solid rgba(var(--ph-rgb),.14); border-radius: 11px; background: rgba(var(--ph-rgb),.025); }
-.manual-win .fm-tab { flex: 1 0 auto; padding: 9px 10px; font-size: 13px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--ph-dim); }
+.manual-win .fm-tab { flex: 1 0 auto; padding: 9px 10px; font-size: 14px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--ph-dim); }
 .manual-win .fm-tab.on { background: var(--utility-glass); border-color: rgba(var(--ph-rgb),.3); color: var(--ph-bright); }
 .manual-win .fm-chapter { margin-bottom: 14px; }
-.manual-win .fm-chapter .fm-eyebrow { color: var(--ph-dim); font-size: 11px; letter-spacing: .5px; margin-bottom: 6px; }
+.manual-win .fm-chapter .fm-eyebrow { color: var(--ph-dim); font-size: 14px; letter-spacing: .5px; margin-bottom: 6px; }
 .manual-win .fm-chapter h2 { font-size: 22px; letter-spacing: .3px; }
 .manual-win .fm-content { max-width: 840px; }
 .manual-win .fm-entry { border: 0; border-top: 1px solid rgba(var(--ph-rgb),.12); padding: 15px 0 0; margin: 18px 0; }
 .manual-win .fm-entry-h { font-size: 20px; font-weight: normal; margin-bottom: 7px; }
 .manual-win .fm-entry-b { line-height: 1.55; }
-.manual-win .fm-tag { font-size: 11px; letter-spacing: .5px; color: var(--ph-dim); }
+.manual-win .fm-tag { font-size: 14px; letter-spacing: .5px; color: var(--ph-dim); }
 .manual-win .fm-mission { border: 1px solid rgba(var(--ph-rgb),.22); border-radius: 10px; background: var(--utility-glass); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.06); }
 .manual-win .fm-mission h3 { font-weight: normal; }
 .manual-win .fm-map > div { border: 1px solid rgba(var(--ph-rgb),.15); border-radius: 10px; background: rgba(var(--ph-rgb),.025); padding: 14px; }
@@ -63,7 +63,7 @@
 .sn-menu .lp-shape.on { border-color: rgba(var(--ph-rgb),.45); background: var(--menu-glass); }
 .sn-menu .lp-shape-n { font-size: 18px; font-weight: normal; letter-spacing: .2px; }
 .sn-menu .lp-shape-t { font-size: 14px; line-height: 1.4; }
-.sn-menu .lp-shape-r { font-size: 11px; letter-spacing: .2px; text-transform: none; }
+.sn-menu .lp-shape-r { font-size: 14px; letter-spacing: .2px; text-transform: none; }
 .sn-menu .lp-shape-e { font-size: 20px; grid-row: 1 / span 2; }
 /* (org D10 polish) an odd last kind of loop takes the whole row (as AWAY WORK does under the access tiles), never one tile alone */
 .sn-menu .lp-shape:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -71,8 +71,8 @@
 .sn-menu #lp-form { gap: 15px; }
 .sn-menu #lp-form .mc-lbl { font-size: 15px; line-height: 1.45; letter-spacing: .1px; gap: 7px; }
 .sn-menu #lp-form :is(.mc-detail,.lp-checkline) { font-size: 14px; line-height: 1.5; }
-.sn-menu .lp-cycle { font-size: 13px; gap: 7px; margin: 0; }
-.sn-menu .lp-step-i { border-radius: 5px; font-size: 12px; padding: 4px 7px; }
+.sn-menu .lp-cycle { font-size: 14px; gap: 7px; margin: 0; }
+.sn-menu .lp-step-i { border-radius: 5px; font-size: 14px; padding: 4px 7px; }
 .sn-menu .lp-agent-pick { gap: 8px; }
 .sn-menu .lp-agent-pick .rt-agent-btn { flex: 1; padding: 10px 12px; border-color: rgba(var(--ph-rgb),.2); background: rgba(var(--ph-rgb),.025); box-shadow: none; }
 .sn-menu .lp-agent-pick .rt-agent-btn.active { border-color: rgba(var(--ph-rgb),.45); background: var(--menu-glass); }
@@ -82,7 +82,7 @@
 .sn-menu .lp-preview pre { font-size: 14px; line-height: 1.5; border: 0; padding: 14px; margin-top: 10px; border-radius: 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sn-menu .lp-ready { border: 1px solid rgba(var(--ph-rgb),.2); border-radius: 10px; padding: 16px; background: var(--menu-glass); gap: 12px; }
 .sn-menu .lp-ready-r { grid-template-columns: 100px minmax(0,1fr); font-size: 15px; }
-.sn-menu .lp-ready-r b { font-size: 12px; }
+.sn-menu .lp-ready-r b { font-size: 14px; }
 .sn-menu .lp-ready-r span { overflow-wrap: anywhere; }
 .sn-menu .lp-dir .key-input { min-width: 0; }
 .sn-menu #lp-cap { width: 140px; flex: 0 1 140px; font-size: 16px; background: rgba(var(--ph-rgb),.04); border-color: rgba(var(--ph-rgb),.24); }
@@ -90,7 +90,7 @@
 .sn-menu #lp-list :is(.lp-ask,.mc-url,.mc-detail,.lp-pend-b,.lp-hist-r) { font-size: 14px; line-height: 1.5; }
 .sn-menu .lp-pend { padding: 14px; border-radius: 9px; margin: 10px 0; }
 .sn-menu .lp-pend-h { font-size: 16px; }
-.sn-menu #lp-list .bb { padding: 7px 11px; border-radius: 7px; font-size: 13px; }
+.sn-menu #lp-list .bb { padding: 7px 11px; border-radius: 7px; font-size: 14px; }
 .sn-menu .away-picker { display: flex; align-items: center; gap: 16px; max-width: 420px; margin-bottom: 18px; font-size: 16px; }
 .sn-menu #auto-away-agent { flex: 1; min-width: 0; margin: 0; background-color: rgba(var(--ph-rgb),.035); border: 1px solid rgba(var(--ph-rgb),.25); border-radius: 8px; font: inherit; padding: 10px 28px 10px 10px; }
 .sn-menu #ag-workshop-card { margin: 0 0 18px; padding: 18px; border: 1px solid rgba(var(--ph-rgb),.18); border-radius: 12px; background: var(--menu-glass); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.07); }

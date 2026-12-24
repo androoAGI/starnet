@@ -11019,15 +11019,15 @@ function evidenceRows(ev) {
   if (!ev.transcript) {
     ev.ownerRecent = transcriptStore.view('owner-evidence', null, { limit: 400 });
     const briefs = taskBriefStore.list({ limit: 500 }), ids = new Set(briefs.map(b => b.directiveRowId).filter(id => Number.isSafeInteger(id) && id > 0));
-    const proven = transcriptStore.ownerProof([...ids]), pool = ev.ownerRecent.filter(row => !ids.has(row.rowId)), read = new Set();
+    const proven = transcriptStore.ownerProof([...ids]), pool = ev.ownerRecent.filter(row => !ids.has(row.rowId)), read = new Map();
     for (const brief of briefs) {
       if (brief.directiveRowId != null) continue;
       const runId = brief.originalRunId || (String(brief.id).startsWith('tb_') ? String(brief.id).slice(3) : '');
       if (!runId || read.has(runId) || read.size >= 60) continue;
-      read.add(runId);
-      try { pool.push(...transcriptStore.view('owner-evidence', brief.streamId || 'global', { sourceRunId: runId, limit: 5000 })); }
-      catch (error) { failNote('transcript.legacy-owner', error); }
+      read.set(runId, { streamId: brief.streamId || 'global', runId });
     }
+    try { if (read.size) pool.push(...transcriptStore.view('owner-evidence', null, { runs: [...read.values()] })); }   // one read for all of them
+    catch (error) { failNote('transcript.legacy-owner', error); }
     const unique = new Map(pool.filter(row => !ids.has(row.rowId)).map(row => [row.rowId, row]));
     for (const [id, row] of proven) unique.set(id, row);
     ev.transcript = [...unique.values()];

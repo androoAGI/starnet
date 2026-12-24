@@ -41,9 +41,9 @@ const plain = v => JSON.parse(JSON.stringify(v));
 }
 
 // ---- deletedWithReaders: the delete's toast ----
-A.eq(H.deletedWithReaders([]), 'routine deleted', 'nothing reads from it: the plain toast');
-A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }]), 'routine deleted — Morning digest still reads from it: open EDIT TASK on it to take it out', 'one reader is named');
-A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name: '' }]), 'routine deleted — Morning digest, c still read from it: open EDIT TASK on each to take it out', 'several are named (an unnamed one by its id)');
+A.eq(H.deletedWithReaders([]), 'schedule deleted', 'nothing reads from it: the plain toast');
+A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }]), 'schedule deleted — Morning digest still reads from it: open EDIT TASK on it to take it out', 'one reader is named');
+A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name: '' }]), 'schedule deleted — Morning digest, c still read from it: open EDIT TASK on each to take it out', 'several are named (an unnamed one by its id)');
 
 // ---- the round trip: field -> patch -> the real store -> the form's read-back check ----
 {
@@ -69,7 +69,7 @@ A.eq(H.deletedWithReaders([{ id: 'b', name: 'Morning digest' }, { id: 'c', name:
   const at = SRC.indexOf('    function openEdit(');
   const form = SRC.slice(at, SRC.indexOf('\n    }\n', at));
   A.ok(at > 0 && form.length > 1000, 'openEdit is found');
-  A.ok(/<label class="sn-menu-field">Results from other routines<input class="key-input" data-edit-context placeholder="Routine IDs, separated by commas"/.test(form), 'EDIT carries the create form\'s upstream field');
+  A.ok(/<label class="sn-menu-field">Results from other schedules<input class="key-input" data-edit-context placeholder="Schedule IDs, separated by commas"/.test(form), 'EDIT carries the create form\'s upstream field');
   A.ok(/contextEl\.value = Array\.isArray\(job\.contextFrom\) \? job\.contextFrom\.join\(', '\) : '';/.test(form), 'it opens on the saved list');
   A.ok(/const shown = \{[^\n]*contextFrom: job\.contextFrom \|\| \[\] \};/.test(form) && /const ctx = contextEdit\(shown\.contextFrom, contextEl\.value\);/.test(form) && /if \(ctx\.changed\) patch\.contextFrom = ctx\.list;/.test(form), 'and sends contextFrom only when it changed');
   A.ok(/\('contextFrom' in patch && ctx\.adds\.length > 0\)/.test(form), 'only a NEW upstream asks the desk to keep the routine\'s permissions');

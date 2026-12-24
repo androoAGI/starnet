@@ -2806,7 +2806,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) {
    colour, so a gold wait, a red failure edge or an armed row still says so ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-hero, .ag-mission, .ag-growth-hero, .ag-achievements, .ag-reflection-panel, .ag-next-challenge, .cf-group, .cd-sec, .cd-overview, .cd-brief, .cd-record),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.q-return-card, .q-life-goal, .q-commander-growth, .q-evolution, .q-track, .q-progress-section, .q-refresh-options, .q-metric-editor, .q-card),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .nf, .nf-setting, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .ext-editor, .up-head, .up-card, .rt-out, .nf, .nf-setting, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.platform-guide, .ch-preferences, .ch-setup, .ch-connection, .ch-bots, .perm-master, .perm-glance, .perm-agent, .perm-fold, .settings-group),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-fam, .mkt-dossier, .mkt-roster) {
   border-radius: 10px !important;
@@ -2816,7 +2816,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.m
 
 /* ---- readouts: anything that only reports (a stat, a count, a key on file, an empty state) is a recessed dark window with
    no scan texture. Fill and shadow only, like a pane ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.perk, .cf-card, .cf, .cf-body, .cd-stat, .cd-rec, .cd-brief-text, .stat-cell, .ns-cell, .ag-level-badge, .ag-portrait-well, .brief-block, .up-mini),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.perk, .cf-card, .cf, .cf-body, .cd-stat, .cd-rec, .cd-brief-text, .stat-cell, .ns-cell, .ag-level-badge, .ag-portrait-well, .brief-block, .up-mini, .up-empty, .fg-read),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bp-streak, .bp-chal, .q-journal-count, .gx-well, .gx-station),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.fb-empty, .dlv-head-strip, .dlv-empty, .empty-state, .cc-filters, .cc-details-body, .ob-addr, .fm-note, .diag-pre),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.key-row, .key-mask, .mkt-scoutlog, .mkt-consent-strip, .mkt-fam-consent) {
@@ -2833,16 +2833,17 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gx-tr
    wears a hard ring of the hue and a lit leading edge (the edge is the FIRST shadow, so it paints on top), so a pick never
    reads as a hover and never dims its own words. A chosen or disabled tile does not answer the pointer ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row,
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd, .ext-choice, .lp-shape, button.fg-row, .ob-chip) {
   background: var(--vx-tile);
   box-shadow: var(--vx-tile-shadow);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row:has(button:enabled):is(:hover, :focus-within),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd):is(:hover, :focus-visible):not(:is(.sel, .selected, .on, [aria-pressed="true"], [disabled])) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd, .ext-choice, .lp-shape, button.fg-row, .ob-chip):is(:hover, :focus-visible):not(:is(.sel, .selected, .on, [aria-pressed="true"], [aria-expanded="true"], [disabled])) {
   background: var(--vx-tile-hot);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .mkt-card, .q-mission, .set-bd):is(.sel, .selected, [aria-pressed="true"]),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.dlv-proj, .wfw-tile).on {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.dlv-proj, .wfw-tile, .lp-shape, .fg-row, .ob-chip).on,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ext-choice[aria-expanded="true"] {
   background: var(--vx-pick);
   box-shadow: var(--vx-pick-shadow);
 }
@@ -4610,43 +4611,15 @@ html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover,
 /* ============================================================
    37 · THE PIECES THE SWEEP MISSED — 2026-11-17. Four pieces a script hangs on the page got past section 36's sweep (it never
    read frontend/app/windows/, it needed the literal `document.body`, and it counted any rule that mentioned a name): the GitHub
-   sign-in code, the boot failure screen, the glossary bubble away from the dock, and the widget carried between the rails, with
+   sign-in code (in its window now), the boot failure screen, the glossary bubble away from the dock, and the widget carried between the rails, with
    the widget readings on the rails, which no rule named either. Section 36's recipe: one bay shell, keys are caps on a chrome
    seat, fields are wells, a reading sits in the rails' LCD well. Paint and size only: words, states, controls and places stay
    the modules' own.
    ============================================================ */
 
-/* --- THE GITHUB SIGN-IN CODE (CONNECT › ABILITIES › GitHub › SIGN IN WITH GITHUB): the module paints its dialog inline (a brown
-   card, a gold hairline, a 100vmax shadow for its dim), so the shell's paints out-rank an inline style, as the save banners' do.
-   The dim stays: it rides last in the shadow list --- */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code {
-  border: 0 !important; border-radius: 16px;
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
-    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
-  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7), 0 0 0 100vmax rgba(0, 0, 0, .6) !important;
-  color: var(--text) !important;
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code strong { color: var(--vx-core); letter-spacing: 2.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
-/* the code to copy: a lit readout in a recessed well, in the station's own face (it was the browser's monospace) */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code code {
-  padding: 1px 10px 2px; border-radius: 7px;
-  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
-  color: var(--vx-core); font-family: inherit; letter-spacing: 3px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-/* COPY CODE stands alone beside it: a cap in its own chrome ring. OPEN GITHUB and CANCEL are caps on one seat */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code [data-device-copy] {
-  min-height: 30px; margin-left: 8px; padding: 0 14px; border: 0; border-radius: 8px;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
-  color: var(--vx-core); font-size: 15px; letter-spacing: 1.8px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts { gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts .bb {
-  flex: 1 1 auto; min-height: 34px; padding: 0 18px; border: 0; border-radius: 8px;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); font-size: 16px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .bb:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); }
+/* --- THE GITHUB SIGN-IN CODE (CONNECT › ABILITIES › GitHub › SIGN IN): a pane of its window since 2026-12-24 (it was a box of its
+   own on the page), its keys the window's; the code to copy is a lit readout in a recessed well --- */
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code code { padding: 1px 12px 3px; border-radius: 7px; background: var(--vx-well); box-shadow: var(--vx-well-shadow); color: var(--vx-core); }
 
 /* --- THE BOOT FAILURE SCREEN (bootguard.js, shown only when a module the station needs did not load): the card is a bay with its
    head on the chrome lip, what failed is a tile lit in the warning colour, the report a recessed well, COPY DIAGNOSTICS and
