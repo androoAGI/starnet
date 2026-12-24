@@ -28,7 +28,7 @@ function fakeEl(tag) {
   const cls = new Set();
   const e = {
     tagName: String(tag).toUpperCase(), children: [], parentElement: null, listeners: {}, attrs: {},
-    value: '', textContent: '', title: '', placeholder: '', maxLength: -1, spellcheck: true, style: {}, onclick: null,
+    value: '', textContent: '', title: '', placeholder: '', maxLength: -1, spellcheck: true, style: {}, dataset: {}, onclick: null,
     classList: {
       toggle(c, on) { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); },
       contains: c => cls.has(c), add: c => cls.add(c), remove: c => cls.delete(c)
