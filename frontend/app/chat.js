@@ -2312,18 +2312,18 @@ const Chat = (() => {
       } finally { clearTimeout(timeout); }
       if (stale()) { noteContinuity(ws, 'history-stale-discarded'); return false; }
     }
-    // the open conversation draws what its history now holds
+    const asked = () => typeof holdAsked === 'function' && holdAsked();
     const paint = () => {
-      if (!activeWs || activeWs.id !== ws.id || historyPinSeq !== loadToken || Channels.isBusy(ws.id)) return;
+      if (!activeWs || activeWs.id !== ws.id || historyPinSeq !== loadToken || Channels.isBusy(ws.id)) return; const putBack = asked();
       // #205 quiet refresh: hold the room BEFORE the rows go (the clamp rule)
       const held = read.keepView && typeof holdReader === 'function' ? holdReader() : null;
       if (log) log.innerHTML = '';
-      renderHistory(); replayChannel(); syncStatus(); maybeEmptyState();
+      renderHistory(); replayChannel(); syncStatus(); maybeEmptyState(); if (putBack) putBack();
       read.repaint = false;
       if (typeof Briefing !== 'undefined' && Briefing.presentFor) { try { Briefing.presentFor(ws.id).catch(() => {}); } catch (_) {} }   // the repaint wiped the chips
       if (typeof Delegated !== 'undefined' && Delegated.presentFor) { try { Delegated.presentFor(ws.id).catch(() => {}); } catch (_) {} }   // …and the delegated cards
-      // An explicit reveal made before this repaint (NEEDS YOU Open, a search hit) keeps its place: the repaint rebuilt
-      // every row, so find the same one again rather than leave the reader at the top of the conversation.
+      // A row opened on purpose before this repaint (NEEDS YOU Open, a search hit) keeps its place: every row is new now,
+      // so find the same one again rather than leave the reader at the top.
       if (revealKey && !stick && log) { const again = log.querySelector(revealKey); if (again) revealHistory(again); }
       if (held) held.release();   // the reader is back where they were
       pinLoadedHistoryAfterLayout(loadToken);
@@ -2359,7 +2359,7 @@ const Chat = (() => {
     read.ready = reachable;   // The promise outlives the read.
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
-    const appendOnly = !readBack && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
+    const appendOnly = !readBack && !asked() && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
     ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
     if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
     if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
@@ -12561,10 +12561,10 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
+  let askRows = null; const holdAsked = () => { if (!interview || !askRows || !log) return null; const own = [...log.children].filter(r => !askRows.has(r)); return () => { askRows = new WeakSet(log.children); log.append(...own); }; };   // an interview's lines are in no history: a history read that lands during it draws the chat again and puts them back under it
   function beginInterview(onAnswer, opts) {
-    interview = onAnswer || null;
-    opts = opts || {};
-    clearChoices();
+    interview = onAnswer || null; opts = opts || {};
+    clearChoices(); askRows = opts.keepRows && log ? new WeakSet(log.children) : null;
     askHint = opts.placeholder || 'answer to wake your agent…'; boxHint();
     status(opts.status || 'waking…');
   }

@@ -91,5 +91,17 @@ const REPEAT = 'var RepeatWork = (() => { const clean = s => String(s || "").tri
     p.Chat.endInterview(); const after = [hint()]; await p.go(team); after.push(hint()); await p.go(solo); after.push(hint());
     A.eq(after, [own, asks, own], 'the question is over: each chat says its own');
   }
+  for (const name of ['the chat is drawn anew', 'newer rows come under it']) { // an interview begun while the chat's history is still being read (from a group, right after StarNet was opened): its lines are in no history
+    const station = rig.makeStation(), p = await rig.open({ station }), w = p.chat('Desk', 'agent'), log = () => [...p.document.querySelectorAll('#chat-log > *')].map(r => r.textContent.slice(0, 40));
+    if (name !== 'the chat is drawn anew') { w.history.length = 0; await p.go(w); await p.send('sort the desk'); await station.runs[0].end('sorted'); await p.go(p.chat('Other', 'mira')); await p.go(w); await p.go(p.chat('Third', 'mira')); }
+    station.write(w.id, 'user', 'from the phone'); station.write(w.id, 'assistant', 'heard you');
+    const answer = station.hold('/api/transcript'); p.App.openWorkstream(w.id); await p.settle();
+    p.Chat.beginInterview(() => {}, { keepRows: true }); p.Chat.typeLine([{ text: 'one second, Commander', cps: 9999, holdAfter: 0 }], () => {}); for (let i = 0; i < 200 && !log().some(x => /one second/.test(x)); i++) await p.sleep(10);
+    A.ok(log().some(x => /one second/.test(x)) && !log().some(x => /heard you/.test(x)), name + ': the first line is said before the history arrives');
+    await answer(); await p.sleep(5); await p.settle();
+    const at = log(), said = at.findIndex(x => /one second/.test(x)), read = at.findIndex(x => /heard you/.test(x));
+    A.ok(read >= 0 && said > read && at.filter(x => /one second/.test(x)).length === 1, name + ': and it still stands, under the history: ' + JSON.stringify(at));
+    p.Chat.endInterview();
+  }
   A.report('chat-drawn-again.test');
 })().catch(e => { console.error('FAIL: ' + (e && e.stack || e)); process.exit(1); });
