@@ -7770,10 +7770,10 @@ const World = (() => {
           const placement = PropSprites.surfacePlacement ? PropSprites.surfacePlacement(dp) : null;
           sy = placement && placement.authored && Number.isFinite(placement.sortY) ? placement.sortY : sy + 0.5;
         }
-        // a bound BAY reads the live roster, including renames and reassignments.
+        // a bound BAY reads the live roster, including renames and reassignments. An agent deleted since is nobody: a workflow step can still name it, and Work asks for another.
         if (p.t === 'bay' && p.agentId) {
-          const db = bodyForAgent(p.agentId);
-          if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name });
+          const db = bodyForAgent(p.agentId), dockName = db ? db.name : typeof App !== 'undefined' && App.agents && !App.agents().some(a => a.id === p.agentId) ? 'NO AGENT' : '';
+          if (dockName) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName });
           if (propOnScreen(dp)) bayLabels.push(rig ? WorkstationArt.label(dp, T) : dp);
         }
         // a prop that wears a small state tag under it ("1 pending", "3 quests") is told its room's extent, so the tag never runs
