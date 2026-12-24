@@ -2,7 +2,7 @@
 
 // Projects own an existing COMMS workstream. Activity projects the existing worker ledger.
 const ProjectHome = (() => {
-  let panel, updates, actions, root = '', homeId = '', epoch = 0, timer, crewDirty = false;
+  let panel, updates, actions, root = '', homeId = '', noteIn = '', epoch = 0, timer, crewDirty = false;
   const cards = new Map();
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   /* review 8.1: the worker ledger folds every unsuccessful end into status 'error' and keeps the end in its reason, so a worker that asked a
@@ -77,7 +77,7 @@ const ProjectHome = (() => {
     if (note.textContent !== text) note.textContent = text;
   }
   function close() {
-    ++epoch; clearTimeout(timer); root = homeId = '';
+    ++epoch; clearTimeout(timer); root = homeId = noteIn = '';
     if (panel) { showView(''); actions.hidden = true; updates.remove(); }
     // ORG P26: the project home hands the title back — the open session's name, never a bare 'COMMS'
     const title = document.getElementById('comms-title'); title.removeAttribute('data-session');
@@ -86,7 +86,7 @@ const ProjectHome = (() => {
     document.getElementById('comms-idbar').classList.remove('ph-project');
   }
   async function open(projectRoot) {
-    setup(); clearTimeout(timer); const token = ++epoch; root = projectRoot; homeId = ''; crewDirty = false; cards.clear();
+    setup(); clearTimeout(timer); const token = ++epoch; root = projectRoot; homeId = noteIn = ''; crewDirty = false; cards.clear();
     panel.querySelector('.ph-activity').replaceChildren();
     const crewList = panel.querySelector('.ph-crew-list');
     crewList.replaceChildren(); delete crewList.dataset.signature;
@@ -110,7 +110,13 @@ const ProjectHome = (() => {
       root = homeId = '';
       document.getElementById('comms-idbar').classList.remove('ph-project');
       notice('Could not open project. ' + error.message + ' Select the project to retry.');
+      noteIn = Workstreams.activeId() || ''; if (noteIn) followNote(token);
     }
+  }
+  /* A failed open leaves its sentence in the conversation it was asked from, and nowhere else: a group chat keeps its own section when
+     another one opens in it, so the sentence stood over every group from then on. Not every way to another chat tells onSession. */
+  function followNote(token) {
+    timer = setTimeout(() => { if (token === epoch && noteIn) { if (Workstreams.activeId() !== noteIn) close(); else followNote(token); } }, 2500);
   }
   /* StarNet opened again on the conversation it was closed on. When that is this project's own conversation its CHAT, CREW
      and ACTIVITY keys come back with it; in any other conversation the remembered folder means nothing. */
@@ -249,5 +255,5 @@ const ProjectHome = (() => {
     title.setAttribute('data-tip', path);
   }
   // owns(): the project home names the COMMS title while it is shown (Chat.paintTitle steps aside)
-  return { open, close, resume, paintTitle, owns: () => !!root, onSession: id => { if (root && id !== homeId) close(); } };
+  return { open, close, resume, paintTitle, owns: () => !!root, onSession: id => { if (root ? id !== homeId : noteIn && id !== noteIn) close(); } };
 })();

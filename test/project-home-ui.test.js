@@ -159,6 +159,26 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
     assert.equal(await again, true, 'a station that is still starting is asked again');
     ctx.controller.close();
   }
+  /* AGY-15: a project that could not open, asked for from a group chat, left its sentence standing over every group chat after it.
+     It belongs to the conversation it was asked from: it goes when another one opens, by the way that says so and by the ways that do not. */
+  {
+    const said = () => (group.querySelector('.ph-inline-notice') || {}).textContent || '';
+    sessions.set('group-one', { id: 'group-one', conversationMode: 'group' }); sessions.set('group-two', { id: 'group-two', conversationMode: 'group' });
+    const fail = async () => { active = 'group-one'; request = async () => { throw new Error('offline'); }; await ctx.controller.open('foxtrot'); await settle(); };
+    await fail();
+    assert.match(said(), /Could not open project\. offline/, 'the failure is said in the group it was asked from');
+    ctx.controller.onSession('group-one');
+    assert.match(said(), /Could not open project/, 'picking the same chat again keeps it');
+    active = 'group-two'; ctx.controller.onSession('group-two');
+    assert.equal(said(), '', 'the next group chat does not open under it');
+    await fail();
+    const wait = () => [...timers.values()].filter(t => t.ms === 2500).pop();
+    await wait().fn();
+    assert.match(said(), /Could not open project/, 'it stays while its own chat is open');
+    active = 'group-two'; await wait().fn();
+    assert.equal(said(), '', 'a chat opened without telling the project page clears it too');
+    assert.equal(group.querySelector('.ph-updates'), undefined, 'nothing of the project page is left in the group');
+  }
   {
     const css = fs.readFileSync(path.join(__dirname, '../frontend/css/project-home.css'), 'utf8');
     assert.match(css, /#chat-panel\.ph-view #group-chat \{ display:none !important; \}/, 'the open view hides the group section');
