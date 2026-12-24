@@ -570,8 +570,7 @@ html body.vx:not(.hud-mode) > .hint-bubble.dock-tip {
 }
 /* the arrow is a corner of the same plate */
 html body.vx:not(.hud-mode) .station-tip:not(.glass-tip)::after {
-  top: calc(100% - 4px); width: 9px; height: 9px; margin-left: -5px; box-sizing: border-box; background: #0b0f14;
-  border: solid #858e9a; border-width: 0 1px 1px 0; transform: rotate(45deg);
+  top: calc(100% - 4px); width: 9px; height: 9px; margin-left: -5px; box-sizing: border-box; background: #0b0f14; border: solid #858e9a; border-width: 0 1px 1px 0; transform: rotate(45deg);
 }
 html body.vx:not(.hud-mode) .station-tip.below:not(.glass-tip)::after { top: auto; bottom: calc(100% - 4px); background: #363e49; transform: rotate(225deg); }
 
