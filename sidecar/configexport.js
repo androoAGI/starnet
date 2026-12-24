@@ -236,13 +236,19 @@ function redactConnector(c) {
     }
     if (isObj(inSec.autonomy)) out.autonomy = inSec.autonomy;
     if (Array.isArray(inSec.roster)) {
-      out.roster = inSec.roster.map(a => isObj(a) ? {
-        agentId: clampStr(a.agentId, 40),
-        name: clampStr(a.name, 40),
-        model: a.model ? clampStr(a.model, 200) : null,
-        provider: a.provider ? clampStr(a.provider, 40) : null,
-        role: clampStr(a.role, 120)
-      } : null).filter(a => a && /^[A-Za-z0-9_-]{1,40}$/.test(a.agentId));
+      // model null = "follows the station's model" and is restored as that; a row without the field (or with something that is no text) says
+      // nothing about it and leaves it out. A row that names no agent is skipped, and said.
+      const text = (v, max) => typeof v === 'string' ? v.slice(0, max) : undefined;
+      const rows = inSec.roster.filter(a => isObj(a) && typeof a.agentId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(a.agentId));
+      out.roster = rows.map(a => ({
+        agentId: a.agentId,
+        name: text(a.name, 40) || '',
+        model: a.model === null ? null : text(a.model, 200),
+        provider: a.provider === null ? null : text(a.provider, 40),
+        role: text(a.role, 120) || ''
+      }));
+      const broken = inSec.roster.length - rows.length;
+      if (broken) notes.push('skipped ' + broken + ' crew row' + (broken === 1 ? '' : 's') + ' that name' + (broken === 1 ? 's' : '') + ' no agent');
     }
     if (isObj(inSec.dossier)) out.dossier = Object.assign({ block: clampStr(inSec.dossier.block, 4096) }, provenanceOf(inSec.dossier));
     if (isObj(inSec.permissions) && Array.isArray(inSec.permissions.allow)) {

@@ -337,6 +337,74 @@ const Backup = (() => {
       'Restore it: quit StarNet completely (tray too), then run this. Restore only a bundle you made yourself: StarNet cannot prove who made a file. The folder it replaces is kept beside it as a .rollback- folder.', String(c.restore)].join('\n');
   }
 
+  /* IMPORT STATION'S PAGE HALF (12-24). The station counted the crew as imported while it never came back: it put the rows in its own copy of the
+     crew, and the page wrote its crew over that at the next push. The page's crew is the crew, so the page restores it, by the ways a person has: the
+     agent page's rename, model and purpose, and the recruit door (its own desk, asks before it acts) for an agent the crew no longer has. Access,
+     tools, desk, look, chats and memories are never taken from the file. A row's role is the agent's class line or only the first ROLE_CUT characters
+     of its purpose (app.js rosterRole), so a purpose is put back only where both are whole; nobody's longer text is written over with a piece.
+     STATION_PARTS is what this door asks the station for: not the dossier, whose block the station takes from this page (dossierstore.js pushToSidecar). */
+  const STATION_PARTS = ['settings', 'budget', 'fallback', 'autonomy', 'roster', 'permissions', 'connectors', 'notifyPrefs'];
+  const ROLE_CUT = 120, NO_ROLE = 'general specialist';
+  const roleLine = (spec, purpose) => String(spec ? spec.tagline || spec.name || '' : purpose || NO_ROLE).slice(0, ROLE_CUT);
+  const classOf = role => Specialties.list().concat(Specialties.archetypes()).find(s => roleLine(s) === role) || null;
+  function restoreAgent(row, out) {
+    const crew = App.agents(), hero = crew.find(a => a.id === 'agent') || {}, name = AgentId.normalizeName(row.name).slice(0, AgentId.NAME_MAX);
+    const provider = SK.providers.registry.normalizeProviderId(row.provider || '', ''), foreign = !!(row.model && row.provider && !provider);
+    let a = crew.find(x => x.id === row.agentId) || crew.find(x => x.id === AgentId.alloc(row.agentId, new Set())), changed = false;
+    if (!a) {
+      const label = name || row.agentId.toUpperCase().slice(0, AgentId.NAME_MAX), cls = classOf(row.role);
+      if (AgentId.nameConflict(label, crew)) { out.twins.push(label); return; }
+      const pin = row.model && !foreign ? { modelPin: { model: row.model, provider: provider || hero.provider } } : {};
+      a = App.summonAgent(Object.assign({}, cls || { name: label, purpose: row.role === NO_ROLE ? '' : row.role }, { agentId: row.agentId, agentName: label }, pin), { activate: false, desk: true, quiet: true });
+      if (!a) { out.failed.push(label); return; }
+      out.back.push(a.name);
+      if (App.needsWorkstation(a.id)) out.deskless.push(a.name);
+    } else {
+      if (name && name !== a.name) changed = App.agentConfig.setName(a.id, name);
+      const spec = a.specialtyId ? Specialties.get(a.specialtyId) : null;
+      if (row.role && row.role !== NO_ROLE && row.role !== roleLine(spec, a.purpose)) {
+        if (spec || classOf(row.role) || row.role.length >= ROLE_CUT || String(a.purpose || '').length >= ROLE_CUT) out.kept.push(name || a.name);
+        else { App.applyConfig({ purpose: row.role }, a.id); changed = true; }
+      }
+    }
+    // model null: it followed the station's model, and does again (never the Overseer: its model IS the station's)
+    const model = row.model || '', known = row.model !== undefined && !foreign && (model || a.id !== 'agent');
+    if (foreign) out.foreign.push(name || a.name);
+    else if (known && ((a.model || '') !== model || (model && provider && provider !== (a.provider || hero.provider)))) changed = App.agentConfig.setModel(a.id, model, model ? provider : '') || changed;
+    if (changed && !out.back.includes(a.name)) out.changed.push(name || a.name);
+  }
+  // rows: the file's crew as the station cleaned it. -> { ok, rows, changed, back, ... }: ok only when every agent was dealt with and the station holds the crew
+  async function restoreCrew(rows) {
+    const out = { ok: true, rows: Array.isArray(rows) ? rows.length : 0, changed: [], back: [], deskless: [], kept: [], twins: [], foreign: [], failed: [], unsaved: false };
+    for (const row of out.rows ? rows : []) {
+      try { restoreAgent(row, out); }
+      catch (e) { console.warn('[import] an agent of the file was not restored:', (e && e.message) || e); out.failed.push(String(row.name || row.agentId)); }
+    }
+    if (out.rows) out.unsaved = (await App.configSynced()) !== true && (await App.pushRoster()) !== true;   // the station's own yes, asked once more
+    if (out.changed.length && typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('agents', null, { fresh: true });
+    out.ok = !out.failed.length && !out.unsaved;
+    return out;
+  }
+  // the line under IMPORT STATION: only what is on the station now. j = the station's answer, crew = restoreCrew's
+  function importLine(j, crew) {
+    const n = (j.applied || []).length + ['settings', 'autonomy', 'notifyPrefs'].filter(k => j.browser && j.browser[k]).length + (crew.rows && crew.ok ? 1 : 0);
+    const names = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+    const many = l => l.length > 1, line = [(crew.ok ? '✓ imported ' : 'Partly imported: ') + n + ' section' + (n === 1 ? '' : 's') + '.'];
+    const say = (list, words) => { if (list.length) line.push(words(names(list))); };
+    say(crew.changed, who => 'Restored ' + who + '.');
+    say(crew.back, who => 'Recruited ' + who + '.');
+    say(crew.deskless, who => who + (many(crew.deskless) ? ' have' : ' has') + ' no desk yet: place one in BUILD MODE.');
+    say(crew.kept, who => who + (many(crew.kept) ? ' keep their' : ' keeps its') + ' present purpose: this file holds only the first words of a purpose.');
+    say(crew.foreign, who => who + (many(crew.foreign) ? ' keep their' : ' keeps its') + ' present model: this StarNet does not know the provider in the file.');
+    say(crew.twins, who => who + (many(crew.twins) ? ' were' : ' was') + ' not added: your crew already has an agent with that name.');
+    say(crew.failed, who => who + ' could not be restored: rename or recruit by hand.');
+    if (crew.unsaved) line.push('The station did not save the crew: import the file again.');
+    for (const note of j.notes || []) line.push(note.charAt(0).toUpperCase() + note.slice(1) + (/[.!?]$/.test(note) ? '' : '.'));
+    const need = (j.secretsNeeded || []).map(x => (x.id || x.kind) + (Array.isArray(x.fields) && x.fields.length ? ' (' + x.fields.join(', ') + ')' : ''));
+    if (need.length) line.push('Re-enter: ' + need.join('; ') + '.');
+    return line.concat('Chats, memories and what StarNet knows about you do not come back with this file.').join(' ');
+  }
+
   // validate a parsed bundle WITHOUT mutating anything — callers decide whether to apply.
   function validate(doc) {
     if (!doc || typeof doc !== 'object') return 'not a JSON object';
@@ -532,6 +600,6 @@ const Backup = (() => {
     return res;
   }
 
-  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, readImport, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
+  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, readImport, STATION_PARTS, restoreCrew, importLine, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Backup;
