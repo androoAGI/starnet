@@ -9049,11 +9049,11 @@ function loadCronArmed() {
   // fail-closed: missing/corrupt/non-boolean -> false (an unreadable flag must never silently ARM the scheduler).
   // Route through the resilient loader so a torn main recovers from the .bak last-known-good instead of silently
   // disarming; a genuinely-absent file returns undefined (fresh install -> false, the inert default). A file that
-  // EXISTS but fails to parse is logged (loadResilient quarantines + warns) so a disarm-on-corrupt is never silent.
+  // EXISTS but fails to parse is logged, and .unread tells the SCHEDULES page why scheduling is off (12-24), until the switch is set again.
   try {
-    if (fs.existsSync(CRON_ARMED_FILE)) {
+    loadCronArmed.unread = fs.readdirSync(WORKSPACES).some(n => n.startsWith('cron.armed.json.corrupt-')); if (fs.existsSync(CRON_ARMED_FILE)) {
       const env = loadResilient(CRON_ARMED_FILE, 'cron-armed');
-      if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
+      loadCronArmed.unread = env === undefined; if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
       return !!(env && env.armed === true);
     }
     return false;   // no file -> inert default (byte-identical to a user who never enabled cron)
@@ -9065,7 +9065,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
   const intended = { version: 1, armed: armed === true };
   const r = saveJsonVerified({ save: () => saveResilient(CRON_ARMED_FILE, intended), load: () => loadResilient(CRON_ARMED_FILE, 'cron-armed'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
   if (!r.ok) throw new Error('cron arm durable read-back failed: ' + r.error);
-  cronArmSet = true;
+  cronArmSet = true; loadCronArmed.unread = false;
 }
 /* ONE ARM RULE FOR EVERY SAVE (org P16, 2026-10-14): a scheduling switch nobody ever set (no cron.armed.json, no
    SKYNET_CRON_ENABLED) is turned ON by the first saved schedule; a switch the Commander turned OFF (armed:false on disk)
@@ -18603,7 +18603,7 @@ function cronStateSnapshot(now) {
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
   // OFF (a save keeps it off); armSet:false is a switch never set (the first save turns it on)
-  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, tickMs: CRON_TICK_MS, health: health,
+  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, ...(!cronArmed && typeof loadCronArmed === 'function' && loadCronArmed.unread ? { switchUnread: true } : {}), tickMs: CRON_TICK_MS, health: health,
     degraded: cronDegraded ? { quarantinePath: cronDegraded.quarantinePath, since: cronDegraded.since,
       ...(cronDegraded.publicationReadOnly ? { readOnly: true, reason: cronDegraded.reason } : {}) } : null,
     maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
