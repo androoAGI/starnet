@@ -149,7 +149,7 @@
           '<div data-auto-panel="0"><p class="sn-menu-note">Give each run the files and background it needs.</p>' +
             '<label class="sn-menu-field">Project folder<div class="lp-dir"><input id="rt-workdir" class="key-input" placeholder="Choose a folder, or leave it empty" autocomplete="off"><button class="bb xs" id="rt-pick" type="button">BROWSE…</button></div></label>' +
             '<label class="sn-menu-field">Saved skills<input id="rt-skills" class="key-input" placeholder="Skill names, separated by commas"></label>' +
-            '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div id="rt-context" class="rt-from"></div></div></div>' +
+            '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div id="rt-context" class="rt-from"><span class="dim">Reading the list…</span></div></div></div>' +
           '<div data-auto-panel="1" hidden><p class="sn-menu-note">Optional script and tool restrictions for this job.</p>' +
             '<label class="sn-menu-field">Pre-check script<input id="rt-script" class="key-input" placeholder="Path relative to the project"></label>' +
             '<label class="set-row rt-term"><input type="checkbox" id="rt-no-agent"><span>Run the script only, without a model</span></label>' +

@@ -167,6 +167,7 @@
   & > .con-sec-head { margin-bottom: 16px !important; gap: 8px 12px; align-items: center; }
   & > .con-sec-head .bb { min-height: 36px; padding-inline: 14px; }
   & #rt-propose { margin-left: auto; }
+  & #rt-propose-note:not(:empty) { margin: 0 0 14px; line-height: 1.4; }
   & #rt-empty-cta { margin-left: 0; }
   & #rt-gate { max-width: none; margin: 0 0 12px; color: var(--rt-light); }
   & :is(#rt-gate .rt-switch, #rt-list .mc-row, .rt-when, #rt-list .rt-resched, .sn-menu-options, .rt-save-strip) {
@@ -246,7 +247,7 @@
   & .rt-next-label { color: var(--ph); letter-spacing: 1px; text-transform: uppercase; }
   & #rt-create-state { margin: 3px 0 0; font-size: 16px; color: var(--rt-light); line-height: 1.3; }
   & #rt-add { width: auto; min-height: 43px; padding: 9px 18px; }
-  & #rt-msg { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+  & #rt-msg { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; scroll-margin-bottom: 16px; }
   & #rt-msg:empty { display: none; }
   /* A multi-line error or an open permission editor must never cover the focused switch. */
   & .rt-save-strip:has(#rt-msg:not(:empty)),
