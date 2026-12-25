@@ -565,16 +565,22 @@ function tmpFile(name) { const f = path.join(tmpRoot, name); cleanup.push(f); re
     const words = 'the disk is full. Free some space, then try again';
     A.eq(mk({ openSync: no('ENOSPC') }).withLock(() => 'x'), { ran: false, result: undefined, why: words }, 'a lock file the full disk refused says so');
     A.eq(mk({ writeSync: no('ENOSPC') }).withLock(() => 'x').why, words, 'and so does one whose words did not fit');
-    A.eq(mk({ openSync: no('EPERM') }).withLock(() => 'x'), { ran: false, result: undefined }, 'any other refusal stays what it was');
+    /* EPERM was pinned here as busy (12-24, first-3). It has two meanings: the folder takes no writes, and then no lock file is there; or, on
+       Windows, the lock file is just being deleted by its holder, and then it still is. Only the first is no other writer (r6bad-6). */
+    const refused = 'the folder of the schedules file refused the write. Check its permissions, then try again';
+    for (const code of ['EPERM', 'EACCES', 'EROFS']) A.eq(mk({ openSync: no(code) }).withLock(() => 'x'), { ran: false, result: undefined, why: refused }, code + ' and no lock file: the folder refused the write');
+    A.eq(mk({ openSync: no('EPERM'), readFileSync: no('EPERM') }).withLock(() => 'x'), { ran: false, result: undefined }, 'EPERM for a lock file that is just going away is still another writer');
+    A.eq(mk({ openSync: no('EMFILE') }).withLock(() => 'x'), { ran: false, result: undefined }, 'any other refusal stays what it was');
     const held = makeCronLock({ fs: realFs, path, lockfile: lf, now: () => Date.now(), maxRunMs: 480000, pid: 92, nonce: () => 'n92', pidAlive: () => true });
     held._internals.acquire(); A.eq(mk().withLock(() => 'x'), { ran: false, result: undefined }, 'and a lock another program holds is still only busy'); held.release();
     const change = async (lock, save) => {
-      const c = vm.createContext({ cronLock: lock, cronJobs: [], cronDegraded: null, loadCronJobs: () => [], pairCronJobWires: jobs => ({ jobs }), tieSchedules: j => j, saveCronJobs: save || (() => {}), cronStore, CRON_WRITE_RETRIES: 2, CRON_WRITE_RETRY_MS: 0, _sleep: async () => {} });
+      const c = vm.createContext({ diskWords: require('../sidecar/cron-lock.js').diskWords, cronLock: lock, cronJobs: [], cronDegraded: null, loadCronJobs: () => [], pairCronJobWires: jobs => ({ jobs }), tieSchedules: j => j, saveCronJobs: save || (() => {}), cronStore, CRON_WRITE_RETRIES: 2, CRON_WRITE_RETRY_MS: 0, _sleep: async () => {} });
       vm.runInContext(S.sidecarFunctionSource('withCronWrite'), c);
       try { await c.withCronWrite(j => j); return 'saved'; } catch (e) { return e.message; }
     };
     A.eq(await change(mk({ openSync: no('ENOSPC') })), words, 'DISABLE on a full disk: the person reads that the disk is full');
     A.eq(await change(mk(), no('ENOSPC')), words, 'the same when the lock still fitted and the schedules did not');
+    A.eq([await change(mk({ openSync: no('EPERM') })), await change(mk(), no('EACCES'))], [refused, refused], 'DISABLE in a folder that takes no writes: the lock or the schedules, the person reads why');
     A.ok(/busy/.test(await change(mk({ openSync: no('EEXIST') }))), 'another writer is still called one');
     A.eq(await change(mk()), 'saved', 'and with room it saves');
   }
