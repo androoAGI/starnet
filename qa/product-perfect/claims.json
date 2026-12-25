@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "3a78733112df3a9d3700719b322391a1ba842812",
+    "sourceCommit": "576df5bf12b8830c03f23bfe728d68440ccc6c3e",
     "pathSetSha256": "8bc360f522c320bcf18e86a65992d9ac94b04ea9a14c758003709d379bf521a7",
     "files": [
       {
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 555157,
-        "sha256": "1df92d8a6ffa6e61120eced5fc3aa1ec16e3a5f756f57aec198d8b890b520ced"
+        "bytes": 555303,
+        "sha256": "9cc69f2458f146d027a146858f1a45387e336447898642cb19df3fa42d36a0ab"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2070,8 +2070,8 @@
       },
       {
         "path": "frontend/app/apps.js",
-        "bytes": 37469,
-        "sha256": "15790d574540cdefddc0a0f0b0690bd928fe8cd05f5b19264eba9312d758d794"
+        "bytes": 37456,
+        "sha256": "4e896be5302f30c6f96f8066f497920b5b44f20c5be962b07b9602c01d82347a"
       },
       {
         "path": "frontend/app/armconfirm.js",
@@ -2260,8 +2260,8 @@
       },
       {
         "path": "frontend/app/chat.js",
-        "bytes": 1008427,
-        "sha256": "bcc83cb246be0b218115fb776d5bc05293506935f1eb441b986500a143313967"
+        "bytes": 1008452,
+        "sha256": "c9bf8a700f1cce9eda313d71c70e83d23abfa03eb1b8defee620e102d64c2d5d"
       },
       {
         "path": "frontend/app/chathandoff.js",
@@ -2775,8 +2775,8 @@
       },
       {
         "path": "frontend/app/marketplace.js",
-        "bytes": 285595,
-        "sha256": "c8053f1124e5e4fabea092f0476016fa5741ec922318211f53c9c1aa1edae373"
+        "bytes": 285818,
+        "sha256": "08bd9ba9839ddea7ce1dbf3dd9eb1d6d966f350c9f497401478c025406c36040"
       },
       {
         "path": "frontend/app/memtruth.js",
@@ -2940,8 +2940,8 @@
       },
       {
         "path": "frontend/app/project-home.js",
-        "bytes": 19672,
-        "sha256": "d850bbe707064b59c12a0f0b9a643e8b59a4b7c0211bd7a80dac65b26293d927"
+        "bytes": 19928,
+        "sha256": "ca1cdbcdcc64259e6dcf9abe2a3c83505f187853b4ae8ff1a001015318a189e7"
       },
       {
         "path": "frontend/app/projection-audit-panel.js",
@@ -3440,8 +3440,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1055078,
-        "sha256": "f10d80837cf02f626a95bf2e6f6bc788bb7159d47f26ea55701385b26fecbb56"
+        "bytes": 1055871,
+        "sha256": "2491398b382a152ef99f07699a8d9d9fe5c14f330ea4983d20678873b706c42d"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3555,8 +3555,8 @@
       },
       {
         "path": "frontend/app/turnkinds.js",
-        "bytes": 31912,
-        "sha256": "220557ca658f4def599b2a556db11e1f7c8c8cff41f502d464fb138146e56f50"
+        "bytes": 33234,
+        "sha256": "bbf8db68ea01ac1101172ad8fc58e5213e69df40bf0a4abb406c6422b5c84a17"
       },
       {
         "path": "frontend/app/turnmerge.js",
@@ -3605,8 +3605,8 @@
       },
       {
         "path": "frontend/app/verdictfollowup.js",
-        "bytes": 4418,
-        "sha256": "1a0b766e8cb217fcb0d9f2b412d02b6bcaf997fa056256e0755d6724d63ea12f"
+        "bytes": 4672,
+        "sha256": "2da63f9ae74014a40d4706daf4166933ce339bd8a10eb5b544d5b133a763aa04"
       },
       {
         "path": "frontend/app/voice-live.js",
@@ -3665,8 +3665,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 176575,
-        "sha256": "b6677fbea858f9824b49f078d6a5a3cdfb2656eee460273ab39a435e2066877f"
+        "bytes": 176613,
+        "sha256": "98b463b51ec23a46766d91942f0e80a514515113fbae00f1f931e71d1c8901f3"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -4135,8 +4135,8 @@
       },
       {
         "path": "frontend/css/readability.css",
-        "bytes": 14743,
-        "sha256": "d886817c40357718d1f67093027f276992aa8dde07c3ccc13db6466b598aae89"
+        "bytes": 14772,
+        "sha256": "5f4161c8f362695693af65420dcb891037be6f996055071b4a96496c076e125d"
       },
       {
         "path": "frontend/css/refit-easy.css",
@@ -4180,8 +4180,8 @@
       },
       {
         "path": "frontend/css/service-rows.css",
-        "bytes": 12575,
-        "sha256": "e3127109249c407a36f3c4e33eac63145e25ffcb2aaecbef259ff3b722fcef8c"
+        "bytes": 12612,
+        "sha256": "69aa574adcd91c666e0e82fae8aaf51ccc98cce8036086c1fe9f7285f22c4a31"
       },
       {
         "path": "frontend/css/settings.css",
@@ -4265,8 +4265,8 @@
       },
       {
         "path": "frontend/css/workflow-strip.css",
-        "bytes": 31824,
-        "sha256": "833580e3bb911433e95a61c39ccaa6ce4435217ee9dee2b37113b5b3b333cb17"
+        "bytes": 31876,
+        "sha256": "423243470512ffafdedeed8ecf996b2dba815574dd1b564e69306d64d4f3b2f7"
       },
       {
         "path": "frontend/css/workflow-studio.css",
@@ -4280,8 +4280,8 @@
       },
       {
         "path": "frontend/css/workhub.css",
-        "bytes": 7969,
-        "sha256": "613cabad34a00e1579675426c78da639ec927b193483c62161fce9f9f0db4769"
+        "bytes": 7979,
+        "sha256": "4eed07489d1685600e846f26c50dfb8f322d6d0e5d28321f58fabf059f69af0d"
       },
       {
         "path": "frontend/dev/authored-content-checks.js",
