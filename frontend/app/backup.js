@@ -402,7 +402,7 @@ const Backup = (() => {
     for (const note of j.notes || []) line.push(note.charAt(0).toUpperCase() + note.slice(1) + (/[.!?]$/.test(note) ? '' : '.'));
     const need = (j.secretsNeeded || []).map(x => (x.id || x.kind) + (Array.isArray(x.fields) && x.fields.length ? ' (' + x.fields.join(', ') + ')' : ''));
     if (need.length) line.push('Re-enter: ' + need.join('; ') + '.');
-    return line.concat('Chats, memories and what StarNet knows about you do not come back with this file.').join(' ');
+    return line.concat('Rooms, workflows, schedules, loops, projects, chats, files, memories and what StarNet knows about you do not come back with this file.').join(' ');
   }
 
   // validate a parsed bundle WITHOUT mutating anything — callers decide whether to apply.
