@@ -3061,8 +3061,9 @@ const Build = (() => {
 
   function sharedBuildCopy(name, stats, dropped, lead) {
     const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
-    const left = ['Crew, step instructions, project folders and connections stay with the station that made it.'];
+    const left = ['Crew, step instructions, machine names, project folders, limits, connections, apps and SEND TO links stay with the station that made it.'], lost = [dropped.rooms && n(dropped.rooms, 'room', 'rooms'), dropped.props && n(dropped.props, 'prop', 'props')].filter(Boolean);
     if (dropped.made) left.push(n(dropped.made, 'made prop was', 'made props were') + ' left out: made props belong to the station that paid for them.');
+    if (lost.length) left.push(lost.join(' and ') + ' left out: this StarNet does not know ' + (dropped.rooms + dropped.props === 1 ? 'it.' : 'them.'));
     if (stats.lines) left.push('Its ' + (stats.lines === 1 ? 'line arrives' : 'lines arrive') + ' wired but unstaffed, with no step instructions.');
     return '<span>' + lead + '<b>' + esc(name) + '</b> · ' + n(stats.rooms, 'room', 'rooms') + ' · ' + n(stats.props, 'prop', 'props') + '</span>'
       + '<span class="station-build-need">' + left.map(esc).join(' ') + '</span>';
