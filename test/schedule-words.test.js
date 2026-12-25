@@ -44,15 +44,15 @@ const opens = (nowH, nowM, h, m, mode, index) => { const date = { selectedIndex:
   vm.runInContext(A.fnBody(picker, 'function openOnce(') + ';openOnce()', c); return date.selectedIndex; };
 A.eq([opens(16, 30, 9, 0), opens(8, 0, 9, 0), opens(9, 0, 9, 0), opens(16, 30, 9, 0, 'daily'), opens(16, 30, 9, 0, 'once', 4)], [1, 0, 1, 0, 4], '9:00 opens on tomorrow in the afternoon, on today in the morning; a day already picked stays');
 
-// ONE QUESTION, ONE FORM (12-24): NEW SCHEDULE, RESCHEDULE and Work's Repeat ask when it runs with the same list, and "Every weekday" is in all three.
+// ONE QUESTION, ONE FORM (12-24): NEW SCHEDULE, RESCHEDULE, Work's Repeat and the Workflow panel ask when it runs with the same list, and "Every weekday" is in all four.
 // The real picker runs on a small page for each place, with the options that place gives it.
 {
   const { page, event } = require('./helpers/page-dom.js');
   const Ev = function (type) { return event(type, { bubbles: true }); };
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const calls = f => [...read(f).matchAll(/SchedPicker\.html\((\{[^}]*\})\)/g)].map(m => vm.runInNewContext('(' + m[1] + ')'));
-  const places = calls('frontend/app/windows/routines.js').concat(calls('frontend/app/windows/workflows.js'));
-  A.eq(places.map(o => o.inputId || 'reschedule'), ['rt-sched', 'reschedule', 'wfw-time'], 'the three places that ask when');
+  const places = calls('frontend/app/windows/routines.js').concat(calls('frontend/app/windows/workflows.js'), calls('frontend/app/workflowpanel.js'));
+  A.eq(places.map(o => o.inputId || 'reschedule'), ['rt-sched', 'reschedule', 'wfw-time', 'trg-sched'], 'the four places that ask when');
   const lists = [];
   for (const opts of places) {
     const at = opts.inputId || 'reschedule', { document, window } = page();
@@ -73,7 +73,7 @@ A.eq([opens(16, 30, 9, 0), opens(8, 0, 9, 0), opens(9, 0, 9, 0), opens(16, 30, 9
     p.set('*/7 3 * * 2'); A.eq([list.value, p.value()], ['advanced', '*/7 3 * * 2'], at + ': a hand-written time stays as written');
   }
   A.eq(lists[0], ['Every day', 'Every weekday', 'Selected days', 'Every month', 'Every few hours or minutes', 'Just once', 'Custom schedule'], 'the list');
-  A.eq([lists[1], lists[2]], [lists[0], lists[0]], 'is the same in all three');
+  A.eq(lists.slice(1), [lists[0], lists[0], lists[0]], 'is the same in all four');
 }
 
 // A FAILED RUN IS SAID IN ONE WAY: RUN HISTORY prints the sentence the card prints, not the provider's own line
