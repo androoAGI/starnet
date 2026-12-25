@@ -5298,12 +5298,12 @@ const App = (() => {
     yieldCommsToPick();
     const opts = typeof RoomScope !== 'undefined' ? RoomScope.sessionOptions(railAgentFilter) : {};
     let ws = Workstreams.startSession(opts);
-    const f = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
-    if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
+    const pick = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null), f = pick || 'agent';   // nobody picked: the lead, as the key says
+    if (ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
       ws = Workstreams.create(null, { agentId: f });
     }
     if (ws && !isGroupWs(ws)) focusAgent(ws.agentId || 'agent');   // the crew card, the floor and the model picker show whose chat this is, picked or not
-    if (f && ws) { if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
+    if (pick && ws) { if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
   /* Rail search + per-session export — what survived the SESSION TOOLS window (retired 2026-07-17).

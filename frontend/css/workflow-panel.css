@@ -352,7 +352,8 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-step-out .src.warn { color: var(--gold); }
 .wf-job-out { max-height: 320px; }
 .wf-steps { display: grid; gap: 2px; }
-.wf-step-out summary { display: flex; justify-content: space-between; gap: 10px; }
+.wf-step-out summary { display: flex; align-items: center; gap: 10px; }
+.wf-step-out summary > .src { margin-left: auto; }
 .wf-step-out .src { color: var(--ph-dim); font-size: 15px; letter-spacing: .4px; }
 .wf-step-out .wf-io { margin: 4px 0 6px; }
 /* a reply drawn as COMMS draws it (Chat.renderProse's classes, on the panel's scale) */

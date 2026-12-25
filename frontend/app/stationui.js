@@ -2096,7 +2096,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       desc: 'Your project, your field, and what good work looks like to you.',
       ph: 'e.g. I build TypeScript web apps solo; "good" = tested, minimal diffs, no hand-waving.' },
     { key: 'manual', file: 'operating-manual.md', badge: 'YOU WRITE THIS',
-      desc: n => 'House rules only ' + n + ' follows: tone, format, the do-nots. Rules for every agent live in YOU › STANDING ORDERS.',
+      desc: n => 'House rules only ' + n + ' follows: tone, format, the do-nots. Rules for every agent live in YOU › RULES.',
       ph: '- Cite your sources.\n- Keep it terse.\n- Never message anyone without asking first.' }
   ];
 
@@ -3186,6 +3186,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // .md save wiring on purpose: that handler used to omit the id, so a doc edit landed on the focused agent
     // instead of this one (see App.applyAgentConfig's targeting note).
     const a = present[sel];
+    // a choice keeps the page where it is: a rebuild hands back a fresh .con-pane at the top (read before any handler, which may detach this one)
+    let at = 0; const shell = body.closest('.term-body'); body.addEventListener('click', () => { at = body.scrollTop; }, true);
+    const stay = () => { rerender('agents'); const pane = shell && shell.querySelector('.con-pane'); if (pane && at) pane.scrollTop = at; };
     // CONFIG group jump-nav: scroll the pane so the chosen rule sits at the top. Same landing math as BRIEF's
     // setup-strip jump (offsetTop delta, not scrollIntoView — the minimum scroll leaves the target at the bottom
     // edge, which reads as "nothing happened"), and it does NOT rerender: the pane is already the right one.
@@ -3213,7 +3216,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const fileId = key => 'file:' + (a && a.id) + ':' + key;
     body.querySelectorAll('.cf-acts [data-save]').forEach(b => holdTyping('agents', fileId(b.dataset.save), body.querySelector('#cf-ta-' + b.dataset.save)));
     body.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', () => {
-      typing.agents.delete(fileId(b.dataset.cancel)); delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); rerender('agents');
+      typing.agents.delete(fileId(b.dataset.cancel)); delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); stay();
     }));
     body.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', () => {
       const key = b.dataset.save, ta = body.querySelector('#cf-ta-' + key);
@@ -3232,7 +3235,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       typing.agents.delete(fileId(key)); delete agEdit[key]; delete agEditBase[key]; sfx('click');
       const meta = CONFIG_FILES.find(f => f.key === key);
       notify('saved ' + (meta ? meta.file : key) + ' — your agent runs on it now', 'good');
-      rerender('agents');
+      stay();
     }));
     // keep focus in the editor across the rerender that opened it (ignore reserved '__' keys like the header rename)
     const openKey = agEdit[agEditLast] ? agEditLast : Object.keys(agEdit).find(k => agEdit[k] && k.charAt(0) !== '_');
@@ -3270,7 +3273,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
       const ok = own && access.config.apply ? access.config.apply({ reasoningEffort: own }, a && a.id) : keeps ? access.config.setModel(a && a.id, model, provider) : access.config.setModel(a && a.id, model, provider, effort);
       if (ok === false) { setMMsg('could not update this agent'); sfx('bad'); return; }
-      sfx('click'); rerender('agents');
+      sfx('click'); stay();
     };
     if (mSave) mSave.addEventListener('click', () => {
       const pick = (pickWrap && typeof ModelPicker !== 'undefined') ? ModelPicker.read(pickWrap) : { model: '', provider: '', effort: '' };
@@ -3310,7 +3313,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ok = access.config && access.config.setPersona && access.config.setPersona(a && a.id, id, { traits, custom });
         if (!ok) { setPMsg('could not save personality tuning', false); sfx('bad'); return; }
         dropStyle(); notify(reset ? 'personality tuning reset' : 'personality tuning saved', 'good');
-        rerender('agents');
+        stay();
       };
       body.querySelector('#ag-persona-save')?.addEventListener('click', () => saveTuning(false));
       body.querySelector('#ag-persona-reset')?.addEventListener('click', () => saveTuning(true));
@@ -3332,7 +3335,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ok = access.config.setPersona(a && a.id, id);
         if (ok === false) { setPMsg('could not change personality', false); sfx('bad'); return; }
         notify('personality → ' + (chip.dataset.name || id).toUpperCase() + (id === 'unhinged' && Personas.effective(id, a && a.voiceTraits).profanity > 0 ? ' — it swears, for real' : ''), 'good');
-        sfx('click'); rerender('agents');
+        sfx('click'); stay();
       }));
     }
     // EXECUTION PROFILE chips — capability/runtime/filesystem envelope only. This never changes approvalMode.
@@ -3369,10 +3372,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setExecutionProfile)) { notify('execution profile change unavailable', 'bad'); sfx('bad'); return; }
         chip.disabled = true;
         Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).finally(() => repaintPermAgents?.()).then(ok => {
-          if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); return; }
+          if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); stay(); return; }
           notify(((a && a.name) || 'agent') + ' execution profile → ' + (chip.dataset.name || id), id === 'this-computer' ? 'warn' : 'good');
-          sfx('click'); rerender('agents');
-        }).catch(() => { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); });
+          sfx('click'); stay();
+        }).catch(() => { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); stay(); });
       }));
     }
 
@@ -3404,7 +3407,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
         if (!synced || a.approvalMode !== id) { setApMsg(postureRefusal || 'Approval change not confirmed.', false); sfx('bad'); return; }
         notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
-        sfx('click'); rerender('agents');
+        sfx('click'); stay();
       }));
     }
     const accWrap = body.querySelector('#ag-access-chips');
@@ -3419,7 +3422,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         } finally {
           advanced.inert = false; repaintPermAgents?.();
           notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-          if (accWrap.isConnected) rerender('agents');
+          if (accWrap.isConnected) stay();
         }
       };
       const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
@@ -8574,7 +8577,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-sub" id="auto-helpers-sub" hidden><span class="set-sub-k">LIVE HELPERS</span><span class="set-sub-d">background sub-agents running now</span></div>' +
       '<div class="key-list" id="auto-helpers" hidden></div>';
     const secAwayActivity =
-      EasyPanel.settingFold('auto-activity', 'clock', 'Away jobs', 'activity away report recent decisions status history', 'auto-activity-value') +
+      EasyPanel.settingFold('auto-activity', 'clock', 'Own jobs', 'activity away jobs report recent decisions status history', 'auto-activity-value') +
       '<div class="set-option-body">' +
       '<p class="set-about ns-away" id="ns-awayrule"></p>' +
       '<div class="ns-grid">' +
@@ -9581,7 +9584,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           return;
         }
         const mins = Math.round(Number(status.awayAfterMs) / 60000);
-        setDim(nsAwayRule, manual ? 'Choose Small Jobs or Free to run jobs while away.' :
+        setDim(nsAwayRule, manual ? 'Choose Small Jobs or Free to let agents start jobs of their own while you are away.' :
           mins > 0 ? 'Keep StarNet open. Away starts after ' + mins + ' min idle.' : m.awayRuleText || '');
         setDim(nsState, m.stateText);
         setDim(nsWhy, manual ? '' : m.why || '');

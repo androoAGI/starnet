@@ -165,6 +165,7 @@ const Build = (() => {
   let selBelts=null;   // THE HAND part 2: the belts a box (or a whole line) took with the selection — { key, links:[id], tiles:[{x,y}] } (see beltSel)
   let beltCardHot=null;   // the belt card's REMOVE key under the pointer / focus: { cells, ver } — the tiles only that connection rides, lit on the floor
   let selectedRoomId=null, furnishOpen=false, roomDelArmedAt=0, hoverHandle=-1;   // a selected ROOM (THE ROOM CARD); its hovered edge handle
+  let furnishArt=[];   // the pictures of FURNISH's tiles, painted again when their art arrives
   let roomAsk=null;   // a furnish / clear that would take equipment out, waiting on FURNISH ANYWAY (THE ROOM CARD)
   let propSection = 'decoration', propAbility = '', equipmentAgentId = '';
   let buildGroup = 'props';
@@ -2483,7 +2484,7 @@ const Build = (() => {
       // PLACEMENT FLOW: a blueprint stamps ONCE, then the tool drops back to SELECT — the next
       // click on the fresh line inspects a dock instead of stamping a second copy on top of it.
       // (Deselect BEFORE the tip: selectTool hides any tip it finds.)
-      deselectTool({ silent: true });
+      deselectTool({ silent: true }); repaintIcons();
       /* WHAT NOW? (2026-09-27 audit B2): the stamp used to leave "Nothing is selected yet" and a tip, and the part that guides you
          — the Workflow panel, starting with "Who works here?" — only appeared if you thought to click a BAY. It opens now, on the
          line's first BAY, the moment the line lands (compiled first, so it names the line). */
@@ -6340,7 +6341,7 @@ const Build = (() => {
     if (furnishOpen && !corridor && plain && furnishReady()) {
       const grid = document.createElement('div'); grid.className = 'refit-furnish-grid'; grid.setAttribute('aria-label', 'Furnish this room as');
       const presets = typeof RoomFinish !== 'undefined' ? RoomFinish.presets : {};
-      const menu = Object.keys(presets);
+      const menu = Object.keys(presets); furnishArt = [];
       for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) menu.push(sid);
       for (const sid of menu) {
         const rec = presets[sid] ? {about:presets[sid][2]} : RoomStyles.ROOMS[sid]; if (!rec) continue;
@@ -6348,7 +6349,7 @@ const Build = (() => {
         tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + rec.about);
         const art = document.createElement('span'); art.className = 'refit-furnish-art'; tile.appendChild(art);
         const icon = presets[sid]?.[1] || styleIcon(sid), sp = propSpec(icon);
-        propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 });
+        const paint = () => { art.replaceChildren(); propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 }); }; paint(); furnishArt.push(paint);
         const nm = document.createElement('span'); nm.className = 'refit-furnish-name'; nm.textContent = styleLabel(sid); tile.appendChild(nm);
         tile.onclick = () => furnishRoom(rm, sid, orientEv());
         grid.appendChild(tile);
@@ -9882,6 +9883,7 @@ const Build = (() => {
     window.addEventListener('starnet:prop-art-ready', () => {
       mountOrder = null; // Loaded support geometry can change host-relative sorting without an edit.
       if (!root) return;
+      if (root.querySelector('.refit-furnish-grid')) furnishArt.forEach(f => f());
       const host = root.querySelector('#refit-selected-prop');
       if (host) delete host.dataset.previewKey;
       renderPropPreview(); paintThumbs(0,true);

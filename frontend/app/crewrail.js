@@ -369,10 +369,9 @@ const CrewRail = (() => {
     if(b.id==='ws-new') {
       if(a) openCard(a);
       requestAnimationFrame(()=>{
-        // With every agent closed, the new chat stands under its agent as the open one: it had no row anywhere.
+        // With every agent closed, the new chat stands under its agent as the open one, and an agent closed by hand stays closed but for it.
         const w=Workstreams.active(), owner=w && (w.agentId || 'agent');
         if(!a && !mode && owner && rowFor(owner)) {
-          if(shut.delete(owner)) keepShut();
           anchor={key:'chat:'+w.id,wsId:w.id,title:App.sessionDisplayName(w),state:'read',id:owner,slot:0};sync();
         }
         $('chat-input')?.focus();

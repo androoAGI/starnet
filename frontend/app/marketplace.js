@@ -1303,6 +1303,7 @@ const Marketplace = (() => {
     const r = focusRecipe && Recipes.get(focusRecipe);
     if (!r) return catFilter === 'mine' && !query ? '' : '<div class="mkt-dos-empty">No task matches. Try another category or search.</div>';
     const who = starterName();
+    const typed = typedNow(r.id);
     const steps = (r.steps && r.steps.length) ? '<div class="mkt-block"><div class="bh">HOW IT WORKS</div><ol class="mkt-starters mkt-sop-steps">' +
       r.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '';
     const accept = (r.acceptance && r.acceptance.length) ? '<div class="mkt-block"><div class="bh">RESULT CHECKS</div><ul class="mkt-starters mkt-sop-accept">' +
@@ -1328,16 +1329,9 @@ const Marketplace = (() => {
         '<button class="bb sm danger mkt-recipe-del" data-id="' + esc(r.id) + '">⌫ DELETE</button></div>'
       : '';
     const custActs = '<div class="mkt-cta-row">' + tweakBtn + exportBtn + '</div>';
-    const intakeRows = (r.intake || []).map(e =>
-      '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
-        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
-        '<div class="mkt-intake-opts">' +
-          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === e.recommended ? ' sel rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
-          '<button type="button" class="mkt-intake-opt mkt-intake-skip" data-val="">agent decides</button>' +
-        '</div></div>'
-    ).join('');
+    const intakeRows = intakeRowsHTML(r, typed.picks);
     const field = p => '<label class="mkt-lbl mkt-p-lbl"><span class="mkt-p-lbl-t">' + esc(p.label) +
-      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + paramControlHTML(p, p.default || '') + '</label>';
+      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + paramControlHTML(p, typeof typed.vals[p.key] === 'string' ? typed.vals[p.key] : p.default || '') + '</label>';
     const requiredFields = (r.params || []).filter(p => p.required).map(field).join('');
     const optionalFields = (r.params || []).filter(p => !p.required).map(field).join('');
     const tabs = ['Options', 'Workflow', 'Reuse'].map((label, i) =>
@@ -2511,6 +2505,13 @@ const Marketplace = (() => {
       btn.addEventListener('click', () => armDelete(btn, rest, onConfirm, armedLabel));
     }
   }
+  // BACK out of a form with typed words asks once, as the window's own X and tabs do
+  function backOut(stage, back, leave) {
+    if (!back) return;
+    let typed = false;
+    stage.firstElementChild.addEventListener('input', () => { typed = true; });
+    back.addEventListener('click', () => { if (typed) armDelete(back, '‹ BACK', leave, 'DISCARD WHAT YOU WROTE?'); else leave(); });
+  }
   // two-step arm/confirm on a destructive button (the bay's idiom — never a native confirm)
   // armLabel is the text shown once armed (defaults to 'SURE?'); lets a destructive action admit permanence.
   function armDelete(b, label, run, armLabel) {
@@ -3042,6 +3043,27 @@ const Marketplace = (() => {
       .catch(() => note('could not reach the station', 'bad'));
   }
 
+  /* What is typed and picked on the page right now, for this same task: going from the task's page to its schedule and back, or drawing
+     the form again, starts from it and never from an empty field. A list of services that is still loading is not an answer. */
+  function typedNow(id) {
+    const stage = root && root.querySelector('#mkt-stage'), vals = {}, picks = {};
+    const at = stage && (stage.querySelector('.mkt-launch-form') || stage.querySelector('.mkt-launch-options'));
+    if (!at || at.dataset.id !== id) return { vals, picks };
+    stage.querySelectorAll('.mkt-p-in').forEach(el => { if (el.dataset.key && (el.value || !el.matches('.mkt-p-conn'))) vals[el.dataset.key] = el.value; });
+    stage.querySelectorAll('.mkt-intake').forEach(row => { const sel = row.querySelector('.mkt-intake-opt.sel'); if (row.dataset.dim && sel) picks[row.dataset.dim] = sel.dataset.val || ''; });
+    return { vals, picks };
+  }
+  function intakeRowsHTML(r, picks) {
+    return (r.intake || []).map(e => {
+      const pick = typeof picks[e.dimension] === 'string' ? picks[e.dimension] : e.recommended;
+      return '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
+        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
+        '<div class="mkt-intake-opts">' +
+          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === pick ? ' sel' : '') + (o === e.recommended ? ' rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
+          '<button type="button" class="mkt-intake-opt mkt-intake-skip' + (pick === '' ? ' sel' : '') + '" data-val="">agent decides</button>' +
+        '</div></div>';
+    }).join('');
+  }
   function launchFormHTML() {
     const r = launchId && hasRecipes() ? Recipes.get(launchId) : null;
     if (!r) { view = 'grid'; return '<div class="mkt-roster">' + rosterHTML() + '</div>'; }
@@ -3055,9 +3077,10 @@ const Marketplace = (() => {
     const seedVals = (readySeeds && readySeeds[r.id]) ? readySeeds[r.id] : {};
     const lastVals = Object.assign({}, (typeof LaunchMemory !== 'undefined' && LaunchMemory.get) ? (LaunchMemory.get(r.id) || {}) : {}, seedVals);
     let prefilled = false;
+    const typed = typedNow(r.id);
     const fields = (r.params || []).map(p => {
-      const val = (typeof lastVals[p.key] === 'string' && lastVals[p.key].trim()) ? lastVals[p.key] : (p.default || '');
-      if (val && lastVals[p.key]) prefilled = true;
+      const val = typeof typed.vals[p.key] === 'string' ? typed.vals[p.key] : (typeof lastVals[p.key] === 'string' && lastVals[p.key].trim()) ? lastVals[p.key] : (p.default || '');
+      if (val && val === lastVals[p.key]) prefilled = true;
       // label text and its required/optional marker share ONE row: .mkt-lbl is a flex column, so an unwrapped
       // marker becomes its own orphan line under the label ("Topic" / "*" stacked).
       return '<label class="mkt-lbl mkt-p-lbl" data-type="' + esc(p.type || 'text') + '">' +
@@ -3069,14 +3092,7 @@ const Marketplace = (() => {
     // TASK BRIEF v2 intake: the recipe's declared material decisions as one-tap chip rows. The recommended
     // option starts selected (★, gold); "agent decides" opts out — the run then resolves or asks per the
     // task-context doctrine. Answers ride the composed directive (Recipes.fillTask values.__intake).
-    const intakeRows = (r.intake || []).map(e =>
-      '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
-        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
-        '<div class="mkt-intake-opts">' +
-          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === e.recommended ? ' sel rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
-          '<button type="button" class="mkt-intake-opt mkt-intake-skip" data-val="">agent decides</button>' +
-        '</div></div>'
-    ).join('');
+    const intakeRows = intakeRowsHTML(r, typed.picks);
     // MAKE ROUTINE panel — revealed when launchMode==='routine'. Cadence defaults to the recipe's suggested one.
     const outbound = hasRecipes() && Recipes.impliesOutbound(r);
     const warnLine = outbound
@@ -3121,7 +3137,7 @@ const Marketplace = (() => {
       '</button>' +
       (launchPreviewOpen ? '<pre class="mkt-r-pv-body" id="mkt-l-preview"></pre>' : '') +
     '</div>';
-    return '<div class="mkt-save mkt-launch-form">' +
+    return '<div class="mkt-save mkt-launch-form" data-id="' + esc(r.id) + '">' +
       '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE SCHEDULE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
       '<p class="mkt-hint">' + esc(r.blurb || r.tagline) + '</p>' +
       (fields || '<p class="mkt-hint">This task needs no setup.</p>') +
@@ -3548,7 +3564,7 @@ const Marketplace = (() => {
   }
   function wireRecipeSaveForm(stage) {
     const back = stage.querySelector('.mkt-cancel');
-    if (back) back.addEventListener('click', () => { sfx('click'); view = 'grid'; editingRecipeId = null; editForkedFrom = null; editSourceRunId = null; pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; renderStage(); });
+    backOut(stage, back, () => { sfx('click'); view = 'grid'; editingRecipeId = null; editForkedFrom = null; editSourceRunId = null; pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; renderStage(); });
     const taskIn = stage.querySelector('#mkt-r-task'), tokens = stage.querySelector('#mkt-r-tokens'), preview = stage.querySelector('#mkt-r-preview');
     // read the fill-in grid back into editParams (keys/labels/placeholder/required) from the live inputs.
     const syncParamsFromDOM = () => {
@@ -3826,7 +3842,7 @@ const Marketplace = (() => {
     iconChoices.forEach(b => b.addEventListener('click', () => { emojiIn.value = b.dataset.classIcon; paintIcon(b.dataset.classIcon); sfx('click'); }));
     if (emojiIn) emojiIn.addEventListener('input', () => paintIcon(emojiIn.value.trim()));
     const back = stage.querySelector('.mkt-cancel');
-    if (back) back.addEventListener('click', () => { sfx('click'); editingId = null; buildDraft = null; acceptingProspectId = null; view = 'grid'; renderStage(); });
+    backOut(stage, back, () => { sfx('click'); editingId = null; buildDraft = null; acceptingProspectId = null; view = 'grid'; renderStage(); });
     stage.querySelectorAll('#mkt-b-acc .mkt-sw').forEach(b => b.addEventListener('click', () => {
       buildAccent = b.dataset.acc;
       stage.querySelectorAll('#mkt-b-acc .mkt-sw').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
