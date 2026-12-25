@@ -104,7 +104,7 @@ const { makePluginRuntime } = require('./plugin-runtime.js');   // each plugin's
 const { makePluginToolDefs } = require('./plugin-tools.js');      // a plugin's api.tool()s as crew tools (connector trust)
 const { makePluginAuthorTools } = require('./tools/builtin/plugin-author.js');   // the crew drafts plugins; inert until approved
 const { makeApps, refreshBlock } = require('./apps.js');                        // APPS: describe it -> a real app window, refreshed on a schedule
-const { makeAppTools } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
+const { makeAppTools, requestNote: appRequestNote } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
 const { makeFsTools } = require('./tools/builtin/fs.js');
 // fs.read extracts .docx / .xlsx / .ipynb to readable text. inflateRawSync is injected so the extractor stays
 // pure + headless-testable, and so the OOXML path needs no dependency beyond what Node already ships.
@@ -25544,7 +25544,7 @@ async function runOnceCore(o) {
   // operator manual / capability summary / skill catalog here buried "reply with ONLY a 3-6 word title" under
   // pages of station doctrine and made models answer as a chatty station agent — the parser then rejected the
   // reply, so e.g. session titles silently stayed on their first-words placeholder.
-  const directDomainBlock = (hostScope || directDomainTask) ? '\n\n' + DomainTask.prompt(hostScope || directDomainTask) : '';
+  const directDomainBlock = ((hostScope || directDomainTask) ? '\n\n' + DomainTask.prompt(hostScope || directDomainTask) : '') + (internal ? '' : await appRequestNote(apps, recentUserTexts(messages, 200)).catch(e => { failNote('run.appRequest', e); return ''; }));
   /* ── THE EVIDENCE PACK FOR RECOMMENDATION GENERATORS (rec perfection W2, 2026-08-05) ───────────────────
      `internal` keeps the caller's prompt verbatim, and the audit found what that cost: the three generators
      that must GUESS what the Commander wants next (the First Pitch, the goal decomposition, the ongoing
