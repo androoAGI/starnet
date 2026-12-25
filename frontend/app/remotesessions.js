@@ -121,8 +121,19 @@ const RemoteSessions = (() => {
   }
   async function look(ws) {
     if (ws) opened = ws.id;
-    seen(await getJson('/api/state/snapshot'));   // no answer: the link's next read tells
+    const snap = await getJson('/api/state/snapshot');   // no answer: the link's next read tells
+    if (snap && hasChat() && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); else seen(snap);
+    return snap;
   }
+  /* A QUESTION THAT RUN STILL WAITS ON (0.17.0, two windows by hand). Offered here as if the run were over, the answer began a second run
+     that waited for the first. The station's list of open asks carries it (index.js handleStateSnapshot): it is shown as that run's own card
+     and answered through its own door (chat.js reconcileBackgroundAsks, clarifyRow), and the window that asked is told. */
+  function asks(row) {
+    const ws = row && row.tool === 'brief.ask' && row.argsSummary && row.streamId && !heard.has(row.runId) && hasWS() && Workstreams.get(row.streamId);
+    return !!ws && ws.conversationMode !== 'group';
+  }
+  const live = id => !!(abroad && abroad.id === id);   // a run of another window goes on in this chat (the one on screen)
+  async function asking(id) { const snap = await look(); return !!(snap && Array.isArray(snap.prompts) && snap.prompts.some(p => p && p.streamId === id && asks(p))); }
 
   async function sync(withBackfill) {
     if (!hasWS()) return;
@@ -170,7 +181,7 @@ const RemoteSessions = (() => {
   }
   function reset() { if (timer) { clearTimeout(timer); timer = null; } if (looking) { clearTimeout(looking); looking = null; } abroad = null; opened = ''; busyMine.clear(); settled.clear(); }
 
-  return { init, reset, look, seen, _internals: { applyRun, sync, titleOf } };
+  return { init, reset, look, seen, asks, asking, live, _internals: { applyRun, sync, titleOf } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { RemoteSessions };
