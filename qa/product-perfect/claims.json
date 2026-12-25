@@ -1985,8 +1985,8 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "e63ef8a084157500018cb28f781a5178373e2258",
-    "pathSetSha256": "8bc360f522c320bcf18e86a65992d9ac94b04ea9a14c758003709d379bf521a7",
+    "sourceCommit": "f5ae72837f7cd0ac41e9b926c3fb171027d09450",
+    "pathSetSha256": "daf406d942175cab78e05d050da8bcb3d1790522b61a1aeb8801e3100ff45efa",
     "files": [
       {
         "path": "INSTALL.md",
@@ -2005,8 +2005,8 @@
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 21213,
-        "sha256": "d1d666fc6a3ebc581bfde330b09ed20ee5f45cf979712d639049406e297f525e"
+        "bytes": 21620,
+        "sha256": "3fba32b8af10637156e2281d660fe51512345c002facc18a47838d4996c9988b"
       },
       {
         "path": "TERMS.md",
@@ -2060,8 +2060,8 @@
       },
       {
         "path": "frontend/app/app.js",
-        "bytes": 555303,
-        "sha256": "9cc69f2458f146d027a146858f1a45387e336447898642cb19df3fa42d36a0ab"
+        "bytes": 555427,
+        "sha256": "b1574615e799a5a53a9f2a6e7557938c3a6f1d93ce9ad94aef1e46436b6e7c79"
       },
       {
         "path": "frontend/app/approved-sheet-effects.js",
@@ -2270,8 +2270,8 @@
       },
       {
         "path": "frontend/app/chatresize.js",
-        "bytes": 9681,
-        "sha256": "b2f0fd43e8e99bea02c4f530b0488e0f33550e4f3eb6fe7bb475be70305c3d3f"
+        "bytes": 13317,
+        "sha256": "d0af24f489de0ca8b6e93a846e76799a4126ef2b542a13a041a365563de6a88e"
       },
       {
         "path": "frontend/app/classicons.js",
@@ -2325,8 +2325,8 @@
       },
       {
         "path": "frontend/app/contextstrip.js",
-        "bytes": 18283,
-        "sha256": "e14cf877cd1bef00d9421fcee70401924e371dca3acba13b17224e134f34ed3d"
+        "bytes": 23671,
+        "sha256": "fd53396a4d7448449223d7a92fa1444961e6e9b6fd8a58b3924b2962e60c41a2"
       },
       {
         "path": "frontend/app/conveyor.js",
@@ -2345,18 +2345,13 @@
       },
       {
         "path": "frontend/app/crew-order.js",
-        "bytes": 9791,
-        "sha256": "5d061592307d86144e9764cd03d6d7715a59c3ba11503114a5a0820448caede6"
+        "bytes": 10068,
+        "sha256": "1693a27d1b9a2c29d7caf62dfba96b6deecb46bfb29517cc1fc8371bfab23d27"
       },
       {
         "path": "frontend/app/crewactivity.js",
         "bytes": 9665,
         "sha256": "4c7cd746796b62e86780b4b0dc0ee723ce40794ee171b4bad02eda4331a33f2c"
-      },
-      {
-        "path": "frontend/app/crewbench.js",
-        "bytes": 8875,
-        "sha256": "c552d92e056cc650f8d8bc28b4a17981e65238bc442ec7d723439db44b00d8aa"
       },
       {
         "path": "frontend/app/crewcards.js",
@@ -2385,8 +2380,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 50796,
-        "sha256": "515cbbaff3de7600a6d473c904a9dddfa0e39969c7a70f4cbd4a793108e9391d"
+        "bytes": 70439,
+        "sha256": "e1a138872133bab12392d661940230725d97bb3a1b91ff24a092c78f16e4b589"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -2575,8 +2570,8 @@
       },
       {
         "path": "frontend/app/glass-demo.js",
-        "bytes": 16945,
-        "sha256": "70049940ec2bb09e92f1648da0b28f4d31ea939c1cd4dfef748c5293d2596618"
+        "bytes": 16880,
+        "sha256": "971ce1fea53825caff4c86dc2e04de5ae8a355bb573aa77321b9f30c88e3bb7d"
       },
       {
         "path": "frontend/app/glossary.js",
@@ -2715,8 +2710,8 @@
       },
       {
         "path": "frontend/app/leftrail.js",
-        "bytes": 26633,
-        "sha256": "184ad62ad415711c9cc3c022df6e86df4cc19ccf0775c0fa1e11ee2130bf862d"
+        "bytes": 36140,
+        "sha256": "583e68ac31bb26f1ddc41731fef0a8e882ccf38baa1f12d59a03e2d73f0d391a"
       },
       {
         "path": "frontend/app/legacymigrate.js",
@@ -3440,8 +3435,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1055968,
-        "sha256": "47c8c68305c39918513772a8d8b02443ecacc0eb21be645e0b1449fbdfaca666"
+        "bytes": 1056092,
+        "sha256": "e9fbc731e4ac1b2f3036af951c3f36351a7e9c050933857ca3c5ae1620e59123"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3520,8 +3515,8 @@
       },
       {
         "path": "frontend/app/tooltip.js",
-        "bytes": 11077,
-        "sha256": "0d18aeb23cae21bdb3452264dfe8b9edd9319fb0cb4a4e28bbeea5699bf9a4a8"
+        "bytes": 11718,
+        "sha256": "530d55fa55bbc4d34cc334fa814323b9d5166ec7694f79199f26c5fe53531f8b"
       },
       {
         "path": "frontend/app/toolwords.js",
@@ -3905,8 +3900,8 @@
       },
       {
         "path": "frontend/css/app-features.css",
-        "bytes": 167706,
-        "sha256": "22d1efe72482b8d3d980cfa4cdd7ff30678d4336554e8d485dc4d2a890670db1"
+        "bytes": 167680,
+        "sha256": "4f0ae63947044b84516ecf8081f30776ee839fbd8496f560b25158f4131350f8"
       },
       {
         "path": "frontend/css/app-windows.css",
@@ -3915,8 +3910,8 @@
       },
       {
         "path": "frontend/css/app.css",
-        "bytes": 160919,
-        "sha256": "79b339b64052a28460484a01ec68d668e65212613b67cd769ff96ca1471f113c"
+        "bytes": 161045,
+        "sha256": "08fb6d990ba0186a250af8690d12eebf10c540846e950eb72251a8ebbd487ac6"
       },
       {
         "path": "frontend/css/apps-home.css",
@@ -3970,8 +3965,8 @@
       },
       {
         "path": "frontend/css/context-strip.css",
-        "bytes": 7731,
-        "sha256": "d6abf6c5d907fcb3854a3913ad3ac2a0773722bc4b05bd0fc82db596bd550cf3"
+        "bytes": 3584,
+        "sha256": "84433f773684ec0be651f7f82705f07b9e25f9ecf528ab2507b08f4e05e3be6f"
       },
       {
         "path": "frontend/css/crew-glass.css",
@@ -3980,13 +3975,18 @@
       },
       {
         "path": "frontend/css/crew-metal.css",
-        "bytes": 56963,
-        "sha256": "1e66972baaf6276d28720d544a37ceb2e7ddff6abce0f8da429f5a0f78b12054"
+        "bytes": 52439,
+        "sha256": "a497aa62de1e28b84540bb79ad3c6171c745cece9f663e40d25c69e6934e588e"
       },
       {
         "path": "frontend/css/crew-rail.css",
         "bytes": 19743,
         "sha256": "2f01fc60ed980f5f0b03af3c4d695525fb5399da474b989f5e04006dbd21c1bc"
+      },
+      {
+        "path": "frontend/css/crew-wide.css",
+        "bytes": 16233,
+        "sha256": "15001e9758c7637c295c6a163db54550439483c326c37d3fd876348c2b9591d9"
       },
       {
         "path": "frontend/css/deliverables-glass.css",
@@ -4335,8 +4335,8 @@
       },
       {
         "path": "frontend/index.html",
-        "bytes": 104835,
-        "sha256": "14a25f9f193e87838d62b9d36ef1268354c17c9e3ab60ee48ebc9928850fdda8"
+        "bytes": 104890,
+        "sha256": "e6ca617e04672b9c126e330d1855ef0ecb2ba18a676696f730411d9442c34f49"
       },
       {
         "path": "frontend/js/arcade.js",
