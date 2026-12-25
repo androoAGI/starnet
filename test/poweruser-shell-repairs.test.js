@@ -43,6 +43,20 @@ A.ok(/controls\.setAttribute\('aria-hidden', 'true'\)/.test(titlebar) && /b\.tab
   'PL-14: duplicate web titlebar controls are removed from installed AX/tab order');
 A.ok(/\['active', 'IN PROGRESS'\]/.test(ui) && /running \+ ' RUNNING'/.test(ui) && /ready \+ ' READY TO OPEN'/.test(ui),
   'PL-15: task-board aggregate distinguishes running from finished, ready-to-open work');
+{
+  // (12-25) ‹ ALL ROOMS pressed in the full view framed the station for the full screen; leaving it kept that size, cut on all four sides
+  const vm = require('vm'), set = [], cls = new Set(['active']);
+  const ctx = vm.createContext({ cineRoom: null, sfx() {}, $: s => s === '#screen-game' ? { classList: { contains: c => cls.has(c), toggle: c => cls.has(c) ? (cls.delete(c), false) : (cls.add(c), true) } } : null,
+    RoomScope: { room: 'r1', activeRoomId() { return this.room; }, setRoom(id) { this.room = id; set.push(id); } } });
+  vm.runInContext(A.fnBody(warroom, 'function toggleCinema()'), ctx);
+  const go = () => vm.runInContext('toggleCinema()', ctx);
+  go(); go();
+  A.eq(set, [], 'a room looked at in the full view is left as it is');
+  go(); ctx.RoomScope.room = null; go();
+  A.eq(set, [null], 'the whole station, chosen in there, is framed again on the smaller stage');
+  go(); go();
+  A.eq(set, [null], 'a view of the whole station from before is left alone');
+}
 A.ok(/e\.key === 'Escape'[\s\S]{0,180}cinema/.test(warroom),
   'PL-16: Escape exits Cinema without toggling it on');
 
