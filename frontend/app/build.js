@@ -309,7 +309,6 @@ const Build = (() => {
     // finish-the-line: fresh session state (the registry itself persists in localStorage) + one seam probe
     wfHighlightId = null; wfPaused = null; wfHostMemo = null; wfKitAuto = false;
     finSample = null; finKeySel = null; finEngaged = false; finSig = ''; finCardEl = null; finComp = null; valComps = null; lastStampIds = null; finPollTs = 0; finSampleRes = null;
-    for (const k in stampNameOf) delete stampNameOf[k];   // session-scoped blueprint-name placeholders (line naming)
     clearLineFields();   // a fresh session never inherits a prior floor's "where can this go" answers
     bumpGeo();           // …nor a prior floor's bounds/belts/bay-objects/mount memos (see geoVer)
     probeSampleSeam();
@@ -491,7 +490,12 @@ const Build = (() => {
       btn.title = t.hint + (kbd ? '  (' + kbd + ')' : '');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
-      btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
+      // (DRAW ROOM only turns on: Rooms puts it in hand by itself, so a press on the lit key was the first press. CANCEL, Esc and
+      // right-click put it down. The LINES key has no tool of its own: it shows the page it is named after.)
+      btn.onclick = () => {
+        if (t.id === 'line') convSection = 'lines';
+        selectTool(t.id === 'line' || (t.id === tool && t.id !== 'room') ? 'select' : t.id);
+      };
       return btn;
     };
     const byId = id => TOOLS.find(x => x.id === id);
@@ -559,7 +563,7 @@ const Build = (() => {
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('dblclick', onDblClick);   // THE HAND part 2: a double-click on a conveyor piece takes its whole line
     cv.addEventListener('pointercancel', onCancel);
-    cv.addEventListener('pointerleave', () => { hoverRoomId = null; hoverPropId = null; hoverTile = null; if (!drag) hideTip(); hidePropCard(); });
+    cv.addEventListener('pointerleave', () => { hoverRoomId = null; hoverPropId = null; hoverTile = null; if (!drag && !tipTimer) hideTip(); hidePropCard(); });   // (an answer to a click keeps its time: the panel that opens on a new line covers the pointer, and took the answer with it)
     cv.addEventListener('wheel', onWheel, { passive: false });
     cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('resize', resize);
@@ -2027,7 +2031,7 @@ const Build = (() => {
     return Object.assign(base, linePrefs[bp.id] || {});
   }
   function lineStampOpts(bp) {
-    const p = linePrefsOf(bp), o = {};
+    const p = linePrefsOf(bp), o = { name: LINE_PLAIN[bp.id] || bp.label };   // the name on its tile is the workflow's name everywhere, until the Commander types another
     if (bp.props.some(x => x.t === 'intake')) o.limits = { maxUsdPerDay: p.cap };
     if (p.tries != null) o.maxIter = p.tries;
     // every step lands with its role's instructions (WorkflowLine.defaultBrief) — part of the same one-undo stamp
@@ -2473,10 +2477,6 @@ const Build = (() => {
     }
     if (res && res.ok) {
       lastStampIds = res.ids || null;   // the finish-the-line card adopts this line on the next recompile
-      // LINE NAMING: a stamp leaves the intake's `label` UNSET (the save carries only what the Commander
-      // typed) — but this session remembers which blueprint stamped it, so the intake card's name field
-      // can offer the blueprint's name as its placeholder (session-scoped, like lastStampIds).
-      try { for (const id of (res.ids || [])) { const sp = station.propById(id); if (sp && sp.t === 'intake') stampNameOf[id] = LINE_PLAIN[bp.id] || bp.label; } } catch (_) {}
       landProps((res.ids || []).map(id => station.propById(id)).filter(Boolean).sort((a, b) => a.x - b.x || a.y - b.y).map(p => p.id), 70);
       if (laidOut) pushFlash((res.ids || []).map(id => station.propById(id)).filter(Boolean).map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), false);
       else pushFlash(bp.props.map(p => ({ x1: o.x + p.x, y1: o.y + p.y, x2: o.x + p.x + p.w - 1, y2: o.y + p.y + p.h - 1 })), false);
@@ -2492,7 +2492,9 @@ const Build = (() => {
       try { for (const id of (res.ids || [])) { const sp = station.propById(id); if (sp && sp.t === 'bay') { firstBay = sp.id; break; } } } catch (_) {}
       if (firstBay && typeof WorkflowPanel !== 'undefined') {
         try { rebake(); openFlowCard(firstBay); } catch (_) {}
-        flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + (laidOut ? ' LAID OUT TO FIT HERE' : ' PLACED') + ' — pick who works each step in the panel', true);
+        // (laid out, it stands where there was clear floor, which may be another room than the one clicked: that room is named)
+        const b1 = station.propById(firstBay), rid = laidOut && b1 && station.roomAt(b1.x, b1.y), where = rid && rid !== station.roomAt(w.tx, w.ty) ? String((station.roomById(rid) || {}).name || '').toUpperCase() : '';
+        flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + (laidOut ? ' LAID OUT TO FIT ' + (where ? 'IN ' + where : 'HERE') : ' PLACED') + ' — pick who works each step in the panel', true);
       } else flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + ' PLACED — click each step to pick who works it', true);
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
       // belts just landed — the same first-touch coach a hand-laid run earns (points at ▸ PREVIEW)
@@ -3432,7 +3434,7 @@ const Build = (() => {
     if (wfHostMemo) return wfHostMemo;
     wfHostMemo = {
       root: () => root, station: () => station, plan: () => valPlan, comps: () => valComps || [], geo: () => cacheGeo,
-      openStudio, lineOfProp, lineNameOf, stampName: id => stampNameOf[id] || null, stationKey: () => stationKeyOf(station),
+      openStudio, lineOfProp, lineNameOf, stationKey: () => stationKeyOf(station),
       agents: () => (opts && typeof opts.agents === 'function' && opts.agents()) || [],
       agentLabel: agentLabelFor, esc, sfx, flashTip: (msg, ok) => flashTip(null, msg, ok), valLabel: valWhy,
       roleInfo: r => (typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(r) : null,
@@ -4434,7 +4436,6 @@ const Build = (() => {
   }
   let valComps = null;          // Pipeline.lineComponents of the CURRENT compiled geometry (set in rebake)
   let lastStampIds = null;      // prop ids of the line stamped this session → the card adopts that line
-  const stampNameOf = {};       // intake propId -> blueprint label (session-scoped; the name field's placeholder)
   let finKeySel = null;         // the line key the card is focused on (session-scoped)
   let finEngaged = false;       // workflow guidance follows an explicit configuration action
   let finCardEl = null, finComp = null, finSig = '', finPollTs = 0;
@@ -6481,7 +6482,7 @@ const Build = (() => {
     if (foot && res && res.ok && res.x != null) { px = res.x; py = res.y; }   // an inserted BAY flashes where it LANDED (final floor lane M4)
     if (res && res.ok) {
       pushFlash([{ x1: px, y1: py, x2: px + s.w - 1, y2: py + s.h - 1 }], false);
-      landProps([res.id]);
+      landProps([res.id]); placedAt = [propType, d.cur.tx, d.cur.ty].join('|');
       // a prop just landed → resolve the quest generators + fold NOW, so a station gap this placement closes
       // celebrates on its own edge (fast back-to-back placements can't coalesce it away on the 1s tick).
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
@@ -6553,6 +6554,7 @@ const Build = (() => {
     });
     if (res && res.ok) {
       pushFlash(laid, false);
+      if (hoverTile) placedAt = [propType, hoverTile.tx, hoverTile.ty].join('|');   // (the ghost waits where the drag began)
       landProps(made, 45);   // they drop in down the row, in the order it was dragged
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
       if (typeof Tutorial !== 'undefined' && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
@@ -7423,7 +7425,7 @@ const Build = (() => {
     return { dx: dx + (s.x1 - moved.x1), dy: dy + (s.y1 - moved.y1) };
   }
 
-  let propHoverMemo = null;
+  let propHoverMemo = null, placedAt = '';   // placedAt: where the pointer stood when the last piece went down
   /* WILL IT CONNECT? (2026-09-23 playtest) — the ghost asks the model which EXISTING machines a placement would
      hook (station.connectionPreview: the compiler's own ring rule), so a line stamped against another, or a
      machine dropped against a lane, turns the ghost AMBER and names what it joins before the click. Placement
@@ -7511,7 +7513,9 @@ const Build = (() => {
             propHoverMemo = { key, ghost: { rects: [rect], v: station.canPlaceProp(propType, tx, ty, s.w, s.h), kind: 'prop', stamp: true, links } };
           }
         }
-        return propHoverMemo.ghost;
+        // a piece just went down here: its own spot is not refused to the still pointer. The next tile (or another piece) is judged as ever
+        if (placedAt && placedAt !== [propType, tx, ty].join('|')) placedAt = '';
+        return placedAt && !propHoverMemo.ghost.v.ok ? null : propHoverMemo.ghost;
       }
       // ROOM / HALLWAY armed: the footprint a CLICK would stamp, previewed under the cursor and
       // validated live — so "what happens if I press here" is answered before you press. A drag
@@ -9445,14 +9449,14 @@ const Build = (() => {
     // no — the reason on its own line right under them. (Was a DOM tip trailing into a screen corner.)
     const r0 = g.rects[0], w = r0.x2 - r0.x1 + 1, h = r0.y2 - r0.y1 + 1;
     let dims = (hand && g.kind === 'prop' && g.stamp) ? propLabel(propType)   // THE HAND: what is held, not its footprint
-      : g.kind === 'line' ? (String(g.label || '').toUpperCase() + (ok ? ' — CLICK TO PLACE' : g.laid ? ' — CLICK TO LAY IT OUT HERE' : ''))   // a red ghost invites the click only when the line fits laid out (2026-09-27 audit B1; phase E)
+      : g.kind === 'line' ? (String(g.label || '').toUpperCase() + (ok ? ' — CLICK TO PLACE' : g.laid ? (hoverPropId ? ' — CLICK CLEAR FLOOR TO LAY IT OUT' : ' — CLICK TO LAY IT OUT') : ''))   // a red ghost invites the click only when the line fits laid out (2026-09-27 audit B1; phase E)
       : g.move ? ('MOVE ' + (g.dx >= 0 ? '+' : '') + g.dx + ', ' + (g.dy >= 0 ? '+' : '') + g.dy)
       : (tool === 'hall' ? (Math.max(w, h) + ' LONG × ' + Math.min(w, h) + ' WIDE') : (w + ' × ' + h));
     const lines = [dims];
     // a sized footprint also gets its area — "how much floor is this?" is the other question a drag asks
     if (!g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
-    if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
+    if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT WHERE THERE IS CLEAR FLOOR' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
     else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');
     else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
@@ -9500,7 +9504,7 @@ const Build = (() => {
     if (ev) lastClient = { x: ev.clientX, y: ev.clientY };   // ev-less callers (the auto first ride) anchor at the last pointer spot
     showTip(text, ok); clearTimeout(tipTimer);
     // a refusal is a sentence that names the fix: give it time to be read (1.3 s was gone before the second clause)
-    tipTimer = setTimeout(hideTip, Math.min(6500, Math.max(1300, String(text || '').length * (ok ? 30 : 48))));
+    tipTimer = setTimeout(() => { tipTimer = 0; hideTip(); }, Math.min(6500, Math.max(1300, String(text || '').length * (ok ? 30 : 48))));
   }
 
   /* ---------- Fallout-style prop description card ----------
@@ -9882,13 +9886,17 @@ const Build = (() => {
   // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
   function openStudio(prop,text,jobId,step,runId) {
     if(!running || typeof WorkflowsWindow==='undefined')return;
-    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[];
+    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[], card=wfHighlightId, folded=!!root.querySelector('.refit-dock.is-collapsed');
     text ??= prop && WorkflowPanel.inboxFor(stationKeyOf(st),lineOfProp(prop)?.key);
     close(); // Save the selected bay before reading its workflow.
     const resume=()=>{
       if(running || App.station()!==st)return;
       pendingGroup=group;open();
-      if(running){setSelection(selection);[zoom,panX,panY]=camera;}
+      if(!running)return;
+      setSelection(selection);
+      if(card&&station.propById(card))openFlowCard(card);   // the panel that was open, and the library as it was left: the view was framed for them
+      if(folded!==!!root.querySelector('.refit-dock.is-collapsed'))toggleKit(folded);
+      [zoom,panX,panY]=camera;
     };
     if(!WorkflowsWindow.openFromBuild({prop,text,jobId,step,runId,resume}))resume();
   }

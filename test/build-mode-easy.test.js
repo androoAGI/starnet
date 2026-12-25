@@ -392,4 +392,40 @@ A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an a
   A.ok(/\.refit-finline\.is-through \{ pointer-events: none;/.test(refit) && /\.refit-finline\.is-small > :not\(\.fl-head, \[data-act="overview"\]\) \{ display: none; \}/.test(refit), 'the FINISH card can fold small and let the pointer through (refit-flow-polish runs when)');
 }
 
+/* ---------- (12-25) the lit DRAW ROOM key, the way back from WORK, a piece that just went down ---------- */
+{
+  const vm = require('vm');
+  // DRAW ROOM is in hand as soon as Rooms opens: a press on its lit key was the first press, and switched it off without a word
+  const press = tool => { const said = [], btn = {}, ctx = { t: null, tool, btn, convSection: 'machines', selectTool: id => said.push(id) };
+    const src = build.slice(build.indexOf('      btn.onclick = () => {\n        if (t.id === \'line\')'), build.indexOf('      return btn;\n    };\n    const byId'));
+    return id => { ctx.t = { id }; vm.runInNewContext(src + '\nbtn.onclick();', ctx); return [said.pop(), ctx.convSection]; }; };
+  A.eq([press('room')('room')[0], press('hall')('hall')[0], press('belt')('belt')[0], press('select')('room')[0]], ['room', 'select', 'select', 'room'], 'the lit DRAW ROOM key stays on; HALLWAY and BELT still switch off');
+  A.eq(press('select')('line'), ['select', 'lines'], 'the LINES key shows the lines');
+
+  // ‹ Build Mode comes back to the panel and the library as they were, under the same view
+  const back = (folded, card, gone) => {
+    let way = null; const log = [], st = { propById: id => gone ? null : { id } };
+    const ctx = { running: true, WorkflowsWindow: { openFromBuild: o => { way = o.resume; return true; } }, WorkflowPanel: { inboxFor: () => '' }, App: { station: () => st }, station: st, buildGroup: 'workflow', pendingGroup: '',
+      zoom: 1, panX: 2, panY: 3, groupIds: [], selectedPropId: null, wfHighlightId: card, stationKeyOf: () => 's', lineOfProp: () => null, folded,
+      root: { querySelector: () => ctx.folded ? {} : null }, setSelection() {}, toggleKit: v => { ctx.folded = v; },
+      close() { ctx.running = false; ctx.wfHighlightId = null; }, open() { ctx.running = true; ctx.folded = false; ctx.panX = 99; }, openFlowCard: id => { log.push(id); ctx.folded = true; ctx.panX = 77; } };
+    vm.runInNewContext(fn('openStudio') + '\nopenStudio(null, "");', ctx); way();
+    return [log, ctx.folded, ctx.zoom, ctx.panX, ctx.panY];
+  };
+  A.eq(back(true, 'b1'), [['b1'], true, 1, 2, 3], 'the panel is open on the same machine, the library stepped aside, the view the same');
+  A.eq(back(false, 'b1'), [['b1'], false, 1, 2, 3], 'a library opened beside the panel is open again');
+  A.eq([back(true, null), back(false, 'b1', true)], [[[], true, 1, 2, 3], [[], false, 1, 2, 3]], 'no panel, or a machine deleted meanwhile: none opens');
+
+  // the piece that just went down is not refused to the pointer that put it there
+  const at = (tx, ty) => { ctx.hoverTile = { tx, ty }; return vm.runInContext('ghostInfo()', ctx); };
+  const ctx = vm.createContext({ drag: null, tool: 'prop', dupe: null, hoverTile: null, hoverPropId: null, selectedPropId: null, groupIds: [], placingProp: () => true, pressMovesSelection: () => false, propFacing: () => 0, propType: 'couch',
+    geoVer: 1, propHoverMemo: null, placedAt: 'couch|5|5', propBox: () => ({ w: 5, h: 1 }), junctionSnap: () => null, JUNCTION_TAG_TYPES: {}, beltUnderFoot: () => null, isWorkflowType: () => false, linkedFloor: () => false, station: { canPlaceProp: () => ({ ok: ctx.free === true }) } });
+  vm.runInContext(fn('ghostInfo'), ctx);
+  A.eq(at(5, 5), null, 'the pointer still stands where the couch went down: no red refusal beside "placed couch"');
+  A.eq([at(6, 5).v.ok, at(5, 5).v.ok], [false, false], 'the next tile is refused, and so is this one once the pointer comes back to it');
+  ctx.placedAt = 'couch|5|5'; ctx.propHoverMemo = null; ctx.free = true;
+  A.eq(at(5, 5).v.ok, true, 'after UNDO the free spot is offered at once');
+  A.ok(/placedAt = \[propType, d\.cur\.tx, d\.cur\.ty\]\.join\('\|'\);/.test(fn('commitPropStamp')) && /placedAt = \[propType, hoverTile\.tx, hoverTile\.ty\]\.join\('\|'\);/.test(fn('commitRow')), 'a piece and a row both remember where the pointer stood');
+}
+
 A.report('build-mode-easy.test');

@@ -487,7 +487,10 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 body.refit-on .refit-overlay:has(> .wf-panel) {
   & > .build-coach:not(.is-urgent) { display: none; }
   & > .build-coach.is-urgent { right: min(57%, 760px); }
+  & > .refit-guide { z-index: 9; }   /* the quick guide covers the panel too, never half of it */
 }
+/* PICK WHAT GOES HERE is open: only its own pieces are keys, the same pictures under them would drop the pulled belt (1–8 still hold a piece) */
+.refit-overlay:has(.refit-droppick) .refit-hotbar { display: none; }
 body.refit-on .refit-overlay > .wf-panel {
   --wf-edge: #a4c2dd36;
   --wf-light: inset 0 1px #ffffff18;

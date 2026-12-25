@@ -84,9 +84,15 @@
       document.body.appendChild(hint);
     }
   }
+  let cineRoom = null;   // the room the full view was opened in
   function toggleCinema() {
     const g = $('#screen-game'); if (!g || !g.classList.contains('active')) return;
     const on = g.classList.toggle('cinema');
+    if (typeof RoomScope !== 'undefined') {
+      if (on) cineRoom = RoomScope.activeRoomId();
+      // ‹ ALL ROOMS was pressed in the full view: the whole station was framed for the full screen, so it is framed again for the smaller stage
+      else if (cineRoom && !RoomScope.activeRoomId()) RoomScope.setRoom(null);
+    }
     const hint = $('#wr-cine-hint'); if (hint) hint.style.display = on ? 'block' : 'none';
     const b = $('.cam-cine');
     if (b) {
