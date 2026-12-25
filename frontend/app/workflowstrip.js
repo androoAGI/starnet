@@ -427,7 +427,8 @@ const WorkflowStrip = (() => {
       // A row in Crew names the step that ran. It may no longer be the last one.
       next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
-      next.mode = result && !M.simple(l) ? 'final' : !result && !id && next.others?.[next.tasks[next.i].id] ? 'instructions' : 'step';
+      // Words that are not saved open where they stand, not behind the output of the last run.
+      next.mode = result && !M.simple(l) ? 'final' : !result && !id && !picked && (next.dirty || next.others?.[next.tasks[next.i].id]) ? 'instructions' : 'step';
       next.showTest=false;next.received=false;next.testTo=null;
       next.emptyOutput=!!(result||id||picked);next.pin=null;next.requestResult=!!result;
       if(!next.dirty)trials?.reset(next);
@@ -1802,7 +1803,7 @@ const WorkflowStrip = (() => {
             const hit=M.target([l],matchKeys.get(l.key));
             if (hit) return loadLine(l,hit.index,hit.result);
           }
-          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l);
+          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l,drafts.get(l?.key)?.i);
           if (routeMode(l)==='past' && !d.dirty && unsent(l.key) && !running()) inbox();
           return;
         }
