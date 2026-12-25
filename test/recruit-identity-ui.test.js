@@ -67,8 +67,8 @@ A.ok(/duplicateAgentName/.test(ui), 'crew roster duplicate labels include a stab
 A.ok(/duplicateAgentName/.test(chat), 'COMMS duplicate labels include a stable secondary id');
 /* CUSTOM CLASS (12-24): the bar of the class list stood over the form, and a letter in its search or a filter drew the page again: the name and
    the job typed in the form were gone. A form of RECRUIT has no such bar; the list, and the task library, keep theirs. */
-A.eq([['agents', 'build'], ['agents', 'grid'], ['recipes', 'grid'], ['recipes', 'launch']].map(p => bay.marks(...p)['mkt-classform']), [true, false, false, false], 'only a form of RECRUIT is marked');
-A.ok(/:is\(\.mkt-firstvalue,\.mkt-classform\) :is\(\.mkt-lanes,\.mkt-lanes-lbl,\.mkt-import,\.mkt-search\),\.mkt-classform \.mkt-bar\{display:none\}/.test(read('frontend/css/workhub.css')), 'and the mark takes the search, the filters and IMPORT AGENT away');
+A.eq([['agents', 'build'], ['agents', 'grid'], ['recipes', 'grid'], ['recipes', 'launch'], ['recipes', 'recipesave']].map(p => bay.marks(...p)['mkt-classform']), [true, false, false, false, true], 'the forms of RECRUIT are marked, and the one that writes a task: its words were lost the same way');
+A.ok(/:is\(\.mkt-firstvalue,\.mkt-classform\) :is\(\.mkt-lanes,\.mkt-lanes-lbl,\.mkt-import,\.mkt-search\),\.mkt-classform \.mkt-bar\{display:none!important\}/.test(read('frontend/css/workhub.css')), 'and the mark takes the search, the filters and IMPORT AGENT away, also where a wide library lays its bar out as a grid');
 
 A.ok(/floorDisplayName/.test(world) && /\[/.test(world), 'floor hover labels disambiguate historical duplicate names without renaming them');
 A.ok(/serializeAgentLite[\s\S]{0,180}name:\s*a\.name/.test(app), 'the distinct summoned display name persists in the saved roster');

@@ -142,6 +142,7 @@ const ProjectHome = (() => {
     const signature = JSON.stringify([data.crew, data.project.preferredAgents, data.project.blessed]);
     if ((!crewDirty || !data.project.blessed) && crewList.dataset.signature !== signature) {
       if (!data.project.blessed) { crewDirty = false; panel.querySelector('.ph-crew-note').textContent = ''; }
+      const at = document.activeElement, ticked = at?.parentNode?.parentNode === crewList ? at.value : '';   // every tick saves and draws the list again: the keyboard stays on its row
       crewList.replaceChildren(); crewList.dataset.signature = signature;
       const roster = new Map((App.agents?.() || []).map(a => [a.id, a]));
       for (const agent of data.crew.filter(a => a.id !== 'agent')) {
@@ -158,6 +159,7 @@ const ProjectHome = (() => {
         const spec = member?.specialtyId && typeof Specialties !== 'undefined' && Specialties.get(member.specialtyId);
         if (spec?.name && spec.name.toUpperCase() !== agent.name.toUpperCase()) identity.appendChild(el('span', 'ph-role', spec.name));
         label.append(identity, input); crewList.appendChild(label);
+        if (ticked === agent.id) input.focus({ preventScroll: true });
       }
       if (!crewList.children.length) crewList.appendChild(el('p', 'ph-empty', 'Recruit agents on the station to choose your preferred crew.'));
       countCrew();

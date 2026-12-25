@@ -11830,7 +11830,7 @@ const Chat = (() => {
 
     // "YES" TO AN OFFER IS A GO: when the agent's last reply offered to do work ("want me to draft it?") a bare
     // "yes" / "sure" / "do it" is the directive itself — classified as chat it ran tool-less and could only promise.
-    const priorAgentTurn = (() => { for (let i = ws.history.length - 2; i >= 0; i--) { const m = ws.history[i]; if (m && m.role === 'assistant') return typeof m.content === 'string' ? m.content : ''; if (m && m.role === 'user') return ''; } return ''; })();
+    const priorAgentTurn = (() => { for (let i = ws.history.lastIndexOf(retryDirectiveTurn) - 1; i >= 0; i--) { const m = ws.history[i]; if (m && m.role === 'assistant') return typeof m.content === 'string' ? m.content : ''; if (m && m.role === 'user') return ''; } return ''; })();
     const isTask = recoveryResume || !!pending || Classify.isTaskDirective(text, { priorAgentTurn });
     // the WORDS of a "yes" are not the work: the task is the agent's offer it accepted. So an accepted offer runs WITH
     // tools, but never feeds what reads the Commander's own wording (the profile, the recurring-job miner, the intent

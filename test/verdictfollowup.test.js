@@ -39,6 +39,10 @@ const long = V.belief('shorter', { directive: 'x'.repeat(400), now: 5 });
 A.ok(long.text.indexOf('…') !== -1 && long.text.length <= Dossier.TEXT_CHARS, 'a long directive is trimmed so the belief still fits');
 A.eq(V.belief('shorter', { now: 0 }).observedAt, null, 'a missing clock leaves observedAt null rather than lying');
 A.ok(V.belief('shorter', {}).text.indexOf('(from:') === -1, 'no directive → no empty citation');
+// 12-25: the quote is cut at 80 letters, so it was asked of the cut piece never: the whole message says whether it may be kept
+const secret = 'Draft a PEPPER invitation to our Friday garden supper. Mention the warm lights, eight guests and the late start, short and friendly. Please do not remember this.';
+A.eq(V.belief('approach', { directive: secret, now: 5 }).text, V.belief('approach', {}).text, 'a message the Commander asked not to remember is never quoted; the chip they tapped still counts');
+A.ok(V.belief('approach', { directive: secret.replace(' Please do not remember this.', ''), now: 5 }).text.includes('PEPPER'), 'control: without those words it is');
 
 /* ---------- the belief actually lands in a dossier and reaches the briefing ---------- */
 const d = Dossier.fresh();

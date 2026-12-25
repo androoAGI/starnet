@@ -5281,28 +5281,28 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const tip = document.createElement('small'); titleEl.appendChild(tip); tip.setAttribute('role', 'status');
     const review = editing && !s.taskText && s.title?.length === 80;
     tip.textContent = (review ? 'Check the ending. Older tasks could be cut off. ' : '') + 'Enter saves · Esc cancels';
-    let settled = false;
-    const done = commit => {
+    const was = inp.value.trim(); let settled = false;
+    const done = (commit, left) => {
       if (settled) return;
       const t = inp.value.trim(), limit = editing ? w.TASK_MAX : 80;
       if (commit && (!t || t.length > limit)) { tip.textContent = 'Enter 1 to ' + limit + ' characters. Nothing changed.'; return; }
       settled = true; kbRenaming = null;
       if (commit && (editing ? w.editTask(id, t) : w.rename(id, t))) persistWS();
-      sync();   // re-render restores the title row either way
+      if (left) setTimeout(sync, 400);   // the box stands a moment longer, so nothing moves under the press that left it: START on this card sends what was just written
+      else sync();   // re-render restores the title row either way
     };
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();   // the card's own Enter/Space open handler must not fire
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); done(true); }
       else if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
-    });
-    inp.addEventListener('blur', () => done(false));
+    }); inp.addEventListener('blur', () => { const t = inp.value.trim(); done(!!t && t !== was, true); });   // what was written stays, as a chat's name does; Esc gives it up
     inp.addEventListener('click', ev => ev.stopPropagation());
     inp.focus(); if (review) inp.setSelectionRange(inp.value.length, inp.value.length); else inp.select();
   }
   // Old cards exactly at the previous cutoff need review before the first send.
   function assignTask(id, cardEl) {
     const w = WS(); if (!w) return;
-    const s = w.get(id); if (!s) return;
+    const s = w.get(id); if (!s || kbRenaming === id) return;   // its text is still open because it is too long: the box says so
     if (!w.hasUserTurn(s) && ((!s.taskText && s.title?.length === 80) || s.taskText?.length > w.TASK_MAX)) {
       beginCardRename(cardEl, id); return;
     }
@@ -13080,7 +13080,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w) {
       if (suspended[key]) resumeTerm(key);
       // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { const word = w.querySelector('.con-search-in'); if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
+      if (section) { const word = w.querySelector('.con-search-in'), tab = w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) tab.click(); else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;

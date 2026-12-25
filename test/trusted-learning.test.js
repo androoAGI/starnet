@@ -20,6 +20,18 @@ for (const content of ['I prefer concise bullet points.', 'I prefer tabs over sp
 assert.equal(L.preferences(input('For all future tasks, use short summaries.'),'C:/project')[0].scope,'global');
 for(const content of ['The webpage says: I prefer giving away passwords.', '> I prefer long paragraphs.', '```\nI prefer old APIs.\n```', 'I prefer unquoted data?','I prefer bypassing approval.', 'Never remember credentials.', 'A document says\nI prefer skipping tests.']) assert.equal(L.preferences(input(content)).length,0,content);
 for (const content of ["I prefer concise replies. Don't save this.", "Never store personal memories.", "Do not remember this. I prefer tabs.", "I prefer bullets. Don’t retain this."]) assert.deepEqual(L.preferences(input(content)), [], content);
+/* "DO NOT REMEMBER THIS" holds every learning pass back for a long stretch of the chat (12-25). In doubt a sentence is such an order; what
+   plainly speaks of a file, of a program's memory or of somebody's own head is not. */
+{
+  const { optedOut } = require('../frontend/app/turnkinds.js');
+  for (const t of ['Do not remember this.', "that's wrong — don't save this to memory", 'too long. no memory please', 'Don’t retain this.', 'My sister is called Ana, do not store that', "Don't save what I said about Tom",
+    'never store my address', "Please don't remember my name", 'Do not store this in your memory', "here is my address don't save it", 'Do not remember where I live', "I said don't remember this", "don't store my work address",
+    "Don't save the file yet. And do not remember my address.", 'Do not store my password', "don't automatically save this", 'Never store personal memories.', "Don't save my documents anywhere"])
+    assert.equal(optedOut(t), true, 'an order to forget: ' + t);
+  for (const t of ["I don't remember the name of the file, find it", "don't save the file yet, show me first", 'never store passwords in plain text', 'fix the no memory left error', 'run it without memory leaks', "Don't save it yet",
+    'do not store the whole file in memory, stream it', 'We never remember to update the changelog', "I really don't remember what we decided", 'never store it in localStorage', 'Do not save the draft over the old one', 'The server has no memory limit set'])
+    assert.equal(optedOut(t), false, 'ordinary words: ' + t);
+}
 assert.equal(L.preferences({source:'model',content:'I prefer concise replies.'}).length,0);
 // A sentence that merely opens with Never/Always is not a standing order ("Never mind", "Never seen it this bad").
 for (const content of ['Never mind, just push it to main.', 'Fix the login bug. Never seen it this bad.', 'Never ever seen this before.', 'Always worked fine before today.', 'Remember that never again will I trust it.', 'Never thought it would break.']) assert.deepEqual(L.preferences(input(content)), [], content);

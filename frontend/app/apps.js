@@ -141,8 +141,9 @@
     return name + ' runs on ' + profile.name + ', which cannot build or change StarNet apps. Give ' + (wire.name || name) + ' another model, then try again. What you typed stays here.';
   }
   // What COMMS shows under the person's name is what they asked for. How an app is built goes to the agent beside it: the station knows these
-  // two openings and adds it to the run's own note (requestNote in sidecar/tools/builtin/apps.js). The id stands here only when two apps share the name.
-  const named = (a) => '"' + a.name + '"' + (list.some((x) => x.id !== a.id && x.name === a.name) ? ' (app id: ' + a.id + ')' : '');
+  // two openings and adds it to the run's own note (requestNote in sidecar/tools/builtin/apps.js). The id always stands here:
+  // the name can be changed, or given to a second app, while this chat goes on.
+  const named = (a) => '"' + a.name + '" (app id: ' + a.id + ')';
   const buildText = (a, what) => 'Build my new StarNet app ' + named(a) + '.\n\n' + what;
   const changeText = (a, what) => 'Change my StarNet app ' + named(a) + ': ' + what;
 

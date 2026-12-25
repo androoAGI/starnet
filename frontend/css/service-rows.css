@@ -88,7 +88,7 @@
   }
 }
 /* one key is asked at a time: the second part waits while the first one's field is open */
-#terms #cc-list .cc-service:has(.cc-key-open) > .cc-card + .cc-card { display: none; }
+#terms #cc-list .cc-service > .cc-card:first-child:not([hidden], .con-miss):has(.cc-key-open) + .cc-card { display: none; }
 #terms #cc-list .cc-details:not([open]) ~ .cc-acts .cc-token { display: none; }
 #terms #cc-list .cc-acts .cc-token { width: auto; }
 #terms #cc-list .cc-acts .cc-token.refit-primary { min-width: min(161px, 100%); }

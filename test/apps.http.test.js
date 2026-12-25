@@ -146,21 +146,24 @@ async function model() {
       const page = appsPage({ apps: (await fx.json('GET', '/api/apps')).body.apps }); await page.ui.load();
       const app = page.ui.list().find((a) => a.name === 'Tide "Board"');
       A.ok(page.ui.change(app.id, 'show the tides').ok, 'BUILD is sent');
-      A.eq(page.sent[0], 'Build my new StarNet app "Tide "Board"".\n\nshow the tides', 'the chat gets what the person asked for, and nothing else');
+      A.eq(page.sent[0], 'Build my new StarNet app "Tide "Board"" (app id: ' + app.id + ').\n\nshow the tides', 'the chat gets what the person asked for, and nothing else');
       const built = await ask([user(page.sent[0])]);
       A.eq([built.words, misses(built.note, app.id)], [page.sent[0], []], 'the model is sent every instruction, the id and the date in the note of the run');
       app.builtAt = 1; page.ui.change(app.id, 'make it blue');
       const later = [user(page.sent[0]), { role: 'assistant', content: 'It shows the tides.' }, user(page.sent[1])];
-      A.eq(page.sent[1], 'Change my StarNet app "Tide "Board"": make it blue', 'CHANGE says what the person typed');
+      A.eq(page.sent[1], 'Change my StarNet app "Tide "Board"" (app id: ' + app.id + '): make it blue', 'CHANGE says what the person typed');
       A.eq(misses((await ask(later)).note, app.id), [], 'a change is sent the instructions too');
       A.eq(misses((await ask(later.concat({ role: 'assistant', content: 'Done.' }, user('make the letters bigger')))).note, app.id), [], 'and so is a later message of the same chat, as when they stood in the first one');
       await fx.json('POST', '/api/apps/rename', { id: app.id, name: 'Sea' });
       A.eq(misses((await ask(later)).note, app.id), [], 'and after a rename');
+      // the words of a chat outlive the name they were written with: a second app may carry it by now (12-25: the note then named that one)
+      const heir = (await fx.json('POST', '/api/apps', { name: 'Tide "Board"' })).body.app; A.ok(heir.id !== app.id, 'control: another app has the first name now');
+      A.eq(misses((await ask(later)).note, app.id), [], 'a message of the first app\'s chat still changes the first app');
       const twin = (await fx.json('POST', '/api/apps', { name: 'Sea' })).body.app;
       const two = appsPage({ apps: (await fx.json('GET', '/api/apps')).body.apps }); await two.ui.load(); two.ui.change(twin.id, 'show ships');
       A.ok(two.sent[0].startsWith('Build my new StarNet app "Sea" (app id: ' + twin.id + ').'), 'two apps of one name: the words say which: ' + two.sent[0]);
       A.eq(misses((await ask([user(two.sent[0])])).note, twin.id), [], 'and so does the note');
-      A.eq([/STARNET APP "/.test((await ask([user('Build my new StarNet app "Nowhere".\n\nx')])).note), /STARNET APP "/.test((await ask([user('Write a short list of tides')])).note)], [false, false], 'an app the station does not have, or any other request, gets no such note');
+      A.eq([/STARNET APP "/.test((await ask([user('Build my new StarNet app "Nowhere" (app id: nowhere).\n\nx')])).note), /STARNET APP "/.test((await ask([user('Write a short list of tides')])).note)], [false, false], 'an app the station does not have, or any other request, gets no such note');
     } finally { m.server.closeAllConnections(); m.server.close(); }
     const bad = await fx.json('POST', '/api/apps/schedule', { id: '../x', every: 'every 1h', task: 't' });
     A.eq(bad.status, 400, 'a bad app id is refused');

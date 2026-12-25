@@ -205,6 +205,12 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
     refuse = true; await set('finn', false); refuse = false;
     assert.equal(note(), 'Not saved. The station did not answer. Choose again to retry.');
     await poll(); assert.equal(on(), 'mira,finn', 'a refused choice is drawn back to the crew the station kept');
+    // every tick is saved and draws the list again: the keyboard stays on the agent it ticked
+    let at = null; const focus = Element.prototype.focus; Element.prototype.focus = function () { at = this; };
+    Object.defineProperty(ctx.document, 'activeElement', { configurable: true, get: () => at });
+    at = boxes().find(b => b.value === 'finn'); const was = at; await set('finn', false);
+    assert.ok(at !== was && at === boxes().find(b => b.value === 'finn') && at.checked === false, 'the drawn-again box of the same agent has the keyboard');
+    at = null; await set('finn', true); assert.equal(at, null, 'a list the keyboard is not in does not take it'); Element.prototype.focus = focus;
     go = later(); set('mira', false); const last = set('finn', false); ctx.controller.close(); go(); await last;
     assert.deepEqual(stored, [], 'a tick made right before leaving is kept too');
     ctx.controller.close();

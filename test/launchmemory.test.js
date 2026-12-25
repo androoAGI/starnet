@@ -85,7 +85,7 @@ A.ok(/LaunchMemory\.reset\(\)/.test(appSrc), 'the new-hero reset clears LaunchMe
 /* ---------- from a task's page to its schedule form: what the page only drew is not what the person typed ---------- */
 {
   const src = mkt.match(/function typedNow\(id\) \{[\s\S]*?\n  \}/)[0];
-  const el = (key, value, conn) => ({ dataset: { key }, value, matches: s => !!conn && s === '.mkt-p-conn' });
+  const el = (key, value, conn, set) => ({ dataset: set ? { key, set } : { key }, value, matches: s => !!conn && s === '.mkt-p-conn' });
   const read = (page, fields) => {
     const at = { dataset: { id: 'trip' }, matches: s => s === (page ? '.mkt-launch-options' : '.mkt-launch-form') };
     const stage = { querySelector: s => (at.matches(s) ? at : null), querySelectorAll: s => (s === '.mkt-p-in' ? fields : []) };
@@ -95,6 +95,11 @@ A.ok(/LaunchMemory\.reset\(\)/.test(appSrc), 'the new-hero reset clears LaunchMe
   A.eq(read(true, [el('where', ''), el('pace', 'a good balance'), el('mail', '', true)]), {}, 'an untouched page: the last inputs and a suggestion\'s values still fill the form');
   A.eq(read(true, [el('where', 'Lisbon'), el('pace', 'slow')]), { where: 'Lisbon', pace: 'slow' }, 'what was typed on the page goes along');
   A.eq(read(true, [el('where', ''), el('pace', '')]), { pace: '' }, 'a default the person took out stays out');
+  // 12-25: three days, then 24 hours again on purpose: the schedule went back to the three days of last time
+  A.eq(read(true, [el('where', '', false, '1'), el('pace', 'a good balance', false, '1')]), { where: '', pace: 'a good balance' }, 'the default chosen on purpose, or a field emptied on purpose, is an answer');
+  const wire = mkt.slice(mkt.indexOf('function wireLaunchForm('), mkt.indexOf('hydrateConnectorSelects(stage, paintPreview);'));
+  A.ok(/addEventListener\('input', \(\) => \{ inp\.dataset\.set = '1';/.test(wire) && /if \(hidden\) hidden\.dataset\.set = '1';/.test(wire), 'typing in a field and tapping a choice both say so');
+  A.ok(mkt.includes(`paramControlHTML(p, typed.vals[p.key]).replace('mkt-p-in"', 'mkt-p-in" data-set="1"')`), 'and it is still said after the page was drawn again');
   A.eq(read(false, [el('where', ''), el('pace', 'a good balance')]), { where: '', pace: 'a good balance' }, 'the form itself showed the last inputs already: there an emptied field stays empty');
 }
 

@@ -2097,7 +2097,7 @@
           '<span class="mc-state" style="color:' + state[0] + '">' + state[1] + '</span></div>' +
         '<div class="mc-url dim">agents read it as <code>' + esc(k.envVar) + '</code>' + docs + '</div>' +
         (op ? '<div class="mc-url dim">from <code>' + esc(k.ref) + '</code>' + (k.refReady && k.refReadAt ? ' · read ' + kyReadAgo(k.refReadAt) : '') + '</div>' +
-          (k.refError && !notYet ? '<div class="mc-url" style="color:' + (k.refReady ? 'var(--gold)' : 'var(--bad)') + '">' + esc(k.refError) + '</div>' : '') : '') +
+          (k.refError && !notYet ? '<div class="mc-url ' + (k.refReady ? 'warn' : 'bad') + '" style="color:' + (k.refReady ? 'var(--gold)' : 'var(--bad)') + '">' + esc(k.refError) + '</div>' : '') : '') +
         // THE UNATTENDED GRANT, stated plainly. `enabled` = an agent may spend this while you watch;
         // this second switch = ...and while you don't (cron, Night Shift, a Telegram message). Default OFF
         // and never inferred, so pasting a key can't silently change what happens overnight.

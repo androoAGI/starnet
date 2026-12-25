@@ -32,14 +32,12 @@ const GUIDE = [
 /* requestNote(apps, texts) -> how an app asked for in the APPS window is built or changed, for the run's <run_context> note
    (beside DomainTask.prompt, which also knows a request by its words). '' when the chat asks for no app the station has.
    COMMS shows the Commander's own sentence; until 0.17.0 this text stood in it, under their name. `texts` are their messages,
-   newest first: every later message of the app's chat has the note too, as it had the first message. The page adds the id
-   only when two apps share the name. */
-const REQUEST = /^(?:Build my new|Change my) StarNet app "([^\n]*?)"(?: \(app id: ([a-z0-9-]+)\))?[.:]/;
+   newest first: every later message of the app's chat has the note too, as it had the first message. */
+const REQUEST = /^(?:Build my new|Change my) StarNet app "([^\n]*?)" \(app id: ([a-z0-9-]+)\)[.:]/;
 async function requestNote(apps, texts) {
   const m = (texts || []).map(t => REQUEST.exec(String(t))).find(Boolean);
   if (!m) return '';
-  let id = m[2] || '';
-  if (!id) { const same = (await apps.list()).filter(a => a.name === m[1]); id = same.length === 1 ? same[0].id : require('../../apps.js').slugify(m[1]); }   // renamed since: its id keeps the first name
+  const id = m[2];
   try { await apps.need(id); } catch (_) { return ''; }
   return '\n\nSTARNET APP "' + m[1] + '" (app id: ' + id + '), asked for in the APPS window. ' +
     'Use the app tools (find them with tool.search "app") and read it first with app.read. ' +

@@ -5638,6 +5638,7 @@ const App = (() => {
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true); }   // it ends the naming, not the window behind it
     });
     input.addEventListener('blur', () => finish(true));
+    if (document.activeElement !== input) finish(false);   // its row is folded away meanwhile: a field nobody can type in must not hold the list
   }
   // the archived reveal: a QUIET footer line at the END of the sessions list (the rail head stays
   // SESSIONS/PROJECTS + NEW, nothing else). Shown only when ≥1 stream is archived; flips the rail

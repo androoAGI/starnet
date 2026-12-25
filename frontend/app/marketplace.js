@@ -586,7 +586,7 @@ const Marketplace = (() => {
   function renderStage() {
     const stage = root && root.querySelector('#mkt-stage'); if (!stage) return;
     root.classList.toggle('mkt-firstvalue', view === 'firstvalue');
-    root.classList.toggle('mkt-classform', tab !== 'recipes' && view !== 'grid');   // a search or a filter draws the page again, and what was typed in the form was gone
+    root.classList.toggle('mkt-classform', view === 'recipesave' || (tab !== 'recipes' && view !== 'grid'));   // a search or a filter draws the page again, and what was typed in the form was gone
     const draftButton = root.querySelector('.mkt-from-notes');
     if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← TASK LIBRARY' : 'DRAFT FROM NOTES';
     if (firstValueForm) { firstValueForm.destroy(); firstValueForm = null; }
@@ -1331,7 +1331,7 @@ const Marketplace = (() => {
     const custActs = '<div class="mkt-cta-row">' + tweakBtn + exportBtn + '</div>';
     const intakeRows = intakeRowsHTML(r, typed.picks);
     const field = p => '<label class="mkt-lbl mkt-p-lbl"><span class="mkt-p-lbl-t">' + esc(p.label) +
-      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + paramControlHTML(p, typeof typed.vals[p.key] === 'string' ? typed.vals[p.key] : p.default || '') + '</label>';
+      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + (typeof typed.vals[p.key] === 'string' ? paramControlHTML(p, typed.vals[p.key]).replace('mkt-p-in"', 'mkt-p-in" data-set="1"') : paramControlHTML(p, p.default || '')) + '</label>';
     const requiredFields = (r.params || []).filter(p => p.required).map(field).join('');
     const optionalFields = (r.params || []).filter(p => !p.required).map(field).join('');
     const tabs = ['Options', 'Workflow', 'Reuse'].map((label, i) =>
@@ -3045,14 +3045,14 @@ const Marketplace = (() => {
 
   /* What is typed and picked on the page right now, for this same task: going from the task's page to its schedule and back, or drawing
      the form again, starts from it and never from an empty field. A list of services that is still loading is not an answer, and a field
-     of the task's page that still says what the page wrote there (nothing, or the task's own default) leaves room for the last inputs. */
+     of the task's page that nobody touched (it says nothing, or the task's own default) leaves room for the last inputs. */
   function typedNow(id) {
     const stage = root && root.querySelector('#mkt-stage'), vals = {}, picks = {};
     const at = stage && (stage.querySelector('.mkt-launch-form') || stage.querySelector('.mkt-launch-options'));
     if (!at || at.dataset.id !== id) return { vals, picks };
     const page = at.matches('.mkt-launch-options'), own = {};
     if (page) for (const p of (Recipes.get(id) || {}).params || []) own[p.key] = p.default || '';
-    stage.querySelectorAll('.mkt-p-in').forEach(el => { const key = el.dataset.key; if (key && (el.value || !el.matches('.mkt-p-conn')) && !(page && el.value === own[key])) vals[key] = el.value; });
+    stage.querySelectorAll('.mkt-p-in').forEach(el => { const key = el.dataset.key; if (key && (el.value || !el.matches('.mkt-p-conn')) && !(page && el.value === own[key] && !el.dataset.set)) vals[key] = el.value; });
     stage.querySelectorAll('.mkt-intake').forEach(row => { const sel = row.querySelector('.mkt-intake-opt.sel'); if (row.dataset.dim && sel) picks[row.dataset.dim] = sel.dataset.val || ''; });
     return { vals, picks };
   }
@@ -3218,7 +3218,7 @@ const Marketplace = (() => {
     const pvHead = stage.querySelector('.mkt-r-pv-head');
     if (pvHead) pvHead.addEventListener('click', () => { launchPreviewOpen = !launchPreviewOpen; sfx('click'); renderStage(); });
 
-    stage.querySelectorAll('.mkt-p-in').forEach(inp => inp.addEventListener('input', () => { inp.classList.remove('mkt-bad'); paintPreview(); }));
+    stage.querySelectorAll('.mkt-p-in').forEach(inp => inp.addEventListener('input', () => { inp.dataset.set = '1'; inp.classList.remove('mkt-bad'); paintPreview(); }));
     stage.querySelectorAll('select.mkt-p-in').forEach(sel => sel.addEventListener('change', paintPreview));
     // CHOICE chips: single-select per row, writing through the hidden input the collector reads.
     stage.querySelectorAll('.mkt-p-chips').forEach(rowEl => {
@@ -3228,6 +3228,7 @@ const Marketplace = (() => {
         rowEl.querySelectorAll('.mkt-p-chip').forEach(b => b.classList.remove('sel'));
         if (!already) { btn.classList.add('sel'); if (hidden) hidden.value = btn.dataset.val || ''; }
         else if (hidden) hidden.value = '';                   // tapping the selected chip clears it
+        if (hidden) hidden.dataset.set = '1';   // the default picked on purpose is an answer too
         rowEl.classList.remove('mkt-bad');
         sfx('click'); paintPreview();
       }));

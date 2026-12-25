@@ -427,8 +427,15 @@
     return false;
   }
 
+  // An order to forget holds learning back for a long stretch of the chat. In doubt a sentence is one; only what plainly speaks of a file, of
+  // a program's memory or of somebody's own head is taken out before it is asked ("don't save the file yet", "I don't remember its name").
   const OPT_OUT = /\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i;
-  function optedOut(text) { return OPT_OUT.test(String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'")); }
+  const NO_ORDER = [/\b(?:i|we|they|people|users|customers)\s+(?:(?:still|really|honestly|just|also|actually)\s+)?(?:do not|don't|never)\s+(?:(?:even|ever|really|quite)\s+)?remember\b/gi,
+    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:the\s+(?:\w+\s+)?)?(?:files?|folders?|drafts?|changes|edits|images?|pages?|versions?)\b/gi,
+    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:it|this|that|them|anything)\s+(?:yet|until|before)\b/gi,
+    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:\w+\s+){1,3}?in\s+(?:plain|clear|localstorage|the\s+(?:repo|code))\b/gi,
+    /\b(?:no|without)\s+memory\s+(?:left|errors?|limits?|leaks?|available)\b/gi];
+  function optedOut(text) { return OPT_OUT.test(NO_ORDER.reduce((t, re) => t.replace(re, ' '), String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'"))); }
 
   return {
     TURN_ID_RE, isTurnId, runTurnId, phoneTurnId, ownMint, mintTurnId,

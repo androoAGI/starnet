@@ -100,6 +100,7 @@
 .term.ws-docked .ws-strip .sp-time select { flex: 0 0 auto; width: max(62px, 4em); text-align: center; }
 .ws-strip .sp .sp-mode-select { max-width: 100%; }
 .ws-strip .sp :is(.sp-lbl,.sp-tz,.sp-hint,.sp-note) { font-size: 16px; line-height: 1.2; text-transform: none; letter-spacing: normal; color: var(--text); }
+.ws-strip .sp .sp-note.warn { color: var(--gold); }
 .ws-strip .sp .sp-time .sp-lbl:first-child { color: inherit; font-size: inherit; }
 .ws-strip .sp .sp-time .sp-lbl:first-child::first-letter { text-transform: uppercase; }
 .ws-strip .sp .sp-days { flex-wrap: wrap; }

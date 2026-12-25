@@ -4,7 +4,7 @@
 .fv-form [hidden]{display:none!important}
 .fv-sources{border:0;margin:0;padding:0}
 .fv-sources legend{padding:0 0 7px}
-:is(.mkt-firstvalue,.mkt-classform) :is(.mkt-lanes,.mkt-lanes-lbl,.mkt-import,.mkt-search),.mkt-classform .mkt-bar{display:none}
+:is(.mkt-firstvalue,.mkt-classform) :is(.mkt-lanes,.mkt-lanes-lbl,.mkt-import,.mkt-search),.mkt-classform .mkt-bar{display:none!important}
 .wh-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
 .wh-header h2{margin:5px 0;font-size:24px}
 .wh-eyebrow{font-size:12px;letter-spacing:2px;color:var(--gold)}

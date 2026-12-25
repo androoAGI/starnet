@@ -52,5 +52,38 @@ function page() {
   const p = page(); p.rename('w1'); p.chats[0].title = 'Autumn'; p.rail.renderRail(); p.field().dispatchEvent(Dom.event('blur'));
   A.eq(p.shown(), ['Autumn', 'Flyer'], 'nothing typed: leaving the field does not put the old name back');
 }
+{
+  // the row can be folded away while its menu is open: its field then never gets the keyboard, and never says it lost it
+  const p = page(), make = p.document.createElement; p.document.createElement = tag => { const e = make(tag); if (tag === 'input') e.focus = () => {}; return e; };
+  p.rename('w1'); p.chats[1].title = 'Poster'; p.rail.renderRail();
+  A.eq([p.shown(), p.seen.saves], [['Menu', 'Poster'], 0], 'the list is not held by a field nobody can type in');
+}
+/* THE TEXT OF A TASK (12-25): a card not started yet opens its text with one click. What was rewritten was thrown away when the box was left,
+   and the redraw took the START key from under the press that left it. */
+const ui = readFrontendFile('app/stationui.js');
+function board() {
+  const { document } = Dom.page('<div class="kb-card"><div class="kb-title">Write the menu</div><button class="go">START</button></div>');
+  const make = document.createElement.bind(document); document.createElement = tag => { const e = make(tag); if (tag === 'textarea') { e.select = () => {}; e.setSelectionRange = () => {}; } return e; };
+  const task = { id: 't1', title: 'Write the menu', taskText: 'Write the menu', history: [] }, seen = { syncs: 0, sent: [], later: [] };
+  const W = { TASK_MAX: 60, get: () => task, hasUserTurn: () => false, editTask: (id, t) => { task.taskText = task.title = t; return true; }, rename: () => true, switch() {} };
+  const api = new Function('document', 'WS', 'persistWS', 'sync', 'setTimeout', 'App', 'Chat', 'workConversation', 'present', 'notify', 'sfx', 'let kbRenaming = null;\n' + functionSourceIn(ui, 'beginCardRename') + '\n' + functionSourceIn(ui, 'assignTask') + '\nreturn { beginCardRename, assignTask, held: () => !!kbRenaming };')(
+    document, () => W, () => {}, () => { seen.syncs++; }, fn => { seen.later.push(fn); }, { openWorkstream() {} }, { send: t => seen.sent.push(t) }, () => {}, [], () => {}, () => {});
+  const card = document.querySelector('.kb-card'), box = () => card.querySelector('.kb-rename'); api.beginCardRename(card, 't1');
+  return { task, seen, api, card, box, leave: t => { if (t != null) box().value = t; box().dispatchEvent(Dom.event('blur')); }, press: key => box().dispatchEvent(Dom.event('keydown', { key })) };
+}
+{
+  const b = board(); b.leave('Write the winter menu');
+  A.eq([b.task.taskText, b.api.held(), !!b.box(), b.seen.syncs], ['Write the winter menu', false, true, 0], 'leaving the box keeps the text, and nothing moves under the press');
+  b.api.assignTask('t1', b.card); A.eq(b.seen.sent, ['Write the winter menu'], 'START sends what was just written');
+  b.seen.later.forEach(fn => fn()); A.eq(b.seen.syncs, 1, 'the board is drawn right after');
+}
+{
+  const b = board(); b.leave('x'.repeat(61));
+  A.eq([b.task.taskText, !!b.box(), b.api.held()], ['Write the menu', true, true], 'a text that is too long stays in its box, which says so');
+  b.api.assignTask('t1', b.card); A.eq(b.seen.sent, [], 'and START does not send the old one');
+}
+for (const [what, go] of [['Escape', b => { b.box().value = 'Other'; b.press('Escape'); }], ['an emptied box', b => b.leave('  ')], ['an untouched box', b => b.leave()]]) {
+  const b = board(); go(b); b.seen.later.forEach(fn => fn()); A.eq([b.task.taskText, b.api.held(), b.seen.syncs], ['Write the menu', false, 1], what + ' keeps the task as it was');
+}
 A.ok(/if\(document\.querySelector\('\.ws-rename:not\(\[readonly\]\)'\)\) return;/.test(readFrontendFile('app/crewrail.js')), 'the crew list around the rows waits for the same field');
 A.report('rename-under-redraw');
