@@ -36,6 +36,16 @@ const shown = el => { for (let x = el; x && x.classList; x = x.parentElement) if
   A.ok(!g1.open && g2.open === true && !p.querySelector('.con-hit') && !p.querySelector('.con-miss'), 'afterwards every fold is as the person left it and nothing is marked');
 }
 
+/* ---------- a card in EDIT stays; a field that always stands in a fold of a card is no EDIT ---------- */
+{
+  const p = pane('<div class="cf cf-on" id="edit"><textarea class="cf-ta"></textarea></div><details class="cf-group" id="g"><summary>MEMORY</summary><div class="mc-row" id="mem"><textarea class="cf-ta mc-edit"></textarea></div></details>' +
+    '<div class="sk-card" id="prop"><b>Tidy invoices</b><details><summary>Register task checks (JSON)</summary><textarea class="cf-ta mc-edit"></textarea></details></div>'), $ = s => p.querySelector(s);
+  CS.mark(p, 'zzqx', AGENT);
+  A.eq([shown($('#edit')), shown($('#mem')), shown($('#prop'))], [true, true, false], 'what you are writing stays in sight, also in a card of its own; a proposal is no hit for a word it does not hold');
+  const only = pane('<div class="sk-card"><b>Tidy invoices</b><details><summary>Register task checks (JSON)</summary><textarea class="cf-ta mc-edit"></textarea></details></div>');
+  A.eq([CS.mark(only, 'zzqx', AGENT), CS.mark(only, 'invoices', AGENT), CS.mark(only, 'task checks', AGENT), CS.mark(only, 'zzqx', AGENT)], [false, true, true, false], 'with only a proposal on the page a word that is nowhere is found nowhere');
+}
+
 /* ---------- what is not on the screen is not found; words kept for the search are ---------- */
 {
   const p = pane('<div class="set-row" hidden>secret row</div><select><option>secret choice</option></select><div class="cc-card" data-search="gdrive g suite">Google Workspace</div><div class="cc-card">Stripe</div>');

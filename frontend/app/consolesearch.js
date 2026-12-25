@@ -19,7 +19,8 @@ const ConsoleSearch = (() => {
   const WHOLE = '.cc-card, .sk-card, .ts-bar, .skill-picker, .cf, .cf-card, .ag-cmd-sec, .mc-rec, .ag-growth-hero, .gx-2 > div';
   const HEADS = '.gx-trohead, .sec, .gx-sec, .ms-h, .ag-growth-section-title';
   const WRAPS = '.gx, .con-lane, .ag-setup, .ag-achievements, .cf-group, .cf-group-body';   // a trimmed page is trimmed inside these too
-  const EDITOR = '.cf-ta';   // the field EDIT opens in a card: its words stand in the field, not on the card
+  const EDITOR = '.cf-ta';   // the field EDIT opens in a card: its words stand in the field, not on the card. A field that is always there, in a fold of the card (a skill proposal's task checks), is no EDIT
+  const inEdit = r => [...r.querySelectorAll(EDITOR)].some(t => { const d = t.closest('details'); return !d || d === r || !r.contains(d); });
   const UNREAD = new Set(['option', 'textarea', 'script', 'style', 'template']);
   const plain = s => String(s || '').replace(/\s+/g, ' ').toLowerCase();
 
@@ -72,7 +73,7 @@ const ConsoleSearch = (() => {
     wipe(pane);
     const rows = [...body.querySelectorAll(ROWS)].filter(r => !(r.parentElement && r.parentElement.closest(WHOLE)));
     // data-search carries words that are deliberately not on the screen (a Google Workspace card and "gdrive")
-    const found = rows.filter(r => r.querySelector(EDITOR) || plain(r.textContent + ' ' + ((r.dataset && r.dataset.search) || '')).includes(q));
+    const found = rows.filter(r => inEdit(r) || plain(r.textContent + ' ' + ((r.dataset && r.dataset.search) || '')).includes(q));
     const loose = [];
     find(body, q, new Set(rows), loose);
     const all = plain(page.label).includes(q) || (!found.length && !loose.length && q.length > 2 && plain(page.words).includes(q));
