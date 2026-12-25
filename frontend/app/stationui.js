@@ -7609,23 +7609,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Read-only server facts, grouped by the payers the current station routes can use. No client-side admission rule.
   function effectiveLimitsHtml(effective) {
     if (!effective || !Array.isArray(effective.rows) || !Array.isArray(effective.classes)) return '<div class="dim">effective limits unavailable</div>';
-    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' };
+    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' }, whose = { saved: 'Set by you', default: 'Default', env: 'Set by an environment variable', unknown: 'Not known' };
     const valueText = row => {
       if (typeof row.value !== 'number' || !Number.isFinite(row.value)) return 'unavailable';
       if (row.value === 0 && row.zero === 'off') return 'off';
-      if (row.value === 0 && row.zero === 'inherit') return 'station policy';
-      if (row.value === 0 && row.zero === 'wallet') return 'reported wallet';
-      return (row.unit === 'USD' || row.unit.indexOf('USD/') === 0 ? '$' : '') + row.value.toLocaleString('en-US') + (row.unit === 'USD' ? '' : ' ' + row.unit.replace('USD/', 'per '));
+      if (row.value === 0 && (row.zero === 'inherit' || row.zero === 'wallet')) return row.zero === 'wallet' ? 'what your credits hold' : 'same as the station';
+      if (/^ms\b/.test(row.unit)) return (row.value % 60000 ? (row.value / 1000).toLocaleString('en-US') + ' seconds' : row.value / 60000 + (row.value === 60000 ? ' minute' : ' minutes')) + row.unit.slice(2).replace('/', ' per ');
+      return (/^USD/.test(row.unit) ? '$' : '') + row.value.toLocaleString('en-US') + (/^(USD|count)$/.test(row.unit) ? '' : ' ' + row.unit.replace('USD/', 'per ').replace(/\//g, ' per '));
     };
     return effective.classes.map(cls => {
-      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0);
-      if (!rows.length) return '';
-      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.map(r => {
-        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(r.nextValue.toLocaleString('en-US')) + '; after restart)</span>' : '';
+      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0), built = rows.filter(r => !r.editable); if (!rows.length) return '';
+      const line = r => {
+        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(valueText({ ...r, value: r.nextValue })) + '; after restart)</span>' : '';
         const media = r.group === 'spending' && (cls === 'subscription' || cls === 'local') ? ' Paid images only; chat calls spend no dollars.' : '';
         return '<div class="set-row"><span>' + esc(r.label) + '</span><strong>' + esc(valueText(r)) + '</strong>' + pending + '</div>' +
-          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + '<br>' + esc((r.hint || '') + media) + '</div>';
-      }).join('') + '</div>';
+          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(whose[r.source] || r.source || whose.unknown) + ' · ' + esc(String(r.where || '').replace(/ > /g, ' › ')) + '<br>' + esc((r.hint || '') + media) + '</div>';
+      };   // the limits a person can change stand first
+      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.filter(r => r.editable).map(line).join('') +
+        (built.length ? '<details class="mc-adv set-more"><summary>Limits built into StarNet</summary>' + built.map(line).join('') + '</details>' : '') + '</div>';
     }).join('') || '<div class="dim">No payer is selected yet.</div>';
   }
   function wireBudget(body) {

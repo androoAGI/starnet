@@ -11,7 +11,7 @@
   const policyPayers = field => ALL.filter(c => billing.POLICY[c][field]);
   const APP = 'SETTINGS > APP & BACKUP > Runtime limits';
   const BUDGET = 'SETTINGS > USAGE';
-  const ENV = 'environment variable; restart the app';
+  const ENV = 'changed with an environment variable and a restart';
   function row(key, group, def, extra) {
     const value = Object.assign({ key, group, env: null, def, min: 0, max: null, step: 1, unit: 'count', label: key,
       hint: '', applies: 'restart', editable: false, payers: ALL, where: ENV, module: 'sidecar/index.js', zero: 'off' }, extra);
@@ -26,7 +26,7 @@
     row('maxUnpricedTokens', 'runtime', 2000000, { env: 'MAX_UNPRICED_TOKENS', max: 100000000, step: 100000, unit: 'tokens/run', label: 'UNPRICED MODEL TOKEN CEILING', hint: 'Tokens one run may use on a model StarNet cannot price. 0 = no ceiling.', applies: 'next-run', editable: true, where: APP, payers: policyPayers('unpricedTokenCeiling') }),
     ...budgetCaps.KEYS.map(key => row(key, 'spending', budgetCaps.shippedDefaults()[key], { env: { perRun: 'BUDGET_PER_RUN', perAgent: 'BUDGET_PER_AGENT', perDay: 'BUDGET_PER_DAY', global: 'BUDGET_GLOBAL' }[key], max: budgetCaps.CAP_MAX, step: 0.01, unit: 'USD',
       label: { perRun: 'PER RUN', perAgent: 'PER AGENT', perDay: 'PER DAY', global: 'ALL TIME' }[key],
-      hint: key === 'perDay' ? 'The shipped $25 day rail is soft; RESUME grants another cap of headroom. Images with a known price also count.' : '0 = no cap. Calls that spend no dollars do not use this pool.',
+      hint: key === 'perDay' ? 'StarNet comes with $25 a day; when it is used up, RESUME allows the same amount again. Images with a known price also count.' : '0 = no limit. Only calls that cost dollars count.',
       applies: key === 'perRun' ? 'next-run' : 'live', editable: true, where: BUDGET, payers: key === 'perRun' ? policyPayers('dollarCaps') : ALL.filter(c => billing.POLICY[c].dollarCaps || billing.POLICY[c].mediaDollarsCrossRun), module: 'sidecar/budgetcaps.js' })),
     row('maxToolBytes', 'readback', 120000, { env: 'MAX_TOOL_BYTES', unit: 'bytes/run', label: 'TOOL OUTPUT FLOOR', hint: 'Scales with the model window unless pinned by the environment. A saved override is not supported.', zero: null }),
     row('maxRepeat', 'readback', 3, { label: 'REPEATED TOOL CALLS', hint: 'Loop progress guard; not a spending allowance.', where: 'built-in loop guard', zero: null }),
