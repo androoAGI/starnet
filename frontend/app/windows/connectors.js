@@ -1229,7 +1229,7 @@
           notify('Connector "' + id + '" was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
+          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); ccSaid.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1285,7 +1285,7 @@
         const r = await Harness.api.post('/api/connectors', { id, transport: c.transport, enabled: cb.checked }, CONNECT_WAIT);
         if (!r.ok) {
           cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
-        } else { sfx('tick'); rowMsgs.delete(id); clearDone(); }
+        } else { sfx('tick'); rowMsgs.delete(id); ccSaid.delete(id); ccSayPaint(id); clearDone(); }
       }
       catch (e) { cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       cb.disabled = false;
@@ -1357,6 +1357,32 @@
     // then really connects and reports honest live state, so a card never claims more than the backend proves.
     const ccListEl = body.querySelector('#cc-list');
     const ccMsgEl = body.querySelector('#cc-msg');
+    // What a service answers is said on its own card, where the key was pressed, and stays over a repaint until its next press. The line
+    // under the whole list (far below the window's edge) is left for a service that has no card.
+    const ccSaid = new Map();   // card id -> { text, ok }
+    const ccCardOf = id => ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    function ccSayPaint(id) {
+      const card = ccCardOf(id), said = ccSaid.get(id) || { text: '', ok: false }; if (!card) return;
+      let line = card.querySelector('.cc-said');
+      if (!line) {
+        if (!said.text) return;
+        line = document.createElement('div'); line.className = 'msg cc-said';
+        line.setAttribute('role', 'status'); line.setAttribute('aria-live', 'polite');
+        card.appendChild(line);
+      }
+      line.classList.toggle('ok', !!said.ok); line.textContent = said.text;
+    }
+    function ccSay(id) {
+      if (!ccCardOf(id)) return ccMsgEl;
+      const set = patch => { ccSaid.set(id, Object.assign({ text: '', ok: false }, ccSaid.get(id), patch)); ccSayPaint(id); };
+      return {
+        get textContent() { return (ccSaid.get(id) || { text: '' }).text; },
+        set textContent(v) { set({ text: String(v == null ? '' : v) }); },
+        classList: { add: () => set({ ok: true }), remove: () => set({ ok: false }) },
+        before: node => ccMsgEl.before(node),   // a sign-in's own question keeps its place; when it is gone show() goes back to the card
+        show: () => { const card = ccCardOf(id); if (card) card.scrollIntoView({ block: 'center' }); }
+      };
+    }
     let ccCache = [];   // flat catalog entries, so a click reads the authoritative id/url/name (never re-typed)
     let ccAlternatives = new Map();
     // CATEGORY FOLDS (UX night 10-25): eighteen categories as one ~23,000px wall was the catalog a newcomer met. Popular
@@ -1559,6 +1585,7 @@
         }
         ccCache = groups.flatMap(g => g.connectors).concat([...ccAlternatives.values()]);
         ccListEl.innerHTML = ccPopularGroups(groups).map(ccGroupHTML).join('') || '<div class="mc-detail">catalog is empty.</div>';
+        for (const id of ccSaid.keys()) ccSayPaint(id);
         ccApplyFilter();   // a refresh re-renders every card, so re-assert the active tier filter
         const search = body.querySelector('.con-search-in');
         if (search && search.value.trim()) search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1666,18 +1693,19 @@
     async function ccInstall(id, token) {
       const e = ccEntry(id);
       if (!e || !e.url) { sfx('bad'); return; }
-      ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'connecting ' + e.name + '…';
+      const out = ccSay(id);
+      out.classList.remove('ok'); out.textContent = 'connecting ' + e.name + '…';
       const payload = { id: e.id, label: e.name, transport: 'http', url: e.url, enabled: true };
       if (token) payload.token = token;
       try {
         const r = await Harness.api.post('/api/connectors', payload, CONNECT_WAIT);
         const j = r.j || {};
-        if (!r.ok) { ccMsgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
+        if (!r.ok) { out.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
         else if (j.status && j.status.state === 'up') {
-          ccMsgEl.classList.add('ok'); ccMsgEl.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
+          out.classList.add('ok'); out.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
           notify('Connector "' + e.name + '" connected', 'good');
-        } else { ccMsgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('could not connect (' + (j.state || 'error') + ')')); sfx('bad'); }
-      } catch (err) { ccMsgEl.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
+        } else { out.textContent = '✕ ' + ((j.status && j.status.detail) || ('could not connect (' + (j.state || 'error') + ')')); sfx('bad'); }
+      } catch (err) { out.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
     }
@@ -1693,9 +1721,9 @@
     // OAuth sign-in: start the flow, open the provider's consent (browser tab on desktop, popup in a browser),
     // then poll until the connector connects — but only if the consent window actually opened.
     async function ccSignIn(id, msgOut, labelOverride, googleDisclosed = false) {
-      // progress lands in the caller's message line: the catalog's by default, the MCP CONNECTORS pane's when the
+      // progress lands in the caller's message line: the service's card by default, the MCP CONNECTORS pane's when the
       // ⏼ RE-SIGN-IN row action drives this (the user is looking at that tab — the catalog line is off-screen).
-      const out = msgOut || ccMsgEl;
+      const out = msgOut || ccSay(id);
       if (ccPending.has(id)) { sfx('bad'); out.classList.remove('ok'); out.textContent = 'a sign-in is already in progress for this connector…'; return; }
       const e = ccEntry(id); const label = labelOverride || (e && e.name) || id;
       if (e && (e.releaseDeferred || e.signInHeld)) { out.classList.remove('ok'); out.textContent = e.signInMessage; return; }
@@ -1718,11 +1746,11 @@
         const proceed = notice.querySelector('[data-google-continue]');
         proceed.addEventListener('click', () => {
           if (!body.isConnected || !notice.isConnected) return;
-          proceed.disabled = true; notice.remove();
+          proceed.disabled = true; notice.remove(); if (out.show) out.show();
           ccSignIn(id, msgOut, labelOverride, true);
         });
         notice.querySelector('[data-google-cancel]').addEventListener('click', () => {
-          notice.remove(); out.textContent = 'Google sign-in cancelled — no connection was started.';
+          notice.remove(); out.textContent = 'Google sign-in cancelled — no connection was started.'; if (out.show) out.show();
         });
         notice.scrollIntoView({ block: 'center' }); proceed.focus({ preventScroll: true });
         return;
@@ -1813,8 +1841,9 @@
         const held = notice.contains(document.activeElement); notice.remove();
         if (!held) return;
         const q = (window.CSS && CSS.escape ? CSS.escape(id) : id);   // the keyboard goes back to the key that asked
-        const key = (out === ccMsgEl ? ccListEl.querySelector('.cc-card[data-id="' + q + '"] button[data-cc-act]') : listEl.querySelector('.mc-row[data-id="' + q + '"] button[data-act="resign"]'));
+        const key = (out === ccMsgEl || out.show ? ccListEl.querySelector('.cc-card[data-id="' + q + '"] button[data-cc-act]') : listEl.querySelector('.mc-row[data-id="' + q + '"] button[data-act="resign"]'));
         if (key) key.focus({ preventScroll: true });
+        if (out.show) out.show();
       };
       notice.scrollIntoView({ block: 'center' }); copy.focus({ preventScroll: true });
       controller.signal.addEventListener('abort', remove, { once: true });
@@ -1858,7 +1887,8 @@
       try { if (w && !w.closed) w.close(); } catch (_) {}
       ccResetSignBtn(id);
       const e = ccEntry(id); const label = (e && e.name) || id;
-      ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'sign-in for ' + label + ' cancelled — press SIGN IN to try again.'; sfx('tick');
+      const out = ccSay(id);
+      out.classList.remove('ok'); out.textContent = 'sign-in for ' + label + ' cancelled — press SIGN IN to try again.'; sfx('tick');
     }
     ccListEl.addEventListener('click', async ev => {
       const copyBtn = ev.target.closest('button[data-cc-copy]');
@@ -1910,11 +1940,11 @@
         let token = ((input && input.value) || '').trim();
         if (addrIn) {
           const addr = (addrIn.value || '').trim();
-          if (!addr || !token) { sfx('bad'); ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'enter your Gmail address and the 16-letter app password first'; return; }
+          if (!addr || !token) { sfx('bad'); const out = ccSay(id); out.classList.remove('ok'); out.textContent = 'enter your Gmail address and the 16-letter app password first'; return; }
           token = addr + ':' + token.replace(/\s+/g, '');
           input.value = '';   // the password never lingers in the page
         }
-        if (!token) { sfx('bad'); ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'paste the API key first'; return; }
+        if (!token) { sfx('bad'); const out = ccSay(id); out.classList.remove('ok'); out.textContent = 'paste the API key first'; return; }
         btn.disabled = true; await ccInstall(id, token);
       }
       else if (act === 'use') {
@@ -1929,7 +1959,8 @@
         const keyBtn = target.querySelector('button[data-cc-act="key"]');
         if (wrap && keyBtn && wrap.style.display === 'none') keyBtn.click();   // a closed form's first tap only reveals it, never submits
         const e = ccEntry(id);
-        ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = (e && e.signInMessage) || '';
+        const out = ccSay(useId);   // the view has gone to that card
+        out.classList.remove('ok'); out.textContent = (e && e.signInMessage) || '';
         sfx('tick');
       }
       else if (act === 'signin') { btn.disabled = true; await ccSignIn(id); btn.disabled = false; }
@@ -1941,7 +1972,8 @@
         const e = ccEntry(id), v = ccEntry(viaId);
         ccMsgEl.classList.remove('ok');
         if (!target || !v) { ccMsgEl.textContent = '✕ the "' + viaId + '" connector is not in the catalog'; sfx('bad'); return; }
-        ccMsgEl.textContent = ((e && e.name) || id) + ' connects through ' + v.name + ' — add ' + v.name + ' with one API key.';
+        const out = ccSay(viaId);   // the view goes to that card
+        out.classList.remove('ok'); out.textContent = ((e && e.name) || id) + ' connects through ' + v.name + ' — add ' + v.name + ' with one API key.';
         clearCatalogSearch();
         if (target.hidden) ccSetFilter('all');
         ccFlash(target);
