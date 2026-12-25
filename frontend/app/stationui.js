@@ -2723,7 +2723,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (ab) {
         ab.style.display = stopped.length ? '' : 'none';
         ab.textContent = stopped.length
-          ? 'Ceiling reached on ' + stopped.map(r => r.label).join(', ') + '. Automatic reflection, study, thread mining, scouting and skill passes are stopped there, even with LEARN AFTER EACH JOB on. A run finishing now skips them and they do not catch up later: a failure review is lost for good. The skill-review count holds. They resume as older usage leaves the 24-hour window, or raise the ceiling.'
+          ? 'Limit reached on ' + stopped.map(r => r.label).join(', ') + '. Learning, scouting and skill reviews are stopped there, even with LEARN AFTER EACH JOB on. Jobs finishing now are skipped and do not catch up later: a failure review is lost for good. The skill-review count holds. It goes on as older use leaves the 24 hours, or raise the limit.'
           : '';
       }
       if (msg && msg.textContent === unread) setMsg('');
@@ -2736,7 +2736,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const mins = Number(String(c.value).trim());
         if ((c.validity && c.validity.badInput) || !isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
         const at = $('#mc-aux-tokens'), ceiling = at ? Number(String(at.value).trim()) : NaN;
-        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token ceiling: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
+        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token limit: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
         setMsg('saving…');
         Harness.api.post('/api/memory/config', Object.assign({ reflectEnabled: !!o.checked, reflectCooldownMs: Math.floor(mins * 60000) }, at ? { auxTokenCeiling: ceiling } : {}))
           .then(({ ok, j }) => {

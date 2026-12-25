@@ -105,7 +105,7 @@ const CFG = { reflectEnabled: true, reflectCooldownMs: 180000, auxTokenCeiling: 
       els['#mc-reflect-save'].fire('click');
       await new Promise(r => setImmediate(r));
       A.eq(posts.length, 0, 'refused without a post: ' + JSON.stringify(bad));
-      A.ok(/token ceiling/.test(els['#mc-reflect-msg'].textContent), 'and it says why');
+      A.ok(/token limit: a whole number/.test(els['#mc-reflect-msg'].textContent), 'and it says why');
     }
     posts.length = 0;
     els['#mc-aux-tokens'].value = '0';
