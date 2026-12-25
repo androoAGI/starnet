@@ -402,7 +402,7 @@ const lineOfIntake = (s, id) => plan(s).lines.find(l => l.intakes.includes(id));
   const gc = fn('renderGroupCard');
   A.ok(/key\(line \? 'COPY LINE' : 'COPY', 'Ctrl\+C'/.test(gc) && /if \(line\) key\('DELETE LINE', 'Del', \(\) => deleteLine\(line\.id, orientEv\(\)\)/.test(gc) && /key\('CUT', 'Ctrl\+X'/.test(gc), 'the group card: COPY / CUT / DELETE — and for exactly one whole line, COPY LINE / DELETE LINE');
   A.ok(/station\.removeLine\(pid\)/.test(fn('deleteLine')), 'DELETE LINE is the model\'s removeLine (one undo; a SEND TO into it is let go)');
-  A.ok(/addKey\('WHOLE LINE','dbl-click'/.test(fn('renderSelection')), 'a single conveyor piece\'s card has WHOLE LINE (the double-click, as a key — touch and discoverability)');
+  A.ok(/addKey\('WHOLE LINE','2×click'/.test(fn('renderSelection')), 'a single conveyor piece\'s card has WHOLE LINE (the double-click, as a key — touch and discoverability)');
   // the clip
   A.ok(/station\.copyLines\(ids, \{ agent: agentHere, turns: t => canTurn\(t\) \}\)/.test(fn('clipOfSelection')), 'a clip carries only crew this station has (agentHere)');
   // (repair 2026-10-11: a whole line cuts through removeLine — the card's DELETE LINE, under a CUT undo slot)

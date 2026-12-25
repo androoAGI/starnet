@@ -57,7 +57,7 @@ const tutorialSrc = read('tutorial.js');
   for (const stale of ['WORKSTATIONS &amp; WORKFLOWS', 'LAYOUTS (', '<b>PREVIEW</b>', '<b>Done</b>'])
     A.ok(guide.indexOf(stale) < 0, 'the REFIT guide no longer names "' + stale + '"');
   A.ok(/\$\{G\.lineCount\} ready-made layouts/.test(guide) && /\$\{esc\(G\.preview\)\}/.test(guide) && /\$\{esc\(G\.tab\)\}/.test(guide), 'the guide\'s tab, button and count are interpolated from guideNames()');
-  A.ok(/STEP TEST/.test(guide) && /Workflow panel/.test(guide), 'the guide explains testing with the docked Workflow panel\'s STEP TEST');
+  A.ok(/WATCH IT/.test(guide) && /STEP THROUGH/.test(guide) && /SEND A REAL JOB/.test(guide) && !/STEP TEST|runs no AI job/.test(guide), 'the guide names what TEST really offers, and that two of the three run the agents (12-25)');
   const gn = build.slice(build.indexOf('function guideNames()'), build.indexOf('function showGuide()'));
   A.ok(/BUILD_GROUPS\.find\(g => g\[0\] === 'workflow'\)/.test(gn) && /TOOLS\.find/.test(gn) && /blueprints\(\)\.length/.test(gn) && /workflowMachines\(\)/.test(gn), 'guideNames reads BUILD_GROUPS, TOOLS, the blueprint catalog and the machine shelf');
   A.ok(/id="refit-test"[^>]*>\$\{esc\(PREVIEW_LABEL\)\}</.test(build), 'the top-bar preview button is labelled from the same PREVIEW_LABEL the guide quotes');

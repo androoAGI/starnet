@@ -395,7 +395,7 @@ const WorldModel = (() => {
      Adding one here is the whole job: give it a recipe in stationbake's HULL_RECIPES and it appears
      in the REFIT SURFACE palette's HULL target automatically. */
   const HULL_MATERIALS = {
-    station:   { label: 'STATION',   suggest: null,     blurb: 'riveted hull plate — the shell you launched with' },
+    station:   { label: 'STATION',   suggest: null,     blurb: 'riveted hull plate — the exterior you launched with' },
     monocoque: { label: 'MONOCOQUE', suggest: 'bone', blurb: 'large inset alloy panels with recessed joints and protected edge rails' },
     timber:    { label: 'TIMBER',    suggest: 'walnut', blurb: 'stacked log courses — the cabin' },
     clapboard: { label: 'CLAPBOARD', suggest: 'ash',    blurb: 'lapped siding boards — the farmhouse' },
@@ -1396,7 +1396,7 @@ const WorldModel = (() => {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
       // "delete", not "reclaim" — the REFIT tool this message answers is labelled DELETE (build.js)
-      if (id === doc.meta.spawnRoomId) return fail('SPAWN_ROOM', 'can’t delete the spawn room');
+      if (id === doc.meta.spawnRoomId) return fail('SPAWN_ROOM', 'the main room can’t be deleted');
       snapshot();
       const dirty = rm.rects.slice();
       delete doc.rooms[id];
