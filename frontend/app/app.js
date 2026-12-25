@@ -2157,13 +2157,13 @@ const App = (() => {
     buildModelPicks(list, tiers);
     if (el('model-pop') && !el('model-pop').hidden) renderModelPop();   // live-refresh an open popover after a provider switch
     // OLLAMA status = the catalog truth for this machine: a non-empty live list IS "ollama detected"; an empty one
-    // reads "not detected yet" with the setup pointer — never a claim the sidecar didn't earn.
+    // is the same answer for "not installed", "not running" and "no model pulled", so its line claims none of the three.
     if (p === 'ollama' && pickedProvider === 'ollama') {
       const os = el('ollama-status');
       if (os) {
         os.textContent = list.length
           ? '● ollama detected on this machine · ' + list.length + ' local model' + (list.length === 1 ? '' : 's') + ' ready'
-          : '○ ollama not detected yet — install it from ollama.com, pull a model, and it will show up here';
+          : '○ no ollama models found yet — start ollama and pull a model, and it will show up here. not installed? get it from ollama.com';
       }
     }
     updateHint();
