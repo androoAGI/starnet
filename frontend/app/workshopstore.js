@@ -112,9 +112,8 @@ const WorkshopStore = (() => {
   // The confirm copy therefore states the grant + recurring-shift truth, and never the false "runs while closed".
   function queueConfirmLine(name) {
     const who = String(name || 'it').trim() || 'it';
-    return 'Queued for the away workshop — ' + who + ' will build this in its private sandbox on its next away shift '
-      + '(recurring, roughly every 6 hours while the station is up). The result arrives as a new session in CREW — '
-      + 'see the build list (and a “build now” button) on the agent’s dossier › CONFIG.';
+    return 'Added to the away jobs of ' + who + '. It looks at the list about every 6 hours while the station is running and builds in its '
+      + 'private sandbox; the result arrives as a new session in CREW. The list is in CREW › AGENTS › AWAY WORK.';
   }
 
   // read the agent's live "build while away" grant, and why no shift can fire now (GET /api/workshop/backlog: granted, shiftsPaused).
@@ -167,10 +166,10 @@ const WorkshopStore = (() => {
         if (away && away.granted === false) {
           const who = String((item && item.name) || aid || 'this agent');   // display name if the caller passed one, else the id
           return { ok: true, reason: j.reason, agentId: aid, needsGrant: true,
-            warn: 'saved to the build list — but “build while away” is OFF for ' + who + ', so it won’t be built yet. turn it on to let the away shift build it.' };
+            warn: 'added to the away jobs — but they are OFF for ' + who + ', so it won’t be built yet. Turn them on in CREW › AGENTS › AWAY WORK.' };
         }
         // the grant is on, but the shift is a schedule and none can fire (away builds never turn scheduling back on)
-        if (away && away.paused) return { ok: true, agentId: aid, warn: 'saved to the build list — but scheduling is '
+        if (away && away.paused) return { ok: true, agentId: aid, warn: 'added to the away jobs — but scheduling is '
           + (away.paused === 'halted' ? 'stopped (E-STOP)' : 'OFF') + ', so it won’t be built yet. Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.' };
         return { ok: true, reason: j.reason, agentId: aid };
       }

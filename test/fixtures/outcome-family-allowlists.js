@@ -249,7 +249,7 @@ const REPORTED = {
   'sidecar/skills/market-format.js': [["reason: str(r.reason).replace(/\\s+/g, ' ')", NR('why a skill was pulled from the market')]],
   'sidecar/skills/market.js': [["rec.pulled = { reason: hit.reason", NR('why a skill was pulled from the market')]],
   'sidecar/skills/runtime.js': [["return { visible: d.visible !== false, reason: str(d.reason) };", NR("the skill guard's hold")]],
-  'sidecar/slash-actions.js': [["'No away shift ran — ' + shiftReason(r.reason)", NR('why an away shift did not run')]],
+  'sidecar/slash-actions.js': [["'No away job was started — ' + shiftReason(r.reason)", NR('why an away shift did not run')]],
   'sidecar/station-recovery.js': [["agg = { path: groupPath(key), reason: r.reason", NR('why station recovery skipped a file')]],
   'sidecar/subagents.js': [["reason: (result && result.reason) || (status === 'refused' ? 'refused'", "the worker's settled record: its runner hands it the outcome-aware reason (orchestration.js workerReason, RunOutcome.reasonOf since review 4.3; team.resume since 5.1), beside the status RunOutcome resolved on the line above"],
     ["result: r.result || '', reason: r.reason || '', usd: r.usd || 0,", "the worker record's view: its reason is outcome-aware since review 4.3 (orchestration.js workerReason; a team.resume generation since review 5.1), beside the outcome-aware status on the line above"]],
@@ -317,7 +317,7 @@ const REPORTED = {
   'frontend/app/questrefreshstore.js': [["reason: String(e.reason || ''),", NR("a quest refresh ledger entry's reason; its outcome rides the line above")]],
   'frontend/app/stationcommands.js': [["const said = delivery ? delivery.reason : row.reason;", "noteOutcome's reconcile: a 'done' said is re-read through RunOutcome.reasonOf on the next line"]],
   'frontend/app/stationui.js': [
-    ["'the shift didn’t run (' + (p.reason || 'unknown')", NR('why an away shift did not run')],
+    ["'the job didn’t start (' + (p.reason || 'unknown')", NR('why an away shift did not run')],
     ["expired: !!(j && j.expired), reason: (j && j.reason) || ''", NR("an account link's status (a consumed refresh token's reason)")]
   ],
   'frontend/app/topbar.js': [["'restarted, but the station service still reports: ' + after.reason", NR("the station service's degraded reason")]],

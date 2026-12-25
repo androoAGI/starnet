@@ -54,7 +54,7 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   const ui = app('stationui.js'), appjs = app('app.js');
 
   A.ok(/id="ag-workshop-on"/.test(ui), 'the dossier renders the #ag-workshop-on away-workshop checkbox');
-  A.ok(/aria-label="Build things while I am away"/.test(ui), 'the toggle carries an accessible name');
+  A.ok(/aria-label="Do these jobs while I am away"/.test(ui), 'the toggle carries an accessible name');
   A.ok(/#ag-workshop-on/.test(ui) && /access\.config\.setWorkshop\(/.test(ui), 'flipping the toggle calls access.config.setWorkshop');
   // truthful telemetry: the checkbox reverts if the station did not record the grant
   A.ok(/setWorkshop\(a && a\.id, next\)\)\.then\(ok =>/.test(ui) || /setWorkshop\([\s\S]{0,60}\)\)\.then\(ok =>/.test(ui), 'the toggle resolves off the REAL setWorkshop result (does not assume success)');
@@ -77,7 +77,7 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   render({ items: [{ id: 'b1', title: 'Ship it', state: 'parked', note: 'Interrupted: it had already done: git push <origin>.' }] });
   A.ok(/>cut off<\/span>[\s\S]*class="ws-bl-retry"[\s\S]*Interrupted: it had already done: git push &lt;origin>\./.test(wsLive.innerHTML) && !/failed twice/.test(wsLive.innerHTML), 'a cut-off build: its state, retry, and what had been done: ' + wsLive.innerHTML);
   render({ items: [{ id: 'b1', title: 'Ship it', state: 'parked' }, { id: 'b2', title: 'Next', state: 'queued' }] });
-  A.ok(/parked \(failed twice\)/.test(wsLive.innerHTML) && />queued</.test(wsLive.innerHTML) && !/ws-bl-last|undefined/.test(wsLive.innerHTML), 'the others read as before');
+  A.ok(/>failed twice</.test(wsLive.innerHTML) && />waiting</.test(wsLive.innerHTML) && !/ws-bl-last|undefined/.test(wsLive.innerHTML), 'the others read as before');
 
   /* ---- 4. WHAT THE CARD SAYS WHEN IT IS NOT TURNED ON: the person's own Cancel at the code question is no fault of the station's ---- */
   const { frontendFunctionSource } = require('./helpers/frontend-source.js');
@@ -92,7 +92,7 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
     box.press(); await new Promise(r => setTimeout(r, 5));
     return [msg.textContent, box.checked, agent.workshop];
   };
-  A.eq(await press({ status: 200, j: { ok: true } }), ['on — this agent can build in its sandbox while you’re away', true, true], 'confirmed: on, and it says so');
+  A.eq(await press({ status: 200, j: { ok: true } }), ['on — this agent does these jobs in its sandbox while you’re away', true, true], 'confirmed: on, and it says so');
   A.eq(await press({ status: 403, code: 'desk_confirm_required', j: { error: 'Confirm this change first: allow it.', deskConfirm: { id: 'x', mode: 'page', codeWhere: 'terminal' } } }),
     ['not switched on: it was not confirmed, so nothing changed', false, false], 'Cancel at the code question: it was not confirmed, never "could not save"');
   A.eq(await press({ status: 403, code: 'desk_locked', j: { error: 'Too many wrong confirmation codes were typed.' } }),

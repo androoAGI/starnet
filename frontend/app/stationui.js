@@ -2950,12 +2950,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="cf-card" id="ag-workshop-card">' +
       '<div class="cf-head"><span class="cf-file">Away jobs</span></div>' +
       '<label class="set-row" style="align-items:flex-start;gap:8px;">' +
-        '<input type="checkbox" id="ag-workshop-on"' + (on ? ' checked' : '') + ' aria-label="Build things while I am away">' +
-        '<span data-tip="Each job is built in the agent’s own sandbox. A finished build arrives as a session to review."><b>Build while I’m away</b>' +
+        '<input type="checkbox" id="ag-workshop-on"' + (on ? ' checked' : '') + ' aria-label="Do these jobs while I am away">' +
+        '<span data-tip="Each job is built in the agent’s own sandbox. A finished job arrives as a session to review."><b>Do these jobs while I’m away</b>' +
         '<span class="dim" style="display:block;margin-top:2px;line-height:1.35;">Works through the list below while StarNet stays open.</span></span>' +
       '</label>' +
       '<div id="ag-workshop-msg" class="msg"></div>' +
-      '<div id="ag-ws-live"><div class="dim" style="font-size:11px;">reading the build list…</div></div>' +
+      '<div id="ag-ws-live"><div class="dim" style="font-size:11px;">Reading the list…</div></div>' +
       '<p class="ws-queue-help">Add a job: type <code>/away</code> in COMMS, or use <b>Build while away</b> on a quest.</p>' +
     '</div>';
   }
@@ -3455,7 +3455,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const setWMsg = (t, ok) => { if (wMsg) { wMsg.textContent = t || ''; wMsg.className = 'msg' + (ok ? ' ok' : ''); } };
     if (wOn) wOn.addEventListener('change', () => {
       const next = !!wOn.checked;
-      if (!(access.config && access.config.setWorkshop)) { setWMsg('away workshop unavailable', false); wOn.checked = !next; return; }
+      if (!(access.config && access.config.setWorkshop)) { setWMsg('away jobs are not available', false); wOn.checked = !next; return; }
       // OPTIMISTIC then TRUTHFUL: show the intent immediately, but the switch only stays flipped if the sidecar
       // actually recorded the grant (POST /api/workshop/grant). setWorkshop resolves to that real result; on
       // failure we revert the checkbox + say so, so the UI never asserts a grant the harness didn't record.
@@ -3465,7 +3465,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const said = {}; Promise.resolve(access.config.setWorkshop(a && a.id, next, said)).then(ok => {
         wOn.disabled = false;
         if (!ok) { setWMsg(budgetDeskWords(said, 'not switched ' + (next ? 'on' : 'off')) || 'could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
-        setWMsg(next ? 'on — this agent can build in its sandbox while you’re away' : 'off — this agent stays idle while you’re away', true);
+        setWMsg(next ? 'on — this agent does these jobs in its sandbox while you’re away' : 'off — these jobs wait', true);
         loadWsLive();   // grant flips arm/disarm the shift → the next-shift line changes
       }).catch(() => {
         wOn.disabled = false; wOn.checked = !next;
@@ -3492,31 +3492,30 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!ls || !ls.at) return '';
       const when = ago(ls.at);
       const r = String(ls.reason || '');
-      if (r === 'built') return '✓ last shift (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in CREW';
-      if (r === 'empty-backlog') return '· last shift (' + when + '): nothing queued, so it rested';
-      if (r === 'no-capability') return '⚠ last shift (' + when + '): couldn’t run — no model/key available for unattended builds. Fix the provider key in SETTINGS.';
+      if (r === 'built') return '✓ last time (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in CREW';
+      if (r === 'empty-backlog') return '· last time (' + when + '): there was no job to do';
+      if (r === 'no-capability') return '⚠ last time (' + when + '): couldn’t run — this agent has no AI model it can use while you’re away. Connect one in SETTINGS › AI & MODELS.';
       // a shift someone STOPPED (review r7) is no failed build: the item stays queued, uncounted
-      if (r === 'stopped') return '■ last shift (' + when + '): “' + esc(ls.title || '') + '” was stopped before it finished — it stays queued';
+      if (r === 'stopped') return '■ last time (' + when + '): “' + esc(ls.title || '') + '” was stopped before it finished — it stays on the list';
       // a saved floor that can’t be proved right now HOLDS the shift: nothing was tried and nothing counted (held, not broken)
-      if (r === 'routing-held') return '· last shift (' + when + '): held — the saved floor can’t be proved right now, so nothing was tried and the queue is untouched';
-      if (r === 'run-failed' || r === 'no-manifest') return '⚠ last shift (' + when + '): tried “' + esc(ls.title || '') + '” but produced nothing reviewable' + (ls.parkedTitle ? ' — it’s now PARKED after repeated failures (retry below to try again)' : ' — it will retry next shift');
+      if (r === 'routing-held') return '· last time (' + when + '): waited — the station couldn’t check its saved floor, so nothing was tried and the list is unchanged';
+      if (r === 'run-failed' || r === 'no-manifest') return '⚠ last time (' + when + '): tried “' + esc(ls.title || '') + '” but nothing came out to review' + (ls.parkedTitle ? ' — it failed twice, so it waits until you press retry' : ' — it is tried again next time');
       // FREE = FINISHED: the top rung chains a plan straight into its build. When that chain doesn't land we
       // still deliver the plan (never an empty morning) — say so, rather than reporting a clean "built".
-      if (r === 'plan-fallback') return '⚠ last shift (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it in the same shift — the plan is waiting in CREW, press BUILD IT to finish it';
-      if (r === 'not-granted') return '· last shift (' + when + '): skipped — the grant was off';
-      return '· last shift (' + when + '): ' + esc(r);
+      if (r === 'plan-fallback') return '⚠ last time (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it too — the plan is waiting in CREW, press BUILD IT to finish it';
+      if (r === 'not-granted') return '· last time (' + when + '): skipped — away jobs were off';
+      return '· last time (' + when + '): ' + esc(r);
     };
     function loadWsLive() {
       if (!wsLive) return;
       Harness.api.get('/api/workshop/backlog?agent=' + encodeURIComponent(aid))
-        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; })
-        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; });
+        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the away jobs — the station may be unreachable</div>'; })
+        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the away jobs — the station may be unreachable</div>'; });
     }
     function renderWsLive(j) {
       const items = Array.isArray(j.items) ? j.items : [];
-      const STATE = { queued: 'queued', building: 'building…', built: 'built — review it', parked: 'parked (failed twice)' };
-      let h = '<div class="ws-bl-head">build list' + (items.length ? ' · ' + items.length : '') + '</div>';
-      if (!items.length) h += '<div class="dim" style="font-size:12px;">No builds queued yet.</div>';
+      const STATE = { queued: 'waiting', building: 'building…', built: 'built — review it', parked: 'failed twice' };
+      let h = items.length ? '<div class="ws-bl-head">Jobs · ' + items.length + '</div>' : '<div class="dim">No jobs yet.</div>';
       h += items.map(it =>
         '<div class="ws-bl-row" data-blid="' + esc(it.id) + '">' +
           '<span class="ws-bl-title">' + esc(it.title || '(untitled)') + '</span>' +
@@ -3530,16 +3529,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const nextAt = j.nextShiftAt ? (Date.parse(j.nextShiftAt) || Number(j.nextShiftAt) || 0) : 0;
       const due = nextAt ? (nextAt - Date.now()) : 0;
       // the station withholds the clock while scheduling is OFF or E-STOPped (shiftsPaused) — say that, never a countdown
-      const next = (j.granted && j.shiftsPaused === 'halted') ? 'shifts paused — the E-STOP is engaged (resume automation to lift it)'
-        : (j.granted && j.shiftsPaused) ? 'shifts paused — scheduling is OFF (WORK › AUTOMATIONS › SCHEDULES › TURN SCHEDULING ON)'
+      const next = (j.granted && j.shiftsPaused === 'halted') ? 'Paused: scheduling is stopped (E-STOP). Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.'
+        : (j.granted && j.shiftsPaused) ? 'Paused: scheduling is off. Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.'
         : (j.granted && nextAt)
-        ? (due <= 60000 ? 'next shift: due now' : 'next shift in ' + rel(due))
-        : (j.granted ? 'shift not scheduled yet' : 'shifts are off — switch on the queue above');
+        ? (due <= 60000 ? 'Looks at the list now' : 'Looks at the list in ' + rel(due))
+        : (j.granted ? 'On. The next look at the list is not set yet' : 'Off. Turn it on above; then it looks at the list');
       // the station's cadence is minutes ('every 360m'); a whole number of hours reads as hours (UX night 10-25)
-      const every = String(j.shiftEvery || '').replace(/(\d+)m\b/, (m, n) => (+n >= 60 && +n % 60 === 0) ? (+n / 60) + 'h' : m);
+      const every = j.granted && j.shiftsPaused ? '' : String(j.shiftEvery || '').replace(/(\d+)m\b/, (m, n) => (+n >= 60 && +n % 60 === 0) ? (+n / 60) + ' hours' : n + ' minutes').replace(/^every 1 hours$/, 'every hour');
       h += '<div class="ws-bl-foot">' +
-        '<span class="dim" style="font-size:11px;">' + esc(next) + (every ? ' · repeats ' + esc(every) : '') + '</span>' +
-        (j.granted && items.some(it => it.state === 'queued') ? '<button class="bb sm" id="ag-ws-now">⚒ build now</button>' : '') +
+        '<span class="dim" style="font-size:11px;">' + esc(next) + (every ? (j.granted ? ', and again ' : ' ') + esc(every) + '.' : j.granted && j.shiftsPaused ? '' : '.') + '</span>' +
+        (j.granted && items.some(it => it.state === 'queued') ? '<button class="bb sm" id="ag-ws-now">▸ START NOW</button>' : '') +
         '</div>';
       const ls = lastShiftLine(j.lastShift);
       if (ls) h += '<div class="ws-bl-last' + (/^⚠/.test(ls) ? ' warn' : '') + '">' + ls + '</div>';
@@ -3566,7 +3565,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }));
       const nowBtn = wsLive.querySelector('#ag-ws-now');
       if (nowBtn) nowBtn.addEventListener('click', () => {
-        nowBtn.disabled = true; nowBtn.textContent = 'building…';
+        nowBtn.disabled = true; nowBtn.textContent = '… working';
         // the shift is a run: its lines ride the page's ONE run stream (Harness.streamPost) and its outcome is the
         // workshop.shift.result line at the end — never a connection of its own held for the whole build
         let shift = null;
@@ -3575,15 +3574,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .then(res => {
             const p = res || {};
             if (p.reason === 'built') notify('⚒ built — it’s waiting as a new session in CREW', 'gold');
-            else if (p.reason === 'no-capability') notify('couldn’t build — no model/key available for unattended runs', 'bad');
-            else if (p.reason === 'empty-backlog') notify('nothing queued to build', 'warn');
-            else if (p.reason === 'routing-held') notify('held — the saved floor can’t be proved right now, so nothing was tried and the queue is untouched', 'warn');
+            else if (p.reason === 'no-capability') notify('couldn’t start — this agent has no AI model it can use while you’re away', 'bad');
+            else if (p.reason === 'empty-backlog') notify('there is no job to do', 'warn');
+            else if (p.reason === 'routing-held') notify('not started — the station couldn’t check its saved floor, so nothing was tried and the list is unchanged', 'warn');
             else if (p.chainedFrom) notify('⚒ planned it, then BUILT it — the finished thing is in CREW', 'gold');
             // a shift someone STOPPED (runWorkshopShift's { fired: true, reason: 'stopped' }, review r7) is no failed build: the item stays queued
             // — said as the away card's lastShiftLine says it, in the plain tone (review 7.3: it toasted "produced nothing reviewable" at warn)
-            else if (p.reason === 'stopped') notify('■ the shift was stopped before it finished — the item stays queued', '');
-            else if (p.fired) notify('the shift ran but produced nothing reviewable — it will retry', 'warn');
-            else notify('the shift didn’t run (' + (p.reason || 'unknown') + ')', 'warn');
+            else if (p.reason === 'stopped') notify('■ the job was stopped before it finished — it stays on the list', '');
+            else if (p.fired) notify('the job ran but nothing came out to review — it is tried again next time', 'warn');
+            else notify('the job didn’t start (' + (p.reason || 'unknown') + ')', 'warn');
             loadWsLive();
           })
           .catch(() => { notify('could not reach the station', 'bad'); loadWsLive(); });
