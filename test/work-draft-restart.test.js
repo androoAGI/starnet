@@ -92,6 +92,22 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   await e.press('.ws-last');
   assert.match(e.text(), /Answer job-new/, 'and it opens that run');
 
+  // r6bad-9 (12-24): a run that failed at step 2 while Work was closed: the workflow opened on step 1, and the reason stood only on step 2
+  store.clear();
+  const f = await open(w => {
+    save(w); w.fine = w.save('One question', TASKS); const [one, two] = w.line(w.key).steps;
+    job(w, 'job-bad', w.key, 20, { status: 'problem', outcome: 'failed', output: '', error: two.agentId + ' failed: a reason nobody knows', stop: { code: 'stage_failed', dockId: two.id, why: '' },
+      runs: [{ agentId: two.agentId, runId: 'r2', dockId: two.id, reason: 'error' }, { agentId: one.agentId, runId: 'r1', dockId: one.id, reason: 'done' }] });
+    job(w, 'job-fine', w.fine, 10, { status: 'stopped', outcome: 'stopped', output: '' });
+  });
+  const at = () => f.$('.ws-tile[data-pos][aria-pressed="true"]')?.dataset.pos;
+  await f.press('[data-route="' + f.key + '"]'); await f.settle();
+  assert.deepEqual([at(), /failed: a reason nobody knows/.test(f.text())], ['1', true], 'it opens on the step that failed, with its reason');
+  await f.press('[data-pos="0"]'); await f.settle();
+  assert.equal(at(), '0', 'the other steps are a press away');
+  f.win.openHome(); await f.settle(); await f.press('[data-route="' + f.fine + '"]'); await f.settle();
+  assert.equal(at(), '0', 'a run the person stopped is no failure: that workflow opens on its first step');
+
   // the first job "Set it up for me" wrote (paid for) is as unsent as typed words: it was gone after a restart. Undo takes it away
   store.clear();
   const DRAFT = { ok: true, starter: 'research_line', name: 'AI digest', briefs: { RESEARCHER: 'Find the news.', WRITER: 'Write the digest.' }, job: 'This week in AI.', usd: .002, model: 'pretend-1' };

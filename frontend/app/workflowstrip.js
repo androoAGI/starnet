@@ -440,7 +440,7 @@ const WorkflowStrip = (() => {
       }
       present(next);
       if (id) readJob(id);
-      else if (!running() || !d.job) latest();
+      else if (!running() || !d.job) latest(index==null && !result);
     }
     function machine(prop,opts={}) {
       if (S.when?.saving) return true;
@@ -476,7 +476,7 @@ const WorkflowStrip = (() => {
       oldRoom=scope();
       if (!projection()?.moving?.()) schedule();
     }
-    async function latest() {
+    async function latest(unasked) {   // unasked: the workflow was opened, no step of it was named
       const draft = d, token = ++seq;
       if (!draft?.key) return;
       const outgoing=pending(draft.key);
@@ -488,9 +488,11 @@ const WorkflowStrip = (() => {
       if (token!==seq || d!==draft || !current()) return;
       if (res?.status!==200 || !Array.isArray(res?.j?.jobs)) return warn('Couldn’t read the last job. Reopen this workflow to retry.');
       const job = res.j.jobs.find(j=>j.entry!=='steptest');
-      if (job?.id && job.line === draft.key) readJob(job.id);
+      if (job?.id && job.line === draft.key) readJob(job.id, unasked);
     }
-    async function readJob(id) {
+    const fell = job => ['failed','problem','interrupted'].includes(job.status);
+    const endedAt = job => d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
+    async function readJob(id, opened) {
       const draft = d, token = ++seq;
       const job = await ui.loadJob(id);
       if (!current() || seq !== token || d !== draft) return;
@@ -527,11 +529,13 @@ const WorkflowStrip = (() => {
           // The person's own Stop is no fault: the line at the foot says where it stopped.
           const halted=job.status==='stopped' && !RunOutcome.saveInterrupted?.(job) && job.stop?.code!=='station_fault';
           d.bad=!halted; d.note=halted?'':M.plainWhy(job.error)||'No delivery. Check Job details.'; d.mode='step';
-          const at=d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
+          const at=endedAt(job);
           if (at>=0) { d.i=at; d.attempt=null; }
         }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
       }
+      // It failed while nobody looked: the page opens on the step it failed at, where the reason stands, as it does for one that watched (r6bad-9).
+      if (opened && fell(job) && d.mode!=='inbox' && !d.i && !d.attempt && !d.dirty && !d.pick && endedAt(job)>=0) { d.i=endedAt(job); d.mode='step'; }
       schedule();
     }
     function placed(p) {
@@ -1003,6 +1007,7 @@ const WorkflowStrip = (() => {
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
         data?.unread?'Couldn’t read this step.':
+        !input && fell(j) && j.error && r===all[0] && endedAt(j)===d.i && !data?.files?.length?M.plainWhy(j.error):   // the run ended here: why
         !input && data?.empty?'This step ended without a final reply.':
         !input && data?.files?.length?'Files recorded without a text reply.':
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'This step was stopped. No reply to show.':

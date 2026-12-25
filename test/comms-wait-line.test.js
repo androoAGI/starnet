@@ -142,4 +142,16 @@ A.ok(/wireWaitNotes\(\);/.test(src.replace(/function wireWaitNotes\(/, '')), 'wi
 A.ok(!/Date\.now\(\)/.test(A.fnBody(src, 'function waitNoteText(')) && !/Date\.now\(\)/.test(A.fnBody(src, 'function foldWaitNote(')),
   'no local clock: the line never extrapolates beyond what the events said');
 
+/* ---------- the Work page says the same words for a step (r6bad-9, 12-24) ---------- */
+{
+  const waitNotes = new Map(); let now = 1000;
+  const said = new Function('waitNotes', 'waitNoteText', 'Date', grab('function retrySaid(') + '\nreturn retrySaid;')(waitNotes, waitNoteText, { now: () => now });
+  const note = foldWaitNote(null, 'provider.retry', { runId: 'r', attempt: 3, maxAttempts: 6, reason: 'unreachable', delayMs: 5000, model: 'x/pretend-1' });
+  waitNotes.set('r', Object.assign(note, { at: 1000 })); waitNotes.set('slow', Object.assign(foldWaitNote(null, 'agent.waiting', { runId: 'slow', phase: 'connect', sinceMs: 15000, model: 'x/pretend-1' }), { at: 1000 }));
+  A.eq([said('r'), said('slow'), said('none')], [waitNoteText(note), '', ''], 'a retry in the chat\'s own words; an ordinary wait and an unknown run say nothing there');
+  now = 4000; A.eq(said('r'), 'retry 3/6 in 2s (unreachable) — pretend-1', 'it counts down to its own time');
+  now = 6000; A.eq(said('r'), '', 'and is gone when that time is over: no event says what the call does after it');
+  A.ok(/next\.at = Date\.now\(\); waitNotes\.set\(rid, next\)/.test(src) && /return \{ init, load, paintTitle, retrySaid,/.test(src), 'the notes carry the time they came, and the page can ask');
+}
+
 A.report('comms-wait-line');
