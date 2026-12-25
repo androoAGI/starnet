@@ -43,6 +43,11 @@ assert.ok(/TOOL OUTPUT FLOOR/.test(built) && /WORKER SILENCE/.test(built), 'the 
 assert.match(one, /<strong>2 minutes<\/strong>/, 'CONSENT TIMEOUT reads 2 minutes');
 assert.match(one, /<strong>45 seconds per pass<\/strong>/, 'SKILL PASS TIMEOUT reads 45 seconds per pass');
 assert.doesNotMatch(one, /\d ms\b|\bday rail\b|restart the app| > /, 'no milliseconds, no program words');
+// the background token limit is set on the agent's MEMORY page, not in SETTINGS: its line names that card, and it is no built-in limit
+const aux = projection.rows.find(r => r.key === 'auxTokenCeiling'), plan = ctx.render({ classes: ['subscription'], rows: projection.rows.map(r => ({ ...r, value: r.value === null ? r.def : r.value })) });
+assert.equal(aux.where, 'CREW > AGENTS > MEMORY > HOW IT LEARNS');
+assert.ok(readFrontendFile('frontend/app/easy-dossier.js').includes("'HOW IT LEARNS'"), 'the card is called that');
+assert.ok(plan.indexOf('BACKGROUND SIGN-IN TOKENS') > 0 && plan.indexOf('BACKGROUND SIGN-IN TOKENS') < plan.indexOf('<details'), 'and stands with the limits a person can change');
 assert.match(ctx.render(null), /unavailable/, 'missing API section is not an all-clear');
 assert.match(ctx.render({ classes: [], rows: [] }), /No payer is selected/, 'empty payer inventory states its scope');
 console.log('effective-limits.test: active/source/payer/unknown/read-only renderer assertions OK');
