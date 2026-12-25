@@ -360,7 +360,8 @@
   let listEl = null;
   function showView(view) {
     const home = listEl.closest('.apps-home');
-    if (view) home.dataset.view = view;
+    // another view: what the last press said is about the one just left (a redraw of the same view keeps it)
+    if (view) { home.dataset.view = view; home.querySelector('.apps-msg').textContent = ''; }
     const empty = lastRead > 0 && !loadError && !list.length;
     const form = home.querySelector('.apps-new'), toggle = home.querySelector('[data-app-new]');
     const editing = empty || home.dataset.view === 'new';
@@ -462,14 +463,14 @@
     toggle.addEventListener('click', () => {
       const opening = form.hidden;
       showView(opening ? 'new' : 'list');
-      if (opening) { msg.textContent = ''; nameEl.focus(); }
+      if (opening) nameEl.focus();
     });
     form.addEventListener('input', () => {
-      home.dataset.view = 'new';
+      home.dataset.view = 'new'; msg.textContent = '';
       lit(chips, () => false);
     });
     chips.forEach(b => b.addEventListener('click', () => {
-      home.dataset.view = 'new';
+      home.dataset.view = 'new'; msg.textContent = '';
       const e = EXAMPLES[+b.dataset.appExample];
       nameEl.value = e[0]; whatEl.value = e[1]; whatEl.dataset.dirty = '1';
       lit(chips, (c) => c === b);
