@@ -50,6 +50,15 @@ const fold = (s, id) => { A.ok(s.foldRow({ runId: id, agentId: 'nova', title: id
   A.ok(hits.workflows >= 1 && hits.outbox >= 1, 'CLEAR ALL repaints TO REVIEW and nudges WORKFLOWS');
   A.deepEqual(JSON.parse(JSON.stringify(wfIds)), [['r4', 'r5']], '…naming the cleared runs');
 }
+{ // A FINISHED WORKFLOW COSTS WHAT ALL ITS STEPS COST (12-24): its row in TO REVIEW said $0.0015, the last step's, where its own page says $0.0030
+  const { store } = boot();
+  A.ok(store.foldRow({ runId: 's2', agentId: 'nova', usd: 0.0015, ts: 1 }, 0.003));
+  A.ok(store.foldRow({ runId: 's3', agentId: 'nova', usd: 0.0015, ts: 1, writer: { runId: 's1', agentId: 'rhea', usd: 0.001, ts: 1 } }, 0.004));
+  A.ok(store.foldRow({ runId: 'r6', agentId: 'nova', usd: 0.002, ts: 1 }), 'a job that names no whole price keeps the row\'s own');
+  A.deepEqual(JSON.parse(JSON.stringify(store.pendingRows().map(r => [r.runId, r.usd]))), [['s2', 0.003], ['s1', 0.004], ['r6', 0.002]]);
+  for (const [file, answer] of [['windows/workflows.js', 'j'], ['build.js', 'response'], ['chat.js', 'j']])
+    A.ok(rd('frontend/app/' + file).includes('ReturnStore.foldRow(' + answer + '.delivered, ' + answer + '.totalUsd)'), file + ' hands over the whole price');
+}
 { // the callers name themselves
   const outbox = rd('frontend/app/windows/outbox.js'), wf = rd('frontend/app/windows/workflows.js');
   A.equal((outbox.match(/RS\.resolve\(rw\.runId, 'outbox'\)/g) || []).length, 2, 'both TO REVIEW collect paths (rate + mark reviewed) name themselves');

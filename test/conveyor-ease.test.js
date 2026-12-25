@@ -171,7 +171,7 @@ A.ok(/dockId: r\.dockId \|\| null, lineId: r\.lineId \|\| null/.test(sidecar), '
 
 /* ---------- the OUTBOX is told ---------- */
 const settle = at(build, '    const settle = (view, response) => {', '    const bad = reason =>');
-A.ok(/if \(view\.ok && response && response\.delivered && \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(response\.delivered\)\.ok : response\.delivered\.reason === 'done'\)\) \{ try \{ if \(typeof ReturnStore !== 'undefined' && ReturnStore\.foldRow\) folded = !!ReturnStore\.foldRow\(response\.delivered\); \} catch \(_\) \{\} \}/.test(settle),
+A.ok(/if \(view\.ok && response && response\.delivered && \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(response\.delivered\)\.ok : response\.delivered\.reason === 'done'\)\) \{ try \{ if \(typeof ReturnStore !== 'undefined' && ReturnStore\.foldRow\) folded = !!ReturnStore\.foldRow\(response\.delivered, response\.totalUsd\); \} catch \(_\) \{\} \}/.test(settle),
   'a clean delivered job is folded into the OUTBOX\'s ledger (only a clean \'done\', as COMMS does)');
 A.ok(/output: Array\.isArray\(response\?\.replies\) \? response\.replies\.join\(''\) : ''/.test(settle) && /runs: Array\.isArray\(response\?\.runs\) \? response\.runs : \[\], streamId: response\?\.streamId \|\| null, folded/.test(settle),
   '…and the server\'s answer is kept whole: every stage\'s run, the stream, and the full delivered text (all its chunks)');

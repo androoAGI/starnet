@@ -285,7 +285,7 @@ const WorkflowsWindow = (() => {
       // A confirmed delivery consumes only its own unchanged submission. A retry reads the job record, never the next draft.
       const key = 'job:' + line.key, sent = request;
       if (sent && sent.line === line.key && sent.draft && sent.draft.trim() === sent.text && S.draft[key] === sent.draft) delete S.draft[key];
-      try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered); } catch (_) {}
+      try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered, j.totalUsd); } catch (_) {}
     }
     if (j?.jobId || !line.route || (status && status<500)) strip?.finish(line.key, j?.jobId);
     else strip?.lost?.(line.key,request.jobId,request.requestId,!!j?.error);
