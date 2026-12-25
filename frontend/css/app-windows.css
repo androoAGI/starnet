@@ -1154,7 +1154,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .perm-crew-row .pc-plain { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--ph-dim); max-width: var(--perm-measure); }
 /* the routing truth line stays visible (truthful telemetry) but demoted below the plain sentence —
    it answers "is this actually happening", which is the second question, never the first. */
-.perm-crew-row .pc-truth { margin-top: 5px; opacity: 0.6; }
+.perm-crew-row .pc-truth { margin-top: 5px; }
 .perm-crew-row .pc-truth b { color: var(--ph); }
 /* SANDBOX UNAVAILABLE chip — the router refused (or, under allow, is running on the host) because the requested
    sandbox is not there. Red inset chip in the house chip language; the fix line sits on its own row under it. */
