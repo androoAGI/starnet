@@ -76,6 +76,10 @@ const prior = (usd, ts) => ({ runId: 'prior-' + usd, agentId: 'agent', usd, ts: 
   const v = B.check('r-unwatched', 'agent', 0, NOW);
   A.eq(v.exit, 'press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0', 'the pause names its one-click exits');
   A.eq(begun.length, 0, 'a paused run books no dispatch receipt');
+  // r6bad-8 (12-24): the amount as the key in USAGE writes it. "Press COUNT AS $0.00" stood beside a key COUNT AS $0.0030
+  const { unknownExit } = require('../sidecar/budget.js'), U = require('../frontend/js/util.js');
+  for (const usd of [0.003, 0.0015, 0.015, 0.0999, 0.1, 0.5, 2, 12.345, 99.9, 1204.4])
+    A.ok(unknownExit('unsettled', 'day', usd).startsWith('press COUNT AS ' + U.usd(usd) + ' or enter'), 'the refusal names the key as it reads, COUNT AS ' + U.usd(usd) + ': ' + unknownExit('unsettled', 'day', usd));
   A.eq(B.resume('day'), null, 'RESUME cannot lift a pause over unknown history');
   // settling it makes history whole: the same unwatched work proceeds under the ordinary soft rail again
   L.settleUnsettled('open', 0.4, 'entered');
