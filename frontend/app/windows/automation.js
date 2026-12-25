@@ -86,8 +86,8 @@
     sections.push({ id: 'away', label: 'WHILE I’M AWAY', glyph: '◈', desc: 'A list of jobs your agent builds by itself while you do something else.', build: pane => {
       pane.innerHTML = '<div class="away-picker"><label for="auto-away-agent">Agent</label><select id="auto-away-agent" class="key-input">' + H.present.map(a => '<option value="' + H.esc(a.id) + '">' + H.esc(a.name || a.id) + '</option>').join('') + '</select></div><div id="auto-away-body"></div>' +
         // 12-07 (Andrew: "Noone can understand the away work menu"): the fold and its paragraph are two doors now (easy-work.js);
-        // #auto-initiative is the same control with the same handler below, drawn as a card. Without the kit it is the old key.
-        (typeof EasyWork !== 'undefined' ? EasyWork.doors(['deliverables:away', 'settings-autonomy:away#auto-initiative']) : '<button class="bb sm" id="auto-initiative">OPEN INITIATIVE SETTINGS</button>');
+        // 12-24: the second door opened what CHANGE in the ON ITS OWN strip over this page opens, so one is left.
+        (typeof EasyWork !== 'undefined' ? EasyWork.doors(['deliverables:away']) : '');
     }});
     const labels = { routines: 'Schedules', 'routines-create': 'New schedule', loops: 'Until complete', 'loops-start': 'New goal', away: 'Away work' };
     const fromWorkflow = sections.find(s=>s.id==='loops-start')?.fromWorkflow;
@@ -168,7 +168,6 @@
       if (a) H.wireWorkshop(awayBody, a);
     };
     picker.addEventListener('change', renderAway);
-    body.querySelector('#auto-initiative').onclick = () => H.openTerm('settings', 'autonomy');
     renderAway();
     if (draft) {
       if (draft.widgetId) {
@@ -220,5 +219,5 @@
     if (box && p && p.agentId === awayAgent && !box.disabled && box.checked !== p.on) document.querySelector('.automation-win #auto-away-agent').dispatchEvent(new Event('change'));
   });
 
-  StationUI.registerWindow('automation', 'AUTOMATION', buildAutomation, { console: true, className: 'automation-win' });
+  StationUI.registerWindow('automation', 'AUTOMATIONS', buildAutomation, { console: true, className: 'automation-win' });
 })();

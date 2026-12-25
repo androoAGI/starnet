@@ -1042,7 +1042,7 @@ async function habitSchedules(me) {
   await me.part([['A5', SAVE], ['A5', AWAY]], async () => {
     await openSchedules(me);
     const says = () => me.read('.rt-switch .brief-k');
-    const leave = async () => { if (await me.sees('.term button', 'Close AUTOMATION')) await me.click('.term button', 'Close AUTOMATION'); };
+    const leave = async () => { if (await me.sees('.term button', 'Close AUTOMATIONS')) await me.click('.term button', 'Close AUTOMATIONS'); };
     const later = async () => { await leave(); await openSchedules(me); return says(); };
     if (/IS ON/.test(await says())) await me.click('#rt-arm', 'TURN SCHEDULING OFF');
     if (!(await me.until(`/IS OFF/.test(document.querySelector('.rt-switch .brief-k')?.innerText || '')`, 5000))) throw new CannotDo('scheduling could not be turned off');

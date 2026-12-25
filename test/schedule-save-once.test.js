@@ -12,19 +12,20 @@ const cronStore = require('../sidecar/cron-store.js'), cron = require('../sideca
 const form = fs.readFileSync(path.join(__dirname, '..', 'frontend/app/windows/routines.js'), 'utf8').replace(/\r\n/g, '\n');
 const from = form.indexOf("    body.querySelector('#rt-add').addEventListener('click', async () => {"), to = form.indexOf('\n    });', from);
 A.ok(from > 0 && to > from, 'the save handler is where it was');
-const code = ['jobsForAgent', 'mintGate', 'cronStringList', 'cronCanonicalWorkdir', 'parseCronScheduleOr400', 'parseCronAgentIdOr400', 'parseCronProviderOr400', 'createCronJobFromSpec']
+const picks = [/  const CONTEXT_ID = [^\n]*\n/, /  const contextTicked = [^\n]*\n/, /  const CONTEXT_FULL = [^\n]*\n/].map(r => form.match(r)[0]).join('');
+const code = picks + ['jobsForAgent', 'mintGate', 'cronStringList', 'cronCanonicalWorkdir', 'parseCronScheduleOr400', 'parseCronAgentIdOr400', 'parseCronProviderOr400', 'createCronJobFromSpec']
   .map(n => S.sidecarFunctionSource(n)).join('\n') + '\nvar lastTry = null;\n' + form.slice(from, to + 8);
 
 function station(opt) {
-  const fields = {}, clicks = {}, posts = [];
+  const fields = {}, clicks = {}, posts = [], notices = [];
   let t = Date.parse('2026-12-24T09:00:00.000Z');
   const Clock = class extends Date { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } };
-  const q = s => fields[s] || (fields[s] = { value: '', checked: false, disabled: false, dataset: {}, addEventListener: (ev, fn) => { clicks[s] = fn; } });
+  const q = s => fields[s] || (fields[s] = { value: '', checked: false, disabled: false, dataset: {}, ticks: [], getClientRects: () => opt.left ? [] : [{}], querySelectorAll() { return this.ticks; }, addEventListener: (ev, fn) => { clicks[s] = fn; } });
   const ctx = vm.createContext({
     cronStore, cron, cronGuard, mintLedger, crypto: { randomUUID: () => crypto.randomUUID() }, console: { warn() {} }, Date: Clock,
     CRON_HOST_TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, mintLedgerFor: () => [], recordMint() {}, cronJobs: [], cronToolsetList: () => null, widgetsDeleting: new Set(), widgetTools: { list: () => [] },
     withCronWrite: async fn => { ctx.cronJobs = fn(ctx.cronJobs); }, routineLineKey: null, agentLabel: x => x, esc: String, sfx() {}, picker: { refresh() {} }, schedulerArmed: true,
-    msgEl: { querySelector: () => null }, notify() {}, refresh() {}, body: { querySelector: q },
+    msgEl: { querySelector: () => null, scrollIntoView() {} }, notify: m => notices.push(m), refresh() {}, body: { querySelector: q },
     Harness: { api: { why: r => (r.j && r.j.error) || 'x', post: async (url, spec) => {
       posts.push(spec);
       const made = await ctx.createCronJobFromSpec(JSON.parse(JSON.stringify(spec)), { commander: true });
@@ -35,10 +36,22 @@ function station(opt) {
   });
   vm.runInContext(code, ctx);
   const fill = o => { for (const [k, v] of Object.entries(Object.assign({ name: '', prompt: 'Summarize incoming mail', sched: '0 8 * * *', agent: 'nova', deliver: 'local' }, o))) q('#rt-' + k).value = v; };
-  return { ctx, q, fill, press: () => { ctx.msgEl.innerHTML = ''; return clicks['#rt-add'](); }, says: () => String(ctx.msgEl.innerHTML || ''), later: ms => { t += ms; }, posts };
+  return { ctx, q, fill, press: () => { ctx.msgEl.innerHTML = ''; return clicks['#rt-add'](); }, says: () => String(ctx.msgEl.innerHTML || ''), later: ms => { t += ms; }, posts, notices };
 }
 
 (async () => {
+  // a saved schedule is said on the form, where the key was pressed (its notice stood over that key, and was gone before it was read)
+  for (const left of [false, true]) {
+    const st = station({ left }); st.fill({ name: 'Mail' }); await st.press();
+    A.eq([st.ctx.msgEl.textContent, st.notices], ['✓ saved · “Mail” is on the SCHEDULES page now', left ? ['schedule "Mail" scheduled for nova'] : []], left ? 'a page that was left gets the notice' : 'the form says what was saved and where it is');
+  }
+  // the results it reads: what is ticked is sent; a ninth is refused here, the station would drop it without a word
+  {
+    const st = station({}), tick = n => { st.q('#rt-context').ticks = Array.from({ length: n + 1 }, (_, i) => ({ value: 'up-' + i, checked: i < n })); };
+    st.fill({ name: 'Mail' }); tick(9); await st.press();
+    A.eq([st.posts.length, st.ctx.msgEl.textContent], [0, 'a schedule can read from at most 8 others.'], 'nine are too many');
+    tick(2); await st.press(); A.eq(st.posts[0].contextFrom, ['up-0', 'up-1'], 'the ticked ones are sent');
+  }
   for (const name of ['', 'Mail']) {
     const st = station({ lose: true });
     st.fill({ name }); await st.press();

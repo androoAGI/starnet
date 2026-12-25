@@ -40,7 +40,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
     };
     let r;
     try { r = await workshopStore.queue(agentId, item, now()); } catch (e) { return json(500, { error: 'could not queue that' }); }
-    if (r.reason === 'duplicate') return json(200, { ok: false, reason: 'duplicate', item: r.item, message: 'That is already on the build list — no need to add it again.' });
+    if (r.reason === 'duplicate') return json(200, { ok: false, reason: 'duplicate', item: r.item, message: 'That is already one of its away jobs — no need to add it again.' });
     if (r.reason === 'discarded') return json(200, { ok: false, reason: 'discarded', message: 'That work was discarded before and will not be built again — do not re-queue it.' });
     if (r.reason === 'exists') return json(200, { ok: true, item: r.item, reason: 'exists', message: 'Already queued.' });
     json(200, { ok: true, item: r.item, reason: 'added' });

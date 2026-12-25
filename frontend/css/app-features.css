@@ -642,15 +642,15 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
    .ws-menu glyph tint, .ag-del glow, .q-dismiss padding) sit below.
    ============================================================ */
 .mkt-del.armed, .mkt-recipe-del.armed, .mkt-fam-forget.armed,
-.bb.sm.danger.armed, .ws-menu-item.danger.armed, .ag-del.armed, .q-dismiss.armed,
+.bb.sm.danger.armed, .bb.xs.danger.armed, .ws-menu-item.danger.armed, .ag-del.armed, .q-dismiss.armed,
 .mkt-del.armed:hover, .mkt-recipe-del.armed:hover, .mkt-fam-forget.armed:hover,
-.bb.sm.danger.armed:hover, .ws-menu-item.danger.armed:hover, .ag-del.armed:hover, .q-dismiss.armed:hover {
+.bb.sm.danger.armed:hover, .bb.xs.danger.armed:hover, .ws-menu-item.danger.armed:hover, .ag-del.armed:hover, .q-dismiss.armed:hover {
   color: var(--ink) !important; background: var(--bad) !important;
   border-color: var(--bad) !important; text-shadow: none !important;
 }
 /* The windows' metal key caps (vector.css) are !important and more specific: without this the armed key kept its dark
    letters and lost its red fill, so SURE? could not be read. */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .q-dismiss).armed {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .bb.xs.danger, .q-dismiss).armed {
   color: var(--ink) !important; background: var(--bad) border-box !important; text-shadow: none !important;
 }
 /* The market's recruit and re-spec keys wait for their second press in caution amber (marketplace.css): the same metal caps took that fill. */

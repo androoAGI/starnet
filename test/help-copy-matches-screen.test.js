@@ -122,7 +122,7 @@ A.ok(app && !/START FRESH/.test(app.about) && /ERASE EVERYTHING/.test(app.about)
 }
 
 // ---- MY WORK display words; keys unchanged ----
-A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
+A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATIONS', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
   'MY WORK\'s trail words read TASKS / AGENT DOSSIER, keyed by the unchanged window ids');
 A.ok(/tasks:\s+\['TASKS',\s+buildTasks,/.test(station) && /agents:\s+\['AGENT DOSSIER',\s+buildAgents,/.test(station), 'window titles: TASKS and AGENT DOSSIER');
 A.ok(/Manage planned tasks under WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names WORK › TASKS');

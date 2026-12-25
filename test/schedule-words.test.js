@@ -44,6 +44,52 @@ const opens = (nowH, nowM, h, m, mode, index) => { const date = { selectedIndex:
   vm.runInContext(A.fnBody(picker, 'function openOnce(') + ';openOnce()', c); return date.selectedIndex; };
 A.eq([opens(16, 30, 9, 0), opens(8, 0, 9, 0), opens(9, 0, 9, 0), opens(16, 30, 9, 0, 'daily'), opens(16, 30, 9, 0, 'once', 4)], [1, 0, 1, 0, 4], '9:00 opens on tomorrow in the afternoon, on today in the morning; a day already picked stays');
 
+// ONE QUESTION, ONE FORM (12-24): NEW SCHEDULE, RESCHEDULE and Work's Repeat ask when it runs with the same list, and "Every weekday" is in all three.
+// The real picker runs on a small page for each place, with the options that place gives it.
+{
+  const { page, event } = require('./helpers/page-dom.js');
+  const Ev = function (type) { return event(type, { bubbles: true }); };
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const calls = f => [...read(f).matchAll(/SchedPicker\.html\((\{[^}]*\})\)/g)].map(m => vm.runInNewContext('(' + m[1] + ')'));
+  const places = calls('frontend/app/windows/routines.js').concat(calls('frontend/app/windows/workflows.js'));
+  A.eq(places.map(o => o.inputId || 'reschedule'), ['rt-sched', 'reschedule', 'wfw-time'], 'the three places that ask when');
+  const lists = [];
+  for (const opts of places) {
+    const at = opts.inputId || 'reschedule', { document, window } = page();
+    const g = vm.createContext({ document, window, U: require('../frontend/js/util.js'), CronHuman: require('../frontend/app/cronhuman.js'), Event: Ev, Intl, Date });
+    vm.runInContext(picker, g);
+    const host = document.createElement('div'); host.innerHTML = window.SchedPicker.html(opts); document.body.appendChild(host);
+    const p = window.SchedPicker.mount(host, {}), list = host.querySelector('.sp-mode-select');
+    if (!list) { A.ok(false, at + ' asks in another form'); continue; }
+    const pick = v => { list.value = v; list.dispatchEvent(new Ev('change')); return p.value(); };
+    lists.push([...host.querySelectorAll('.sp-mode-select option')].map(o => o.textContent));
+    const saved = pick('weekdays');
+    A.eq(saved, '0 9 * * 1,2,3,4,5', at + ': Every weekday is saved as the five days ticked by hand are');
+    const job = store.createJob([], { name: 'x', prompt: 'x', schedule: cron.parseSchedule(saved, NOW, { defaultTz: TZ }), agentId: 'a' }, { now: NOW, id: 'j1', defaultTz: TZ })[0];
+    A.eq(new Date(job.nextRunAt).toISOString(), '2026-12-25T14:00:00.000Z', at + ': and the station runs it on Friday at 9');
+    p.set('cron ' + saved); A.eq([list.value, p.value()], ['weekdays', saved], at + ': opened again it says Every weekday');
+    p.set('0 9 * * 1'); A.eq([list.value, p.value()], ['weekly', '0 9 * * 1'], at + ': one day is still Selected days');
+    A.eq([pick('daily'), pick('monthly'), pick('interval')], ['0 9 * * *', '0 9 1 * *', 'every 2h'], at + ': every other choice saves what it did');
+    p.set('*/7 3 * * 2'); A.eq([list.value, p.value()], ['advanced', '*/7 3 * * 2'], at + ': a hand-written time stays as written');
+  }
+  A.eq(lists[0], ['Every day', 'Every weekday', 'Selected days', 'Every month', 'Every few hours or minutes', 'Just once', 'Custom schedule'], 'the list');
+  A.eq([lists[1], lists[2]], [lists[0], lists[0]], 'is the same in all three');
+}
+
+// A FAILED RUN IS SAID IN ONE WAY: RUN HISTORY prints the sentence the card prints, not the provider's own line
+{
+  const { functionSourceIn } = require('./helpers/source.js'), page = fs.readFileSync(path.join(__dirname, '..', 'frontend/app/windows/routines.js'), 'utf8');
+  const Friendly = require('../frontend/app/friendlyerror.js'), RunOutcome = require('../frontend/app/runoutcome.js');
+  const { historyLine, failureWords } = new Function('esc', 'fmtRel', 'RunOutcome', 'Friendly', ['failedAs', 'endMark', 'failureWords', 'historyLine'].map(n => functionSourceIn(page, n)).filter(Boolean).join('\n')
+    + '\nreturn { historyLine, failureWords };')(v => String(v == null ? '' : v), () => 'just now', RunOutcome, Friendly);
+  const raw = 'NOVA failed: fetch failed (ENOTFOUND chatgpt.com)', line = historyLine({ runId: 'r', reason: 'error', status: 'error', error: raw });
+  A.ok(line.includes(failureWords(raw)) && !/ENOTFOUND|fetch failed/.test(line), 'RUN HISTORY says what the card says: ' + line.replace(/<[^>]*>/g, ' '));
+  // THE DELETE QUESTION: a schedule's and a goal's key ask in the same words, and red
+  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend/css/app-features.css'), 'utf8');
+  for (const f of ['routines', 'loops']) A.ok(/act === 'remove'[\s\S]{0,120}classList\.add\('armed'\); btn\.textContent = 'SURE\? DELETE'/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend/app/windows/' + f + '.js'), 'utf8')), f + ': the key asks SURE? and is armed');
+  A.ok(/\.bb\.xs\.danger\.armed,/.test(css) && /\.bb\.xs\.danger, \.q-dismiss\)\.armed/.test(css), 'and the small red key has the fill every asked key has');
+}
+
 // once -> repeating and back
 const make = s => store.createJob([], { name: 'x', prompt: 'x', schedule: read(s), agentId: 'a' }, { now: NOW, id: 'j1', defaultTz: TZ });
 const change = (jobs, s, now) => store.updateJob(jobs, 'j1', { schedule: read(s, now) }, { now: now || NOW, defaultTz: TZ });

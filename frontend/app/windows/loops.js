@@ -459,7 +459,7 @@
       const btn = ev.target.closest('button[data-act]'); if (!btn) return;
       const act = btn.dataset.act;
       if (act === 'remove') {
-        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = '✕ CONFIRM'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕ DELETE'; } }, 5000); return; }
+        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = 'SURE? DELETE'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = '✕ DELETE'; } }, 5000); return; }
         // ⛔ A REFUSAL RESOLVES — Harness.api.post rejects only when no answer came, so this toast reads r.ok. It used to
         // announce a delete the sidecar refused, with the still-present row re-drawn underneath it by refresh().
         sfx('bad');

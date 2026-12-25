@@ -28,11 +28,10 @@ const EasyWork = (() => {
     'deliverables:workflows': ['download', 'FILES & REVIEWS', 'See what your workflows made'],
     'workflows:schedules': ['flow', 'WORKFLOWS', 'Schedule a whole line of agents'],
     'schedules:workflows': ['clock', 'SCHEDULES', 'Run a workflow at a set time'],
-    'recipes:tasks': ['book', 'TASK LIBRARY', 'Start from a ready-made job'],
-    'settings-autonomy:away': ['sliders', 'AUTONOMY', 'Let agents pick their own jobs']
+    'recipes:tasks': ['book', 'TASK LIBRARY', 'Start from a ready-made job']
   };
   /* The cards for a panel: ids are 'place:panel' keys of DOORS (the place before the colon is the one that opens). `ids`
-     may carry an element id for a door another module already wires ('settings-autonomy:away#auto-initiative'). */
+     may carry an element id for a door another module already wires ('recipes:tasks#some-id'). */
   function doors(ids) {
     const rows = (ids || []).map(raw => {
       const hash = String(raw).indexOf('#'), key = hash < 0 ? String(raw) : String(raw).slice(0, hash), id = hash < 0 ? '' : String(raw).slice(hash + 1);

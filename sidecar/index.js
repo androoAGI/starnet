@@ -20069,7 +20069,7 @@ async function armWorkshopShift(agentId) {
   const jobId = crypto.randomUUID();
   try {
     await withCronWrite(jobs => cronStore.createJob(jobs, {
-      id: jobId, name: 'Away workshop — ' + id, prompt: WORKSHOP_MARK, schedule: schedule,
+      id: jobId, name: 'Away jobs — ' + id, prompt: WORKSHOP_MARK, schedule: schedule,
       agentId: id, enabled: true, meta: { workshop: true }
     }, { id: jobId, now: Date.now(), defaultTz: CRON_HOST_TZ }));
   } catch (e) { console.warn('[workshop] arm routine failed:', (e && e.message) || e); return false; }
@@ -21231,7 +21231,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     queue: async (agentId, text) => {
       const item = { id: crypto.randomUUID(), title: String(text || '').slice(0, 200), detail: '', source: 'queued' };
       let r; try { r = await workshopStore.queue(agentId, item, Date.now()); } catch (e) { return { ok: false, error: 'could not queue that' }; }
-      if (r.reason === 'duplicate') return { ok: false, error: 'that is already on the build list' };
+      if (r.reason === 'duplicate') return { ok: false, error: 'that is already one of its away jobs' };
       if (r.reason === 'discarded') return { ok: false, error: 'that work was discarded before and will not be rebuilt' };
       return { ok: true, granted: workshopOf(agentId) };
     },
@@ -21441,7 +21441,7 @@ async function runSlashForChannel(input, ctx) {
   // plainly rather than returning an empty reply that reads like a failure.
   if (out.directive.type !== 'server') return { ok: false, text: 'That command only works in the StarNet desktop app.' };
   // review2 #9: a chat cannot confirm at the desk, so it cannot turn on the away workshop ("/away off" still works)
-  if (slashAwayGrant(out.directive, agentId)) return { ok: false, text: 'Turning on "build while away" is confirmed in the StarNet window: turn it on there (/away on in the desktop app, or the agent\'s settings).' };
+  if (slashAwayGrant(out.directive, agentId)) return { ok: false, text: 'Turning on away jobs is confirmed in the StarNet window: turn it on there (/away on in the desktop app, or the agent\'s settings).' };
   let r;
   // the chat a messaging hub ran this from (hub.js: { channel, chatId, threadId }) — /routine add delivers there
   const dOrigin = (ctx.deliveryOrigin && typeof ctx.deliveryOrigin === 'object' && ctx.deliveryOrigin.channel && ctx.deliveryOrigin.chatId) ? ctx.deliveryOrigin : null;

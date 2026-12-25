@@ -90,7 +90,7 @@
       '</div>';
     return '<div class="sp" data-sp data-mode="daily">' +
       (opts.compact ? '<label class="sp-frequency">' + (opts.inbox ? 'Run' : 'Repeat') + '<select class="sp-mode-select" aria-label="Repeat">' +
-        MODES.map(m => (opts.inbox && m.id === 'weekly' ? '<option value="weekdays">Every weekday</option>' : '') +
+        MODES.map(m => (m.id === 'weekly' ? '<option value="weekdays">Every weekday</option>' : '') +
           '<option value="' + m.id + '">' + esc(({ daily: 'Every day', weekly: 'Selected days', monthly: 'Every month', interval: 'Every few hours or minutes', once: 'Just once', advanced: 'Custom schedule' })[m.id]) + '</option>').join('') + '</select></label>' :
       '<div class="sp-modes" role="group" aria-label="how often it runs">' +
         MODES.map(m => '<button type="button" class="sp-mode' + (m.id === 'daily' ? ' active' : '') + '" data-mode="' +
@@ -134,7 +134,7 @@
     // who is thinking about it on a Tuesday, and an empty day row would be an error state on arrival.
     let days = [new Date().getDay()];
     let mode = 'daily';
-    // The Inbox's Weekdays shortcut uses the ordinary weekly schedule.
+    // "Every weekday" is the ordinary weekly schedule with Monday to Friday ticked.
     let weekdays = false;
 
     function hour24() {
