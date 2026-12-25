@@ -2062,9 +2062,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Called from chat.js's run-teardown ONLY on the abort/throw path, where agent.run.end is LOST (E-STOP /
   // cancel / disconnect / network drop) and would otherwise leave the count stuck >0. Normal completions
   // decrement via the agent.run.end listener above — this must NOT also fire for them (double-decrement).
-  function clearRunning(agentId) {
+  function clearRunning(agentId, runId) {
     if (!agentId) return;
-    decRun(agentId); crewTick();
+    decRun(agentId); if (runId && typeof CrewClock !== 'undefined') CrewClock.ended(runId); crewTick();
   }
 
   /* ============== AGENTS — DOSSIER ==============
