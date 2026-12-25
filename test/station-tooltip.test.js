@@ -207,6 +207,12 @@ A.ok(T.adopt(null) === '', 'adopt() tolerates a null element');
     A.ok(!openDock.hasAttribute('title'), 'its title is still adopted, so the OS bubble stays silenced');
 
     fire('pointerdown', {});
+    // 12-25: Rename is pressed on a menu, so the pointer then rests on the chat below, and its card lay on the field being typed in
+    doc.querySelector = sel => (sel === '.ws-rename:not([readonly])' ? {} : null);
+    const below = mkEl({ 'data-tip': 'The whole title of the chat below' }, 'The whole ti…');
+    fire('pointerover', { target: below }); await sleep(420);
+    A.ok(!below.getAttribute('aria-describedby'), 'no card opens while a chat\'s name is being typed');
+    delete doc.querySelector;
     // the key that hides the crew rail, and a window's "Restore window size": open means the rail shows, or the window is large (12-24)
     for (const [cls, title] of [['crew-hide', 'Hide the crew rail'], ['gd-window-button', 'Restore window size']]) {
       A.ok(cls === 'crew-hide' ? /<button id="crew-hide" class="crew-hide"[^>]*aria-expanded="true"/.test(fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8')) : /gd-window-button/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/glass-demo.js'), 'utf8')), cls + ' is the key on the page');

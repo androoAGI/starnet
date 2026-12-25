@@ -42,7 +42,6 @@ body:not(.rows-inbox) #screen-game #left.cf-browse #cf-stack #workstreams > .ws-
   > .ws-runs {grid-area:runs;justify-self:start;}
 }
 #screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
-#screen-game #left.cf-projects .ws-head::before {content:'Projects';color:var(--cf-lit);font:19px/1 'VT323',monospace;}
 #screen-game #left.cf-on .cf-access .rail-ico {display:block;margin:auto;width:16px;height:16px;}
 #screen-game #left.cf-on #cf-menu .cf-access #ws-new {flex:none;width:28px;line-height:1;font-size:22px;padding:0;}
 #screen-game #left.cf-on :is(#cf-menu,.cf-access) button {
@@ -237,6 +236,17 @@ body:not(.vx) #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstream
 }
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > :is(.ws-receipt,.ws-agent:not(.ws-agent-group),.ws-meta,.ws-agent-start) {display:none!important;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-agent-group {grid-area:group;}
+/* CHAT ROWS IN SEARCH says how a found chat looks. Under its agent a group keeps the one small line of the compact rows. */
+body.rows-inbox #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row {
+  > .ws-agent-group {
+    display:flex; align-items:center; gap:8px; font-size:var(--sn-rail-caps,15px); line-height:1.2; letter-spacing:var(--sn-rail-px,1px);
+    white-space:nowrap; text-transform:none; opacity:1;
+    > .ws-faces {margin-right:0;}
+    > .ws-agent-names {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    > :is(.ws-agent-names,.ws-agent-more) {color:color-mix(in srgb,var(--text) 82%,var(--panel2));}
+  }
+  &:has(> .ws-agent-group) > :is(.ws-meta,.ws-kebab) {align-self:auto; margin-top:0;}
+}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-dot {grid-area:dot;align-self:center;}
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-pin {grid-area:pin;}
 #screen-game #left.cf-on #cf-stack :is(#workstreams,.cf-page) .ws-pin {
@@ -253,7 +263,7 @@ body:not(.vx) #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstream
   font:15px/1.05 'VT323', monospace; white-space:normal; text-transform:none; color:var(--text); margin-top:3px;
 }
 #screen-game #left.cf-on:not(.cf-browse) #cf-stack .ws-agent-empty {padding:6px 4px;}
-#screen-game #left.cf-on.cf-browse > h3 {display:none!important;}
+#screen-game #left.cf-projects > h3 #crew-sum {display:none!important;}
 #screen-game:has(#left.cf-on) #room-picker {display:none!important;}
 
 /* Current work uses the chat well, with no history controls until explicitly opened. */

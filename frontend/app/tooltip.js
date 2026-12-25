@@ -150,6 +150,8 @@
       if (!text || (el.getAttribute('aria-expanded') === 'true' && !(el.matches && el.matches('.crew-hide, .gd-window-button')))) return;
       // a control with a glossary hint speaks through hint.js only — no second card stacked on it
       if (el.hasAttribute('data-hint')) return;
+      // a chat's name is being typed: the card of the row below would lie on the field
+      if (typeof doc.querySelector === 'function' && doc.querySelector('.ws-rename:not([readonly])')) return;
       hide();
       if (immediate) show(el, text);
       else { pending = el; timer = setTimeout(() => { timer = null; show(el, text); }, SHOW_DELAY); }

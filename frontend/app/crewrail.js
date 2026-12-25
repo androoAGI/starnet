@@ -504,7 +504,7 @@ const CrewRail = (() => {
   // Short lists keep the rest of the crew in reach. Never fold away the
   // current session, outstanding requests, live work or a focused title.
   function fold(d) {
-    const items=Array.from(d.page.querySelectorAll('.ws-row'));
+    const items=Array.from(d.page.querySelectorAll('.ws-row:not(.proj-row)'));   // the page also holds the hidden Projects list
     // An archived chat is only in the list because its own line was pressed: it is never folded away behind a second one.
     const older=items.filter((row,i)=>i>=3 && !row.matches('.sel,.renaming,.archived,:focus-within') &&
       !d.tags?.has(row.dataset.id || row.dataset.session) &&
@@ -801,6 +801,7 @@ const CrewRail = (() => {
     left.classList.toggle('cf-browse',!!mode);
     left.classList.toggle('cf-searching',searching);
     left.classList.toggle('cf-projects',mode==='projects');
+    setText(left.querySelector('h3').firstChild,mode==='projects'?'PROJECTS':'CREW');   // one head for both lists
     left.classList.toggle('cf-wait',waiting);
     menu.querySelector('[data-cf=back]').hidden=!mode;
     // A result whose chat was renamed or deleted (from its own options, or elsewhere) is looked up again.
