@@ -384,7 +384,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & #ws-wrap #workstreams > .ws-arch-row {
       box-sizing: border-box; min-height: 32px; margin: 2px 0 0; padding: 0 var(--cf-edge) 0 var(--cf-lamp-x); border: 0;
       font: 16px/1 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase; color: var(--cf-quiet); text-shadow: none; background: none;
-      &:hover { color: #fff; text-shadow: var(--cf-lit-type); background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.06)); }
+      &:is(:hover,:focus-visible) { color: #fff; text-shadow: var(--cf-lit-type); background: linear-gradient(90deg,rgba(var(--ph-rgb),.16),rgba(var(--ph-rgb),.06)); }
+      &:focus-visible { outline: 1px solid var(--deck-screen); outline-offset: -1px; }
     }
     /* A shut foot is the end of the card. (Asked of the box around it: a :has that looks at siblings slows every chat line.) */
     & .cf-clip:has(> .cf-rest[hidden]) > [data-cf=older]:not([hidden]) { border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px); }

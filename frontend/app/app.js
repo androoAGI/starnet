@@ -5657,7 +5657,7 @@ const App = (() => {
     li.className = 'ws-arch-row' + (railShowArchived ? ' on' : '');
     li.textContent = railShowArchived ? 'hide archived' : n + ' archived';   // the arrow is drawn, as on "4 runs"
     li.title = railShowArchived ? 'hide archived chats' : 'show ' + n + ' archived chat' + (n === 1 ? '' : 's');
-    li.onclick = toggleArchived;
+    li.tabIndex = 0; li.setAttribute('role', 'button'); li.onclick = toggleArchived; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleArchived(); el('workstreams').querySelector('.ws-arch-row')?.focus(); } };
     ul.appendChild(li);
   }
   function toggleArchived() { railShowArchived = !railShowArchived; SFX.click(); renderRail(); }
