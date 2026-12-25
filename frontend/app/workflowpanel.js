@@ -698,7 +698,7 @@ const WorkflowPanel = (() => {
       const label = p.t.toUpperCase() + (same.length > 1 ? ' ' + (same.indexOf(p) + 1) : '');
       const action = { splitter: 'Split work', filter: 'Route jobs', merger: 'Merge lanes', joiner: 'Combine', loop: 'Review', intake: 'Start', outbox: 'Deliver' }[p.t];
       return tileHTML({ cls: 'junction', sel: p.id === S.sel, attrs: ' data-node="' + esc(p.id) + '"',
-        mach: p.t, name: label, meta: p.label || action, label, tip: label + ' · ' + action });
+        mach: p.t, name: label, meta: p.label || action, label, tip: p.label ? label + ' · ' + action : '' });   // (the card itself says both, unless it was named)
     }).join('') : '';
     for (const b of routing.querySelectorAll('[data-node]')) b.onclick = () => { H.sfx('click'); select(b.dataset.node); };
     for (const b of $('#wf-map').querySelectorAll('.wf-node[data-node]')) b.setAttribute('aria-pressed', String(b.dataset.node === S.sel));
@@ -2115,7 +2115,7 @@ const WorkflowPanel = (() => {
     const why = [...whyBy].map(([m, names]) => '<p class="wf-help dim wf-sendwhy">' + esc(names.join(', ')) + ' — ' + esc(m) + '</p>').join('');
     const blocked = ss && !ss.off && on ? sendBlocked(p.id, onName) : '';
     body.innerHTML = '<section class="wf-sec"><h3><span class="n">OUTBOX</span>Collect the finished work</h3>'
-      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : 'Drag the last workstation onto this OUTBOX, or pick BELT and click them in that order.') + '</p>'
+      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : f && f.outbox.reachedOnceCrewed ? 'Connected. Give every step an agent and this line’s finished work lands here.' : 'Drag the last workstation onto this OUTBOX, or pick BELT and click them in that order.') + '</p>'
       + '<h4 class="wf-sub">SEND TO ›</h4>'
       + (oldBelts.length ? '<p class="wf-warnline">An old belt joins these lines into one.</p><button type="button" class="bb sm" id="wf-convert-sendto">MAKE IT A SEND TO</button>' : '')
       + (choices.length && endsNoLine
@@ -2675,7 +2675,7 @@ const WorkflowPanel = (() => {
         + '><b>' + label + '</b><small>' + esc(sub) + '</small></button>';
     }).join('');
     const input='<button type="button" class="bb sm" id="wf-test-inbox">Edit Inbox</button>'+
-      '<div class="wf-io out">'+esc(S.testJob[S.lineKey]||'Add the job in the Inbox first.')+'</div>';
+      ((S.testJob[S.lineKey]||'').trim()?'<div class="wf-io out">'+esc(S.testJob[S.lineKey])+'</div>':'<p class="wf-help">Add the job in the Inbox first.</p>');
     let body;
     if (mode === 'watch') {
       body = '<p class="wf-help">A crate rides the belts and every machine says what it <b>would</b> do: who works it, where it splits, where it waits, where it ships. No agent runs and nothing is spent.</p>'
@@ -2764,7 +2764,7 @@ const WorkflowPanel = (() => {
     };
     $$('[data-hop]').forEach(b => b.onclick = () => { S.hop = S.hop === +b.dataset.hop ? null : +b.dataset.hop; paint(true); });
     $$('[data-pause]').forEach(b => b.onclick = () => { S.pauseMode = b.dataset.pause; $$('[data-pause]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
-    const go = $('#wf-st-go'); if (go) go.onclick = () => { const t = (S.testJob[S.lineKey]||'').trim(); if (!t) { refuse('give the test an input first', go); return; } H.sfx('click'); startSession(t, S.pauseMode === 'none' ? 'none' : 'every'); };
+    const go = $('#wf-st-go'); if (go) go.onclick = () => { const t = (S.testJob[S.lineKey]||'').trim(); if (!t) { refuse('Add the job in the Inbox first.', go); return; } H.sfx('click'); startSession(t, S.pauseMode === 'none' ? 'none' : 'every'); };
     const stp = $('#wf-st-stop'); if (stp) stp.onclick = () => sessionCall('stop');
     wirePaused(s, f);
     const back = $('#wf-hop-back'); if (back) back.onclick = () => { S.hop = null; paint(true); };
