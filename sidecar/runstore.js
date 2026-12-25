@@ -553,6 +553,8 @@
       // one filter away (GET /api/cron/history). Present only on scheduled runs; every other row stays byte-identical.
       const cronJobId = str(e.cronJobId).slice(0, 100);
       if (cronJobId) entry.cronJobId = cronJobId;
+      // BESIDE THE LINE (additive, 12-24): an agent's own schedule ran at a bay of a work line. lineId says where; it is not a run OF that line.
+      if (e.besideLine === true) entry.besideLine = true;
       // untrusted-content taint the run ended with (additive; absent on a clean run) — sec-taint 09-25
       const taintedBy = str(e.taintedBy).replace(/\s+/g, ' ').trim().slice(0, 200);
       if (taintedBy) entry.taintedBy = taintedBy;
