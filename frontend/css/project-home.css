@@ -272,6 +272,7 @@ html body.glass-demo #screen-game #chat-panel {
     & .ph-role { font-size: 16px; color: var(--text); }
     & .ph-crew-note { margin: 0 0 0 auto; padding-right: 8px; }
     & .ph-crew-note:empty { display: none; }
+    & .ph-not-saved { order: 1; flex-basis: 100%; margin: 3px 0 0; padding: 0; }
     & .ph-history > .ph-empty { margin-top: 14px; }
     & .ph-card { margin: 10px 0 0; background: rgba(var(--ph-rgb),.04); border-radius: 10px; border-color: rgba(var(--ph-rgb),.18); }
     & .ph-card > summary { grid-template-columns: minmax(0,1fr) minmax(0,auto); padding: 12px; gap: 6px; border-radius: 9px; list-style: none; }

@@ -222,16 +222,17 @@ const ProjectHome = (() => {
   function saveCrew() {
     const token = epoch, folder = root, note = panel.querySelector('.ph-crew-note');
     const chosen = () => Array.from(panel.querySelectorAll('.ph-crew-list input:checked')).map(n => n.value), preferredAgents = chosen();
-    crewSaves++; note.textContent = 'Saving…';
+    const say = (text, failed) => { note.textContent = text; note.className = 'ph-crew-note' + (failed ? ' ph-not-saved' : ''); };
+    crewSaves++; say('Saving…');
     return saving = saving.then(async () => {
       try {
         const data = await request('/api/projects/workspace', { root: folder, preferredAgents }); if (token !== epoch) return;
         crewSaves++; crewDirty = chosen().join() !== preferredAgents.join();   // a choice made after this one is still on its way
-        render(data); note.textContent = crewDirty ? 'Saving…' : 'Saved';
+        render(data); say(crewDirty ? 'Saving…' : 'Saved');
       } catch (error) {
         if (token !== epoch || chosen().join() !== preferredAgents.join()) return;   // the later choice speaks for both
         crewSaves++; crewDirty = false; delete panel.querySelector('.ph-crew-list').dataset.signature;   // the next look at the station shows the crew it kept
-        note.textContent = 'Not saved. ' + error.message + ' Choose again to retry.';
+        say('Not saved. ' + error.message + ' Choose again to retry.', true);
       }
     });
   }

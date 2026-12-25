@@ -474,7 +474,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   transform: rotate(45deg);
   transition: transform var(--t-fast) var(--ease-out);
 }
-.comms-newpill.show { opacity: .85; transform: translate(-50%, 0); pointer-events: auto; }
+.comms-newpill.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* fresh content while unstuck → the lit, inverted-phosphor alert variant with a beacon dot */
 .comms-newpill.hasnew {
   color: var(--ink);
@@ -488,7 +488,6 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   background: var(--ink); opacity: .85;
   animation: newpill-beat 1.4s steps(8, jump-none) infinite;
 }
-.comms-newpill.hasnew.show { opacity: 1; }
 .comms-newpill:hover {
   color: var(--ink); background: var(--ph-bright); border-color: var(--ph-bright);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 20px var(--ph-glow), 0 4px 14px rgba(0,0,0,.55);
