@@ -604,7 +604,7 @@ const WorkflowPanel = (() => {
     if (r) { pill.textContent = W.pillText(r); pill.className = 'wf-pill' + (r.ready ? ' ok' : ''); pill.dataset.go = r.ready ? sendTo : (r.blocking[0].propId || ''); }
     else { pill.textContent = 'CONNECT IT TO A LINE'; pill.className = 'wf-pill'; pill.dataset.go = ''; }
     const toSend = () => { select(sendTo); setTimeout(() => { const t = $('#wf-send-in'); if (t) t.focus(); }, 0); };
-    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else { select(pill.dataset.go); $('.wf-compute .wf-warnline')?.scrollIntoView({ block: 'nearest' }); } };   // (a step that needs a desk: its keys may stand below the crew)
+    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else { select(pill.dataset.go); $('.wf-compute:has(.wf-warnline)')?.scrollIntoView({ block: 'nearest' }); } };   // (a step that needs a desk: its keys may stand below the crew)
     pill.disabled = !pill.dataset.go;
     const sendNow = $('#wf-sendnow');
     if (sendNow) { sendNow.hidden = !sendTo || S.sel === sendTo; sendNow.onclick = toSend; }
