@@ -178,6 +178,13 @@
 .term.dlv-win .cfg.dlv:has(#dl-filter-toggle[aria-expanded=false]) .dlv-split { grid-template-columns: minmax(0, 1fr); }
 .term.dlv-win .cfg.dlv:has(#dl-filter-toggle[aria-expanded=false]) .deliverables-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .term.dlv-win .cfg.dlv #dl-query { flex: 1 1 165px; min-width: 0; }
+/* the key that opens the filters keeps its place beside the search: what it opens stands on a row of its own below */
+.term.dlv-win .cfg.dlv #dl-filter-toggle { min-height: 36px; }
+.term.dlv-win .cfg.dlv #dl-head:empty { display: none !important; }
+.term.dlv-win .cfg.dlv:has(#dl-filter-toggle[aria-expanded=true]) .deliverables-toolbar { gap: 5px 10px; }
+.term.dlv-win .cfg.dlv:has(#dl-filter-toggle[aria-expanded=true]) .deliverables-toolbar::after { content: ''; order: 1; flex: 0 0 100%; }
+.term.dlv-win .cfg.dlv .deliverables-toolbar :is(#dl-status, #dl-clear-shown, #dl-tools) { order: 2; }
+.term.dlv-win .cfg.dlv a.bb { text-decoration: none; }
 .term.dlv-win .cfg.dlv #dl-run-scope:not([hidden]) { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px; }
 .term.dlv-win .cfg.dlv #dl-run-scope > b { display: none; }
 .term.dlv-win .cfg.dlv #dl-run-scope > p { flex: 1 1 120px; margin: 0; }

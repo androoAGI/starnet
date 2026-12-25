@@ -77,7 +77,7 @@ function fn(src,name){const m=new RegExp('^( {0,4})(?:async )?function '+name+'\
     shown.__arm.onArm();shown.__arm.onDisarm();A.ok(/data-undo-clear="tok-1"/.test(msg.innerHTML),'CLEAR ALL disarm keeps the UNDO too');
     w.q('#dl-refresh')._h.click[0]();await settle();A.ok(/data-undo-clear="tok-1"/.test(msg.innerHTML),'a reload keeps the UNDO in the line');
     await msg._h.click[0]({target:{closest:()=>({disabled:false,dataset:{undoClear:'tok-1'}})}});await settle();
-    A.ok(/Brought back 1 deliverable/.test(msg.innerHTML),'undo reports what came back');
+    A.ok(/Brought back 1 result/.test(msg.innerHTML),'undo reports what came back');
     shown.__arm.onArm();shown.__arm.onDisarm();A.eq(msg.innerHTML,'','a spent UNDO is never offered again');
     // review follow-up: an UNDO the server no longer honours is dropped, never redrawn on every disarm or reload
     await shown.__arm.onConfirm();await settle();A.ok(/data-undo-clear="tok-1"/.test(msg.innerHTML),'a second clear offers UNDO');
