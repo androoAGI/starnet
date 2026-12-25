@@ -487,6 +487,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 body.refit-on .refit-overlay:has(> .wf-panel) {
   & > .build-coach:not(.is-urgent) { display: none; }
   & > .build-coach.is-urgent { right: min(57%, 760px); }
+  & > .refit-guide { z-index: 9; }   /* the quick guide covers the panel too, never half of it */
 }
 body.refit-on .refit-overlay > .wf-panel {
   --wf-edge: #a4c2dd36;
