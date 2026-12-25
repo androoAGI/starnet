@@ -27,15 +27,22 @@
     else if (!StationUI.waitingNotifKeys(key).length) StationUI.notify(words, 'warn', undefined, { kind: 'needs', key, go: { term: 'automation', section } });
   }
   /* A SAVED LIST THAT WAS LOST (12-24): both copies were damaged, so the station moved them aside and began a new one (index.js lostLists: when).
-     Said once: the bell keeps it, and a page that opens again finds it there. */
+     Said once for each loss (list + when), whatever becomes of the entry in the bell, and also after the page opens again. */
+  const LOST_SAID = 'starnet.lists-lost.v1', lostSaid = {};
   const LOST = {
     runs: 'The list of workflow runs was damaged and could not be read, so StarNet started a new one. Earlier runs are no longer in Work, and one that waited for your answer must be started again. Your workflows are unchanged. The damaged file is kept.',
     groups: 'The saved group chats were damaged and could not be read, so their messages and shared files can no longer be opened. Your other chats are unchanged. The damaged file is kept.' };
   function sayLost(lists) {
-    if (typeof StationUI === 'undefined' || !StationUI.waitingNotifKeys) return;
+    if (typeof StationUI === 'undefined' || !StationUI.notify) return;
     for (const k of Object.keys(LOST)) {
-      const key = 'list-lost-' + k + '-' + lists?.[k];
-      if (lists?.[k] && !StationUI.waitingNotifKeys(key, true).length) StationUI.notify(LOST[k], 'warn', undefined, { kind: 'alert', key });
+      const at = lists?.[k];
+      if (!at || lostSaid[k] === at) continue;
+      lostSaid[k] = at;
+      let kept = {};
+      try { kept = JSON.parse(localStorage.getItem(LOST_SAID)) || {}; } catch (_) { kept = {}; }
+      if (kept[k] === at) continue;
+      try { localStorage.setItem(LOST_SAID, JSON.stringify(Object.assign(kept, { [k]: at }))); } catch (e) { console.warn('[halt] not kept that a lost list was said', e); }
+      StationUI.notify(LOST[k], 'warn', undefined, { kind: 'alert', key: 'list-lost-' + k + '-' + at });
     }
   }
   function unread(data) {
