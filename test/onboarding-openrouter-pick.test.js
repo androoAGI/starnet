@@ -259,6 +259,12 @@ A.eq([ModelPicks.newest('claude-cli', rows(['claude-opus-5-5', 'sonnet'])), Mode
       A.eq([await same.api.modelForWake(again, { open: () => true }), again.textContent], ['gpt-6-sol', ''], 'E: ...one still in front fills the field as before (' + listed.length + ' listed)');
     }
   }
+  // WAKE before the sign-in is approved (12-24): it filled in a name from the list this build carries, for an account it had not seen
+  for (const [p, name] of [['grok', 'Grok'], ['kimi', 'Kimi']]) {
+    A.eq(await wake({}, { provider: p }), ['', '', 'sign in with ' + name + ' first, then WAKE.'], 'E: ' + p + ', not signed in: no name in the field, and the one thing to do');
+    A.ok((await wake({}, { provider: p, station: [p] }))[0], 'E: ' + p + ': signed in on the station, the page has not read it yet: WAKE goes on');
+    A.ok((await wake({}, { provider: p, signedIn: { [p]: true } }))[0], 'E: ' + p + ', signed in, its list unreadable: a current name, as before');
+  }
   A.eq(await wake({}, { provider: 'custom' }), ['', '', 'type the model name your endpoint serves above, then WAKE.'], 'E: a custom endpoint that lists nothing: no name of ours is right');
   A.eq(await wake({}, { provider: 'ollama' }), ['', '', 'no models found in Ollama. start Ollama or pull a model, then WAKE.'], 'E: Ollama with nothing installed says so');
   A.eq(await wake({ openai: rows(['gpt-5.5']) }, { provider: 'openai', key: 'k' }), ['', '', 'choose a model above, then WAKE.'], 'E: a live list with no line we know: the Commander chooses');

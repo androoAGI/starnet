@@ -89,6 +89,18 @@ function withBill(job, rowOf) {
     return row && (row.unmetered || row.spendUnknown) ? Object.assign({}, r, row.spendUnknown ? { spendUnknown: true } : { unmetered: true }) : r;
   }) });
 }
+/* A SCHEDULE'S HISTORY lists the run each fire began with. For a workflow that is step 1 alone, so the line said step 1's cost and time as if
+   they were the fire's (12-24). ofFire(state, runId, rowOf) -> what the job of that run says of the whole: cost, time, tools, files, and
+   `working` while its steps still go on. { firstStep: true } where no job of it is kept any more: the row is step 1's, and says so. */
+function ofFire(state, runId, rowOf) {
+  const steps = j => j.runs.length ? j.runs : j.stages || [], id = String(runId || '');
+  const j = id && state && Array.isArray(state.jobs) ? state.jobs.filter(x => steps(x).some(r => r.runId === id)).pop() : null;
+  if (!j) return { firstStep: true };
+  const rows = steps(j).map(r => rowOf(r.runId)).filter(Boolean), sum = f => rows.reduce((n, r) => n + (Number(f(r)) || 0), 0), working = j.status === 'running';
+  return Object.assign({ usd: working ? sum(r => r.usd) : j.usd, spendUnknown: rows.some(r => r.spendUnknown), unmetered: rows.length > 0 && rows.every(r => r.unmetered),
+    toolsOk: sum(r => r.toolsOk), artifacts: sum(r => (r.artifacts || []).length) },
+    working ? { working } : null, j.endedAt > j.startedAt ? { durationMs: j.endedAt - j.startedAt, at: j.endedAt } : null, j.error ? { error: j.error } : null);
+}
 function normNote(n) {
   if (!n || typeof n !== 'object' || !NOTE_KINDS[n.kind]) return null;
   // role: the step's NAME when it has one (setPropLabel keeps 48 characters), else its role — kept whole, never cut mid-word
@@ -828,6 +840,6 @@ function glance(text, max) {
   const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
   return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
 }
-module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, writer, named, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, writer, named, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, ofFire, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

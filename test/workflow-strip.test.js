@@ -540,6 +540,26 @@ async function exerciseStrip() {
     await mine('after Undo');
     work.close();delete context.WorkflowImprove;delete context.ImproveCommit;
   }
+  // The last run read nothing from the web. That line stood alone at the foot of the page: what was just done (a schedule saved) and
+  // what waits (the steps changed after the schedule was set) were never seen, on every workflow that mentions news (12-24).
+  {
+    const model=env.WorldModel.create(demo.save.doc.station), routes=m('workroutes'), state={}, id='wf_'+'5'.repeat(24);
+    const made=routes.change(model,env,{room,name:'News digest',tasks:[{aid:'orion',text:'Read the news'},{aid:'orion',text:'Write'}]},'saved',id);
+    assert.ok(made.ok,JSON.stringify(made));
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=()=>view().lines.find(l=>l.key===id);
+    const runs=line().steps.map(s=>({agentId:s.agentId,dockId:s.id,runId:'run-'+s.brief.slice(0,4),reason:'done',state:'done'}));
+    const job={line:id,id:'job',status:'delivered',streamId:'thread',output:'Done',text:'Read the news',runs:runs.slice().reverse()};
+    let answer={runs:[]}, wait=null;
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,open:v=>Object.assign(state,v),web:t=>/news/.test(t),
+      loadJob:async()=>job,get:async url=>{await wait;return {status:200,j:url.includes('transcript')?{turns:[]}:url.includes('line-jobs')?{jobs:[job]}:answer};}});
+    const settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
+    const foot=()=>{const f=(work.html(view()).match(/<footer><span[^>]*class="([^"]*)">(.*?)<\/span>/)||[]).slice(1);return [f[1],f[0]];};
+    work.loadLine(line(),0,true,'job');await settle();work.wire({querySelector:()=>node});await settle();
+    assert.deepEqual(foot(),['No web results verified. Check access before relying on this answer.','ws-warn'],'nothing else to say: the warning as before');
+    state.msg={text:'Scheduled · News digest · every Friday at 4:30 PM'};
+    assert.deepEqual(foot(),['Scheduled · News digest · every Friday at 4:30 PM. No web results verified.','ws-warn'],'what was just done comes first, the warning after it');
+    state.msg=null;
+  }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.
   {

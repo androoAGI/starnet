@@ -8,7 +8,7 @@ async function attempt({stored=false,connected=true,typed='',provider='openai',w
  const seen={calls:0,provider:null,storedWrites:0,balanceChecks:0};
  const saved={prov:'starnet',agent:{id:'agent',model:'old-model',provider:'starnet',purpose:'Keep my mission',onboarded:true},agents:[{id:'worker',provider:'anthropic'}],station:{marker:'keep layout'}};
  const Harness={refreshProviderReadiness:async()=>{},readiness:()=>({unattendedReady:true}),configured:()=>true,hasStoredCredential:()=>stored,setModel:m=>{seen.model=m},getProv:()=>seen.provider,getModel:()=>seen.model,setTotals:()=>{},setBaseUrl:async b=>{seen.baseUrl=b},setProv:p=>{seen.provider=p},validateAndSetKey:async()=>{seen.storedWrites++;seen.during=[elements['connect-msg'].textContent,seen.busy]}};
- const run=Function('Harness','elements','seen','connected','provider','wireOk','resume','saved',`const el=id=>elements[id],SFX={boot(){},open(){}},stopCodexPoll=()=>{},stopStarnetLinkPoll=()=>{},stopStarnetBalancePoll=()=>{},stopAllOAuthPolls=()=>{},providerNeedsBaseUrl=p=>p==='custom',isOAuthProviderId=()=>false,providerNeedsKey=()=>true,providerSignupUrl=()=> 'https://example.invalid',providerLabel=()=> 'OpenAI',esc=x=>x,wakeBtnBusy=b=>{seen.busy=b};let pickedProvider=provider,codexConnected=connected,prefilledKey='',keyOverwriteConfirmed=false,resumingSaved=resume?saved:null;
+ const run=Function('Harness','elements','seen','connected','provider','wireOk','resume','saved',`const el=id=>elements[id],SFX={boot(){},open(){}},stop=k=>{(seen.stopped=seen.stopped||[]).push(k)},stopCodexPoll=()=>stop('sign-in'),stopStarnetLinkPoll=()=>stop('link'),stopStarnetBalancePoll=()=>stop('balance'),stopAllOAuthPolls=()=>{},providerNeedsBaseUrl=p=>p==='custom',isOAuthProviderId=()=>false,providerNeedsKey=()=>true,providerSignupUrl=()=> 'https://example.invalid',providerLabel=()=> 'OpenAI',esc=x=>x,wakeBtnBusy=b=>{seen.busy=b};let pickedProvider=provider,codexConnected=connected,prefilledKey='',keyOverwriteConfirmed=false,resumingSaved=resume?saved:null;
  let agent,pendingStationDoc,pendingStationStats,pendingGrowthSyncAt,pendingRatingSyncAt,pendingProfile,pendingWorkSignal,pendingDossier;
  const agentDocs=()=>{},stripLegacyVoiceBlock=()=>{},stripLegacySoloClause=()=>{},composeSystemPrompt=()=>'',registerHero=()=>{},rehydrateRoster=()=>{},recomposeOrchestrators=()=>{},Workstreams={init(){}},armHistoryHydration=()=>{},enterGame=()=>{seen.entered=true},persist=()=>{seen.saved=structuredClone(saved)};
  const refreshStarnetGenesisStatus=async()=>{seen.balanceChecks++;return {answered:true,linked:true,balanceUsd:0}};
@@ -43,6 +43,7 @@ async function attempt({stored=false,connected=true,typed='',provider='openai',w
   A.eq(r.saved.agents,[{id:'worker',provider:'anthropic'}],'specialist pins stay unchanged');
   A.eq(r.saved.station,{marker:'keep layout'},'station layout preserved');
   A.eq(r.balanceChecks,0,'BYOK/subscription resume does not consult managed credits');
+  A.eq(r.stopped,['sign-in','link','balance'],'entering the station ends every code still waiting: '+provider);
  }
  r=await attempt({provider:'openrouter',connected:false,stored:true,resume:true});
  A.ok(!r.entered,'failed preflight does not enter the station');
@@ -51,6 +52,13 @@ async function attempt({stored=false,connected=true,typed='',provider='openai',w
  r=await attempt({provider:'starnet',wireOk:true,resume:true});
  A.eq(r.calls,0,'actual managed resume with zero balance remains gated');
  A.eq(r.original.prov,'starnet','a denied managed resume leaves the save intact');
+ // A WAKE pressed while a sign-in or link code still waits (12-24): it is refused, the code stays on the screen, and the page must go on
+ // asking whether it was approved. It stopped for good: the station was signed in, or the account linked, and the page never said so.
+ for(const [how,opts] of [['no key and no sign-in',{connected:false}],['a silent model',{}],['an account with no credits',{provider:'starnet'}]]) {
+  r=await attempt(opts);
+  A.ok(!r.entered&&r.message,'refused with a reason: '+how);
+  A.eq(r.stopped,undefined,'a refused WAKE goes on waiting for the code on the screen: '+how);
+ }
  // Another card is picked while the key of the last one is checked (12-24): the answer, good or bad, belongs to the card it was
  // pressed on. The new card shows no refusal it never asked for, its WAKE can be pressed at once, and nothing goes to the old pick.
  for(const how of ['refused','accepted, station says no','accepted, model silent']) {

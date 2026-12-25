@@ -18916,11 +18916,11 @@ function handleCronHistory(req, res) {
       // a fire reads the outcome its record settled (review 5.2): a line a reviewer held ends its entry run 'succeeded' — its receipt, which
       // a later config block or unfireable mark never clears (review 6.1), kept per fire so its routine's next fire never does (6.2: fireOf)
       const fire = cronStore.fireOf(job, r.runId), byFire = !!(fire && fire.outcome);
-      out.push({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
+      out.push(Object.assign({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
         reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!billedRow(r).unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
         error: withRerun.row(r).error || '', artifacts: (r.artifacts || []).length,
         // TYPED OUTCOMES: the row's outcome code — the RUN HISTORY line reads it (RunOutcome.ofRow), never `reason` alone
-        outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
+        outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true }, job.runsLine === true ? LineJobs.ofFire(lineJobs, r.runId, x => billedRow(runStore.latest(x))) : null));
     }
     return json(200, { ok: true, id, runs: out });
   } catch (e) { return json(200, { ok: false, error: 'could not read the history of this schedule' }); }

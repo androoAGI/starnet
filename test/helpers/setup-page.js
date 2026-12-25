@@ -31,6 +31,8 @@ function setupPage(catalogs, o) {
     Harness: {
       listModels: async (p, opts) => { listed.push([p, (opts && opts.key) || '']); const c = catalogs[p]; return ((typeof c === 'function' ? await c(opts) : c) || []).slice(); },
       hasStoredCredential: p => (o.stored || []).includes(p),
+      // the station's own word on a provider: what it answers when asked again (o.station: what it knows and the page does not yet)
+      refreshProviderReadiness: async () => {}, readiness: p => ({ unattendedReady: !!env.signedIn[p] || (o.station || []).includes(p) }),
       // Harness.api.get's contract: the parsed body of a 2xx JSON answer, else it throws
       api: { get: async url => {
         asked.push(url);
@@ -42,7 +44,7 @@ function setupPage(catalogs, o) {
     fetch: async url => { const a = (o.accounts || {})[url.split('/')[3]]; const body = typeof a === 'function' ? await a() : a; if (!body) throw new Error('offline'); return { ok: true, json: async () => body }; },
     normalizeProviderId: p => registry.normalizeProviderId(p || 'openrouter', ''),
     isOAuthProviderId: p => { const prof = registry.getProviderProfile(p); return !!(prof && prof.authType === 'oauth_device_code'); },
-    OAUTH_GENESIS: { grok: { sub: 'SuperGrok subscription' }, kimi: { sub: 'Kimi subscription' }, codex: { sub: 'ChatGPT subscription' } },
+    OAUTH_GENESIS: { grok: { name: 'Grok', sub: 'SuperGrok subscription' }, kimi: { name: 'Kimi', sub: 'Kimi subscription' }, codex: { name: 'ChatGPT', sub: 'ChatGPT subscription' } },
     CodexSignIn: { logout: async () => { env.signedIn.codex = !!o.logoutFails; } }, OAuthSignIn: { for: p => ({ logout: async () => { env.signedIn[p] = false; } }) },
     refusedPageLine: () => o.refused || '', renderModelPop: () => {}, SFX: { click() {} }, window: {},
     document: {

@@ -149,6 +149,19 @@ const WorkflowsWindow = (() => {
     if (typeof World === 'undefined' || !World.pollFeed) { S.startsPolled = true; return; }
     try { Promise.resolve(World.pollFeed()).then(done, done); } catch (e) { done(); }
   }
+  /* What starts each workflow can change beside this window: E-STOP from a chat, RESUME in the top bar, a schedule paused in SCHEDULES. The page's
+     shared schedule read hears of it; when it says something else than the facts these lines were drawn from, they are read again. */
+  let stopStarts = null;
+  const startsSaid = c => JSON.stringify([!!c.enabled, !!c.halted, (c.jobs || []).map(j => [j.id, j.enabled, j.state, j.nextFireAt, j.scheduleDisplay])]);
+  function followStarts() {
+    if (stopStarts || typeof QuerySpine === 'undefined' || !QuerySpine.subscribe) return;
+    stopStarts = QuerySpine.subscribe('cron', snap => {
+      if (!alive()) return stopTimers();
+      const now = snap && !snap.error && snap.data, had = typeof World !== 'undefined' && World.startFacts?.()?.cron;
+      if (now && had && startsSaid(now) !== startsSaid(had)) Promise.resolve(World.pollFeed()).then(schedule, () => {});
+    }, { immediate: false, refresh: false });
+    ownTimers();
+  }
   // Only manual jobs have a sample Stop address. A schedule, trigger or
   // automatic hand-off must never be stopped by the manual job control.
   const runningJob = (key = S.line) => (S.jobs || []).find(j => (key === null || j.line === key) && j.status === 'running' && !j.from && (!j.entry || j.entry === 'sample')) || null;
@@ -2381,6 +2394,7 @@ const WorkflowsWindow = (() => {
     if (liveTimer) { clearInterval(liveTimer); liveTimer = 0; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
     if (unsub) { try { unsub(); } catch (_) {} unsub = null; }
+    if (stopStarts) { stopStarts(); stopStarts = null; }
     watchedStation = null;
   }
 
@@ -2399,6 +2413,7 @@ const WorkflowsWindow = (() => {
     watchedStation = null; attachFloor();
     paint();
     loadJobs();
+    followStarts();
     if (S.view === 'line') pollStarts();
   }
   function open(view, from) {
