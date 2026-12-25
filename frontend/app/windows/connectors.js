@@ -798,16 +798,16 @@
        Commander puts it. #192: it also names the ROOM the gear must stand in and the workstation the agent already owns (a
        CONSOLE is its seat and compute, nothing more), when the sidecar could prove them; never PLACE ONE for orchestration. */
     function tsInertHint(t, scope) {
-      const gear = esc(t.object || 'prop');
+      const name = H.gearNames[t.object] || String(t.object || 'prop').toUpperCase(), gear = esc((/^[AEIOU]/.test(name) ? 'an ' : 'a ') + name);   // the name BUILD and SKILLS use
       const where = scope && scope.roomName
         ? (scope.workstation && scope.workstation.label
           ? esc(scope.workstation.label) + ' = this agent’s workstation (compute); other abilities come from gear in ' + esc(scope.roomName)
-          : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — no ' + gear + ' there yet'
-        : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
+          : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — it needs ' + gear + ' there'
+        : 'this ability needs ' + gear + ' in this agent’s room';
       const place = t.object && t.object !== 'orchestrator';
       return '<span class="ts-inert" data-tip="' + where + '">' +
-          'Place ' + gear + (scope && scope.roomName ? ' in ' + esc(scope.roomName) : ' in this workspace') +
-          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
+          'Needs ' + gear + ' in ' + (scope && scope.roomName ? esc(scope.roomName) : 'the room') +
+          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ' + esc(name) + '</button>' : '') +
         '</span>';
     }
     function tsRowHTML(t, ri) {

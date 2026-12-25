@@ -12944,7 +12944,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function registerWindow(key, title, buildFn, opts) { BUILDERS[key] = [title, buildFn, opts || {}]; }
   const h = {
     // dom + format primitives
-    esc, mkEl, sayUnread, sfx, clock, ts, fmtRel,
+    esc, mkEl, sayUnread, gearNames: SK_OBJ_NAME, sfx, clock, ts, fmtRel,
     // hud + window plumbing
     notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
