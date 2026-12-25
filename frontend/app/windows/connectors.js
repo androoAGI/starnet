@@ -97,11 +97,11 @@
       '<div class="ts-spotify" id="ts-spotify">' +
         '<div id="sp-status" class="mc-url dim">checking…</div>' +
         '<details class="mc-add-fold" id="sp-setup-fold"><summary>Connect your Spotify</summary>' +
-        '<p class="set-about">1. Make a free app at <span class="dim">developer.spotify.com/dashboard</span>.<br>2. Add the Redirect URI below to that app.<br>3. Paste the app’s Client ID here, then choose CONNECT SPOTIFY. ' +
+        '<p class="set-about">1. Make a free app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard ↗</a>.<br>2. Add the Redirect URI below to that app.<br>3. Paste the app’s Client ID here, then choose CONNECT SPOTIFY. ' +
           '<span class="dim">StarNet never stores a client secret.</span></p>' +
         '<div class="mc-form">' +
           '<input id="sp-client" class="key-input" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" maxlength="64">' +
-          '<div class="mc-url dim">Redirect URI: <code id="sp-redir">…</code></div>' +
+          '<div class="mc-url dim">Redirect URI: <code id="sp-redir">…</code> <button class="bb xs" id="sp-copy" type="button" disabled>COPY</button></div>' +
           '<div class="mc-acts">' +
             '<button class="bb sm" id="sp-connect">▶ CONNECT SPOTIFY</button>' +
             '<button class="bb xs danger" id="sp-disconnect" style="display:none">✕ DISCONNECT</button>' +
@@ -242,6 +242,8 @@
         '<input id="ky-name" class="key-input" placeholder="platform name — e.g. Resend" autocomplete="off" spellcheck="false" maxlength="64">' +
         '<input id="ky-key" type="password" class="key-input" placeholder="API key — or a 1Password reference (op://vault/item/field)" autocomplete="off" spellcheck="false">' +
         '<input id="ky-docs" class="key-input" placeholder="API docs URL (optional — helps agents use the service)" autocomplete="off" spellcheck="false">' +
+        '<div class="mc-acts"><button class="bb sm" id="ky-add">+ SAVE KEY</button></div>' +
+        '<details class="mc-inspect"><summary>More about keys</summary>' +
         '<div class="mc-hint">Kept on this computer and shown as ····last4 only. Agents get it as an environment variable ' +
           '(e.g. <code>RESEND_API_KEY</code>) in their shell, so they can call the platform’s API directly.</div>' +
         // 1PASSWORD: the same field takes a secret reference. Only the reference is saved; the sidecar reads the key with
@@ -252,8 +254,7 @@
         // prop is placed (capability/office.js grants it nowhere by default), and workspace-process tools are not
         // projected onto unattended surfaces at all (inputpolicy.js), so a saved key is inert until both hold.
         '<div class="mc-hint">These API keys are used through the terminal. Check the selected agent in TOOLS: access may come from a workbench, an execution profile or Full Access. ' +
-          'Scheduled work also follows its saved unattended access settings. Saving a key does not verify that the service accepts it.</div>' +
-        '<div class="mc-acts"><button class="bb sm" id="ky-add">+ SAVE KEY</button></div>' +
+          'Scheduled work also follows its saved unattended access settings. Saving a key does not verify that the service accepts it.</div></details>' +
       '</div></details>' +
       '<div id="ky-msg" class="msg" role="status" aria-live="polite"></div>';
     /* ---- EXTENSIONS: the Commander's OWN code, running inside the station ----
@@ -1922,12 +1923,7 @@
     ccListEl.addEventListener('click', async ev => {
       const copyBtn = ev.target.closest('button[data-cc-copy]');
       if (copyBtn) {
-        // the one clipboard: COPIED only when the copy happened; else the code is selected for a manual copy
-        U.copyText(copyBtn.dataset.ccCopy).then(ok => {
-          if (ok) { copyBtn.textContent = 'COPIED'; sfx('tick'); }
-          else { copyBtn.textContent = 'SELECT'; const code = copyBtn.previousElementSibling; try { getSelection().selectAllChildren(code); } catch (__) {} }
-          setTimeout(() => { copyBtn.textContent = 'COPY'; }, 1500);
-        });
+        copyCode(copyBtn, copyBtn.dataset.ccCopy);
         return;
       }
       const btn = ev.target.closest('button[data-cc-act]'); if (!btn) return;
@@ -2014,7 +2010,12 @@
     const kyNameEl = body.querySelector('#ky-name');
     const kyKeyEl = body.querySelector('#ky-key');
     const kyDocsEl = body.querySelector('#ky-docs');
-    kyNameEl.addEventListener('input', () => { body.querySelector('#ky-guide').hidden = true; });
+    // a service sent the person: its name and docs are filled in and out of sight, only the key is asked; folding the form ends that
+    const kyFor = p => {
+      body.querySelector('#ky-guide').hidden = !p; kyNameEl.hidden = kyDocsEl.hidden = !!p;
+      kyNameEl.value = p ? p.name : ''; kyDocsEl.value = (p && p.docsUrl) || ''; kyKeyEl.value = ''; kyKeyEl.type = 'password';
+    };
+    body.querySelector('#ky-add-fold').addEventListener('toggle', ev => { if (!ev.target.open && kyNameEl.hidden) { kyFor(null); kyMsgEl.textContent = ''; } });
     // a 1Password reference is not a secret (it names where the key lives): show it while it is typed or pasted
     const kyIsRef = v => /^op:\/\//i.test(String(v || '').trim());
     kyKeyEl.addEventListener('input', () => { kyKeyEl.type = kyIsRef(kyKeyEl.value) ? 'text' : 'password'; });
@@ -2024,20 +2025,14 @@
       const tab = body.querySelector('#con-tab-connectors-mcp');   // the key form lives in CONNECTED › API KEYS
       if (tab) tab.click();
       const keyFold = body.querySelector('#ky-add-fold'); if (keyFold) keyFold.open = true;
-      kyNameEl.value = p.name;
-      kyKeyEl.value = '';
-      kyDocsEl.value = p.docsUrl || '';
+      kyFor(p);
       const guide = body.querySelector('#ky-guide');
-      guide.hidden = false;
       guide.innerHTML = '<b>Connect ' + esc(p.name) + '</b><br>1. ' + (p.docsUrl ? '<a href="' + esc(p.docsUrl) + '" target="_blank" rel="noopener">Open ' + esc(p.name) + ' API instructions ↗</a>' : 'Open your ' + esc(p.name) + ' account settings.') +
         '<br>2. Create a key or token using those instructions, then paste it below. Use an API key, not your account password.' +
         '<br>3. Choose SAVE KEY, then ask your agent to try a task with ' + esc(p.name) + '. Saving a key does not verify access.';
       kyMsgEl.classList.remove('ok');
       kyMsgEl.textContent = p.unattendedSupported === false
-        ? p.name + ' is watched/manual only — ' + (p.unattendedReason || 'unattended use is unsupported')
-        : (p.authHint
-          ? 'paste your ' + p.name + ' key — the agent will send it as  ' + p.authHint
-          : 'paste your ' + p.name + ' key — the agent reads ' + (p.docsUrl || 'the docs') + ' for the right header');
+        ? p.name + ' is watched/manual only — ' + (p.unattendedReason || 'unattended use is unsupported') : '';
       if (host && keyFold) host.scrollTop = Math.max(0, keyFold.offsetTop - host.offsetTop - 8);
       kyKeyEl.focus();
       sfx('click');
@@ -2153,8 +2148,7 @@
             : '✓ ' + name + ' saved' + (j.key && j.key.source === '1password' ? ' and read from 1Password' : '') + ' — agents can use ' + ((j.key && j.key.envVar) || 'it') + ' in their shell');
         sfx(j.saved === false || opUnread ? 'bad' : 'click');
         if (j.saved !== false && !opUnread) notify('Key "' + name + '" saved', 'good');
-        kyNameEl.value = ''; kyKeyEl.value = ''; kyDocsEl.value = ''; kyKeyEl.type = 'password';
-        body.querySelector('#ky-guide').hidden = true;
+        kyFor(null);
       } catch (e) { kyMsgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh(); kyRefresh();
     });
@@ -2208,7 +2202,8 @@
   function setupSpotify(body) {
     const statusEl = body.querySelector('#sp-status');
     const msgEl = body.querySelector('#sp-msg');
-    const redirEl = body.querySelector('#sp-redir');
+    const redirEl = body.querySelector('#sp-redir'), copyBtn = body.querySelector('#sp-copy');
+    copyBtn.onclick = () => copyCode(copyBtn, redirEl.textContent);
     const connectBtn = body.querySelector('#sp-connect');
     const disconnectBtn = body.querySelector('#sp-disconnect');
     const clientInput = body.querySelector('#sp-client');
@@ -2216,7 +2211,7 @@
     async function refreshStatus() {
       try {
         const j = await Harness.api.get('/api/spotify/status');
-        if (redirEl && j.redirectUri) redirEl.textContent = j.redirectUri;
+        if (redirEl && j.redirectUri) { redirEl.textContent = j.redirectUri; copyBtn.disabled = false; }
         // the setup fold holds RECONNECT / DISCONNECT once connected, so its name follows the state
         const foldName = body.querySelector('#sp-setup-fold > summary');
         if (foldName) foldName.textContent = j.connected ? 'Spotify connection' : 'Connect your Spotify';

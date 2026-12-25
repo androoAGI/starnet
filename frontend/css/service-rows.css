@@ -108,7 +108,7 @@
 #terms #cc-list .cc-key input { width: 100%; box-sizing: border-box; }
 #terms #cc-list .cc-key label { display: grid; gap: 5px; }
 #terms #cc-list .cc-key .mc-hint { color: var(--ph-bright) !important; font-size: 16px !important; margin: 0; }
-#terms #cc-list .cc-key a { color: var(--ph) !important; }
+#terms :is(#cc-list .cc-key, #ky-guide, #ts-spotify) a { color: var(--ph) !important; }
 #terms #cc-list .cc-help > summary { padding: 4px 0; color: var(--ph); font-size: 16px; }
 
 @container services (max-width: 560px) {
