@@ -816,7 +816,7 @@ const GroupChat = (() => {
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
     const answering = waiting && !route.addressed && (!route.recipients.length || route.recipients.includes(waiting.agentId)) &&
       !(typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id));
-    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' or @name'
       : route.recipients.length ? 'Reply to ' + route.recipients.map(name).join(', ')
       : mode === 'lead' || group?.members.length === 1 ? 'Ask ' + (group?.id === active.id && group.leadId ? name(group.leadId) : 'the lead') + ' or @name'
       : mode === 'discussion' ? 'Ask everyone in order or @name' : 'Get separate answers or @name';
@@ -2193,5 +2193,5 @@ const GroupChat = (() => {
     states.delete(id); aims.delete(id); unconfirmed.delete(id); mentionDrafts.delete(id);
   }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, namesOf, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, portrait, colorOf, namesOf, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

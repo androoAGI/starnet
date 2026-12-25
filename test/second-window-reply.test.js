@@ -86,5 +86,44 @@ const { open } = require('./helpers/chat-rig.js');
     await p.station.runs[0].end('here is the plan'); n = reads(p); await tick(p); await later(p);
     A.eq([reads(p) - n, said(p).filter(x => x === 'here is the plan').length], [0, 1], 'and its end is not read a second time');
   }
+  /* A FINISHED JOB STANDS AS IT WAS DRAWN (12-25). About two seconds after a job with steps ended in the window that ran it, that window took its
+     own run, or a question it had asked and answered itself, for another window's: the chat was read again and drawn again from the station's
+     rows, and the steps, the summary and the answered question were gone. */
+  const brief = (id, at) => ({ id: 'tb_1', key: 'stream:' + id, streamId: id, agentId: 'agent', status: 'clarifying', updatedAt: at, runId: 'run-1', originalRunId: 'run-1', questions: [{ id: 'q1', text: 'Who is it for?', options: ['Regulars', 'New people'], answer: '' }] });
+  const worked = async (opts, during) => {   // a run with a step and a question, watched here from start to end
+    const p = await open(opts), chat = p.chat('Launch', 'agent'), answer = p.station.answer; p.briefs = [];
+    p.station.answer = (url, init) => String(url).startsWith('/api/task-briefs') ? Promise.resolve(new Response(JSON.stringify({ briefs: p.briefs }))) : answer(url, init);
+    await p.go(chat); await p.send('plan a flyer'); const run = p.station.runs[0];
+    await run.line('agent.token', { delta: 'Let me look first.' }); await run.line('agent.tool_call', { callId: 'c1', name: 'fs_list', argsSummary: '.' }); await run.line('agent.tool_result', { callId: 'c1', name: 'fs_list', ok: true, isError: false, summary: '2 files' });
+    run.messages.push({ role: 'assistant', content: 'Let me look first.', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'fs_list', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'c1', content: 'a\nb' });
+    if (during) await during(p, chat); await run.end('The flyer is planned.');
+    const drawn = [...p.document.getElementById('chat-log').children];
+    p.stands = () => drawn.every(row => row.isConnected); p.quiet = async () => { for (let i = 0; i < 3; i++) { await later(p); await p.ring(2000); } };
+    return p;
+  };
+  { // its own question, read by the NEEDS YOU list while it stood open and again once it was answered
+    const p = await worked({}, async (w, chat) => { w.briefs = [brief(chat.id, 5)]; await w.get('NeedsYou').readQuestions(); await w.ring(600); w.briefs = []; await w.get('NeedsYou').readQuestions(); });
+    const n = reads(p); await p.quiet();
+    A.eq([p.stands(), reads(p) - n], [true, 0], 'a question asked and answered here never has the chat read again');
+  }
+  { // the list was read once the run was over: the chat may be read, and nothing in it came from elsewhere
+    const p = await worked({}, async (w, chat) => { w.briefs = [brief(chat.id, 5)]; }), id = p.now().id;
+    await p.get('NeedsYou').readQuestions(); await p.quiet();
+    A.eq([p.stands(), p.log().includes('The flyer is planned.')], [true, true], 'the finished job stands as it was drawn: its steps are not wiped');
+    // …and the other side: the same chat is continued in another window
+    p.briefs = []; p.App.persist(); const other = await open({ disk: p.disk, station: p.station, beside: true }); if (other.now().id !== id) await other.go(id);
+    await other.send('and a title'); await tick(p); await p.station.runs[p.station.runs.length - 1].end('Fresh every morning'); await later(p); await p.ring(2000);
+    A.eq(p.log().split('Fresh every morning').length - 1, 1, 'what another window did in this chat is still shown here, once');
+    A.ok(p.log().indexOf('The flyer is planned.') < p.log().indexOf('and a title'), 'under the finished job');
+  }
+  { // what counts as nothing new: a run of this page whose words the station holds, and nothing else
+    const T = p => p.get('TurnMerge').ownOnly, p = await open(), u = (content, rowId, run) => ({ role: 'user', content, rowId, sourceRunId: run }), a = (content, rowId, run) => ({ role: 'assistant', content, rowId, sourceRunId: run });
+    const shown = [u('one', 1, 'r0'), a('first', 2, 'r0'), u('two', 3, 'r1'), a('done', undefined, 'r1')], read = [u('one', 1, 'r0'), a('first', 2, 'r0'), u('two', 3, 'r1'), a('I look', 4, 'r1'), a('done', 5, 'r1')];
+    A.eq([T(p)(shown, read), T(p)(shown, read.slice(2)), T(p)(shown, read.concat(a('from elsewhere', 6, 'r2'))), T(p)(shown, read.slice(0, 4).concat(a('other words', 5, 'r1')))], [true, false, false, false], 'an undo elsewhere, a reply from elsewhere and a reply that ended in other words are all drawn');
+  }
+  { // the page opened slowly and the module that follows other windows was never started
+    const p = await worked({ uninit: true }, async w => { await tick(w); }), n = reads(p); await tick(p); await p.quiet();
+    A.eq([p.stands(), reads(p) - n], [true, 0], 'a run of this window is its own even when StarNet opened slowly');
+  }
   A.report('second-window-reply');
 })().catch(e => { console.log('FAIL: ' + (e && e.stack || e)); process.exit(1); });

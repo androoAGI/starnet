@@ -318,7 +318,7 @@ async function answer(st, c, decision) {
     const c = converse(pg, 'crew1', ac.signal);
     ac.abort();
     A.ok(await until(() => c.settled), 'a run stopped while connecting settles');
-    A.ok(c.error && /cannot reach the STARNET sidecar/.test(c.error.message) && !c.error.starnetTransport, 'it keeps the old Stop-while-connecting words, unmarked');
+    A.ok(c.error && /Cannot reach the station\./.test(c.error.message) && !c.error.starnetTransport, 'it keeps the old Stop-while-connecting words, unmarked');
     for (let i = 0; i < 20; i++) await tick();
     A.eq(st.sent('/api/run'), 0, 'no POST /api/run left the page');
   }
@@ -330,7 +330,7 @@ async function answer(st, c, decision) {
     st.loseAnswer = true;
     const c = converse(pg, 'crew1');
     A.ok(await until(() => c.settled), 'the run whose answer was lost settles');
-    A.ok(c.error && c.error.starnetTransport === 'fetch' && /cannot reach the STARNET sidecar/.test(c.error.message), 'as the old lost POST: cannot reach the sidecar, a transport loss');
+    A.ok(c.error && c.error.starnetTransport === 'fetch' && /Cannot reach the station\./.test(c.error.message), 'as the old lost POST: cannot reach the sidecar, a transport loss');
     A.ok(await until(() => st.withdraws.length === 1), 'the page withdrew it');
     const run = [...st.runs.values()].find(r => r.agentId === 'crew1');
     A.ok(run && run.gone, 'the station let it go (the lost connection used to stop it)');

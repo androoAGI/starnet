@@ -52,7 +52,7 @@ A.eq(waitNoteText(run([['provider.retry', { attempt: 1, maxAttempts: 6, reason: 
 A.eq(waitNoteText(run([['provider.retry', { attempt: 2, reason: 'timeout', delayMs: 0, model: 'm' }]])),
   'retry 2 now (timeout) — m', 'no sleep wired -> "now"; no budget -> no "/N"');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'm' }]])),
-  'retry backoff, 30s so far — m', 'a backoff beat with no retry seen (e.g. after a reload) claims only what it says');
+  'waiting to retry, 30s so far — m', 'a backoff beat with no retry seen (e.g. after a reload) claims only what it says');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'first_byte', sinceMs: 15000 }]])), 'waiting for 15s on the model', 'no model named -> "the model"');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'connect', sinceMs: 15000, model: 'm' }]])), 'connecting for 15s to m', 'connect phase');
 A.eq(waitNoteText(null), '', 'no note -> empty line (the slot hides)');
@@ -83,7 +83,7 @@ A.eq(waitNoteText(null), '', 'no note -> empty line (the slot hides)');
   n = foldWaitNote(n, 'agent.waiting', { runId: 'r', phase: 'first_byte', sinceMs: 45000, model: 'qwen2.5-7b-instruct' });
   A.eq(waitNoteText(n), 'waiting for 45s on qwen2.5-7b-instruct', 'a beat without a limit shows none (never carried over)');
   const r = foldWaitNote(null, 'provider.retry', { attempt: 3, maxAttempts: 6, reason: 'timeout', delayMs: 4000, waitedMs: 1600, patienceMs: 105600, model: 'm' });
-  A.eq(waitNoteText(r), 'retry 3/6 in 4s (timeout) · up to 1:40 more backoff — m', 'a ladder rung says how much backoff its patience still allows');
+  A.eq(waitNoteText(r), 'retry 3/6 in 4s (timeout) · up to 1:40 more waiting — m', 'a ladder rung says how much backoff its patience still allows');
   A.eq(waitNoteText(foldWaitNote(null, 'provider.retry', { attempt: 6, maxAttempts: 6, reason: 'timeout', delayMs: 60000, waitedMs: 45600, patienceMs: 105600, model: 'm' })),
     'retry 6/6 in 1:00 (timeout) — m', 'the last rung, with nothing left after it, adds nothing');
   A.eq(waitNoteText(foldWaitNote(null, 'provider.retry', { attempt: 1, maxAttempts: 1, reason: 'unreachable', delayMs: 400, waitedMs: 0, patienceMs: 105600, model: 'm' })),
@@ -97,7 +97,7 @@ for (const [evs, lead] of [
   [[['provider.retry', { attempt: 3, maxAttempts: 6, reason: 'overloaded', delayMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'retry 3/6 in 30s (overloaded)'],
   [[['agent.waiting', { phase: 'first_byte', sinceMs: 35000, model: 'anthropic/claude-sonnet-4.6' }]], 'waiting for 35s'],
   [[['agent.waiting', { phase: 'connect', sinceMs: 15000, model: 'anthropic/claude-sonnet-4.6' }]], 'connecting for 15s'],
-  [[['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'retry backoff, 30s so far']
+  [[['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'waiting to retry, 30s so far']
 ]) {
   const line = waitNoteText(run(evs));
   A.ok(line.startsWith(lead) && line.endsWith(' claude-sonnet-4.6') && !line.includes('anthropic/'), 'facts lead, the bare model id trails: ' + line);

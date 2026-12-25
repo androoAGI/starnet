@@ -24,6 +24,7 @@
                                              else the sent one)
      ofTurn(row, { turnId, sourceRunId })    a copy of a reply / partial / stopped / hop row naming its turn and run (a
                                              field the row already holds is kept)
+     ownOnly(shown, read)                    true when a read of an open chat holds nothing but the page's own finished runs
      deliverableOf(row)                      the one adapter from a canonical file row to the page's deliverable record
                                              { title, kind, runId, t, agentId, root, rowId }; null for anything else
      splitSteer(rows)                        a reply that embeds '[steering] ' lines (the trunk save shape) becomes, in place, its prose parts
@@ -729,6 +730,16 @@ function legacyMerge(local, turns) {
     return { title: d.path, kind: d.media, runId: row.sourceRunId, t: row.ts, agentId: d.workspace, root: d.root, rowId: row.rowId };
   }
 
+  /* ownOnly(shown, read) — does a read of an open chat bring nothing but what this page has just run itself? A reply the page streamed has no
+     rowId until a read binds one; when the station's rows of that run end in the same words, that run stands on screen with its steps, and
+     only a row of somebody else (another window, a phone, an undo) is a reason to draw the chat again. */
+  function ownOnly(shown, read) {
+    const text = m => String(m.content == null ? '' : m.content).trim(), reply = m => m && m.role === 'assistant' && m.sourceRunId && text(m);
+    const ran = new Set(shown.filter(m => reply(m) && !m.rowId && read.some(r => reply(r) && r.sourceRunId === m.sourceRunId && text(m).endsWith(text(r)))).map(m => m.sourceRunId));
+    const rest = rows => JSON.stringify(rows.filter(m => m && (m.role === 'user' || !ran.has(m.sourceRunId))).map(m => [m.role, m.content]));
+    return ran.size > 0 && rest(shown) === rest(read);
+  }
+
   /* A STEERED REPLY, SPLIT AT ITS NOTES (turn identity, commit 10; A2-REB-1). The trunk save shape of a reply a note steered is ONE
      assistant row whose text holds the run's '\n[steering] <note>\n' echoes between its paragraphs (the token stream carried them).
      Replayed as it is, the model would read the Commander's words as its own: so in a window each such row becomes, in place, its
@@ -827,5 +838,5 @@ function legacyMerge(local, turns) {
     return out;
   }
 
-  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, ownOnly, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });

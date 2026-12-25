@@ -49,7 +49,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
-  & #left.cf-on.cf-browse #cf-menu { padding-block: 14px 6px; }
+  /* The head stands over every list of this panel: its key is as long as the word on it. */
+  & #left.cf-projects > h3::after { width: calc(8ch + 63px); }
   & #left.cf-on.cf-browse:not(.cf-projects) #cf-stack { padding-inline: var(--vx-gut); }
   /* The chats behind the search box start on that gutter. Their screen has a second one of its own everywhere else. */
   & #left.cf-on.cf-browse:not(.cf-projects,.cf-searching) #cf-stack { margin-inline: 0; & #workstreams { margin-inline: 0; } }
@@ -401,7 +402,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     }
     /* With nothing folded away it has the whole foot, so it says its name. */
     & .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden]) {
-      grid-column: 1/-1; width: 100%; justify-content: space-between; padding-left: var(--cf-lamp-x) !important;
+      grid-column: 1/-1; width: 100%; justify-content: space-between; gap: 6px; white-space: nowrap; padding-left: var(--cf-lamp-x) !important;
       border-radius: 0 0 calc(var(--cf-round) - 1px) calc(var(--cf-round) - 1px);
       font: 16px/1 'VT323',monospace; letter-spacing: .8px; text-transform: uppercase;
       /* The plain line first: an engine that does not know the silent form drops it whole, and the key would lose its name. */
@@ -427,6 +428,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   @container vx-rail (max-width: 280px) {
     & #left.cf-on:not(.cf-browse) #cf-stack {
       & .cf-clip > button[data-cf=older]:not([hidden]) { gap: 4px; letter-spacing: .25px !important; }
+      & .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden]) { letter-spacing: .25px; }
       & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
         &:has(> .cf-state:not(:empty)):not(:has(> .ws-dot.working)) > .ws-title {
           display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-block: 5px; padding-block: 0;
@@ -468,6 +470,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
 
   @container vx-rail (max-width: 202px) {
+    & #left.cf-projects #cf-menu [data-cf=back] { letter-spacing: 0; }   /* the way back and + share one row */
     & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack { --cf-key: 26px; }
     & #left.cf-on #cf-menu .cf-access {
       gap: 3px;
@@ -476,6 +479,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         & #ws-search { padding-inline: 6px 2px; }
       }
     }
+    & #left.cf-on:not(.cf-browse) #cf-stack .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden])::before { content: 'Overview'; content: 'Overview' / ''; }   /* the whole name has no room beside its picture */
     & #left.cf-on:not(.cf-browse) #cf-stack .cf-stamped { --cf-detail-size: 14px; }
   }
 
@@ -922,6 +926,14 @@ html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
   html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left.cf-on:not(.cf-browse) #cf-menu .cf-access:has([data-cf=rooms]:not([hidden])) {
     flex-wrap: wrap; justify-content: space-evenly;
     & #ws-rail-search { flex: 0 0 100%; }
+  }
+  /* While you search, the box stays where it was pressed: the way back takes the place of the keys under it. */
+  html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left.cf-browse:not(.cf-projects) #cf-menu {
+    display: flex; flex-wrap: wrap; align-items: center;
+    & .cf-access { display: contents; }
+    & #ws-rail-search { flex: 0 0 calc(100% - 2px); box-sizing: border-box; margin: 4px 1px 0; }
+    & [data-cf=back] { flex: 1 1 0; }
+    & #cf-rooms { order: 1; flex: 0 0 100%; }
   }
 }
 

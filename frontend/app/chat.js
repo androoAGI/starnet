@@ -297,7 +297,7 @@ const Chat = (() => {
   function positionNewPill(pill) {
     // sit the pill just above the composer: distance from the panel's bottom = the composer stack's height.
     const composer = el('chat-inputrow'), queuedEl = el('chat-queued');
-    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 8;
+    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 24;   // clear of the transcript's lower frame
     if (pill.style.bottom !== h + 'px') pill.style.bottom = h + 'px';
   }
   /* SCROLL COST (Mac report 11-08, "a 2014 Mac is too slow to scroll"): showNewPill runs on EVERY scroll event while the
@@ -311,6 +311,7 @@ const Chat = (() => {
   }
   function showNewPill(hasNew) {
     const panel = el('chat-panel'); if (!panel || stick) return;
+    if (nearBottom()) { hideNewPill(); return; }   // nothing is below (an answered question took its card along): no key to go there
     // a card held from its top is what you are reading: no "latest" key on top of it (only real new content brings one)
     if (!hasNew && heldCard && log && log.contains(heldCard)) return;
     let pill = el('comms-newpill');
@@ -517,9 +518,9 @@ const Chat = (() => {
       const lastRung = Number(r.maxAttempts) > 0 && Number(r.attempt) >= Number(r.maxAttempts);
       const budget = (!lastRung && Number(r.patienceMs) > 0 && r.waitedMs != null) ? Number(r.patienceMs) - (Number(r.waitedMs) || 0) - (Number(r.delayMs) || 0) : 0;
       return 'retry ' + r.attempt + of + (left > 0 ? ' in ' + fmtElapsed(Math.ceil(left / 1000) * 1000) : ' now') + (why ? ' (' + why + ')' : '')
-        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more backoff' : '') + ' — ' + name;
+        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more waiting' : '') + ' — ' + name;
     }
-    if (n.phase === 'retry_backoff') return 'retry backoff' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
+    if (n.phase === 'retry_backoff') return 'waiting to retry' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
     const dur = since >= 1000 ? ' for ' + fmtElapsed(since) : '';
     // the limit the sidecar said it will wait (a local server): a connect ceiling counts down from the call going out; an idle
     // ceiling is restated, since only the adapter sees the bytes that reset it
@@ -1997,6 +1998,7 @@ const Chat = (() => {
   function refreshAgentIdentity() {
     if (activeWs && typeof App !== 'undefined' && App.agentName) {
       const nm = App.agentName(activeWs.agentId || 'agent');
+      if (nm && nm !== name && log) for (const who of log.querySelectorAll('.cmsg.agent > .cmsg-head > .who')) if (who.textContent === name) who.textContent = nm;   // its name over the messages on screen
       if (nm) name = nm;
     }
     renderIdBar(); if (typeof GroupChat !== 'undefined' && GroupChat.crewChanged) GroupChat.crewChanged();   // an open group names its members in its header and on every reply
@@ -2300,7 +2302,7 @@ const Chat = (() => {
       pinLoadedHistoryAfterLayout(loadToken);
     };
     noteContinuity(ws, reachable ? 'history-loaded' : 'history-unavailable');
-    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the station did not answer the read, but the rows it named are back: show them
+    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the rows it named are back: show them
     if (reachable) { stationModes = identity && identity.v === 2 && identity.modes ? identity.modes : { window: 'legacy' }; stationCaps = HistoryFit.capsOf(identity); }
     const out = await TurnMerge.reconcile(ws.history, { stream: ws.id, turns, identity }, {
       getLocal: () => ws.history,
@@ -2311,8 +2313,7 @@ const Chat = (() => {
     const merged = out.rows;
     const next = placeSteerNotes(merged);
     // SEAL what the page now holds of this read (save v7): the station returned these turns, so its next save may name the rows it
-    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Only rows the merged
-    // history holds are kept; a row the cap dropped needs none. Before the early return and the persist below, so that save packs.
+    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Before the early return and the persist below, so that save packs.
     if (reachable && typeof Workstreams !== 'undefined' && Workstreams.sealTurns) {
       const held = new Set(next.filter(m => m && Number.isSafeInteger(m.rowId) && m.rowId > 0).map(m => m.rowId));
       Workstreams.sealTurns(ws.id, turns.filter(t => t && held.has(t.rowId)));
@@ -2327,13 +2328,13 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this chat opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this chat opens'
     });
-    read.ready = reachable;   // The promise outlives the read.
+    read.ready = reachable;
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && !asked() && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
-    ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
-    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
-    if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
+    const own = read.keepView && !readBack && TurnMerge.ownOnly(prevHist, next);   // only runs of this page: they stand as drawn, steps too
+    ws.history = next; read.repaint = !own; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
+    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else if (!own) paint(); if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
   }
 
@@ -3216,13 +3217,17 @@ const Chat = (() => {
   function renderUserAttachments(rowEl, atts) {
     const aid = attachAgentId();
     const view = document.createElement('div'); view.className = 'chat-attach-view';
+    const fileChip = (rel, name) => {
+      const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name; wireFileOpen(chip, rel, aid);
+      chip.append(glyphSpan(SVG_FILE), document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));   // themed file glyph, not 📄
+      return chip;
+    };
     for (const att of atts) {
-      const a = att || {};
-      const name = String(a.name || 'file');
+      const a = att || {}, name = String(a.name || 'file');
       const rel = String(a.path || '');
       if (!rel) continue;
       if (a.kind === 'image') {
-        const link = document.createElement('a'); link.className = 'thumb'; link.title = name;
+        const link = document.createElement('a'); link.className = 'thumb loading'; link.title = name;   // an empty frame until the picture is here
         wireLightbox(link, rel, aid, name);   // click enlarges in-app (Esc / click-out / × to leave)
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = name;
         link.appendChild(img); view.appendChild(link);
@@ -3232,16 +3237,10 @@ const Chat = (() => {
         fileBlobUrl(rel, aid).then(u => {
           img.src = u;
           const free = () => { try { URL.revokeObjectURL(u); } catch (_) {} };
-          img.addEventListener('load', free, { once: true });
-          img.addEventListener('error', free, { once: true });
-        }).catch(() => {});
-      } else {
-        const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name;
-        wireFileOpen(chip, rel, aid);
-        chip.appendChild(glyphSpan(SVG_FILE));   // themed file glyph, not 📄
-        chip.appendChild(document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));
-        view.appendChild(chip);
-      }
+          img.addEventListener('load', () => { free(); link.classList.remove('loading'); }, { once: true });
+          img.addEventListener('error', () => { free(); link.replaceWith(fileChip(rel, name)); }, { once: true });
+        }).catch(() => link.replaceWith(fileChip(rel, name)));   // it cannot be shown: its file stands there instead
+      } else view.appendChild(fileChip(rel, name));
     }
     if (view.childNodes.length) rowEl.appendChild(view);
   }
@@ -4503,7 +4502,7 @@ const Chat = (() => {
     // A GOAL LOOP (rc walk 10-14: the card read "use loop create: Write and refine…"): what it repeats toward, in words
     if (/^loop[._]create$/.test(t)) {
       const o = requestArgs(ev.argsSummary) || {}, what = [o.objective, o.name].find(v => typeof v === 'string' && v.trim());
-      return 'start a goal loop' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
+      return 'start a goal' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
     }
     // THE STATION BUILDER (2026-09-29): the card IS the plan — what gets built, where, who works each step. The sidecar
     // sends the plan's own summary (its dry run on a copy of the station), never the model's words.
@@ -4631,7 +4630,7 @@ const Chat = (() => {
     const isStar = (opt) => starred.indexOf(opt) >= 0;
     // one plain line on how to answer, and what the ★ is (a grounded ★ states its real count); it goes once answered
     const hint = document.createElement('div'); hint.className = 'cq-hint';
-    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer.')
+    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer, or type your own below.')
       + (useGrounded ? (gOpts.length > 1 ? ' ★ are your usual picks (chosen ' + gCount + '+ times before).' : ' ★ is your usual pick (chosen ' + gCount + ' times before).')
         : starred.length ? ' ★ is ' + askedBy + '\'s suggestion.' : '');
     hint.textContent = howTo;
@@ -10305,7 +10304,7 @@ const Chat = (() => {
   }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
-    Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
+    Object.freeze({ name: 'stop', desc: 'stop the work in this chat', action: 'stop' }),
     Object.freeze({ name: 'copy', desc: "copy the agent's last reply", action: 'copy' }),
     Object.freeze({ name: 'help', desc: 'list available commands', action: 'help' }),
     Object.freeze({ name: 'new', aliases: ['reset'], desc: 'start a new chat', argsHint: '[title]', action: 'new' }),
@@ -10314,17 +10313,17 @@ const Chat = (() => {
     Object.freeze({ name: 'whoami', desc: 'show the current agent identity', action: 'whoami' }),
     Object.freeze({ name: 'insights', desc: 'usage rollup from the run history', action: 'insights' }),
     Object.freeze({ name: 'branch', aliases: ['fork'], desc: 'fork this conversation into a new chat', argsHint: '[title]', action: 'branch' }),
-    Object.freeze({ name: 'status', desc: 'show current stream and run state', action: 'status' }),
+    Object.freeze({ name: 'status', desc: 'show this chat and what is running in it', action: 'status' }),
     // no local action by design — the sidecar owns the spend ledger (dispatch:'server')
     Object.freeze({ name: 'usage', desc: 'show what you have really spent', action: 'usage' }),
     Object.freeze({ name: 'queue', aliases: ['q'], desc: 'show or add queued follow-up text', argsHint: '[message]', action: 'queue' }),
-    Object.freeze({ name: 'steer', desc: 'steer the running turn (nothing to steer when idle)', argsHint: '<guidance>', action: 'steer' }),
+    Object.freeze({ name: 'steer', desc: 'guide the agent while it works (nothing to guide when idle)', argsHint: '<guidance>', action: 'steer' }),
     Object.freeze({ name: 'undo', desc: 'remove the last local exchange', action: 'undo' }),
     Object.freeze({ name: 'compress', desc: 'show context compaction status', action: 'compress' }),
     Object.freeze({ name: 'title', desc: 'show or rename the current chat', argsHint: '[name]', action: 'title' }),
     Object.freeze({ name: 'resume', aliases: ['sessions', 'switch'], desc: 'list or switch chats', argsHint: '[name|number]', action: 'resume' }),
     Object.freeze({ name: 'save', desc: 'save the current station state', action: 'save' }),
-    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show active agents and running streams', action: 'agents' }),
+    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show your agents and which ones are working', action: 'agents' }),
     Object.freeze({ name: 'background', aliases: ['bg', 'btw'], desc: 'run a prompt in a new background chat', argsHint: '<prompt>', action: 'background' }),
     // /away and /routine are dispatch:'server' commands — the sidecar executes them and returns the text. They
     // are listed here so the palette knows them before the catalog fetch lands; with no sidecar they honestly
@@ -10485,7 +10484,7 @@ const Chat = (() => {
     // This session survives a reload. The door opens the separate, scheduled loops.
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
-      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
+      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goals:', dest: 'automation:loops' });
     }
     // an untitled session is named from its goal NOW (no-op when it already has a name): the first step may wait on a busy
     // stream or a pending card, and the rail row + COMMS title must never wear the continuation prompt meanwhile
@@ -11647,7 +11646,7 @@ const Chat = (() => {
      never a key bigger than the message it belongs to. A run of consecutive system lines never shows the same door twice: the
      key moves down to the newest line that offers it, so it sits under the last thing it answers.
      node = a system row (localLine / systemCard); onOpen = what the key opens; opts.cls = an extra class (automate-door …);
-     opts.lead = a short label in front of the key ("Lasting goal loops:"); opts.dest = where the key goes ('automation:routines').
+     opts.lead = a short label in front of the key ("Lasting goals:"); opts.dest = where the key goes ('automation:routines').
      A door is the SAME door only when it goes to the same place (live walk 10-14: /loop status's key to New schedule and
      /routine's key to Scheduled jobs shared one label, and the label-only match dropped the loop's door): the de-dupe reads
      the destination, never the label alone. */

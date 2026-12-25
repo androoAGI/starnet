@@ -2,7 +2,7 @@
 
 // Projects own an existing COMMS workstream. Activity projects the existing worker ledger.
 const ProjectHome = (() => {
-  let panel, updates, actions, root = '', homeId = '', noteIn = '', epoch = 0, timer, crewDirty = false, crewSaves = 0;
+  let panel, updates, actions, root = '', homeId = '', noteIn = '', epoch = 0, timer, crewDirty = false, crewSaves = 0, saving = Promise.resolve();
   const cards = new Map();
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   /* review 8.1: the worker ledger folds every unsuccessful end into status 'error' and keeps the end in its reason, so a worker that asked a
@@ -32,9 +32,8 @@ const ProjectHome = (() => {
     if (panel) return;
     panel = el('section', 'project-home'); panel.hidden = true; panel.setAttribute('aria-label', 'Project controls');
     panel.innerHTML = '<p class="ph-notice" role="status"></p>' +
-      '<section class="ph-crew"><div class="ph-heading">Preferred crew <span class="ph-crew-count"></span></div>' +
-      '<p class="ph-help">The orchestrator can still bring in other agents.</p><div class="ph-crew-list"></div>' +
-      '<div class="ph-save-row"><span class="ph-crew-note" role="status"></span><button class="btn ph-save">SAVE CREW</button></div></section>' +
+      '<section class="ph-crew"><div class="ph-heading">Preferred crew <span class="ph-crew-note" role="status"></span><span class="ph-crew-count"></span></div>' +
+      '<p class="ph-help">The orchestrator can still bring in other agents.</p><div class="ph-crew-list"></div></section>' +
       '<section class="ph-history"><div class="ph-heading">Delegated work</div><p class="ph-empty">No delegated work yet.</p><div class="ph-activity"></div></section>';
     // Keep the identity line intact, and keep the conversation context next to its transcript.
     const comms = document.getElementById('chat-panel');
@@ -46,7 +45,6 @@ const ProjectHome = (() => {
     chat.onclick = () => showView('');
     crew.onclick = () => showView('crew'); activity.onclick = () => showView('activity');
     actions.append(chat, crew, activity); comms.insertBefore(actions, panel);
-    panel.querySelector('.ph-save').onclick = saveCrew;
   }
   /* The conversation on screen is #chat-log, or #group-chat when the open chat is a group (which hides the log). The group
      shows and hides its own section on every bind, so an open view covers it by a class on the panel (project-home.css). */
@@ -149,7 +147,7 @@ const ProjectHome = (() => {
       for (const agent of data.crew.filter(a => a.id !== 'agent')) {
         const label = el('label', 'ph-crew-choice'), input = el('input'); input.type = 'checkbox'; input.value = agent.id;
         input.checked = (data.project.preferredAgents || []).includes(agent.id); input.disabled = !data.project.blessed;
-        input.onchange = () => { crewDirty = true; countCrew(); panel.querySelector('.ph-crew-note').textContent = 'Unsaved changes'; };
+        input.onchange = () => { crewDirty = true; countCrew(); return saveCrew(); };
         const member = roster.get(agent.id);
         const identity = el('span', 'ph-member'), name = el('span', 'ph-member-name', agent.name);
         identity.appendChild(name);
@@ -164,7 +162,6 @@ const ProjectHome = (() => {
       if (!crewList.children.length) crewList.appendChild(el('p', 'ph-empty', 'Recruit agents on the station to choose your preferred crew.'));
       countCrew();
     }
-    panel.querySelector('.ph-save').disabled = !data.project.blessed || !crewList.querySelector('input');
     const activity = data.activity || [], running = activity.filter(w => w.status === 'running').length;
     const activityKey = actions.querySelector('.ph-history-toggle');
     const label = running ? 'ACTIVITY · ' + running : 'ACTIVITY';
@@ -221,17 +218,23 @@ const ProjectHome = (() => {
     }
     send.onclick = () => command('steer'); stop.onclick = () => command('interrupt'); return card;
   }
-  async function saveCrew() {
-    const token = epoch, button = panel.querySelector('.ph-save'), note = panel.querySelector('.ph-crew-note'); button.disabled = true;
+  // Every tick is kept at once, as a SETTINGS switch is. They go out one after the other, each with its own folder and choice, so leaving the page loses none.
+  function saveCrew() {
+    const token = epoch, folder = root, note = panel.querySelector('.ph-crew-note');
     const chosen = () => Array.from(panel.querySelectorAll('.ph-crew-list input:checked')).map(n => n.value), preferredAgents = chosen();
-    crewSaves++;
-    try {
-      const data = await request('/api/projects/workspace', { root, preferredAgents }); if (token !== epoch) return;
-      crewSaves++; crewDirty = chosen().join() !== preferredAgents.join();   // a choice made after the save went out is not saved yet
-      render(data); note.textContent = crewDirty ? 'Unsaved changes' : 'Crew preferences saved.';
-    }
-    catch (error) { if (token === epoch) note.textContent = error.message; }
-    finally { if (token === epoch) button.disabled = false; }
+    const say = (text, failed) => { note.textContent = text; note.className = 'ph-crew-note' + (failed ? ' ph-not-saved' : ''); };
+    crewSaves++; say('Saving…');
+    return saving = saving.then(async () => {
+      try {
+        const data = await request('/api/projects/workspace', { root: folder, preferredAgents }); if (token !== epoch) return;
+        crewSaves++; crewDirty = chosen().join() !== preferredAgents.join();   // a choice made after this one is still on its way
+        render(data); say(crewDirty ? 'Saving…' : 'Saved');
+      } catch (error) {
+        if (token !== epoch || chosen().join() !== preferredAgents.join()) return;   // the later choice speaks for both
+        crewSaves++; crewDirty = false; delete panel.querySelector('.ph-crew-list').dataset.signature;   // the next look at the station shows the crew it kept
+        say('Not saved. ' + error.message + ' Choose again to retry.', true);
+      }
+    });
   }
   function poll(token) {
     timer = setTimeout(async () => {
