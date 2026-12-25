@@ -6477,7 +6477,7 @@ const Build = (() => {
     if (foot && res && res.ok && res.x != null) { px = res.x; py = res.y; }   // an inserted BAY flashes where it LANDED (final floor lane M4)
     if (res && res.ok) {
       pushFlash([{ x1: px, y1: py, x2: px + s.w - 1, y2: py + s.h - 1 }], false);
-      landProps([res.id]);
+      landProps([res.id]); placedAt = [propType, d.cur.tx, d.cur.ty].join('|');
       // a prop just landed → resolve the quest generators + fold NOW, so a station gap this placement closes
       // celebrates on its own edge (fast back-to-back placements can't coalesce it away on the 1s tick).
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
@@ -6554,6 +6554,7 @@ const Build = (() => {
       if (typeof Tutorial !== 'undefined' && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
       renderEquipmentInfo(propType);
     }
+      if (hoverTile) placedAt = [propType, hoverTile.tx, hoverTile.ty].join('|');   // (the ghost waits where the drag began)
     const skipped = row.length - made.length;
     feedback(res, ev, 'laid a row of ' + made.length + (skipped ? ' · ' + skipped + ' taken spot' + (skipped === 1 ? '' : 's') + ' skipped' : '') + ' · one Undo takes the row back');
   }
@@ -7419,7 +7420,7 @@ const Build = (() => {
     return { dx: dx + (s.x1 - moved.x1), dy: dy + (s.y1 - moved.y1) };
   }
 
-  let propHoverMemo = null;
+  let propHoverMemo = null, placedAt = '';   // placedAt: where the pointer stood when the last piece went down
   /* WILL IT CONNECT? (2026-09-23 playtest) — the ghost asks the model which EXISTING machines a placement would
      hook (station.connectionPreview: the compiler's own ring rule), so a line stamped against another, or a
      machine dropped against a lane, turns the ghost AMBER and names what it joins before the click. Placement
@@ -7507,7 +7508,9 @@ const Build = (() => {
             propHoverMemo = { key, ghost: { rects: [rect], v: station.canPlaceProp(propType, tx, ty, s.w, s.h), kind: 'prop', stamp: true, links } };
           }
         }
-        return propHoverMemo.ghost;
+        // a piece just went down here: its own spot is not refused to the still pointer. The next tile (or another piece) is judged as ever
+        if (placedAt && placedAt !== [propType, tx, ty].join('|')) placedAt = '';
+        return placedAt && !propHoverMemo.ghost.v.ok ? null : propHoverMemo.ghost;
       }
       // ROOM / HALLWAY armed: the footprint a CLICK would stamp, previewed under the cursor and
       // validated live — so "what happens if I press here" is answered before you press. A drag
