@@ -17,6 +17,9 @@
 .refit-overlay .refit-makeprop-head[role="button"] { display: flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 6px; }
 .refit-overlay .refit-makeprop-head[role="button"]::after { content: '▸'; margin-left: auto; color: var(--ph-dim); font-size: 14px; }
 .refit-overlay .refit-makeprop-head[aria-expanded="true"]::after { content: '▾'; }
+/* open, its head is a column (title, sentence): both start at the left and the arrow keeps the corner it has when closed */
+.refit-overlay .refit-makeprop:not(.is-compact) .refit-makeprop-head { position: relative; align-items: flex-start; }
+.refit-overlay .refit-makeprop:not(.is-compact) .refit-makeprop-head::after { position: absolute; top: 0; right: 0; }
 .refit-overlay .refit-makeprop-head[role="button"]:hover b { color: var(--ph-bright); }
 .refit-overlay .refit-makeprop.is-compact .refit-makeprop-cta:not([hidden]) { display: flex; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .refit-overlay .refit-makeprop.is-compact .refit-makeprop-cta .bb { min-height: 30px; padding: 4px 10px; font-size: 14px; }
@@ -28,9 +31,11 @@
 .refit-overlay[data-catalog="true"] .refit-hint .refit-hint-keys { display: none; }
 .refit-overlay .refit-hint .refit-hint-keys { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- the library tabs never wear the old pip-boy [ ] hover brackets */
-.refit-overlay .refit-library-tabs .bb:hover::before, .refit-overlay .refit-library-tabs .bb:hover::after,
-.refit-overlay .refit-selection .bb:hover::before, .refit-overlay .refit-selection .bb:hover::after { content: none; }
+/* ---- no key in Build wears the old pip-boy [ ] hover brackets */
+.refit-overlay .bb:hover::before, .refit-overlay .bb:hover::after { content: none; }
+/* ---- …nor a heading the old indent: How it runs (the panel's Overview) and the PRESETS groups start where their text does */
+.refit-overlay .wf-panel #wf-overview h3 { padding: 0; letter-spacing: .4px; }
+.refit-overlay .station-build-section-head h3 { padding-left: 0; }
 
 /* ---- THE SELECTION CARD: above the library (which now stays), the object's art + name, then its actions wearing their keys.
    Compact on purpose: at 1440x900 a taller card squeezed the tile grid back to a sliver, so the art is 84x54 and the keys run
@@ -96,19 +101,26 @@
   background: var(--refit-glass); color: var(--ph-dim); cursor: pointer; font: inherit; }
 .refit-overlay .refit-furnish-tile:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay .refit-furnish-art canvas { display: block; width: 72px; height: 46px; }
-.refit-overlay .refit-furnish-name { max-width: 100%; font-size: 13px; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-furnish-name { max-width: 100%; font-size: 15px; color: var(--ph-bright); letter-spacing: .4px; line-height: 1.15; text-align: center; }
+
+/* the looks take the library's free height, as the prop tiles do; Room options keeps its row below (the bottom sheet of a narrow screen has none to give) */
+@media (min-width: 901px) {
+  .refit-overlay .refit-selection:has(> .refit-furnish-grid) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 236px; }
+  .refit-overlay .refit-selection > .refit-furnish-grid { flex: 0 1 auto; min-height: 90px; max-height: none; }
+  .refit-overlay .refit-selection:has(> .refit-furnish-grid) ~ .refit-option-section { min-height: 74px; }
+}
 
 /* ---- THE HAND (build.js, 2026-10-10): the Conveyors tab's HOTBAR — art + name, its key in the corner (the sentence is the hover tip),
    the glass key recipe (8px radius, the refit glass, matte, no glow) — and the four keys a finger needs (REMOVE · PICK UP · CORNER · ALT VIEW) */
 .refit-overlay .refit-hotbar-wrap { flex: 1 1 100%; min-width: 0; display: grid; gap: 6px; margin-bottom: 10px; }   /* the palette is a wrapping flex row: claim the column */
 .refit-overlay .refit-hotbar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
-.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 2px 5px;
+.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 0 5px;
   border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); color: var(--ph); cursor: pointer; font: inherit; box-shadow: none; text-shadow: none; }
 .refit-overlay .refit-hotslot:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay .refit-hotslot.active { color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb),.14); }
 .refit-overlay .refit-hotslot:focus-visible { outline: 2px solid var(--ph); outline-offset: 1px; }
 .refit-overlay .refit-hotart { display: block; max-width: 44px; max-height: 34px; image-rendering: auto; pointer-events: none; }
-.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: 0; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: -.2px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refit-overlay .refit-hotkey { position: absolute; left: 6px; top: 4px; font: 14px/1 'VT323', monospace; color: var(--ph-dim); pointer-events: none; }
 .refit-overlay .refit-hotslot.active .refit-hotkey { color: var(--ph-bright); }
 .refit-overlay .refit-handkeys { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
@@ -126,6 +138,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .refit-overlay .refit-selection .refit-sel-act { transition: none; }
+}
+
+/* CONVEYORS keep their sentence on the floor (the coach bar) while a tool is in hand: the library's foot shows its key alone */
+@media (min-width: 901px) {
+  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-help > span { display: none; }
+  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-help { justify-content: flex-end; }
 }
 
 /* Native 1-click room expansion presets (app/roompresets.js) */

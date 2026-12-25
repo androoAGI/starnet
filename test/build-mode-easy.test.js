@@ -89,7 +89,7 @@ A.ok(/if \(id !== 'select' && !\(o && o\.keepGroup\)\) buildGroup =/.test(build)
 /* ---------- 4. no stuck tooltip ---------- */
 A.ok(/raf = requestAnimationFrame\(frame\);\n[^\n]*\n[^\n]*\n    try \{ document\.dispatchEvent\(new Event\('scroll'\)\); \} catch \(_\) \{\}/.test(build), 'opening REFIT sends the station tooltip its hide signal');
 A.ok(/<link rel="stylesheet" href="css\/refit-easy\.css">/.test(html) && html.indexOf('css/refit-easy.css') > html.indexOf('css/refit-polish.css'), 'the stylesheet loads after the REFIT glass it refines');
-A.ok(/\.refit-library-tabs \.bb:hover::before, \.refit-overlay \.refit-library-tabs \.bb:hover::after/.test(easy), 'the library tabs never wear the old [ ] hover brackets');
+A.ok(/\.refit-overlay \.bb:hover::before, \.refit-overlay \.bb:hover::after \{ content: none; \}/.test(easy), 'no key in Build wears the old [ ] hover brackets (the tabs, 10-01; every key, 12-25)');
 
 /* ---------- 5. the feel ---------- */
 A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(ids, stagger\)/.test(build) && /function landState\(id, now\)/.test(build),
