@@ -134,7 +134,8 @@
         if (fold && unfolded) setFold(true);
         if (atFold && fold) fold.focus({ preventScroll: true });
         else if (atRun) Array.from(h.querySelectorAll('.lb-run-open')).find(r => r.dataset.run === atRun)?.querySelector('.lb-tx-btn')?.focus({ preventScroll: true });
-        // H3.2: a run opens its durable transcript (GET /api/transcript?stream=) inline — toggle + lazy-load.
+        // H3.2: a run opens its durable transcript (GET /api/transcript?stream=&runId=) inline — toggle + lazy-load. Its own words: without
+        // the runId every run of a chat opened the chat's last 50 messages (12-24).
         const toggleTx = async (row) => {
           const tx = row.querySelector('.lb-tx'); if (!tx) return;
           const btn = row.querySelector('.lb-tx-btn');
@@ -143,9 +144,9 @@
           if (tx.dataset.loaded) return;
           tx.innerHTML = '<div class="mc-detail"><span class="loading">loading transcript…</span></div>';
           try {
-            const t = await Harness.api.get('/api/transcript?stream=' + encodeURIComponent(row.dataset.stream) + '&agent=' + encodeURIComponent(agentId) + '&limit=50');
+            const t = await Harness.api.get('/api/transcript?stream=' + encodeURIComponent(row.dataset.stream) + '&agent=' + encodeURIComponent(agentId) + '&runId=' + encodeURIComponent(row.dataset.run) + '&limit=500');
             const turns = (t && t.turns) || [];
-            tx.innerHTML = turns.length ? turns.map(m => '<div class="mc-detail"><b>' + esc(m.role) + ':</b> ' + esc(String(m.content || '').slice(0, 400)) + '</div>').join('') : '<div class="mc-detail">no transcript recorded for this chat.</div>';
+            tx.innerHTML = turns.length ? turns.map(m => '<div class="mc-detail"><b>' + esc(m.role) + ':</b> ' + esc(String(m.content || '').slice(0, 400)) + '</div>').join('') : '<div class="mc-detail">no transcript recorded for this run.</div>';
             tx.dataset.loaded = '1';
           } catch (_) { tx.innerHTML = '<div class="mc-detail">could not load transcript.</div>'; }
         };

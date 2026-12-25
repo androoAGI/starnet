@@ -117,7 +117,7 @@ const NeedsYou = (() => {
   function readSchedules(snap) {
     const d = snap && snap.hasData && !snap.error && !snap.pending && snap.data;
     if (!d || !Array.isArray(d.jobs) || (d.degraded && !d.jobs.length)) return;
-    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
+    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, all: j.limitsUnread === true, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
     if (JSON.stringify(next) === JSON.stringify(waiting)) return;
     waiting = next;
     render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
@@ -150,8 +150,10 @@ const NeedsYou = (() => {
       out.push({ key: 'held:' + j.jobId, kind: 'held', job: j.key, who: nameOf(j.agentId), aid: j.agentId, what: 'has a workflow job waiting for you: "' + j.title + '"',
         rail: { verb: 'has a workflow job waiting', text: j.title }, where: 'WORK', since: 0 });
     }
-    // …and a schedule that waits: one row each, whose door is the window its way out is in
+    // …and a schedule that waits: one row each, whose door is the window its way out is in. Lost spending limits hold them all at once: that
+    // has its one line in NOTIFICATIONS (easy-usage.js limitsLost), and each schedule says it in SCHEDULES.
     for (const j of waiting) {
+      if (j.all) continue;
       out.push({ key: 'schedule:' + j.id, kind: 'held', schedule: j, who: nameOf(j.agentId), aid: j.agentId, what: 'has a schedule waiting for you: "' + j.name + '" (' + j.waits + ')', tip: j.why,
         rail: { verb: j.waits, text: j.name }, where: j.at, since: 0 });
     }
@@ -187,7 +189,7 @@ const NeedsYou = (() => {
   const SESSION_ASKS = new Set(['approval', 'question', 'group']);
   function storedRows(out) {
     if (typeof StationUI === 'undefined' || !StationUI || typeof StationUI.storedWaits !== 'function') return;
-    const covered = new Set(out.filter(i => i.wsId && SESSION_ASKS.has(i.kind)).map(i => String(i.wsId)));
+    const covered = new Set(out.filter(i => i.wsId && (SESSION_ASKS.has(i.kind) || i.open)).map(i => String(i.wsId)));
     for (const n of StationUI.storedWaits() || []) {
       if (!n || !n.id) continue;
       const goWs = n.go && n.go.ws ? String(n.go.ws) : '';
@@ -206,6 +208,28 @@ const NeedsYou = (() => {
         who, aid, what: what || 'is waiting on you', where: ws ? titleOf(ws) : 'NOTIFICATIONS', since: Number(n.t) || 0 });
     }
   }
+  /* A QUESTION STILL OPEN IN ITS CHAT. While its run waits, an agent's question is a live ask. Once that run is over (StarNet was closed, its
+     time ran out) the station still holds the question (GET /api/task-briefs) and the chat offers it again (chat.js restoreTaskQuestion),
+     but no list said so: the crew read IDLE under an open question. One row per chat until it is answered, whether or not it was opened:
+     opening it answers nothing. (A group and a delegated worker have rows of their own.) A run going in that chat has taken the answer along (or asks live), so its row leaves at once. */
+  let unanswered = [];
+  function openQuestions(out) {
+    unanswered = unanswered.filter(b => !(typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(b.streamId)));
+    for (const b of unanswered) {
+      const ws = Workstreams.get(b.streamId), q = b.questions.find(x => x && !x.answer);
+      if (!ws || ws.archived || ws.worker || ws.conversationMode === 'group' || out.some(i => i.wsId === ws.id && SESSION_ASKS.has(i.kind))) continue;
+      out.push({ key: 'open:' + b.id, kind: 'asked', open: true, wsId: ws.id, who: nameOf(ws.agentId || b.agentId), aid: ws.agentId || b.agentId, what: 'asks ' + q.text, where: titleOf(ws), since: Number(q.askedAt) || 0 });
+    }
+  }
+  const asking = agentId => { const own = []; if (unanswered.length) openQuestions(own); return own.some(i => i.aid === agentId); };   // its crew card says so too (crewcards.js)
+  const readQuestions = () => typeof Harness === 'undefined' || !Harness.api ? null : Harness.api.get('/api/task-briefs?status=clarifying&limit=100').then(j => {
+    if (!j || !Array.isArray(j.briefs)) return;
+    const next = j.briefs.filter(b => b && b.streamId && b.key === 'stream:' + b.streamId && !/^cron-/.test(b.streamId) && (b.questions || []).some(q => q && !q.answer));
+    if (JSON.stringify(next.map(b => [b.id, b.updatedAt])) === JSON.stringify(unanswered.map(b => [b.id, b.updatedAt]))) return;
+    const here = Workstreams.activeId && Workstreams.activeId(), on = list => JSON.stringify(list.filter(b => b.streamId === here).map(b => [b.id, b.updatedAt])), moved = on(next) !== on(unanswered);
+    unanswered = next; lastShape = ''; render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
+    if (moved && typeof Chat !== 'undefined' && Chat.refreshFromStation) Chat.refreshFromStation(Workstreams.get(here));   // asked or answered in another window: the chat on screen follows
+  }).catch(() => null);
   const settleStored = i => !!(i && i.kind === 'asked' && typeof StationUI !== 'undefined' && StationUI.settleStoredWait && StationUI.settleStoredWait(i.storedId));
   // re-read the sidecar-backed waits (builds, extensions) when a minute has passed, or now (force). A failed read keeps the
   // last answer: an unreachable station is not "nothing waiting". A forced re-read asked for while a read is already on its
@@ -223,6 +247,7 @@ const NeedsYou = (() => {
     if (typeof document !== 'undefined' && document && document.hidden && !force) return null;
     feedsAt = now;
     const json = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    readQuestions();
     const builds = typeof WorkshopStore !== 'undefined' && WorkshopStore.pendingAll ? WorkshopStore.pendingAll().catch(() => null) : Promise.resolve(null);
     // a failed run's row leaves when its schedule ran well since or was deleted, wherever that happened (AutoSessions.overtaken)
     const schedules = items(now).some(i => i.kind === 'routine') && typeof AutoSessions !== 'undefined' && AutoSessions.refresh ? AutoSessions.refresh() : null;
@@ -275,7 +300,7 @@ const NeedsYou = (() => {
           what: st && st.approvals ? 'has an approval waiting' : 'has a question waiting', where: titleOf(ws), since: 0 });
       }
     }
-    storedRows(out);   // after the live asks: a conversation they already list is never a second row
+    openQuestions(out); storedRows(out);   // after the live asks: a conversation they already list is never a second row
     const ov = typeof Overseer !== 'undefined' && Overseer.snapshot ? Overseer.snapshot() : null;
     for (const w of ((ov && ov.workers) || [])) {
       if (!w || !['error', 'refused', 'stale'].includes(w.status) || !w.parentStreamId) continue;
@@ -667,6 +692,7 @@ const NeedsYou = (() => {
       // (org P01) a STEP-IN opens or ends, a build lands: the list follows at once (a build is a sidecar read: re-read now)
       U.bus.on('browser.handoff', follow);
       U.bus.on('workshop.built', () => { refreshFeeds(true); });
+      U.bus.on('agent.run.end', readQuestions);
       // a schedule that ran well settles its earlier failures (AutoSessions.overtaken): ask for its record now, not a minute later
       U.bus.on('cron.result', p => { if (p && p.outcome !== 'failed' && items().some(i => i.kind === 'routine')) refreshFeeds(true); });
     }
@@ -689,6 +715,6 @@ const NeedsYou = (() => {
   function press(key) { const i = items().find(x => x.key === key), k = i && keyFor(i); return k && !k.off ? act(k.act, key) : null; }
   function canDismiss(i) { return !!i && (i.kind === 'failed' || (i.kind === 'asked' && !!i.noDoor)); }
   const listShape = list => (list || items()).map(i => i.key + '\u0001' + i.what + '\u0001' + i.where).join('\u0002');
-  return { items, render, kindLabel, openKey, dismissKey, canDismiss, keyFor, press, lineOf, listShape, refreshFeeds, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
+  return { items, render, kindLabel, openKey, dismissKey, canDismiss, keyFor, press, lineOf, listShape, refreshFeeds, readQuestions, asking, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NeedsYou;

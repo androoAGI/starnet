@@ -904,7 +904,7 @@
          routines off within five hours of one stale receipt, and settling the receipt turned none of them back on. Such a fire
          stays a FAILURE (lastStatus and state 'error', its code kept: NEEDS YOU lists it with its way out, COUNT AS; a stop it
          would skip), leaves the streak exactly as it was, never trips the auto-pause, and the routine stays on its schedule. */
-      const spendPaused = !ok && !stopped && String(result.failureCode || '') === 'spend_history_unavailable';
+      const spendPaused = !ok && !stopped && ['spend_history_unavailable', 'spend_limits_unread'].includes(String(result.failureCode || ''));   // the second: saved limits that could not be read
       /* PAUSED WHILE IT RAN (review r7): pausing a routine writes pauseJob (enabled false, state 'paused') BEFORE its running fire is
          aborted, and the settlement then rewrote 'paused' to 'error' (or 'scheduled'), re-armed nextRunAt and — with prior failures —
          relabelled the Commander's own pause 'consecutive-failures'. deliveriesHeld read false, so the result went out at once instead

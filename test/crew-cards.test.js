@@ -34,7 +34,7 @@ function load(opts = {}) {
   const timers = [], raf = [];
   const win = {};
   const ctx = {
-    window: win,
+    window: win, NeedsYou: opts.needs,
     ToolWords: require('../frontend/app/toolwords.js'),
     U: { bus },
     Date: { now: () => t },
@@ -97,6 +97,26 @@ function load(opts = {}) {
   c.advance(5000);
   A.eq([c.clock(), c.step(), c.asking()], ['0:05', '', false], 'the next run starts its own clock, with no leftover step or "needs your OK"');
   A.eq(c.elapsed('r1'), null, 'idle cleanup also retires the lost run\'s exact accounting');
+}
+// 1b) Stop, and the next message at once (r6page-1): the page that stopped the run names it, so nothing of it is left for the next job, also
+//     when the agent still works in another chat (then its card never goes idle and the 8 s never come)
+for (const elsewhere of [false, true]) {
+  const c = load(), what = elsewhere ? ' while another chat of the agent works on' : '';
+  c.emit('agent.run.start', { agentId: 'nova', runId: 'r1' });
+  c.emit('agent.tool_call', { runId: 'r1', name: 'fs.write' });
+  c.advance(90000);
+  if (elsewhere) { c.emit('agent.run.start', { agentId: 'nova', runId: 'other' }); c.advance(3000); }
+  A.eq([c.clock(), c.step()], [elsewhere ? '1:33' : '1:30', 'fs.write'], 'fixture: the first job works');
+  if (c.crewClock().ended) c.crewClock().ended('r1');
+  if (!elsewhere) { c.cl.delete('working'); c.advance(1000); c.cl.add('working'); c.emit('agent.run.start', { agentId: 'nova', runId: 'r2' }); c.advance(3000); }
+  A.eq([c.clock(), c.step()], ['0:03', ''], 'the card shows the clock of the job that runs, and no step of the stopped one' + what);
+}
+{
+  const app = f => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', f), 'utf8'), ended = [], ran = [];
+  const clear = new Function('decRun', 'crewTick', 'CrewClock', A.fnBody(app('stationui.js'), 'function clearRunning(') + '\nreturn clearRunning;')(id => ran.push(id), () => {}, { ended: id => ended.push(id) });
+  clear('nova', 'r1'); clear('nova');
+  A.eq([ran, ended], [['nova', 'nova'], ['r1']], 'the station tells the card which run ended');
+  A.ok(app('chat.js').includes("StationUI.clearRunning(ws.agentId || 'agent', thisRunId);"), 'and the chat that stopped it names it');
 }
 // 2) the clock excludes the wait on the Commander, then resumes
 {
@@ -295,6 +315,13 @@ function load(opts = {}) {
   A.ok(/const say = detached \? chanEmit : emit;/.test(idx)
     && /onAutoDeny: \(promptId, expired\) => \{ announced = true; try \{ say\('permission\.response', \(detached && !expired\) \? \{ promptId, decision: 'deny', stopped: true \} : \{ promptId, decision: 'deny', expired: true \}\);/.test(idx),
     'a prompt that expired or lost its run is announced where its surfaces listen');
+}
+// a question the station still holds after its run is over: that agent's card says so instead of IDLE, until it is answered
+{
+  let open = 'nova'; const c = load({ needs: { asking: id => id === open } });
+  c.cl.delete('working'); c.advance(1000);
+  A.eq([c.step(), c.asking(), c.clock()], ['needs your OK', true, ''], 'no run is going, and the question waits');
+  open = 'vex'; c.advance(1000); A.eq([c.step(), c.asking()], ['', false], 'answered, or another agent\'s: nothing');
 }
 
 A.report('crew-cards');

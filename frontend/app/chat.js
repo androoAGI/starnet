@@ -2532,13 +2532,13 @@ const Chat = (() => {
     if (foreignRefresh.get(ws.id) !== entry) return;
     if (!isActiveWs(ws) || (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws)) { foreignRefresh.delete(ws.id); return; }   // left it: its open merges
     if (foreignRefreshBlocked(ws)) {
-      if (Date.now() - entry.since > FOREIGN_WAIT_MS) { foreignRefresh.delete(ws.id); return; }
+      if (Date.now() - entry.since > FOREIGN_WAIT_MS) { foreignRefresh.delete(ws.id); return; } if (!entry.asked) { entry.asked = true; restoreTaskQuestion(ws, true); }   // answered elsewhere: nothing to wait for
       entry.timer = setTimeout(() => foreignRefreshNow(ws, entry), FOREIGN_RETRY_MS);
       return;
     }
     foreignRefresh.delete(ws.id);
     noteContinuity(ws, 'history-foreign-refresh');
-    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false); } catch (_) { /* a failed read changes nothing: the next open merges */ }
+    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
   }
   /* THE READER STAYS PUT through a repaint (the clamp rule: hold room BEFORE the shrink). Clearing the transcript makes it shorter, and
      any layout read in that moment clamps the scroll offset; so the transcript's whole height is held as bottom padding first, the
@@ -2587,17 +2587,17 @@ const Chat = (() => {
     return out;
   }
 
-  async function restoreTaskQuestion(ws) {
-    if (!ws || !ws.id) return;
-    const id = String(ws.id), key = 'stream:' + id;
+  async function restoreTaskQuestion(ws, retireOnly) {   // retireOnly: a question on screen that was answered elsewhere leaves, none is put up
+    const id = String(ws && ws.id || ''), key = 'stream:' + id, standing = () => pendingTaskQuestion && pendingTaskQuestion.streamId === id && pendingTaskQuestion.rows.some(r => r.isConnected) ? pendingTaskQuestion : null; if (!id || (retireOnly && !standing())) return;
     try {
       const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: U.timeoutSignal(15000) });
       if (!r.ok) return;
       const j = await r.json();
       if (!activeWs || activeWs.id !== id || isBusy()) return;
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
-      const q = b && Array.isArray(b.questions) && b.questions[b.questions.length - 1];
-      if (q && !q.answer && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation')) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
+      const q = b && Array.isArray(b.questions) && b.questions.find(x => x && !x.answer), open = q && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation'), old = standing();   // the FIRST open one: the station files the answer there
+      if (old && !(open && old.question === q.text)) { for (const r of old.rows) { activeChoiceRows.delete(r); r.remove(); } pendingTaskQuestion = null; }
+      if (open && !retireOnly && !standing()) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
       return !!(j && Array.isArray(j.briefs));
     } catch (_) { return false; }
   }
@@ -6592,10 +6592,10 @@ const Chat = (() => {
     noteAskLanding();   // …and an offer panel over COMMS steps aside, so the question's answer chips are never under it
     clearNudge();   // the question CLAIMS the moment: a live gentle nudge leaves whole (prompt + chips) — its chip
                     // row would be wiped by choices() below anyway, and a stuck activeNudge would mute beats forever
-    pendingTaskQuestion = Object.assign({}, tq, { streamId: activeWs && activeWs.id });
+    const rows = []; pendingTaskQuestion = Object.assign({}, tq, { streamId: activeWs && activeWs.id, rows });   // rows: in no history, so a redraw puts them back (holdAsked)
     if(tq.mode==='conversation' && typeof TaskConversation!=='undefined') {
       clearChoices(); // Retire a stale retry action: the next user input answers this saved question.
-      const ws=activeWs, r=row('agent');r.d.classList.add('nudge');
+      const ws=activeWs, r=row('agent');r.d.classList.add('nudge');rows.push(r.d);
       TaskConversation.mount(r.body,tq,async text=>{
         if(!isActiveWs(ws) || isBusy())return false;
         // send() routes this whole answer back into the same durable brief.
@@ -6628,7 +6628,7 @@ const Chat = (() => {
     const isMulti = tq.multiSelect === true;
     if (isMulti) items.push({ label: '✔ confirm picks', value: '', confirm: true });
     items.push({ label: 'use your judgment', value: '', skip: true });
-    const q = row('agent'); q.d.classList.add('nudge');
+    const q = row('agent'); q.d.classList.add('nudge'); rows.push(q.d);
     q.body.textContent = '⌖ ' + tq.question;
     const marked = items.some(it => it.suggested);
     const why = marked ? (useGrounded
@@ -6654,7 +6654,7 @@ const Chat = (() => {
     q.body.appendChild(hint);
     taskQuestionDoor(q.body, tq.runId);
     autoscroll();
-    choices(items, item => {
+    const keys = choices(items, item => {
       vanish(q.d);
       const ans = (item && item.confirm) ? (item.values || []).join(', ')
         : (item && !item.skip) ? String(item.value || '').trim() : '';
@@ -6662,7 +6662,7 @@ const Chat = (() => {
         ? TaskIntent.answerMessage(tq.question, ans)
         : (ans || 'Use your judgment and continue the original task.');
       if (!isBusy()) send(msg, { taskAction: 'answer' }); else echoUser(msg);
-    }, { multi: isMulti });
+    }, { multi: isMulti }); if (keys) rows.push(keys);
   }
 
   // TASTE EXTRACTION (announce-and-act): the model settled its Task Brief mid-run — surface its READ
@@ -11806,7 +11806,7 @@ const Chat = (() => {
     // FIRST-TURN TITLE UPGRADE: is THIS the stream's first user turn (still on its machine-derived placeholder)?
     // Captured BEFORE we push this message, so after the run lands we can replace the truncated first-sentence
     // title with a model-written summary. General is excluded — it stays the untitled chat home.
-    if (pending) pendingTaskQuestion = null;
+    if (pending) { pendingTaskQuestion = null; for (const r of pending.rows || []) { activeChoiceRows.delete(r); r.remove(); } }   // answered, picked or typed: the question and its keys leave
     const firstTurn = (typeof Workstreams !== 'undefined') && ws.id !== Workstreams.generalId()
       && !ws.historyRef && !ws.history.some(m => m && m.role === 'user');   // (a packed history holds earlier turns: this is not the first)
     Channels.begin(ws.id, Date.now());   // stamp the run start so the COMMS elapsed timer counts real wall-clock
@@ -12380,7 +12380,7 @@ const Chat = (() => {
       // a THROWN teardown (abort/cancel/disconnect/network drop) means agent.run.end was LOST on the bus, so the
       // crew HUD would stick at WORKING — clear this run's count here. Normal + in-band-error completions deliver
       // run.end (decremented by the bus listener), so we must NOT clear there or a concurrent sibling under-counts.
-      if (typeof StationUI !== 'undefined' && StationUI.clearRunning) StationUI.clearRunning(ws.agentId || 'agent');
+      if (typeof StationUI !== 'undefined' && StationUI.clearRunning) StationUI.clearRunning(ws.agentId || 'agent', thisRunId);
       // ...and its waits on you end with it, exactly as an in-band end settles them: the bell drops this run's asks
       // (a background worker's keeps its entry), so it never reads "NEEDS YOU — 2 waiting" beside a rail that says 1
       settleRunNeeds(ws.id);
@@ -12560,7 +12560,7 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
-  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : [...activeChoiceRows].some(r => r.isConnected && deskChips(r)) ? maybeDeskPrompt : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
+  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = log ? [...log.children].filter(r => interview && askRows ? askRows.has(r) : pendingTaskQuestion?.rows.includes(r)) : []; return own.length ? () => { clearEmptyState(); log.append(...own); } : [...activeChoiceRows].some(r => r.isConnected && deskChips(r)) ? maybeDeskPrompt : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null; opts = opts || {}; interviewAt = opts.onAway ? { key: interviewKey(), away: opts.onAway } : null;
     clearChoices(); askRows = opts.keepRows ? new WeakSet() : null;
@@ -12726,7 +12726,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
+  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, restoreTaskQuestion, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();
