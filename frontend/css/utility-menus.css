@@ -74,7 +74,7 @@
 .sn-menu .lp-cycle { font-size: 14px; gap: 7px; margin: 0; }
 .sn-menu .lp-step-i { border-radius: 5px; font-size: 14px; padding: 4px 7px; }
 .sn-menu .lp-agent-pick { gap: 8px; }
-.sn-menu .lp-agent-pick .rt-agent-btn { flex: 1; padding: 10px 12px; border-color: rgba(var(--ph-rgb),.2); background: rgba(var(--ph-rgb),.025); box-shadow: none; }
+.sn-menu .lp-agent-pick .rt-agent-btn { flex: 0 1 auto; min-width: max-content; padding: 10px 12px; border-color: rgba(var(--ph-rgb),.2); background: rgba(var(--ph-rgb),.025); box-shadow: none; }
 .sn-menu .lp-agent-pick .rt-agent-btn.active { border-color: rgba(var(--ph-rgb),.45); background: var(--menu-glass); }
 .sn-menu :is(.lp-adv,.lp-preview,.lp-diff,.lp-hist) { border: 1px solid rgba(var(--ph-rgb),.16); border-radius: 10px; padding: 12px 14px; background: rgba(var(--ph-rgb),.02); }
 .sn-menu :is(.lp-adv,.lp-preview,.lp-diff,.lp-hist) > summary { font-size: 14px; padding: 3px 0; letter-spacing: .2px; cursor: pointer; }
@@ -158,7 +158,7 @@
 
 /* Schedules share the station's glass and keycaps. Keep the preview and
    the scheduling consequence beside Save, including with options open. */
-#screen-game #terms .term.automation-win:not(.pw) .con-sec:is([data-section="routines"],[data-section="routines-create"]) {
+#screen-game #terms .term.automation-win:not(.pw) .con-sec:is([data-section="routines"],[data-section="routines-create"],[data-section="loops"],[data-section="loops-start"]) {
   --rt-line: rgba(var(--ph-rgb), .22);
   --rt-light: color-mix(in srgb, var(--text) 70%, var(--ph-bright));
   --rt-muted: color-mix(in srgb, var(--text) 67%, var(--ph-dim));
@@ -206,6 +206,17 @@
     mask-image: linear-gradient(to right, transparent, #000);
   }
   & #rt-list .es-glyph::after { transform: scaleX(-1); }
+
+  /* NEW GOAL wears NEW SCHEDULE's labels, text colour and width */
+  & .lp-wiz { max-width: none; }
+  & #lp-form .mc-lbl { color: var(--rt-light); font-size: 17px; line-height: 1.2; letter-spacing: normal; text-transform: none; }
+  & :is(.lp-checkline, .lp-adv, .lp-adv > summary, .lp-ready-r, .lp-ready-r b, .rt-agent-name) { color: var(--rt-light); font-size: 16px; }
+  & .lp-shape-r { font-size: 16px; }
+  & .lp-shape-r.soft { color: var(--rt-muted); }
+  & #lp-pick { min-height: 36px; padding-inline: 14px; font-size: 16px; }
+  & #lp-create { display: block; width: auto; min-height: 43px; margin-left: auto; padding-inline: 20px; }
+  &:is([data-section="loops"],[data-section="loops-start"]) .con-sec-desc { color: var(--rt-light); }
+  & .lp-wiz :is(input, textarea)::placeholder { color: var(--text); opacity: .7; }
 
   & .rt-simple-create { gap: 12px; max-width: none; }
   & .rt-identity { gap: 12px; }

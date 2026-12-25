@@ -81,10 +81,11 @@
           '<div id="lp-form" class="mc-form"></div>' +
         '</div>' +
         '<div id="lp-limit" role="alert" hidden></div>' +
+        '<div id="lp-need" class="lp-checkline" hidden>Fill in the boxes marked * to start this goal.</div>' +
         '<div id="lp-s3" class="lp-stage" hidden>' +
           (source ? '' : '<div class="lp-step-h">Review and start</div>') +
           '<div id="lp-ready" class="lp-ready"></div>' +
-          '<button class="bb sm lp-go" id="lp-create">✦ START GOAL</button>' +
+          '<button class="bb sm refit-primary lp-go" id="lp-create">✦ START GOAL</button>' +
         '</div>' +
       '</div>' +
       '<div id="lp-msg" class="msg"></div>';
@@ -98,6 +99,7 @@
     ];
     function wire() {
     const listEl = body.querySelector('#lp-list'), gateEl = body.querySelector('#lp-gate');
+    const newKey = body.querySelector('[data-auto-go="loops-start"]'); if (newKey) newKey.classList.add('refit-primary');   // the page's one add key is lit, as + NEW SCHEDULE is
     const shapesEl = body.querySelector('#lp-shapes'), formEl = body.querySelector('#lp-form'), msgEl = body.querySelector('#lp-msg');
     // EVERY JSON EXCHANGE HERE IS Harness.api.post (truthful acks, 2026-11-03): a refusal is the station's answer, worded by
     // Harness.api.why, and a success word appears only on r.ok. START used to say "loop started" over a 409 {ok:false}.
@@ -337,12 +339,7 @@
             catch (_) { notify('could not reach the station — goals are still stopped', 'warn'); }
             refresh();
           });
-        } else if (loops.length) {
-          gateEl.innerHTML = j.armed
-            ? '<span style="color:var(--gold)">● goals running</span> <span class="dim">— they advance when you rule on their work' +
-              (j.inFlight ? ', ' + j.inFlight + ' working now' : '') + '.</span>'
-            : '<span class="dim">○ nothing to advance right now — every goal is waiting, paused or finished.</span>';
-        } else gateEl.innerHTML = '';
+        } else gateEl.innerHTML = '';   // each goal's own row says whether it works, waits or is paused
 
         if (loops.length) {
           const existing = new Map(Array.from(listEl.querySelectorAll('.mc-row')).map(el => [el.dataset.id, el]));
@@ -383,14 +380,7 @@
         }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">∞</span>' +
-            '<b>NO GOALS YET</b><span>An agent keeps working on one goal and stops for you to check it.</span>' +
-            '<button class="es-cta" id="lp-empty-cta" type="button">+ NEW GOAL</button></div>';
-          const cta = listEl.querySelector('#lp-empty-cta');
-          if (cta) cta.addEventListener('click', () => {
-            sfx('click');
-            consoleSection['automation'] = 'loops-start';
-            const tab = body.querySelector('#con-tab-automation-loops-start'); if (tab) tab.click();
-          });
+            '<b>NO GOALS YET</b><span>An agent keeps working on one goal and stops for you to check it.</span></div>';
         }
       } catch (_) {
         if (generation !== refreshGeneration || !body.isConnected) return;
@@ -514,7 +504,7 @@
           '<span class="lp-shape-n">' + esc(t.name) + '</span>' +
           // rigor is on the CARD, not buried — it is the difference between a proof and a convention.
           '<span class="lp-shape-r ' + (t.rigor === 'hard' ? 'hard' : 'soft') + '">' +
-            (t.rigor === 'hard' ? '✓ ends on a real check' : '~ ends on its own report') + '</span>' +
+            (t.rigor === 'hard' ? '✓ stops when your tests pass' : 'stops when the agent reports nothing new') + '</span>' +
         '</button>').join('');
       shapesEl.querySelectorAll('.lp-shape').forEach(b => b.addEventListener('click', () => {
         if (pickedId === b.dataset.tpl) return;
@@ -718,6 +708,7 @@
         limit.hidden=!limit.textContent;
         if (!limit.hidden) { s3.hidden=true; return; }
       }
+      body.querySelector('#lp-need').hidden = !(missing.length || needDir);   // no start key yet: say what it waits for
       if (missing.length || needDir) { s3.hidden = true; return; }
       s3.hidden = false;
       const ready=body.querySelector('#lp-ready');
