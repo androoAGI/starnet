@@ -28,9 +28,10 @@ let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
   vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
-   fmtUsd:n=>'$'+n,sfx(){},esc:String,EasyUsage,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
+   QuerySpine:{refresh:async k=>{harness.reread.push(k);}},fmtUsd:n=>'$'+n,sfx(){},esc:String,EasyUsage,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };
+ harness.reread=[];
  // Withheld console codes and declined prompts need different next steps.
  {
   const words=vm.runInNewContext(code+';budgetDeskWords');
@@ -80,7 +81,9 @@ let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
   assert.deepEqual(seen.pop(),['Spending limit changes could not be confirmed on disk. Try saving again.','nearest'],'the refusal of the station is brought into view');
   assert.deepEqual([f.value,whose.textContent],['5','· not saved'],'refused: the field does not call that number yours');
   f.value='2';f.input();assert.equal(whose.textContent,'· set by you','the limit in force typed back is yours again');
+  harness.reread.length=0;
   ok=true;f.value='5';f.input();node('#bg-save').click();await tick();
+  assert.deepEqual(harness.reread,['cron'],'schedules that waited for the limits are read again at once');
   assert.deepEqual(seen.pop(),['✓ limits saved & applied','nearest'],'and so is the yes');assert.equal(whose.textContent,'· set by you');
  }
  // ---- saved limits that could not be read (12-24): said on top of the page, with both ways on; NEEDS YOU holds it until limits are saved ----

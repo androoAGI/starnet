@@ -365,7 +365,10 @@ const WorkflowPanel = (() => {
   // '' once it is there, else what to say: without it the station would answer that this workflow is not on it any more.
   async function floorUnsaved() {
     const held = 'The station could not save your latest changes yet, so nothing was scheduled. Try again in a moment.';
-    try { return typeof CloudSave === 'undefined' || !CloudSave.flushForUpdate || (await CloudSave.flushForUpdate())?.ok ? '' : held; } catch (_) { return held; }
+    if (typeof CloudSave === 'undefined' || !CloudSave.flushForUpdate) return '';
+    // on a busy station a run that starts or ends queues a newer save while this one is out: that one goes too, before it counts as not saved
+    try { for (let i = 0, end = Date.now() + 3000; i < 3 && (!i || Date.now() < end); i++) if ((await CloudSave.flushForUpdate())?.ok) return ''; } catch (_) { return held; }
+    return held;
   }
   // The physical Inbox and Build use one scheduler contract. The caller owns its
   // UI state so opening a schedule never mounts, freezes or edits the floor.

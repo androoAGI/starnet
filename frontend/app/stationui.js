@@ -7962,7 +7962,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         .then((reply) => {
           const { ok, j } = reply;
           if (!ok) { setMsg(budgetDeskWords(reply, 'limits not saved') || (j && j.error) || 'could not save limits'); sfx('bad'); return; }
-          paint(j); setMsg('✓ limits saved & applied', true); sfx('click');
+          paint(j); setMsg('✓ limits saved & applied', true); sfx('click'); if (typeof QuerySpine !== 'undefined') QuerySpine.refresh('cron').catch(() => {});   // schedules that waited for these limits say so no longer
         })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
@@ -7972,7 +7972,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const payload = {}; BG_KEYS.forEach(k => { payload[k] = null; });
       setMsg('resetting…');
       Harness.api.post('/api/budget/caps', payload)
-        .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); })
+        .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); if (typeof QuerySpine !== 'undefined') QuerySpine.refresh('cron').catch(() => {}); })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
   }

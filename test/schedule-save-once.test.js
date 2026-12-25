@@ -111,12 +111,18 @@ function station(opt) {
       const no = await saveLineSchedule(async () => { asked++; return { status: 409, j: { error: 'This workflow is not on the station any more, so no schedule was saved.' } }; }, { name: 'x', prompt: 'y', schedule: '0 9 * * 1', agentId: 'orion', dockId: 'd' });
       A.eq([no.error, asked], [waits, 0], 'a save that did not land is said, and nothing is asked of the station');
     }
+    // a busy station: a run ends while the save is out, so a newer one waits behind it (a false refusal, 12-24)
+    { let n = 0; global.CloudSave = { flushForUpdate: async () => ({ ok: ++n === 2 }) }; const asked = [];
+      await saveLineSchedule(async (url, method) => { asked.push(method || 'GET'); return { status: 409, j: { error: 'no' } }; }, { name: 'x', prompt: 'y', schedule: '0 9 * * 1', agentId: 'orion', dockId: 'd' });
+      A.eq([n, asked], [2, ['POST']], 'the newer save goes too, then the schedule is asked for');
+      let slow = 0; const was = Date.now; let at = 0; Date.now = () => at; global.CloudSave = { flushForUpdate: async () => { slow++; at += 5000; return { ok: false }; } };
+      const held = await Panel.floorUnsaved(); Date.now = was; A.eq([slow, held], [1, waits], 'a station that answers slowly is not asked three times'); }
     // the form in SCHEDULES, with RUN BY set to a workflow
     for (const ok of [true, false]) {
       let flushed = 0; const st = station({}); global.CloudSave = { flushForUpdate: async () => { flushed++; if (st.posts.length) flushed = 'late'; return { ok }; } };
       Object.assign(st.ctx, { WorkflowPanel: Panel, routineLineKey: 'l1', startLines: () => [{ key: 'l1', name: 'Digest', agentId: 'orion', dockId: 'd1' }], require: () => ({ closedTo: () => '' }), saveStore: { loadState: () => ({ status: 'corrupt' }) } });
       st.fill({ agent: 'orion' }); await st.press();
-      A.eq([flushed, st.posts.length, st.says().includes(waits), st.q('#rt-prompt').value, st.q('#rt-add').disabled], ok ? [1, 1, false, '', false] : [1, 0, true, 'Summarize incoming mail', false], ok ? 'the form saves the station first too' : 'the form says it, posts nothing and keeps what was typed');
+      A.eq([flushed, st.posts.length, st.says().includes(waits), st.q('#rt-prompt').value, st.q('#rt-add').disabled], ok ? [1, 1, false, '', false] : [3, 0, true, 'Summarize incoming mail', false], ok ? 'the form saves the station first too' : 'the form says it, posts nothing and keeps what was typed');
       st.ctx.routineLineKey = null; flushed = 0; st.fill({ agent: 'nova', prompt: 'Only one agent' }); await st.press();
       A.eq([flushed, st.posts.at(-1).agentId], [0, 'nova'], 'a schedule of one agent waits for no save');
     }

@@ -26,6 +26,8 @@ const CARDS = ['exa', 'notion'].map(id => '<div class="cc-card" data-id="' + id 
   answer = { ok: true, status: 200, j: { status: { state: 'up', toolCount: 3 } } }; await ctx.rig.add('exa');
   A.ok(/^✓ Exa connected/.test(said('exa')) && document.querySelector('.cc-card[data-id="exa"] .cc-said').classList.contains('ok'), 'the next press replaces them, in the colour of a success');
   answer = { ok: false, status: 502, j: { error: 'gone' } }; await ctx.rig.add('nocard'); A.eq(foot.textContent, '✕ gone', 'a service without a card still answers under the list');
+  A.ok(/act === 'reload'\) \{\s+if \(!ccPending\.has\(id\)\) \{ rowMsgs\.delete\(id\); ccSaid\.delete\(id\); ccSayPaint\(id\); \}/.test(src) && /if \(startRowSignIn\(id\)\) \{ ccSaid\.delete\(id\); ccSayPaint\(id\);/.test(src), 'RELOAD and RE-SIGN-IN on its row retire what the card said before');
+  ctx.rig.said.delete('notion'); ctx.rig.paint('notion'); A.eq(said('notion'), '', 'and a retired line is gone from the card');
   A.ok(/#cc-list \.cc-card > \.cc-said \{[^}]*grid-column: 1 \/ -1/.test(css), 'the line has the whole width of the card');
   A.report('service-says-at-card');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

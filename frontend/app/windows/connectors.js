@@ -1258,13 +1258,13 @@
       // ⏼ RE-SIGN-IN: a fresh OAuth consent for an installed connector — the callback upserts new tokens and
       // reconnects, so this works for revoked/expired grants where RELOAD just re-errors. ccSignIn owns the
       // pending/poll state; its progress and outcome land on THIS ROW (rowSay), not the pane's off-screen bottom line.
-      if (act === 'resign') { if (startRowSignIn(id)) sfx('click'); return; }
+      if (act === 'resign') { if (startRowSignIn(id)) { ccSaid.delete(id); ccSayPaint(id); sfx('click'); } return; }
       if (act === 'remove' && btn.dataset.wired === '1') return; // ArmConfirm owns both clicks.
       if (act === 'remove') { await removeConnector(id, btn); return; } // defensive fallback for stripped builds.
       btn.disabled = true;
       try {
         if (act === 'reload') {
-          if (!ccPending.has(id)) rowMsgs.delete(id);   // a fresh look at the row retires its last sign-in line
+          if (!ccPending.has(id)) { rowMsgs.delete(id); ccSaid.delete(id); ccSayPaint(id); }   // a fresh look at the row retires its last line, here and on its card
           msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + id + '…';
           const r = await Harness.api.post('/api/connectors/refresh', { id }, CONNECT_WAIT);
           const j = r.j || {};
