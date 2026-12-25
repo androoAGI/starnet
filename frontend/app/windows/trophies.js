@@ -36,7 +36,7 @@
     const GEM = '<svg viewBox="0 0 16 16" focusable="false"><path d="M8 2l5 6-5 6-5-6z"/></svg>';
     // The rim, ribbons and enamel are drawn locally. Only completed quests get a medal.
     const marks = {
-      'st:crew': ['crew', 'Crew of two'], 'st:belt': ['flow', 'First conveyor'], 'st:connector': ['plug', 'First portal'],
+      'st:crew': ['crew', 'Crew of two'], 'st:belt': ['flow', 'First conveyor'], 'st:connector': ['plug', 'First service'],
       'dim:identity': ['person', 'Identity'], 'dim:goals': ['target', 'Aims'], 'dim:standing_orders': ['shield', 'Standing orders'],
       'dim:stack': ['cube', 'Stack & tools'], 'dim:people': ['chat', 'People'], 'dim:style': ['pen', 'Working style'],
       'dim:pain': ['spark', 'Pain points'], 'dim:ambition': ['flag', 'Ambition'], 'dim:schedule': ['clock', 'Schedule']

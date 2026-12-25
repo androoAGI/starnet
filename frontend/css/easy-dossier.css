@@ -190,8 +190,8 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
   & .gx-tro.off .nm { color: var(--ag-ink); }
   & .gx-tro .sub { grid-column: 2; margin: 0; color: var(--ag-sub); font-size: 16px; line-height: 1.2; letter-spacing: 0; }
   & .ag-growth-section-title { font-size: 19px; letter-spacing: 1px; text-transform: uppercase; margin: 17px 0 9px; }
-  & .gx-2 { grid-template-columns: repeat(auto-fit,minmax(min(100%,284px),1fr)); gap: 8px; margin: 0; }
-  & .gx-2 > div { padding: 13px; }
+  & .gx-2 { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }   /* the last row fills the width, whether two or three cards fit */
+  & .gx-2 > div { flex: 1 1 284px; padding: 13px; }
   & .gx-2 .gx-sec { margin-bottom: 9px; }
   & .gx-2 .gx-title, & .gx-trohead .gx-title { color: var(--ag-ink); font-size: 19px; letter-spacing: 1px; white-space: normal; }
   & .gx-2 > div > div:has(> .gx-confnum) { flex-wrap: wrap; }
@@ -255,6 +255,14 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-summary { display: none !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > .cf-group-body { padding: 12px 14px 14px !important; }
 
+/* a group that holds ONE card is that card: no second frame, sign and name inside it */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(#cf-grp-purpose, #cf-grp-model, #cf-grp-personality) > .cf-group-body > :is(.cf, .cf-card) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(#cf-grp-model, #cf-grp-personality) > .cf-group-body > .cf-card > .cf-head, html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #cf-grp-purpose .cf-name { display: none; }
+/* PERSONALITY › Fine-tune: one column for the words, one for what is picked */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > label { display: inline-block; width: 90px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > select { width: 200px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > textarea { margin-left: 0; }
+
 /* AWAY WORK is a door in the same strip */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .cf-group.ezd-door { margin: 0 0 6px; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-door .ez-line { font-size: 14px !important; }
@@ -269,7 +277,7 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 .ov-vchip.sel > .acc-line { color: inherit; opacity: .86; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-plain:empty { display: none !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-card { margin-bottom: 12px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin: 8px 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk-grid { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin: 8px 0 !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk {
   display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; padding: 6px 10px !important; min-height: 0 !important;
 }

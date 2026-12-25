@@ -411,6 +411,11 @@ A.ok(!/onAgentRoomAssigned/.test(build), 'build.js no longer fires a room-assign
 const summarySeg = app.slice(app.indexOf('function loadoutSummary('), app.indexOf('function loadoutSummary(') + 900);
 A.ok(/stationGearTypes\(\)/.test(summarySeg), 'loadoutSummary checks the class gear against the STATION (station-wide), not the agent room');
 A.ok(/add .* in BUILD MODE/.test(summarySeg), 'loadoutSummary tells the Commander to add missing station gear in BUILD MODE');
+{
+  const said = (kit, has) => new Function('EquipmentHelp', 'stationGearTypes', A.fnBody(app, 'function loadoutSummary(a, spec) {') + ';return loadoutSummary({ name: "ANALYST", skills: ["plan"], reasoningEffort: "high" }, { kit: ' + JSON.stringify(kit) + ' });')(require('../frontend/app/equipmenthelp.js'), () => has);
+  A.eq([said(['cabinet', 'workbench', 'notebook'], []), said(['dish', 'notebook'], ['dish']), said(['dish'], ['dish']), said([], [])],
+    ['works best with FILE ACCESS, TERMINAL and MEMORY: add them in BUILD MODE.', 'works best with MEMORY: add it in BUILD MODE.', '', ''], 'one short line: only what is missing, by the names BUILD MODE gives it');
+}
 A.ok(!/arrives when it gets a workstation/.test(app), 'the summon copy no longer promises a kit arrives at a workstation');
 // stationGearTypes reads the station-wide caps (the shared source the run\'s skill availability uses)
 A.ok(/function stationGearTypes\(\)[\s\S]{0,200}World\.stationCaps/.test(app), 'stationGearTypes reads World.stationCaps (station-wide shared gear)');

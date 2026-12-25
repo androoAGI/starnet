@@ -21,6 +21,10 @@ const bay = vm.runInNewContext(read('frontend/app/data-shim.js') + '\n' + mkt.re
     pickedSummonSkin = skin;
     pickedSummonName = name;
     return agentDossierHTML();
+  }, marks(on, where) {
+    const seen = {}; root = { classList: { toggle(c, v) { seen[c] = !!v; } }, querySelector: s => s === '#mkt-stage' ? {} : null }; tab = on; view = where;
+    try { renderStage(); } catch (_) {}   // the page's own wiring needs a real page: only its marks are read
+    root = null; return seen;
   }, open, close, refreshIfOpen,`
 ) + '\nMarketplace', { U: require('../frontend/js/util.js'), Specialties: { builtins: () => [job] } });
 const fresh = bay.preview(null, '');
@@ -61,6 +65,11 @@ A.ok(/nameIssue/.test(mkt) && /too long/i.test(mkt), 'over-cap names receive cle
 A.ok(/nameConflict/.test(mkt) && /duplicate/i.test(mkt), 'explicit duplicate names receive an inline warning and confirmation path');
 A.ok(/duplicateAgentName/.test(ui), 'crew roster duplicate labels include a stable secondary id');
 A.ok(/duplicateAgentName/.test(chat), 'COMMS duplicate labels include a stable secondary id');
+/* CUSTOM CLASS (12-24): the bar of the class list stood over the form, and a letter in its search or a filter drew the page again: the name and
+   the job typed in the form were gone. A form of RECRUIT has no such bar; the list, and the task library, keep theirs. */
+A.eq([['agents', 'build'], ['agents', 'grid'], ['recipes', 'grid'], ['recipes', 'launch']].map(p => bay.marks(...p)['mkt-classform']), [true, false, false, false], 'only a form of RECRUIT is marked');
+A.ok(/:is\(\.mkt-firstvalue,\.mkt-classform\) :is\(\.mkt-lanes,\.mkt-lanes-lbl,\.mkt-import,\.mkt-search\),\.mkt-classform \.mkt-bar\{display:none\}/.test(read('frontend/css/workhub.css')), 'and the mark takes the search, the filters and IMPORT AGENT away');
+
 A.ok(/floorDisplayName/.test(world) && /\[/.test(world), 'floor hover labels disambiguate historical duplicate names without renaming them');
 A.ok(/serializeAgentLite[\s\S]{0,180}name:\s*a\.name/.test(app), 'the distinct summoned display name persists in the saved roster');
 A.ok(/function rehydrateRoster[\s\S]{0,700}name:\s*s\.name/.test(app), 'reload restores the exact persisted display name');

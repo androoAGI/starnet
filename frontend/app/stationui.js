@@ -2085,15 +2085,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   const CONFIG_FILES = [
     { key: 'identity', file: 'identity.md', badge: 'YOU WRITE THIS',
-      desc: 'The system prompt sent to the model on every run — the heart of who your agent is.',
+      desc: 'Who this agent is and how it works. It reads this before every job.',
       ph: 'You are …' },
     { key: 'purpose', file: 'purpose.md', badge: 'YOU WRITE THIS',
       // P23 REACH: the purpose and house rules are THIS agent's only; rules for every agent are YOU › STANDING ORDERS'
       // standing orders (DossierStore.composeBlock rides every agent's prompt + cron's withDossier). Name the reach.
-      desc: n => 'What ' + n + ' is for. It rides only ' + n + '’s prompt, so it colours everything ' + n + ' does. In a workflow, a step’s DOES adds to it for that step only.',
+      desc: n => 'What ' + n + ' is for. Only ' + n + ' reads this, before every job. In a workflow, a step’s DOES adds to it for that step only.',
       ph: 'e.g. Track AI-policy news and brief me each morning.' },
     { key: 'context', file: 'context.md', badge: 'YOU WRITE THIS',
-      desc: 'About you and your world — your project, domain, and what "good" looks like. Grounds every run.',
+      desc: 'Your project, your field, and what good work looks like to you.',
       ph: 'e.g. I build TypeScript web apps solo; "good" = tested, minimal diffs, no hand-waving.' },
     { key: 'manual', file: 'operating-manual.md', badge: 'YOU WRITE THIS',
       desc: n => 'House rules only ' + n + ' follows: tone, format, the do-nots. Rules for every agent live in YOU › STANDING ORDERS.',
@@ -2123,8 +2123,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const live = !!(a && agentLive(a.id));
     let focused = false;
     try { focused = !!(a && typeof App !== 'undefined' && App.currentAgent && App.currentAgent() && App.currentAgent().id === a.id); } catch (_) {}
-    const dotCls = dn ? 'down' : live ? 'working' : (focused && act === 'talk') ? 'thinking' : 'on';
-    const statusText = dn ? 'OFFLINE' : live ? 'WORKING' : (focused && act === 'talk') ? 'THINKING' : 'ONLINE';
+    const asks = !!a && asksYou(a.id), dotCls = dn ? 'down' : asks || live ? 'working' : (focused && act === 'talk') ? 'thinking' : 'on';
+    const statusText = dn ? 'OFFLINE' : asks ? 'NEEDS YOUR OK' : live ? 'WORKING' : (focused && act === 'talk') ? 'THINKING' : 'ONLINE';
     const lv = (typeof Xp !== 'undefined' && a.stats) ? Xp.compute(a.stats).level : null;   // always-visible level chip
     return '<div class="ag-hero">' +
       // recessed portrait WELL: corner ticks + a slow scan-sweep overlay (v2 hero pattern). The sweep +
@@ -2140,8 +2140,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       (agEdit['__name']
         ? '<div class="ag-name-edit">' +
             '<input id="ag-rename-in" class="ag-name-input" type="text" maxlength="18" spellcheck="false" autocomplete="off" value="' + esc(a.name) + '" aria-label="Rename agent" style="color:' + esc(a.color) + '">' +
-            '<button class="ag-name-ok" id="ag-rename-save" title="save name" aria-label="Save name">✓</button>' +
-            '<button class="ag-name-x" id="ag-rename-cancel" title="cancel" aria-label="Cancel rename">✕</button></div>'
+            '<button class="bb xs ag-name-ok" id="ag-rename-save" title="save name" aria-label="Save name">✓</button>' +
+            '<button class="bb xs ag-name-x" id="ag-rename-cancel" title="cancel" aria-label="Cancel rename">✕</button></div>'
         : '<div class="ag-name" style="color:' + esc(a.color) + '">' + esc(a.name) +
             (duplicateAgentName(a) ? '<span class="ag-name-id">[' + esc(duplicateAgentName(a)) + ']</span>' : '') +
             '<button class="ag-rename" id="ag-rename-btn" title="rename this agent" aria-label="Rename agent">✎</button>' +
@@ -2169,7 +2169,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="stat-grid">' +
       '<div class="stat-cell"><div class="stat-val">' + runs + '</div><div class="stat-lbl">RUNS</div></div>' +
       '<div class="stat-cell"><div class="stat-val">' + (g ? g.level : '—') + '</div><div class="stat-lbl">LEVEL</div></div>' +
-      '<div class="stat-cell"><div class="stat-val pos">' + (g ? g.positiveFeedback : 0) + '</div><div class="stat-lbl">KUDOS</div></div>' +
+      '<div class="stat-cell"><div class="stat-val pos">' + (g ? g.positiveFeedback : 0) + '</div><div class="stat-lbl">THUMBS-UP</div></div>' +
       '</div>';
   }
 
@@ -2219,7 +2219,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="ag-mission"><div class="ag-mission-lbl">PURPOSE</div>' +
       (a.purpose
         ? '<div class="ag-mission-text">' + esc(a.purpose) + '</div>'
-        : '<div class="ag-mission-cta">No purpose set — tell your agent what you need in COMMS, or write it in CONFIG › purpose.md.</div>') +
+        : '<div class="ag-mission-cta">No purpose set — tell your agent what you need in COMMS, or write it in CONFIG › PURPOSE.</div>') +
       '</div>' +
       // the two questions the landing tab used to answer with 39 words of nothing: how is it set up, and what can it do.
       '<div class="sec ag-brief-sec"><span class="sec-l">SET UP AS</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
@@ -2295,12 +2295,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="gx-station" style="margin-top:18px;">' +
       '<div class="hd"><span class="badge">●</span><span class="ttl">STATION XP</span><span class="agents">&Sigma; ' + nAg + ' AGENT' + (nAg === 1 ? '' : 'S') + '</span></div>' +
       '<div class="body">' +
-        '<div class="lv"><div class="gx-lbl" style="font-size:9px;">STATION</div><div class="n">' + s.level + '</div><div class="gx-lbl" style="font-size:9px;">LEVEL</div></div>' +
+        '<div class="lv"><div class="gx-lbl">STATION</div><div class="n">' + s.level + '</div><div class="gx-lbl">LEVEL</div></div>' +
         '<div style="flex:1;">' +
-          '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-val" style="font-size:13px;">' + s.xp.toLocaleString() + ' <span class="gx-dim">/</span> ' + Xp.xpForLevel(s.level + 1).toLocaleString() + ' <span class="gx-dim" style="font-size:11px;">XP</span></span><span class="gx-val" style="color:var(--gold);font-size:13px;">' + s.pct + '%</span></div>' +
+          '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-val">' + s.inLevel.toLocaleString() + ' <span class="gx-dim">/</span> ' + s.span.toLocaleString() + ' <span class="gx-dim">XP</span></span><span class="gx-val" style="color:var(--gold);">' + s.pct + '%</span></div>' +
           '<div class="gx-trk"><div class="gx-gfill" style="width:' + s.pct + '%;"></div></div>' +
-          '<div class="gx-row" style="margin-top:7px;"><span class="gx-val gx-dim" style="font-size:11px;">' + s.toNext.toLocaleString() + ' XP TO LV ' + (s.level + 1) + '</span>' +
-            '<span class="gx-mono" style="font-size:10px;color:var(--ph-dim);">' + s.positiveFeedback + ' THUMBS-UP &middot; <span style="color:var(--ph);">' + (s.known ? s.band.toUpperCase() : 'CALIBRATING') + '</span></span></div>' +
+          '<div class="gx-row" style="margin-top:7px;"><span class="gx-val gx-dim">' + s.toNext.toLocaleString() + ' XP TO LV ' + (s.level + 1) + '</span>' +
+            '<span class="gx-mono" style="color:var(--ph-dim);">' + s.positiveFeedback + ' THUMBS-UP &middot; <span style="color:var(--ph);">' + (s.known ? s.band.toUpperCase() : 'CALIBRATING') + '</span></span></div>' +
         '</div>' +
       '</div></div>'
     ) : '';
@@ -2319,13 +2319,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="ag-xp-panel">' +
       '<div class="gx-sec"><span class="gx-ref">▣</span><span class="gx-title">Progression</span><span class="gx-tag">LV ' + g.level + '&rarr;' + (g.level + 1) + '</span></div>' +
       '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-lbl">This level</span>' +
-        '<span class="gx-val" style="font-size:15px;">' + g.inLevel + ' <span class="gx-dim">/</span> ' + g.span + ' <span class="gx-dim" style="font-size:11px;">XP</span></span></div>' +
+        '<span class="gx-val">' + g.inLevel + ' <span class="gx-dim">/</span> ' + g.span + ' <span class="gx-dim">XP</span></span></div>' +
       '<div class="gx-trk" style="margin-bottom:5px;"><div class="gx-fill" style="width:' + g.pct + '%;"></div><div class="gx-mark" style="left:' + g.pct + '%;"></div></div>' +
-      '<div class="gx-row"><span class="gx-val gx-dim" style="font-size:12px;">' + g.toNext + ' XP TO LV ' + (g.level + 1) + '</span><span class="gx-val" style="color:var(--ph);font-size:13px;">' + g.pct + '%</span></div>' +
-      '<div class="gx-well"><span class="gx-lbl">Positive feedback</span><span class="v">' + g.positiveFeedback + '</span></div>' +
+      '<div class="gx-row"><span class="gx-val gx-dim">' + g.toNext + ' XP TO LV ' + (g.level + 1) + '</span><span class="gx-val" style="color:var(--ph);">' + g.pct + '%</span></div>' +
+      '<div class="gx-well"><span class="gx-lbl">Thumbs-up</span><span class="v">' + g.positiveFeedback + '</span></div>' +
       // what a level actually MEANS (UX sweep 2026-07-15): honest — levels gate nothing (sandbox law);
       // they are the agent's proven track record from work you rated well.
-      '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">Rate work “nailed it” for XP. All abilities start unlocked.</div>' +
+      '<div class="gx-row gx-dim" style="margin-top:4px;">Give good work a thumbs-up for XP. All abilities start unlocked.</div>' +
       '</div>';
 
     const confnum = g.known ? (g.confidence + '<span style="font-size:18px;color:var(--ph-dim);">%</span>') : '—';
@@ -2351,7 +2351,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        an honest bad number belongs. Excluded runs are NAMED, not silently dropped from the denominator. */
     const rl = Xp.reliability ? Xp.reliability(a.stats) : null;
     const excludedNote = rl && rl.excluded
-      ? '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">' + rl.excluded + ' run' + (rl.excluded === 1 ? '' : 's') + ' set aside — ' +
+      ? '<div class="gx-row gx-dim" style="margin-top:4px;">' + rl.excluded + ' run' + (rl.excluded === 1 ? '' : 's') + ' set aside — ' +
         (rl.faulted ? rl.faulted + ' the provider failed' : '') + (rl.faulted && rl.neutral ? ', ' : '') +
         (rl.neutral ? rl.neutral + ' you stopped or it asked a question' : '') + ' — never charged to this agent</div>'
       : '';
@@ -2366,7 +2366,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="gx-trk" style="margin-bottom:5px;"><div class="gx-fill" style="width:' + (rl.known ? rl.pct : 0) + '%;"></div></div>' +
       '<div class="gx-well"><span class="gx-lbl">Finished / owned</span><span class="v">' + rl.completed + ' <span class="gx-dim">/</span> ' + rl.attempted + '</span></div>' +
       // the honest distinction from Satisfaction — these two meters measure different things and may disagree.
-      '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">what the station observed — Satisfaction above is what you said</div>' +
+      '<div class="gx-row gx-dim" style="margin-top:4px;">what the station observed — Satisfaction above is what you said</div>' +
       excludedNote +
       '</div>';
 
@@ -2439,9 +2439,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           '<span class="gx-band' + (p.count ? '' : ' cal') + '">' + p.band.toUpperCase() + '</span></div>' +
         '<div class="gx-well"><span class="gx-lbl">Learned / held</span><span class="v">' + p.count + ' <span class="gx-dim">/</span> ' + p.authored + '</span></div>' +
         // the anti-farm line, said out loud: writing a skill is not learning one.
-        '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">Only skills this agent creates and uses count.</div>' +
+        '<div class="gx-row gx-dim" style="margin-top:4px;">Only skills this agent creates and uses count.</div>' +
         // (every aside is a count plus a fixed literal — no agent- or user-supplied text reaches this markup)
-        (aside.length ? '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">' + aside.join(' &middot; ') + '</div>' : '');
+        (aside.length ? '<div class="gx-row gx-dim" style="margin-top:4px;">' + aside.join(' &middot; ') + '</div>' : '');
     }).catch(() => fail('could not read the skillbase'));
   }
 
@@ -2573,13 +2573,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // P1-10 REFLECTION controls — the master on/off + the cooldown, both HONORED live at the reflect gate in the
       // sidecar (station-wide, not per-agent — the reflect loop is a station engine). Plus a plain scope note.
       '<div class="gx-sec"><span class="gx-ref">◈</span><span class="gx-title">Reflection</span></div>' +
-      '<div class="mc-note" id="mc-scope">How the station learns from finished work.</div>' +
-      '<label class="set-row"><input type="checkbox" id="mc-reflect-on"> REFLECTION <b id="mc-reflect-state">…</b> (all agents) <span class="dim">— propose memories after a completed task</span></label>' +
-      '<div class="set-row"><label for="mc-cooldown">TIME BETWEEN SUGGESTIONS (MINUTES)</label><input id="mc-cooldown" class="key-input" type="number" min="0" max="60" step="1" style="max-width:90px" title="minimum gap between turn-in beats per agent"></div>' +
+      '<div class="mc-note" id="mc-scope">How the station learns from finished jobs.</div>' +
+      '<label class="set-row"><input type="checkbox" id="mc-reflect-on"> LEARN AFTER EACH JOB <b id="mc-reflect-state">…</b> (all agents)</label>' +
+      '<div class="set-row"><label for="mc-cooldown">WAIT BETWEEN SUGGESTIONS (MINUTES)</label><input id="mc-cooldown" class="key-input" type="number" min="0" max="60" step="1" style="max-width:90px" title="minimum gap between turn-in beats per agent"></div>' +
       // BACKGROUND TOKEN CEILING (issue #105): the one guard a $0 subscription sign-in can still bind. Every figure comes from
       // /api/memory/config, and the wording claims only what the sidecar enforces: it never promises plan usage.
-      '<div class="set-row"><label for="mc-aux-tokens">BACKGROUND TOKEN CEILING (24 HOURS, 0 = OFF)</label><input id="mc-aux-tokens" class="key-input" type="number" min="0" step="10000" style="max-width:120px"></div>' +
-      '<div class="mc-note" id="mc-aux-tokens-note">On a subscription sign-in, automatic background learning stops on that route once it has used this many tokens in 24 hours. The count is per route: several accounts on one route share it, and after switching a route to an API key its earlier subscription usage still counts until it leaves the 24 hours. Passes skipped meanwhile are not queued. Usage counts when a pass finishes, so it can go over, and a pass cut off before it reports counts as 0. Local models have no ceiling. Not stopped, but counted: reviews from rating a run and REFRESH QUESTS. Neither stopped nor counted: your own runs, one-off actions you press, and planning runs the app starts for you.</div>' +
+      '<div class="set-row"><label for="mc-aux-tokens">TOKEN LIMIT FOR LEARNING (24 HOURS, 0 = OFF)</label><input id="mc-aux-tokens" class="key-input" type="number" min="0" step="10000" style="max-width:120px"></div>' +
+      '<div class="mc-note" id="mc-aux-tokens-note">The token limit is for models you use through a sign-in plan: once learning has used that many in 24 hours it stops, and what it skips is not made up later. Accounts on one service share the count, and it can go a little over. Reviews of a job you rated and REFRESH QUESTS count but do not stop. Your own jobs neither count nor stop. Local models have no limit.</div>' +
       '<div class="mc-note" id="mc-aux-tokens-blocked" style="display:none;"></div>' +
       '<div class="mc-note" id="mc-aux-tokens-used"></div>' +
       '<div class="mc-acts"><button class="bb sm" id="mc-reflect-save">SAVE</button><span class="msg" id="mc-reflect-msg"></span></div></div>' +
@@ -2718,12 +2718,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (at && !at._edited && Number.isFinite(cfg.auxTokenCeiling)) at.value = String(cfg.auxTokenCeiling);
       if (au) au.textContent = routes.length
         ? 'Used in the last 24 hours: ' + routes.map(r => r.label + ' ' + Number(r.used).toLocaleString() + ' tokens').join(', ') + ', as the provider reported them, with cache re-reads counted at 1/10. How tokens count against your plan is not published.'
-        : 'No background tokens used in the last 24 hours on a capped route.';
+        : 'Learning used no tokens of a sign-in plan in the last 24 hours.';
       const ab = $('#mc-aux-tokens-blocked');
       if (ab) {
         ab.style.display = stopped.length ? '' : 'none';
         ab.textContent = stopped.length
-          ? 'Ceiling reached on ' + stopped.map(r => r.label).join(', ') + '. Automatic reflection, study, thread mining, scouting and skill passes are stopped there, even with REFLECTION on. A run finishing now skips them and they do not catch up later: a failure review is lost for good. The skill-review count holds. They resume as older usage leaves the 24-hour window, or raise the ceiling.'
+          ? 'Limit reached on ' + stopped.map(r => r.label).join(', ') + '. Learning, scouting and skill reviews are stopped there, even with LEARN AFTER EACH JOB on. Jobs finishing now are skipped and do not catch up later: a failure review is lost for good. The skill-review count holds. It goes on as older use leaves the 24 hours, or raise the limit.'
           : '';
       }
       if (msg && msg.textContent === unread) setMsg('');
@@ -2736,7 +2736,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const mins = Number(String(c.value).trim());
         if ((c.validity && c.validity.badInput) || !isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
         const at = $('#mc-aux-tokens'), ceiling = at ? Number(String(at.value).trim()) : NaN;
-        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token ceiling: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
+        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token limit: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
         setMsg('saving…');
         Harness.api.post('/api/memory/config', Object.assign({ reflectEnabled: !!o.checked, reflectCooldownMs: Math.floor(mins * 60000) }, at ? { auxTokenCeiling: ceiling } : {}))
           .then(({ ok, j }) => {
@@ -2819,15 +2819,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const meta = mkEl('div', 'mc-meta');
     const prov = mkEl('span', 'mc-prov');
     const when = rec.createdAt ? new Date(rec.createdAt).toLocaleDateString() : '—';
-    prov.textContent = '◉ learned ' + when + (rec.sourceRunId ? ' · run ' + String(rec.sourceRunId).slice(0, 8) : '');
-    prov.title = rec.sourceRunId ? ('earned in run ' + rec.sourceRunId) : 'origin run unknown';   // drill-to-the-run (identity)
+    prov.textContent = 'learned ' + when;
     meta.appendChild(prov);
     const used = mkEl('span', 'mc-used');
-    used.textContent = rec.useCount ? ('used ' + rec.useCount + '×') : 'never recalled';
+    used.textContent = !rec.useCount ? 'not used yet' : rec.useCount === 1 ? 'used once' : 'used ' + rec.useCount + ' times';
     meta.appendChild(used);
     const pct = Math.max(0, Math.min(100, Math.round((rec.trust || 0) * 100)));
-    const trust = mkEl('span', 'mc-trust', 'trust <span class="mc-trk"><span class="mc-fill" style="width:' + pct + '%;"></span></span>');   // numeric pct only — safe
-    meta.appendChild(trust);
+    if (pct) meta.appendChild(mkEl('span', 'mc-trust', 'trust <span class="mc-trk"><span class="mc-fill" style="width:' + pct + '%;"></span></span>'));   // numeric pct only — safe; an empty bar said nothing
     card.appendChild(meta);
 
     const btns = mkEl('div', 'consent-btns mc-acts'); card.appendChild(btns);
@@ -3072,11 +3070,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const p = executionProfileOf(current);
     const chips = EXECUTION_PROFILES.map(x => '<button type="button" class="ov-vchip' + (x.id === current ? ' sel' : '') + '" data-execution-profile="' + x.id + '" data-name="' + esc(x.label) + '" data-reach="' + x.reach + '" title="' + esc(x.plain) + '" aria-pressed="' + (x.id === current ? 'true' : 'false') + '">' + reachMeter(x.reach) + esc(x.label) + '</button>').join('');
     return '<div class="cf-card" id="ag-execution-card">' +
-      '<div class="cf-head"><span class="cf-file">▣ execution profile</span></div>' +
-      '<div class="cf-desc">A profile alone never grants real mouse, keyboard, or screen control. That needs Full Access or a live desktop-control grant.</div>' +
+      '<div class="cf-head"><span class="cf-file">execution profile</span></div>' +
+      '<div class="cf-desc">Where it works and what it can reach. Your mouse, keyboard and screen need Full Access, or your OK at that moment.</div>' +
       '<div class="ov-vchips" id="ag-execution-chips">' + chips + '</div>' +
       '<div class="cf-desc pc-plain" id="ag-execution-plain">' + esc(p.plain) + '</div>' +
-      '<div class="mc-hint" id="ag-execution-truth">ROUTES NEXT COMMAND TO <b>' + esc(p.backend.toUpperCase()) + '</b> · FILES: ' + esc(p.files) + ' · TOOLS: ' + esc(p.tools) + ' · DESKTOP: ' + esc(p.desktop) + ' · checking availability…</div>' +
+      '<div class="mc-hint" id="ag-execution-truth">Checking where its next command runs…</div>' +
       '<div id="ag-execution-msg" class="msg"></div>' +
     '</div>';
   }
@@ -3140,7 +3138,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" class="bb" id="ag-persona-save">SAVE TUNING</button> <button type="button" class="bb" id="ag-persona-reset">RESET TO PRESET</button>';
     return '<div class="cf-card" id="ag-persona-card">' +
       '<div class="cf-head"><span class="cf-file">◉ personality</span></div>' +
-      '<div class="cf-desc">How this agent communicates in conversation and real work. Every personality keeps the same rigor and honesty. Pick one to apply it immediately. Tune energy and language below; audible voice is configured separately.</div>' +
+      '<div class="cf-desc">How this agent talks. The work stays just as careful. Pick one and it changes at once.</div>' +
       '<div class="ov-vchips" id="ag-persona-chips">' + chips + '</div>' +
       // sample-reply preview REMOVED (Andrew, 2026-07-20) — the sel chip + vibe tooltip carry the choice.
       '<details class="ag-tune-fold"><summary>Fine-tune personality' + (Personas.hasTuning(traits, a && a.customVoice) ? ' · customized' : '') + '</summary>' +
@@ -3167,14 +3165,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : '';
     return '<div class="cf-card" id="ag-model-card">' +
       '<div class="cf-head"><span class="cf-file">▣ model</span></div>' +
-      '<div class="cf-desc">' + (station ? 'What this agent runs on, and every agent that follows the station default. SETTINGS › AI & MODELS and the model key in COMMS change the same choice.'
-        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, schedules — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
+      '<div class="cf-desc">' + (station ? 'The AI this agent uses, and every agent without a model of its own. SETTINGS › AI & MODELS and the MODEL key in COMMS change the same choice.'
+        : 'The AI this agent uses for everything it does: chats, schedules and work from other agents.') + ' Press SAVE MODEL to keep your choice.</div>' +
       picker +
       '<details class="mc-adv"' + ((pinned && !hasPicker) ? ' open' : '') + '><summary>Advanced — type a model id</summary>' +
         '<div class="set-row"><label for="ag-model-in">MODEL</label><input id="ag-model-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="exact model name" value="' + esc(model) + '"></div>' +
         '<div class="set-row"><label for="ag-prov-in">PROVIDER</label><input id="ag-prov-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. openrouter · anthropic · codex" value="' + esc(prov) + '"></div>' +
       '</details>' +
-      '<div class="mc-hint">' + (station ? 'the station default: every agent without a model of its own runs on this' : pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
+      '<div class="mc-hint">' + (station ? 'This is the station default.' : pinned ? 'This agent has its own model.' : 'This agent follows the station default.') + '</div>' +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="ag-model-save">SAVE MODEL</button>' +
         (pinned && !station ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
@@ -3203,8 +3201,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       group.addEventListener('click', ev => { if (ev.target.closest('summary')?.parentElement !== group) { cfOpen.set(group.dataset.cfGroup, true); delete group.dataset.searchOpened; } }, true);   // opened by the search and used: the person's, it stays open when the page is drawn again
       group.addEventListener('toggle', () => { if (group.isConnected) {
         if (group.dataset.searchOpened) return;   // the search shuts it again
-        cfOpen.set(group.dataset.cfGroup, group.open);
-        if (group.open && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
+        const was = cfOpen.get(group.dataset.cfGroup); cfOpen.set(group.dataset.cfGroup, group.open);
+        if (group.open && !was && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
           group.scrollIntoView({ block: 'nearest' });
       } });
     });
@@ -3349,7 +3347,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         remoteSet = row && row.sshTarget ? !!row.sshTarget.configured : null;
         const routed = String((row && row.profile && row.profile.effectiveBackend) || 'unknown').toUpperCase();
         const availability = String((row && row.environment && row.environment.availability && row.environment.availability.state) || 'unknown').toUpperCase();
-        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>';
+        const where = { LOCAL: 'on this computer', DOCKER: 'in a sealed container', SSH: 'on the other computer' }[routed];
+        if (epTruth) epTruth.innerHTML = sandboxChip(row) + (where ? 'Its next command runs <b>' + where + '</b>' + (availability === 'UNKNOWN' ? routed === 'LOCAL' ? '.' : '. Not checked yet.' : ' · <b>' + esc(availability.replace(/-/g, ' ')) + '</b>') : 'Where its next command runs could not be read.');
         const fix = epTruth && epTruth.querySelector('[data-sandbox-unavailable="ssh"] + .sandbox-chip-fix');
         if (fix) { const b = mkEl('button', 'bb xs', 'ENTER THE OTHER COMPUTER'); b.type = 'button'; b.onclick = () => openRemoteTarget(a.id); fix.append(' ', b); }
       };
@@ -3509,8 +3508,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     function loadWsLive() {
       if (!wsLive) return;
       Harness.api.get('/api/workshop/backlog?agent=' + encodeURIComponent(aid))
-        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim">couldn’t read the away jobs — the station may be unreachable</div>'; })
-        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim">couldn’t read the away jobs — the station may be unreachable</div>'; });
+        .then(j => { if (!j || !j.ok) throw 0; if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); })
+        .catch(() => { if (!wsLive.querySelector('.ws-bl-head')) wsLive.textContent = ''; sayUnread(wsLive, 'The list could not be read.', loadWsLive); });
     }
     function renderWsLive(j) {
       const items = Array.isArray(j.items) ? j.items : [];
@@ -3720,7 +3719,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return;
     }
     if (sel >= present.length) sel = 0;
-    const a = present[sel];
+    const a = present[sel]; if (dossierWindow) dossierWindow._drawnAs = drawnAs(a);
     const act = activity();
     let focusedId = '';
     try { focusedId = (typeof App !== 'undefined' && App.currentAgent && App.currentAgent() || {}).id || ''; } catch (_) {}
@@ -3812,9 +3811,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       railTop: (top) => {
         // ROSTER: keep the exact .ag-list / .ag-item class names; upgrade the rows premium (color dot, name,
         // and a cheap live status hint driven by the same run state the crew panel reads).
-        const hint = (x) => agentLive(x.id)
-          ? '<span class="ag-item-st working">' + (x.id === focusedId && act === 'talk' ? 'talking' : 'working') + '</span>'
-          : '<span class="ag-item-st">idle</span>';
+        const hint = x => '<span class="ag-item-st' + (asksYou(x.id) ? ' working asks' : agentLive(x.id) ? ' working' : '') + '">' + rowWord(x.id, focusedId, act) + '</span>';
         top.innerHTML =
           '<div class="ag-list" role="listbox" aria-label="Agents on station">' +
           present.map((x, i) => '<div class="ag-item ' + (i === sel ? 'sel' : '') + '" data-i="' + i + '" role="option" aria-selected="' + (i === sel ? 'true' : 'false') + '" tabindex="0" style="--ci:' + i + '">' +
@@ -3939,18 +3936,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // BRIEF live telemetry, painted in place (no DOM rebuild → open CONFIG/MEMORY editors are never wiped).
   // Touches only: the hero status dot + role line (agHead), and the roster idle/working hints (railTop). Every
   // lookup is scoped to the open dossier window and no-ops if the node isn't there (e.g. mid-rename, retab).
+  // an agent that waits for the person says so here as its crew card does (crewcards.js): an approval or a question still open
+  const asksYou = id => (typeof NeedsYou !== 'undefined' && !!NeedsYou.asking && NeedsYou.asking(id)) || (typeof Channels !== 'undefined' && !!Channels.allPending && Channels.allPending().some(({ p }) => (p.workerAgentId || p.agentId) === id));
+  const drawnAs = a => [a.id, a.model, a.provider, a.reasoningEffort, a.personaId].join('|');
+  const rowWord = (id, focusedId, act) => asksYou(id) ? 'needs your OK' : !agentLive(id) ? 'idle' : id === focusedId && act === 'talk' ? 'talking' : 'working';
   function refreshDossierLive() {
     const w = open.agents; if (!w) return;
     const act = activity();
     const dn = linkDown();   // E2: keep the live-painted status honest — link gone → OFFLINE, not ONLINE
-    const selected = present[sel] || null;
+    const selected = present[sel] || null, at = document.activeElement;
+    // its model or personality was changed in COMMS: the page is drawn again, but never under someone who is writing on it
+    if (selected && w._drawnAs && w._drawnAs !== drawnAs(selected) && !Object.keys(agEdit).length && !windowDirty(w) && !(w.contains(at) && at.matches('input, textarea, select')) && !(w.querySelector('.con-search-in') || {}).value) return void invalidate('agents', null, { fresh: true });
     refreshGrowthLive(w, selected);
     const selectedLive = !!(selected && agentLive(selected.id));
     let focusedId = '';
     try { focusedId = (typeof App !== 'undefined' && App.currentAgent && App.currentAgent() || {}).id || ''; } catch (_) {}
     const selectedTalking = !!(selected && selected.id === focusedId && act === 'talk');
-    const dotCls = dn ? 'down' : selectedLive ? 'working' : selectedTalking ? 'thinking' : 'on';
-    const statusText = dn ? 'OFFLINE' : selectedLive ? 'WORKING' : selectedTalking ? 'THINKING' : 'ONLINE';
+    const asks = !!selected && asksYou(selected.id), dotCls = dn ? 'down' : asks || selectedLive ? 'working' : selectedTalking ? 'thinking' : 'on';
+    const statusText = dn ? 'OFFLINE' : asks ? 'NEEDS YOUR OK' : selectedLive ? 'WORKING' : selectedTalking ? 'THINKING' : 'ONLINE';
     // selected agent: the status dot (class) + the role line's status word
     const dot = w.querySelector('.ag-role-line .ag-sdot');
     if (dot) dot.className = 'ag-sdot ' + dotCls;
@@ -3966,9 +3969,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w.querySelectorAll('.ag-list .ag-item').forEach(it => {
       const x = present[+it.dataset.i]; if (!x) return;
       const st = it.querySelector('.ag-item-st'); if (!st) return;
-      const live = agentLive(x.id);
-      st.textContent = live ? ((x.id === focusedId && act === 'talk') ? 'talking' : 'working') : 'idle';
-      st.classList.toggle('working', live);
+      st.textContent = rowWord(x.id, focusedId, act);
+      st.classList.toggle('asks', asksYou(x.id)); st.classList.toggle('working', asksYou(x.id) || agentLive(x.id));
     });
   }
   /* className 'dossier' pins the shell to a STEADY height (.term.console.dossier in app.css). Without it the
@@ -10886,7 +10888,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      provenance — add / edit / pin / forget, all local-first. It reads + mutates DossierStore (which
      recomposes the live prompt + persists on each edit); the panel re-renders after a mutation. Belief text
      is rendered as textContent (never interpreted), mirroring the Memory Core's injection-safe discipline. */
-  const CD_SOURCE = { onboarding: 'from your awakening', commander: 'you told the station', interview: 'from the intake interview', curiosity: 'you answered a question', study: 'observed from your work' };
+  const CD_SOURCE = { onboarding: 'from your first setup', commander: 'you told the station', interview: 'from the intake interview', curiosity: 'you answered a question', study: 'observed from your work' };
   const CDS = () => (typeof DossierStore !== 'undefined') ? DossierStore : null;
 
   // STATION RECORD — the durable lifetime pride counters (G3a). Reads the pure PrideStore snapshot and renders a
@@ -11275,7 +11277,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       case 'station':
         return q.id === 'st:crew' ? 'a second specialist joins your crew'
           : q.id === 'st:belt' ? 'a live work route reaches an agent'
-          : q.id === 'st:connector' ? 'a tool portal is bound to real powers'
+          : q.id === 'st:connector' ? 'a connector with a service is placed'
           : 'the floor reaches this milestone';
       default: return '';
     }
@@ -12301,7 +12303,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // Each fold is named as its open list is (audit 11-28: finished About you quests sat under "Station setup done").
         const won = done.filter(categories[0][2]), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
         const doneFold = (label, rows) => rows.length ? '<details class="q-setup-done"><summary>' + label + ' (' + rows.length + ')</summary><div class="gx-tros q-grid q-done">' + rows.map(tro).join('') + '</div></details>' : '';
-        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
+        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No finished goal steps yet</h3><p>Every goal step you finish lands here with its proof. Medals you earn stand in the trophy case.</p><button type="button" class="bb sm" data-open-trophies>OPEN THE TROPHY CASE</button></div>') + '</div>'
           + doneFold('Station setup done', setup) + doneFold('About you done', about)
           + journeyChaptersHtml();
       })

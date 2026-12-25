@@ -586,6 +586,7 @@ const Marketplace = (() => {
   function renderStage() {
     const stage = root && root.querySelector('#mkt-stage'); if (!stage) return;
     root.classList.toggle('mkt-firstvalue', view === 'firstvalue');
+    root.classList.toggle('mkt-classform', tab !== 'recipes' && view !== 'grid');   // a search or a filter draws the page again, and what was typed in the form was gone
     const draftButton = root.querySelector('.mkt-from-notes');
     if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← TASK LIBRARY' : 'DRAFT FROM NOTES';
     if (firstValueForm) { firstValueForm.destroy(); firstValueForm = null; }
@@ -1068,7 +1069,7 @@ const Marketplace = (() => {
   // narrow-viewport escape hatch: at <=820px the dossier is a full-width sheet OVER the roster, so it needs a
   // visible way back (the stranded-state fix). Hidden at wide widths by CSS (both panes show side by side).
   function dossierBackHTML() {
-    return '<button type="button" class="mkt-dos-back" aria-label="back to the library">‹ LIBRARY</button>';
+    return '<button type="button" class="bb sm mkt-dos-back" aria-label="Back to the list">‹ BACK</button>';
   }
   function dossierHTML() {
     return dossierBackHTML() + ((tab === 'recipes' && hasRecipes()) ? recipeDossierHTML() : agentDossierHTML());
