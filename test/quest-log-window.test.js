@@ -303,6 +303,12 @@ ctx.buildQuests(body);
     'the setup fold holds finished station setup only, and counts only that');
   A.ok(/^<summary>About you done \(1\)<\/summary>/.test(fold('About you done')) && fold('About you done').includes('Your &lt;tools&gt;') && !fold('About you done').includes('Recruit a specialist'),
     'a finished About you quest sits in its own fold, moved not dropped'); }
+// 12-25: the page promises that a finished goal step lands here. One recorded with I DID THIS STEP never did: it was only on the GOALS track.
+questRows.push({ id: 'arc:g', kind: 'arc-goal', title: 'Run a 10 km race', status: 'open', pct: 50 }, { id: 'arc:g:1', kind: 'arc-step', title: 'done — Run 3 km', desc: 'ran it on Monday', status: 'done' },
+  { id: 'arc:g:2', kind: 'arc-step', title: 'Run 5 km', desc: 'next', status: 'open' });
+ctx.buildQuests(body);
+{ const page = rendered.slice(rendered.indexOf('id="q-view-completed"'));
+  A.ok(!page.includes('No finished goal steps yet') && page.includes('Run 3 km') && page.includes('ran it on Monday') && !page.includes('Run 5 km') && !page.includes('Run a 10 km race'), 'a finished step of one’s own goal stands in TROPHIES with its proof, an open one does not'); }
 buttons['[data-quest-view]'][1].click();
 delete body.dataset.questCategory;
 questRows = [];

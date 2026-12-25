@@ -79,6 +79,7 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
   & summary { cursor:pointer; padding-block:4px; color:var(--ph-bright); }
   & .ws-received .ws-value { max-height:162px; overflow:auto; padding-block:7px; }
   & .ws-test { justify-content:flex-end; }
+  & .ws-test > span { flex:1 0 100%; text-align:right; }
   & .ws-test button:last-child:not(:only-child), & .ws-current button + button {margin-left:0;}
   & footer { min-height:32px; }
   & footer > span { flex:1 1 160px; min-width:0; overflow-wrap:anywhere; }

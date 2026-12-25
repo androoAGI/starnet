@@ -5863,7 +5863,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshProviderHealth(provider) {
     const h = H();
     if (!h || !h.probeProvider || providerProbePending[provider]) return;
-    providerProbePending[provider] = true;
+    providerProbePending[provider] = Date.now(); refreshProviderHealth.asked = Object.assign(refreshProviderHealth.asked || {}, { [provider]: Date.now() });
     Promise.resolve(h.probeProvider(provider)).then(result => { providerHealth[provider] = result || null; })
       .catch(() => { providerHealth[provider] = null; })
       .finally(() => {
@@ -6084,7 +6084,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     for (const p of PROVIDERS) {
       const credentialSaved = !!(h.hasStoredCredential && h.hasStoredCredential(p.id));
       const endpointConfigured = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && !!(h.getBaseUrl && h.getBaseUrl(p.id)));
-      if ((credentialSaved || endpointConfigured || p.id === activeProv()) && providerHealth[p.id] === undefined) refreshProviderHealth(p.id);
+      if ((credentialSaved || endpointConfigured || p.id === activeProv()) && (providerHealth[p.id] === undefined || (!providerHealth[p.id]?.reachable && Date.now() - (refreshProviderHealth.asked?.[p.id] || 0) > 20000))) refreshProviderHealth(p.id);   // no answer last time (no internet): ask again
     }
   }
   function connectedKeys() {
@@ -6305,7 +6305,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // a probe with no failure reason (the provider answered, the key was just not confirmed) reads in the amber of
       // the NOT VERIFIED line it explains; only a real failure (HTTP 401, a refusal, no answer) keeps the error red
       const statWhy = p.live && !codexDead && credentialSaved && !isClaude && p.id !== 'antigravity' && !keyless && health && !health.credentialVerified
-        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(health.error).slice(0, 200)
+        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(h.keyCheckLine ? h.keyCheckLine(health.error) : health.error).slice(0, 260)
           : health.reachable ? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider') + '</span>' : '';
       const n = ks.length;
       // NO-KEY cards that accept a key get an inline, collapsible paste-and-save row so the user never has to hunt
@@ -12304,7 +12304,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + pane('completed', 'q-journal-history', () => {
         // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own folds below (moved, never dropped).
         // Each fold is named as its open list is (audit 11-28: finished About you quests sat under "Station setup done").
-        const won = done.filter(categories[0][2]), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
+        const won = arcs.filter(q => q.kind === 'arc-step' && q.status === 'done').concat(done.filter(categories[0][2])), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
         const doneFold = (label, rows) => rows.length ? '<details class="q-setup-done"><summary>' + label + ' (' + rows.length + ')</summary><div class="gx-tros q-grid q-done">' + rows.map(tro).join('') + '</div></details>' : '';
         return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No finished goal steps yet</h3><p>Every goal step you finish lands here with its proof. Medals you earn stand in the trophy case.</p><button type="button" class="bb sm" data-open-trophies>OPEN THE TROPHY CASE</button></div>') + '</div>'
           + doneFold('Station setup done', setup) + doneFold('About you done', about)

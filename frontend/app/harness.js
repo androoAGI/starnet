@@ -2613,6 +2613,7 @@ const Harness = (() => {
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
     getSelectionRevision, getKey, keyPoolSize,
     setKey: (k, provider) => changeKey(k, provider, (_, mine) => { mine(); return setKey(k, provider); }),
+    keyCheckLine,
     validateAndSetKey: (k, provider, model, baseUrl) => changeKey(cleanKey(k), provider, newest => validateAndSetKey(k, provider, model, baseUrl, newest)),
     setKeyPool: (keys, provider) => changePool(keys, provider, (_, mine) => { mine(); return setKeyPool(keys, provider); }),
     validateAndSetKeyPool: (keys, provider) => changePool(keys, provider, newest => validateAndSetKeyPool(keys, provider, newest)),

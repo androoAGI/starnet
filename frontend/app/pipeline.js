@@ -967,7 +967,7 @@
                                             // ends at a bay with no agent yet is named "BAY n (no agent yet)", never "nowhere"
     /* SPLIT_CREW (multi-bay, 2026-09-22): a DESK-LESS agent whose bays sit in more than one room gets a
        different toolbox at each bay (station isolation is per dock — never the union), which is surprising.
-       Advice, never a blocker: "PLACE A DESK — TOOLS FOLLOW THE DOCK" — a desk pins every bay to one room.
+       Advice, never a blocker: "NO DESK — TOOLS CHANGE WITH THE ROOM" — a desk pins every bay to one room.
        Anchored on the agent's second-oldest bay (the one whose room differs from the first). */
     for (const a in capRoomsOf) {
       if (capRoomsOf[a].length < 2) continue;

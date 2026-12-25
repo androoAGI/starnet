@@ -9223,7 +9223,7 @@ const World = (() => {
      test/routing-nag-parity.test.js, which reads both tables out of the two source files. */
   const NAG_LABEL = {
     UNBOUND_BAY: 'NO AGENT — CLICK', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT', ORPHAN_SOURCE: 'NO BELT OUT',
-    BAY_NOT_FED: 'NOT FED — BELT INTO IT', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'PLACE A DESK — TOOLS FOLLOW THE DOCK',
+    BAY_NOT_FED: 'NOT FED — BELT INTO IT', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'NO DESK — TOOLS CHANGE WITH THE ROOM',
     SPLIT_ONE_LANE: 'SPLITTER — BELT THROUGH IT, 2 OUT', CHAIN_CYCLE: 'WORK LINE LOOPS',
     JOIN_ONE_LANE: 'JOINER — NEEDS 2 BELTS IN', LOOP_NO_DONE: 'LOOP — NO DONE LANE OUT', LOOP_NO_BACK: 'LOOP — NO BACK LANE',
     BELT_BURIED: 'PROP ON THE LINE — MOVE IT',
@@ -13122,7 +13122,7 @@ const World = (() => {
       const d = station.doc() || {};
       return {
         belts: d.belts ? Object.keys(d.belts).length : 0,
-        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal').length : 0,
+        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal' && p.connectorId).length : 0,
         // tiles on a COMPLETE intake→bound-bay route (the same energized set the renderer draws) — the
         // st:belt quest completes on THIS, not on belts laid, so it can never reward a dead line.
         // A saved, fitted route connects real workstations too. Drafts, one-off

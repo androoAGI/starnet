@@ -494,6 +494,7 @@ const WorkflowStrip = (() => {
       if (job?.id && job.line === draft.key) readJob(job.id, unasked);
     }
     const fell = job => ['failed','problem','interrupted'].includes(job.status);
+    const sentence = t => t && t[0].toUpperCase()+t.slice(1)+(/[.!?…]$/.test(t)?'':'.');
     const endedAt = job => d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
     async function readJob(id, opened) {
       const draft = d, token = ++seq;
@@ -531,14 +532,14 @@ const WorkflowStrip = (() => {
         if (job.status!=='delivered') {
           // The person's own Stop is no fault: the line at the foot says where it stopped.
           const halted=job.status==='stopped' && !RunOutcome.saveInterrupted?.(job) && job.stop?.code!=='station_fault';
-          d.bad=!halted; d.note=halted?'':M.plainWhy(job.error)||'No delivery. Check Job details.'; d.mode='step';
+          d.bad=!halted; d.note=halted?'':sentence(M.plainWhy(job.error))||'No delivery. Check Job details.'; d.mode='step';
           const at=endedAt(job);
           if (at>=0) { d.i=at; d.attempt=null; }
         }
         if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked || job.continuation ? 'final' : 'step'; d.attempt=null; }
       }
       // It failed while nobody looked: the page opens on the step it failed at, where the reason stands, as it does for one that watched (r6bad-9).
-      if (opened && fell(job) && d.mode!=='inbox' && !d.i && !d.attempt && !d.dirty && !d.pick && endedAt(job)>=0) { d.i=endedAt(job); d.mode='step'; }
+      if (opened && (fell(job) || job.status==='held') && d.mode!=='inbox' && !d.i && !d.attempt && !d.dirty && !d.pick && endedAt(job)>=0) { d.i=endedAt(job); d.mode='step'; }
       schedule();
     }
     function placed(p) {

@@ -94,7 +94,7 @@ const Build = (() => {
     BAY_NOT_FED: 'NOT FED — BELT INTO IT',
     // the belt into it starts inside the ring of the machine feeding it (placed a tile apart), so moving it is the fix
     BAY_TOO_CLOSE: 'TOO CLOSE — MOVE IT 1 TILE AWAY',
-    CYCLE: 'LOOP! — BREAK THE CIRCLE', FILTER_NO_DEFAULT: 'NO DEFAULT LANE — CLICK', SPLIT_CREW: 'PLACE A DESK — TOOLS FOLLOW THE DOCK',
+    CYCLE: 'LOOP! — BREAK THE CIRCLE', FILTER_NO_DEFAULT: 'NO DEFAULT LANE — CLICK', SPLIT_CREW: 'NO DESK — TOOLS CHANGE WITH THE ROOM',
     UNBOUND_BAY: 'NO AGENT — CLICK', SPLIT_ONE_LANE: 'NEEDS 2 OUT-LANES',
     JOIN_ONE_LANE: 'NEEDS 2 IN-LANES',
     // the done lane defaults to the FIRST exit (E, S, W, N order); this only fires with no exit, or a done set to a non-exit
@@ -4255,7 +4255,7 @@ const Build = (() => {
     note(t.x, t.y, '① WORK COMES IN HERE', '#e8c860');
     // the auto ride's word is said by the line's own door on the floor — never at the last pointer spot (that was over the panel)
     const at = auto ? tileClient(t.x, t.y) : ev;
-    flashTip(at, auto ? 'LINE READY — a test crate rides it now (free: no agent runs). ' + PREVIEW_LABEL + ' › WATCH IT replays it' : 'test work riding — watch the loop', true);
+    flashTip(at, auto ? 'LINE READY — a test crate rides it now (free: no agent runs). ' + PREVIEW_LABEL + ' › WATCH IT replays it' : 'a test crate rides the line: no agent runs', true);
     sfx('click');
     return true;
   }

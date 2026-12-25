@@ -5510,6 +5510,7 @@ const App = (() => {
       if (!Workstreams.archive(id, nowArchived)) { SFX.bad(); return; }
       SFX.close();
       if (wasActive && Workstreams.activeId() !== id) loadActiveStream();   // archiving the OPEN stream falls back to General
+      if (nowArchived && railAgentFilter && !railHasAgent(w, railAgentFilter) && agents.has(w.agentId || 'agent')) railAgentFilter = w.agentId || 'agent';   // its line "1 archived" stands under its own agent
       renderRail(); persist();
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify((nowArchived ? 'archived ' : 'restored ') + '“' + label + '”', '', undefined, { transient: true });
     }
