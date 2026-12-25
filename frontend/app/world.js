@@ -10646,9 +10646,9 @@ const World = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.font = '15px ' + PLATE_FONT;
     const tw = ctx.measureText(text).width, h = 17, w = Math.round(tw + 12);
-    const Wc = cv.width / dpr, Hc = cv.height / dpr;
+    const Wc = cv.width / dpr, Hc = cv.height / dpr, inX = uncurvePoint({ x: 0, y: cv.height / 2 }), inY = uncurvePoint({ x: cv.width / 2, y: 0 }), mx = 20 + (inX ? inX.x / dpr : 0), my = 20 + (inY ? inY.y / dpr : 0);   // the frame and the curved glass hide this much of each side
     const ax = (wx * scale + panX) / dpr, ay = (wy * scale + panY) / dpr;
-    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, ax - w / 2))), y = Math.round(Math.max(4, Math.min(Hc - h - 4, below ? ay + 2 : ay - h)));
+    const x = Math.round(Math.max(mx, Math.min(Wc - w - mx, ax - w / 2))), y = Math.round(Math.max(my, Math.min(Hc - h - my, below ? ay + 2 : ay - h)));
     ctx.fillStyle = 'rgba(6,5,4,0.92)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#6b5a33'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     ctx.globalAlpha = 0.7; ctx.fillStyle = col; ctx.fillRect(x + 1, y, w - 2, 1); ctx.globalAlpha = 1;

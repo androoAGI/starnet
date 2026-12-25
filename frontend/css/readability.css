@@ -98,7 +98,7 @@ body #terms .con-rail-item[aria-selected="true"] .con-rail-label { color: var(--
 body #terms .set-theme { padding-block: 5px; }
 body #terms .set-bd-name { line-height: 1.2; white-space: normal; }
 body #terms .set-bd { min-height: 65px; }
-body #terms :is(.cf-body,.cf-editarea) { overflow-wrap: anywhere; }
+body #terms :is(.cf-body,.cf-editarea) { overflow-wrap: anywhere; color: var(--text); }
 /* Secondary consoles use the same label/detail hierarchy as COMMS and the
    shared window roles. These named roles escaped the earlier reading floor. */
 body #terms :is(.settings-jumps button,.con-intent,.cc-filter) {
@@ -179,7 +179,7 @@ body #terms .term:not(.settings-console) :is(.dim,.con-sec-desc,.set-about,.set-
  .q-journal-eyebrow,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
 }
-body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.sp-lbl,.sp-colon,.mkt-detail-note,.mkt-name-count,.lp-pend-b,.mkt-launch-note,.mkt-launch-form .mkt-lbl,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
+body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.sp-lbl,.sp-colon,.mkt-detail-note,.mkt-name-count,.lp-pend-b,.ds-off span,.ds-off small,.mkt-launch-note,.mkt-launch-form .mkt-lbl,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
 }
 body #terms .term .ag-item-st:not(.working,.asks) { opacity: .75; }
