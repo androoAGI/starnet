@@ -235,7 +235,7 @@
   function refusalWords(r) {
     const n = v => (Number(v) || 0).toLocaleString('en-US'), usd = v => '$' + (Number(v) || 0).toFixed(2);
     if (r.gate === 'tokens') return { why: 'the 24-hour background token ceiling is reached on this route (' + n(r.used) + ' of ' + n(r.ceiling) + ' tokens)',
-      exit: 'it lifts as the 24 hours roll on, or raise BACKGROUND TOKEN CEILING in an agent’s MEMORY tab (0 = off)' };
+      exit: 'it lifts as the 24 hours roll on, or raise TOKEN LIMIT FOR LEARNING in an agent’s MEMORY tab (0 = off)' };
     if (r.cause === 'limits') return { why: 'your saved spending limits could not be read', exit: 'set them again in ' + LIMITS };
     if (r.gate === 'check') return { why: 'the spending check failed (' + r.error + ')', exit: 'restart StarNet; ' + LIMITS + ' shows what the spend record holds' };
     // budget.js names the way out of every refusal over unknown spend (unknownExit): COUNT AS or the charge, a restart, the files

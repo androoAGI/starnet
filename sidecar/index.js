@@ -32388,10 +32388,10 @@ function handleMemoryForget(req, res) {
    station may remember). POST persists { reflectEnabled?, reflectCooldownMs? } and applies LIVE (the reflect gate
    reads memoryConfig on every run). Cooldown clamps to a sane 0–1h so a typo can't wedge or spam the loop. ---- */
 function memoryScopeNote() {
-  return 'After a completed task, reflection may save ordinary factual notes with a receipt you can undo. ' +
-    'Sensitive beliefs and proposed changes to existing memories wait for Keep, Edit or Discard. ' +
-    'Direct notebook saves happen during the task. A Discard means "never propose this again". ' +
-    'Turning reflection off stops automatic reflection, but does not disable direct notebook saves.';
+  return 'After a finished job the station may keep a plain fact and tell you, and you can undo it. ' +
+    'Anything sensitive, and any change to what it already remembers, waits for your Keep, Edit or Discard. ' +
+    'What you discard is not suggested again. ' +
+    'Switched off, an agent can still write a note itself while it works.';
 }
 function handleMemoryConfigGet(req, res) {
   const routes = auxTokenRoutes();

@@ -371,7 +371,7 @@ const governorPart = ledgerPart.then(async () => {
       const t = rig({ verdict: null, tokensReached: true }).governor.admit(kind, { providerId: id, agentId: 'a' });
       const meets = BACKGROUND.includes(kind) && billing.auxCeilingRoute(id);
       A.eq(t ? t.gate : null, meets ? 'tokens' : null, where + ': ' + (meets ? 'the token ceiling stops it' : 'the token ceiling never applies'));
-      if (meets) A.ok(/background token ceiling is reached on this route \(250,000 of 200,000 tokens\)/.test(t.why) && /BACKGROUND TOKEN CEILING/.test(t.exit), where + ': the token stop names its figure and its knob');
+      if (meets) A.ok(/background token ceiling is reached on this route \(250,000 of 200,000 tokens\)/.test(t.why) && /TOKEN LIMIT FOR LEARNING/.test(t.exit), where + ': the token stop names its figure and its knob');
       A.eq(rig({ verdict: null, tokensReached: true }).governor.admit(kind, { providerId: id, agentId: 'a', trigger: 'commander' }), null, where + ': a call the Commander triggered runs past the token ceiling');
       // ONE ERROR RULE: a check that throws refuses as unknown spend, never "not blocked", and names its exit
       const thrown = rig({ throwCheck: true });
