@@ -2698,7 +2698,7 @@ const App = (() => {
         openExternalUrl(c.open_uri || c.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },
-      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshCodexStatus(); loadCodexModels(); }
+      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); if (!waking) el('connect-msg').textContent = ''; refreshCodexStatus(); loadCodexModels(); }
     });
   }
   function stopCodexPoll() { cancelOAuthPolls(); }
@@ -2833,7 +2833,7 @@ const App = (() => {
         openExternalUrl(cc.open_uri || cc.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },
-      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshOAuthGenesisStatus(pid).then(() => loadOAuthModels(pid)); }
+      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); if (!waking) el('connect-msg').textContent = ''; refreshOAuthGenesisStatus(pid).then(() => loadOAuthModels(pid)); }
     });
   }
 
@@ -3776,6 +3776,7 @@ const App = (() => {
   async function modelForWake(msg, door) {
     const inp = el('in-model'), card = pickedProvider;
     msg.className = 'msg info'; msg.textContent = 'reading your models…';
+    if (isOAuthProviderId(card) && !oauthConnected[card]) { await Harness.refreshProviderReadiness(); if (door && !door.open()) return ''; if (!Harness.readiness(card).unattendedReady && !oauthConnected[card]) { msg.className = 'msg'; msg.textContent = pickedProvider === card ? 'sign in with ' + OAUTH_GENESIS[card].name + ' first, then WAKE.' : ''; return ''; } }   // no account, no list: no name is filled in
     // a sign-in answering meanwhile starts a newer load, which owns the field: wait for that one instead
     for (let i = 0; i < 3; i++) {
       const turn = genesisLoad + 1; await loadPickedModels();
@@ -3797,9 +3798,6 @@ const App = (() => {
   // releases a latch or writes a line on the screen that re-entry now owns.
   async function onWakeAttempt(door) {
     SFX.boot(); if (typeof WakeSound !== 'undefined') WakeSound.reply('click');
-    stopCodexPoll();   // leaving the connect screen — drop any in-flight sign-in poll
-    stopStarnetLinkPoll();   // …and any in-flight StarNet pairing poll (same screen-exit rule)
-    stopStarnetBalancePoll();   // …and the empty-wallet balance poll
     // single funnel for agent.name → honor the 18-char design cap (covers the roster-pick path too).
     // A blank/sentinel name mints a station codename (never the bland 'AGENT'), matching the awakening
     // speaker — dialogue.js owns the generator so both surfaces stay consistent.
@@ -3985,6 +3983,8 @@ const App = (() => {
     msg.textContent = '';
 
     wakeBtnBusy(true);   // COMMIT POINT: past every validation gate — show WAKING… and hold the latch through enterGame
+    // leaving the connect screen ends a sign-in or link code still waiting. Not before: a WAKE that bounces leaves the code on screen, and approving it must still be noticed
+    stopCodexPoll(); stopStarnetLinkPoll(); stopStarnetBalancePoll();
     if (door) door.enter();   // ONE DOOR: entering takes the door (a re-entry still waiting on the station stands down)
     if (resumingSaved) {
       const s = resumingSaved; resumingSaved = null;
