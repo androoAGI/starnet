@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "f5ae72837f7cd0ac41e9b926c3fb171027d09450",
+    "sourceCommit": "87444f1b628429cd9d57e4d96b5758d0c74c92b7",
     "pathSetSha256": "daf406d942175cab78e05d050da8bcb3d1790522b61a1aeb8801e3100ff45efa",
     "files": [
       {
@@ -2380,8 +2380,8 @@
       },
       {
         "path": "frontend/app/crewrail.js",
-        "bytes": 70439,
-        "sha256": "e1a138872133bab12392d661940230725d97bb3a1b91ff24a092c78f16e4b589"
+        "bytes": 70869,
+        "sha256": "618416785c82acf12c769e1d46634cb288ecf3cca23e53413ce5d4b6651af7b7"
       },
       {
         "path": "frontend/app/cronhuman.js",
@@ -2710,8 +2710,8 @@
       },
       {
         "path": "frontend/app/leftrail.js",
-        "bytes": 36140,
-        "sha256": "583e68ac31bb26f1ddc41731fef0a8e882ccf38baa1f12d59a03e2d73f0d391a"
+        "bytes": 36660,
+        "sha256": "4de2c3b80b99498c1a6795289d34a8f0c46a1b9013a4a1f41bb776f988335c0d"
       },
       {
         "path": "frontend/app/legacymigrate.js",
