@@ -157,15 +157,23 @@ function makeApps(deps) {
   }
 
   // ---- lifecycle ------------------------------------------------------------------------------------------------
+  // The id of a deleted app is never given out again: its old chat still names that id to the agent, so a new app of the same name
+  // would be changed by a message meant for the old one. One id per line, beside the app folders.
+  const usedFile = P.join(dir, '.deleted-ids');
+  async function usedIds() {
+    try { return new Set((await fsp.readFile(usedFile, 'utf8')).split('\n').filter(Boolean)); }
+    catch (e) { if (e && e.code === 'ENOENT') return new Set(); throw e; }
+  }
   async function create(spec) {
     const name = plain(spec && spec.name, 60);
     if (!name) throw new Error('give the app a name');
     const description = plain(spec && spec.description, 1500);
     await fsp.mkdir(dir, { recursive: true });
     let id = slugify(name), n = 1;
+    const used = await usedIds();
     // mkdir WITHOUT recursive claims the id atomically: two creates of the same name can never share a folder
     for (;;) {
-      try { await fsp.mkdir(appDir(id)); break; }
+      try { if (used.has(id)) throw Object.assign(new Error('the id "' + id + '" was a deleted app\'s'), { code: 'EEXIST' }); await fsp.mkdir(appDir(id)); break; }
       catch (e) { if (!e || e.code !== 'EEXIST' || n > 200) throw e; id = slugify(name).slice(0, 44) + '-' + (++n); }
     }
     // it starts with no schedule: a routine an older version left behind for a deleted app of this name is not this app's
@@ -189,6 +197,7 @@ function makeApps(deps) {
     const { meta } = await need(id);
     const { left } = await stopAll(id, meta);
     if (left) throw new Error('The app was not deleted. ' + left);
+    await fsp.appendFile(usedFile, id + '\n');   // first: a delete cut short here leaves the app, and at worst an id that is not used again
     await fsp.rm(appDir(id), { recursive: true, force: true });
     try { await store.op(id, 'clear'); } catch (e) { note('apps.remove-data', e); }
     dirty(id);

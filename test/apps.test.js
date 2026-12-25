@@ -68,6 +68,19 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     A.eq(b.id, 'ai-news-brief-2', 'a second app with the same name gets its own id');
     A.ok(/Top &lt;b&gt;AI&lt;\/b&gt;/.test(await apps.readFile(a.id, 'index.html')), 'the building page shows the description escaped');
     A.ok(/give the app a name/.test(await throwsMsg(() => apps.create({ name: '  ' }))), 'an app needs a name');
+
+    // ---- a deleted app's id is never given out again (its old chat still names it to the agent: 12-25) ----
+    {
+      const own = path.join(DIR, 'apps-again'), make = () => makeApps({ fsp, path, dir: own, store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '<p></p>' }), cron });
+      const one = make(), lime = await one.create({ name: 'Lime List' });
+      await one.remove(lime.id);
+      const next = await make().create({ name: 'Lime-List' });   // another instance: also after a restart
+      A.eq([lime.id, next.id], ['lime-list', 'lime-list-2'], 'a new app of the same name gets an id the old chat does not know');
+      A.ok(/there is no app "lime-list"/.test(await throwsMsg(() => one.writeFile(lime.id, 'index.html', 'x'))), 'a change meant for the deleted app reaches no app');
+      await one.remove(next.id);
+      A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-3', 'and so on, for every deleted one');
+      A.eq((await one.list()).map(x => x.id), ['lime-list-3'], 'the list shows only what exists');
+    }
     A.ok(/there is no app/.test(await throwsMsg(() => apps.need('ghost'))), 'an unknown app is refused by name');
     A.ok(/app id/.test(await throwsMsg(() => apps.need('../x'))), 'an id that is not an app id is refused');
 
