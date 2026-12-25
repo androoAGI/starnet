@@ -136,8 +136,7 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
 /* Keep the action row in reach on shorter screens. Handoff notes expand
    inside the page, without pushing the navigation away. */
 #terms .ws-strip .wi-host .ic-help { padding:14px 5px; line-height:1.28; }
-#terms .ws-strip .wi-sample textarea { resize:none; }
-#terms .ws-strip #wi-instruction { font:var(--sn-type-prose,18px)/1.3 'VT323',monospace !important; }  /* both texts in the same letters, on the same line */
+#terms .ws-strip .wi-sample textarea { resize:none; --sn-type-control:var(--sn-type-prose,18px); }  /* both texts in the same letters, on the same line */
 #terms .ws-strip .wi-sample > b { line-height:20px; }
 #terms .ws-strip .wi-sample textarea:focus-visible { outline:2px solid var(--ws-accent); }
 #terms .ws-strip .ws-value.wf-md :is(p,ul,ol,h1,h2,h3,h4) { margin:0 0 .6em; font:inherit; white-space:normal; }
