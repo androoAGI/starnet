@@ -256,14 +256,14 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
     & > .cmsg.agent > .body {
       & .md-p + .md-p { margin-top: .5em; }
       & .md-pre-wrap { margin-block: 12px; }
-      & .md-pre { padding: 12px 14px; border-radius: 4px; line-height: 1.4; background: rgba(var(--ph-rgb), .055); }
+      & .md-pre { padding: 12px 42px 12px 14px; border-radius: 4px; line-height: 1.4; background: rgba(var(--ph-rgb), .055); }
       & .md-table-scroll { margin: 14px 0; border: 0; border-radius: 0; }
       & .md-table :is(th, td) { padding: 5px 8px; line-height: 1.3; }
       & .md-table th { background: rgba(var(--ph-rgb), .1); color: var(--focus-agent); }
       & .md-table .num:nth-child(n+2) { text-align: right; }   /* a column of numbers (chat.js); words read from the left */
       @container vx-comms (max-width: 400px) {
         & .md-table :is(th, td) { padding: 6px 3px; }
-        & .md-pre { padding: 9px; }
+        & .md-pre { padding: 9px 40px 9px 9px; }   /* the copy key's room, as pipglass.css gives it */
       }
     }
     & > .comms-presence.resolved.tone-ok {
@@ -346,6 +346,7 @@ html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-pane
         justify-content: space-between;
         gap: 12px;
         min-height: 30px;
+        &::before, &::after { flex: none; }   /* its brackets keep their one line beside a suggestion of two */
         border: 0;
         border-radius: 4px;
         /* VECTOR sets both properties with !important. */

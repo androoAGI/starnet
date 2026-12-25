@@ -1721,6 +1721,7 @@ test/switch-knob.test.js
 test/logo-seat.test.js
 test/archived-line-keys.test.js
 test/rename-under-redraw.test.js
+test/crew-and-comms-small-faults.test.js
 test/plate-of-the-deleted.test.js
 test/status-lines.page.test.js
 test/desk-proof.test.js

@@ -297,7 +297,7 @@ const Chat = (() => {
   function positionNewPill(pill) {
     // sit the pill just above the composer: distance from the panel's bottom = the composer stack's height.
     const composer = el('chat-inputrow'), queuedEl = el('chat-queued');
-    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 8;
+    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 24;   // clear of the transcript's lower frame
     if (pill.style.bottom !== h + 'px') pill.style.bottom = h + 'px';
   }
   /* SCROLL COST (Mac report 11-08, "a 2014 Mac is too slow to scroll"): showNewPill runs on EVERY scroll event while the
@@ -311,6 +311,7 @@ const Chat = (() => {
   }
   function showNewPill(hasNew) {
     const panel = el('chat-panel'); if (!panel || stick) return;
+    if (nearBottom()) { hideNewPill(); return; }   // nothing is below (an answered question took its card along): no key to go there
     // a card held from its top is what you are reading: no "latest" key on top of it (only real new content brings one)
     if (!hasNew && heldCard && log && log.contains(heldCard)) return;
     let pill = el('comms-newpill');
@@ -1997,6 +1998,7 @@ const Chat = (() => {
   function refreshAgentIdentity() {
     if (activeWs && typeof App !== 'undefined' && App.agentName) {
       const nm = App.agentName(activeWs.agentId || 'agent');
+      if (nm && nm !== name && log) for (const who of log.querySelectorAll('.cmsg.agent > .cmsg-head > .who')) if (who.textContent === name) who.textContent = nm;   // its name over the messages on screen
       if (nm) name = nm;
     }
     renderIdBar(); if (typeof GroupChat !== 'undefined' && GroupChat.crewChanged) GroupChat.crewChanged();   // an open group names its members in its header and on every reply
@@ -3215,13 +3217,17 @@ const Chat = (() => {
   function renderUserAttachments(rowEl, atts) {
     const aid = attachAgentId();
     const view = document.createElement('div'); view.className = 'chat-attach-view';
+    const fileChip = (rel, name) => {
+      const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name; wireFileOpen(chip, rel, aid);
+      chip.append(glyphSpan(SVG_FILE), document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));   // themed file glyph, not 📄
+      return chip;
+    };
     for (const att of atts) {
-      const a = att || {};
-      const name = String(a.name || 'file');
+      const a = att || {}, name = String(a.name || 'file');
       const rel = String(a.path || '');
       if (!rel) continue;
       if (a.kind === 'image') {
-        const link = document.createElement('a'); link.className = 'thumb'; link.title = name;
+        const link = document.createElement('a'); link.className = 'thumb loading'; link.title = name;   // an empty frame until the picture is here
         wireLightbox(link, rel, aid, name);   // click enlarges in-app (Esc / click-out / × to leave)
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = name;
         link.appendChild(img); view.appendChild(link);
@@ -3231,16 +3237,10 @@ const Chat = (() => {
         fileBlobUrl(rel, aid).then(u => {
           img.src = u;
           const free = () => { try { URL.revokeObjectURL(u); } catch (_) {} };
-          img.addEventListener('load', free, { once: true });
-          img.addEventListener('error', free, { once: true });
-        }).catch(() => {});
-      } else {
-        const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name;
-        wireFileOpen(chip, rel, aid);
-        chip.appendChild(glyphSpan(SVG_FILE));   // themed file glyph, not 📄
-        chip.appendChild(document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));
-        view.appendChild(chip);
-      }
+          img.addEventListener('load', () => { free(); link.classList.remove('loading'); }, { once: true });
+          img.addEventListener('error', () => { free(); link.replaceWith(fileChip(rel, name)); }, { once: true });
+        }).catch(() => link.replaceWith(fileChip(rel, name)));   // it cannot be shown: its file stands there instead
+      } else view.appendChild(fileChip(rel, name));
     }
     if (view.childNodes.length) rowEl.appendChild(view);
   }

@@ -1867,7 +1867,7 @@ const Harness = (() => {
       // (an abort already withdrew it)
       if (shared) { shared.abandon(); shared = null; }
       // a Stop while connecting keeps today's message, but only a real refused/failed fetch is a transport loss
-      const refused = new Error('cannot reach the STARNET sidecar — start it with `npm start` (node sidecar/index.js)');
+      const refused = new Error('Cannot reach the station.');
       throw isAbortError(e) ? refused : transportLoss(refused, 'fetch');
     }
     // A pre-stream failure's TRUE reason lives in the response body — runRouteFailure's {"error":"sidecar
