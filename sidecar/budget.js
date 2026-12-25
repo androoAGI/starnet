@@ -65,10 +65,12 @@
     if (!first) return null;
     return (first.floor && num(first.floor.usd) > 0) ? num(first.floor.usd) : num(first.countAs.usd);
   }
+  // the amount as the key itself writes it (frontend/js/util.js U.usd): cut to cents, a charge of $0.0030 was called $0.00
+  const keyUsd = v => '$' + (v < 0.1 ? v.toFixed(4) : v < 100 ? v.toFixed(2) : Math.round(v).toLocaleString());
   function unknownExit(cause, scope, countAsUsd) {
     const zero = 'set ' + (LIMIT_NAMES[scope] || 'that limit') + ' to 0';
     if (cause === 'write') return 'restart StarNet: it replays the spend it could not save';
-    if (cause === 'unsettled' || cause === 'damaged') return (num(countAsUsd) > 0 ? 'press COUNT AS $' + num(countAsUsd).toFixed(2) + ' or enter its charge' : 'enter its charge') + ' in ' + LIMITS_PAGE + ', or ' + zero;
+    if (cause === 'unsettled' || cause === 'damaged') return (num(countAsUsd) > 0 ? 'press COUNT AS ' + keyUsd(num(countAsUsd)) + ' or enter its charge' : 'enter its charge') + ' in ' + LIMITS_PAGE + ', or ' + zero;
     return 'restart StarNet; if it stays, fix the spend files in your workspaces folder, or ' + zero + ' in ' + LIMITS_PAGE;
   }
 

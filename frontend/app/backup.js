@@ -190,6 +190,32 @@ const Backup = (() => {
     };
   }
 
+  /* A GROUP CHAT IS THE STATION'S (r7page-4, 12-24). Who is in it and its files are kept there (group-sessions.json, in a RECOVERY BUNDLE); this
+     file holds the page's copy of its messages. Restored on a station that does not know the group, it stood in the list as a shell that never
+     opened. It comes back as an ordinary chat of its lead with every message the file holds, the other agents' words under their names, as a
+     branch of a group does (chat.js). A station that knows the group keeps it; one that cannot be asked changes nothing, and the answer says so. */
+  const isGroup = w => !!w && w.conversationMode === 'group';
+  function groupsIn(saveRaw) { try { return (JSON.parse(saveRaw || 'null').workstreams || []).filter(isGroup).length; } catch (_) { return 0; } }
+  const groupsNote = n => !n ? '' : '. ' + n + ' group chat' + (n === 1 ? '' : 's') + ': on another station ' + (n === 1 ? 'it comes back as an ordinary chat' : 'they come back as ordinary chats')
+    + '; a RECOVERY BUNDLE (SETTINGS › APP & BACKUP) keeps ' + (n === 1 ? 'it a group' : 'them groups');
+  async function groupsToChats(d) {   // answers with the words for the restored line
+    const groups = (Array.isArray(d.workstreams) ? d.workstreams : []).filter(isGroup);
+    if (!groups.length) return '';
+    const many = n => n + ' group chat' + (n === 1 ? '' : 's');
+    let here;
+    try { here = new Set((await Harness.api.get('/api/groups')).result.groups.map(g => g.id)); }
+    catch (_) { return '. The station did not say which groups it has, so ' + many(groups.length) + ' may not open here'; }
+    const crew = [d.agent].concat(d.agents || []).filter(Boolean), nameOf = id => (crew.find(a => a.id === id) || {}).name || id;
+    const lost = groups.filter(w => !here.has(w.id));
+    for (const w of lost) {
+      w.conversationMode = 'direct';
+      w.history = (Array.isArray(w.history) ? w.history : []).map(m => !m || typeof m.content !== 'string' ? m
+        : m.truncated ? Object.assign({}, m, { content: '… earlier messages of this group chat are not in the backup' })
+        : m.role === 'assistant' && m.agentId && m.agentId !== (w.agentId || 'agent') ? Object.assign({}, m, { content: '**' + nameOf(m.agentId) + ':** ' + m.content }) : m);
+    }
+    return !lost.length ? '' : '. ' + many(lost.length) + ' came back as ' + (lost.length === 1 ? 'an ordinary chat: this station does not have the group' : 'ordinary chats: this station does not have the groups');
+  }
+
   function utilities() { return typeof U !== 'undefined' ? U : require('../js/util.js'); }
 
   async function exportAll() {
@@ -199,7 +225,7 @@ const Backup = (() => {
     const file = 'starnet-' + slug(bundle.agentName) + '-' + stamp(new Date()) + '.json';
     const receipt = await utilities().saveFile({ name: file, ext: 'json', text: JSON.stringify(bundle, null, 2) });
     const records = Object.keys(bundle.store).length;
-    return Object.assign({}, receipt, { records, keys: records, secretsIncluded: false, notes: bundle.notebook ? bundle.notebook.length : 0 });
+    return Object.assign({}, receipt, { records, keys: records, groupsNote: groupsNote(groupsIn(bundle.store[SAVE_KEY])), secretsIncluded: false, notes: bundle.notebook ? bundle.notebook.length : 0 });
   }
 
   /* #134 EXPORT STATION (Settings › STATION BACKUP) — the line says where the file went only as far as the app KNOWS.
@@ -214,7 +240,7 @@ const Backup = (() => {
      the host still builds/redacts the station envelope. `post` is Harness.api.post ({ ok, status, j }). */
   const SECRETS_NOTE = 'secrets excluded, re-enter keys after importing';
   function stationFileName(now) {
-    return 'starnet-station-' + new Date(now == null ? Date.now() : Number(now)).toISOString().slice(0, 10) + '.json';
+    return 'starnet-station-' + stamp(new Date(now == null ? Date.now() : Number(now))) + '.json';   // the person's own day: in the evening the day in Greenwich is tomorrow
   }
   async function exportStation(opts) {
     const o = opts || {};
@@ -469,6 +495,8 @@ const Backup = (() => {
     blank: bytes => 'the file holds only blank space (' + bytes + ' bytes). Export the backup again, or copy it over again',
     truncated: bytes => 'the file is cut off (' + bytes + ' bytes, it ends partway through). Copy it over again, or export the backup again',
     recovery: () => 'this is a recovery bundle (the whole station), not a backup this button restores. Restore it with the station recovery tool: quit StarNet, then run the restore command shown in SETTINGS › APP & BACKUP › RECOVERY BUNDLE',
+    station: () => 'this is a STATION BACKUP (settings, crew and connections, no chats), and this button restores the file that EXPORT AGENT makes. Set up StarNet first, then bring it in with SETTINGS › APP & BACKUP › STATION BACKUP › IMPORT STATION',
+    agent: () => 'this is the file that EXPORT AGENT makes. Restore it with RESTORE BACKUP on the first page of a new station; this button takes the file that EXPORT STATION makes',
     unreadable: why => 'the file could not be read' + (why ? ' (' + why + ')' : '') + '. If it is on a cloud drive, a USB stick or a network share, copy it to this computer first, then pick it again',
     json: () => 'file is not valid JSON'
   };
@@ -508,7 +536,7 @@ const Backup = (() => {
   }
   /* readImport(file) -> { ok: true, doc, text } | { ok: false, kind, error }. Both import doors use it: Backup.importFile
      (RESTORE BACKUP) and SETTINGS › APP & BACKUP › IMPORT STATION, which words a plain parse failure its own way (kind 'json'). */
-  async function readImport(file) {
+  async function readImport(file, door) {   // door: which file this button takes, 'agent' or 'station': the other one is named, with its own button
     const name = file && typeof file.name === 'string' ? file.name : '';
     const size = file && typeof file.size === 'number' ? file.size : null;
     if (size === 0) return fail('empty', 0);
@@ -540,6 +568,8 @@ const Backup = (() => {
       return fail('json');
     }
     if (doc && typeof doc === 'object' && doc.schema === RECOVERY_SCHEMA) return fail('recovery');
+    if (doc && door === 'agent' && doc.starnetExport) return fail('station');
+    if (doc && door === 'station' && (doc.schema === SCHEMA || doc.schema === LEGACY_SCHEMA)) return fail('agent');
     return { ok: true, doc, text };
   }
 
@@ -558,7 +588,7 @@ const Backup = (() => {
   }
 
   async function importFile(file) {
-    const read = await readImport(file);
+    const read = await readImport(file, 'agent');
     if (!read.ok) return { ok: false, error: read.error };
     const doc = read.doc;
     const res = applyBundle(doc);
@@ -581,6 +611,7 @@ const Backup = (() => {
         const raw = localStorage.getItem(saveKeyNow());
         if (raw) {
           const d = JSON.parse(raw); d.updatedAt = Date.now();
+          res.groupsNote = await groupsToChats(d);
           localStorage.setItem(saveKeyNow(), JSON.stringify(d));
           // { restore: true }: the Commander chose this backup, so a reset generation's empty station file takes it (a stale
           // browser copy from before the reset never does: savestore explicitRestore, review 10-23 #2)

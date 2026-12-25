@@ -2,6 +2,7 @@
    station data to protect: see NOTHING TO PROTECT below). */
 'use strict';
 const { note: failNote } = require('./failopen.js');
+const { localStamp } = require('./backupfile.js');
 
 /* A pre-update bundle is one JSON string (every payload base64 inside it); V8 caps a string at ~536.8M chars, which a
    station with ~400 MB of included files used to exceed, so the in-app update could never pass this step. The capture
@@ -527,7 +528,7 @@ function makeUpdatePreparation(deps) {
         throw Object.assign(new Error('a recovery bundle cannot be saved inside the station it backs up'), { code: 'BACKUP_FOLDER_INSIDE_STATION' });
       }
       const createdAt = Number(now());
-      const base = 'starnet-recovery-' + new Date(createdAt).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+      const at = localStamp(createdAt), base = 'starnet-recovery-' + at.day.replace(/-/g, '') + '-' + at.time;
       for (let i = 1; i <= 99 && !file; i++) {
         const candidate = path.join(dir, base + (i === 1 ? '' : '-' + i) + '.starnet-recovery.json');
         if (!fs.existsSync(candidate)) file = candidate;

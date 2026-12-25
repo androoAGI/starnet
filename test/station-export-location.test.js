@@ -38,6 +38,16 @@ const DAY = '2026-10-18';
 
     // ---- sidecar: where the desktop file lands, named before it is written ----
     eq(backupFile.stationBackupBase(NOW), 'starnet-station-' + DAY, 'the backup name carries the export day');
+    // r7page-2 (12-24): in the evening the day in Greenwich is tomorrow. A backup carries the person's own day and time
+    const zone = process.env.TZ; process.env.TZ = 'America/New_York';
+    try {
+      const evening = Date.UTC(2026, 11, 25, 1, 5, 9);   // 24 December, 20:05:09 in New York
+      eq(new Date(evening).getHours(), 20, 'the test runs in New York');
+      eq(backupFile.stationBackupBase(evening), 'starnet-station-2026-12-24', 'the desktop file carries the day on the wall');
+      eq(Backup.stationFileName(evening), 'starnet-station-2026-12-24.json', 'the browser download too');
+      eq(backupFile.localStamp ? backupFile.localStamp(evening) : null, { day: '2026-12-24', time: '200509' }, 'and the recovery bundle has its time from the same clock');
+    } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
+    ok(!/starnet-recovery-' \+ new Date\(/.test(fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'update-preparation.js'), 'utf8')), 'the recovery bundle is not named after Greenwich');
     const homeNoDl = fs.mkdtempSync(path.join(tmp, 'home-a-'));
     eq(backupFile.defaultExportDir(homeNoDl), homeNoDl, 'no Downloads folder: the file lands in home');
     const homeDl = fs.mkdtempSync(path.join(tmp, 'home-b-'));

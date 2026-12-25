@@ -885,6 +885,7 @@ test/seedstore.test.js
 test/autonomy.test.js
 test/autonomystore.test.js
 test/backup-autonomy.test.js
+test/backup-group-chats.test.js
 test/backup-import-sniff.test.js
 test/station-import-crew.test.js
 test/autonomy-confirmation.http.test.js

@@ -30,9 +30,14 @@ function exportSaveName(name, ext) {
   return base;
 }
 
+// the day and time in a backup's name are the person's own: in the evening the day in Greenwich is tomorrow (12-24)
+function localStamp(now) {
+  const d = new Date(Number(now)), p = n => String(n).padStart(2, '0');
+  return { day: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), time: p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) };
+}
 // the file name of a station backup made on the given day (the same name the page hands a browser download)
 function stationBackupBase(now) {
-  return 'starnet-station-' + new Date(Number(now)).toISOString().slice(0, 10);
+  return 'starnet-station-' + localStamp(now).day;
 }
 
 // Downloads when it is a real folder, else the home dir itself (a minimal Linux account has no Downloads)
@@ -130,5 +135,5 @@ function saveStationExport(text, opts) {
   return saveExportFile(text, { dir, base: stationBackupBase(o.now), fs: o.fs });
 }
 
-module.exports = { stationBackupBase, defaultExportDir, saveExportFile, saveStationExport, describeWriteError,
+module.exports = { localStamp, stationBackupBase, defaultExportDir, saveExportFile, saveStationExport, describeWriteError,
   exportSaveName, makeExportSaveHandler, EXPORT_EXTENSIONS, MAX_EXPORT_BODY };
