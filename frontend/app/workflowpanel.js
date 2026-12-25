@@ -2520,7 +2520,7 @@ const WorkflowPanel = (() => {
      liking"): under a delivered job, the Commander says in plain words what is wrong; the station's own model reads each step's
      instructions and what it actually produced (POST /api/routing/fix-suggest — one billed call, its cost shown) and suggests the
      exact changes: which step's DOES or HANDS OFF to rewrite, and why. Each is a card to USE (the ordinary brief edit: saved, one
-     UNDO) or ignore; nothing changes on its own. ↻ SEND IT AGAIN is the proof: the new result comes back in this same card.
+     UNDO) or ignore; nothing changes on its own. ↻ RUN AGAIN is the proof: the new result comes back in this same card.
      S.fix = { stamp (the job it is for), state 'asking'|'done'|'error', complaint, diagnosis, fixes:[{dockId, does?, hands?, why,
      was, applied?}], usd, model, error }. */
   function notRightHTML(mine, f) {
@@ -2531,7 +2531,7 @@ const WorkflowPanel = (() => {
     if (fx && fx.state === 'error') h += '<div class="wf-warnline">✕ ' + esc(fx.error) + '</div>';
     if (fx && fx.state === 'done') {
       h += (fx.diagnosis ? '<p class="wf-help">' + esc(fx.diagnosis) + '</p>' : '') + fx.fixes.map((x, i) => fixCardHTML(x, i, f)).join('')
-        + '<div class="wf-row"><button type="button" class="bb sm' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" id="wf-nr-again">↻ SEND IT AGAIN</button></div>'
+        + '<div class="wf-row"><button type="button" class="bb sm' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" id="wf-nr-again">↻ RUN AGAIN</button></div>'
         + '<p class="wf-help dim">Suggested by ' + esc(fx.model || 'the station’s model') + (fx.usd ? ' · $' + (+fx.usd).toFixed(4) : '') + '. Nothing changes until you use a fix, and UNDO takes it back.</p>';
     }
     return h + '</div>';
