@@ -93,7 +93,7 @@ A.ok(/id="sk-exchange-preview"[^>]*role="status"[^>]*aria-live="polite"/.test(so
 A.ok(source.includes('PACKAGE SHA-256') && source.includes('sk-package-file'), 'review exposes the complete package manifest and exact digest');
 A.ok(source.includes('IMPORT EXPORTED PACKAGE') && source.includes('data-ag-act="export"'), 'lossless import and export controls are present');
 A.ok(source.includes('data-ag-act="generations"') && source.includes('data-rollback='), 'offline generation rollback is exposed');
-A.ok(source.includes('DISCOVER SITE') && source.includes('SAVE TAP'), 'registry discovery and user-managed taps are exposed');
+A.ok(source.includes('FIND LIST ON SITE') && source.includes('SAVE THIS LIST'), 'finding a shared skill list and saving it are exposed');
 A.ok(!source.includes('referenced package files remain at the source'), 'the obsolete single-document limitation is gone');
 
 // A Full Access user must not be sent to place a cabinet just to load FILES instructions.
