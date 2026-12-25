@@ -6668,7 +6668,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           try { new URL(norm); } catch (_) { sfx('bad'); setMsg('that doesn\'t look like a URL', 'bad'); return; }
           if (inp) inp.value = norm;
           sfx('click');
-          setMsg('saved — probing endpoint…', '');
+          setMsg('Saved. Checking the endpoint…', 'info');
           Promise.resolve(h.setBaseUrl ? h.setBaseUrl(norm, row.provider) : null).then(res => {
             warnIfStationLacksKey(res);   // #89: the endpoint saved, but the station could not keep its copy for routines
             invalidateProviderHealth(row.provider);
@@ -7639,12 +7639,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const inputOf = k => body.querySelector('#bg-' + k);
     // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing. It stands under SAVE, often
     // below the window's edge: every answer to a press is brought into view.
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); if (t && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); if (t && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); } };
     // the buttons in the open top of the pane (SETTLE, COUNT AS, RESUME) answer on their own line beside them (#budget-act-msg)
     const actMsgEl = body.querySelector('#budget-act-msg') || msgEl;
     const setActMsg = (t, ok) => {
       if (!actMsgEl) return;
-      actMsgEl.textContent = t || ''; actMsgEl.className = 'msg' + (ok ? ' ok' : '');
+      actMsgEl.textContent = t || ''; actMsgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : '');
       // in a short window the line can sit just under the fold of the pane: bring it into view, it is the answer to the click
       if (t && actMsgEl.scrollIntoView) { try { actMsgEl.scrollIntoView({ block: 'nearest' }); } catch (_) { /* not laid out */ } }
     };
@@ -7783,7 +7783,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date(ts).toISOString(); }
     };
     const settleRun = (r, payload, btns) => {
-      btns.forEach(b => { b.disabled = true; }); setActMsg('settling…');
+      btns.forEach(b => { b.disabled = true; }); setActMsg('settling…', 'info');
       Harness.api.post('/api/budget/settle', Object.assign({ runId: r.runId }, payload))
         .then((reply) => {
           const { ok, j } = reply;
@@ -7910,7 +7910,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         btn.textContent = 'RESUME (+' + fmtUsd(p.base) + ' headroom)';
         btn.title = 'grant one more base-cap of ' + scope + ' headroom for the rest of this session';
         btn.addEventListener('click', () => {
-          btn.disabled = true; setActMsg('resuming…');
+          btn.disabled = true; setActMsg('resuming…', 'info');
           Harness.api.post('/api/budget/resume', { scope })
             .then((reply) => {
               const { ok, j } = reply;
@@ -7958,7 +7958,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         payload[k] = n;
       }
       if (!Object.keys(payload).length) { setMsg(limitsGone ? 'Nothing was saved: type your limits first, or press RESET TO DEFAULTS to keep these.' : 'no changes to save', !limitsGone); return; }
-      setMsg('saving…');
+      setMsg('saving…', 'info');
       Harness.api.post('/api/budget/caps', payload)
         .then((reply) => {
           const { ok, j } = reply;
@@ -7971,7 +7971,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!loaded) return;
       // clear every saved override -> each cap falls back to its env default, live.
       const payload = {}; BG_KEYS.forEach(k => { payload[k] = null; });
-      setMsg('resetting…');
+      setMsg('resetting…', 'info');
       Harness.api.post('/api/budget/caps', payload)
         .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); if (typeof QuerySpine !== 'undefined') QuerySpine.refresh('cron').catch(() => {}); })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
@@ -8008,7 +8008,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const saveBtn = body.querySelector('#fbc-save');
     const resetBtn = body.querySelector('#fbc-reset');
     const maxEl = body.querySelector('#fbc-max');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     let chain = [], base = null;   // the WORKING copy being edited (posted whole on SAVE), and the saved list it was made from: null until that was read
     let savedFlag = false;   // is the server chain a saved override (vs env default)?
     let maxEntries = 8;
@@ -8073,7 +8073,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     });
     const post = (models, okText) => {
       const sent = JSON.stringify(chain);
-      setMsg('saving…');
+      setMsg('saving…', 'info');
       Harness.api.post('/api/fallback/chain', { models: models })
         .then(({ ok, j }) => {
           if (!ok) { setMsg((j && j.error) || 'The list could not be saved.'); sfx('bad'); return; }
@@ -8088,7 +8088,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // The whole list is sent, so it is compared first: another window may have saved a different one since this was read.
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!ready()) return;
-      setMsg('saving…');
+      setMsg('saving…', 'info');
       read().then(st => {
         const now = JSON.stringify(st.chain);
         if (now === base || now === JSON.stringify(chain)) return post(chain, 'chain saved & applied');
@@ -8117,7 +8117,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const form = body.querySelector('#tm-form');
     if (!form) return;
     const msgEl = body.querySelector('#tm-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     let list = null;   // every model that can be picked, once the catalog answered
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
@@ -8167,7 +8167,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const effortSel = body.querySelector('#vcm-effort');
     const hintEl = body.querySelector('#vcm-hint');
     const msgEl = body.querySelector('#vcm-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     let saved = null, configured = null, catalog = null;   // saved: what the station last said is stored
     let edits = {}, turn = 0, busy = false;   // edits: changed here and not confirmed yet; turn: counts the changes, so an answer from before the last one is not drawn
@@ -8221,7 +8221,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const was = shown(), v = modelSel ? String(modelSel.value || '') : '', cut = v.indexOf('|');
       if (modelSel && v !== optVal(was.provider, was.model)) Object.assign(edits, { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '' });
       if (effortSel && effortSel.value !== was.reasoningEffort) edits.reasoningEffort = effortSel.value;
-      turn++; setMsg('saving…');
+      turn++; setMsg('saving…', 'info');
       if (busy) return;
       busy = true;
       for (let n = 0; n !== turn;) {
@@ -8268,7 +8268,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const form = body.querySelector('#adv-form');
     const msgEl = body.querySelector('#adv-msg');
     if (!form) return; form.addEventListener('input', ev => { if (ev.target.classList.contains('adv-in')) ev.target.dataset.dirty = '1'; });   // unsaved work: windowDirty
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const render = (st) => {
       const fields = (st && st.fields) || {};
       const definitions = st && Array.isArray(st.definitions) ? st.definitions : [];
@@ -8297,8 +8297,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }
           payload[f.key] = Math.floor(n);
         }
-        if (!Object.keys(payload).length) { setMsg('Nothing changed.'); return; }
-        setMsg('saving…');
+        if (!Object.keys(payload).length) { setMsg('Nothing changed.', 'info'); return; }
+        setMsg('saving…', 'info');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => {
             if (!ok) { setMsg((j && j.error) || 'could not save'); sfx('bad'); return; }
@@ -8308,7 +8308,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const resetBtn = form.querySelector('#adv-reset');
       if (resetBtn) resetBtn.addEventListener('click', () => {
         const payload = {}; definitions.forEach(f => { payload[f.key] = null; });
-        setMsg('resetting…');
+        setMsg('resetting…', 'info');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => { if (!ok) { setMsg('reset failed'); sfx('bad'); return; } render(j); setMsg(j.appliesMessage || 'Reset to defaults.', true); sfx('click'); })
           .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
@@ -8344,7 +8344,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       Diag.fetchReport().then(rep => { el.textContent = Diag.formatSwallowed(rep); }).catch(() => { el.textContent = Diag.formatSwallowed(null); });
     })();
     if (!btn) return;
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     btn.addEventListener('click', () => {
       if (typeof Diag === 'undefined' || !Diag.copy) { setMsg('diagnostics unavailable', false); return; }
       btn.disabled = true; sfx('click');
@@ -8379,7 +8379,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return;
       }
       liveBtn.disabled = true; liveConsent.disabled = true;
-      if (liveMsg) { liveMsg.textContent = 'running bounded live probes…'; liveMsg.className = 'msg'; }
+      if (liveMsg) { liveMsg.textContent = 'Running the checks…'; liveMsg.className = 'msg info'; }
       if (liveOut) { liveOut.hidden = true; liveOut.textContent = ''; }
       if (liveCopy) liveCopy.hidden = true;
       Diag.runLive({ confirmed: true }).then(result => {
@@ -8401,7 +8401,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function wireBackup(body) {
     const msgEl = body.querySelector('#bk-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const exportBtn = body.querySelector('#bk-export');
     const importBtn = body.querySelector('#bk-import');
     const fileIn = body.querySelector('#bk-file');
@@ -8423,7 +8423,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // #134: the line names WHERE the file went, as far as the app can know it — the desktop sidecar writes it and
     // returns the real path; a browser is only handed it (Backup.exportStation owns both + the honest fallback).
     if (exportBtn) exportBtn.addEventListener('click', () => {
-      setMsg('building export…');
+      setMsg('building export…', 'info');
       Backup.exportStation({ sections: browserSections(), post: Harness.api.post, desktop: !!tauriInvoke() })
         .then(r => { setMsg(r.line, r.ok); sfx(r.ok ? 'sale' : 'bad'); })
         .catch(() => { setMsg('export failed'); sfx('bad'); });
@@ -8470,7 +8470,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         Backup.readImport(f, 'station').then(read => {
           if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
           const env = read.doc;
-          setMsg('importing…');
+          setMsg('importing…', 'info');
           Harness.api.post('/api/config/import', { envelope: env, only: Backup.STATION_PARTS })
             .then(async ({ ok, j }) => {
               fileIn.value = '';
@@ -8922,10 +8922,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const save = want => {
         try {
           VoiceLive.setVoice(want, target.value);
-          message.textContent = want ? 'Voice saved. Applies to the next reply or new Live Voice session.' : 'Using the station default. Applies to a new Live Voice session.';
+          message.className = 'msg ok'; message.textContent = want ? 'Voice saved. Applies to the next reply or new Live Voice session.' : 'Using the station default. Applies to a new Live Voice session.';
           refresh();
           try { SFX.click(); } catch (_) {}
-        } catch (_) { message.textContent = 'Voice could not be saved. Please try again.'; }
+        } catch (_) { message.className = 'msg'; message.textContent = 'Voice could not be saved. Please try again.'; }
       };
       const paint = (list, chosen, assigned) => {
         inherit.hidden = !target.value;
@@ -8971,9 +8971,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           btn.onclick = () => {
             try {
               Voice.setVoiceEffect(btn.getAttribute('data-lv-effect'));
-              effectMsg.textContent = 'Effect saved. Applies to the next spoken reply.';
+              effectMsg.className = 'msg ok'; effectMsg.textContent = 'Effect saved. Applies to the next spoken reply.';
               try { SFX.click(); } catch (_) {}
-            } catch (_) { effectMsg.textContent = 'Effect could not be saved. Please try again.'; }
+            } catch (_) { effectMsg.className = 'msg'; effectMsg.textContent = 'Effect could not be saved. Please try again.'; }
             paintEffect();
           };
         });
