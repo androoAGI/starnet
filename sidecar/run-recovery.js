@@ -6,6 +6,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const path = require('path');
 const { isOutside } = require('./agy/steps.js');
 
 function stable(value) {
@@ -170,4 +171,29 @@ function makeReplayBarrier(fingerprints) {
   };
 }
 
-module.exports = { replayFingerprint, continuationPlan, automaticContinuationPlan, makeReplayBarrier, _internals: { stable, canonicalArgs, checkpointWithPairedResults } };
+/* WHAT AN UNFINISHED CALL WAS WORKING ON, for the person who is asked whether it happened (12-24): "did fs.write actually happen?" named
+   nothing to look at. on: the call's one telling argument (a file with its folder, a command, an address), redacted and cut to a line. note: a
+   file being written may hold only part of its text, and where an earlier version of its folder is kept, when this run kept one.
+   A journal without the argument (or o null: the run held words of a deleted session) gives the call's name alone, as before.
+   o: { redact, who, runId, jail (the agent's own folder), snapshots() -> the agent's restore points } */
+const TELLING = ['path', 'file', 'filename', 'command', 'cmd', 'url', 'to', 'query', 'name', 'target', 'title', 'id'];
+const oneLine = (s, max) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > max ? t.slice(0, max - 1) + '…' : t; };
+function workingOn(call, o) {
+  const name = String((call && call.name) || ''), out = { callId: String((call && call.callId) || ''), name };
+  let args = null;
+  try { args = o && JSON.parse(call.argsRaw); } catch (_) { args = null; }   // no argument in the journal, or one cut off: the name alone
+  if (!args || typeof args !== 'object') return out;
+  const key = TELLING.find(k => typeof args[k] === 'string' && args[k].trim());
+  const files = !/^fs\./.test(name) ? [] : typeof args.patch === 'string' ? [...args.patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map(m => m[1].trim())
+    : key === 'path' ? [args.path.trim()] : [];
+  if (!files.length) { if (key) out.on = oneLine(o.redact(args[key]), 160); return out; }
+  const folder = String(call.folder || ''), full = files.map(f => path.isAbsolute(f) ? path.normalize(f) : folder ? path.resolve(folder, f) : '');
+  const where = full[0] ? path.dirname(full[0]) : '', together = where && full.every(f => path.dirname(f) === where);
+  out.on = oneLine(o.redact(together ? full.map(f => path.basename(f)).join(', ') + ' in ' + where : files.join(', ')), 320);
+  out.note = files.length > 1 ? 'The files may be incomplete: open them and look.' : 'The file may be incomplete: open it and look.';
+  const holds = s => s && s.runId === o.runId && s.restoreAvailable !== false && full.every(f => f && !/^\.\.|^[A-Za-z]:/.test(path.relative(s.workTree || o.jail, f)));
+  if (o.snapshots().some(holds)) out.note += ' An earlier version of the folder is kept: CREW › AGENTS › ' + o.who + ' › RECORD › RESTORE POINTS.';
+  return out;
+}
+
+module.exports = { workingOn, replayFingerprint, continuationPlan, automaticContinuationPlan, makeReplayBarrier, _internals: { stable, canonicalArgs, checkpointWithPairedResults } };

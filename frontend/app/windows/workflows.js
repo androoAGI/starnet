@@ -354,7 +354,9 @@ const WorkflowsWindow = (() => {
     const st = line.steps[q.i] || {}, task = agentFirst(st) ? '' : st.label || st.role || 'STEP';
     const who = q.s.agentId || st.agentId;
     const prefix = 'Step ' + (q.i + 1) + ' of ' + order.length + (task ? ' · ' + task : '') + ' · ';
-    const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '')
+    // its model is being asked again: the chat's own words for that (r6bad-9)
+    const again = w && typeof Chat !== 'undefined' && Chat.retrySaid ? Chat.retrySaid(q.s.runId) : '';
+    const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '') + (again ? ' · ' + again : '')
       : who ? 'Waiting for ' + NAME(who) : 'Waiting';
     return { id: w ? w.id : null, text: line.single ? label : prefix + label };
   }

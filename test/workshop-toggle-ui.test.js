@@ -113,7 +113,7 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   const tick = () => new Promise(r => setTimeout(r, 10));
   const head = async (i) => {
     const key = { textContent: 'AWAY WORK ' + (live[i].workshop ? 'on' : 'off') + ' ›', addEventListener() {} };
-    const src = frontendFunctionSource('wireHead', 'stationui');
+    const src = frontendFunctionSource('wireHead', 'stationui') + '\n' + frontendFunctionSource('sayAway', 'stationui');
     try { new Function('present', 'sel', 'WorkshopStore', 'window', 'access', src + '\nreturn wireHead;')(live, i, WorkshopStore, {}, {})({ querySelector: q => (q === '.ag-away' ? key : null), querySelectorAll: () => [] }); } catch (_) { /* the rest of the header is not under test */ }
     await tick(); return key.textContent;
   };
@@ -135,6 +135,19 @@ const writeDurable = ({ fs }, file, data) => { fs.writeFileSync(file, data); };
   A.ok(/WorkshopStore\.follow\('agent', j\.workshopGranted\)/.test(app('autonomystore.js')), 'the autonomy store hands that answer on');
   live[1].workshop = false; await WorkshopStore.openGrant('rhea');
   A.eq(live[1].workshop, true, 'switched on from a build list entry: the note says on');
+
+  /* ---- 6. THE KEY FOLLOWS THE SWITCH (12-24): it said off after the person turned it on in the window that very key opened. The station tells every
+     open page of a change it saved, whoever made it. ---- */
+  const heard = {}, key = { dataset: { agent: 'rhea' }, textContent: 'AWAY WORK off ›' };
+  const bus = { on: (n, f) => { (heard[n] = heard[n] || []).push(f); } }, tell = p => (heard['workshop.grant'] || []).forEach(f => f(p));
+  new Function('U', 'document', 'let crewLiveWired = false;\n' + ['wireCrewLive', 'sayAway'].map(n => frontendFunctionSource(n, 'stationui')).join('\n') + '\nwireCrewLive();')({ bus }, { querySelector: q => (q === '.ag-away' ? key : null) });
+  const box = { checked: false, disabled: false }, asked = [];
+  new Function('U', 'document', 'StationUI', 'window', app('windows/automation.js'))({ bus }, { querySelector: q => (/ag-workshop-on/.test(q) ? box : { dispatchEvent: e => asked.push(e.type) }) }, { registerWindow() {}, openTerm() {}, h: { rerender() {} } }, global.window = {});
+  global.window.AutomationWindow.openAway('rhea');
+  tell({ agentId: 'rhea', on: true }); A.eq([key.textContent, asked.length], ['AWAY WORK on ›', 1], 'switched on: the key says on, and the page with the switch reads the station again');
+  box.checked = true; tell({ agentId: 'agent', on: false }); A.eq([key.textContent, asked.length], ['AWAY WORK on ›', 1], 'another agent\'s switch changes nothing here');
+  box.disabled = true; tell({ agentId: 'rhea', on: false }); A.eq([key.textContent, asked.length], ['AWAY WORK off ›', 1], 'switched off: the key says off; a press that is being saved is left alone');
+  delete global.window;
 
   A.report('workshop-toggle-ui');
 })();

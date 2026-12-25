@@ -16,10 +16,11 @@ function check(value,max,label,empty=false) {
   return value;
 }
 function own(table,key){return table && Object.hasOwn(table,key)?table[key]:null;}
-function person(deps,id) {
+function person(deps,id,later) {
   if(!/^[A-Za-z0-9_-]{1,40}$/.test(id)||Object.hasOwn(Object.prototype,id)) refuse('Select an agent in Crew.');
   const agent=deps.agentOf(id);
-  if(!agent || agent.id!==id) refuse('This agent is no longer available. Reopen Work.');
+  if(!agent || agent.id!==id) refuse(later?'The agent of a later step is not on the station any more. Choose another one for that step with Change agent.'
+    :'This agent is not on the station any more. Choose another one for the step with Change agent.');   // a deleted agent does not come back when Work is reopened
   return agent.name||id;
 }
 function savedSteps(deps,line,dock,aid) {
@@ -167,7 +168,7 @@ async function perform(b,deps) {
   if(!b||!['rehearse','context','try','coach','propose','cold','next'].includes(b.op))refuse('Choose a step action.',400);
   const c=context(b,deps);
   if(b.op==='context')return {ok:true,token:c.token,agent:c.agent,name:c.name,received:c.received,produced:c.output,files:c.files,
-    instruction:c.steps[0].text,tail:c.steps.slice(1).map(t=>({agentId:t.aid,dockId:t.dock,name:person(deps,t.aid)}))};
+    instruction:c.steps[0].text,tail:c.steps.slice(1).map(t=>({agentId:t.aid,dockId:t.dock,name:person(deps,t.aid,true)}))};
   if(!c.draft&&b.op!=='rehearse'&&(!b.token||b.token!==c.token))refuse('The workflow or source changed. Open the result again.');
   const request=prompt(b,c);
   const name=person(deps,request.agentId), index=b.op==='next'?b.index:0;

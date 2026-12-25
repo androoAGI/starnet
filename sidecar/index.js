@@ -510,7 +510,7 @@ const { makeAuxAdmission } = require('./aux-admission.js');
 const LearnedTail = require('./learned-tail.js');             // issue #105: learned blocks of a persona stay out of the cached prefix
 const DeclinedIndex = require('./declinedindex.js');         // flagship cross-wire (NS-8 lite): read-side shared declined index — a decline ANYWHERE suppresses a re-propose EVERYWHERE
 const { tailLines, loadBounded, rotateIfLarge, appendJsonlDurable } = require('./logbound.js'); // P3: bounded boot-load + size rotation for the append-only JSONL logs
-const { makeCronLock } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
+const { makeCronLock, diskWords } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
 const { withDossier } = require('./dossierinject.js');     // Phase C: fold the Commander dossier into server-composed (cron) personas
 const GrantedContext = require('./granted-context.js');    // GHSA-2hpj NEW-1: what a desk-granted unattended run takes as instructions
 const RoutineAccess = require('./routine-access.js');      // what a schedule's next run really gets of the access saved on it (0.17 review C5, C6)
@@ -3047,7 +3047,7 @@ const widgetsDeleting = new Set();
 const workshopStore = makeWorkshopStore({
   fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable, closedNote: id => { try { return closedRunNote(id); } catch (e) { failNote('workshop.closed', e); return ''; } },
   onRecover: (key, file) => console.warn('[workshop] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
-  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'),
+  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'), onGrant: (agentId, on) => chanEmit('workshop.grant', { agentId, on }),
   warn: (...args) => console.warn.apply(console, args)
 });
 const deliverableStore = makeDeliverableStore({
@@ -9131,7 +9131,7 @@ async function withCronWrite(mutate) {
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
       else { try { cronJobs = loadCronJobs(); } catch (_) { cronJobs = prior; } }
-      throw e && e.code === 'ENOSPC' ? Object.assign(new Error('the disk is full. Free some space, then try again'), { code: e.code }) : e;
+      throw diskWords(e) ? Object.assign(new Error(diskWords(e)), { code: e.code }) : e;
     }
   }; let why = '';   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
   for (let i = 0; i < CRON_WRITE_RETRIES; i++) {
@@ -9139,7 +9139,7 @@ async function withCronWrite(mutate) {
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full (cron-lock.js)
+  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full or refuses the write (cron-lock.js)
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.
@@ -19001,7 +19001,7 @@ async function createCronJobFromSpec(body, opts) {
     if (!scan.ok) return out(400, { error: scan.error, blocked: scan.patternId });
   }
   let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz, !(opts && (opts.commander || opts.person))); } catch (e) { return out(e.code || 400, { error: e.message }); }
-  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); } const closed = body.runsLine === true && require('./workflow-edit.js').closedTo(body, () => saveStore.loadState('agent')); if (closed) return out(409, { error: closed });
   let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return out(e.code || 400, { error: e.message }); }
   try {
     body.skills = cronStringList(body.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
@@ -24864,7 +24864,7 @@ async function runOnceCore(o) {
       try {
         const mutating = !!(liveTool && liveTool.scope !== 'read');
         runJournal.toolIntent(runId, {
-          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}',
+          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}', folder: executionEnvironment.backendIdFor(agentId) === 'ssh' ? '' : RunPaths.rootOf(ctx) || path.join(WORKSPACES, String(agentId)),   // folder: where its relative path lands
           replayFingerprint: RunRecovery.replayFingerprint(c.name, c.argsRaw || '{}'),
           mutating, boundaryModel: DISPATCH_BOUNDARY_MODEL
         });
@@ -30934,7 +30934,7 @@ function serveRuns(req, res) {
 }
 
 // GET /api/run-recoveries — authenticated by the shared /api gate, read-only, and intentionally conservative.
-// It exposes safe checkpoint dialogue plus tool names/call ids, never raw tool arguments or results. An uncertain
+// It exposes safe checkpoint dialogue, tool names/call ids and what an uncertain call worked on (RunRecovery.workingOn: one redacted line), never raw tool arguments or results. An uncertain
 // side effect is review-required; the harness does not replay it or claim that it did/didn't happen.
 function runRecoveryToken(r) {
   const uncertainty = (r.uncertain || []).map(x => [String(x.callId || ''), String(x.name || '')]);
@@ -31152,7 +31152,7 @@ function runRecoveryDto(r) {
     // additive: 'none' | 'torn_tail' (only the final record was cut off by a crash; still actionable) | 'corrupt'
     damage: String(r.damage || (r.corrupt ? 'corrupt' : 'none')),
     repairError: r.repairError ? String(r.repairError).slice(0, 500) : '',
-    uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
+    uncertain: (r.uncertain || []).map(x => RunRecovery.workingOn(x, forgotten ? null : { redact, who: stepName(String((r.meta && r.meta.agentId) || 'agent')) || 'the agent', runId: r.runId, jail: path.join(WORKSPACES, String((r.meta && r.meta.agentId) || 'agent')), snapshots: () => checkpointStore.list(String((r.meta && r.meta.agentId) || 'agent')).snapshots })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
     canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,

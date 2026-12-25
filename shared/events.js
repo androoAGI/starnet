@@ -250,6 +250,8 @@
     // a workshop shift completed with a VALIDATED manifest (files proven to exist on disk). manifest is the
     // deliverable.json body (see docs/AWAY_WORKSHOP_PLAN.md §4) — carried as an opaque object so a manifest-schema
     // bump never re-freezes the bus contract. Emitted ONLY after validation; an invalid/missing manifest emits nothing.
+    // the station recorded a change of an agent's "Build while I'm away", whoever made it (a window, COMMS, a phone, the autonomy dial): every open page follows it.
+    'workshop.grant': obj(['agentId', 'on'], { agentId: str, on: bool }),
     'workshop.built': obj(['agentId', 'runId', 'manifest'], { agentId: str, runId: str, manifest: any }),
     // the Commander decided a pending deliverable: keep (copied out to destPath under normal interactive consent),
     // discard (run dir wiped + backlogId denylisted so it isn't silently retried), or later (dismissed only).

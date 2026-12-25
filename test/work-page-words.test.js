@@ -69,8 +69,8 @@ const tests = {
   // W12: the time beside the working step stood still between two steps, so a long step looked stuck
   async 'the time of the working step counts on, also when nothing else changes'() {
     for (const kind of ['save', 'place']) {
-      let forMs = 6000;
-      const w = await start({ kind, globals: { World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => ({ state: 'working', agentId: 'orion', forMs }) } } });
+      let forMs = 6000, again = '';
+      const w = await start({ kind, globals: { Chat: { retrySaid: id => id === 'r9' ? again : '' }, World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => ({ state: 'working', agentId: 'orion', runId: 'r9', forMs }) } } });
       w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(() => {}) : null;
       await w.open(); await w.press(w.$('[data-strip="run"]') ? '[data-strip="run"]' : '[data-strip="inbox"]');
       if (w.$('[data-strip="start-run"]')) await w.press('[data-strip="start-run"]');
@@ -80,6 +80,11 @@ const tests = {
       assert.match(w.foot(), /ORION is working · 1m 05s/i, kind + ': ' + w.foot());
       assert.ok(w.$('.ws-strip') === page && w.$('footer [role="status"]') === clock, 'the page was not drawn again for it');
       assert.equal(clock.getAttribute('aria-live'), 'off', 'and a screen reader is not told every second');
+      // r6bad-9 (12-24): the internet was gone for two minutes and this line only counted on; the chat said which retry it was
+      again = 'retry 3/6 in 5s (unreachable) — pretend-1'; await new Promise(done => setTimeout(done, 1300));
+      assert.match(w.foot(), /ORION is working · 1m 05s · retry 3\/6 in 5s \(unreachable\) — pretend-1/i, kind + ': ' + w.foot());
+      again = ''; await new Promise(done => setTimeout(done, 1300));
+      assert.doesNotMatch(w.foot(), /retry/, 'and it goes when the answer comes');
       w.win.close?.();
     }
   },
