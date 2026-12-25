@@ -940,9 +940,13 @@ const WorkflowStrip = (() => {
       const s=t.id && l?.steps.find(s=>s.id===t.id), role=s?.role;
       return s?.label || (role && role!=='GENERALIST'?role.charAt(0).toUpperCase()+role.slice(1).toLowerCase():'');
     }
+    // Who a step is called after: its agent, or what it is there for while nobody was chosen.
+    function who(t) {
+      return t.aid?name(t.aid):roleOf(t,floor().lines.find(l=>l.steps.some(s=>s.id===t.id))).toUpperCase() || name(t.aid);
+    }
     function describe(t,i,label,choose,l) {
-      const role=roleOf(t,l || line());
-      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
+      const role=t.aid?roleOf(t,l || line()):'';
+      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+who(t)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
     }
     function cards(l) {
       const editable=!running() && !testing() && !d.locked;
@@ -953,10 +957,10 @@ const WorkflowStrip = (() => {
         ((!d.locked||l?.ready?.ready)&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
         const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
-        const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
+        const detail=esc(describe(t,i,label,choose,l)), role=t.aid?roleOf(t,l):'';
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role?' title="'+esc(name(t.aid)+' · '+role)+'"':' data-cut="'+esc(name(t.aid))+'"')+crewInk(t.aid)+'>'+
-          '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role?' title="'+esc(name(t.aid)+' · '+role)+'"':' data-cut="'+esc(who(t))+'"')+crewInk(t.aid)+'>'+
+          '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(who(t))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
         (editable && d.tasks.length<6 ? '<button type="button" class="ws-add" data-strip="add" aria-label="Add step" data-cut="Add step">+<span>Add step</span></button>':'')+
@@ -1120,7 +1124,7 @@ const WorkflowStrip = (() => {
     }
     function setup(l) {
       const at=missing(l).at;
-      if (d.locked || at==null) return ui.advanced(l);   // its agents, desks and belts are all chosen on that page
+      if (at==null || d.locked && d.dirty) return ui.advanced(l);   // desks and belts are chosen on that page
       select(at,true);
       return ui.focus('.ws-pick button');
     }
@@ -1174,27 +1178,29 @@ const WorkflowStrip = (() => {
     }
     function editor(t, live, issue, l) {
       const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
-      const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
+      // A step of a workflow drawn in Build takes its first agent here too; every other change of it stays in Route settings.
+      const empty=!live && d.locked && !d.dirty && !t.aid;
+      const choices=d.pick && (editable || empty) ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
         (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
-        (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
-      const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
-      const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
-      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc([roleOf(t,l),flow].filter(Boolean).join(' · '))+'</span>'+
-        (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
+        (editable && d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
+      const next=d.tasks[d.i+1],me=who(t),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
+      const flow=next?'Passes to '+who(next):d.locked?'See route settings':'Passes to Outbox';
+      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+me)+'</b><span>'+esc([t.aid?roleOf(t,l):'',flow].filter(Boolean).join(' · '))+'</span>'+
+        (editable || empty?btn('change-agent',d.pick?'Close picker':empty?'Choose agent':'Change agent'):'')+'</div>';
       const v=content();
       const receive=received(v);
       const limit=previewLimit(d.tasks.slice(0,d.i+1));
       const test=trials && !d.locked && !demo() && !live && !running() ?
         '<div class="ws-actions ws-test">'+(d.testTo===d.i?
-          '<span>Inbox → '+esc(who)+' · '+(d.i+1)+' step'+(d.i?'s':'')+'. Live tools can change files or send messages and use credits. Stops here without Outbox delivery.</span>'+
+          '<span>Inbox → '+esc(me)+' · '+(d.i+1)+' step'+(d.i?'s':'')+'. Live tools can change files or send messages and use credits. Stops here without Outbox delivery.</span>'+
           btn('skip-test','Cancel')+(limit?'':btn('go-test','Text only · no tools'))+btn('go-live','Run with tools','ws-primary'):
           btn('test-here','Test to here','ws-primary'))+'</div>':'';
       if (d.mode==='step' && (result||v.sample||d.showTest||d.emptyOutput||d.follow))
         return head+choices+output()+(!v.text?test:resumeTest(v.sample))+receive;
       d.mode='instructions';
       return head+choices+'<div class="ws-actions ws-views">'+stepTabs()+'</div>'+
-        '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
+        '<label class="ws-flow" for="ws-purpose">What should '+esc(me)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" data-kept rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
         (web?'<div class="ws-flow">'+esc(web)+'</div>':'')+
@@ -1907,6 +1913,11 @@ const WorkflowStrip = (() => {
         }
         if (a==='remove' && d.tasks.length>1 && (auto() || !d.tasks[d.i].id)) {
           d.tasks.splice(d.i,1); changed(); return select(Math.max(0,d.i-1));
+        }
+        if (b.hasAttribute('data-assign-strip') && d.pick && d.locked) {
+          if (d.dirty || d.tasks[d.i].aid || !line() || !ui.assign?.(d.tasks[d.i].id,b.dataset.assignStrip)) return paint();
+          loadLine(line(),d.i);
+          return line() && !line().ready.ready && missing(line()).at!=null?setup(line()):ui.focus('.ws-tile[aria-pressed="true"]');
         }
         if (b.hasAttribute('data-assign-strip') && d.pick && !d.locked) {
           const aid=b.dataset.assignStrip;

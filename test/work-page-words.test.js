@@ -178,9 +178,15 @@ const tests = {
     await w.press('[data-route="' + w.key + '"]');
     assert.equal(w.$('.ws-need')?.textContent, 'Choose agents for steps 1 and 2 before it can run.Choose agents');
     assert.ok(!w.$('[data-strip="run"]') && !w.$('[data-strip="repeat"]'), 'and nothing is offered that cannot work');
-    await w.press('[data-strip="setup"]'); assert.ok(w.$('[data-assign]'), 'the page where the agents are chosen: ' + w.text().slice(0, 200));
-    await w.press('[data-assign]'); w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]');
-    assert.equal(w.$('.ws-need')?.textContent, 'Choose an agent for step 2 before it can run.Choose agent');
+    // an empty step is called by what it is there for, never AGENT, and its agent is chosen in the step itself: Work is not left for another page (12-25)
+    const tile = n => w.$('.ws-tile[data-pos="' + n + '"] b').textContent, roles = w.line(w.key).steps.map(s => (s.label || s.role).toUpperCase());
+    assert.deepEqual([tile(0), tile(1)], roles); assert.doesNotMatch(w.$('.ws-page').textContent, /AGENT/);
+    await w.press('[data-strip="setup"]'); assert.ok(!w.$('[data-assign]') && w.$('.ws-pick [data-assign-strip="orion"]'), 'the agents stand in the first empty step: ' + w.text().slice(0, 200));
+    await w.press('[data-assign-strip="orion"]');
+    assert.equal(w.line(w.key).steps[0].agentId, 'orion'); assert.equal(tile(0), 'ORION');
+    assert.ok(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed') === 'true' && w.$('.ws-pick [data-assign-strip="luna"]'), 'then the next empty one');
+    await w.press('[data-assign-strip="luna"]');
+    assert.equal(w.$('.ws-need'), null); assert.ok(w.$('[data-strip="run"]'), 'and it can run'); assert.equal(w.$('.ws-pick'), null);
     // the same workflow with its people but one step cut off
     const cut = await start(); cut.key = cut.shelf('research_line', ['orion', 'luna']);
     const last = cut.line(cut.key).outbox; cut.st.removeProp(last); cut.win.openHome(); await cut.settle();

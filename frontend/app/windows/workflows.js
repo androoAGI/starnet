@@ -517,7 +517,7 @@ const WorkflowsWindow = (() => {
     const risk = typeof Workstation !== 'undefined' && st.propById(stepId)?.agentId !== aid && Workstation.reassignment?.([{id:stepId,aid}], 'work');
     if (risk) return notify(risk,'warn');
     const r = st.assignPropAgent(stepId, aid, {onboard:true});
-    if (r && r.ok) { sfx('click'); syncSoon(); schedule(); } else { sfx('bad'); notify('that step could not be given to ' + NAME(aid), 'warn'); }
+    if (r && r.ok) { sfx('click'); syncSoon(); schedule(); return true; } else { sfx('bad'); notify('that step could not be given to ' + NAME(aid), 'warn'); }
   }
   function assignAll(line, aid) {
     const st = stationOf(); if (!st) return;
@@ -964,7 +964,7 @@ const WorkflowsWindow = (() => {
         const doc = await stationFile();
         return !!doc && (record.workflow ? WorkRoutes.recorded(doc,record.workflow,record.was) : StripModel.recorded(doc,record));
       },
-      details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock,
+      details: id => openJob(id), results: openResults, clockHTML, mountTime: mountClock, assign,
       manage: (section='routines',id) => AutomationWindow.manage(section,id),
       goal: step => AutomationWindow.openGoal(step),
       tasks: () => H().navigateWork('workflows','tasks'),
