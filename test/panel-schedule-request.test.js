@@ -45,6 +45,12 @@ async function open(jobs, part = 'inbox') {
     A.ok(/Asks for: “word .*…”/.test(long) && long.length < 420, 'a long one is cut: ' + long.length);
     A.ok(!/Asks for/.test(alone), 'a schedule that runs only its agent is not this workflow\'s: ' + alone);
   }
+  // ---- what a row says of a run: from which step, or what it waits for ----
+  {
+    const p = await open([{ name: 'A', prompt: 'x' }, { name: 'B', prompt: 'x', waits: 'waits for your review' }, { name: 'C', prompt: 'x', enabled: false, state: 'paused' }, { name: 'D', prompt: 'x', agentId: 'bo', dockId: 'b2' }, { name: 'E', prompt: 'x', runsLine: false }]);
+    const says = p.rows().map(r => [/runs the whole line/, /waits for your review/, /paused/, /mid-line step/, /runs only that agent/].map(q => q.test(r) ? 1 : 0).join(''));
+    A.eq(says, ['10000', '01000', '00100', '00010', '00001'], 'one true thing each: a waiting or paused schedule of step 1 does not run from a mid-line step: ' + p.rows().join(' | '));
+  }
   // ---- the step's card, where its instructions are changed ----
   {
     const p = await open([{ name: 'Weekend', prompt: JOB }], 'step1');
