@@ -95,10 +95,12 @@ const ConsoleSearch = (() => {
     }
     return all || found.length + loose.length > 0;
   }
-  // where the page is scrolled to: a card or heading of that name, before a memory that happens to use the word
+  // where the page is scrolled to: a card or heading of that name, then one with the word in its name (STATION BACKUP), before
+  // a memory that happens to use the word. The second line of a shut card is not its name.
   function first(host, q) {
     const hits = [...host.querySelectorAll('.con-hit')].filter(el => el.offsetHeight), name = el => el.closest('summary, .ez-head') || headOf(el);
-    return hits.find(el => name(el) && plain(name(el).textContent).trim().startsWith(plain(q))) || hits[0] || null;
+    const words = el => { const h = name(el); return h ? plain((h.querySelector('.ez-name') || h).textContent).split(/[^\p{L}\p{N}]+/u) : []; };
+    return hits.find(el => name(el) && plain(name(el).textContent).trim().startsWith(plain(q))) || hits.find(el => words(el).includes(plain(q))) || hits[0] || null;
   }
   // did these records bring anything to read? A clock or a level written again with the same words did not
   const said = list => [...list].map(n => n.textContent).join('');
