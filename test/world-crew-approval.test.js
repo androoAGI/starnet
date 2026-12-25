@@ -10,4 +10,15 @@ const tags=[];const ctx={save(){},restore(){},measureText(){return {width:20}},f
 const draw=Function('ctx','crewIsAwaiting',`const onSign=()=>false,panY=0,scale=1,AWAIT_FONT='test',awaitPrompt=null,agent=null,bodyPosX=b=>b.px,bodyPosY=b=>b.py;${fn('drawAwaitTag')};return drawAwaitTag;`)(ctx,b=>!!b.pendingApprovals?.size);
 draw(1000,{px:10,py:30,pendingApprovals:new Map([['p',{}]])});A.eq(tags,['AWAITING APPROVAL'],'crew uses the real amber approval tag');draw(1000,{px:10,py:30});A.eq(tags.length,1,'resolved crew has no approval tag');
 A.ok(src.includes('reconcileCrewAwaits(prompts)'),'snapshot consumer reconciles crew prompts');A.ok(src.includes('if (crewIsAwaiting(b)) { b.working = false;'),'crew stepper holds waiting bodies before work or leisure');
+// r7page-11 (12-24): "i need a computer here" was painted over AWAITING YOUR ANSWER of the same agent
+{
+  const w=Function(`const performance={now:()=>1000},agent={id:'agent'},crew=[{id:'v',agentId:'v',working:true}],bodyForAgent=id=>crew.find(b=>b.agentId===id),seizeFromIdle=()=>{},U={pick:a=>a[2]},computeOkFor=()=>false;
+    ${src.split('\n').find(l=>/^  const SELF_NOCOMPUTE = /.test(l))}
+    ${fn('crewIsAwaiting')};${fn('enterCrewAwait')};${fn('sayAt')};${fn('gripeNoCompute')};return {v:crew[0],enter:enterCrewAwait,gripe:gripeNoCompute,sayAt};`)();
+  w.gripe(w.v);A.eq(w.v.say.text,'i need a computer here','an agent without a computer says so');
+  w.enter({agentId:'v',promptId:'q',tool:'brief.ask'});A.eq(w.v.say.text,'','a question right after it: the bubble goes, the tag can be read');
+  w.v.noComputeGriped=false;w.gripe(w.v);A.eq([w.v.say.text,w.v.noComputeGriped],['',false],'while it waits it does not mutter');
+  w.v.pendingApprovals.clear();w.gripe(w.v);A.eq(w.v.say.text,'i need a computer here','after the answer it may');
+  w.sayAt(w.v,'here is my reply');w.enter({agentId:'v',promptId:'q2'});A.eq(w.v.say.text,'here is my reply','anything else it says stays');
+}
 A.report('world-crew-approval');

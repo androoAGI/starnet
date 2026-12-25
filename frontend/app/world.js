@@ -1328,7 +1328,7 @@ const World = (() => {
     seizeFromIdle(b);
     b.working = false; b.sitting = false; b.goal = 'awaiting'; b.state = 'idle';
     b.target = null; b.pathPts = null;
-    if (b.say && /working|on it/.test(b.say.text || '')) b.say = { text: '', until: 0 };
+    if (b.say && (/working|on it/.test(b.say.text || '') || SELF_NOCOMPUTE.includes(b.say.text))) b.say = { text: '', until: 0 };   // (its muttering lay over AWAITING YOUR ANSWER, r7page-11)
   }
   function clearCrewAwait(b, promptId, resume) {
     if (!crewIsAwaiting(b)) return;
@@ -11649,7 +11649,7 @@ const World = (() => {
   function gripeNoCompute(b) {
     if (!b || !b.agentId) return;
     if (computeOkFor(b.agentId)) { b.noComputeGriped = false; return; }
-    if (b.noComputeGriped) return;
+    if (b.noComputeGriped || crewIsAwaiting(b)) return;   // one that waits for you does not mutter over it
     b.noComputeGriped = true;
     sayAt(b, U.pick(SELF_NOCOMPUTE));
   }
