@@ -1356,12 +1356,12 @@ const App = (() => {
       const deskLine = (desk && desk.ok) ? ((desk.adopted ? 'took the free desk' : 'desk placed') + (deskRoom ? ' in ' + deskRoom : '') + '. ') : '';
       _notify(a.name + ' recruited — ' + deskLine + 'pick it ON THE LINE in COMMS to talk to it, or let the overseer delegate.', 'good');
     }
-    // ONE loadout beat: state plainly what the class summon actually applied — the skills enabled, the effort
-    // applied, and the STATION GEAR the class draws on (honest present/missing under the overseer, NOT per-agent
-    // props). Skipped for a plain persona-only class (no gear/skills/effort) so it never adds noise. Mirrors the
-    // dossier so the two never drift.
+    // ONE loadout beat: the STATION GEAR the class draws on that is not on the station (shared under the overseer,
+    // NOT per-agent props). Nothing missing, or a plain persona-only class: no beat. The skills and the effort it came
+    // with stand on its page; read out here beside the desk question in COMMS, twenty words went by in three seconds
+    // and the one that asks for something was the last of them (12-24).
     const lo = loadoutSummary(a, spec);
-    if (lo) _notify(a.name + ' loadout - ' + lo, 'info');
+    if (lo) _notify(a.name + ' ' + lo, 'info');
     return a;
   }
   // DOES THIS CREW MEMBER STILL HAVE NOWHERE TO SIT? A truthful read of the LIVE FLOOR, never a flag: a
@@ -1414,22 +1414,17 @@ const App = (() => {
       return caps.map(c => (typeof c === 'string' ? c : c && c.objectType)).filter(Boolean);
     } catch (_) { return []; }
   }
-  // Compose the one-line summon loadout beat from what was ACTUALLY applied: the skills enabled, the effort, and
-  // — honestly — the STATION GEAR the class draws on that the station is MISSING (add it in BUILD MODE for the class to
-  // work its best). Present gear needs no callout (it just works). Reads skills/effort off the record applyLoadout
-  // wrote. Returns '' when there is nothing to say.
+  // Compose that beat: the gear the class draws on that the station is MISSING, by the names BUILD MODE gives it
+  // (EquipmentHelp), and where to add it. Present gear needs no callout (it just works). Returns '' when there is
+  // nothing to say.
   function loadoutSummary(a, spec) {
-    const parts = [];
-    const skills = (a && Array.isArray(a.skills)) ? a.skills : [];
-    if (skills.length) parts.push(skills.length + ' skill' + (skills.length === 1 ? '' : 's') + ' enabled');
-    if (a && a.reasoningEffort) parts.push(a.reasoningEffort + ' reasoning effort applied');
     const gear = (spec && Array.isArray(spec.kit)) ? spec.kit : [];
-    if (gear.length) {
-      const have = new Set(stationGearTypes());
-      const missing = gear.filter(g => !have.has(g));
-      if (missing.length) parts.push('station lacks ' + missing.join(', ') + ' — add ' + (missing.length === 1 ? 'it' : 'them') + ' in BUILD MODE for its full toolkit');
-    }
-    return parts.join(' · ');
+    const have = new Set(stationGearTypes());
+    const names = (typeof EquipmentHelp !== 'undefined' && EquipmentHelp.ABILITY_NAMES) || {};
+    const missing = gear.filter(g => !have.has(g)).map(g => names[g] || String(g).toUpperCase());
+    if (!missing.length) return '';
+    const last = missing.pop();
+    return 'works best with ' + (missing.length ? missing.join(', ') + ' and ' : '') + last + ': add ' + (missing.length ? 'them' : 'it') + ' in BUILD MODE.';
   }
   // THE one recruit door: the bay opens in SUMMON mode (pick-mode specialist grid → summonAgent),
   // and ALSO carries the deploy context so each class dossier offers the second verb — DEPLOY TO
