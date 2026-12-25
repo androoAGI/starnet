@@ -431,6 +431,7 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-panel .sp-frequency { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wf-panel :is(.sp-mode,.sp-unit) { min-height: 34px; padding: 5px 12px; font-size: 16px; letter-spacing: .5px; }
 .wf-panel .sp-day { width: 40px; height: 36px; font-size: 16px; }
+.wf-panel :is(.rt-when,.sp-days,.sp-day) { flex-wrap: nowrap; min-width: 0; }   /* the week stays one row: at 1024 px Saturday stood alone under it */
 .wf-panel .sp-pane.on { gap: 8px; }
 .wf-panel :is(.sp-lbl,.sp-tz,.sp-hint,.sp-note) { font-size: 15px; letter-spacing: .4px; text-transform: none; }
 .wf-panel .sp .sp-num { width: 72px; padding: 6px 8px; font-size: 17px; }
