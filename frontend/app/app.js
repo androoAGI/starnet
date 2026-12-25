@@ -6059,11 +6059,11 @@ const App = (() => {
       const p = String(input.value || '').trim();
       if (!p) { showHint('enter a folder path', true); input.focus(); return; }
       showHint('Adding folder…', false);
-      fetch('/api/projects/bless', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) })
-        .then(res => res.json().then(j => ({ ok: res.ok, j })).catch(() => ({ ok: false, j: null })))
-        .then(({ ok, j }) => {
-          if (ok && j && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
-          else { showHint((j && j.reason) || 'could not add that folder', true); SFX.bad(); }
+      Harness.api.post('/api/projects/bless', { path: p })
+        .then(r => { const j = r.j;
+          if (r.ok && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
+          else if (r.declined) showHint('The folder was not confirmed. Press ADD to try again.', false);   // their own No is no error
+          else { showHint((j && j.reason) || 'could not add that folder: ' + Harness.api.why(r), true); SFX.bad(); }
         })
         .catch(() => { showHint('could not reach the station', true); SFX.bad(); });
     };
