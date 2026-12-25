@@ -562,7 +562,7 @@ const WorkflowPanel = (() => {
       head.dataset.line = headKey;
       head.innerHTML = '<div class="wf-head-row"><span class="wf-kick" id="wf-kick"></span><button type="button" class="bb sm" id="wf-studio">Edit &amp; coach</button><button type="button" class="bb sm" id="wf-overview-key" aria-expanded="false" aria-controls="wf-map">Overview</button><button type="button" class="bb sm wf-x" id="wf-close" aria-label="Close workflow panel">✕</button></div>'
         + '<div class="wf-name">' + (intake
-          ? '<input id="wf-name" data-name-for="' + esc(intake.id) + '" class="wf-name-in" type="text" maxlength="48" aria-label="Workflow name" placeholder="' + esc(H.stampName(intake.id) || 'Name this workflow') + '" value="' + esc(intake.label || '') + '" />'
+          ? '<input id="wf-name" data-name-for="' + esc(intake.id) + '" class="wf-name-in" type="text" maxlength="48" aria-label="Workflow name" placeholder="Name this workflow" value="' + esc(intake.label || '') + '" />'
           : '<span class="wf-name-none">' + (c ? 'Unnamed line' : loneStep ? 'Standalone step' : 'Unconnected machine') + '</span>') + '</div>'
         + '<div class="wf-ready"><button type="button" class="wf-pill" id="wf-pill"></button><button type="button" class="bb sm refit-primary" id="wf-sendnow" hidden>▶ SEND A JOB</button><span class="wf-est" id="wf-est"></span></div>'
         + '<div class="wf-warnline wf-toolong" id="wf-toolong" role="status" hidden></div>';

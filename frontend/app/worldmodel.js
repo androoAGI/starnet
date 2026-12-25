@@ -2330,7 +2330,7 @@ const WorldModel = (() => {
        tries) — and the links its drawn belts make (the same derivation a stamped floor adopts). The layout engine lays it
        out wherever the drawn tile map will not go (LineEdit.placeBlueprint); applyLineLayout writes it, one undo. */
     function blueprintGraph(id, opts) {
-      const bp = blueprintById(id);
+      const bp = blueprintById(id, opts && opts.name);
       if (!bp) return fail('NOT_FOUND', 'no such blueprint');
       const P = pipelineModule();
       if (!P || typeof P.deriveLinks !== 'function') return fail('NO_COMPILER', 'the line compiler is not loaded');
@@ -3935,7 +3935,7 @@ const WorldModel = (() => {
        same checkProp a hand placement runs, each belt tile passes beltPlaceable, and nothing may
        stamp over an existing belt (overwriting a laid lane, or burying one under a dock, would
        corrupt a line the Commander already built — BELT_BURIED must never be stampable). */
-    function blueprintById(id) { for (const b of BLUEPRINTS) if (b.id === id) return b; return null; }
+    function blueprintById(id, name) { const bp = BLUEPRINTS.find(b => b.id === id) || null, at = bp && name ? bp.props.findIndex(s => s.t === 'intake') : -1; return at < 0 || bp.props[at].label ? bp : Object.assign({}, bp, { props: bp.props.map((s, i) => i === at ? Object.assign({}, s, { label: name }) : s) }); }   // (name: its tile's, for the first INBOX, numbered like a pre-labeled one; a line that brings its own keeps it)
     function checkBlueprint(bp, tx, ty) {
       if (!bp) return fail('NOT_FOUND', 'no such blueprint');
       tx |= 0; ty |= 0;
@@ -3955,7 +3955,7 @@ const WorldModel = (() => {
       return { ok: true };
     }
     const canPlaceBlueprint = (id, tx, ty) => checkBlueprint(blueprintById(id), tx, ty);
-    /* SET UP BEFORE YOU PLACE (2026-09-28): `opts` = { limits, maxIter } from the shelf card. They ride IN the stamp —
+    /* SET UP BEFORE YOU PLACE (2026-09-28): `opts` = { name, limits, maxIter } from the shelf card. They ride IN the stamp —
        the INBOX's budget through the same normalizer setPropLimits uses, the LOOP's pass cap through the same clamp its
        card uses — inside the ONE snapshot, so one UNDO still removes the whole line. */
     // a stamped BAY of a role the caller gave instructions for carries them (the bounds setPropBrief / setPropHands keep)
@@ -3967,7 +3967,7 @@ const WorldModel = (() => {
       if (hands && !prop.hands) prop.hands = hands;
     }
     function stampBlueprint(id, tx, ty, opts) {
-      const bp = blueprintById(id);
+      const bp = blueprintById(id, opts && opts.name);
       const v = checkBlueprint(bp, tx, ty);
       if (!v.ok) return v;
       tx |= 0; ty |= 0;

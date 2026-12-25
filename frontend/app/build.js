@@ -309,7 +309,6 @@ const Build = (() => {
     // finish-the-line: fresh session state (the registry itself persists in localStorage) + one seam probe
     wfHighlightId = null; wfPaused = null; wfHostMemo = null; wfKitAuto = false;
     finSample = null; finKeySel = null; finEngaged = false; finSig = ''; finCardEl = null; finComp = null; valComps = null; lastStampIds = null; finPollTs = 0; finSampleRes = null;
-    for (const k in stampNameOf) delete stampNameOf[k];   // session-scoped blueprint-name placeholders (line naming)
     clearLineFields();   // a fresh session never inherits a prior floor's "where can this go" answers
     bumpGeo();           // …nor a prior floor's bounds/belts/bay-objects/mount memos (see geoVer)
     probeSampleSeam();
@@ -2027,7 +2026,7 @@ const Build = (() => {
     return Object.assign(base, linePrefs[bp.id] || {});
   }
   function lineStampOpts(bp) {
-    const p = linePrefsOf(bp), o = {};
+    const p = linePrefsOf(bp), o = { name: LINE_PLAIN[bp.id] || bp.label };   // the name on its tile is the workflow's name everywhere, until the Commander types another
     if (bp.props.some(x => x.t === 'intake')) o.limits = { maxUsdPerDay: p.cap };
     if (p.tries != null) o.maxIter = p.tries;
     // every step lands with its role's instructions (WorkflowLine.defaultBrief) — part of the same one-undo stamp
@@ -2473,10 +2472,6 @@ const Build = (() => {
     }
     if (res && res.ok) {
       lastStampIds = res.ids || null;   // the finish-the-line card adopts this line on the next recompile
-      // LINE NAMING: a stamp leaves the intake's `label` UNSET (the save carries only what the Commander
-      // typed) — but this session remembers which blueprint stamped it, so the intake card's name field
-      // can offer the blueprint's name as its placeholder (session-scoped, like lastStampIds).
-      try { for (const id of (res.ids || [])) { const sp = station.propById(id); if (sp && sp.t === 'intake') stampNameOf[id] = LINE_PLAIN[bp.id] || bp.label; } } catch (_) {}
       landProps((res.ids || []).map(id => station.propById(id)).filter(Boolean).sort((a, b) => a.x - b.x || a.y - b.y).map(p => p.id), 70);
       if (laidOut) pushFlash((res.ids || []).map(id => station.propById(id)).filter(Boolean).map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), false);
       else pushFlash(bp.props.map(p => ({ x1: o.x + p.x, y1: o.y + p.y, x2: o.x + p.x + p.w - 1, y2: o.y + p.y + p.h - 1 })), false);
@@ -3432,7 +3427,7 @@ const Build = (() => {
     if (wfHostMemo) return wfHostMemo;
     wfHostMemo = {
       root: () => root, station: () => station, plan: () => valPlan, comps: () => valComps || [], geo: () => cacheGeo,
-      openStudio, lineOfProp, lineNameOf, stampName: id => stampNameOf[id] || null, stationKey: () => stationKeyOf(station),
+      openStudio, lineOfProp, lineNameOf, stationKey: () => stationKeyOf(station),
       agents: () => (opts && typeof opts.agents === 'function' && opts.agents()) || [],
       agentLabel: agentLabelFor, esc, sfx, flashTip: (msg, ok) => flashTip(null, msg, ok), valLabel: valWhy,
       roleInfo: r => (typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(r) : null,
@@ -4434,7 +4429,6 @@ const Build = (() => {
   }
   let valComps = null;          // Pipeline.lineComponents of the CURRENT compiled geometry (set in rebake)
   let lastStampIds = null;      // prop ids of the line stamped this session → the card adopts that line
-  const stampNameOf = {};       // intake propId -> blueprint label (session-scoped; the name field's placeholder)
   let finKeySel = null;         // the line key the card is focused on (session-scoped)
   let finEngaged = false;       // workflow guidance follows an explicit configuration action
   let finCardEl = null, finComp = null, finSig = '', finPollTs = 0;
