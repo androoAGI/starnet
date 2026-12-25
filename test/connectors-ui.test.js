@@ -388,9 +388,9 @@ function fakeStack(tools) {
     A.ok(/class="msg mc-row-msg ok"/.test(renderService(fiverrRow, 0, { text: '✓ Fiverr signed in — 3 tool(s)', ok: true })), 'a success line wears the pane\'s ok colour');
     A.ok(/\.mc-row\[data-service\] > \.mc-row-msg \{[^}]*grid-column: 1 \/ -1/.test(css), 'the row line spans the row');
     A.ok(/listEl\.innerHTML = list\.map\(\(c, i\) => row\(c, i, rowMsgs\.get\(c\.id\)\)\)/.test(station), 'every list repaint redraws each row\'s kept line');
-    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) sfx\('click'\); return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
+    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) \{ ccSaid\.delete\(id\); ccSayPaint\(id\); sfx\('click'\); \} return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
       'the row SIGN IN goes through the guarded row starter, never the bottom line');
-    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
+    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) \{ rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
 
     // the REAL rowSay + startRowSignIn + ccSignIn, with the network and the DOM stubbed
     const rig = (answer) => {
