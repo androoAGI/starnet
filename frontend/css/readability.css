@@ -139,7 +139,7 @@ body .refit-dock :is(.refit-tool,.refit-propcat,.refit-input,.bb,.refit-ability-
 }
 /* The Conveyors page in the two tones of the Props page beside it: a name bright, a count or a key cap in the help tone. */
 body .refit-dock :is(.refit-hotname,.refit-handkey > span,.refit-lineshelf-tog):not(.active *,[aria-pressed="true"] *) { color: var(--ph-bright); }
-body .refit-dock :is(.refit-hotkey,.refit-handkey > kbd,.refit-linegroup:not(.refit-lineshelf-tog),.refit-lineshelf-tog small,.refit-floor-item small,.refit-linetile:not(.nofit,.laidfit) .refit-linetile-stat,.refit-keyrow > span):not(.active *,[aria-pressed="true"] *) {
+body .refit-overlay :is(.refit-sel-name small,.station-build-section-head p,.station-build-note,.refit-sel-act kbd,.wf-start-n:not(.ok,.warn,.on),.wf-panel .row > .val.ro,h4.wf-sub), body .refit-dock :is(.refit-hotkey,.refit-handkey > kbd,.refit-linegroup:not(.refit-lineshelf-tog),.refit-lineshelf-tog small,.refit-floor-item small,.refit-linetile:not(.nofit,.laidfit) .refit-linetile-stat,.refit-keyrow > span):not(.active *,[aria-pressed="true"] *) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); opacity: 1;
 }
 body .refit-dock :is(.refit-access-head label,.refit-searchnote,.refit-ability-intro,.refit-placement-note) {
