@@ -174,7 +174,7 @@ function makeApps(deps) {
     // mkdir WITHOUT recursive claims the id atomically: two creates of the same name can never share a folder
     for (;;) {
       try { if (used.has(id)) throw Object.assign(new Error('the id "' + id + '" was a deleted app\'s'), { code: 'EEXIST' }); await fsp.mkdir(appDir(id)); break; }
-      catch (e) { if (!e || e.code !== 'EEXIST' || n > 200) throw e; id = slugify(name).slice(0, 44) + '-' + (++n); }
+      catch (e) { if (!e || e.code !== 'EEXIST' || n > 200 + used.size) throw e; id = slugify(name).slice(0, 44) + '-' + (++n); }
     }
     // it starts with no schedule: a routine an older version left behind for a deleted app of this name is not this app's
     if ((await stopAll(id, null)).left) note('apps.create-leftover', new Error('a routine of an earlier app "' + id + '" may still be there'));
