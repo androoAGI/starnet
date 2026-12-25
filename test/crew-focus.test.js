@@ -123,6 +123,18 @@ eq([model().check,model().goal],[undefined,prompt.content],'deletion clears cont
   active={...casual,id:'casual',runIds:['greeting']};
   view.render(active,[]);
   ok(strip.hidden,'no disclosure on a short chat without context');
+  // A group keeps its question above the message box (12-25: the strip said the same question a second time under it).
+  const at=(top,bottom)=>({getBoundingClientRect:()=>({top,bottom,height:bottom-top})}), log2=document.getElementById;
+  let who=at(610,640);
+  document.getElementById=id=>id==='gc-tray'?{...at(600,850),querySelector:s=>/gc-q-who/.test(s)?who:null}:log2(id);
+  active={...casual,id:'team',runIds:['greeting']};
+  const waits=[{key:'group:team',kind:'group',wsId:'team',what:'has a question waiting'}];
+  view.render(active,waits);
+  ok(strip.hidden,'a group question in view is not asked a second time in the strip');
+  who=at(900,930);
+  view.render(active,waits);
+  ok(!strip.hidden && shown('has a question waiting') && shown('data-action="review"'),'one scrolled out of view still leads there');
+  document.getElementById=log2;
 }
 // The speaker shortcut is only a second door into a verified run's own
 // receipt. A successful outcome can still carry a warning: leave that visible.

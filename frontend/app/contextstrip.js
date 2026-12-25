@@ -327,9 +327,10 @@ const ContextStrip = (() => {
     const m=w && model(w,needs);
     // Keep a single visible answer target. Only add Review when the real
     // question or permission card is away from the reader's viewport.
-    const id=m?.attn?.p?.promptId, log=id && document.getElementById('chat-log');
+    // A group keeps its question above the message box, with no prompt id of its own.
+    const group=m?.attn?.kind==='group', id=group || m?.attn?.p?.promptId, log=id && document.getElementById(group?'gc-tray':'chat-log');
     if (log) {
-      const card=Array.from(log.querySelectorAll('[data-clarify-prompt],[data-consent-prompt]'))
+      const card=group ? log.querySelector(/approval/.test(String(m.attn.what)) ? '#gc-states .gc-state.hold button' : '#gc-questions .gc-q-who') : Array.from(log.querySelectorAll('[data-clarify-prompt],[data-consent-prompt]'))
         .find(n=>(n.dataset.clarifyPrompt || n.dataset.consentPrompt)===String(id));
       if (card) {
         const bounds=log.getBoundingClientRect(), rect=card.getBoundingClientRect();
