@@ -54,6 +54,8 @@ html body #screen-game :is(#chat-panel,.wi-comms).improve-active {
   & .ic-log:not(:empty), & .ic-status:not(:empty) { margin-top: 14px; }
   & .ic-status.ic-error { color: var(--warn); }
   & .ic-text { margin-top: 4px; padding-left: 12px; border-left: 1px solid rgba(var(--ph-rgb), .55); white-space: pre-wrap; font-size: 20px; line-height: 1.36; }
+  & .ic-text .md-p { display: block; margin: .35em 0; }   /* as in COMMS and the Output beside it (.wf-md .md-p) */
+  & .ic-text .md-list { margin: .35em 0; padding-left: 1.6em; white-space: normal; }
   & .ic-user {
     align-self: flex-end; max-width: 90%; color: var(--focus-commander, var(--gold)); text-align: right;
     & .ic-speaker { color: inherit; }
