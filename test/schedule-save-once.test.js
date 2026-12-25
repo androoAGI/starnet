@@ -20,12 +20,12 @@ function station(opt) {
   const fields = {}, clicks = {}, posts = [], notices = [];
   let t = Date.parse('2026-12-24T09:00:00.000Z');
   const Clock = class extends Date { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } };
-  const q = s => fields[s] || (fields[s] = { value: '', checked: false, disabled: false, dataset: {}, ticks: [], querySelectorAll() { return this.ticks; }, addEventListener: (ev, fn) => { clicks[s] = fn; } });
+  const q = s => fields[s] || (fields[s] = { value: '', checked: false, disabled: false, dataset: {}, ticks: [], getClientRects: () => opt.left ? [] : [{}], querySelectorAll() { return this.ticks; }, addEventListener: (ev, fn) => { clicks[s] = fn; } });
   const ctx = vm.createContext({
     cronStore, cron, cronGuard, mintLedger, crypto: { randomUUID: () => crypto.randomUUID() }, console: { warn() {} }, Date: Clock,
     CRON_HOST_TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, mintLedgerFor: () => [], recordMint() {}, cronJobs: [], cronToolsetList: () => null, widgetsDeleting: new Set(), widgetTools: { list: () => [] },
     withCronWrite: async fn => { ctx.cronJobs = fn(ctx.cronJobs); }, routineLineKey: null, agentLabel: x => x, esc: String, sfx() {}, picker: { refresh() {} }, schedulerArmed: true,
-    msgEl: { querySelector: () => null, getClientRects: () => opt.left ? [] : [{}], scrollIntoView() {} }, notify: m => notices.push(m), refresh() {}, body: { querySelector: q },
+    msgEl: { querySelector: () => null, scrollIntoView() {} }, notify: m => notices.push(m), refresh() {}, body: { querySelector: q },
     Harness: { api: { why: r => (r.j && r.j.error) || 'x', post: async (url, spec) => {
       posts.push(spec);
       const made = await ctx.createCronJobFromSpec(JSON.parse(JSON.stringify(spec)), { commander: true });

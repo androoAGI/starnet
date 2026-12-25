@@ -1317,7 +1317,7 @@
           const arm = (typeof AutoJobs !== 'undefined' && AutoJobs.armStateLine) ? AutoJobs.armStateLine(schedulerArmed) : null;
           const who = line ? 'the ' + String(line.name || 'workflow').toUpperCase() + ' workflow' : agentLabel(agentId || 'agent');
           // said on the form, beside the key that was pressed; a notice stands over that key, so it is for a page that was left meanwhile
-          const seen = msgEl.getClientRects().length > 0, tell = (line, tone) => { if (!seen) notify(line, tone); };
+          const seen = addBtn.getClientRects().length > 0, tell = (line, tone) => { if (!seen) notify(line, tone); };
           const kept = '✓ saved · “' + (name || 'unnamed') + '” is on the SCHEDULES page now';
           if (r && r.scheduler && r.scheduler.halted) { msgEl.textContent = kept + ', and scheduling is stopped (E-STOP), so it will not run yet'; tell('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn'); }
           // ONE ARM RULE (org P16): said as it happened — this save turned scheduling on, or it kept the Commander's OFF and offers the switch
