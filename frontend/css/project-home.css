@@ -36,7 +36,7 @@ body #chat-panel #comms-idbar.ph-project #gc-add-agents { display:none; }
 .ph-crew-choice { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:15px; padding:8px 10px; border:1px solid var(--ph-dim); }
 .ph-crew-choice:has(input:checked) { background:color-mix(in srgb,var(--ph) 7%,transparent); border-color:var(--ph); }
 .ph-crew-choice input { accent-color:var(--ph); }
-.ph-crew-note { display:block; font-size:16px; margin-top:5px; }
+.ph-crew-note { font-size:16px; }
 .ph-card { border-bottom:1px solid color-mix(in srgb,var(--ph-dim) 50%,transparent); }
 .ph-card > summary { display:grid; grid-template-columns:1fr auto; padding:12px 0; cursor:pointer; gap:6px 10px; }
 .ph-agent { font-size:13px; opacity:.7; }
@@ -130,16 +130,8 @@ html.hud-view-activity #chat-panel > .ph-nav,
 html body.vx:not(.hud-mode) #screen-game #left.cf-on.cf-projects {
   & #cf-menu {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    padding: 13px var(--vx-gut) 7px;
-    &::before {
-      content: 'PROJECTS'; margin-right: auto; padding: 5px 13px;
-      font: 18px/1 'VT323',monospace; letter-spacing: 2px;
-      color: var(--vx-ink); text-shadow: var(--deck-print);
-      background: var(--deck-plate); box-shadow: var(--deck-plate-shadow); border-radius: 14px 5px 5px 14px;
-    }
     & .ws-head { display: contents; }
-    & .ws-head::before { content: none; }
-    & [data-cf=back] { letter-spacing: 0; padding-inline: 12px; }
+    & [data-cf=back] { margin-right: auto; }
     & .ws-head #ws-addproject:not([hidden]) { padding: 0; border-radius: 50%; }
   }
   & #cf-stack { padding: 0; margin: 0; background: none; box-shadow: none; }
@@ -190,7 +182,7 @@ html body.vx:not(.hud-mode) #screen-game #left.cf-on.cf-projects {
       & .ws-kebab {
         display: grid !important; place-items: center; position: static; margin: 0; padding: 0;
         width: 24px; height: 22px; border: 0; border-radius: 5px; opacity: 0;
-        font-size: 0 !important; background: none; box-shadow: none;
+        font-size: 0 !important; color: transparent !important; text-shadow: none !important; background: none; box-shadow: none;
         &::before { content: none !important; }
         &::after { content: ''; width: 15px; height: 3px; background: radial-gradient(circle,var(--deck-screen) 1.4px,transparent 1.6px) 0 50% / 5px 3px repeat-x; }
         &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); }
@@ -211,19 +203,11 @@ html body.vx:not(.hud-mode) #screen-game #left.cf-on.cf-projects {
     & .proj-add-row { flex-wrap: wrap; }
   }
   @container vx-rail (max-width: 315px) {
-    & #cf-menu { gap: 5px; }
-    & #cf-menu::before { padding-inline: 8px; letter-spacing: 1px; }
-    & #cf-menu [data-cf=back] { padding-inline: 8px; }
-    & #cf-menu [data-cf=back] span { display: none; }
-    & #cf-menu [data-cf=back]::after { content: ' Crew'; }
     & #cf-stack #projects > .ws-row.proj-row { gap: 8px; padding-inline: 10px 6px !important; }
     & #cf-stack #projects .proj-folder svg { width: 19px; height: 19px; }
     & #cf-stack #projects .proj-add-row > button { min-width: 0; padding-inline: 5px; }
   }
   @container vx-rail (max-width: 210px) {
-    & #cf-menu::before { padding-inline: 5px; font-size: 16px; letter-spacing: 0; }
-    & #cf-menu [data-cf=back] { min-width: 28px; padding: 0; font-size: 24px; }
-    & #cf-menu [data-cf=back]::after { content: none; }
     & #cf-stack #projects > .ws-row.proj-row { gap: 5px; padding-inline: 7px 4px !important; }
     & #cf-stack #projects > .ws-row.proj-row .proj-line:first-child { gap: 2px; }
     & #cf-stack #projects .proj-folder svg { width: 16px; height: 16px; }
@@ -239,7 +223,7 @@ html body.glass-demo #screen-game #chat-panel {
       background: var(--vx-cap,var(--gd-face)); box-shadow: var(--vx-cap-shadow);
       color: var(--vx-core,var(--ph-bright)); text-shadow: none;
       &:is(:hover,:focus-visible):not(:disabled) { background: var(--vx-cap-hot,var(--gd-hover)); }
-      &:is([aria-pressed=true],.ph-save,.ph-send):not(:disabled) {
+      &:is([aria-pressed=true],.ph-send):not(:disabled) {
         background: var(--vx-cap-on,var(--gd-hover)); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink,var(--ph-bright));
       }
       &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
@@ -286,8 +270,7 @@ html body.glass-demo #screen-game #chat-panel {
     & .ph-member { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.05; }
     & .ph-member-name { font-size: 19px; }
     & .ph-role { font-size: 16px; color: var(--text); }
-    & .ph-save-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
-    & .ph-crew-note { margin-right: auto; }
+    & .ph-crew-note { margin: 0 0 0 auto; padding-right: 8px; }
     & .ph-crew-note:empty { display: none; }
     & .ph-history > .ph-empty { margin-top: 14px; }
     & .ph-card { margin: 10px 0 0; background: rgba(var(--ph-rgb),.04); border-radius: 10px; border-color: rgba(var(--ph-rgb),.18); }
