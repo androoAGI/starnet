@@ -62,7 +62,7 @@
       rigor: 'hard',
       needsProject: true,
       params: [
-        { key: 'goal', label: 'What should it get working?', placeholder: 'make the failing auth tests pass without changing the API', required: true },
+        { key: 'goal', label: 'What should it get working?', placeholder: 'the sign-up page works and every test passes', required: true },
         { key: 'check', label: 'The command you run to check it', placeholder: 'npm test', required: true, default: 'npm test' }
       ],
       objective:
@@ -88,8 +88,8 @@
       rigor: 'soft',
       needsProject: true,
       params: [
-        { key: 'hunting', label: 'What is it hunting?', placeholder: 'unhandled promise rejections', required: true },
-        { key: 'where', label: 'Where should it look?', placeholder: 'the src/ folder', required: false, default: 'the whole project' }
+        { key: 'hunting', label: 'What is it hunting?', placeholder: 'links that lead nowhere', required: true },
+        { key: 'where', label: 'Where should it look?', placeholder: 'only the help pages', required: false, default: 'the whole project' }
       ],
       objective:
         'Sweep this project for one specific class of problem and fix them one at a time.\n\n' +

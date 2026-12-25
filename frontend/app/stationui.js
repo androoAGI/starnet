@@ -5314,13 +5314,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     sfx('notify');
   }
 
-  // purposeful empty-state per kanban lane (Phase 2 · E). The TO DO column gets a CTA that focuses the
-  // add-a-task input (focus only — no new functionality); ACTIVE/SHIPPED just explain what lands here.
+  // purposeful empty-state per kanban lane (Phase 2 · E): it explains what lands here. ADD TASK beside the box is the one add key.
   function kbEmpty(lane) {
     if (lane === 'todo') return '<div class="kb-empty-col"><div class="empty-state">' +
       '<span class="es-glyph">▧</span><b>NO TASKS</b>' +
-      '<span>A job for an agent to do later.</span>' +
-      '<button class="es-cta" type="button">+ ADD ONE</button></div></div>';
+      '<span>A job for an agent to do later.</span></div></div>';
     if (lane === 'active') return '<div class="kb-empty-col"><div class="empty-state"><span class="es-glyph">▶</span><b>NOTHING IN FLIGHT</b>' +
       '<span>A task you start shows here.</span></div></div>';
     return '<div class="kb-empty-col"><div class="empty-state"><span class="es-glyph">✓</span><b>NO COMPLETED TASKS YET</b>' +
@@ -5398,22 +5396,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // One .kb-meta-keys unit so the housekeeping cluster right-aligns AND wraps as a whole — never
     // a stranded ⌫ on its own row (the raggedness the keycap restyle made visible).
     const tail = '<details class="kb-more"><summary>More</summary><span class="kb-meta-keys">' +
-      '<button data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
-      '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
-      (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
-      (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
-      '<button data-act="arch" title="Find it again in SESSION OVERVIEW, under Shipped & archived">Archive</button></span></details>';
+      '<button class="bb sm" data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
+      '<button class="bb sm" data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
+      (s.lane === 'active' ? '<button class="bb sm" data-act="queue">Back to To do</button>' : '') +
+      (s.lane === 'shipped' ? '<button class="bb sm" data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
+      '<button class="bb sm" data-act="arch" title="Find it again in SESSION OVERVIEW, under Shipped & archived">Archive</button></span></details>';
     const started = typeof Workstreams !== 'undefined' && Workstreams.hasUserTurn ? Workstreams.hasUserTurn(s) : (s.history || []).some(m => m.role === 'user');
     const acts = s.lane === 'todo'
-      ? '<button class="assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button><button data-act="open">OPEN</button>' + tail
+      ? '<button class="bb sm assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button>' + (started ? '<button class="bb sm" data-act="open">OPEN</button>' : '') + tail   // not started = no conversation to open yet: START begins it
       : s.lane === 'active'
-        ? '<button data-act="open">OPEN</button><button data-act="ship" title="Mark this task complete; this does not publish or send anything">MARK COMPLETE</button>' + tail
-        : '<button data-act="open">OPEN RESULT</button><button data-act="reopen">REOPEN</button>' + tail;
+        ? '<button class="bb sm" data-act="open">OPEN</button><button class="bb sm" data-act="ship" title="Mark this task complete; this does not publish or send anything">MARK COMPLETE</button>' + tail
+        : '<button class="bb sm" data-act="open">OPEN RESULT</button><button class="bb sm" data-act="reopen">REOPEN</button>' + tail;
     // the newest visible message the history PROVES is the newest (a packed history not read back yet names none rather than a stale one)
     const last = (typeof Workstreams !== 'undefined' && Workstreams.latestVisibleMessage) ? Workstreams.latestVisibleMessage(s)
       : (s.history || []).filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).slice(-1)[0];
     const preview = last ? last.content.replace(/\s+/g, ' ').trim() : '';
-    return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + ' — open conversation" style="--ci:' + (i || 0) + '">' +
+    return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + (started ? ' — open conversation' : ' — edit task') + '" style="--ci:' + (i || 0) + '">' +
       '<div class="kb-title">' + esc((!started && s.taskText) || s.title || 'untitled') + '</div>' +
       '<div class="kb-meta">' + agentChip(s) + '<span class="kb-time" data-t="' + (s.lastActiveAt || s.createdAt) + '">' + clock(s.lastActiveAt || s.createdAt) + '</span>' +
       (runs ? '<span>' + runs + '</span>' : '') +
@@ -5456,7 +5454,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     body.innerHTML =
       '<div class="kb-heading"><header class="kb-header"><p>Write a job down now. Start it when you are ready.</p></header></div>' +   // OUTBOX / DELIVERABLES are this window's MY WORK tabs now (FAMILIES) — no second pair of doors here
       '<div class="kb-add"><textarea id="kb-in" data-draft aria-label="New task" rows="2" placeholder="What would you like to get done?" autocomplete="off"></textarea>' +
-      '<button class="bb sm" id="kb-add">ADD TASK</button></div>' +
+      '<button class="bb sm refit-primary" id="kb-add">ADD TASK</button></div>' +
       '<div class="kb-cols">' +
       COLS.map(([lane, label]) => {
         const items = streams.filter(s => s.lane === lane);
@@ -5485,9 +5483,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     body.querySelector('#kb-add').addEventListener('click', () => { sfx('click'); submit(); });
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
-    // empty-state CTA (TO DO column): focus the add-a-task input — no new behaviour, just focus.
-    body.querySelectorAll('.kb-empty-col .es-cta').forEach(b =>
-      b.addEventListener('click', () => { sfx('click'); inp.focus(); }));
     const obLink = body.querySelector('#kb-outbox-link');
     if (obLink) obLink.addEventListener('click', () => { sfx('click'); navigateWork('tasks', 'outbox'); });
     if (typeof EasyWork !== 'undefined') EasyWork.wireDoors(body);
@@ -5537,12 +5532,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else draft();
         }
       }));
-      c.addEventListener('click', () => openStream(id));   // clicking the card body opens its conversation
+      const openCard = () => { const s = Workstreams.get(id); if (s && !Workstreams.hasUserTurn(s)) beginCardRename(c, id); else openStream(id); };   // a task not started yet has no conversation: the card opens its text
+      c.addEventListener('click', openCard);   // clicking the card body opens its conversation
       // keyboard parity for the role=button card: Enter/Space opens it — but only when the CARD itself is focused,
       // so the action buttons inside keep their own native Enter/Space (no double-fire).
       c.addEventListener('keydown', ev => {
         if (ev.target !== c) return;
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sfx('click'); openStream(id); }
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sfx('click'); openCard(); }
       });
       // drag a card between lanes. A drop is the same deliberate human act as the lane buttons
       // (setLane), so hybrid-honest lanes hold: SHIPPED via drag IS a turn-in, and the buttons stay
