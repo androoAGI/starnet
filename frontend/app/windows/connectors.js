@@ -1454,15 +1454,9 @@
       if (e.installed) action = '<button class="bb xs" data-cc-act="manage" data-id="' + esc(cardId) + '">MANAGE SERVICE</button>' +
         // a rejected or revoked app password is fixed HERE (the login error says so): re-open the same form
         (e.appPassword ? '<button class="bb xs" data-cc-act="key" data-id="' + esc(cardId) + '">NEW APP PASSWORD</button>' : '');
-      else if (e.platformApi) action = '<button class="bb xs" data-cc-act="platform" data-id="' + esc(cardId) + '">SET UP API KEY</button>';
-      // Google blocks this sign-in outright: the card's one action opens the connection that works (Gmail -> app password)
-      else if (e.signInHeld && e.useInstead) {
-        const use = ccEntry(e.useInstead);
-        action = '<button class="bb xs" data-cc-act="use" data-id="' + esc(cardId) + '" data-use="' + esc(e.useInstead) + '">' +
-          (use && use.appPassword ? 'SET UP APP PASSWORD' : 'USE ' + esc(String((use && use.name) || e.useInstead).toUpperCase())) + '</button>';
-      }
+      else if (e.platformApi) action = '<button class="bb xs" data-cc-act="platform" data-id="' + esc(cardId) + '">' + (paired ? 'ADD KEY FOR SCRIPTS' : 'SET UP API KEY') + '</button>';
       else if (e.googleApi && e.signInAvailable === false) action =
-        '<button class="bb xs" disabled>' + (e.releaseDeferred ? 'DEFERRED' : 'GOOGLE SIGN-IN UNAVAILABLE') + '</button>';
+        '<button class="bb xs" disabled>' + (e.releaseDeferred ? 'DEFERRED' : 'UNAVAILABLE') + '</button>';
       else if (e.authType === 'oauth') action = e.url
         ? '<button class="bb xs" data-cc-act="signin" data-id="' + esc(cardId) + '" data-idle-label="' + signLabel + '" title="opens a secure browser sign-in (OAuth)">' + signLabel + '</button>'
         : (e.via
@@ -1483,7 +1477,7 @@
             '<a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">create an app password ↗</a>.</div>' +
             '<label>3. Paste the 16-letter app password' +
             '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false"></label>' +
-            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet Managed.</div>' +
+            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet credits.</div>' +
             '<details class="cc-help"><summary>Account help &amp; privacy</summary>' +
               '<div class="mc-hint">Both links use the address above. Work or school administrators can disable app passwords. StarNet uses IMAP and SMTP directly and never displays the saved password again. Remove the connection in Connected or revoke the app password in Google.</div>' +
               '<div class="mc-hint">' + esc(e.blurb) + '</div>' + origin +
@@ -1522,10 +1516,16 @@
         canva: 'Designs', linear: 'Issues & projects', stripe: 'Payments & invoices', asana: 'Tasks & projects',
         clickup: 'Tasks, docs & spaces'
       };
+      const failed = !!e.live && e.live.state === 'error';
       const warning = e.releaseDeferred || e.signInAvailable === false || e.signInHeld || e.unattendedSupported === false;
       // the row says what the service is for; how it is set up is on the key beside it
-      const about = brief[cardId] || e.blurb || chip[1];
-      const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service · ' + about : about;
+      const what = String(e.blurb || '').replace(/\s+(?:Needs .{1,40} sign-in \(OAuth\)|Paste (?:your|an?) .{1,40}|Sign in with Google to connect your account)\.$/, '');
+      // a long one stops at its first pause, not in the middle of a word; the hover tip and the opened card have all of it
+      const about = brief[cardId] || (what.length > 70 && (/^.{20,}?(?=\. | — |: | \()/.exec(what) || [])[0]) || what || chip[1];
+      // what CONNECTED says of it, when the station has just said so; else only that it is set up
+      const live = e.live && (e.live.enabled === false ? 'Switched off' : e.live.state === 'error' ? 'Not working'
+        : e.live.state === 'up' ? 'Connected' + (e.live.toolCount ? ' · ' + e.live.toolCount + ' tool' + (e.live.toolCount === 1 ? '' : 's') : '') : '');
+      const note = warning ? chip[1] : e.installed ? live || 'Setup saved' : e.local ? 'Local service · ' + about : about;
       const codeSignIn = e.deviceFlow && !warning && !e.installed;
       const name = e.id === 'gmail-app-password' && !e.installed ? 'Gmail' : e.name;
       return '<div class="cc-card' + (e.installed ? ' cc-on' : '') + '" data-id="' + esc(cardId) + '"' + alias +
@@ -1536,10 +1536,9 @@
             platformMeta + '</div>' : '') +
           '<details class="cc-details"><summary aria-label="Connection details for ' + esc(e.name) + ' — ' + esc(note) + '">' +
             '<span class="cc-head">' + ccSeal(e) + '<span class="cc-identity"><b>' + esc(name) + '</b></span></span>' +
-            '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '" data-tip="' + esc(note) + '">' + esc(note) + '</span></summary>' +
+            '<span class="cc-brief' + (warning || failed ? ' cc-warning' : '') + '" data-tip="' + esc(note === about && !brief[cardId] ? what || note : note) + '">' + esc(note) + '</span></summary>' +
             '<div class="cc-details-body">' +
-              (codeSignIn ? '' : '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>') +
-              '<div class="cc-blurb">' + esc(e.blurb) + '</div>' +
+              '<div class="cc-blurb">' + esc(codeSignIn ? e.blurb : what) + '</div>' +
               (codeSignIn && e.blurb ? '' : '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>') +
               clientField + presets + platformMeta + '<div class="cc-source">' + origin + home + '</div>' +
             '</div>' + keyField + '</details>' +
@@ -1558,6 +1557,7 @@
           return alternate ? '<div class="cc-service">' + ccCard(e, i) + ccCard(alternate, i, true) + '</div>' : ccCard(e, i);
         }).join('') + '</div></details>';
     }
+    const ccReplaced = e => !!(e.signInHeld && e.useInstead && !e.installed);
     // Editorial picks, not a claim about measured customer usage. Move rather than duplicate
     // cards so sign-in progress, search results and saved-service counts have one owner.
     function ccPopularGroups(groups) {
@@ -1572,7 +1572,8 @@
       try {
         const pair = await Promise.all([
           Harness.api.get('/api/connectors/catalog'),
-          Harness.api.get('/api/servicekeys/catalog')
+          Harness.api.get('/api/servicekeys/catalog'),
+          Harness.api.get('/api/connectors').catch(() => null)   // only says more about a saved service: without it a row says "Setup saved"
         ]);
         const j = pair[0] || {}, keyed = pair[1] || {};
         // A platform API is catalog-worthy but it is NOT an MCP connector. Normalize only the card grammar;
@@ -1591,6 +1592,7 @@
         const groups = [];
         ccAlternatives = new Map();
         const connections = ((j && j.groups) || []).flatMap(g => g.connectors || []);
+        for (const c of (pair[2] && pair[2].connectors) || []) { const e = connections.find(x => x.id === c.id); if (e) e.live = c; }
         const serviceName = value => String(value || '').trim().toLowerCase();
         for (const group of platformGroups) {
           group.connectors = group.connectors.filter(platform => {
@@ -1606,13 +1608,15 @@
           out.connectors.push.apply(out.connectors, g.connectors || []);
         }
         ccCache = groups.flatMap(g => g.connectors).concat([...ccAlternatives.values()]);
+        // a sign-in Google blocks, with another connection that works (Gmail): its only key opened that one's card, so only that one is listed
+        for (const g of groups) g.connectors = g.connectors.filter(e => !ccReplaced(e));
         ccListEl.innerHTML = ccPopularGroups(groups).map(ccGroupHTML).join('') || '<div class="mc-detail">catalog is empty.</div>';
         for (const id of ccSaid.keys()) ccSayPaint(id);
         ccApplyFilter();   // a refresh re-renders every card, so re-assert the active tier filter
         const search = body.querySelector('.con-search-in');
         if (search && search.value.trim()) search.dispatchEvent(new Event('input', { bubbles: true }));
         if (ccJumpPending) {
-          const jid = ccJumpPending; ccJumpPending = null;
+          const asked = ccEntry(ccJumpPending), jid = asked && ccReplaced(asked) ? asked.useInstead : ccJumpPending; ccJumpPending = null;
           const card = ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(jid) : jid) + '"]');
           if (card) { if (card.hidden) ccSetFilter('all'); ccFlash(card); }
           else { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ "' + jid + '" is not in the catalog'; }
@@ -1971,22 +1975,6 @@
         }
         if (!token) { sfx('bad'); const out = ccSay(id); out.classList.remove('ok'); out.textContent = 'paste the API key first'; return; }
         btn.disabled = true; await ccInstall(id, token);
-      }
-      else if (act === 'use') {
-        // a sign-in Google blocks: go to the card that works and open its setup (Gmail -> the app-password form)
-        const useId = btn.dataset.use;
-        const target = ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(useId) : useId) + '"]');
-        if (!target) { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ the "' + useId + '" connector is not in the catalog'; sfx('bad'); return; }
-        clearCatalogSearch();
-        if (target.hidden) ccSetFilter('all');
-        ccFlash(target);
-        const wrap = target.querySelector('.cc-key');
-        const keyBtn = target.querySelector('button[data-cc-act="key"]');
-        if (wrap && keyBtn && wrap.style.display === 'none') keyBtn.click();   // a closed form's first tap only reveals it, never submits
-        const e = ccEntry(id);
-        const out = ccSay(useId);   // the view has gone to that card
-        out.classList.remove('ok'); out.textContent = (e && e.signInMessage) || '';
-        sfx('tick');
       }
       else if (act === 'signin') { btn.disabled = true; await ccSignIn(id); btn.disabled = false; }
       else if (act === 'signin-cancel') { ccCancelSignIn(id); }

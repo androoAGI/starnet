@@ -203,7 +203,7 @@ function fakeStack(tools) {
   A.ok(/data-cc-act="signin"/.test(station) && /function ccSignIn/.test(station), 'oauth connectors get a live SIGN IN button + handler');
   A.ok(/action = e\.url/.test(station), 'an oauth entry with no endpoint is NOT shown as sign-in-able (no dead button — truthful telemetry)');
   A.ok(!/data-cc-act="oclient"|data-cc-oclientid|data-cc-oclientsecret/.test(station), 'customers never see Google developer credential fields');
-  A.ok(/signInAvailable/.test(station) && /GOOGLE SIGN-IN UNAVAILABLE/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
+  A.ok(/signInAvailable/.test(station) && /'DEFERRED' : 'UNAVAILABLE'/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
   A.ok(!/\/api\/connectors\/oauth\/client/.test(station), 'customer UI never saves an OAuth application registration');
   // url-less oauth entries with an aggregator route get a LIVE "VIA <name>" jump, never a mute disabled button
   A.ok(/data-cc-act="via"/.test(station) && /data-via=/.test(station), 'url-less oauth entries with `via` get a live VIA jump button');
@@ -244,8 +244,8 @@ function fakeStack(tools) {
   const disclosure = gmail.slice(gmail.indexOf('<details class="cc-details">'), gmail.indexOf('</details>'));
   A.ok(disclosure.includes('data-cc-addr=') && disclosure.includes('data-cc-key='), 'Gmail summary owns both setup inputs');
   A.eq((disclosure.match(/data-g-acct=/g) || []).length, 2, 'both Google steps use the chosen account');
-  A.ok(disclosure.indexOf('never sent to StarNet Managed') > 0 &&
-    disclosure.indexOf('never sent to StarNet Managed') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
+  A.ok(disclosure.indexOf('never sent to StarNet credits') > 0 &&
+    disclosure.indexOf('never sent to StarNet credits') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
   const platform = { id: 'github', name: 'GitHub', catalogId: 'platform:github', platformApi: true, authType: 'apikey', envVar: 'GITHUB_API_KEY' };
   const renderGroup = vm.runInNewContext('(' + A.fnBody(station, 'function ccGroupHTML(') + ')', {
     ccCard: renderCatalog, esc: String, ccDefaultOpen: () => true, ccAlternatives: new Map([['github', platform]])
@@ -440,6 +440,16 @@ function fakeStack(tools) {
     'a service row says what the service is for, whole in its hover tip and its spoken words, never "sign in" beside a key that says SIGN IN');
   A.ok(/>Local service · Runs beside you<\/span>/.test(renderCatalog({ id: 'loc', name: 'Loc', local: true, blurb: 'Runs beside you' })), 'a local service says both');
   A.ok(/>Setup saved<\/span>/.test(savedCard), 'a saved one still says it is saved');
+  const long = 'Search your Fireflies meeting transcripts, summaries, and action items.', needs = renderCatalog({ id: 'fireflies', name: 'Fireflies', authType: 'oauth', url: 'x', blurb: long + ' Needs Fireflies sign-in (OAuth).' });
+  A.ok(!/Needs Fireflies/.test(needs) && needs.includes('<div class="cc-blurb">' + long + '</div>'), 'how it is set up is on its key, not a second time in the line and the opened card');
+  const shot = renderCatalog({ id: 'px', name: 'Px', authType: 'none', url: 'x', blurb: 'Templated image and design rendering at scale — product mockups, social graphics, thumbnails.' });
+  A.ok(/ — product mockups, social graphics, thumbnails\.">Templated image and design rendering at scale<\/span>/.test(shot), 'a long line ends at its first pause, all of it in the hover tip');
+  const liveCard = live => renderCatalog({ id: 'exa', name: 'Exa', installed: true, blurb: 'Search', live });
+  A.ok(/>Connected · 3 tools<\/span>/.test(liveCard({ state: 'up', enabled: true, toolCount: 3 })) && /cc-warning"[^>]*>Not working<\/span>/.test(liveCard({ state: 'error', enabled: true })) && />Switched off<\/span>/.test(liveCard({ state: 'down', enabled: false })) && />Setup saved<\/span>/.test(liveCard({ state: 'connecting', enabled: true })),
+    'YOUR SERVICES says which one works and which does not, as CONNECTED does');
+  const away = renderService({ id: 'stripe', label: 'Stripe', enabled: true, state: 'error', detail: 'connector request failed: fetch failed [ENETUNREACH]', url: 'x' }, 0), refusal = renderService({ id: 'z', label: 'Zapier', enabled: true, state: 'error', detail: 'The key was refused (401)', url: 'x' }, 0);
+  A.ok(away.indexOf('<div class="mc-summary">Stripe could not be reached. Check your internet connection, then press RELOAD.</div>') > 0 && away.indexOf('[ENETUNREACH]') > away.indexOf('<details'), 'a service that could not be reached says so and what to do; the raw line stays in its details');
+  A.ok(refusal.includes('<div class="mc-summary">The key was refused (401)</div>') && refusal.split('The key was refused').length === 2, 'the service\'s own answer stands in the open, once');
   const lift = (head, ctx) => vm.runInNewContext('(' + A.fnBody(station, head) + ')', ctx);
   for (const read of [async () => { throw new Error('away'); }, async () => ({ connectors: [] })]) {
     let platforms = 0, again = null; const el = {};
