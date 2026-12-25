@@ -167,8 +167,13 @@ A.eq([399, 469, 470, 679, 680, 1500].map(desk().api.layout), ['', '', 'mid', 'mi
       pull(...at) { const x = pad() + crew() + 4, from = crew(); on.crew.pointerdown(p(x)); for (const w of at) { on.crew.pointermove(p(x + w - from)); boxes(); } on.crew.pointerup(p(x + at[at.length - 1] - from)); boxes(); return this.now(); },
       fold(away) { env.away = away; boxes(); return this.now(); }, expand() { on.expand(); boxes(); on.expand(); boxes(); return this.now(); },
       again() { return cab({ win: env.win, high: env.high, saved: Object.fromEntries(store) }).now(); },
+      holds(el, taken) { box.document.activeElement = el; els['crew-resizer'].focus = taken; },
       room() { said(); return this.now(); }, window(w, h = env.high) { env.win = w; env.high = h; said(); return this.now(); }, saved: () => Object.fromEntries(store) };
   };
+  { // Whoever is typing goes on typing while the edge is moved. (The words after it went nowhere.)
+    const at = { typing: {} }, k = cab(), kept = []; k.holds(at.typing, () => kept.push('taken')); k.pull(330); k.holds(null, () => kept.push('free')); k.pull(300);
+    A.eq(kept, ['free'], 'the edge takes the keyboard only when nobody has it');
+  }
   const c = cab();
   A.eq(c.now(), [225, 547, 486], 'the app opens 1280 wide: the laptop frame, and nothing sized by anyone');
   A.eq(c.open(), [772, 0, 486], 'Session Overview there covers the station and leaves COMMS its own width (it lost 9 px)');
@@ -177,7 +182,11 @@ A.eq([399, 469, 470, 679, 680, 1500].map(desk().api.layout), ['', '', 'mid', 'mi
   const hand = cab({ win: 390, high: 844, saved: { 'starnet.crewrail.w': '400', 'starnet.crewrail.stop': 'wide' } });
   hand.open(); A.eq(hand.saved(), { 'starnet.crewrail.w': '400', 'starnet.crewrail.stop': 'wide' }, 'in a window the size of a phone nothing opens wide, and the width of the desk is not touched');
   c.open();
-  A.eq([c.window(1920, 1032), c.back()], [[1520, 0, 360], [232, 1288, 360]], 'a larger window gives both edges the widths they have there');
+  A.eq([c.window(1300), c.again()].map(v => v[1]), [0, 0], 'it still covers the station in a window that is only a little larger, and after a restart');
+  A.eq([c.window(1920, 1032), c.again(), c.window(1280, 832)], [[840, 680, 360], [840, 680, 360], [772, 0, 486]], 'a window with room for both shows the station again, and a small one covers it again');
+  const mine = cab(); for (let i = 0; i < 4; i++) mine.key('ArrowRight');
+  A.eq([mine.now(), mine.window(1920, 1032)], [[772, 0, 486], [1520, 0, 360]], 'pulled over the station by hand, it covers it in every window');
+  A.eq([c.window(1920, 1032), c.back()], [[840, 680, 360], [232, 1288, 360]], 'a larger window gives both edges the widths they have there');
   A.eq([c.window(1280, 832), c.now()].map(v => v[2]), [486, 486], 'and a smaller one again');
   for (const [win, high] of [[1280, 832], [1366, 720], [1440, 860], [1536, 816], [1920, 860], [1920, 1032], [2560, 1400]]) for (const chat of [0, 420, 665, 977]) {
     const d = cab({ win, high, saved: chat ? { 'starnet.chatw': String(chat) } : {} }), first = d.now(), seen = [];
@@ -305,14 +314,14 @@ const RAIL = readFrontendFile('app/crewrail.js');
     document: { createElement: () => { const n = { remove() { if (this.parentNode) this.parentNode.kids = this.parentNode.kids.filter(x => x !== this); this.parentNode = null; }, get isConnected() { return !!this.parentNode; } }; made.push(n); return n; } } };
   const picture = vm.runInNewContext(functionSourceIn(RAIL, 'picture') + '\npicture', env);
   const file = { aid: 'nova', rid: 'r1', path: 'poster.png' }, nova = card(), kai = card();
-  const draw = () => { picture(nova, 'nova/g1', file); picture(kai, 'kai/g1', file); };
+  const here = () => true, draw = () => { picture(nova, 'nova/g1', file, here); picture(kai, 'kai/g1', file, here); };
   draw(); made.forEach(n => n.onload()); draw();
   A.eq([nova.kids.length, kai.kids.length, made.length], [1, 1, 2], 'both members of a group show the picture their chat made');
   const again = card(); picture(again, 'nova/g1', file);
   A.ok(again.kids[0] === made[0] && loads.length === 2, 'and a card that is drawn again takes the same picture along, not a second load');
   picture(again, 'nova/g1', null);
   A.ok(!again.classList.own.has('cf-has'), 'a chat without a picture leaves no empty frame');
-  A.ok(/picture\(row,d\.id\+'\/'\+id,m\.file\);/.test(functionSourceIn(RAIL, 'dress')) && /const entry=\{id,root,/.test(functionSourceIn(RAIL, 'drawer')), 'the list asks for it per agent and chat');
+  A.ok(/picture\(row,d\.id\+'\/'\+id,m\.file,/.test(functionSourceIn(RAIL, 'dress')) && /const entry=\{id,root,/.test(functionSourceIn(RAIL, 'drawer')), 'the list asks for it per agent and chat');
 }
 {
   // A search among the cards finds what the names find, says what the names say and opens what the names open.
@@ -414,8 +423,21 @@ const RAIL = readFrontendFile('app/crewrail.js');
     const picture = vm.runInNewContext(functionSourceIn(RAIL, 'picture') + '\npicture', { pics: new Map(), sync() {}, Date: { now: () => now }, ContextStrip: { image },
       document: { createElement: () => { const n = { remove() {}, isConnected: true, set src(v) { n.url = v; n.onload(); } }; nodes.push(n); return n; } } });
     const marks = new Set(), row = { append() {}, classList: { toggle: (c, on) => (on ? marks.add(c) : marks.delete(c)) } };
-    return { asked, nodes, marks, until(t) { for (; now <= t; now += 1000) picture(row, 'nova/a', { aid: 'nova', rid: 'r', path: 'a.png' }); } };
+    return { asked, nodes, marks, until(t) { for (; now <= t; now += 1000) picture(row, 'nova/a', { aid: 'nova', rid: 'r', path: 'a.png' }, () => true); } };
   };
+  { // Two hundred pictures in one list (an open shelf, a search): only the cards in sight read theirs, each once, and none is forgotten while it is listed.
+    let now = 0; const loads = [], waiting = [];
+    const card = i => ({ i, kids: 0, append(n) { this.kids++; n.isConnected = true; n.parentNode = this; }, classList: { toggle() {} } });
+    const picture = vm.runInNewContext(functionSourceIn(RAIL, 'picture') + '\npicture', { pics: new Map(), sync() {}, Date: { now: () => now },
+      ContextStrip: { image: f => { loads.push(f.path); return { then(go) { waiting.push(() => go('blob:' + f.path)); return { catch() {} }; } }; } },
+      document: { createElement: () => ({ remove() {}, isConnected: false, set src(v) { this.onload(); } }) } });
+    const list = Array.from({ length: 200 }, (_, i) => card(i)); let far = 100;
+    const pass = () => { for (const row of list) picture(row, 'nova/' + row.i, { aid: 'nova', rid: 'r', path: row.i + '.png' }, () => row.i < far); now += 1000; };
+    for (let i = 0; i < 4; i++) pass(); waiting.splice(0).forEach(go => go()); for (let i = 0; i < 4; i++) pass();
+    A.eq([loads.length, new Set(loads).size, list.filter(r => r.kids).length], [100, 100, 100], 'a hundred cards in sight: a hundred reads and a hundred pictures (it was none, read again and again)');
+    far = 200; pass(); waiting.splice(0).forEach(go => go()); pass(); pass();
+    A.eq([loads.length, list.every(r => r.kids === 1)], [200, true], 'the others read theirs once they are scrolled to');
+  }
   const never = rig(() => false); never.until(200000);
   A.eq(never.asked, [0, 31000, 92000], 'a missing picture is asked of the station again, and not every second');
   const late = rig(t => t >= 10000); late.until(200000);
@@ -542,7 +564,7 @@ A.ok(HTML.indexOf('css/crew-metal.css') > 0 && HTML.indexOf('css/crew-wide.css')
 { // the seam: its tip and its grip
   const SEAM = read('app/leftrail.js');
   A.ok(/id="crew-resizer"[\s\S]{0,400}?col-resizer-grip[^>]*data-tip-host/.test(read('index.html')), 'the tip of the seam stands at its grip');
-  A.eq([/classList\.add\('crew-held', 'crew-hand'\)/.test(SEAM), (SEAM.match(/classList\.remove\('crew-hand'\)/g) || []).length], [true, 2], 'a grip the hand let go rests, and lights for the keyboard');
+  A.eq([/at === seam\) \{ seam\.classList\.add\('crew-hand'\); seam\.focus\(/.test(SEAM), (SEAM.match(/classList\.remove\('crew-hand'\)/g) || []).length], [true, 2], 'a grip the hand let go rests, and lights for the keyboard');
   A.ok(/grid-template-columns: calc\(var\(--crew-w, 232px\) \* var\(--cz\)\) minmax\(0,1fr\)/.test(read('css/app.css')), 'a covered station takes no room at all');
 }
 { // each extra part of a card takes one line from the reply: the text never runs into the key, the check or the runs under it

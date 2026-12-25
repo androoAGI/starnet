@@ -422,12 +422,13 @@
     fitted = frameNow();
   }
   // The width a choice has in THIS window. A smaller window never hides the station by itself: cards that would cover it
-  // fold to the last replies, then to the names, and come back with the window. Only "full" means to cover it.
+  // fold to the last replies, then to the names, and come back with the window. Only "full" means to cover it,
+  // and "over" (Session Overview in a window with no room for both) does so until there is room.
   function widthOf(kind) {
     const f = full(), room = shared() - chatWidth();
     if (!desk()) kind = '';
-    if (kind === 'full' && f >= MID) return f;
-    if (kind === 'wide' && room - cards(f) >= SHUT) return cards(f);
+    if ((kind === 'wide' || kind === 'over') && room - cards(f) >= SHUT) return cards(f);
+    if ((kind === 'full' || kind === 'over') && f >= MID) return f;
     if (kind && room - MEDIUM >= SHUT) return MEDIUM;
     return saved() ? Math.max(WMIN, Math.min(freeMax(), saved())) : 0;
   }
@@ -501,15 +502,16 @@
     if (!desk()) return;   // a phone's drawer has no cards, and its width is not the one to come back to
     const all = stops();
     if (layout(width()) === 'wide') { if (done) done(); return; }
-    go(all.find(s => s.kind === 'wide') || all[all.length - 1], done);
+    const s = all.find(s => s.kind === 'wide') || all[all.length - 1];
+    go(s.kind === 'full' ? { kind: 'over', w: s.w } : s, done);   // it covers the station because this window has no room for both
   }
   // COMMS was given another width by its own seam. The panel stays, unless its cards would leave a sliver of station (they
   // cover it, as they do when the panel itself is dragged there) or COMMS needs the room back.
   function beside() {
     if (!shows()) return;
     const w = width(), left = shared() - chatWidth() - w;
-    if (left < -2 || (layout(w) === 'wide' && left < SHUT && (left > 2 || stop !== 'full'))) { go(nearest(w)); return; }
-    if (stop === 'full' && left >= SHUT) rest(layout(w) || 'wide');   // the station was let back in: a later window keeps it in view
+    if (left < -2 || (layout(w) === 'wide' && left < SHUT && (left > 2 || (stop !== 'full' && stop !== 'over')))) { go(nearest(w)); return; }
+    if ((stop === 'full' || stop === 'over') && left >= SHUT) rest(layout(w) || 'wide');   // the station was let back in: a later window keeps it in view
     fitted = frameNow();
     store.set(HKEY, Math.abs(w - (widthOf(stop) || designed())) < 2 ? '' : fitted + ' ' + w);
     say(w);
@@ -528,11 +530,14 @@
     const w = width();
     dragging = true; moved = false; downX = e.clientX; grab = e.clientX - w; pendingW = null;
     document.body.classList.add('col-resizing');
-    seam.classList.add('crew-held', 'crew-hand');   // crew-hand: the focus below came from the hand, so the grip rests when it leaves
+    seam.classList.add('crew-held');
     try { seam.setPointerCapture(e.pointerId); } catch (_) {}
     say(w);
     e.preventDefault();
-    seam.focus({ preventScroll: true });
+    // Whoever was typing goes on typing. With the keyboard nowhere, the arrows go on from here; crew-hand: that focus came
+    // from the hand, so the grip rests when it leaves.
+    const at = document.activeElement;
+    if (!at || at === document.body || at === seam) { seam.classList.add('crew-hand'); seam.focus({ preventScroll: true }); }
   });
   seam.addEventListener('pointermove', e => {
     if (!dragging) return;

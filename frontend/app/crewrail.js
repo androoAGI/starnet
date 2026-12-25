@@ -704,6 +704,9 @@ const CrewRail = (() => {
     }
     // "Failed" stands where the age would be. A touch screen has the options key there, and the shelf says Archived or Shipped.
     const worded=!shelf && !matchMedia('(hover: none)').matches;
+    // Only cards near what is on the screen read their picture. The rest follow within a second of being scrolled to.
+    const near=node=>{const r=node.getBoundingClientRect();return r.bottom>-300 && r.top<innerHeight+300;};
+    let sight;
     for(const row of rows) {
       const id=row.dataset.id || row.dataset.session, w=id && Workstreams.get(id);
       if(!w || row.classList.contains('renaming')) continue;
@@ -714,23 +717,23 @@ const CrewRail = (() => {
       put(row,'cf-go',waits?(d.tags?.get(id)==='Question'?'Answer ›':'Review ›'):'');
       put(row,'cf-note',size==='wide' && !waits && m.check!=null?(m.check?'✓ Check passed':'Check failed'):'');
       row.classList.toggle('cf-asks',!!waits);
-      picture(row,d.id+'/'+id,m.file);
+      picture(row,d.id+'/'+id,m.file,()=>(sight??=near(d.root)) && near(row));
     }
   }
   // A list is drawn again on every change. The picture is the same node throughout, so it never flashes or loads twice.
   // A group chat stands under each of its members, so each of those cards has a node of its own (spot = the agent and the chat).
-  function picture(row,spot,f) {
+  function picture(row,spot,f,near) {
     const key=f?JSON.stringify([f.aid,f.rid,f.root,f.path,!!f.live]):'';
     let p=pics.get(spot);
     let wait=30000, again=0;
     if(p && p.key!==key) {p.node.remove();pics.delete(spot);p=null;}
     else if(p?.again && Date.now()>p.again) {wait=p.wait*2;again=p.asked+1;pics.delete(spot);p=null;}   // it did not come: asked again, less and less often
-    if(!f) {row.classList.toggle('cf-has',false);return;}
+    if(!f || (!p && !near())) {row.classList.toggle('cf-has',false);return;}
     if(!p) {
       const node=document.createElement('img');
       node.className='cf-pic';node.alt='';node.decoding='async';node.draggable=false;
       p={key,node,ready:false,wait,asked:again,again:0};
-      for(const [id,old] of pics) if(pics.size>=80 && !old.node.isConnected) pics.delete(id);
+      for(const [id,old] of pics) if(pics.size>=80 && !old.node.isConnected && Date.now()-old.seen>5000) pics.delete(id);   // never one that is still asked for: it would be read again and again
       pics.set(spot,p);
       const mine=p;
       node.onload=()=>{mine.ready=true;sync();};
@@ -738,6 +741,7 @@ const CrewRail = (() => {
       node.onerror=missed;
       ContextStrip.image(f,again).then(url=>{if(url) node.src=url; else missed();}).catch(missed);
     }
+    p.seen=Date.now();
     if(p.ready && p.node.parentNode!==row) row.append(p.node);
     row.classList.toggle('cf-has',p.ready);
   }
