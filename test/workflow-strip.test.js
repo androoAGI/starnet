@@ -549,9 +549,8 @@ async function exerciseStrip() {
     const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=()=>view().lines.find(l=>l.key===id);
     const runs=line().steps.map(s=>({agentId:s.agentId,dockId:s.id,runId:'run-'+s.brief.slice(0,4),reason:'done',state:'done'}));
     const job={line:id,id:'job',status:'delivered',streamId:'thread',output:'Done',text:'Read the news',runs:runs.slice().reverse()};
-    let answer={runs:[]}, wait=null;
     const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,open:v=>Object.assign(state,v),web:t=>/news/.test(t),
-      loadJob:async()=>job,get:async url=>{await wait;return {status:200,j:url.includes('transcript')?{turns:[]}:url.includes('line-jobs')?{jobs:[job]}:answer};}});
+      loadJob:async()=>job,get:async url=>({status:200,j:url.includes('transcript')?{turns:[]}:url.includes('line-jobs')?{jobs:[job]}:{runs:[]}})});
     const settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
     const foot=()=>{const f=(work.html(view()).match(/<footer><span[^>]*class="([^"]*)">(.*?)<\/span>/)||[]).slice(1);return [f[1],f[0]];};
     work.loadLine(line(),0,true,'job');await settle();work.wire({querySelector:()=>node});await settle();
@@ -559,6 +558,46 @@ async function exerciseStrip() {
     state.msg={text:'Scheduled · News digest · every Friday at 4:30 PM'};
     assert.deepEqual(foot(),['Scheduled · News digest · every Friday at 4:30 PM. No web results verified.','ws-warn'],'what was just done comes first, the warning after it');
     state.msg=null;
+  }
+  // The room of a saved workflow was deleted (12-24). The page said "Workflow room · Unavailable" for good: only a workflow never saved could
+  // choose a room. And Until complete said "ORION won't run" of the very agent that runs, when the step before belonged to the same agent.
+  {
+    const model=env.WorldModel.create(JSON.parse(JSON.stringify(demo.save.doc.station))), routes=m('workroutes'), state={}, id='wf_'+'6'.repeat(24), goals=[];
+    const list=()=>model.rooms().filter(r=>r.kind!=='corridor').map(r=>({id:r.id,name:r.label||r.kind})), other=list().find(r=>r.id!==room && r.id!==model.doc().meta.spawnRoomId).id;
+    context.RoomScope={rooms:list,activeRoomObj:()=>list().find(r=>r.id===room)||null,activeRoomId:()=>room};
+    assert.ok(routes.change(model,env,{room:other,name:'Homeless',tasks:[{aid:'orion',text:'Research'},{aid:'orion',text:'Write'},{aid:'sage',text:'Check'}]},'saved',id).ok);
+    const view=()=>({st:model,lines:routes.lines(model,env.Pipeline)}), line=()=>view().lines.find(l=>l.key===id);
+    const work=context.module.exports.create({...ui,S:state,routes,floor:view,building:()=>false,open:v=>Object.assign(state,v),goal:g=>goals.push(g),loadJob:async()=>null,
+      get:async()=>({status:200,j:{jobs:[],runs:[]}})});
+    const html=()=>work.html(view()), settle=async()=>{for(let i=0;i<4;i++)await new Promise(setImmediate);};
+    work.loadLine(line(),1,true);await settle();
+    click(work,{pos:'1'});click(work,{strip:'goal'});
+    assert.deepEqual([goals[0].index,goals[0].previous],[1,''],'the same agent in the step before is not named as the one who will not run');
+    work.loadLine(line(),2,true);await settle();click(work,{pos:'2'});click(work,{strip:'goal'});
+    assert.equal(goals[1].previous,'ORION','another agent is');
+    const page=fs.readFileSync(require.resolve('../frontend/app/windows/loops'),'utf8'), said=source=>vm.runInNewContext(page.slice(page.indexOf('(source?.count>1'),page.indexOf(" +\n        (source ? '<details class=\"lp-method\">")),{source,esc:String});
+    assert.match(said(goals[0]),/>Step 2 only\. The other steps won’t run\. Paste any needed input below\.</);
+    assert.match(said(goals[1]),/>Step 3 only\. ORION won’t run\. Paste any needed input below\.</);
+    work.loadLine(line(),0,true);await settle();
+    assert.doesNotMatch(html(),/id="ws-room"/,'a saved workflow stays in its room');
+    assert.ok(model.removeRoom(other).ok);
+    for(let seat;(seat=model.homeWorkstation('sage'));) assert.ok(model.removeProp(seat.id).ok);
+    context.Workstation=m('workstation');
+    work.loadLine(line(),0,true);await settle();
+    assert.match(html(),/<select aria-label="Workflow room" id="ws-room"><option value="">Choose room<\/option>/,'its room is gone: the room menu of a new workflow stands there');
+    assert.match(html(),/ needs a desk\. Choose a room for this workflow first\./,'an agent without a desk: the room comes first');
+    assert.doesNotMatch(html(),/data-strip="place-desk"|desk in Choose room|in Unavailable/,'no key that cannot do anything, no menu word used as a room');
+    const menu={value:room};
+    work.wire({querySelector:()=>({...node,querySelector:q=>q==='#ws-room'?menu:null,querySelectorAll:()=>[]}),querySelectorAll:()=>[]});
+    menu.oninput();
+    assert.match(html(),new RegExp('<option value="'+room+'" selected>'),'the room that was picked stands in the menu');
+    assert.match(html(),/data-strip="place-desk"/,'and now the desk can be placed');
+    delete context.Workstation;
+    click(work,{strip:'save'});await settle();
+    assert.equal(line().route.row.room,room,'Save puts the workflow into the room that was picked');
+    assert.deepEqual(line().route.row.tasks.map(t=>t.text),['Research','Write','Check'],'with its steps');
+    assert.doesNotMatch(html(),/id="ws-room"|Unavailable/);
+    work.close();context.RoomScope=scope;
   }
   // A brand new hire can get a personal desk from the current step. No
   // silent move, new workflow, schedule, or run is part of this operation.

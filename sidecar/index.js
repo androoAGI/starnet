@@ -5882,7 +5882,7 @@ const apps = makeApps({
       const scan = cronGuard.scanRoutinePrompt(p.prompt);
       if (!scan.ok) return { ok: false, error: scan.error };
       let schedule;
-      try { schedule = parseCronScheduleOr400(p.schedule, Date.now(), (cur.schedule && cur.schedule.tz) || undefined); } catch (e) { return { ok: false, error: e.message }; }
+      try { schedule = parseCronScheduleOr400(p.schedule, Date.now(), (cur.schedule && cur.schedule.tz) || undefined, true); } catch (e) { return { ok: false, error: e.message }; }
       // GRANTS BIND TO THE APPROVED INSTRUCTION (routine.manage does the same): an app.schedule that rewrites a granted
       // routine's task drops its unattended grants — the Commander re-grants from SCHEDULES (QA 2026-10-02). Since review2 #2
       // that holds for the app window's own SAVE too, not only the crew's: this path has no desk confirmation to keep them.
@@ -18526,14 +18526,14 @@ function connectorSignInUnavailable(entry) {
 // parse a user-supplied schedule string into a stored schedule, or throw a 400-able Error. Rejects an
 // unparseable string (including impossible cron dates, AND an invalid IANA tz) before it can be persisted —
 // a typo'd tz fails the parse rather than silently firing on UTC (G4.1).
-function parseCronScheduleOr400(str, now, tz) {
+function parseCronScheduleOr400(str, now, tz, byAgent) {
   const opts = (tz != null && tz !== '') ? { tz: String(tz), defaultTz: CRON_HOST_TZ } : { defaultTz: CRON_HOST_TZ };
   const sched = cron.parseSchedule(String(str == null ? '' : str), now, opts);
   if (!sched) {
     const why = (opts && opts.tz != null && !cron.isValidTz(opts.tz))
       ? ('unknown timezone "' + opts.tz + '" — use an IANA zone like America/New_York')
       : /\bevery other\b|\bbi-?weekly\b|\bfortnight|\bevery (?:2|two|3|three|4|four) weeks\b|\btwice a month\b/i.test(String(str || ''))
-      ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am"), and tell the Commander which you chose'
+      ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am")' + (byAgent ? ', and tell the Commander which you chose' : '')
       : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\", a date with its time like \"2027-01-15 09:00\", or a cron like \"0 9 * * *\"" + (cron.ZONE_WORD.test(String(str || '')) ? '. Leave the time zone out: the time is read in ' + (tz || CRON_HOST_TZ) : '');
     const e = new Error(why); e.code = 400; throw e;
   }
@@ -19024,7 +19024,7 @@ async function createCronJobFromSpec(body, opts) {
     const scan = cronGuard.scanRoutinePrompt(body.prompt);
     if (!scan.ok) return out(400, { error: scan.error, blocked: scan.patternId });
   }
-  let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz, !(opts && (opts.commander || opts.person))); } catch (e) { return out(e.code || 400, { error: e.message }); }
   let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); }
   let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return out(e.code || 400, { error: e.message }); }
   try {
@@ -23563,7 +23563,7 @@ async function runOnceCore(o) {
       }
       // W6 MINT GATE (server authority): the target agent already runs this (or a near-identical) routine → do NOT
       // mint a second. Return the EXISTING job flagged `_duplicate` so the tool answers with the anti-retry line.
-      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
+      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone, true);
       const gate = mintGate(spec.agentId, spec.name, { schedule, prompt: spec.prompt, origin: spec.origin });
       if (gate.dup) return Object.assign({}, gate.dup, { _duplicate: true });
       if (gate.reason === 'declined') return { _declined: true, name: spec.name };
@@ -23621,7 +23621,7 @@ async function runOnceCore(o) {
       // The schedule STRING is parsed through the one shared parser (never a second implementation — "when does
       // this run" is exactly what a user trusts us on), carrying the optional tz the tool passed alongside it.
       if (Object.prototype.hasOwnProperty.call(patch, 'schedule')) {
-        next.schedule = parseCronScheduleOr400(patch.schedule, Date.now(), patch.timezone);
+        next.schedule = parseCronScheduleOr400(patch.schedule, Date.now(), patch.timezone, true);
       }
       let grantsCleared = [];
       await withCronWrite(jobs => {

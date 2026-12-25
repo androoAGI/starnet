@@ -35,7 +35,7 @@ function rig() {
   let clock = 1000;
   const said = [];
   const ctx = {
-    station: s, Pipeline: P, performance: { now: () => clock }, selectedRoomId: null, roomDelArmedAt: 0, sendCutArm: null,
+    station: s, WorldModel: WM, Pipeline: P, performance: { now: () => clock }, selectedRoomId: null, roomDelArmedAt: 0, sendCutArm: null,
     lineOfProp: () => null, lineNameOf: () => null, keepsHalls: fn => fn(), pushFlash() {}, vanishProp() {}, flashUndo() {},
     flashTip: (ev, msg) => said.push(String(msg)), sfx() {}, renderSelection() {}, setHint() {}
   };
