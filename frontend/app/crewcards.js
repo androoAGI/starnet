@@ -198,6 +198,19 @@
     requestAnimationFrame(step);
   }
 
+  // a run is over: agent.run.end / .error, or CrewClock.ended from StationUI.clearRunning, which knows a run this page stopped (its
+  // end never comes): the next job, sent at once, starts its own clock and step instead of wearing the stopped one's (12-24)
+  function end(p) {
+    const r = p && runs.get(String(p.runId));
+    if (!r) return;
+    // Ending one of several same-agent runs settles only the prompts explicitly owned by that run.
+    for (const [id, a] of asks) if (a.runId === String(p.runId)) closeAsk(id, Date.now());
+    runs.delete(String(p.runId));
+    // a run that ends with a prompt still open (stopped, failed) can no longer be waiting on you
+    if (![...runs.values()].some((x) => x.agentId === r.agentId)) for (const [k, a] of asks) if (a.agentId === r.agentId) asks.delete(k);
+    tick();
+  }
+
   function wire() {
     seatSummary();
     if (typeof U !== 'undefined' && U.bus) {
@@ -214,16 +227,6 @@
       });
       U.bus.on('agent.tool_call', (p) => { const r = p && runs.get(String(p.runId)); if (r && p.name) { r.tool = String(p.name); paint(); } });
       U.bus.on('agent.tool_result', (p) => { const r = p && runs.get(String(p.runId)); if (r) { r.tool = ''; paint(); } });
-      const end = (p) => {
-        const r = p && runs.get(String(p.runId));
-        if (!r) return;
-        // Ending one of several same-agent runs settles only the prompts explicitly owned by that run.
-        for (const [id, a] of asks) if (a.runId === String(p.runId)) closeAsk(id, Date.now());
-        runs.delete(String(p.runId));
-        // a run that ends with a prompt still open (stopped, failed) can no longer be waiting on you
-        if (![...runs.values()].some((x) => x.agentId === r.agentId)) for (const [k, a] of asks) if (a.agentId === r.agentId) asks.delete(k);
-        tick();
-      };
       U.bus.on('agent.run.end', end);
       U.bus.on('agent.run.error', end);
       // a delegated worker's ask names the worker (workerAgentId): its card says "needs your OK", not the lead's
@@ -247,6 +250,7 @@
   if (typeof window !== 'undefined') window.CrewClock = {
     elapsedOf: (agentId, now) => { const f = forAgent(String(agentId || ''), now || Date.now()); return f.start ? f.elapsed : null; },
     elapsedForRun,
+    ended: (runId) => end({ runId }),
     elapsedOfRun: (runId, now) => { const r = runs.get(String(runId || '')); return r ? runElapsed(r, openAskFrom(r.agentId), now || Date.now()) : null; },
     msToNextSecond: (now) => msToNextSecond(now || Date.now()),
     atNextTurn: (fn) => { if (typeof fn === 'function') turnListeners.push(fn); return true; },
