@@ -222,4 +222,14 @@ for (const finishRun of [undefined, () => { throw new Error('cleanup unavailable
   A.ok(!('cachedTokens' in L.record({ runId: 'c2', tokens: 1000 })), 'no cache reads, no key (old row shape)');
 }
 
+{ // a clock that stood a year ahead for a minute (12-24): what was spent then is spent once, not in every day until that date
+  const D = 86400000, T = Date.UTC(2026, 11, 24, 12), at = (ts, usd, more) => Object.assign({ runId: 'r' + ts, agentId: 'a', usd, tokens: 1, model: 'm', ts }, more);
+  const L = makeLedger({ io: fakeIo([at(T - 3 * D, 1), at(T - 7200000, 2), at(T + 366 * D, 4), at(T + 366 * D + 1000, 8, { aux: 'image-unknown-cost' }), at(T + 60000, 16)]), clock: { now: () => T } });
+  A.eq(L.usdForDay(T + 120000), 30, 'in the day it happened it counts');
+  A.eq(L.usdForDay(T + 60000 + D - 1), 28, 'as long as the charge that followed it');
+  A.eq([L.usdForDay(T + 60001 + D), L.usdForDay(T + 30 * D)], [0, 0], 'and no longer: a month on, the day limit is whole again');
+  A.eq([L.unknownImageWindow(T + 120000).times, L.unknownImageWindow(T + 30 * D).times], [[T + 60000], []], 'a picture nobody can price waits a day for its place, not a year');
+  A.eq(L.usdForDay(T + 366 * D + 5000), 12, 'when that date does come it counts by its date, as it always did');
+}
+
 A.report('ledger.test');
