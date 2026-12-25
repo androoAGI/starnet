@@ -189,10 +189,15 @@
   & #rt-list .mc-top b { color: var(--ph-bright); font-size: 19px; }
   & #rt-list .mc-url { color: var(--rt-muted); line-height: 1.25; }
   & #rt-list .mc-acts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
-  /* MANAGE stays where it was pressed and opens below, as Options & details does in the Task library */
-  & #rt-list .rt-manage { display: contents; }
-  & #rt-list .rt-manage::details-content { flex: 1 0 100%; }
-  & #rt-list .rt-manage:not([open])::details-content { display: none; }
+  & #rt-list .rt-manage { display: block; align-self: center; min-width: 0; }
+  & #rt-list .rt-manage[open] { flex: 1 0 100%; }
+  /* MANAGE stays where it was pressed and opens below, as Options & details does in the Task library.
+     A Mac before macOS 15.4 does not know ::details-content: there it opens on a line of its own, as above. */
+  @supports selector(details::details-content) {
+    & #rt-list .rt-manage { display: contents; }
+    & #rt-list .rt-manage::details-content { flex: 1 0 100%; }
+    & #rt-list .rt-manage:not([open])::details-content { display: none; }
+  }
   & #rt-list .rt-manage > summary { align-self: center; width: fit-content; cursor: pointer; color: var(--ph-bright); font-size: 16px; padding: 6px 10px; }
   & #rt-list .rt-manage > summary:hover { color: var(--ph-bright); }
   & #rt-list .rt-manage > .mc-acts { padding-block: 8px 2px; border-top: 1px solid var(--rt-line); margin: 0; }
