@@ -1952,7 +1952,10 @@ const WorkflowPanel = (() => {
     const isJoiner = p.t === 'joiner', isLoop = p.t === 'loop';
     const jnField = (id, label, min, max, step, val, ph) => '<label class="refit-field lb-field" for="' + id + '">' + label
       + '<input id="' + id + '" class="refit-num lb-num" type="number" min="' + min + '" max="' + max + '" step="' + step + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" /></label>';
-    const loopExits = isLoop ? H.loopExits(p.id) : [];
+    // each way out by the name the list beside it uses; one that ends at no step keeps its direction
+    const loopExits = isLoop ? H.loopExits(p.id).map(x => Object.assign({}, x, { label: laneName(f, x, true) })) : [];
+    const backTxt = done => { const b = loopExits.find(x => x.dir !== done); return b && b.kind === 'bay' ? 'Another pass goes back to ' + laneName(f, b, false) + '.' : H.loopBackTxt(loopExits, done); };
+    const exitTo = d => (loopExits.find(x => x.dir === d) || { label: d }).label;
     const loopMaxDef = (typeof Pipeline !== 'undefined' && Pipeline.LOOP_MAX_DEFAULT) || 5;
     const loopMaxCeil = (typeof Pipeline !== 'undefined' && Pipeline.LOOP_MAX_CEILING) || 20;
     const loopDoneCur = (p.done && loopExits.some(x => x.dir === p.done)) ? p.done : (loopExits[0] ? loopExits[0].dir : null);
@@ -1965,7 +1968,7 @@ const WorkflowPanel = (() => {
       ? '<section class="wf-sec"><h3><span class="n">LOOP</span>Where should finished work go?</h3><div class="wf-mode">' + (H.machineDiagram ? H.machineDiagram('loop') : '') + '<p>The loop sends work <b>back</b> to an earlier step for another pass, until the reviewer approves it or the passes run out, then sends it <b>on</b>.</p></div>'
         + (loopExits.length
             ? '<div class="wf-chips loop-exits" id="loop-exits">' + loopExits.map(x => '<button type="button" class="bb sm loop-exit' + (x.dir === loopDoneCur ? ' active' : '') + '" data-dir="' + x.dir + '">' + esc(x.label) + '</button>').join('') + '</div>'
-              + '<div class="wf-help" id="loop-back">' + esc(H.loopBackTxt(loopExits, loopDoneCur)) + '</div>'
+              + '<div class="wf-help" id="loop-back">' + esc(backTxt(loopDoneCur)) + '</div>'
             : '<div class="wf-warnline">Add two outgoing belts first: one to the next step and one back to an earlier step.</div>')
         + '</section><section class="wf-sec"><h3>Limit the number of attempts</h3>'
         + jnField('loop-max', 'MAX PASSES', 1, loopMaxCeil, 1, p.maxIter ? String(p.maxIter) : '', String(loopMaxDef))
@@ -1976,7 +1979,7 @@ const WorkflowPanel = (() => {
         + '<p class="wf-help">Repeat while the result matches this type. Other results move on.</p><div class="wf-chips loop-when-row">'
         + [['code', 'CODE'], ['research', 'RESEARCH'], ['general', 'GENERAL']].map(([tag, lbl]) => '<button type="button" class="bb sm loop-when' + (p.when === tag ? ' sel' : '') + '" data-tag="' + tag + '">' + lbl + '</button>').join('')
         + '</div></details>'
-        + '<div class="wf-help" id="loop-note">' + esc(H.loopRuleTxt(p.when, p.maxIter || loopMaxDef)) + ' Blank max = ' + loopMaxDef + '.</div></section>'
+        + '<div class="wf-help" id="loop-note">' + esc(H.loopRuleTxt(p.when, p.maxIter || loopMaxDef)) + ' MAX PASSES left blank is ' + loopMaxDef + '.</div></section>'
         + (H.lineEdit ? '<section class="wf-sec wf-shape"><h3>Shape the line</h3><div class="wf-chips">'
           + editBtn('removeLoop', p.id, { id: p.id }, '✕ REMOVE THE REVIEW', 'the LOOP gate and the REVIEWER it came with go; the step they reviewed hands straight on')
           + '</div></section>' : '')
@@ -1986,7 +1989,9 @@ const WorkflowPanel = (() => {
     const jnTimeout = $('#jn-timeout'), jnNote = $('#jn-note');
     const loopMax = $('#loop-max'), loopNote = $('#loop-note'), loopBackEl = $('#loop-back');
     const gate = { done: loopDoneCur, when: p.when || null };
-    let gateSaved = JSON.stringify(isJoiner ? { timeoutMin: p.timeoutMin || null } : { maxIter: p.maxIter || null, done: p.done || null, when: p.when || null });
+    const asSaved = c => JSON.stringify(isJoiner ? { timeoutMin: c.timeoutMin || null } : { maxIter: c.maxIter || null, done: c.done || null, when: c.when || null });
+    const showSaved = c => { if (jnTimeout) jnTimeout.value = c.timeoutMin ? String(c.timeoutMin) : ''; if (loopMax) loopMax.value = c.maxIter ? String(c.maxIter) : ''; };
+    let gateSaved = asSaved(isLoop ? Object.assign({}, p, { done: loopDoneCur }) : p);   // (a LOOP with no exit picked leaves on the one lit here)
     const saveGate = () => {
       if (!prop(p.id) || typeof H.station().configureJunction !== 'function') return;
       const cfg = {};
@@ -1997,22 +2002,20 @@ const WorkflowPanel = (() => {
         if (gate.when) cfg.when = gate.when;
         if (p.onSpent) cfg.onSpent = p.onSpent;   // the gate's policy when its passes run out is not edited here, but a save replaces the settings wholesale: it names what the gate already says
       }
+      // left as it was (DONE, a click past the field): nothing is written, so UNDO gets no empty step and REDO keeps what it held
+      if (asSaved(cfg) === gateSaved) { showSaved(cfg); return; }
       const res = H.station().configureJunction(p.id, Object.keys(cfg).length ? cfg : null);
       if (!res || !res.ok) { H.sfx('bad'); return; }
-      if (jnTimeout) jnTimeout.value = res.timeoutMin ? String(res.timeoutMin) : '';
-      if (loopMax) loopMax.value = res.maxIter ? String(res.maxIter) : '';
-      const next = JSON.stringify(isJoiner ? { timeoutMin: res.timeoutMin || null } : { maxIter: res.maxIter || null, done: res.done || null, when: res.when || null });
-      if (next === gateSaved) return;
-      gateSaved = next; H.sfx('click');
+      showSaved(res); gateSaved = asSaved(res); H.sfx('click');
       const said = isJoiner
         ? (res.timeoutMin ? '✓ saved — waits ' + res.timeoutMin + ' min, then releases partial' : '✓ saved — station default (10 min), then releases partial')
-        : '✓ saved — ' + H.loopRuleTxt(res.when, res.maxIter || loopMaxDef) + (res.done ? ' DONE on ' + res.done + '.' : '');
+        : '✓ saved — ' + H.loopRuleTxt(res.when, res.maxIter || loopMaxDef) + (res.done ? ' Finished work goes ' + exitTo(res.done) + '.' : '');
       if (isJoiner && jnNote) jnNote.textContent = said;
       if (isLoop && loopNote) loopNote.textContent = said;
       // THE WRONG DONE LANE IS A CYCLE: said HERE, on the field that caused it, with the lane that fixes it
       if (isLoop && loopNote && H.lineCycles()) {
         const onward = loopExits.find(x => x.dir !== (res.done || gate.done));
-        loopNote.textContent = '⚠ with DONE on ' + (res.done || gate.done) + ' the line goes round with no way out — it is refused until DONE points onward' + (onward ? ' (' + onward.label + ')' : '');
+        loopNote.textContent = '⚠ with finished work going ' + exitTo(res.done || gate.done) + ' the line goes round with no way out — it is refused until DONE points onward' + (onward ? ' (' + onward.label + ')' : '');
       }
       H.flashTip(isJoiner ? 'joiner timeout saved' : 'loop gate saved', true);
     };
@@ -2025,7 +2028,8 @@ const WorkflowPanel = (() => {
     $$('.loop-exit').forEach(b => b.onclick = () => {
       gate.done = b.dataset.dir;
       $$('.loop-exit').forEach(x => x.classList.toggle('active', x.dataset.dir === gate.done));
-      if (loopBackEl) loopBackEl.textContent = H.loopBackTxt(loopExits, gate.done);
+      if (loopBackEl) loopBackEl.textContent = backTxt(gate.done);
+      if ((prop(p.id) || {}).done !== gate.done) gateSaved = '';   // (a pick is written, even of the one that was lit by itself)
       saveGate();
     });
     $$('.loop-when').forEach(b => b.onclick = () => {
