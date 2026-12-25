@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const text=fs.readFileSync('frontend/app/stationui.js','utf8');
 const {money}=require('../frontend/js/util.js');
 const code=text.slice(text.indexOf('  const BG_KEYS ='),text.indexOf('  // MODELS panel'));
-const tick=()=>new Promise(r=>setImmediate(r));
+let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  for(const mode of ['healthy','unknown','failed','malformed']){
   const nodes=new Map(); const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',style:{},classList:{toggle(){}},addEventListener(k,fn){this[k]=fn;}});return nodes.get(id);};
@@ -28,7 +28,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
   vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
-   fmtUsd:n=>'$'+n,sfx(){},esc:String,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
+   fmtUsd:n=>'$'+n,sfx(){},esc:String,EasyUsage,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };
  // Withheld console codes and declined prompts need different next steps.
@@ -68,6 +68,35 @@ const tick=()=>new Promise(r=>setImmediate(r));
   f.value='2,50';node('#bg-save').click();await tick();assert.deepEqual(posts.pop(),['/api/budget/caps',{perRun:2.5,perDay:30}],'2,50 is two and a half');
   f.value='';node('#bg-perDay').value='25';node('#bg-save').click();await tick();
   assert.deepEqual(posts,[['/api/budget/caps',{perRun:null}]],'a really empty field is still no limit (here: back to the default, which is none)');
+ }
+ // ---- the answer to SAVE LIMITS stands under the button, often below the window's edge: seen either way; a number that is not in force never reads "set by you" (12-24) ----
+ {
+  const envDefaults={perRun:0,perAgent:0,perDay:25,global:0},st={caps:{...envDefaults,perRun:2},saved:{perRun:2},envDefaults,spentToday:0,lifetime:0,runs:0,accounting:{complete:true,durable:true}};
+  let ok=false;const {node}=harness(st,()=>ok?{...st,caps:{...envDefaults,perRun:5},saved:{perRun:5}}:{error:'Spending limit changes could not be confirmed on disk. Try saving again.'},()=>ok);
+  const msg=node('#budget-msg'),seen=[];msg.scrollIntoView=o=>seen.push([msg.textContent,o.block]);await tick();
+  const f=node('#bg-perRun'),whose=node('#bg-src-perRun');assert.equal(whose.textContent,'· set by you');
+  f.value='5';f.input();assert.equal(whose.textContent,'· not saved','a typed number is not in force yet');
+  node('#bg-save').click();await tick();
+  assert.deepEqual(seen.pop(),['Spending limit changes could not be confirmed on disk. Try saving again.','nearest'],'the refusal of the station is brought into view');
+  assert.deepEqual([f.value,whose.textContent],['5','· not saved'],'refused: the field does not call that number yours');
+  f.value='2';f.input();assert.equal(whose.textContent,'· set by you','the limit in force typed back is yours again');
+  ok=true;f.value='5';f.input();node('#bg-save').click();await tick();
+  assert.deepEqual(seen.pop(),['✓ limits saved & applied','nearest'],'and so is the yes');assert.equal(whose.textContent,'· set by you');
+ }
+ // ---- saved limits that could not be read (12-24): said on top of the page, with both ways on; NEEDS YOU holds it until limits are saved ----
+ {
+  const envDefaults={perRun:0,perAgent:0,perDay:25,global:0},st={caps:envDefaults,saved:{},envDefaults,capsLost:true,spentToday:0,lifetime:0,runs:0,accounting:{complete:true,durable:true}};
+  const bell=[];global.StationUI={waitingNotifKeys:k=>bell.filter(n=>n.key===k&&!n.done),notify:(text,cls,cat,o)=>bell.push({text,...o}),settleNotifs:k=>bell.forEach(n=>{if(n.key===k)n.done=true;})};
+  EasyUsage=require('../frontend/app/easy-usage.js');
+  const {node}=harness(st,()=>({...st,capsLost:false}));await tick();
+  const line=node('#budget-pools').children[0];
+  assert.match(line.textContent,/^Your saved spending limits could not be read\. The limits below are the built-in ones/);assert.match(line.textContent,/waits until you set your limits again, or press RESET TO DEFAULTS to keep these\.$/);
+  assert.equal(node('#bg-reset').style.display,'','RESET TO DEFAULTS is there, though nothing is saved');
+  assert.deepEqual(bell.map(n=>[n.kind,n.go.section,!!n.done]),[['needs','budget',false]],'one line in NEEDS YOU, and it opens USAGE');assert.match(bell[0].text,/could not be read\. Set them again in SETTINGS › USAGE/);
+  EasyUsage.limitsLost(st);assert.equal(bell.length,1,'said once while it waits');
+  node('#bg-reset').click();await tick();
+  assert.deepEqual([node('#budget-pools').children.length,node('#bg-reset').style.display,bell[0].done],[0,'none',true],'the built-in ones are chosen: nothing is left to say');
+  EasyUsage=undefined;delete global.StationUI;
  }
  // ---- one agent at its own limit has a line too, without a RESUME: the field on this page raises it ----
  {

@@ -115,6 +115,10 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.eq(j.nextRunAt, iso(T0 + 9 * HOUR), 're-armed one period after the last fire');
     A.ok(!/consecutive failures/.test(String(j.finalization && j.finalization.error)), 'no auto-pause note on its result');
     A.ok(/COUNT AS \$2\.00/.test(j.lastError), 'the record keeps the fire\'s own way out (lastError)');
+    // the saved limits themselves could not be read (12-24): the same pause under its own code, never a broken schedule
+    let lost = [intervalJob('r2', 'report')];
+    for (let k = 1; k <= 8; k++) lost = cronStore.markRun(lost, 'r2', paused('l' + k, { failureCode: 'spend_limits_unread' }), { now: T0 + k * HOUR });
+    A.eq([lost[0].enabled, lost[0].lastFailureCode, lost[0].consecutiveFailures], [true, 'spend_limits_unread', 0], 'eight fires held for lost limits: still on, no streak');
     // the streak stands exactly as it was: a spend pause between real failures neither counts nor clears them
     let m = [intervalJob('r2', 'report')];
     const fail = runId => ({ runId, status: 'error', reason: 'error', outcome: 'failed', failureCode: 'run_failure', error: 'boom', transient: false });

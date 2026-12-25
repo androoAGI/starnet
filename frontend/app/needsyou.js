@@ -117,7 +117,7 @@ const NeedsYou = (() => {
   function readSchedules(snap) {
     const d = snap && snap.hasData && !snap.error && !snap.pending && snap.data;
     if (!d || !Array.isArray(d.jobs) || (d.degraded && !d.jobs.length)) return;
-    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
+    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, all: j.limitsUnread === true, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
     if (JSON.stringify(next) === JSON.stringify(waiting)) return;
     waiting = next;
     render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
@@ -150,8 +150,10 @@ const NeedsYou = (() => {
       out.push({ key: 'held:' + j.jobId, kind: 'held', job: j.key, who: nameOf(j.agentId), aid: j.agentId, what: 'has a workflow job waiting for you: "' + j.title + '"',
         rail: { verb: 'has a workflow job waiting', text: j.title }, where: 'WORK', since: 0 });
     }
-    // …and a schedule that waits: one row each, whose door is the window its way out is in
+    // …and a schedule that waits: one row each, whose door is the window its way out is in. Lost spending limits hold them all at once: that
+    // has its one line in NOTIFICATIONS (easy-usage.js limitsLost), and each schedule says it in SCHEDULES.
     for (const j of waiting) {
+      if (j.all) continue;
       out.push({ key: 'schedule:' + j.id, kind: 'held', schedule: j, who: nameOf(j.agentId), aid: j.agentId, what: 'has a schedule waiting for you: "' + j.name + '" (' + j.waits + ')', tip: j.why,
         rail: { verb: j.waits, text: j.name }, where: j.at, since: 0 });
     }

@@ -1702,7 +1702,7 @@ const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: cliPayerProbe, 
 // a paid call OUTSIDE a run (the quest refresh) asks who the CLI bills first, as a run does before its first admission. Its adapter
 // is built on the CLI's default sign-in (only a run rotates through the extra accounts), so that is the answer it asks and names.
 const payerKnown = providerId => (BillingClass.perCallRoute(getProviderProfile(providerId)) ? cliPayer.refresh() : Promise.resolve(false));
-const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: (id, o) => cliPayer.classFor(billing.classOf(id), getProviderProfile(id), cliCallAccounts(id, o)), onError: (kind, e) => failNote('governor.' + kind, e) });
+const governor = BillingClass.makeGovernor({ budget, auxTokenGate, limitsLost: () => budgetLost, classOfProvider: (id, o) => cliPayer.classFor(billing.classOf(id), getProviderProfile(id), cliCallAccounts(id, o)), onError: (kind, e) => failNote('governor.' + kind, e) });
 // WHICH SIGN-IN MAKES THE CALL. A run names the account its next call is on (o.account: the one it starts on, then each one it
 // moves to), for its own calls and its run-end passes; the quest refresh names the default sign-in its adapter is built on. An
 // admission that names none (a skill review, the curator, the night shift's look before its beats, a one-shot, an evaluation) is
@@ -1831,7 +1831,7 @@ function retryCreditsSelfHealIfDue() {
 const BUDGET_FILE = path.join(WORKSPACES, 'budget.json');
 const BUDGET_CAP_KEYS = budgetCaps.KEYS;
 const budgetStore = makeDomainStore({
-  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable,
+  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable, twin: true,
   defaults: () => ({}),
   normalize: value => budgetCaps.cleanOverrides(value || {}),
   encode: value => ({ caps: value }),
@@ -1840,13 +1840,14 @@ const budgetStore = makeDomainStore({
 });
 // the caps actually in force this process = persisted-or-env, recomputed by applyBudgetCaps(). Starts = env defaults.
 let effectiveCaps = Object.assign({}, BUDGET_CAPS);
-let budgetOverrides = {};   // only the keys the user has explicitly saved (each a finite >=0 number); absent = use env
+let budgetLost = false, budgetOverrides = {};   // budgetLost: limits were saved and no copy can be read, so unattended work waits (billing-class.js LIMITS_LOST). budgetOverrides: only the keys the user has explicitly saved (each a finite >=0 number); absent = use env
 function loadBudgetOverrides() {
-  return budgetStore.load().value;
+  const read = budgetStore.load(); budgetLost = read.lost === true; if (budgetLost) console.warn('[budget] the saved spending limits could not be read: the built-in limits apply, and unattended paid work waits until limits are saved again.');
+  return read.value;
 }
 function saveBudgetOverrides(next) {
   // The store verifies normalized durable readback. Publish the saved/live choice only after it accepts.
-  budgetOverrides = budgetStore.save(next).value;
+  budgetOverrides = budgetStore.save(next).value; budgetLost = false;
 }
 // recompute effectiveCaps from (persisted override ?? env default) and push the cross-run pools into the live
 // governor. Called at boot and after every saved cap change — no restart needed.
@@ -4257,7 +4258,7 @@ function normalizeMemoryConfig(value) {
     };
 }
 const memoryConfigStore = makeDomainStore({
-  fs, path, file: MEMORY_CONFIG_FILE, version: 1, writeDurable: writeFileDurable,
+  fs, path, file: MEMORY_CONFIG_FILE, version: 1, writeDurable: writeFileDurable, twin: true,   // it holds the 24-hour background token limit
   defaults: () => ({}),
   normalize: normalizeMemoryConfig,
   encode: value => value,
@@ -9415,7 +9416,7 @@ const routineDelivery = makeRoutineDelivery({
   redact: redact, runStore: runStore, egressReader: egressReader, transcriptStore: transcriptStore, stationBridge: stationBridge, now: () => Date.now(),
   writeDelivery: fields => TurnDelivery.write(transcriptStore, fields)   // a session's return is written here (strict, once per session and run) BEFORE the page is asked
 });
-const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), payer: cliPayer, account: p => (BillingClass.perCallRoute(getProviderProfile(p)) ? orderedAccountChain(p)[0].id : undefined), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
+const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), limitsLost: () => budgetLost, payer: cliPayer, account: p => (BillingClass.perCallRoute(getProviderProfile(p)) ? orderedAccountChain(p)[0].id : undefined), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
 
 const cronDriver = makeCronDriver({
   getJobs: () => cronJobs,
@@ -10097,7 +10098,7 @@ function unattendedRail(now) {
 function unattendedHold(origin, ctx) {
   if (!UnattendedAdmission.isUnattended(origin)) return null;
   try {
-    const now = Date.now();
+    const now = Date.now(), unread = spendWait.unread(ctx && ctx.provider); if (unread) return Object.assign({ ok: false, why: {}, ledger: { origin: origin, hold: unread.binding } }, unread);   // saved limits that could not be read
     const provider = auxRoute((ctx && ctx.provider) || '');
     const signIn = !!provider && auxCeilingRoute(provider);
     const d = UnattendedAdmission.admit({ origin: origin, provider: provider, signIn: signIn, now: now, thresholds: UNATTENDED_LIMITS,
@@ -11117,7 +11118,7 @@ function nightshiftPrecheck() {
     let provider = null;
     try { provider = cronProviderFor({ agentId: NIGHTSHIFT_AGENT }); } catch (_) { return { ok: false, reason: 'precheck-error' }; }
     const b = governor.admit('nightshift', { providerId: provider, agentId: NIGHTSHIFT_AGENT });
-    if (b) return { ok: false, reason: b.gate === 'check' ? 'precheck-error' : b.unknown ? 'spend-unknown' : 'budget' };
+    if (b) return { ok: false, reason: b.gate === 'check' ? 'precheck-error' : b.cause === 'limits' ? 'limits-unread' : b.unknown ? 'spend-unknown' : 'budget' };
     // Check the route before spending an unattended beat.
     try {
       if (provider === 'antigravity' || !cronModelFor({ agentId: NIGHTSHIFT_AGENT }) || !cronHasCredential(provider, cronKeyFor(provider))) return { ok: false, reason: 'no-provider' };
@@ -12682,7 +12683,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     await payerKnown(providerId);   // a Claude plan is not held by the dollar limits here either (integration audit 11-24)
     const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background', account: '' });
     if (blocked) {
-      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.cause === 'limits' ? blocked.why + ' — ' + blocked.exit : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › USAGE before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
@@ -16715,7 +16716,7 @@ function handleBudgetStatus(req, res) {
     },
     effective: effectiveLimitsStatus(),
     pools: governor.caps, agentsAtCap: known ? budget.agentsAtCap(ledger.agentIds(), now) : [],   // the governor's own {agent,day,global} view, kept honestly; and who used up PER AGENT
-    saved: Object.assign({}, budgetOverrides),        // only the keys the user explicitly saved
+    saved: Object.assign({}, budgetOverrides), capsLost: budgetLost,   // only the keys the user explicitly saved; and whether some were saved that no copy can give back
     envDefaults: { perRun: BUDGET_CAPS.perRun, perAgent: BUDGET_CAPS.perAgent, perDay: BUDGET_CAPS.perDay, global: BUDGET_CAPS.global },
     perRun: effectiveCaps.perRun,                     // back-compat: pre-existing flat field kept
     // Issue #53: the default a StarNet-credit run reserves (and stops at) while PER RUN is 0. Null on a station with
@@ -17643,7 +17644,7 @@ async function handleConfigReset(req, res) {
 const RUNTIME_KNOB_DEFS = limitsRegistry.definitions('runtime');
 function saveRuntimeKnobs(next) {
   const saved = saveJsonVerified({
-    save: () => saveResilient(RUNTIME_KNOBS_FILE, { version: 1, knobs: next }),
+    save: () => { for (let copy = 0; copy < 2; copy++) saveResilient(RUNTIME_KNOBS_FILE, { version: 1, knobs: next }); },   // twice: the backup then holds these same limits too, not the ones before them
     load: () => JSON.parse(fs.readFileSync(RUNTIME_KNOBS_FILE, 'utf8')),
     proof: value => {
       if (!value || value.version !== 1) return false;
