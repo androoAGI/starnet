@@ -510,7 +510,7 @@ const { makeAuxAdmission } = require('./aux-admission.js');
 const LearnedTail = require('./learned-tail.js');             // issue #105: learned blocks of a persona stay out of the cached prefix
 const DeclinedIndex = require('./declinedindex.js');         // flagship cross-wire (NS-8 lite): read-side shared declined index — a decline ANYWHERE suppresses a re-propose EVERYWHERE
 const { tailLines, loadBounded, rotateIfLarge, appendJsonlDurable } = require('./logbound.js'); // P3: bounded boot-load + size rotation for the append-only JSONL logs
-const { makeCronLock } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
+const { makeCronLock, diskWords } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
 const { withDossier } = require('./dossierinject.js');     // Phase C: fold the Commander dossier into server-composed (cron) personas
 const GrantedContext = require('./granted-context.js');    // GHSA-2hpj NEW-1: what a desk-granted unattended run takes as instructions
 const RoutineAccess = require('./routine-access.js');      // what a schedule's next run really gets of the access saved on it (0.17 review C5, C6)
@@ -9130,7 +9130,7 @@ async function withCronWrite(mutate) {
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
       else { try { cronJobs = loadCronJobs(); } catch (_) { cronJobs = prior; } }
-      throw e && e.code === 'ENOSPC' ? Object.assign(new Error('the disk is full. Free some space, then try again'), { code: e.code }) : e;
+      throw diskWords(e) ? Object.assign(new Error(diskWords(e)), { code: e.code }) : e;
     }
   }; let why = '';   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
   for (let i = 0; i < CRON_WRITE_RETRIES; i++) {
@@ -9138,7 +9138,7 @@ async function withCronWrite(mutate) {
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full (cron-lock.js)
+  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full or refuses the write (cron-lock.js)
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.

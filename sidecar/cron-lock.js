@@ -74,7 +74,10 @@ function defaultPidAlive(pid) {
   }
 }
 
-const DISK_FULL = 'the disk is full. Free some space, then try again';   // the words apps.js and withCronWrite use too
+const DISK_FULL = 'the disk is full. Free some space, then try again';   // the words apps.js uses too
+const REFUSED = 'the folder of the schedules file refused the write. Check its permissions, then try again';
+// why a write failed when no other writer is to blame, for a person; '' for any other failure
+const diskWords = e => { const code = (e && e.code) || ''; return code === 'ENOSPC' ? DISK_FULL : ['EPERM', 'EACCES', 'EROFS'].includes(code) ? REFUSED : ''; };
 function makeCronLock(deps) {
   const d = deps || {};
   const fs = d.fs;
@@ -154,7 +157,7 @@ function makeCronLock(deps) {
      therefore not know whether the file still carries the name: it does not hold the lock, and the name is not its to remove any more. */
   const EMPTY_MS = 5000;
 
-  let full = false;   // the last try failed because the disk holds no more, not because another program has the lock
+  let refused = '';   // diskWords of the last try: the disk itself refused it, no other program has the lock
   // O_EXCL-create the lockfile with our stamp, then READ IT BACK and verify it's ours. Returns the
   // stamp on success, null if the create lost the race (EEXIST) or the read-back is not ours.
   function tryCreateOwn() {
@@ -166,7 +169,8 @@ function makeCronLock(deps) {
       fd = fs.openSync(lockfile, 'wx');     // O_EXCL | O_CREAT | O_WRONLY — fails EEXIST if present
       fs.writeSync(fd, mine);
     } catch (e) {
-      full = !!e && e.code === 'ENOSPC';
+      // Windows answers EPERM for a name that is just being deleted too: then the file is still there, and that is another writer
+      refused = diskWords(e); if (refused === REFUSED && fd == null && textOf(lockfile) !== null) refused = '';
       if (fd == null) return null;          // EEXIST (someone holds it) or the file could not be made -> not ours
       torn = e;
     }
@@ -302,7 +306,7 @@ function makeCronLock(deps) {
   // Re-entrant: a second acquire by the SAME instance that already holds it bumps the depth and succeeds.
   function acquire() {
     if (heldStamp) { depth++; return true; }   // already held by this instance -> re-entrant (depth-counted)
-    full = false;
+    refused = '';
     let mine = tryCreateOwn();
     if (!mine) {
       const judged = condemned();
@@ -337,9 +341,9 @@ function makeCronLock(deps) {
 
   // withLock(fn) — acquire, run fn() if acquired (else NO-OP this pass), always release on the way out.
   // Returns { ran:bool, result } so callers can tell an executed write from a no-op (lock-held) pass. `why` is there when no other
-  // writer is to blame: a full disk refused the lock file itself, and "busy, retry" sent a person round in circles (12-24).
+  // writer is to blame: a full disk or a folder that takes no writes refused the lock file itself, and "busy, retry" sent a person round in circles (12-24).
   function withLock(fn) {
-    if (!acquire()) return full ? { ran: false, result: undefined, why: DISK_FULL } : { ran: false, result: undefined };
+    if (!acquire()) return refused ? { ran: false, result: undefined, why: refused } : { ran: false, result: undefined };
     let result, threw = null;
     try { result = (typeof fn === 'function') ? fn() : undefined; }
     catch (e) { threw = e; }
@@ -351,4 +355,4 @@ function makeCronLock(deps) {
   return { withLock: withLock, release: release, _internals: { acquire: acquire, release: release, tryCreateOwn: tryCreateOwn, claimStaleRename: claimStaleRename, tryReclaimStale: tryReclaimStale, isStale: isStale, deadHolder: deadHolder, holds: holds, holding: function () { return !!heldStamp; } } };
 }
 
-module.exports = { makeCronLock, _internals: { defaultPidAlive } };
+module.exports = { makeCronLock, diskWords, _internals: { defaultPidAlive } };
