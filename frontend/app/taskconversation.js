@@ -70,7 +70,10 @@ const TaskConversation = (() => {
       card.appendChild(fold('tc-draft',q.asker ? 'See the draft '+q.asker+' suggests' : 'See the draft starting point',sample));
     }
     let busy=false,done=false;
-    function refresh(){submit.disabled=busy||done||!input.value.trim();skip.disabled=busy||done;input.disabled=busy||done;for(const b of options.children)b.disabled=busy||done;syncShortcuts();}
+    // half an answer is kept with its question, as the message box keeps its words (composer.js)
+    const words=text=>q.chat && typeof Composer!=='undefined' ? Composer.answering(q.chat,q.question,text) : '';
+    input.value=words()||'';
+    function refresh(){if(!done)words(input.value);submit.disabled=busy||done||!input.value.trim();skip.disabled=busy||done;input.disabled=busy||done;for(const b of options.children)b.disabled=busy||done;syncShortcuts();}
     async function answer(delegated) {
       if(busy||done)return false;
       const typed=input.value.trim();
@@ -83,7 +86,7 @@ const TaskConversation = (() => {
         const accepted=await send(text);
         if(done)return false;   // settled on another surface while this send was in flight: that outcome stands
         if(accepted===false)throw Error('This question is no longer waiting. Your text is kept here; send it in COMMS to continue.');
-        done=true;feedback.textContent='Answer sent';
+        words('');done=true;feedback.textContent='Answer sent';
         options.remove();label.remove();actions.remove();hint.remove();
         whole.remove();card.classList.add('tc-answered');card.setAttribute('aria-label','Shared task context');
         const receipt=el('details','tc-receipt');receipt.appendChild(el('summary','','You answered: '+text.slice(0,100)+(text.length>100?'…':'')));
@@ -97,9 +100,11 @@ const TaskConversation = (() => {
     submit.onclick=()=>answer(false);skip.onclick=()=>answer(true);
     // submit(text): the COMMS composer answers this card when the Commander types the reply there (chat.js askAnswerers)
     const submitText=async text=>{if(done||busy)return false;input.value=String(text||'');refresh();return answer(false);};
-    // settled somewhere else (the phone, a timeout, a stop): the card says so and stops taking input; the question stays
-    function settle(text){
+    // settled somewhere else (the phone, a timeout, a stop): the card says so and stops taking input; the question stays, and with
+    // it (unanswered) the words typed here: the chat asks it again
+    function settle(text,unanswered){
       if(done)return false;
+      if(!unanswered)words('');
       done=true;feedback.textContent=text||'Answered';
       options.remove();hint.remove();label.remove();actions.remove();
       card.classList.add('tc-settled');refresh();return true;

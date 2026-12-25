@@ -305,6 +305,7 @@ const GroupChat = (() => {
     const persons = [...people.querySelectorAll('.gc-person')], more = people.querySelector('.gc-more');
     people.classList.toggle('gc-folded', false);
     people.classList.toggle('gc-tight', false);
+    people.classList.toggle('gc-cut', false);
     for (const p of persons) p.hidden = false;
     if (more) more.hidden = true;
     // If names wrap, reclaim the redundant count before folding members into +N.
@@ -315,6 +316,9 @@ const GroupChat = (() => {
       if (more) { more.hidden = false; more.textContent = '+' + hidden; }
       if (hidden === persons.length - 1) people.classList.add('gc-folded');
     }
+    // the last name left is still cut: the key beside it says its short form
+    const last = persons[0]?.querySelector('.gc-name');
+    if (last && last.scrollWidth > last.clientWidth + 1) people.classList.add('gc-cut');
   }
   /* Per-row description for the picker (the row's hover tip, never a line under the name): the class tagline when the agent was recruited from the
      catalog, otherwise its role. Never invented — blank beats a made-up job title. */
@@ -641,6 +645,7 @@ const GroupChat = (() => {
       @container gc-rail (max-width:240px){#gc-members .gc-pic{display:none}#gc-members .gc-people{max-height:18px;overflow:hidden}#gc-members .gc-person{line-height:18px}
         #gc-members .gc-person+.gc-person:before{content:'·';color:var(--ph-dim)}#gc-audience{padding-inline:6px;gap:3px}}
       #gc-short{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #gc-header:has(.gc-cut) #gc-mode-info{display:none}#gc-header:has(.gc-cut) #gc-short{display:block}
       @container gc-rail (max-width:195px){
         #gc-audience{max-width:67%}#gc-mode-info,#gc-members .gc-person .gc-name,#gc-members .gc-person+.gc-person:before{display:none}
         #gc-short{display:block}
