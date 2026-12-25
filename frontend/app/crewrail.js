@@ -10,12 +10,12 @@ const CrewRail = (() => {
   let focused, scope, menuAgent, held, tail=0;
   // An agent the Commander closed stays closed, also after a restart: its card is its head alone until it is opened again.
   // One nobody touched rests: live work and what waits on the Commander still stand under it.
-  // An agent whose chats are pinned open is as lasting: it stands open again after a restart.
-  const SHUT='starnet.crewrail.shut', PINS='starnet.crewrail.pins', shut=new Set();
-  for(const [key,into] of [[SHUT,shut],[PINS,pins]]) try {for(const id of JSON.parse(localStorage.getItem(key) || '[]')) if(typeof id==='string') into.add(id);} catch(_) {}
+  // One left open, or whose chats are pinned open, is as lasting: it stands open again after a restart.
+  const SHUT='starnet.crewrail.shut', PINS='starnet.crewrail.pins', OPEN='starnet.crewrail.open', shut=new Set();
+  for(const [key,into] of [[SHUT,shut],[PINS,pins],[OPEN,expanded]]) try {for(const id of JSON.parse(localStorage.getItem(key) || '[]')) if(typeof id==='string') into.add(id);} catch(_) {}
   for(const id of pins) expanded.add(id);
-  function keepShut() {try {localStorage.setItem(SHUT,JSON.stringify([...shut].slice(-200)));localStorage.setItem(PINS,JSON.stringify([...pins].slice(-200)));} catch(_) {}}
-  function openCard(id) {expanded.add(id);if(shut.delete(id)) keepShut();}
+  function keepShut() {try {localStorage.setItem(SHUT,JSON.stringify([...shut].slice(-200)));localStorage.setItem(PINS,JSON.stringify([...pins].slice(-200)));localStorage.setItem(OPEN,JSON.stringify([...expanded].slice(-200)));} catch(_) {}}
+  function openCard(id) {const was=expanded.has(id);expanded.add(id);if(shut.delete(id) || !was) keepShut();}
   function closeCard(id) {
     expanded.delete(id);pins.delete(id);shut.add(id);keepShut();
     if(anchor?.id===id) anchor=null;
@@ -275,7 +275,7 @@ const CrewRail = (() => {
     anchor=null;
     for(const d of drawers.values()) d.extra=false;
     tail=0;stack.style.removeProperty('--cf-tail');
-    for(const id of expanded) if(!pins.has(id)) expanded.delete(id);
+    if(scope!==undefined) {for(const id of expanded) if(!pins.has(id)) expanded.delete(id);keepShut();}   // (undefined: StarNet just opened)
     scope=next;
   }
   // Open the very same stream, including shares and delegated results.
