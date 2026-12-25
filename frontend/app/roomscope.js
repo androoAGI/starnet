@@ -874,6 +874,8 @@
       if (typeof Build !== 'undefined' && Build.isOpen && Build.isOpen()) return;
       // An open window owns Escape. One that is put away is still mounted, but not on screen.
       if (document.querySelector('#terms .term:not(.term-suspended)')) return;
+      // So does the full view: this press leaves it (warroom.js), and the room stays, as with its EXIT key.
+      if (document.querySelector('#screen-game.cinema')) return;
       setRoom(null, { pan: true });
     });
   }
