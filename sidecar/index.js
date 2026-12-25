@@ -317,7 +317,7 @@ const { makePathTrust } = require('./pathtrust.js');            // NS-5: convers
 // Tool-result images (browser.screenshot / browser.vision -> real pixels in the prompt). ON by default; set
 // SKYNET_TOOL_IMAGES=0 for a text-only endpoint that rejects image content parts.
 const TOOL_IMAGES_ON = String(process.env.SKYNET_TOOL_IMAGES == null ? '' : process.env.SKYNET_TOOL_IMAGES).trim() !== '0';
-const { makeProjectBless, projectScopeLine, projectLapsedLine, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
+const { makeProjectBless, projectScopeLine, projectLapsedLine, projectMissingLine, folderMissing, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
 const { makeFolderPick } = require('./folderpick.js');          // Projects rail "browse": native OS folder chooser (convenience only — bless stays the consent)
 const { makeTelegramAdapter } = require('./channels/telegram.js');
 const { makeTelegramTransport } = require('./channels/telegram.transport.js');   // multi-bot connect: getMe token probe
@@ -14220,7 +14220,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
       system: raw ? personaWithNote(raw, REMOTE_NOTE) : withDossier(CRON_PERSONA + REMOTE_NOTE, dossierWithGoals()) };
   },
   // a project chat's folder, answered as handleRun answers the desk's: approved right now, with its line and house rules, or no folder and the lapsed line
-  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), ok = !!r && isBlessedRoot(r); return { root: ok ? r : '', system: (projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
+  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), trusted = !!r && isBlessedRoot(r), gone = trusted && await folderMissing(r, fsp.stat, _sleep), ok = trusted && !gone; return { root: ok ? r : '', system: (gone ? projectMissingLine(r) : projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
   // A phone run is a station run: its run-table admission owns its stop like a group-session turn, so E-STOP,
   // /api/cancel, shutdown and the reconnect snapshot all reach it. Its abort goes through the host's own stop, which owns
   // the run's controller (and so ends it on the phone as 'stopped').
@@ -21590,9 +21590,9 @@ async function handleRun(req, res) {
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
   // access the grant layer can't prove. The line rides `system` so it reaches every provider identically.
   const projectRootRaw = (body && typeof body.projectRoot === 'string') ? body.projectRoot.trim().slice(0, 4096) : '';
-  const projectBlessed = !!(projectRootRaw && isBlessedRoot(projectRootRaw));
+  const projectTrusted = !!(projectRootRaw && isBlessedRoot(projectRootRaw)), projectMissing = projectTrusted && await folderMissing(projectRootRaw, fsp.stat, _sleep), projectBlessed = projectTrusted && !projectMissing;   // a trusted folder that was deleted: nobody works there, and the run is told so
   // an anchor the grant layer no longer backs says so (projectLapsedLine) instead of silently writing elsewhere (#60)
-  const projectLine = projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
+  const projectLine = projectMissing ? projectMissingLine(projectRootRaw) : projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
   // ...and the project's OWN house rules, on the same grant. Read ONCE here, before the run, so the text is
   // byte-stable for the whole run and never shifts the cached system prefix mid-stream (providers/anthropic.js).
   let projectRules = '';
@@ -27120,7 +27120,7 @@ async function handlePermissionsRevoke(req, res) {
 // blessed:false rather than the store silently implying trust it no longer has. Token-gated like every /api route.
 async function handleProjectsList(req, res) {
   const snap = projectsStore.snapshot();
-  const projects = await Promise.all(snap.projects.map(async p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root), missing: await Promise.race([fsp.stat(p.root).then(s => !s.isDirectory(), e => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')), _sleep(1500).then(() => false)]) })));   // missing: proven gone; a drive that does not answer in time is not called gone
+  const projects = await Promise.all(snap.projects.map(async p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root), missing: await folderMissing(p.root, fsp.stat, _sleep) })));   // missing: proven gone; a drive that does not answer in time is not called gone
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify({ projects: projects }));
 }

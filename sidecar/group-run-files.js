@@ -4,7 +4,7 @@
 // this turn and where a participant's published file lives. No agent inherits a peer's paths.
 const { createHash } = require('node:crypto');
 const { readBody } = require('./http-body.js');
-const { projectScopeLine, projectLapsedLine } = require('./projectbless.js');
+const { projectScopeLine, projectLapsedLine, projectMissingLine } = require('./projectbless.js');
 const { ATTACHMENT_TAINT } = require('./taint.js');
 
 function refuse(status, message) { throw Object.assign(new Error(message), { status }); }
@@ -59,9 +59,7 @@ function makeGroupRunFiles({ fsp, path, isBlessedRoot, isKnownProject, projectIn
   // what a participant is told then: the direct chat's own words for a project that is not trusted, or that nothing is there
   function goneLine(gone) {
     if (gone.why !== 'missing') return projectLapsedLine(gone.root, false);
-    return '\n\nPROJECT FOLDER MISSING: this group is linked to ' + String(gone.root).replace(/[\r\n]+/g, ' ').slice(0, 1024) + ', but that folder no longer exists on this ' +
-      'computer, so a RELATIVE file path writes to your private workspace. Do not make the folder again yourself. Never report a file as saved in ' +
-      'it. If the work needs the project, say so and ask the Commander to add its new place under PROJECTS.';
+    return projectMissingLine(gone.root, 'this group is linked to ');
   }
 
   function snapshot(name, bytes) {
