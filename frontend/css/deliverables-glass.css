@@ -33,7 +33,7 @@
 }
 .term.dlv-win .deliverables-toolbar :is(input, select):hover { border-color: rgba(var(--ph-rgb),.38); }
 .term.dlv-win .deliverables-toolbar :is(input, select):focus { border-color: var(--ph); box-shadow: 0 0 0 2px rgba(var(--ph-rgb),.1); }
-.term.dlv-win .deliverables-toolbar input::placeholder { color: var(--text); opacity: .55; }
+.term.dlv-win .deliverables-toolbar input::placeholder { color: var(--text); opacity: .7; }
 .term.dlv-win .deliverables-toolbar select option { background: var(--panel); color: var(--text); }
 
 /* ---- THE LIBRARY ITSELF (self-driving lane 5 finish, 2026-10-08) — the cards, the summary strip, the kind chips, the project

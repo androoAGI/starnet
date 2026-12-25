@@ -3785,7 +3785,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.c
     0 0 0 2px #07090c, 0 0 0 3px color-mix(in srgb, var(--ph) 55%, #8d96a1), 0 1px 0 3px #eef2f6, 0 0 0 4px #20252b, 0 0 12px 4px rgba(var(--ph-rgb), .3) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, #dl-query) { padding: 0 14px 0 38px !important; letter-spacing: 1px; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search-in, #mkt-q, #dl-query)::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search-in, #mkt-q, #dl-query)::placeholder { color: var(--text); opacity: .7; }
 /* the menu search: room for the bezel's ring in its slot, and its glyph becomes the lens */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search { padding: 12px 14px 12px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search .con-search-i,
@@ -4874,7 +4874,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input {
   color: var(--vx-core); font-size: 16px; letter-spacing: .6px;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input:focus { box-shadow: var(--vx-well-shadow), 0 0 0 1px rgba(var(--ph-rgb), .55); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: var(--text); opacity: .7; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row {
   gap: 4px; padding: 4px; border-radius: 11px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }

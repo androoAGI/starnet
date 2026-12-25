@@ -52,7 +52,7 @@
 .wfw-field:hover { border-color: rgba(var(--ph-rgb),.38); }
 .wfw-field:focus { border-color: var(--ph); box-shadow: var(--wf-ring); }
 .wfw-field:focus-visible { outline: none; }
-.wfw-field::placeholder { color: var(--text); opacity: .55; }
+.wfw-field::placeholder { color: var(--text); opacity: .7; }
 textarea.wfw-field { min-height: 76px; }
 
 /* header: where you are, the status, the one way into the editor */

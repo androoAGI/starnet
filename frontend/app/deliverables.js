@@ -464,7 +464,7 @@
     function renderSummary() {
       if (!summary) { head.innerHTML = ''; return; }
       const bits = [];
-      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'output' : 'outputs'));
+      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'result' : 'results'));
       const nProjects = projects.filter(p => !p.unfiled).length;
       if (nProjects) bits.push('across <b>' + nProjects + '</b> ' + (nProjects === 1 ? 'project' : 'projects'));
       if (summary.newestAt) bits.push('newest <b>' + esc(agoOf(summary.newestAt, Date.now())) + '</b>');

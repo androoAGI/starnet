@@ -80,7 +80,7 @@
   caret-color: var(--ph-bright);
 }
 .term.sn-menu :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="password"], textarea)::placeholder {
-  color: var(--ph-dim); opacity: .75; text-shadow: none; letter-spacing: 0;
+  color: var(--text); opacity: .7; text-shadow: none; letter-spacing: 0;   /* one hint colour in every window (deliverables, tasks, goals, chat) */
 }
 .term.sn-menu :is(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="password"], textarea):hover:not(:disabled) {
   border-color: rgba(var(--ph-rgb), .38);
