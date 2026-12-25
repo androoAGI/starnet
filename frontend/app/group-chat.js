@@ -816,7 +816,7 @@ const GroupChat = (() => {
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
     const answering = waiting && !route.addressed && (!route.recipients.length || route.recipients.includes(waiting.agentId)) &&
       !(typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id));
-    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' or @name'
       : route.recipients.length ? 'Reply to ' + route.recipients.map(name).join(', ')
       : mode === 'lead' || group?.members.length === 1 ? 'Ask ' + (group?.id === active.id && group.leadId ? name(group.leadId) : 'the lead') + ' or @name'
       : mode === 'discussion' ? 'Ask everyone in order or @name' : 'Get separate answers or @name';

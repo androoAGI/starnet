@@ -209,8 +209,8 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     run.appendChild(mkEl('cmsg agent'));   // a reply ends the run: the same door again belongs to a new run
     const d = line(); automateDoor(d, '▸ SCHEDULES', 'routines');
     A.ok(b.querySelectorAll('sys-door').length === 1 && d.querySelectorAll('sys-door').length === 1, 'after an agent reply the door shows again');
-    const e = line(); systemDoor(e, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
-    const f = line(); systemDoor(f, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
+    const e = line(); systemDoor(e, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goals:' });
+    const f = line(); systemDoor(f, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goals:' });
     A.ok(!e.querySelector('.sys-doors') && f.querySelectorAll('sys-doors-lead').length === 1, 'a moved key takes its lead label along');
     const g = line(); automateDoor(g, '▸ SCHEDULES', 'routines'); automateDoor(g, '▸ AWAY WORK', 'away');
     A.ok(g.querySelectorAll('sys-doors').length === 1 && g.querySelectorAll('sys-door').length === 2, 'two keys on one line share ONE door row');

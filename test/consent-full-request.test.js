@@ -86,7 +86,7 @@ test('the desk card: a glance line in the phrase, the whole request in INSPECT',
   assert.doesNotMatch(card.actionPhrase({ tool: 'team.dispatch', argsSummary: JSON.stringify({ workers: [{ agentId: 'a', prompt: 'Compare version 0.13.5 against 0.13.2 and list every regression you can find in the notes' }] }) }, true), / … 0\.13/, 'a version number is not a file');
   // a goal loop says what it repeats toward (it read "use loop create: …")
   assert.equal(card.actionPhrase({ tool: 'loop.create', argsSummary: JSON.stringify({ objective: 'Write and refine the final 2-sentence launch post', exitOn: 'never' }) }),
-    'start a goal loop: Write and refine the final 2-sentence launch post');
+    'start a goal: Write and refine the final 2-sentence launch post');
 });
 
 test('cards the sidecar words itself, and a short bare value, get no panel; file changes keep theirs', () => {

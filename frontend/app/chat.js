@@ -517,9 +517,9 @@ const Chat = (() => {
       const lastRung = Number(r.maxAttempts) > 0 && Number(r.attempt) >= Number(r.maxAttempts);
       const budget = (!lastRung && Number(r.patienceMs) > 0 && r.waitedMs != null) ? Number(r.patienceMs) - (Number(r.waitedMs) || 0) - (Number(r.delayMs) || 0) : 0;
       return 'retry ' + r.attempt + of + (left > 0 ? ' in ' + fmtElapsed(Math.ceil(left / 1000) * 1000) : ' now') + (why ? ' (' + why + ')' : '')
-        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more backoff' : '') + ' — ' + name;
+        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more waiting' : '') + ' — ' + name;
     }
-    if (n.phase === 'retry_backoff') return 'retry backoff' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
+    if (n.phase === 'retry_backoff') return 'waiting to retry' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
     const dur = since >= 1000 ? ' for ' + fmtElapsed(since) : '';
     // the limit the sidecar said it will wait (a local server): a connect ceiling counts down from the call going out; an idle
     // ceiling is restated, since only the adapter sees the bytes that reset it
@@ -4502,7 +4502,7 @@ const Chat = (() => {
     // A GOAL LOOP (rc walk 10-14: the card read "use loop create: Write and refine…"): what it repeats toward, in words
     if (/^loop[._]create$/.test(t)) {
       const o = requestArgs(ev.argsSummary) || {}, what = [o.objective, o.name].find(v => typeof v === 'string' && v.trim());
-      return 'start a goal loop' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
+      return 'start a goal' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
     }
     // THE STATION BUILDER (2026-09-29): the card IS the plan — what gets built, where, who works each step. The sidecar
     // sends the plan's own summary (its dry run on a copy of the station), never the model's words.
@@ -4630,7 +4630,7 @@ const Chat = (() => {
     const isStar = (opt) => starred.indexOf(opt) >= 0;
     // one plain line on how to answer, and what the ★ is (a grounded ★ states its real count); it goes once answered
     const hint = document.createElement('div'); hint.className = 'cq-hint';
-    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer.')
+    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer, or type your own below.')
       + (useGrounded ? (gOpts.length > 1 ? ' ★ are your usual picks (chosen ' + gCount + '+ times before).' : ' ★ is your usual pick (chosen ' + gCount + ' times before).')
         : starred.length ? ' ★ is ' + askedBy + '\'s suggestion.' : '');
     hint.textContent = howTo;
@@ -10304,7 +10304,7 @@ const Chat = (() => {
   }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
-    Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
+    Object.freeze({ name: 'stop', desc: 'stop the work in this chat', action: 'stop' }),
     Object.freeze({ name: 'copy', desc: "copy the agent's last reply", action: 'copy' }),
     Object.freeze({ name: 'help', desc: 'list available commands', action: 'help' }),
     Object.freeze({ name: 'new', aliases: ['reset'], desc: 'start a new chat', argsHint: '[title]', action: 'new' }),
@@ -10313,17 +10313,17 @@ const Chat = (() => {
     Object.freeze({ name: 'whoami', desc: 'show the current agent identity', action: 'whoami' }),
     Object.freeze({ name: 'insights', desc: 'usage rollup from the run history', action: 'insights' }),
     Object.freeze({ name: 'branch', aliases: ['fork'], desc: 'fork this conversation into a new chat', argsHint: '[title]', action: 'branch' }),
-    Object.freeze({ name: 'status', desc: 'show current stream and run state', action: 'status' }),
+    Object.freeze({ name: 'status', desc: 'show this chat and what is running in it', action: 'status' }),
     // no local action by design — the sidecar owns the spend ledger (dispatch:'server')
     Object.freeze({ name: 'usage', desc: 'show what you have really spent', action: 'usage' }),
     Object.freeze({ name: 'queue', aliases: ['q'], desc: 'show or add queued follow-up text', argsHint: '[message]', action: 'queue' }),
-    Object.freeze({ name: 'steer', desc: 'steer the running turn (nothing to steer when idle)', argsHint: '<guidance>', action: 'steer' }),
+    Object.freeze({ name: 'steer', desc: 'guide the agent while it works (nothing to guide when idle)', argsHint: '<guidance>', action: 'steer' }),
     Object.freeze({ name: 'undo', desc: 'remove the last local exchange', action: 'undo' }),
     Object.freeze({ name: 'compress', desc: 'show context compaction status', action: 'compress' }),
     Object.freeze({ name: 'title', desc: 'show or rename the current chat', argsHint: '[name]', action: 'title' }),
     Object.freeze({ name: 'resume', aliases: ['sessions', 'switch'], desc: 'list or switch chats', argsHint: '[name|number]', action: 'resume' }),
     Object.freeze({ name: 'save', desc: 'save the current station state', action: 'save' }),
-    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show active agents and running streams', action: 'agents' }),
+    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show your agents and which ones are working', action: 'agents' }),
     Object.freeze({ name: 'background', aliases: ['bg', 'btw'], desc: 'run a prompt in a new background chat', argsHint: '<prompt>', action: 'background' }),
     // /away and /routine are dispatch:'server' commands — the sidecar executes them and returns the text. They
     // are listed here so the palette knows them before the catalog fetch lands; with no sidecar they honestly
@@ -10484,7 +10484,7 @@ const Chat = (() => {
     // This session survives a reload. The door opens the separate, scheduled loops.
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
-      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
+      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goals:', dest: 'automation:loops' });
     }
     // an untitled session is named from its goal NOW (no-op when it already has a name): the first step may wait on a busy
     // stream or a pending card, and the rail row + COMMS title must never wear the continuation prompt meanwhile
@@ -11646,7 +11646,7 @@ const Chat = (() => {
      never a key bigger than the message it belongs to. A run of consecutive system lines never shows the same door twice: the
      key moves down to the newest line that offers it, so it sits under the last thing it answers.
      node = a system row (localLine / systemCard); onOpen = what the key opens; opts.cls = an extra class (automate-door …);
-     opts.lead = a short label in front of the key ("Lasting goal loops:"); opts.dest = where the key goes ('automation:routines').
+     opts.lead = a short label in front of the key ("Lasting goals:"); opts.dest = where the key goes ('automation:routines').
      A door is the SAME door only when it goes to the same place (live walk 10-14: /loop status's key to New schedule and
      /routine's key to Scheduled jobs shared one label, and the label-only match dropped the loop's door): the de-dupe reads
      the destination, never the label alone. */
