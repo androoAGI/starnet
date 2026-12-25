@@ -399,8 +399,10 @@ const WorkflowStrip = (() => {
       const version=M.sig(l), row=l.route && JSON.stringify(l.route.row), before=v.others;
       if (!v.dirty) {v.others=null;return;}
       if (row?v.routeVersion===row:v.version===version) return;
-      const {out,removed,back}=M.rebase(v,l), quiet=v.version===version;
+      const {out,removed,back}=M.rebase(v,l), quiet=v.version===version, open=v.tasks[v.i]?.id;
       Object.assign(v,out,{version,routeVersion:row||null,bad:false,note:''});
+      const at=v.tasks.findIndex(t=>open && t.id===open);
+      if (at>=0) v.i=at;   // the step that was open stays the open one
       trials?.reset(v);
       if (!v.dirty) {drop(v);return;}
       if (quiet) return;
@@ -425,7 +427,7 @@ const WorkflowStrip = (() => {
         Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
       }
       // A row in Crew names the step that ran. It may no longer be the last one.
-      next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
+      next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index ?? (next.dirty?next.i:0),next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
       // Words that are not saved open where they stand, not behind the output of the last run.
       next.mode = result && !M.simple(l) ? 'final' : !result && !id && !picked && (next.dirty || next.others?.[next.tasks[next.i].id]) ? 'instructions' : 'step';
@@ -1389,8 +1391,10 @@ const WorkflowStrip = (() => {
       const keys=again+(d.setUp && change && d.dirty && !d.key?btn('undo-set-up','Undo'):'')+(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
         (ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'');
       const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !stalled && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
+      // Why a run failed stands in the output box of its step. The same words are not said a second time above the steps.
+      const told=d.bad && !timing && (d.mode==='step' || d.mode==='final') && !content().text && content().empty===note;
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
-        (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
+        (d.bad && !told?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():(ui.draftSteps && blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
@@ -1803,7 +1807,7 @@ const WorkflowStrip = (() => {
             const hit=M.target([l],matchKeys.get(l.key));
             if (hit) return loadLine(l,hit.index,hit.result);
           }
-          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l,drafts.get(l?.key)?.i);
+          if (l?.route && j?.status==='delivered' && !drafts.has(l.key)) loadLine(l,l.steps.length-1,true,j.id); else loadLine(l);
           if (routeMode(l)==='past' && !d.dirty && unsent(l.key) && !running()) inbox();
           return;
         }

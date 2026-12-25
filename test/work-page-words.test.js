@@ -119,8 +119,11 @@ const tests = {
       const small = w.$('.ws-tile[data-pos="1"] small')?.textContent || '';
       assert.equal(small, tile); assert.doesNotMatch(w.text(), /cancelled|max_iters/);
       if (ends.length) assert.equal(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed'), 'true', 'the step it ended at is open');
-      assert.equal(!!w.alert(), rest.status !== 'stopped', 'a stop is no fault: ' + w.alert());
-      if (/http 400/.test(rest.error)) assert.equal(w.alert(), 'LUNA could not finish. The AI provider answered with an error: openrouter http 400 — Provider returned error.');
+      // the reason stands once, in the output box of its step, not a second time above the steps (12-25); a stop is no fault and has none
+      const box = w.$('#ws-output').textContent;
+      assert.deepEqual([w.alert(), w.text().split(box).length], ['', 2], box);
+      if (rest.status !== 'stopped') assert.match(box, /could not finish|ran out of turns|has a fault|odd/); else assert.match(box, /was stopped/);
+      if (/http 400/.test(rest.error)) assert.equal(box, 'LUNA could not finish. The AI provider answered with an error: openrouter http 400 — Provider returned error.');
       await w.press('.ws-tile[data-pos="0"]');
       assert.ok(w.foot().startsWith(says) && w.keys().includes('Run again'), 'still there on another step');
     }
