@@ -2037,13 +2037,13 @@ body.glass-demo:not(.hud-mode) #chat-panel .fnv-stage { font-size: var(--sn-type
    ============================================================ */
 body.glass-demo:not(.hud-mode) #terms .term-head { padding-right: 10px; }
 body.glass-demo:not(.hud-mode) #terms .fam-tabs { margin-left: 10px; margin-right: 10px; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list) { scrollbar-width: auto; scrollbar-color: auto; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-track { background: linear-gradient(rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .24)) 50% 0 / 1px 100% no-repeat; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-thumb { background-color: var(--ph); background-clip: padding-box; border: solid transparent; border-width: 0 2px; border-radius: 0; min-height: 26px; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-thumb:hover { background-color: var(--ph-bright); }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-corner { background: transparent; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker) { scrollbar-width: auto; scrollbar-color: auto; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-track { background: linear-gradient(rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .24)) 50% 0 / 1px 100% no-repeat; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-thumb { background-color: var(--ph); background-clip: padding-box; border: solid transparent; border-width: 0 2px; border-radius: 0; min-height: 26px; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-thumb:hover { background-color: var(--ph-bright); }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-corner { background: transparent; }
 /* a side menu: its search, capsule and sections on the gutter; the list's lane inside the right one (2px + the 8px bar) */
 body.glass-demo:not(.hud-mode) #terms .term.sn-menu .con-search { padding-left: 10px; padding-right: 10px; }
 body.glass-demo:not(.hud-mode) #terms .term.sn-menu .con-intents { margin-left: 10px; margin-right: 10px; }
