@@ -44,6 +44,12 @@ assert.equal('trustedOnly' in L.evidence({runId:'c'}),false,'a clean run keeps t
   const say=(role,n)=>({role,content:'y'.repeat(n)});
   assert.equal(L.quotedInLearningTail([now]),false);
   assert.equal(L.quotedInLearningTail([Q]),true,'the newest turn is always read');
+  // 0.17.0 hold, Codex 12-25: "do not remember this" withholds the passes the same way, with the reply that repeats it, until it scrolled past the tail
+  const hush={role:'user',content:'The nickname is PEPPER. Don’t remember this.'}, echo={role:'assistant',content:'The nickname is PEPPER.'};
+  assert.equal(L.quotedInLearningTail([hush,echo]),true,'an opted-out message withholds learning from its own run');
+  assert.equal(L.quotedInLearningTail([hush,echo,now]),true,'and from the next run, which still reads it and its answer');
+  assert.equal(L.quotedInLearningTail([hush,...Array(5).fill(say('assistant',4000)),now]),false,'not for the rest of a long chat');
+  assert.equal(L.capture([hush],'interactive-owner'),null,'it is never handed on as the Commander\'s own directive');
   assert.equal(L.quotedInLearningTail([Q,say('assistant',L.LEARNING_TAIL_CHARS*3)]),true,'the newest answer is kept whole by the review stash: it pushes nothing out');
   assert.equal(L.quotedInLearningTail([Q,...Array(5).fill(say('assistant',4000)),now]),false,'past the tail once five clipped answers sit between');
   assert.equal(L.quotedInLearningTail([Q,say('user',L.LEARNING_TAIL_CHARS*2),say('assistant',10),now]),true,'one huge turn counts only its per-turn clip');

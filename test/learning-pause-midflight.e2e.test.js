@@ -142,6 +142,11 @@ const setLearning = async (fixture, enabled) => (await fixture.json('POST', '/ap
     await until(() => ledgerRows(ws).some(r => r.runId === f.runId && r.tokens === 1777), 5000);
     await sleep(300);
     A.ok((await notebook(fixture, 'forgot')).indexOf(SENTINEL) < 0, 'reflection forgot: NO memory is written from a pass that began before the forget');
+    // the same task, told not to be remembered (0.17.0 hold, Codex 12-25) -> the conversation reaches no learning pass at all
+    const h = await startRun(fixture, 'hush', TASK + '. The staging nickname is PEPPER. Don\u2019t remember this.');
+    A.ok(h.status === 200 && /"reason":"done"/.test(h.raw), 'opted out: the run itself finished as usual');
+    await sleep(1200);
+    A.eq([mock.state.held, (await notebook(fixture, 'hush')).indexOf(SENTINEL)], [null, -1], 'opted out: no reflection call was made for it, nothing was kept');
     A.eq(mock.state.count.reflect, 3, 'exactly the three reflection passes ran');
 
     // ================= FAILURE REVIEW =================

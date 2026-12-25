@@ -19,6 +19,7 @@ A.ok(/^DISLIKED: "too long, 3 bullets"/.test(FM.content('miss', 'too long, 3 bul
 A.ok(/DISLIKED the result of: write the weekly report/.test(FM.content('miss', '', 'write the weekly report')), 'bare miss still teaches: that approach fell short');
 A.ok(/^LIKED: "loved the table"/.test(FM.content('great', 'loved the table', 'x')), 'great + words = LIKED');
 A.ok(/LIKED the result of: summarise the call/.test(FM.content('great', '', 'summarise the call')), 'bare great = keep that approach');
+A.eq([FM.content('great', '', 'The nickname is PEPPER. Do not remember this.'), FM.content('miss', 'too long', 'The nickname is PEPPER. Do not remember this.')], ['', 'DISLIKED: "too long"'], 'a rated message that said not to remember it is never cited; the words typed about the work still teach');
 A.ok(/^WANTS: "add sources"/.test(FM.content('ok', 'add sources', 'x')), 'close + words = WANTS');
 A.eq(FM.content('ok', '', 'x'), '', 'a bare "close" teaches nothing');
 A.eq(FM.content('miss', '', ''), '', 'no words and no directive = nothing to learn');

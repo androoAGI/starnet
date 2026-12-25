@@ -40,9 +40,10 @@
       && Number.isFinite(w.lastActiveAt) && w.lastActiveAt <= s.now && s.now - w.lastActiveAt < 30 * DAY)
       .sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, 6);
     for (const w of recent) {
+      let kept = true;   // "do not remember this": neither that message nor what answered it is quoted in another chat's ideas
       const history = (Array.isArray(w.history) ? w.history : []).filter(m => m && !m.hidden && !m.internal
         && (m.role === 'user' || m.role === 'assistant') && clean(m.content)
-        && !(m.role === 'user' && TurnKinds.optedOut(m.content))).slice(-8);   // "do not remember this": quoted in no other chat's ideas
+        && (m.role === 'user' ? (kept = !TurnKinds.optedOut(m.content)) : kept)).slice(-8);
       if (!history.some(m => m.role === 'user' && meaningful(m.content))) continue;
       sessions.push({ id: w.id, title: clean(w.title, 160), lane: w.lane, busy: !!w.busy, lastRunOk: w.lastRunOk,
         projectRoot: w.projectRoot || '', at: w.lastActiveAt });

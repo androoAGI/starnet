@@ -27,6 +27,8 @@ const optedOut = { role: 'user', content: 'From now on, use DECLINED_MARK headin
 A.eq(S.context({ ...signals, sessions: [session('declined', { history: [optedOut] })] }).ready, false, 'a chat that holds nothing else gives no evidence');
 const mixed = S.buildDirective(S.context({ ...signals, sessions: [session('mixed', { history: [optedOut, ...history] })] }));
 A.ok(mixed.includes(request) && !mixed.includes('DECLINED_MARK'), 'an opted-out message is not quoted in the session ideas, the request beside it is');
+const echoed = S.buildDirective(S.context({ ...signals, sessions: [session('echoed', { history: [optedOut, { role: 'assistant', content: 'Noted: DECLINED_MARK headings.' }, { role: 'assistant', content: 'DECLINED_MARK again.' }, ...history] })] }));
+A.ok(echoed.includes(request) && echoed.includes('Cohort calculations') && !echoed.includes('DECLINED_MARK'), 'nor are the replies that answered it; the next request and its reply are quoted again');
 const goal = S.context({ now, goal: { id: 'g', status: 'active', text: 'Launch my subscription product', milestones: [{ id: 'm', text: 'Validate pricing', status: 'open' }] } });
 A.ok(goal.ready && goal.sources.some(x => x.type === 'milestone'), 'Active goal supplies direction without history');
 A.eq(S.context({ now, beliefs: { ambition: [{ id: 'seed', text: 'Build useful things', weight: 'seed' }] } }).ready, false, 'Seed is not learned ambition');

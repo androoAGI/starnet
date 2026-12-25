@@ -23,7 +23,7 @@ function quotedMaterial(text) {
 const LEARNING_TAIL_CHARS = 16000;
 const LEARNING_TAIL_MESSAGE_CHARS = 4000;
 const RECALL_FENCE = /<(recalled-memory|run_context|crew_call)>[\s\S]*?<\/\1>|<\/?(?:recalled-memory|run_context|crew_call)>/gi;   // + the per-run <run_context> and <crew_call> notes (lean-prompt 2026-10-12)
-// quotedInLearningTail: is there quoted material in a user turn a learning pass can still read? A quote that scrolled
+// quotedInLearningTail: is there quoted material, or a "do not remember this", in a user turn a learning pass can still read? One that scrolled
 // past every pass's tail must not keep learning off for the rest of a long conversation. Each later turn counts the
 // LEAST any pass would count it, so a quote is never called out of reach too early: tool and block-content turns
 // count nothing (reflection reads string user/agent text only), recalled-memory fences count nothing (stripped),
@@ -37,7 +37,7 @@ function quotedInLearningTail(messages) {
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
     if (sawUser && used >= LEARNING_TAIL_CHARS) return false;
     if (m.role === 'user') {
-      if (quotedMaterial(textOf(m))) return true;
+      if (quotedMaterial(textOf(m)) || optedOut(textOf(m))) return true;
       sawUser = true;
     }
     const raw = typeof m.content === 'string' ? m.content : '';
@@ -111,7 +111,7 @@ function capture(messages, source) {
     if (!list[i] || list[i].role !== 'user') continue;
     const content = textOf(list[i]);
     // Do not silently truncate a directive and mistake its incomplete prefix for the owner's instruction.
-    if (!content.trim() || content.length > 16000 || quotedMaterial(content)) return null;
+    if (!content.trim() || content.length > 16000 || quotedMaterial(content) || optedOut(content)) return null;
     return { index: i, role: 'user', source: source || 'interactive-owner', content };
   }
   return null;

@@ -132,6 +132,7 @@ function startUpstream() {
       return res.end(JSON.stringify({ data: ['test/model', WORKER_MODEL].map(id => ({ id, context_length: 200000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] })) }));
     }
     let raw = ''; req.setEncoding('utf8'); for await (const c of req) raw += c;
+    raw = raw.replace(/(?:\\n)*- TRACK RECORD: [^"\\]*/g, '');   // a 30-second memo of the run history (index.js stationTrackRecord): a clock on a busy PC, not the switch (as brief-readonly-shell.e2e)
     let body = null; try { body = JSON.parse(raw); } catch (_) { body = null; }
     if (!body) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [] })); }
     bodies.push(body);
