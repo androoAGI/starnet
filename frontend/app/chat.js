@@ -5738,7 +5738,7 @@ const Chat = (() => {
         // (the same SLAG rule the away digest applies).
         const clean = !!(j.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(j.delivered).ok : j.delivered.reason === 'done'));   // SUCCEEDED (typed-outcomes)
         let folded = false;
-        if (clean) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = ReturnStore.foldRow(j.delivered); } catch (_) {} }
+        if (clean) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = ReturnStore.foldRow(j.delivered, j.totalUsd); } catch (_) {} }
         const whoId = (j.delivered && j.delivered.agentId) || j.agentId || 'agent';
         // the agent's NAME, not its internal id (the seeded hero's id is literally "agent")
         const whoRec = (typeof App !== 'undefined' && App.agents) ? (App.agents() || []).find(a => a && a.id === whoId) : null;

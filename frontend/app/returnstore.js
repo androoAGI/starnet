@@ -226,7 +226,8 @@ const ReturnStore = (() => {
      POST /api/routing/sample) — never synthesized here. Same Returns.fold/dedupe/caps as the away digest
      (the pending row itself prevents a later away digest from re-listing it); rating resolves the
      crate through the identical path. Returns false when the store isn't live or the row carries no runId. */
-  function foldRow(row) {
+  // jobUsd: what the whole workflow job cost (its record's figure, the one its own page shows); the row holds only its last step's
+  function foldRow(row, jobUsd) {
     if (!ready() || !row || !row.runId) return false;
     if (row.writer && row.writer.runId) row = row.writer;   // a workflow's result is reviewed as the work of whoever wrote it, not of a reviewer who only approved
     setState(Returns.fold(state, [{
@@ -234,7 +235,7 @@ const ReturnStore = (() => {
       agentId: String(row.agentId || 'agent'),
       title: String(row.title || '').replace(/\s+/g, ' ').trim().slice(0, 90),
       routine: row.routine ? String(row.routine).slice(0, 90) : '',
-      usd: Math.max(0, +row.usd || 0),
+      usd: Math.max(0, +(jobUsd == null ? row.usd : jobUsd) || 0),
       turns: Math.max(0, row.turns | 0),
       ts: +row.ts || Date.now(),
       streamId: String(row.streamId || ''),

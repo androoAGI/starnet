@@ -42,6 +42,7 @@ const rows = [   // NEWEST-FIRST, like runStore.list
   { runId: 'r5', agentId: 'quill', reason: 'done', toolsOk: 4, durationMs: 5000, ts: 5000 },                   // no line: a direct order
   { runId: 'r4', agentId: 'old', lineId: 'GONE', dockId: 'bX', reason: 'done', toolsOk: 1, ts: 4000 },       // a line no longer on the floor
   { runId: 'r3', agentId: 'ada', lineId: 'L1', dockId: 'bC', reason: 'done', toolsOk: 1, durationMs: 2000, ts: 900 },   // BEFORE since
+  { runId: 'r2', agentId: 'quill', lineId: 'L1', dockId: 'bQ', cronJobId: 'own', reason: 'error', durationMs: 90000, ts: 9500 },   // the agent's own schedule, run at a bay of L1
   null, 'garbage', { lineId: 'L1' }                                                                          // unreadable rows are skipped
 ];
 const spend = { L1: 0.0125, L2: 0 };
@@ -53,7 +54,8 @@ const L = id => out.lines.find(l => l.lineId === id);
 A.eq(out.since, SINCE, 'answers the window it folded');
 A.eq(out.spendDay, 'utc', 'says the $ ledger keeps the UTC day');
 A.eq(out.lines.map(l => l.lineId), ['L1', 'L2', 'L3'], 'one entry per plan line, in plan order');
-A.eq(L('L1').runs, 3, 'L1: only its stamped rows since the window (the pre-window row is excluded)');
+A.eq(L('L1').runs, 3, 'L1: only its stamped rows since the window (the pre-window row is excluded, and so is a schedule of the agent itself)');
+A.eq(lineStats({ rows: [{ runId: 'x', lineId: 'L1', cronJobId: 'line', runsLine: true, reason: 'done', ts: 9400 }], lines: [{ lineId: 'L1' }], since: SINCE }).lines[0].runs, 1, 'a schedule of the line itself is a run of it');
 A.eq(L('L1').shipped, 1, 'L1: only the durable terminal-job receipt ships');
 A.eq(L('L1').failed, 1, 'L1: the error run is failed');
 A.eq(L('L1').medianMs, 1000, 'L1: median of 900/3000/1000');
