@@ -2202,3 +2202,4 @@ test/question-two-windows.test.js
 test/question-words-kept.test.js
 test/service-says-at-card.test.js
 test/settings-asks-again.test.js
+test/settings-seconds.test.js

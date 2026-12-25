@@ -8271,16 +8271,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const render = (st) => {
       const fields = (st && st.fields) || {};
-      const definitions = st && Array.isArray(st.definitions) ? st.definitions : [];
+      const definitions = st && Array.isArray(st.definitions) ? st.definitions : [], per = f => f.unit === 'ms' ? 1000 : 1;   // the station keeps milliseconds, the page shows seconds
       if (!definitions.length) { form.innerHTML = '<div class="dim">runtime settings unavailable</div>'; return; }
       form.innerHTML = definitions.map(f => {
         const d = fields[f.key] || {};
         const envLocked = !!d.envLocked;
-        const val = (d.effective != null) ? d.effective : (d.default != null ? d.default : '');
+        const val = (d.effective != null) ? d.effective / per(f) : (d.default != null ? d.default / per(f) : '');
         const note = envLocked ? '<span class="dim"> · locked by an environment variable</span>'
           : (d.saved != null ? '<span class="dim"> · saved override</span>' : '<span class="dim"> · default</span>');
-        return '<div class="set-row"><label for="adv-' + f.key + '">' + esc(f.label) + (f.unit === 'ms' ? ' (MS)' : '') + note + '</label>' +
-          '<input id="adv-' + f.key + '" class="key-input adv-in" data-key="' + f.key + '" type="number" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" value="' + esc(String(val)) + '"' + (envLocked ? ' disabled' : '') + '></div>' +
+        return '<div class="set-row"><label for="adv-' + f.key + '">' + esc(f.label) + (f.unit === 'ms' ? ' (SECONDS)' : '') + note + '</label>' +
+          '<input id="adv-' + f.key + '" class="key-input adv-in" data-key="' + f.key + '" type="number" min="' + f.min / per(f) + '" max="' + f.max / per(f) + '" step="' + f.step / per(f) + '" value="' + esc(String(val)) + '"' + (envLocked ? ' disabled' : '') + '></div>' +
           '<div class="mc-hint">' + esc(f.hint) + ' ' + esc({ 'next-run': 'Changes apply from the next run.', restart: 'Changes apply after restart.', live: 'Changes apply immediately.' }[f.applies] || '') + '</div>';
       }).join('') +
         '<div class="mc-acts"><button class="bb sm" id="adv-save">SAVE</button>' +
@@ -8291,10 +8291,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const f of definitions) {
           const el = form.querySelector('#adv-' + f.key); if (!el || el.disabled) continue;
           const raw = String(el.value).trim();
-          if (el.validity && el.validity.badInput) { setMsg(f.label + ': that is not a number. Enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }   if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
+          if (el.validity && el.validity.badInput) { setMsg(f.label + ': that is not a number. Enter ' + f.min / per(f) + '–' + f.max / per(f)); sfx('bad'); el.focus(); return; }   if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
           if (raw === '') { payload[f.key] = null; continue; }   // blank -> clear override
-          const n = Number(raw);
-          if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }
+          const n = per(f) > 1 ? Math.round(Number(raw) * per(f)) : Number(raw);
+          if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min / per(f) + '–' + f.max / per(f)); sfx('bad'); el.focus(); return; }
           payload[f.key] = Math.floor(n);
         }
         if (!Object.keys(payload).length) { setMsg('Nothing changed.', 'info'); return; }
