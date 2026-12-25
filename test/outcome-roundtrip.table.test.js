@@ -504,7 +504,7 @@ async function viaRoutine(run, line) {
 const RUN_NOW_SRC = sidecarTopLevelFunction('handleCronRun');
 const runNowSinkAt = RUN_NOW_SRC.indexOf("  const state = { buf: '', errMsg: null");
 const RUN_NOW_SINK = runNowSinkAt < 0 ? '' : RUN_NOW_SRC.slice(runNowSinkAt, RUN_NOW_SRC.indexOf("  try { cronEmit('cron.fire'", runNowSinkAt));
-const runNowSettleAt = RUN_NOW_SRC.indexOf("  } catch (e) {\n    state.errMsg = state.errMsg || ('sidecar failure: '");
+const runNowSettleAt = RUN_NOW_SRC.indexOf("  } catch (e) {\n    state.errMsg = state.errMsg || thrownWords(e);");
 const RUN_NOW_SETTLE = runNowSettleAt < 0 ? '' : RUN_NOW_SRC.slice(runNowSettleAt, RUN_NOW_SRC.lastIndexOf('}'));
 A.ok(/const teeEmit = \(name, payload\) => \{/.test(RUN_NOW_SINK), 'fixture: Run Now\'s tee sink is sliced from handleCronRun');
 A.ok(/\} finally \{/.test(RUN_NOW_SETTLE) && /cronDriver\.settleRun\(job\.id, runId, state, null\)/.test(RUN_NOW_SETTLE), 'fixture: Run Now\'s catch and finally are sliced, through the shared settlement');
@@ -532,10 +532,10 @@ async function viaRunNow(run, line) {
   const table = require('../sidecar/run-table.js').makeRunTable();
   // the line runs through the ONE hop executor (line-job-runner): its runLineJob answers the line; the profile's seams are stubs
   const press = new Function('job', 'runId', 'ac', 'emit', 'cronDriver', 'cronDriverMod', 'lineRunner', 'LineRunner', 'cronHopConfigFor', 'cronSystemFor', 'hopStoppedSaid', 'hopStoppedByYou', 'foldLineIntoFire', 'router', 'assembledPrompt',
-    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems',
+    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems', 'thrownWords',
     'return async function () {\n' + RUN_NOW_SINK + '  try {\n    await runReplay(teeEmit);\n' + RUN_NOW_SETTLE + '};');
   await press(job, runId, ac, () => {}, cronDriver, cronDriverMod, { runLineJob: async () => line || null }, LineRunner, () => ({}), () => '', () => 'stopped by you', () => false, foldLineIntoFire, {}, 'do it',
-    new Map(), (rid, reason) => crates.push(reason), () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map())();
+    new Map(), (rid, reason) => crates.push(reason), () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map(), require('../sidecar/routing/saved-hold.js').thrownWords)();
   A.eq(table.size(), 0, 'Run Now releases its exact admission');
   const settled = cronStore.getJob(store, 'j1');
   const result = events.filter(e => e.name === 'cron.result').map(e => e.payload).pop() || null;
@@ -593,10 +593,10 @@ async function viaPausedRunNow(run, pausedBefore) {
   const runReplay = async emit => { if (!pausedBefore) store = cronStore.pauseJob(store, 'j1'); replay(run, emit, runId, job.agentId); };
   const table = require('../sidecar/run-table.js').makeRunTable();
   const press = new Function('job', 'runId', 'ac', 'emit', 'cronDriver', 'cronDriverMod', 'lineRunner', 'LineRunner', 'cronHopConfigFor', 'cronSystemFor', 'hopStoppedSaid', 'hopStoppedByYou', 'foldLineIntoFire', 'router', 'assembledPrompt',
-    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems',
+    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems', 'thrownWords',
     'return async function () {\n' + RUN_NOW_SINK + '  try {\n    await runReplay(teeEmit);\n' + RUN_NOW_SETTLE + '};');
   await press(job, runId, ac, () => {}, cronDriver, cronDriverMod, { runLineJob: async () => null }, LineRunner, () => ({}), () => '', () => 'stopped by you', () => false, foldLineIntoFire, {}, 'do it',
-    new Map(), () => {}, () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map())();
+    new Map(), () => {}, () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map(), require('../sidecar/routing/saved-hold.js').thrownWords)();
   A.eq(table.size(), 0, 'Run Now releases its exact admission');
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   const settled = cronStore.getJob(store, 'j1');
