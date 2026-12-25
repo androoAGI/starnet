@@ -1087,6 +1087,8 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipes .mkt-library-more .mkt-rec-top { flex-direction: row; align-items: center; gap: 8px; text-align: left; }
 .mkt-recipes .mkt-library-more :is(.mkt-ready-fill, .mkt-ready-basis, .mkt-prospect-prov, .mkt-consent-strip, .mkt-fam-note, .mkt-fam-k, .mkt-fam-v, .mkt-fam-priv, .mkt-scoutlog-sum) { color: var(--text); opacity: 1; white-space: normal; }
 .mkt-recipes .mkt-library-more .mkt-consent-strip { font-size: 16px; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-head, .mkt-scoutlog-head) { flex-wrap: wrap; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-note, .mkt-scoutlog-sum) { flex: 1 1 180px; }
 .mkt-recipes :is(.mkt-empty, .mkt-dos-empty) { font-style: normal; font-size: 16px; color: var(--text); opacity: 1; }
 .mkt-l-need { margin: 14px 0 6px; font-size: 16px; line-height: 1.4; color: var(--gold); }
 .mkt-l-need:empty { display: none; }
