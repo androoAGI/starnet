@@ -105,5 +105,15 @@ const SAID = 'Your message was not sent — it is back in the message box.';
     await p.send(); A.eq(p.station.runs.map(r => r.said), ['keep it short'], 'Enter sends them as a message');
     const long = '/steer ' + 'x'.repeat(2001); await p.send(long); A.eq(p.box(), long, 'too long a direction stays in the box too');
   }
+  { // the agent is deleted while a message to it waits for its file: it goes with its chat, as with a deleted chat (it stood over another agent's chat, whose box took the words)
+    const p = await open(), chat = p.chat('Launch', 'mira'), other = p.chat('Other', 'agent'); p.App.persist(); await p.go(chat);
+    const release = p.station.hold('/api/attachments'); p.paste('plan.txt'); await p.settle(); await p.send('for mira'); A.eq(p.pills().length, 1, 'it waits for its file');
+    await p.App.deleteAgent('mira'); await p.settle();
+    A.ok(p.now().id !== chat.id && !p.log().includes('for mira'), 'the chat that is left is drawn');
+    A.eq([p.pills(), p.box(), p.files()], [[], '', []], 'nothing of it stands over that chat');
+    await release(); await p.sleep(60); A.eq([p.station.runs.length, p.box(), p.pills()], [0, '', []], 'and nothing is sent or put back anywhere');
+    await p.go(other); p.type('mine'); const q = p.chat('Third', 'finn'); p.App.persist(); await p.App.deleteAgent('finn'); await p.settle();
+    A.eq([p.now().id, p.box(), !!p.Workstreams.get(q.id)], [other.id, 'mine', false], 'an agent whose chat is not on screen: the open chat and its words stay');
+  }
   A.report('message-never-left');
 })().catch(e => { console.log('FAIL: ' + (e && e.stack || e)); process.exit(1); });
