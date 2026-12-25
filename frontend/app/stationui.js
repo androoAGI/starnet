@@ -11446,7 +11446,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + (latest ? '<p>' + esc(latest.evidence || 'No detail was saved with this step.') + '</p>'
         + '<span class="sub dim">' + (latest.source === 'commander' ? 'You reported this action' : 'Recorded work completion') + ' · ' + esc(qrRel(latest.doneAt)) + '</span>' : '<p>This is a step you chose toward ' + esc(goal.text) + '.</p>')
       + (latest ? '<div class="q-return-actions">' + jump('progress', 'VIEW PROGRESS')
-        + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S OUTPUTS</button>'
+        + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S RESULTS</button>'
           : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button>' : '') + '</div>' : '') + '</details>';
     const action = next && !brief.inFlight
       ? '<button class="consent-btn q-arc-accept" data-gid="' + esc(goal.id) + '" data-mid="' + esc(next.id) + '">START THIS STEP</button>' : '';
@@ -12755,12 +12755,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ev.stopPropagation();
       const q = qs.find(x => x && x.id === b.dataset.qid);
       if (!q) return;
-      if (typeof WorkshopStore === 'undefined' || !WorkshopStore.queue) { notify('away workshop unavailable', 'bad'); return; }
+      if (typeof WorkshopStore === 'undefined' || !WorkshopStore.queue) { notify('Away jobs are not available right now', 'bad'); return; }
       b.disabled = true;
       const text = q.title + (q.desc ? ' — ' + q.desc : '');
       WorkshopStore.queue({ agentId: (heroAgent() && heroAgent().id) || 'agent', text: text, sourceType: 'quest', sourceId: q.id }).then(res => {
-        if (res && res.ok) { sfx('click'); notify(res.warn || 'Queued for the away workshop — it’ll be built in the sandbox while you’re away.', res.warn ? 'warn' : 'good'); }
-        else { b.disabled = false; notify('could not queue: ' + ((res && res.error) || 'refused'), 'bad'); }
+        if (res && res.ok) { sfx('click'); notify(res.warn || 'Added to the away jobs: your agent builds it while you are away.', res.warn ? 'warn' : 'good'); }
+        else { b.disabled = false; notify('Not added to the away jobs: ' + ((res && res.error) || 'refused'), 'bad'); }
       });
     }));
     // Tier 2 — ACCEPT a milestone step: route the next open milestone through the work-quest path (a real run

@@ -179,7 +179,7 @@
       docsUrl: 'https://docs.stripe.com/api', apiBase: 'https://api.stripe.com/v1',
       authHint: 'Authorization: Bearer ${STRIPE_API_KEY}',
       blurb: 'Payments, customers, invoices, subscriptions.',
-      note: 'Prefer a restricted key for direct API requests. For Stripe tools, choose the connector in Services.' },
+      note: 'Prefer a restricted key for direct API requests. For Stripe tools, connect Stripe in SERVICES instead.' },
 
     // ── Email & Messaging ──
     { id: 'resend', name: 'Resend', category: 'Email & Messaging', envVar: 'RESEND_API_KEY',
