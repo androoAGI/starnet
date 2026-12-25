@@ -25,7 +25,7 @@ A.ok(/color: var\(--ph-dim\)/.test(rule(app, '.ky-empty')) && /font-size: 15px/.
 
 /* #8 */
 const mkt = read('frontend/app/marketplace.js');
-A.ok(/'Ready-made jobs\. Pick one and ' \+ who \+ ' starts it in a new session\.'/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own chat'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
+A.ok(/'Ready-made jobs\. Pick one and ' \+ esc\(starterName\(\)\) \+ ' starts it in a new session\.'/.test(mkt) && /'Recruit a new agent onto your crew — it gets its own chat'/.test(mkt) && /'Choose a class for your agent'/.test(mkt) && /'Re-spec ' \+ who/.test(mkt), 'the bay leads read in sentence case');
 A.ok(/<button class="mkt-cta-main mkt-do-launch">START SESSION<\/button>/.test(mkt) && /<button class="bb sm mkt-do-launch">START SESSION<\/button>/.test(mkt), 'START SESSION carries no ▸');
 A.ok(/'">' \+ ctaLabel \+ '<\/button>'/.test(mkt), 'the recruit key ends on its words (no trailing ▸)');
 const key = rule(pip, 'body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-main)');
