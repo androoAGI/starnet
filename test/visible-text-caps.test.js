@@ -172,8 +172,8 @@ A.ok(/\.mkt-name-count\.over \{ ?color: ?var\(--warn/.test(read('frontend/css/ma
   const at = routines.indexOf('function tickHealthLine('), line = new Function('fmtRel', 'esc', routines.slice(at, routines.indexOf('\n    }', at) + 6) + ';return tickHealthLine;')(() => 'now', s => s);
   A.eq(line({ enabled: true, health: { healthy: true, lastSuccessAt: 1 } }).replace(/<[^>]*>/g, '').trim(), '· last looked for due work just now', 'the clock says when it last looked');
   A.ok(/failed: no room\. If this stays, restart StarNet\./.test(line({ enabled: true, health: { lastTickError: 'no room' } })), '…and what to do when it cannot');
-  // AGY-21: the five switches under Access & options are the station's own
-  A.eq((routines.match(/class="set-row rt-term"/g) || []).length, 5, 'the five options of a new schedule are switches, never the computer’s checkboxes');
+  // AGY-21: the switches under Access & options are the station's own
+  A.eq((routines.match(/class="set-row rt-term"/g) || []).length, 6, 'the five options of a new schedule and the list of other schedules are switches, never the computer’s checkboxes');
   A.ok(!/<input type="checkbox"[^>]*style=/.test(routines), '…with no paint of their own');
 }
 
