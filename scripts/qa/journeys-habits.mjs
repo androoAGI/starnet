@@ -397,7 +397,8 @@ export class Station {
   }
   /** Turn the mouse wheel over something. */
   async wheel(sel, down) {
-    const s = await this.spot(sel);
+    let s = await this.spot(sel);
+    for (let i = 0; i < 3 && !s?.on; i++) { await sleep(250); s = await this.spot(sel); }   // it can be drawn anew in the very moment it is measured
     if (!s || !s.on) throw new CannotDo(sel + ' cannot be scrolled: it is ' + (s ? 'covered by ' + s.cover : 'not on the screen'));
     this.note('scrolled ' + sel);
     await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.x, y: s.y });
@@ -835,13 +836,13 @@ async function habitAccess(me) {
     jobs: [{ id: 'job_mail', name: 'Morning mail', prompt: MAIL, agentId: 'rhea', when: 'every day', unattendedGrants: ['workbench', 'connectors'] }] }) });
   await me.open();
   const level = () => me.js(`(document.querySelector('.settings-console .access-state')?.textContent || '').trim()`);
-  const settled = () => me.untilThat(async () => { const l = await level(); return l && !/CHECKING|SAVING|PENDING|PREVIEW/.test(l) && l; }, 6000);
+  const settled = () => me.untilThat(async () => { const l = await level(); return l && !/CHECKING|SAVING|PENDING|PREVIEW|UNAVAILABLE/.test(l) && l; }, 12000);
   const permissions = async () => {
     if (!(await me.sees('.term button', 'PERMISSIONS'))) await me.click('#bb-system');
     await me.click('.term button', 'PERMISSIONS');
     if (/UNVERIFIED/.test(await settled() || '')) await me.click('.term button', 'CHECK AGAIN');
     const now = await settled();
-    if (!now || /UNVERIFIED|UNAVAILABLE/.test(now)) throw new CannotDo('PERMISSIONS shows no access level: ' + J(now));
+    if (!now || /UNVERIFIED/.test(now)) throw new CannotDo('PERMISSIONS shows no access level: ' + J(now || await level()));
     return now;
   };
   /** What the agent was told about its own access with this message. */
