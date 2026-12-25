@@ -3791,7 +3791,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-s
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search .con-search-i,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-search::before {
   content: ''; position: absolute; left: 27px; top: 50%; width: 16px; height: 16px; margin-top: -8px; transform: none; z-index: 1; pointer-events: none;
-  font-size: 0; text-shadow: none;
+  font-size: 0; font-size-adjust: none !important; text-shadow: none;
   background: color-mix(in srgb, var(--vx-core) 60%, #fff);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
   filter: drop-shadow(0 0 4px rgba(var(--ph-rgb), .9));
@@ -4163,7 +4163,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-se
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val { font-size: 19px; letter-spacing: .6px; color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val.dim { color: rgba(var(--ph-rgb), .78); text-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go {
-  position: relative; width: 24px; height: 24px; border-radius: 50% !important; font-size: 0;
+  position: relative; width: 24px; height: 24px; border-radius: 50% !important; font-size: 0; font-size-adjust: none !important;   /* TEXT SIZE drew the hidden sign again */
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go::before {
