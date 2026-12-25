@@ -678,8 +678,8 @@ const CrewRail = (() => {
     }
     d.more.hidden=!older.length;
     if(older.length) {
-      const of=(dot,word)=>{const n=older.filter(row=>row.querySelector('.ws-dot.'+dot)).length;return n?' · '+n+' '+word:'';};
-      setText(d.more,d.full?'Show fewer':'Show '+older.length+' more'+of('unseen','new')+of('failed','failed'));
+      const of=(dot,word=dot)=>{const n=older.filter(row=>row.querySelector('.ws-dot.'+dot)).length;return n?' · '+n+' '+word:'';};
+      setText(d.more,d.full?'Show fewer':'Show '+older.length+' more'+of('unseen','new')+of('failed'));
       d.more.setAttribute('aria-expanded',String(!!d.full));
     }
     // An agent a search found by name can have no chat at all. Its row still offers the first one.
