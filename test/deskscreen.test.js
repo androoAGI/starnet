@@ -148,6 +148,10 @@ A.eq(D._deskTitle(''), "AGENT'S DESK", '…never blank');
   A.eq(brief.text, 'Exponential retry + disabled checkout CTA', 'settled objective extracted verbatim');
   const fallbackBrief = D._briefOf([], { last: { title: 'Checkout Retry' } });
   A.eq(fallbackBrief, { text: 'Checkout Retry', source: 'last' }, 'falls back to ended run title when no brief.proceed exists');
+  global.TurnKinds = require('../frontend/app/turnkinds.js');
+  A.eq(D._briefOf([], { last: { title: 'PIPELINE HANDOFF — you are stage 2 of a work line on this station.\n\nThe original request was:\nFind the most relevant AI' } }).text,
+    'Workflow step 2: Find the most relevant AI', 'a later workflow step names the step and the job, never the station\'s own framing');
+  delete global.TurnKinds;
   A.eq(D._briefOf([], {}), { text: '', source: '' }, 'empty when nothing is proven (never guesses)');
 
   const files = D._filesTouchedOf(runSteps);

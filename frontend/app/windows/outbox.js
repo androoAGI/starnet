@@ -163,7 +163,7 @@
           for (const f of (it.files || [])) if (f && f.path && !cur.files.some(x => x.path === f.path)) cur.files.push(f);
           if (it.main && !cur.main) cur.main = it.main;
           if (it.summary && !cur.summary) cur.summary = String(it.summary);   // the agent's own one-line note for the glance
-          byRun.set(it.runId, cur);
+          byRun.set(it.runId, cur); if (it.jobId) byRun.set(it.jobId, cur);
         }
       } catch (_) {}                                      // library unreachable → drawers simply omit FILES (never invented)
       return byRun;
@@ -187,7 +187,7 @@
       const lineTitle = TurnKinds.classify({ role: 'user', content: String(rw.title || '') }).kind === 'hop';   // the shared legacy shape owner
       // a workflow's card is named by what was asked of it, also when the stored title is cut short
       const asked = lineTitle ? (/The original request was:\s*([\s\S]*?)(?:\n\nThe upstream stage|$)/.exec(String(rw.title)) || ['', ''])[1] : '';
-      const provisionalTitle = rw.routine ? ('“' + rw.routine + '”') : lineTitle ? firstLine(asked, 64) || 'Workflow result' : firstLine(rw.title || 'an unnamed run', 64);
+      const provisionalTitle = rw.routine ? ('“' + rw.routine + '”') : lineTitle ? firstLine(asked, 64) || 'Workflow result' : /^\[HAND-OFF —/.test(rw.title) ? 'Workflow result' : firstLine(rw.title || 'an unnamed run', 64);   // SEND TO: the station's own frame is nobody's title
       let resolvedJob = null; // one durable membership read supplies both provenance and the workflow action
       row.innerHTML =
         '<div class="ob-head" role="button" tabindex="0" aria-expanded="false">' +
@@ -224,7 +224,7 @@
         if (j && j.name && b.textContent === provisionalTitle) b.textContent = firstLine(j.name, 64);
       }, () => {}));
       // the glance line: the library's summary of this run, when it filed one (never invented)
-      dlvJoin.then(m => { const d = m.get(rw.runId); const el = row.querySelector('.ob-desc'); if (d && d.summary && el && !el.textContent) el.textContent = firstLine(plain(d.summary), 150); }, () => {});
+      dlvJoin.then(m => { const d = m.get(rw.runId) || m.get(rw.jobId); const el = row.querySelector('.ob-desc'); if (d && d.summary && el && !el.textContent) el.textContent = firstLine(plain(d.summary), 150); }, () => {});
       // Load expanded work only, scoped by durable run identity before the transcript page limit.
       let reading = false, loaded = false;
       const readResult = async () => {
@@ -251,7 +251,7 @@
         // …and a reviewer's trailing "VERDICT: approved" is the loop gate's control signal, not part of the work (R1) — shown without it
         const rawReply = replies.length ? String(replies[replies.length - 1].content) : '';
         const lastReply = (hand && Pipeline.stripVerdictLine) ? Pipeline.stripVerdictLine(rawReply) : rawReply;
-        if (!rw.routine && users.length) row.querySelector('.ob-title b').textContent = firstLine(hand ? hand.original : users[0].content, 64);
+        if (!rw.routine && users.length && /^(Workflow result|an unnamed run)$/.test(row.querySelector('.ob-title b').textContent)) row.querySelector('.ob-title b').textContent = firstLine(hand ? hand.original : users[0].content, 64);
         desc.textContent = lastReply ? firstLine(plain(lastReply), 150)
           : (turns === null ? 'couldn’t read the result — is the station running?'
             : (turns && turns.length ? 'the run finished with nothing to report.' : 'no transcript recorded for this run. Open the session for older work without run attribution.'));
@@ -285,7 +285,7 @@
         // disk by the backend. Only rendered when the index proves the run produced something; a plain
         // conversation gets no section (an every-row "no files" line would be noise, not honesty).
         try {
-          const d = (await dlvJoin).get(rw.runId);
+          const m = await dlvJoin, d = m.get(rw.runId) || m.get(rw.jobId);
           if (d && d.files.length && DLV && DLV.fileHref) {
             const idx = dlvRows.push(d) - 1;
             row.dataset.i = String(idx);   // the join handleOpenClick reads: this row → its library files

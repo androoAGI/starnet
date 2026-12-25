@@ -304,7 +304,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
         output: 'No current information.', runs: [{ agentId: agent, dockId: dock, reason: 'done' }] };
       win._state.proof.news = 'text';
       const noSearch = win._resultHTML(linked, rec);
-      A.ok(noSearch.includes('NO WEB RESULTS VERIFIED') && !noSearch.includes('✓ DELIVERED') && !noSearch.includes('SCHEDULE THIS JOB'),
+      A.ok(noSearch.includes('NO WEB RESULTS VERIFIED') && !noSearch.includes('✓ DELIVERED') && !noSearch.includes('Schedule this job'),
         'a tool-free news reply is not presented as successful research');
       const call = (name, summary) => ({ name, summary, ok: true, isError: false });
       const page = (s) => [call('browser.navigate', s),call('browser.get_text','read 14 chars')];
@@ -324,7 +324,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
         for (const t of [bad, bad.map(r=>({...r,isError:true,ok:false}))]) {
           win._state.proof.news = proofFor(t);
           const html = win._resultHTML(linked, {...rec,text:'Research this'});
-          A.ok(html.includes('NO WEB RESULTS VERIFIED') && !html.includes('✓ DELIVERED') && !html.includes('SCHEDULE THIS JOB'),
+          A.ok(html.includes('NO WEB RESULTS VERIFIED') && !html.includes('✓ DELIVERED') && !html.includes('Schedule this job'),
             'browser failure stays visible when only step instructions requested the web');
         }
       }
@@ -332,12 +332,12 @@ const tick = () => new Promise(r => setTimeout(r, 15));
       const notes = {...rec,text:'Sort these notes'};
       win._state.proof.news = win._runEvidence({toolTrace:[...page('navigated 404'),call('fs.write','saved')],artifacts:['notes.md']});
       const saved = win._resultHTML(withBrief('Organize notes into notes.md'), notes);
-      A.ok(saved.includes('✓ DELIVERED') && saved.includes('No web results verified.') && saved.includes('SCHEDULE THIS JOB') &&
-        saved.includes('SEND IT AGAIN'), 'an incidental failed lookup keeps a completed local job and its actions');
+      A.ok(saved.includes('✓ DELIVERED') && saved.includes('No web results verified.') && saved.includes('Schedule this job') &&
+        saved.includes('>Run again</button>'), 'an incidental failed lookup keeps a completed local job and its actions');
       for (const p of [undefined, 'text', win._state.proof.news]) {
         win._state.proof.news = p;
         const news = win._resultHTML(withBrief('Find the latest news'), notes);
-        A.ok(news.includes('NO WEB RESULTS VERIFIED') && !news.includes('SCHEDULE THIS JOB'),
+        A.ok(news.includes('NO WEB RESULTS VERIFIED') && !news.includes('Schedule this job'),
           'the same operator’s saved web instructions count even when the Inbox is generic or the proof is pending');
       }
       A.ok(!win._runEvidence({ toolTrace: [call('browser.get_text','read 10 chars (status unknown)')] }).web,
@@ -348,12 +348,12 @@ const tick = () => new Promise(r => setTimeout(r, 15));
       trace.push(call('web_search', '8 result(s) via duckduckgo-html'), call('web_fetch', '6002 chars via direct'));
       win._state.proof.news = win._runEvidence({ toolTrace: trace, toolsOk: 5 });
       const receipt = win._resultHTML(linked, rec);
-      A.ok(receipt.includes('✓ DELIVERED') && receipt.includes('SCHEDULE THIS JOB') && !receipt.includes('NO WEB RESULTS VERIFIED'),
+      A.ok(receipt.includes('✓ DELIVERED') && receipt.includes('Schedule this job') && !receipt.includes('NO WEB RESULTS VERIFIED'),
         'an actual web result can be used for a schedule');
       const interrupted = win._resultHTML(linked, { ...rec, status: 'stopped',
         stop: { code: 'station_fault', why: 'EPERM: rename private-folder/line-jobs.json.tmp to private-folder/line-jobs.json' } });
       A.ok(interrupted.includes('DELIVERY INTERRUPTED') && interrupted.includes(rec.output) && !interrupted.includes('private-folder') &&
-        !interrupted.includes('SEND IT AGAIN') && !interrupted.includes('✓ DELIVERED'), 'a storage interruption keeps the reply, not a raw path or a duplicate run button');
+        !interrupted.includes('>Run again</button>') && !interrupted.includes('✓ DELIVERED'), 'a storage interruption keeps the reply, not a raw path or a duplicate run button');
     }
     const grouped = win._listHTML(win._floor());
     A.ok(/DESIGN DECK/i.test(grouped) && /LUNA · Workstation/.test(grouped) && /1 workflow/.test(grouped), 'workflow list identifies room, workstation and assignment');
@@ -437,12 +437,12 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   S.job = { ...job, entry: 'steptest' };
   WW._sendAgain(WW._floor().lines[0]);
   A.ok(!S.out && !S.draft[jobKey], 'a step test cannot launch a full delivery through retry');
-  A.ok(!WW._resultHTML(WW._floor().lines[0],S.job).includes('SEND IT AGAIN'),'no full run shortcut on a step test');
+  A.ok(!WW._resultHTML(WW._floor().lines[0],S.job).includes('>Run again</button>'),'no full run shortcut on a step test');
   for (const inputStatus of ['review', 'preview']) {
     S.job = { ...job, entry: 'schedule', inputStatus, text: 'x'.repeat(2000) };
     WW._sendAgain(WW._floor().lines[0]);
     const html = WW._resultHTML(WW._floor().lines[0], S.job);
-    A.ok(!S.out && !S.draft[jobKey] && !html.includes('SEND IT AGAIN'), 'no automatic replay or restored draft for ' + inputStatus);
+    A.ok(!S.out && !S.draft[jobKey] && !html.includes('>Run again</button>'), 'no automatic replay or restored draft for ' + inputStatus);
     A.eq(html.includes('REVIEW IN INBOX'), inputStatus === 'review', 'only an ambiguous record can be reviewed as a new job');
   }
   S.job = job;
@@ -831,7 +831,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     A.ok(RunOutcome.jobLook({ status: 'delivered', outcome: 'delivered' }).word === 'delivered' && src.includes("const MARK = { delivered: '✓ '") && src.includes('<b class="ok">✓ DELIVERED</b>') && !src.includes('✓ DONE'), 'a finished job reads ✓ DELIVERED in LAST JOBS and on its result (the panel\'s ✓ DONE is its close key)');
     A.ok(src.includes('>▶ SEND A JOB</button>') && panelSrc.includes("'▶ SEND A JOB')") && panelSrc.includes('id="wf-sendnow" hidden>▶ SEND A JOB</button>'), '▶ SEND A JOB in both editors');
     A.ok(panelSrc.includes(": '▶ SEND A REAL JOB') + '</button>'") && panelSrc.includes("['real', 'SEND A REAL JOB',") && panelSrc.includes('real agents, real cost, and the result lands') && !/costs a run'/.test(panelSrc + buildSrc), 'TEST\'s key reads ▶ SEND A REAL JOB like the FINISH and COMMS cards; its cost is the help sentence above it (org D4 polish)');
-    A.ok(src.includes('>↻ SEND IT AGAIN</button>') && panelSrc.includes('id="wf-nr-again">↻ SEND IT AGAIN</button>') && !/RUN THE SAME JOB AGAIN</.test(src + panelSrc), '↻ SEND IT AGAIN after a fix, in both');
+    A.ok(src.split('>Run again</button>').length === 3 && !src.includes('>↻ RUN AGAIN<') && panelSrc.includes('id="wf-nr-again">↻ RUN AGAIN</button>') && !/RUN THE SAME JOB AGAIN</.test(src + panelSrc), 'a job is run again under one name in WORK (12-25: Run again, as on the workflow page); the panel in Build says ↻ RUN AGAIN');
     A.ok(panelSrc.includes('<span>✎ NEEDS CHANGES</span>') && panelSrc.includes("'SUGGEST CHANGES'") && panelSrc.includes('★ KEEP THIS STYLE</button>'), 'the panel says ✎ NEEDS CHANGES · SUGGEST CHANGES · ★ KEEP THIS STYLE, as WORKFLOWS does');
     A.ok(src.includes("'\">GIVE ' + esc(String(a.name || a.id).toUpperCase()) + ' EVERY STEP</button>'") && buildSrc.includes("'>GIVE '+esc(String(agentLabelFor(firstAid)).toUpperCase())+' EVERY STEP</button>'") && !src.includes('DOES EVERY STEP') && !buildSrc.includes('DOES EVERY STEP') && src.includes(' A DESK</button>') && buildSrc.includes(">⊕ GIVE '+esc(") && panelSrc.includes('id="wf-pc">⊕ GIVE \' + esc(') && src.includes('">⊕ GIVE \' + esc(NAME('), 'GIVE <NAME> EVERY STEP (an action, never a status beside a picker that names someone else) and GIVE <NAME> A DESK in WORKFLOWS, BUILD and the panel');
     A.ok(buildSrc.includes("▸ FINISH ${lname ? esc(lname.toUpperCase()) : 'SETUP'}") && !buildSrc.includes("'FINISH THE LINE'"), 'the FINISH card reads FINISH <LINE NAME>, or FINISH SETUP unnamed (org D4/D5: never FINISH SETUP · NAME, which wrapped)');

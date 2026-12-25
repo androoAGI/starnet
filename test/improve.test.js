@@ -21,6 +21,9 @@ const Pipeline=require('../frontend/app/pipeline');
     await assert.rejects(perform({...b,op:'context'},{...deps,readTurns:()=>recorded,
       readRun:()=>({...attempt,...bad})}),/no recorded input and reply/);
   }
+  // An agent of the workflow was deleted. Reopening Work never helped; another agent for the step does.
+  for (const [gone,words] of [['luna',/^This agent is not on the station any more\. Choose another one for the step with Change agent\.$/],['pixel',/^The agent of a later step is not on the station any more\. .* for that step with Change agent\.$/]])
+    await assert.rejects(perform({...b,op:'context'},{...deps,agentOf:id=>id===gone?null:deps.agentOf(id)}),e=>words.test(e.message));
   const c=await fire('context');
   assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
   assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);
@@ -141,6 +144,12 @@ const Pipeline=require('../frontend/app/pipeline');
     await assert.rejects(perform(physical,{...legacy,readJob:()=>({...single,...fault})}));
   const real=await perform(physical,legacy);
   assert.equal(real.instruction,'Old');
+  // A person decided the review and the job was delivered: its steps are finished, so Improve works on them. Not while it waits.
+  const decided={...floorJob,status:'delivered',outcome:'delivered',endedAt:500,continuation:{version:1,revision:6,phase:'complete',publication:{state:'confirmed'}}};
+  assert.equal((await perform(physical,{...legacy,readJob:()=>decided})).instruction,'Old');
+  for(const open of [{status:'held'},{unapproved:true},{continuationIssue:{}},{continuation:{...decided.continuation,phase:'held'}},
+    {continuation:{...decided.continuation,publication:{state:'uncertain'}}}])
+    await assert.rejects(perform(physical,{...legacy,readJob:()=>({...decided,...open})}),/Choose a finished step/);
   assert.ok((await perform({...physical,instruction:'New',op:'try',token:real.token},legacy)).ok);
   // Split tasks carry a different frame. They must never send the old
   // brief, file paths or sibling work into a clean test.

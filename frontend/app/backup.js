@@ -190,6 +190,32 @@ const Backup = (() => {
     };
   }
 
+  /* A GROUP CHAT IS THE STATION'S (r7page-4, 12-24). Who is in it and its files are kept there (group-sessions.json, in a RECOVERY BUNDLE); this
+     file holds the page's copy of its messages. Restored on a station that does not know the group, it stood in the list as a shell that never
+     opened. It comes back as an ordinary chat of its lead with every message the file holds, the other agents' words under their names, as a
+     branch of a group does (chat.js). A station that knows the group keeps it; one that cannot be asked changes nothing, and the answer says so. */
+  const isGroup = w => !!w && w.conversationMode === 'group';
+  function groupsIn(saveRaw) { try { return (JSON.parse(saveRaw || 'null').workstreams || []).filter(isGroup).length; } catch (_) { return 0; } }
+  const groupsNote = n => !n ? '' : '. ' + n + ' group chat' + (n === 1 ? '' : 's') + ': on another station ' + (n === 1 ? 'it comes back as an ordinary chat' : 'they come back as ordinary chats')
+    + '; a RECOVERY BUNDLE (SETTINGS › APP & BACKUP) keeps ' + (n === 1 ? 'it a group' : 'them groups');
+  async function groupsToChats(d) {   // answers with the words for the restored line
+    const groups = (Array.isArray(d.workstreams) ? d.workstreams : []).filter(isGroup);
+    if (!groups.length) return '';
+    const many = n => n + ' group chat' + (n === 1 ? '' : 's');
+    let here;
+    try { here = new Set((await Harness.api.get('/api/groups')).result.groups.map(g => g.id)); }
+    catch (_) { return '. The station did not say which groups it has, so ' + many(groups.length) + ' may not open here'; }
+    const crew = [d.agent].concat(d.agents || []).filter(Boolean), nameOf = id => (crew.find(a => a.id === id) || {}).name || id;
+    const lost = groups.filter(w => !here.has(w.id));
+    for (const w of lost) {
+      w.conversationMode = 'direct';
+      w.history = (Array.isArray(w.history) ? w.history : []).map(m => !m || typeof m.content !== 'string' ? m
+        : m.truncated ? Object.assign({}, m, { content: '… earlier messages of this group chat are not in the backup' })
+        : m.role === 'assistant' && m.agentId && m.agentId !== (w.agentId || 'agent') ? Object.assign({}, m, { content: '**' + nameOf(m.agentId) + ':** ' + m.content }) : m);
+    }
+    return !lost.length ? '' : '. ' + many(lost.length) + ' came back as ' + (lost.length === 1 ? 'an ordinary chat: this station does not have the group' : 'ordinary chats: this station does not have the groups');
+  }
+
   function utilities() { return typeof U !== 'undefined' ? U : require('../js/util.js'); }
 
   async function exportAll() {
@@ -199,7 +225,7 @@ const Backup = (() => {
     const file = 'starnet-' + slug(bundle.agentName) + '-' + stamp(new Date()) + '.json';
     const receipt = await utilities().saveFile({ name: file, ext: 'json', text: JSON.stringify(bundle, null, 2) });
     const records = Object.keys(bundle.store).length;
-    return Object.assign({}, receipt, { records, keys: records, secretsIncluded: false, notes: bundle.notebook ? bundle.notebook.length : 0 });
+    return Object.assign({}, receipt, { records, keys: records, groupsNote: groupsNote(groupsIn(bundle.store[SAVE_KEY])), secretsIncluded: false, notes: bundle.notebook ? bundle.notebook.length : 0 });
   }
 
   /* #134 EXPORT STATION (Settings › STATION BACKUP) — the line says where the file went only as far as the app KNOWS.
@@ -214,7 +240,7 @@ const Backup = (() => {
      the host still builds/redacts the station envelope. `post` is Harness.api.post ({ ok, status, j }). */
   const SECRETS_NOTE = 'secrets excluded, re-enter keys after importing';
   function stationFileName(now) {
-    return 'starnet-station-' + new Date(now == null ? Date.now() : Number(now)).toISOString().slice(0, 10) + '.json';
+    return 'starnet-station-' + stamp(new Date(now == null ? Date.now() : Number(now))) + '.json';   // the person's own day: in the evening the day in Greenwich is tomorrow
   }
   async function exportStation(opts) {
     const o = opts || {};
@@ -337,6 +363,74 @@ const Backup = (() => {
       'Restore it: quit StarNet completely (tray too), then run this. Restore only a bundle you made yourself: StarNet cannot prove who made a file. The folder it replaces is kept beside it as a .rollback- folder.', String(c.restore)].join('\n');
   }
 
+  /* IMPORT STATION'S PAGE HALF (12-24). The station counted the crew as imported while it never came back: it put the rows in its own copy of the
+     crew, and the page wrote its crew over that at the next push. The page's crew is the crew, so the page restores it, by the ways a person has: the
+     agent page's rename, model and purpose, and the recruit door (its own desk, asks before it acts) for an agent the crew no longer has. Access,
+     tools, desk, look, chats and memories are never taken from the file. A row's role is the agent's class line or only the first ROLE_CUT characters
+     of its purpose (app.js rosterRole), so a purpose is put back only where both are whole; nobody's longer text is written over with a piece.
+     STATION_PARTS is what this door asks the station for: not the dossier, whose block the station takes from this page (dossierstore.js pushToSidecar). */
+  const STATION_PARTS = ['settings', 'budget', 'fallback', 'autonomy', 'roster', 'permissions', 'connectors', 'notifyPrefs'];
+  const ROLE_CUT = 120, NO_ROLE = 'general specialist';
+  const roleLine = (spec, purpose) => String(spec ? spec.tagline || spec.name || '' : purpose || NO_ROLE).slice(0, ROLE_CUT);
+  const classOf = role => Specialties.list().concat(Specialties.archetypes()).find(s => roleLine(s) === role) || null;
+  function restoreAgent(row, out) {
+    const crew = App.agents(), hero = crew.find(a => a.id === 'agent') || {}, name = AgentId.normalizeName(row.name).slice(0, AgentId.NAME_MAX);
+    const provider = SK.providers.registry.normalizeProviderId(row.provider || '', ''), foreign = !!(row.model && row.provider && !provider);
+    let a = crew.find(x => x.id === row.agentId) || crew.find(x => x.id === AgentId.alloc(row.agentId, new Set())), changed = false;
+    if (!a) {
+      const label = name || row.agentId.toUpperCase().slice(0, AgentId.NAME_MAX), cls = classOf(row.role);
+      if (AgentId.nameConflict(label, crew)) { out.twins.push(label); return; }
+      const pin = row.model && !foreign ? { modelPin: { model: row.model, provider: provider || hero.provider } } : {};
+      a = App.summonAgent(Object.assign({}, cls || { name: label, purpose: row.role === NO_ROLE ? '' : row.role }, { agentId: row.agentId, agentName: label }, pin), { activate: false, desk: true, quiet: true });
+      if (!a) { out.failed.push(label); return; }
+      out.back.push(a.name);
+      if (App.needsWorkstation(a.id)) out.deskless.push(a.name);
+    } else {
+      if (name && name !== a.name) changed = App.agentConfig.setName(a.id, name);
+      const spec = a.specialtyId ? Specialties.get(a.specialtyId) : null;
+      if (row.role && row.role !== NO_ROLE && row.role !== roleLine(spec, a.purpose)) {
+        if (spec || classOf(row.role) || row.role.length >= ROLE_CUT || String(a.purpose || '').length >= ROLE_CUT) out.kept.push(name || a.name);
+        else { App.applyConfig({ purpose: row.role }, a.id); changed = true; }
+      }
+    }
+    // model null: it followed the station's model, and does again (never the Overseer: its model IS the station's)
+    const model = row.model || '', known = row.model !== undefined && !foreign && (model || a.id !== 'agent');
+    if (foreign) out.foreign.push(name || a.name);
+    else if (known && ((a.model || '') !== model || (model && provider && provider !== (a.provider || hero.provider)))) changed = App.agentConfig.setModel(a.id, model, model ? provider : '') || changed;
+    if (changed && !out.back.includes(a.name)) out.changed.push(name || a.name);
+  }
+  // rows: the file's crew as the station cleaned it. -> { ok, rows, changed, back, ... }: ok only when every agent was dealt with and the station holds the crew
+  async function restoreCrew(rows) {
+    const out = { ok: true, rows: Array.isArray(rows) ? rows.length : 0, changed: [], back: [], deskless: [], kept: [], twins: [], foreign: [], failed: [], unsaved: false };
+    for (const row of out.rows ? rows : []) {
+      try { restoreAgent(row, out); }
+      catch (e) { console.warn('[import] an agent of the file was not restored:', (e && e.message) || e); out.failed.push(String(row.name || row.agentId)); }
+    }
+    if (out.rows) out.unsaved = (await App.configSynced()) !== true && (await App.pushRoster()) !== true;   // the station's own yes, asked once more
+    if (out.changed.length && typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('agents', null, { fresh: true });
+    out.ok = !out.failed.length && !out.unsaved;
+    return out;
+  }
+  // the line under IMPORT STATION: only what is on the station now. j = the station's answer, crew = restoreCrew's
+  function importLine(j, crew) {
+    const n = (j.applied || []).length + ['settings', 'autonomy', 'notifyPrefs'].filter(k => j.browser && j.browser[k]).length + (crew.rows && crew.ok ? 1 : 0);
+    const names = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+    const many = l => l.length > 1, line = [(crew.ok ? '✓ imported ' : 'Partly imported: ') + n + ' section' + (n === 1 ? '' : 's') + '.'];
+    const say = (list, words) => { if (list.length) line.push(words(names(list))); };
+    say(crew.changed, who => 'Restored ' + who + '.');
+    say(crew.back, who => 'Recruited ' + who + '.');
+    say(crew.deskless, who => who + (many(crew.deskless) ? ' have' : ' has') + ' no desk yet: place one in BUILD MODE.');
+    say(crew.kept, who => who + (many(crew.kept) ? ' keep their' : ' keeps its') + ' present purpose: this file holds only the first words of a purpose.');
+    say(crew.foreign, who => who + (many(crew.foreign) ? ' keep their' : ' keeps its') + ' present model: this StarNet does not know the provider in the file.');
+    say(crew.twins, who => who + (many(crew.twins) ? ' were' : ' was') + ' not added: your crew already has an agent with that name.');
+    say(crew.failed, who => who + ' could not be restored: rename or recruit by hand.');
+    if (crew.unsaved) line.push('The station did not save the crew: import the file again.');
+    for (const note of j.notes || []) line.push(note.charAt(0).toUpperCase() + note.slice(1) + (/[.!?]$/.test(note) ? '' : '.'));
+    const need = (j.secretsNeeded || []).map(x => (x.id || x.kind) + (Array.isArray(x.fields) && x.fields.length ? ' (' + x.fields.join(', ') + ')' : ''));
+    if (need.length) line.push('Re-enter: ' + need.join('; ') + '.');
+    return line.concat('Rooms, workflows, schedules, loops, projects, chats, files, memories and what StarNet knows about you do not come back with this file.').join(' ');
+  }
+
   // validate a parsed bundle WITHOUT mutating anything — callers decide whether to apply.
   function validate(doc) {
     if (!doc || typeof doc !== 'object') return 'not a JSON object';
@@ -401,6 +495,8 @@ const Backup = (() => {
     blank: bytes => 'the file holds only blank space (' + bytes + ' bytes). Export the backup again, or copy it over again',
     truncated: bytes => 'the file is cut off (' + bytes + ' bytes, it ends partway through). Copy it over again, or export the backup again',
     recovery: () => 'this is a recovery bundle (the whole station), not a backup this button restores. Restore it with the station recovery tool: quit StarNet, then run the restore command shown in SETTINGS › APP & BACKUP › RECOVERY BUNDLE',
+    station: () => 'this is a STATION BACKUP (settings, crew and connections, no chats), and this button restores the file that EXPORT AGENT makes. Set up StarNet first, then bring it in with SETTINGS › APP & BACKUP › STATION BACKUP › IMPORT STATION',
+    agent: () => 'this is the file that EXPORT AGENT makes. Restore it with RESTORE BACKUP on the first page of a new station; this button takes the file that EXPORT STATION makes',
     unreadable: why => 'the file could not be read' + (why ? ' (' + why + ')' : '') + '. If it is on a cloud drive, a USB stick or a network share, copy it to this computer first, then pick it again',
     json: () => 'file is not valid JSON'
   };
@@ -440,7 +536,7 @@ const Backup = (() => {
   }
   /* readImport(file) -> { ok: true, doc, text } | { ok: false, kind, error }. Both import doors use it: Backup.importFile
      (RESTORE BACKUP) and SETTINGS › APP & BACKUP › IMPORT STATION, which words a plain parse failure its own way (kind 'json'). */
-  async function readImport(file) {
+  async function readImport(file, door) {   // door: which file this button takes, 'agent' or 'station': the other one is named, with its own button
     const name = file && typeof file.name === 'string' ? file.name : '';
     const size = file && typeof file.size === 'number' ? file.size : null;
     if (size === 0) return fail('empty', 0);
@@ -472,6 +568,8 @@ const Backup = (() => {
       return fail('json');
     }
     if (doc && typeof doc === 'object' && doc.schema === RECOVERY_SCHEMA) return fail('recovery');
+    if (doc && door === 'agent' && doc.starnetExport) return fail('station');
+    if (doc && door === 'station' && (doc.schema === SCHEMA || doc.schema === LEGACY_SCHEMA)) return fail('agent');
     return { ok: true, doc, text };
   }
 
@@ -490,7 +588,7 @@ const Backup = (() => {
   }
 
   async function importFile(file) {
-    const read = await readImport(file);
+    const read = await readImport(file, 'agent');
     if (!read.ok) return { ok: false, error: read.error };
     const doc = read.doc;
     const res = applyBundle(doc);
@@ -513,6 +611,7 @@ const Backup = (() => {
         const raw = localStorage.getItem(saveKeyNow());
         if (raw) {
           const d = JSON.parse(raw); d.updatedAt = Date.now();
+          res.groupsNote = await groupsToChats(d);
           localStorage.setItem(saveKeyNow(), JSON.stringify(d));
           // { restore: true }: the Commander chose this backup, so a reset generation's empty station file takes it (a stale
           // browser copy from before the reset never does: savestore explicitRestore, review 10-23 #2)
@@ -532,6 +631,6 @@ const Backup = (() => {
     return res;
   }
 
-  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, readImport, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
+  return { exportAll, exportStation, stationFileName, createRecoveryBundle, isCapturing, describeRecovery, recoverySteps, recoveryCheckCommand, importFile, readImport, STATION_PARTS, restoreCrew, importLine, applyBundle, validate, collectStore, build, isCredentialKey, SCHEMA, VERSION, SECRET_POLICY };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Backup;

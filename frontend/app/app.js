@@ -43,7 +43,7 @@ const App = (() => {
       if (bridgeAuthorityObserver && bridgeObservedEmpty && !bridgeObservedEmpty.has(empty)) { bridgeObservedEmpty.add(empty); try { bridgeAuthorityObserver.observe(empty, { childList: true, characterData: true }); } catch (_) {} }
     }
     const sig = el('sig'), bars = sig && sig.querySelector('b');
-    if (sig && bars) { sig.classList.remove('down'); sig.classList.add('standby'); if (sig.childNodes[0].nodeValue !== 'CONNECTING ') sig.childNodes[0].nodeValue = 'CONNECTING '; if (bars.textContent !== '▃▃▃▃') bars.textContent = '▃▃▃▃'; }
+    if (sig && bars) { sig.classList.remove('down'); sig.classList.add('standby'); if (sig.childNodes[0].nodeValue !== 'UPLINK ') sig.childNodes[0].nodeValue = 'UPLINK '; if (bars.textContent !== '▃▃▃▃') bars.textContent = '▃▃▃▃'; }
     if (bridgeAuthorityObserver) bridgeAuthorityObserver.takeRecords();   // don't re-enter on our own corrective paint
   }
   function paintBridgeUnavailable() {
@@ -51,7 +51,7 @@ const App = (() => {
     if (chat) { chat.textContent = 'station unreachable'; chat.className = 'status-down'; }
     if (pill) { pill.textContent = 'LINK DOWN'; pill.className = 'down'; }
     if (empty) empty.textContent = 'COMMS unavailable — reconnecting to the station.';
-    if (sig && bars) { sig.classList.remove('standby'); sig.classList.add('down'); sig.childNodes[0].nodeValue = 'LINK DOWN '; bars.textContent = '▁▁▁▁'; }
+    if (sig && bars) { sig.classList.remove('standby'); sig.classList.add('down'); sig.childNodes[0].nodeValue = 'UPLINK '; bars.textContent = '▁▁▁▁'; }
   }
   function beginBridgeAuthorityGate() {
     if (bridgeAuthorityTimer) clearTimeout(bridgeAuthorityTimer);
@@ -133,8 +133,8 @@ const App = (() => {
     // used to measure a 0×0 box: the anchor collapsed to 0px (the widget rail slid into the
     // seat) and the correction pass below read got=0 and parked the mark at 2× its seat — on top
     // of the CREW header once it came back (2026-10-03 report). Leave the last good seat alone;
-    // the ResizeObserver below re-seats the moment the mark renders again.
-    if (!logo.getClientRects().length) return;
+    // the ResizeObserver below re-seats the moment the mark renders again. A hidden SEAT is the same: CINEMA hides the top bar.
+    if (!logo.getClientRects().length || !anchor.getClientRects().length) return;
     anchor.style.width = logo.offsetWidth + 'px';
     // TEXT SIZE coordinate law (stationui.js uiZoom): rects are VISUAL px, but #logo's style.left/
     // top are its OWN layout px — divide by whatever zoom it actually renders at, or on any station
@@ -200,8 +200,8 @@ const App = (() => {
   // display:none → shown (leaving REFIT / HUD) moves no window and fires no resize, but it does
   // take the mark's box from 0×0 to its real size — which is exactly what a ResizeObserver reports.
   if (typeof document !== 'undefined' && typeof ResizeObserver === 'function') {
-    const logoEl = el('logo');
-    if (logoEl) new ResizeObserver(() => positionLogo()).observe(logoEl);
+    const seen = new ResizeObserver(() => positionLogo());
+    for (const id of ['logo', 'logo-anchor']) if (el(id)) seen.observe(el(id));
   }
   // One watcher covers the whole window lifecycle: childList = open/close, style = drag + resize
   // + placeTerm, class = minimize/restore. animationend catches the power-on scale settling, which
@@ -717,15 +717,14 @@ const App = (() => {
         if (typeof World !== 'undefined' && World.despawnAgent) World.despawnAgent(id);   // pull its floor body
         // unbind every prop still assigned to the gone agent (its bay above all): a stale bay→agentId binding
         // re-mints a floor body for a DELETED agent on the next floor rederive (ghost crew) and keeps claiming
-        // the dock in BUILD MODE. assignPropAgent fires station.onChange, so the world rederives on its own.
+        // the dock in BUILD MODE. releaseAgent fires station.onChange, so the world rederives on its own, and it
+        // clears the Undo steps too: an Undo in Build must not bring the deleted agent back.
         try {
-          if (station && station.propsByAgent && station.assignPropAgent) {
-            for (const p of station.propsByAgent(id)) station.assignPropAgent(p.id, '');
-          }
+          if (station) station.releaseAgent(id);
         } catch (_) {}
         // retire workstreams bound to the gone agent so the rail can't reopen a stream with no agent behind it.
         try {
-          if (typeof Workstreams !== 'undefined' && Workstreams.removeByAgent) Workstreams.removeByAgent(id);
+          const open = Workstreams.activeId?.(), chats = (Workstreams.all?.() || []).filter(w => w.agentId === id).map(w => w.id); if (Workstreams.removeByAgent) Workstreams.removeByAgent(id); for (const c of chats) if (!Workstreams.get(c)) Chat.forgetSession(c); if (open !== Workstreams.activeId?.()) loadActiveStream();   // what still waited in them goes too, as it does with a deleted chat
         } catch (_) {}
         recomposeOrchestrators();   // the lead's YOUR CREW clause must drop the removed specialist
         if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents());
@@ -916,7 +915,7 @@ const App = (() => {
       fireworks: 'FIREWORKS',
       perplexity: 'PERPLEXITY',
       cerebras: 'CEREBRAS',
-      starnet: 'STARNET MANAGED',
+      starnet: 'STARNET CREDITS',
       ollama: 'OLLAMA',
       'claude-cli': 'CLAUDE CODE',
       custom: 'CUSTOM'
@@ -1257,7 +1256,7 @@ const App = (() => {
   }
   // a backend-valid, collision-free agentId for a summon (never the hero's reserved 'agent').
   function allocAgentId(spec) {
-    const seed = (spec && (spec.id || spec.name)) || 'agent';
+    const seed = (spec && (spec.agentId || spec.id || spec.name)) || 'agent';   // agentId: the one it had (Backup.restoreCrew)
     return (typeof AgentId !== 'undefined') ? AgentId.alloc(seed, agents) : ('summon-' + (agents.size + 1));
   }
   function summonAgent(spec, opts) {
@@ -1330,7 +1329,7 @@ const App = (() => {
     recomposeOrchestrators();   // the lead's YOUR CREW clause must include the new worker before the roster push
     refreshUsage(); renderRail(); if (ws && typeof CrewRail !== 'undefined') CrewRail.arrived(ws, id); persist();
     pushRoster();   // the new worker is now delegatable by the lead
-    const _notify = (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);
+    const _notify = opts.quiet ? () => {} : (typeof StationUI !== 'undefined' && StationUI.notify) ? StationUI.notify : (m) => console.log('[summon]', m);   // quiet: the caller says who came (IMPORT STATION's line)
     if (activate) {
       // ACTIONABLE FOLLOW-UP (audit B-1): a summoned specialist can't take FLOOR work until it has its own DESK
       // (a seated workstation). The old copy buried this required step in a passing remark ("give it its OWN PC")
@@ -1357,12 +1356,12 @@ const App = (() => {
       const deskLine = (desk && desk.ok) ? ((desk.adopted ? 'took the free desk' : 'desk placed') + (deskRoom ? ' in ' + deskRoom : '') + '. ') : '';
       _notify(a.name + ' recruited — ' + deskLine + 'pick it ON THE LINE in COMMS to talk to it, or let the overseer delegate.', 'good');
     }
-    // ONE loadout beat: state plainly what the class summon actually applied — the skills enabled, the effort
-    // applied, and the STATION GEAR the class draws on (honest present/missing under the overseer, NOT per-agent
-    // props). Skipped for a plain persona-only class (no gear/skills/effort) so it never adds noise. Mirrors the
-    // dossier so the two never drift.
+    // ONE loadout beat: the STATION GEAR the class draws on that is not on the station (shared under the overseer,
+    // NOT per-agent props). Nothing missing, or a plain persona-only class: no beat. The skills and the effort it came
+    // with stand on its page; read out here beside the desk question in COMMS, twenty words went by in three seconds
+    // and the one that asks for something was the last of them (12-24).
     const lo = loadoutSummary(a, spec);
-    if (lo) _notify(a.name + ' loadout - ' + lo, 'info');
+    if (lo) _notify(a.name + ' ' + lo, 'info');
     return a;
   }
   // DOES THIS CREW MEMBER STILL HAVE NOWHERE TO SIT? A truthful read of the LIVE FLOOR, never a flag: a
@@ -1415,22 +1414,17 @@ const App = (() => {
       return caps.map(c => (typeof c === 'string' ? c : c && c.objectType)).filter(Boolean);
     } catch (_) { return []; }
   }
-  // Compose the one-line summon loadout beat from what was ACTUALLY applied: the skills enabled, the effort, and
-  // — honestly — the STATION GEAR the class draws on that the station is MISSING (add it in BUILD MODE for the class to
-  // work its best). Present gear needs no callout (it just works). Reads skills/effort off the record applyLoadout
-  // wrote. Returns '' when there is nothing to say.
+  // Compose that beat: the gear the class draws on that the station is MISSING, by the names BUILD MODE gives it
+  // (EquipmentHelp), and where to add it. Present gear needs no callout (it just works). Returns '' when there is
+  // nothing to say.
   function loadoutSummary(a, spec) {
-    const parts = [];
-    const skills = (a && Array.isArray(a.skills)) ? a.skills : [];
-    if (skills.length) parts.push(skills.length + ' skill' + (skills.length === 1 ? '' : 's') + ' enabled');
-    if (a && a.reasoningEffort) parts.push(a.reasoningEffort + ' reasoning effort applied');
     const gear = (spec && Array.isArray(spec.kit)) ? spec.kit : [];
-    if (gear.length) {
-      const have = new Set(stationGearTypes());
-      const missing = gear.filter(g => !have.has(g));
-      if (missing.length) parts.push('station lacks ' + missing.join(', ') + ' — add ' + (missing.length === 1 ? 'it' : 'them') + ' in BUILD MODE for its full toolkit');
-    }
-    return parts.join(' · ');
+    const have = new Set(stationGearTypes());
+    const names = (typeof EquipmentHelp !== 'undefined' && EquipmentHelp.ABILITY_NAMES) || {};
+    const missing = gear.filter(g => !have.has(g)).map(g => names[g] || String(g).toUpperCase());
+    if (!missing.length) return '';
+    const last = missing.pop();
+    return 'works best with ' + (missing.length ? missing.join(', ') + ' and ' : '') + last + ': add ' + (missing.length ? 'them' : 'it') + ' in BUILD MODE.';
   }
   // THE one recruit door: the bay opens in SUMMON mode (pick-mode specialist grid → summonAgent),
   // and ALSO carries the deploy context so each class dossier offers the second verb — DEPLOY TO
@@ -2158,13 +2152,13 @@ const App = (() => {
     buildModelPicks(list, tiers);
     if (el('model-pop') && !el('model-pop').hidden) renderModelPop();   // live-refresh an open popover after a provider switch
     // OLLAMA status = the catalog truth for this machine: a non-empty live list IS "ollama detected"; an empty one
-    // reads "not detected yet" with the setup pointer — never a claim the sidecar didn't earn.
+    // is the same answer for "not installed", "not running" and "no model pulled", so its line claims none of the three.
     if (p === 'ollama' && pickedProvider === 'ollama') {
       const os = el('ollama-status');
       if (os) {
         os.textContent = list.length
           ? '● ollama detected on this machine · ' + list.length + ' local model' + (list.length === 1 ? '' : 's') + ' ready'
-          : '○ ollama not detected yet — install it from ollama.com, pull a model, and it will show up here';
+          : '○ no ollama models found yet — start ollama and pull a model, and it will show up here. not installed? get it from ollama.com';
       }
     }
     updateHint();
@@ -2512,14 +2506,14 @@ const App = (() => {
   }
 
   function selectProviderUI(p) {
-    pickedProvider = normalizeProviderId(p);
+    const was = pickedProvider; pickedProvider = normalizeProviderId(p);
     // ChatGPT/Codex has no chip of its own on this screen anymore — it lives INSIDE the OPENAI card
     // (two paths, one card). A returning codex agent therefore lands on OPENAI, whose card shows the
     // live ChatGPT sign-in status; WAKE re-derives codex from that sign-in (see onWakeAttempt).
     if (pickedProvider === 'codex') pickedProvider = 'openai';
     genesisModels = []; genesisOffline = false; el('model-count').textContent = '';   // the card just left keeps its list to itself while this one's loads
     // switching provider is the user ACTING on a wake-validation message — clear the stale line
-    { const m = el('connect-msg'); if (m) m.textContent = ''; }
+    { const m = el('connect-msg'); if (m) m.textContent = ''; } if (waking && pickedProvider !== was) { doorSeq++; waking = false; wakeBtnBusy(false); clearWakeDraft(); }   // ONE DOOR: a WAKE still being checked was for the card just left; its answer says nothing here
     document.querySelectorAll('.provider-row .prov').forEach(b => { const on = b.dataset.prov === pickedProvider; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
     // a saved/selected tail provider must never be invisibly selected behind the fold
     { const sb = document.querySelector('.provider-row .prov.sel'); if (sb && sb.classList.contains('tail')) setProviderRowExpanded(true); }
@@ -2699,7 +2693,7 @@ const App = (() => {
         openExternalUrl(c.open_uri || c.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },
-      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshCodexStatus(); loadCodexModels(); }
+      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); if (!waking) el('connect-msg').textContent = ''; refreshCodexStatus(); loadCodexModels(); }
     });
   }
   function stopCodexPoll() { cancelOAuthPolls(); }
@@ -2834,7 +2828,7 @@ const App = (() => {
         openExternalUrl(cc.open_uri || cc.verification_uri);
       },
       onTimeout: () => { statusEl.textContent = 'sign-in timed out — start again'; statusEl.className = 'codex-status bad'; },
-      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); refreshOAuthGenesisStatus(pid).then(() => loadOAuthModels(pid)); }
+      onConnected: () => { codeEl.classList.add('hidden'); openBtn.classList.add('hidden'); SFX.open(); if (!waking) el('connect-msg').textContent = ''; refreshOAuthGenesisStatus(pid).then(() => loadOAuthModels(pid)); }
     });
   }
 
@@ -3777,6 +3771,7 @@ const App = (() => {
   async function modelForWake(msg, door) {
     const inp = el('in-model'), card = pickedProvider;
     msg.className = 'msg info'; msg.textContent = 'reading your models…';
+    if (isOAuthProviderId(card) && !oauthConnected[card]) { await Harness.refreshProviderReadiness(); if (door && !door.open()) return ''; if (!Harness.readiness(card).unattendedReady && !oauthConnected[card]) { msg.className = 'msg'; msg.textContent = pickedProvider === card ? 'sign in with ' + OAUTH_GENESIS[card].name + ' first, then WAKE.' : ''; return ''; } }   // no account, no list: no name is filled in
     // a sign-in answering meanwhile starts a newer load, which owns the field: wait for that one instead
     for (let i = 0; i < 3; i++) {
       const turn = genesisLoad + 1; await loadPickedModels();
@@ -3798,16 +3793,13 @@ const App = (() => {
   // releases a latch or writes a line on the screen that re-entry now owns.
   async function onWakeAttempt(door) {
     SFX.boot(); if (typeof WakeSound !== 'undefined') WakeSound.reply('click');
-    stopCodexPoll();   // leaving the connect screen — drop any in-flight sign-in poll
-    stopStarnetLinkPoll();   // …and any in-flight StarNet pairing poll (same screen-exit rule)
-    stopStarnetBalancePoll();   // …and the empty-wallet balance poll
     // single funnel for agent.name → honor the 18-char design cap (covers the roster-pick path too).
     // A blank/sentinel name mints a station codename (never the bland 'AGENT'), matching the awakening
     // speaker — dialogue.js owns the generator so both surfaces stay consistent.
     let rawName = el('in-name').value.trim();
     if (typeof Dialogue !== 'undefined' && Dialogue.isUnnamed && Dialogue.isUnnamed(rawName)) rawName = Dialogue.codename();
     const name = (rawName || 'AGENT').toUpperCase().slice(0, 18);
-    const msg = el('connect-msg'); msg.className = 'msg';
+    const msg = el('connect-msg'); msg.className = 'msg'; msg.textContent = ''; wakeBtnBusy(true);   // the last refusal is over; onWake frees the key on every bounce
     // PL-08: provider prerequisites outrank the asynchronously refreshed model catalog. A rapid
     // CUSTOM → WAKE can still have the prior Codex slug in #in-model for one turn; that stale value
     // must never be coached onto an unrelated /v1 endpoint.
@@ -3986,6 +3978,8 @@ const App = (() => {
     msg.textContent = '';
 
     wakeBtnBusy(true);   // COMMIT POINT: past every validation gate — show WAKING… and hold the latch through enterGame
+    // leaving the connect screen ends a sign-in or link code still waiting. Not before: a WAKE that bounces leaves the code on screen, and approving it must still be noticed
+    stopCodexPoll(); stopStarnetLinkPoll(); stopStarnetBalancePoll();
     if (door) door.enter();   // ONE DOOR: entering takes the door (a re-entry still waiting on the station stands down)
     if (resumingSaved) {
       const s = resumingSaved; resumingSaved = null;
@@ -4191,7 +4185,7 @@ const App = (() => {
     // only for the pathological no-space floor.
     if (agent && agent.id && typeof station.ensureWorkstation === 'function') {
       const seeded = station.propsByAgent?.(agent.id)?.some(p=>p.t==='bay') ? null : station.ensureWorkstation(agent.id);
-      station.startHistory?.();   // the desk came with the station: BUILD MODE's UNDO starts after it
+      station.startHistory?.(1 + Math.random() * 1e6);   // the desk came with the station: BUILD MODE's UNDO starts after it. The number: this window's own new ids (two windows)
       // a real floor change, OR a save that just received its station id: the doc on disk is now behind, and the id MUST be durable (see hadStationId)
       if (!hadStationId || (seeded && seeded.ok && !seeded.existing)) persist();
     }
@@ -4568,7 +4562,7 @@ const App = (() => {
     // /api/workshop/pending and hand the oldest undecided manifest to Chat.workshopReturn — the same
     // one-post-run-beat slot the digest rides. Keep/Later/Discard route back through WorkshopStore.decide.
     // Init AFTER Chat.init so the beat can render.
-    if (typeof WorkshopStore !== 'undefined') WorkshopStore.init({ enabled: !opts.awaitingPurpose, agentIds: () => liveAgents().map(a => a.id) });
+    if (typeof WorkshopStore !== 'undefined') WorkshopStore.init({ enabled: !opts.awaitingPurpose, agents: liveAgents, agentIds: () => liveAgents().map(a => a.id) });
     // CRON SESSIONS: surface each unattended routine run as a readable session — cron.fire adds a busy rail row
     // (no focus-steal), cron.result folds the run's durable 'cron-<runId>' transcript into it, and a boot backfill
     // recovers sessions for routines that finished while the browser was closed. Read-only on U.bus. Init AFTER
@@ -4801,7 +4795,7 @@ const App = (() => {
     railAgentFilter = id;
     if (!keepChat && id === 'agent' && typeof RoomScope !== 'undefined' && RoomScope.activeRoomId()) openWorkstream(Workstreams.generalId());
     if (id && railView !== 'sessions') setRailView('sessions', { keepAgentFilter: true });
-    renderSessionSearch();   // a typed search re-scopes to (or back out of) the chosen agent
+    renderSessionSearch();   // a typed search draws again with the rail; it always covers every agent
     renderRail();
     if (typeof StationUI !== 'undefined' && StationUI.refreshCrew) StationUI.refreshCrew();
     return railAgentFilter;
@@ -5091,7 +5085,7 @@ const App = (() => {
   }
   function renderRail() {
     const ul = el('workstreams');
-    if (!ul || typeof Workstreams === 'undefined') return;
+    if (!ul || typeof Workstreams === 'undefined' || document.querySelector('.ws-rename:not([readonly])')) return;   // a chat's name is being typed: the list is drawn when that is done (finish, below)
     const activeId = Workstreams.activeId();
     const oldFocus = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.ws-row[data-id]') : null;
     const restoreFocus = !!(oldFocus && ul.contains(oldFocus));
@@ -5151,7 +5145,7 @@ const App = (() => {
       return '<li class="' + rowClass(w, st, activeId) + '" data-id="' + U.esc(w.id) + '"' + runAttr + ' tabindex="' + (w.id === railFocusId ? '0' : '-1') + '" role="option" aria-selected="' + (w.id === activeId ? 'true' : 'false') + '" aria-posinset="' + (i + 1) + '" aria-setsize="' + rows.length + '" aria-label="' + U.esc(railRowLabel(w, st)) + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
         '<span class="' + st.dot + '" aria-hidden="true"></span>' +
         (w.pinned ? '<span class="ws-pin" aria-hidden="true">' + rowMenuIcon('pin') + '</span>' : '') +
-        '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + railAgentLine(w) + '</span>' +
+        '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + (w.conversationMode === 'group' && typeof GroupChat !== 'undefined' && title === GroupChat.namesOf(w) ? '' : railAgentLine(w)) + '</span>' +   // (a group nobody named: its members are its title, one line up)
         '<span class="ws-title">' + U.esc(title) + '</span>' + runsKey +
         '<span class="ws-meta">' + U.esc(st.meta) + '</span>' +
         '<span class="ws-receipt" aria-hidden="true">' + U.esc(railReceipt(w)) + '</span>' +
@@ -5304,12 +5298,12 @@ const App = (() => {
     yieldCommsToPick();
     const opts = typeof RoomScope !== 'undefined' ? RoomScope.sessionOptions(railAgentFilter) : {};
     let ws = Workstreams.startSession(opts);
-    const f = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null);
-    if (f && ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
+    const pick = opts.agentId || (railAgentFilter && agents.has(railAgentFilter) ? railAgentFilter : null), f = pick || 'agent';   // nobody picked: the lead, as the key says
+    if (ws && (ws.agentId || 'agent') !== f && (ws.id === Workstreams.generalId() || !Workstreams.setAgent(ws.id, f))) {
       ws = Workstreams.create(null, { agentId: f });
     }
     if (ws && !isGroupWs(ws)) focusAgent(ws.agentId || 'agent');   // the crew card, the floor and the model picker show whose chat this is, picked or not
-    if (f && ws) { if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
+    if (pick && ws) { if (!opts.roomId && typeof World !== 'undefined' && World.lockBody) World.lockBody(f); }
     SFX.open(); Chat.load(ws); refreshUsage(); renderRail(); persist();
   }
   /* Rail search + per-session export — what survived the SESSION TOOLS window (retired 2026-07-17).
@@ -5343,23 +5337,23 @@ const App = (() => {
     if (sessions) sessions.hidden = railView !== 'sessions' || !!q;
     const agentHits = typeof StationUI !== 'undefined' && StationUI.filterCrew(q);
     if (!q) return;
-    const inScope = w => w && (!railAgentFilter || railHasAgent(w, railAgentFilter)) && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
+    const inScope = w => w && (typeof RoomScope === 'undefined' || RoomScope.belongsToRoom(w));
     const hits = Workstreams.search(q).filter(hit => inScope(Workstreams.get(hit.id)));
     for (const hit of hits) {
-      const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id;
+      const li = document.createElement('li'); li.className = 'ws-search-hit'; li.tabIndex = 0; li.dataset.id = hit.id; li.dataset.match = hit.match;
       const worker = hit.match === 'delegated' && hit.workerId ? Workstreams.get(hit.workerId) : null;
       const title = document.createElement('b'); title.textContent = hit.title + (worker ? ' · ' + (((agents.get(worker.agentId) || {}).name) || worker.agentId) + '\'s work' : '');
-      const snippet = document.createElement('small'); snippet.textContent = hit.snippet;
+      const snippet = document.createElement('small'), w = Workstreams.get(hit.id); snippet.innerHTML = (hit.id === Workstreams.generalId() ? 'General' : '<span' + railAgentColorAttr(w) + '>' + railAgentLine(w) + '</span>') + ' · ' + U.esc(hit.snippet);   // whose chat it is, named as its row names it: the box searches the whole crew
       li.append(title, snippet);
       const open = () => { switchWorkstream(hit.id); if (worker && typeof Delegated !== 'undefined' && Delegated.reveal) Delegated.reveal(worker.id); input.value = ''; renderSessionSearch(); if (typeof CrewRail !== 'undefined') CrewRail.found(hit.id); };
       li.onclick = open; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
       out.appendChild(li);
       if (focused === hit.id) li.focus({ preventScroll: true });
     }
-    const partial = Workstreams.searchIncomplete(inScope);
-    if (partial || (!hits.length && !agentHits)) {
+    const partial = Workstreams.searchIncomplete(inScope), cut = !partial && Workstreams.searchCut(w => inScope(w) && !hits.some(hit => hit.id === w.id));   // cut: a long chat without a hit, of which only the newest messages are here
+    if (partial || cut || (!hits.length && !agentHits)) {
       const li = document.createElement('li'); li.className = 'ws-search-empty';
-      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : (typeof RoomScope !== 'undefined' && RoomScope.noMatch?.((agents.get(railAgentFilter) || {}).name || railAgentFilter)) || 'No agents or chats found.'; out.appendChild(li);
+      li.textContent = partial ? 'Some chat history hasn’t loaded yet.' : [!hits.length && !agentHits && ((typeof RoomScope !== 'undefined' && RoomScope.noMatch?.()) || 'No agents or chats found.'), cut && 'Only the newest messages of long chats are searched.'].filter(Boolean).join(' '); out.appendChild(li);
     }
   }
   function wireRailSearch() {
@@ -5516,6 +5510,7 @@ const App = (() => {
       if (!Workstreams.archive(id, nowArchived)) { SFX.bad(); return; }
       SFX.close();
       if (wasActive && Workstreams.activeId() !== id) loadActiveStream();   // archiving the OPEN stream falls back to General
+      if (nowArchived && railAgentFilter && !railHasAgent(w, railAgentFilter) && agents.has(w.agentId || 'agent')) railAgentFilter = w.agentId || 'agent';   // its line "1 archived" stands under its own agent
       renderRail(); persist();
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify((nowArchived ? 'archived ' : 'restored ') + '“' + label + '”', '', undefined, { transient: true });
     }
@@ -5615,17 +5610,17 @@ const App = (() => {
     const titleSpan = li.querySelector('.ws-title') || (li.matches('.ws-search-hit') && li.querySelector('b')); if (!titleSpan || li.querySelector('.ws-rename')) return;
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'ws-rename'; input.maxLength = 80;
-    input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
+    const was = input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
     li.classList.add('renaming');
     titleSpan.replaceWith(input);
     input.focus(); input.select();
     let done = false;
     const finish = async (save, byKey) => {   // ended with a key: the keyboard stays on the chat it named
-      if (done) return; done = true;
+      if (done) return; done = input.readOnly = true;   // from here on the list may be drawn again
       if (stand) stand.replaceWith(card);
       let changed = false;
       if (save) {
-        const v = input.value.trim();
+        const v = (input.value === was ? w.title || '' : input.value).trim();   // nothing typed: a name that arrived meanwhile stays
         if (v && w.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
           try { await GroupChat.rename(id, v); } catch (e) { StationUI.notify(e.message, 'bad'); renderRail(); return; }
         }
@@ -5643,6 +5638,7 @@ const App = (() => {
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true); }   // it ends the naming, not the window behind it
     });
     input.addEventListener('blur', () => finish(true));
+    if (document.activeElement !== input) finish(false);   // its row is folded away meanwhile: a field nobody can type in must not hold the list
   }
   // the archived reveal: a QUIET footer line at the END of the sessions list (the rail head stays
   // SESSIONS/PROJECTS + NEW, nothing else). Shown only when ≥1 stream is archived; flips the rail
@@ -5656,9 +5652,9 @@ const App = (() => {
     if (!n) { if (!railAgentFilter) railShowArchived = false; return; }
     const li = document.createElement('li');
     li.className = 'ws-arch-row' + (railShowArchived ? ' on' : '');
-    li.textContent = railShowArchived ? '▾ hide archived' : '▸ ' + n + ' archived';
+    li.textContent = railShowArchived ? 'hide archived' : n + ' archived';   // the arrow is drawn, as on "4 runs"
     li.title = railShowArchived ? 'hide archived chats' : 'show ' + n + ' archived chat' + (n === 1 ? '' : 's');
-    li.onclick = toggleArchived;
+    li.tabIndex = 0; li.setAttribute('role', 'button'); li.onclick = toggleArchived; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleArchived(); el('workstreams').querySelector('.ws-arch-row')?.focus(); } };
     ul.appendChild(li);
   }
   function toggleArchived() { railShowArchived = !railShowArchived; SFX.click(); renderRail(); }
@@ -6060,11 +6056,11 @@ const App = (() => {
       const p = String(input.value || '').trim();
       if (!p) { showHint('enter a folder path', true); input.focus(); return; }
       showHint('Adding folder…', false);
-      fetch('/api/projects/bless', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) })
-        .then(res => res.json().then(j => ({ ok: res.ok, j })).catch(() => ({ ok: false, j: null })))
-        .then(({ ok, j }) => {
-          if (ok && j && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
-          else { showHint((j && j.reason) || 'could not add that folder', true); SFX.bad(); }
+      Harness.api.post('/api/projects/bless', { path: p })
+        .then(r => { const j = r.j;
+          if (r.ok && j.ok) { cancel(); SFX.open(); if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('added “' + (j.root || p) + '”', '', undefined, { transient: true }); renderProjects(); }
+          else if (r.declined) showHint('The folder was not confirmed. Press ADD to try again.', false);   // their own No is no error
+          else { showHint((j && j.reason) || 'could not add that folder: ' + Harness.api.why(r), true); SFX.bad(); }
         })
         .catch(() => { showHint('could not reach the station', true); SFX.bad(); });
     };
@@ -6736,7 +6732,7 @@ const App = (() => {
     }
     bootStep('keys', 'reading your provider connections');
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
-    bootStep('interface', 'setting up the station’s windows');
+    bootStep('scripts', 'loading the rest of the station'); if (document.readyState === 'loading') await new Promise(done => document.addEventListener('DOMContentLoaded', done, { once: true })); bootStep('interface', 'setting up the station’s windows');   // the scripts below this one may still be loading: a module that is not there yet would be skipped without a word (no scheduled runs, return report or phone chats until a reload)
     if (typeof StationUI !== 'undefined') StationUI.init();   // applies saved theme/CRT settings, wires the bottom bar
     if (typeof Updates !== 'undefined' && typeof StationUI !== 'undefined') Updates.init({ notify: StationUI.notify, rerender: key => StationUI.invalidate(key, null, { fresh: true }) });   // the Update Center repaints next frame, its controls showing the new state
 
@@ -6762,6 +6758,7 @@ const App = (() => {
         );
       } catch (_) { /* a station that cannot answer is a station with nothing to approve yet */ }
     })();
+    Harness.api.get('/api/budget/status').then(st => EasyUsage.limitsLost(st)).catch(() => {});   // saved spending limits that could not be read: NEEDS YOU holds it until they are set again
     // (the title screen — RESUME / NEW STATION / the destructive NEW AGENT wipe — is gone; boot auto-resumes,
     //  see the three-way at the foot of init(). Re-entry is handled by reentry()/startCreation().)
 
@@ -6778,7 +6775,7 @@ const App = (() => {
       SFX.click(); dataStatus('exporting…');
       const r = await Backup.exportAll();
       dataStatus(r && r.ok
-        ? r.line + ' — secrets excluded; ' + r.records + ' records' + (r.notes ? ' + ' + r.notes + ' memories' : '')
+        ? r.line + ' — secrets excluded; ' + r.records + ' records' + (r.notes ? ' + ' + r.notes + ' memories' : '') + (r.groupsNote || '')
         : (r && r.line || 'export failed'));
     };
     const fileImport = el('file-import');
@@ -6815,13 +6812,13 @@ const App = (() => {
       const restoredLine = 'restored ' + (r.agentName || 'agent') + ' — ' + (r.records == null ? r.keys : r.records) + ' records'
         + (mem ? ' + ' + mem + ' memories' : '')
         // a memory the Commander forgot is not resurrected by an old backup (Memory Core › declined can restore it)
-        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : '');
+        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : '') + (r.groupsNote || '');
       dataStatus(restoredLine);
       gateActive = false;
       // resume straight into the restored agent (or its RESUME screen if creds are still missing); WAKE and RETRY stay held
       // until that re-entry has landed, so neither can resume the save this restore just replaced. A second backup refused
       // meanwhile wrote "still being restored": once this restore is done the line says what it restored again.
-      try { await reentry(); } finally { restoring = false; dataStatus(restoredLine); }
+      try { await reentry(); } finally { restoring = false; dataStatus(restoredLine); }   if (r.groupsNote && el('screen-game').classList.contains('active')) StationUI.notify(r.groupsNote.slice(2), 'info', undefined, { kind: 'result' });   // the station opened over that line; the bell keeps it
     };
 
     // FORWARD-VERSION GATE (P0.3), step 1 — the LOCAL cache. Save.load() returns null for a future save (so no
@@ -6947,7 +6944,7 @@ const App = (() => {
   // (never an id in the UI) and keys its standing candidates against the focused hero.
   // currentAgent/agents/applyConfig (slash-plan): the slash-command suite reads/writes the live roster
   // and per-agent config (/agents, /model, /personality, …).
-  return { show, refreshUsage, persist, pushRoster, refreshRail: renderRail, sessionDisplayName, openWorkstream, waitingSessionOf, launchRecipe, summonAgent, summonForRequest, crewCount: () => agents.size,
+  return { show, refreshUsage, persist, pushRoster, refreshRail: renderRail, sessionDisplayName, openWorkstream, focusAgent, waitingSessionOf, launchRecipe, summonAgent, summonForRequest, crewCount: () => agents.size,
     resumeReask,   // gh#203: a key the terminal saved (stationcommands provider.key) re-paints the RESUME banner from the station's answer
     tierModelFor,   // org P22 fix: the bay's MODEL helper names a SETTINGS tier pin instead of promising a copy
     leanTierModelFor,   // W3.4: the summon card names the tier model a lean summon preselects (null while the switch is off)

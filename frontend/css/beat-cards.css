@@ -81,6 +81,8 @@ body #chat-panel .choice-row .choice.quiet { color: var(--text); opacity: 1; }
 body #chat-panel :is(.cmsg.turnin,.cmsg.nudge,.cmsg.consent,.dg-inspect) .consent-btn:disabled {
   color: var(--text); opacity: .55; cursor: default; background: transparent; box-shadow: none;
 }
+/* a finished build's card cuts at its own edge, and the note field runs up to it: its ring lies on the field, not outside it */
+body #chat-panel .cmsg.turnin.workshop-return .turnin-edit:focus-visible { outline-offset: -2px !important; }
 body #chat-panel :is(.cmsg.turnin,.cmsg.nudge,.cmsg.consent,.choice-row) :is(button,input,textarea):focus-visible {
   outline: 2px solid var(--ph); outline-offset: 3px;
 }

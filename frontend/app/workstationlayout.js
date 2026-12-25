@@ -6,6 +6,7 @@ const WorkstationLayout = (() => {
   const key=(x,y)=>x+','+y;
   const offsets=[[1,0],[-1,0],[0,1],[0,-1]];
   const cache=new WeakMap();
+  const MACHINES=new Set(['bay','intake','outbox','splitter','filter','merger','joiner','loop']);
   const valid=row=>row && typeof row.room==='string' && row.room &&
     Array.isArray(row.tasks) && row.tasks.length>0 && row.tasks.length<=6 &&
     Array.from(row.tasks).every(t=>typeof t?.aid==='string' && t.aid);
@@ -101,7 +102,13 @@ const WorkstationLayout = (() => {
       const route=shape(r,r.layout), cells=footprint(route);
       if(cells.every(p=>st.roomAt(p.x,p.y)===r.room)) other.push({id:r.id,row:r,route,cells});
     }
-    const state={seq,geo,occupied,wires,homes,other};
+    // One tile around every conveyor and workstation, corners too. A name plate and an arm are drawn above their own tiles: set
+    // hard against another line they lay over its workstations (r7work-6). Only a wish: search() goes tight where a room has no more.
+    const near=new Set(), around=(x,y)=>{for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) near.add(key(x+i,y+j));};
+    for(const b of geo.belts) around(b.x+tx,b.y+ty);
+    for(const p of st.props()) if(MACHINES.has(p.t) || st.capForProp(p.t)==='computer')
+      for(let y=0;y<(p.h||1);y++) for(let x=0;x<(p.w||1);x++) around(p.x+x,p.y+y);
+    const state={seq,geo,occupied,wires,homes,other,near};
     cache.set(st,state);
     return state;
   }
@@ -195,7 +202,10 @@ const WorkstationLayout = (() => {
         return {ok:true,layout:{v,n,cols,gap,x,y},route,grow:null};
       }
     }
-    const {free,reachable,accessible}=floor(st,row,true), n=row.tasks.length;
+    const {free,reachable,accessible}=floor(st,row,true), n=row.tasks.length, near=new Set(world(st).near);
+    for(const item of world(st).other) if(item.id!==row.id) for(const c of item.cells) if(!c.chair)
+      for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) near.add(key(c.x+i,c.y+j));
+    let tight=null;
     const rects=st.roomById(row.room).rects;
     const left=Math.min(...rects.map(r=>r.x1)), right=Math.max(...rects.map(r=>r.x2));
     const top=Math.min(...rects.map(r=>r.y1)), bottom=Math.max(...rects.map(r=>r.y2));
@@ -211,12 +221,16 @@ const WorkstationLayout = (() => {
         xs.sort((a,b)=>Math.abs(a-1-mid)-Math.abs(b-1-mid));
         for(let y=top;y<=bottom-height+1;y++) for(const x of xs) {
           if(!accessible(x,y+2) || !offsets.every(p=>free(x+p.x,y+p.y,p.chair))) continue;
+          const roomy=offsets.every(p=>p.chair || !near.has(key(x+p.x,y+p.y)));
+          if(!roomy && tight) continue;
           const layout={...spec,x,y}, route=shape(row,layout);
-          if(reachable(route)) return {ok:true,layout,route,grow:null};
+          if(!reachable(route)) continue;
+          if(roomy) return {ok:true,layout,route,grow:null};
+          tight={ok:true,layout,route,grow:null};
         }
       }
     }
-    return null;
+    return tight;
   }
   function isolated(st,room,before,rect) {
     // No new door to a neighbouring room and no lost wall under a display.

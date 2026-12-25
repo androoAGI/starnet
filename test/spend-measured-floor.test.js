@@ -118,8 +118,10 @@ const jsonEq = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b),
         appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = String(v); }, addEventListener(k, fn) { this[k] = fn; }, focus() {} }; return n; };
       const nodes = new Map(), node = id => { if (!nodes.has(id)) nodes.set(id, mkNode(id)); return nodes.get(id); };
       const posts = [];
-      vm.runInNewContext(code + ';wireBudget(body)', { U: { bus: { on() {}, off() {} } }, body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
+      const parts = {};   // the window's own list of the parts it can repaint (stationui.js sectionsOf)
+      vm.runInNewContext(code + ';wireBudget(body)', { sectionsOf: () => parts, AutonomyStore: { keepReading: (el, read) => read(true) }, U: { bus: { on() {}, off() {} } }, body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
         fmtUsd: n => '$' + Number(n).toFixed(2), sfx() {}, document: { createElement: mkNode, createTextNode: t => ({ textContent: String(t) }) } });
+      assert.equal(typeof parts.budget, 'function', 'a door to this page can make it read its numbers again');
       return { node, posts };
     };
     const base = { caps: { perRun: 5, perAgent: 0, perDay: 25, global: 0 }, saved: {}, envDefaults: { perRun: 0, perAgent: 0, perDay: 25, global: 0 }, spentToday: null, lifetime: null, runs: 0,

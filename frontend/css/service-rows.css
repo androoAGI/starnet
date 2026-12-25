@@ -40,10 +40,10 @@
   display: flex; gap: 12px; min-height: 45px !important; padding: 0 !important; margin: 0 !important;
   height: auto !important; line-height: 1.1; box-sizing: border-box;
 }
-#terms #cc-list .cc-head { flex-wrap: nowrap; margin: 0 !important; gap: 12px; min-height: 0; flex: 0 1 160px; min-width: 0; }
+#terms #cc-list .cc-head { flex-wrap: nowrap; margin: 0 !important; gap: 12px; min-height: 0; flex: 0 1 250px; min-width: 0; }
 #terms #cc-list .cc-brand { width: 34px; height: 34px; flex: 0 0 34px; padding: 6px; border-radius: 7px; }
 #terms #cc-list .cc-brand-wide { width: 54px; flex-basis: 54px; }
-#terms #cc-list .cc-identity b { font-size: 21px !important; line-height: 1.1; letter-spacing: .4px; color: var(--ph-bright) !important; }
+#terms #cc-list .cc-identity b { font-size: 21px !important; line-height: 1.1; letter-spacing: .4px; color: var(--ph-bright) !important; overflow-wrap: normal; }
 #terms #cc-list .cc-brief {
   color: color-mix(in srgb, var(--ph) 58%, var(--ph-bright)); font-size: 17.5px !important;
   min-width: 0; overflow-wrap: anywhere; line-height: 1.1;
@@ -51,6 +51,8 @@
 /* what the service is for, on one line; the hover tip and the opened row have all of it. A warning is never cut */
 #terms #cc-list .cc-details > summary .cc-brief:not(.cc-warning) { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #terms #cc-list .cc-brief.cc-warning { color: var(--gold) !important; }
+/* opened, the card's own text says it; what it says of a saved service stays */
+#terms #cc-list .cc-card:not(.cc-on) > .cc-details[open] > summary .cc-brief:not(.cc-warning) { visibility: hidden; }
 #terms #cc-list .cc-acts {
   min-height: 0; margin: 0 !important; padding: 4px 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
 }
@@ -59,6 +61,10 @@
   overflow-wrap: anywhere; font-size: 16px !important; padding: 6px 8px !important;
 }
 
+/* what the service answered, under its key */
+#terms #cc-list .cc-card > .cc-said { grid-column: 1 / -1; min-height: 0; margin: 0; padding: 0 0 5px; overflow-wrap: anywhere; }
+#terms #cc-list .cc-card > .cc-said:empty { display: none; }
+
 /* The two credential stores have independent search/filter matches. When
    both match, use one disclosure and keep the API action in its footer. */
 #terms #cc-list .cc-api-label { display: none; }
@@ -66,7 +72,7 @@
   &:has(> .cc-details:not([open])) + .cc-card { display: none; }
 }
 #terms #cc-list .cc-service:has(> .cc-card:nth-child(2):not([hidden]):not(.con-miss)) > .cc-card:first-child:not([hidden]):not(.con-miss) {
-  &:has(> .cc-details[open]) {
+  &:has(> .cc-details[open]):not(:has(.cc-key-open)) {
     border-radius: 9px 9px 0 0 !important; border-bottom-width: 0;
     & + .cc-card {
       border-radius: 0 0 9px 9px !important;
@@ -81,6 +87,8 @@
     }
   }
 }
+/* one key is asked at a time: the second part waits while the first one's field is open */
+#terms #cc-list .cc-service > .cc-card:first-child:not([hidden], .con-miss):has(.cc-key-open) + .cc-card { display: none; }
 #terms #cc-list .cc-details:not([open]) ~ .cc-acts .cc-token { display: none; }
 #terms #cc-list .cc-acts .cc-token { width: auto; }
 #terms #cc-list .cc-acts .cc-token.refit-primary { min-width: min(161px, 100%); }
@@ -88,8 +96,7 @@
 #terms #cc-list .cc-details-body { margin: 5px 0; gap: 6px; grid-template-columns: minmax(0, 1fr); }
 #terms #cc-list .cc-details-body .cc-blurb { display: block; color: var(--ph-bright); overflow: visible; }
 #terms #cc-list .cc-details-body .cc-source { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-#terms #cc-list .cc-details-body .cc-chip { white-space: normal; }
-#terms #cc-list .cc-details-body :is(.cc-chip, .cc-home, .mc-hint) { font-size: 16px !important; color: var(--ph-bright) !important; margin: 0; }
+#terms #cc-list .cc-details-body :is(.cc-home, .mc-hint) { font-size: 16px !important; color: var(--ph-bright) !important; margin: 0; }
 
 /* A single native disclosure covers info, setup and the active form. */
 #terms #cc-list .cc-details[open],
@@ -100,19 +107,22 @@
 #terms #cc-list .cc-key input { width: 100%; box-sizing: border-box; }
 #terms #cc-list .cc-key label { display: grid; gap: 5px; }
 #terms #cc-list .cc-key .mc-hint { color: var(--ph-bright) !important; font-size: 16px !important; margin: 0; }
-#terms #cc-list .cc-key a { color: var(--ph) !important; }
+#terms :is(#cc-list .cc-key, #ky-guide, #ts-spotify) a { color: var(--ph) !important; }
 #terms #cc-list .cc-help > summary { padding: 4px 0; color: var(--ph); font-size: 16px; }
 
 @container services (max-width: 560px) {
-  #terms #cc-list .cc-head { flex: 1 1 auto; }
+  #terms #cc-list .cc-head { flex: 1 1 auto; min-width: min-content; }
   #terms #cc-list .cc-head + .cc-brief:not(.cc-warning) { display: none; }
   #terms #cc-list .cc-warning { flex: 0 1 100px; }
 }
 @container services (max-width: 435px) {
-  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
   #terms #cc-list .cc-details > summary { flex-wrap: wrap; row-gap: 3px; }
   #terms #cc-list .cc-head { flex-basis: 75%; }
   #terms #cc-list .cc-warning { flex-basis: 100%; }
+}
+/* the key goes under the name only where it has no room beside it */
+@container services (max-width: 390px) {
+  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
   #terms #cc-list .cc-acts > button { flex-grow: 1; }
 }
 

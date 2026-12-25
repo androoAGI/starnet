@@ -90,7 +90,7 @@ const { open } = require('./helpers/chat-rig.js');
   }
   /* The chat was busy with a run this page did not start. The real modules that end those runs are asked: a phone task (remotesessions.js),
      a schedule's own chat (autosessions.js), work the lead handed out (stationcommands.js). */
-  const real = (p, file, name) => { new vm.Script(fs.readFileSync(path.join(__dirname, '../frontend/app', file), 'utf8'), { filename: file }).runInContext(p.ctx); return p.get(name); };
+  const real = (p, file, name) => { if (!p.get(name)) new vm.Script(fs.readFileSync(path.join(__dirname, '../frontend/app', file), 'utf8'), { filename: file }).runInContext(p.ctx); return p.get(name); };
   const steered = (p, notes) => p.station.refuse.set('/api/run/steer', { status: 200, body: notes });
   for (const [how, over] of [
     ['a phone task', async (p, chat, fine) => {
@@ -121,6 +121,47 @@ const { open } = require('./helpers/chat-rig.js');
     steered(p, { live: false, ended: true, source: 'memory', notes: { [note]: read } });
     p.Channels.end(chat.id); p.Chat.runOver(chat.id, true); await p.settle(); await p.sleep(10); await p.settle();
     A.eq([said(p).length, p.box(), p.pills()], [0, box, []], read === 'applied' ? 'read: the label leaves with the run' : 'not read: the words are back in the message box');
+  }
+  /* Nothing runs in the chat, so the stop ends no run there; its message only waits for its file (12-24). The station tells every window
+     of the stop ('station.halted'); what waits goes back to the person, in every chat, and the upload that ends later sends nothing. */
+  const stop = async (...pages) => { for (const p of pages) p.get('U').bus.emit('station.halted', { ts: 1 }); await pages[0].settle(); };
+  const sends = p => p.station.asked.filter(a => a.route === '/api/groups' && a.body && a.body.op === 'send').map(a => [a.body.text, !!a.body.resume]);
+  const waiting = async (p, chat, words) => { await p.go(chat); const arrive = p.station.hold('/api/attachments'); p.paste('plan.txt'); await p.send(words); return async () => { await arrive(); await p.sleep(10); await p.settle(); }; };
+  const crowd = (p, id, paused) => { p.station.groups.set(id, { id, title: 'Crew', members: ['agent', 'mira', 'finn'], leadId: 'mira', revision: 1, paused, updatedAt: 1, turns: [], artifacts: [], questions: [], messages: [] });
+    return Object.assign(p.chat('Crew', 'mira'), { id, conversationMode: 'group', participantIds: ['agent', 'mira', 'finn'] }); };
+  for (const away of [false, true]) {   // the chat on screen, and one you left meanwhile
+    const p = await open(), chat = p.chat('Budget', 'agent'), arrive = await waiting(p, chat, 'read this');
+    if (away) await p.go(p.chat('Other', 'finn'));
+    await stop(p); await arrive(); if (away) await p.go(chat);
+    A.eq([said(p), p.box(), p.files(), p.pills()], [[], 'read this', ['plan.txt'], []], 'one agent, ' + (away ? 'chat not on screen' : 'on screen') + ': the message and its file are back in the box, nothing ran');
+    await p.send(); A.eq([said(p), runs(p)[0].files.length], [['read this'], 1], 'and sent by the person it goes');
+  }
+  for (const paused of [true, false]) for (const away of [false, true]) {
+    const p = await open(), chat = crowd(p, 'g1', paused), arrive = await waiting(p, chat, '@FINN read this');
+    A.eq(p.pills().length, 1, 'group: the message waits');
+    if (away) await p.go(p.chat('Other', 'finn'));
+    await stop(p); await arrive(); if (away) await p.go(chat);
+    A.eq([sends(p), p.box(), p.files(), p.pills()], [[], '@FINN read this', ['plan.txt'], []], 'group, ' + (paused ? 'paused before' : 'working') + ', ' + (away ? 'not on screen' : 'on screen') + ': nothing is sent and nobody is resumed');
+    await p.send(); A.eq(sends(p), [['@FINN read this', paused]], 'sent by the person afterwards it goes as any message');
+  }
+  { // its file is there and the words are on their way when the stop comes: they arrive, but they lift no pause
+    const p = await open(), chat = crowd(p, 'g1', true), arrive = await waiting(p, chat, 'read this'), slow = p.station.hold('/api/groups attach');
+    await arrive(); await stop(p); await slow(); await p.sleep(10); await p.settle();
+    A.eq(sends(p), [['read this', false]], 'already on its way: it does not start the paused group again');
+  }
+  { // the run ended by itself in a chat you had left: what waited there was only waiting for you to come back
+    const { p, chat } = await fresh(); await p.send('/queue then the letters'); await p.go(p.chat('Other', 'finn')); await end(p, runs(p)[0], 'There are 4.');
+    await stop(p); await p.go(chat); await p.sleep(10); await p.settle();
+    A.eq([said(p).length, p.box()], [1, 'then the letters'], 'opening the chat after the stop starts nothing');
+  }
+  { // a second window: the one that waits is not the one the stop was pressed in
+    const p = await open(), chat = p.chat('Budget', 'agent'), arrive = await waiting(p, chat, 'read this'), two = await open({ disk: p.disk, station: p.station, beside: true });
+    await stop(two, p); await arrive();
+    A.eq([said(p), p.box()], [[], 'read this'], 'a second window: held as well');
+  }
+  { // with a run in the chat too the words come back once, in their order
+    const { p } = await fresh(); await p.send('/queue then the letters'); await p.send('/queue last the stamps'); await stop(p); await end(p, runs(p)[0], 'Counting', 'cancelled');
+    A.eq([said(p).length, p.box(), back(p).length], [1, 'then the letters\nlast the stamps', 1], 'the stop is told and the run ends: said once');
   }
   A.report('stop-from-outside');
 })();

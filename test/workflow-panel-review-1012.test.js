@@ -35,6 +35,66 @@ const stubEl = () => ({ addEventListener() {}, classList: { add() {}, remove() {
   setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] });
 const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll: () => [] });
 
+/* ---------- (r7work-7) a line whose working folder was deleted is not READY TO RUN ---------- */
+{
+  const root = 'C:\\work\\harborproj', S = { projects: null };
+  const own = panel.match(/^  const folderGone = .*;$/m);
+  A.ok(!!own, 'the panel knows when a folder is gone');
+  const { folderCheck } = load(panel, ['function folderCheck(intake, r)'], { S, projectOf: () => root }, own[0]);
+  const good = { ready: true, blocking: [], hints: [] }, inbox = { id: 'p6' };
+  A.ok(folderCheck(inbox, good).ready, 'not asked yet: nothing is claimed');
+  S.projects = { rows: [{ root, blessed: true, missing: false }] };
+  A.ok(folderCheck(inbox, good).ready, 'the folder is there');
+  S.projects = { rows: [{ root, blessed: true, missing: true }] };
+  const bad = folderCheck(inbox, good);
+  A.eq([bad.ready, bad.blocking], [false, [{ what: 'its working folder "harborproj" is not there any more', propId: 'p6' }]], 'the pill names it and leads to the INBOX');
+  A.eq([good.ready, good.blocking.length, folderCheck(inbox, null)], [true, 0, null], 'the given answer is not written to');
+}
+
+/* ---------- (12-25) DONE on a gate page that was only looked at writes nothing; its ways out are called what the list beside it calls them ---------- */
+{
+  const nodes = {}, el = {}, wrote = [], pick = [];
+  const f = { order: ['w', 's'], docks: { w: { role: 'WRITER' }, s: { role: 'SHIPPER' } } };
+  const gate = (p, exits) => {
+    const b = body(); wrote.length = pick.length = 0;
+    for (const id of ['#jn-timeout', '#jn-note', '#loop-max', '#loop-note', '#loop-back']) nodes[id] = Object.assign(stubEl(), { textContent: '' });
+    for (const x of exits) pick.push(Object.assign(stubEl(), { dataset: { dir: x.dir } }));
+    load(panel, ['function paintGate(body, f, p)', 'function laneName(f, l, arrow)', 'function dockLabel(f, pid)'], {
+      H: { loopExits: () => exits, loopBackTxt: () => 'no BACK lane yet', loopRuleTxt: () => 'RULE', lineCycles: () => false, sfx() {}, flashTip() {},
+        station: () => ({ configureJunction: (id, cfg) => { wrote.push(cfg); return Object.assign({ ok: true }, cfg); } }) },
+      prop: id => id === p.id ? p : { label: '' }, nameOf: a => a, wireEdits() {}, el, $: s => nodes[s], $$: s => s === '.loop-exit' ? pick : []
+    }).paintGate(b, f, p);
+    return b.innerHTML;
+  };
+  const exits = [{ dir: 'E', kind: 'bay', dock: 's', to: 'to a workstation with no agent yet', label: 'E → to a workstation with no agent yet' }, { dir: 'N', kind: 'bay', dock: 'w', to: 'to a workstation with no agent yet', label: 'N → to a workstation with no agent yet' }];
+  const html = gate({ id: 'g', t: 'loop' }, exits);
+  A.ok(html.includes('>→ SHIPPER (no agent yet)<') && html.includes('>→ WRITER (no agent yet)<') && html.includes('Another pass goes back to WRITER (no agent yet).') && !/a workstation with no agent|BACK lane/.test(html), 'the LOOP names both steps');
+  const ends = gate({ id: 'g', t: 'loop' }, [{ dir: 'E', kind: 'outbox', to: 'OUTBOX', label: 'E → OUTBOX' }, { dir: 'S', kind: 'none', to: 'nowhere yet', label: 'S → nowhere yet' }, { dir: 'N', kind: 'none', to: 'nowhere yet', label: 'N → nowhere yet' }]);
+  A.ok(ends.includes('>→ OUTBOX<') && ends.includes('>S → nowhere yet<') && ends.includes('>N → nowhere yet<'), 'an OUTBOX needs no compass letter; two belts that end nowhere keep theirs');
+  gate({ id: 'g', t: 'loop' }, exits); el._saveGate();
+  A.eq(wrote, [], 'a LOOP page left as it was writes nothing: no empty UNDO step, and REDO is kept');
+  nodes['#loop-max'].value = '3'; el._saveGate(); el._saveGate();
+  A.eq(wrote, [{ maxIter: 3, done: 'E' }], 'a changed number is written once');
+  pick[1].onclick();
+  A.eq([wrote.length, wrote[1].done, nodes['#loop-back'].textContent], [2, 'N', 'Another pass goes back to SHIPPER (no agent yet).'], 'so is another way out');
+  gate({ id: 'g', t: 'loop' }, exits); pick[0].onclick();
+  A.eq(wrote, [{ done: 'E' }], 'a press on the exit that was lit by itself is a choice, and is kept');
+  gate({ id: 'j', t: 'joiner', timeoutMin: 7 }, []); nodes['#jn-timeout'].value = '7'; el._saveGate();
+  A.eq(wrote, [], 'a JOINER left as it was: nothing');
+  nodes['#jn-timeout'].value = ''; el._saveGate();
+  A.eq(wrote, [null], '…emptied: the station default again');
+}
+/* ---------- (12-25) a wired OUTBOX with no agents yet, and a step whose desk has no computer ---------- */
+{
+  const page = outbox => { const b = body(); load(panel, ['function paintOutbox(body, f, p)'], { sendChoices: () => [], sendState: () => null, sendChipName: () => '', sendBlocked: () => '', sendDynHTML: () => '', wireEdits() {}, H: { station: () => ({}), lineOfProp: () => 'l' },
+    $: () => null, $$: () => [] }).paintOutbox(b, { outbox }, { id: 'o' }); return b.innerHTML; };
+  A.ok(page({ reached: false, reachedOnceCrewed: true }).includes('Connected. Give every step an agent') && !/Drag the last workstation/.test(page({ reached: false, reachedOnceCrewed: true })), 'a belt that is there is not asked for again');
+  A.ok(/Drag the last workstation/.test(page({ reached: false })), 'an OUTBOX no belt reaches still asks for one');
+  const desk = powered => load(panel, ['function deskHTML(p)'], { H: { hasCompute: () => powered, station: () => ({}) }, nameOf: () => 'VESPER', Workstation: { homeChoice: () => ({ label: 'Turn on & use as home', note: 'This turns on the computer.' }) } }).deskHTML({ id: 'b', agentId: 'v' });
+  A.ok(/VESPER needs a desk in this room before this step can run\.[\s\S]*wf-home[\s\S]*wf-pc/.test(desk(false)), 'the step says what is missing before it offers the two ways to fix it');
+  A.ok(!/needs a desk/.test(desk(true)), 'and says nothing of it where the computer runs');
+}
+
 /* ---------- conveyor-ui-07 / -08: the SPLITTER card says what each mode does ---------- */
 {
   function splitter(mode) {

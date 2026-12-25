@@ -54,14 +54,14 @@ const World = (() => {
               r=1 at the edge midpoints and √2 at the corners, so the shipped 0.55 cut the edges to 45% and
               clamped the corners to literal ZERO, long before any CSS glass was composited on top. Lowering it
               is what actually gives the border back.
-       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) has a maximum reach of (2/3)/√(3k) = 1.283
-              at k=0.09, but a rect's corner sits at √2 = 1.414 — so those pixels had NO source to sample and
-              both paths hard-filled them black. That is the rounded-oval crop, not a soft vignette. Dividing
-              the output radius by ≥ √2/1.283 = 1.103 brings the corners back inside the domain; 1.12 leaves
-              margin. The cost is ~11% of edge content, never any change to the curvature.
+       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) lands the picture's own corner (rs = √2) at
+              ro = √2·(1 − 2k), short of the window's corner at √2: the pixels between have NO source to sample and
+              both paths hard-fill them black (wedges in all four corners, seen bare in CINEMA). They close only when
+              the output radius is divided by ≥ 1/(1 − 2k): 1.2196 at k=0.09, 1.1468 at World II's k=0.064. The cost
+              is 4-6% of the picture at each edge, never any change to the curvature.
      Both feed the GL path and the CPU LUT path IDENTICALLY — drawCurveGL's probe compares the two and defects
      to CPU on divergence, so they must never drift apart. */
-  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.20, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
+  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.22, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
   CRT.film = 0;
   if (typeof WorldRenderer !== 'undefined' && WorldRenderer.enabled()) Object.assign(CRT, WorldRenderer.PHOSPHOR);
   let _warpCv = null, _warpCtx = null;   // the barrel-warp snapshot buffer — see drawCurve()
@@ -1328,7 +1328,7 @@ const World = (() => {
     seizeFromIdle(b);
     b.working = false; b.sitting = false; b.goal = 'awaiting'; b.state = 'idle';
     b.target = null; b.pathPts = null;
-    if (b.say && /working|on it/.test(b.say.text || '')) b.say = { text: '', until: 0 };
+    if (b.say && (/working|on it/.test(b.say.text || '') || SELF_NOCOMPUTE.includes(b.say.text))) b.say = { text: '', until: 0 };   // (its muttering lay over AWAITING YOUR ANSWER, r7page-11)
   }
   function clearCrewAwait(b, promptId, resume) {
     if (!crewIsAwaiting(b)) return;
@@ -7770,10 +7770,10 @@ const World = (() => {
           const placement = PropSprites.surfacePlacement ? PropSprites.surfacePlacement(dp) : null;
           sy = placement && placement.authored && Number.isFinite(placement.sortY) ? placement.sortY : sy + 0.5;
         }
-        // a bound BAY reads the live roster, including renames and reassignments.
+        // a bound BAY reads the live roster, including renames and reassignments. An agent deleted since is nobody: a workflow step can still name it, and Work asks for another.
         if (p.t === 'bay' && p.agentId) {
-          const db = bodyForAgent(p.agentId);
-          if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name });
+          const db = bodyForAgent(p.agentId), dockName = db ? db.name : typeof App !== 'undefined' && App.agents && !App.agents().some(a => a.id === p.agentId) ? 'NO AGENT' : '';
+          if (dockName) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName });
           if (propOnScreen(dp)) bayLabels.push(rig ? WorkstationArt.label(dp, T) : dp);
         }
         // a prop that wears a small state tag under it ("1 pending", "3 quests") is told its room's extent, so the tag never runs
@@ -8817,7 +8817,7 @@ const World = (() => {
     for (let i = 0; i < 3; i++) { ctx.globalAlpha = a0 * (0.62 - i * 0.22); ctx.fillText(t.charAt(keep.length + i), x + (keep.length + i) * cw, y); }
     ctx.globalAlpha = a0;
   }
-  const labelledBodies=new Set();
+  const labelledBodies=new Set(), onSign=(x,y,w,h)=>{const n=Math.ceil(w/12),m=Math.ceil(h/12)||1;for(let i=0;i<=n;i++)for(let j=0;j<=m;j++)if(typeof RoomScope!=='undefined'&&RoomScope.signAt?.({x:x+w*i/n,y:y+h*j/m}))return true;return false;};   // does this box lie on a room's name sign? A tag never does (12-24): both texts ran through each other. (Probed closer than any sign is wide or high.)
   function drawActivityPlates(now) {
     labelledBodies.clear();
     if (!plateByAgent.size) return;
@@ -8863,15 +8863,15 @@ const World = (() => {
       if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
       if (hx < -panX / scale - 6 || hx > (cv.width - panX) / scale + 6 || top > (cv.height - panY) / scale || bodyPosY(b) < -panY / scale) continue;  /* its agent is out of view: no tag stuck to the edge */  const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
-      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
+      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || onSign(x,y,w,H) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
       // RIGHT ABOVE THE HEAD (Andrew 10-26): centred over the agent; when a neighbour's tag is already there it steps up
       // one row (twice at most), never sideways — so every tag stays over its own agent.
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
-      for (let step = 0; step < 3 && hits(x, y); step++) y -= H + 1;
+      for (let step = 0; step < 9 && (step < 3 ? hits(x, y) : onSign(x, y, w, H)); step++) y -= H + 1;   // a sign is higher than two tags: on until it is clear
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
-      // A second row can be immediately above this one. Keep its screen
-      // readable by tucking the readout beside the standing operator.
-      if (b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
+      // A second row can be immediately above this one. Keep its screen readable by tucking the readout
+      // beside the standing operator. So too when the view ends before a room's sign does.
+      if (onSign(x, y, w, H) || b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
           x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
         const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
         for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
@@ -8892,7 +8892,7 @@ const World = (() => {
       const suit = b.color || ink.ph;
       ctx.shadowBlur = 0; ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;   // (the last tag's glow bled into this plate)
       const sx = Math.round(Math.max(x + 2, Math.min(x + w - 2, hx)));
-      ctx.fillRect(sx, y + H - 1, 0.6, Math.max(0, top + 2 - (y + H - 1)));   // a stem down to its own head
+      const stem = Math.max(0, top + 2 - (y + H - 1)); if (!stem || !onSign(sx, y + H - 1, 0.6, stem)) ctx.fillRect(sx, y + H - 1, 0.6, stem);   // a stem down to its own head, never through a sign's name
       // IDENTITY: a dark, slightly see-through plate (the deck shows through), the suit colour as its edge and its name
       ctx.globalAlpha = a0 * (full ? 0.78 : 0.66); ctx.fillStyle = '#04070b'; ctx.fillRect(x - 1, y - 1, w + 2, H);
       ctx.globalAlpha = a0 * 0.9; ctx.fillStyle = suit; ctx.fillRect(x - 1, y - 1, 0.75, H);
@@ -8968,7 +8968,7 @@ const World = (() => {
     const label = question ? 'AWAITING YOUR ANSWER' : 'AWAITING APPROVAL';
     ctx.save();
     ctx.font = AWAIT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const tw = ctx.measureText(label).width, ty = y - 22, pad = 3;
+    const tw = ctx.measureText(label).width, pad = 3; let ty = y - 22; for (let i = 0; i < 5 && onSign(x - tw / 2 - pad, ty - 9, tw + pad * 2 + 2, 12); i++) ty -= 8; if (ty < y - 22 && ty - 9 < -panY / scale && !onSign(x - tw / 2 - pad, y + 3, tw + pad * 2 + 2, 12)) ty = y + 12;   // clear of the room's name sign: above it, or under the feet when the view ends there
     // a small dark plate behind the text so it stays legible over any floor
     ctx.globalAlpha = 0.72; ctx.fillStyle = '#160d02';
     ctx.fillRect(x - tw / 2 - pad, ty - 9, tw + pad * 2, 12);
@@ -9223,7 +9223,7 @@ const World = (() => {
      test/routing-nag-parity.test.js, which reads both tables out of the two source files. */
   const NAG_LABEL = {
     UNBOUND_BAY: 'NO AGENT — CLICK', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT', ORPHAN_SOURCE: 'NO BELT OUT',
-    BAY_NOT_FED: 'NOT FED — BELT INTO IT', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'PLACE A DESK — TOOLS FOLLOW THE DOCK',
+    BAY_NOT_FED: 'NOT FED — BELT INTO IT', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'NO DESK — TOOLS CHANGE WITH THE ROOM',
     SPLIT_ONE_LANE: 'SPLITTER — BELT THROUGH IT, 2 OUT', CHAIN_CYCLE: 'WORK LINE LOOPS',
     JOIN_ONE_LANE: 'JOINER — NEEDS 2 BELTS IN', LOOP_NO_DONE: 'LOOP — NO DONE LANE OUT', LOOP_NO_BACK: 'LOOP — NO BACK LANE',
     BELT_BURIED: 'PROP ON THE LINE — MOVE IT',
@@ -10646,9 +10646,9 @@ const World = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.font = '15px ' + PLATE_FONT;
     const tw = ctx.measureText(text).width, h = 17, w = Math.round(tw + 12);
-    const Wc = cv.width / dpr, Hc = cv.height / dpr;
+    const Wc = cv.width / dpr, Hc = cv.height / dpr, inX = uncurvePoint({ x: 0, y: cv.height / 2 }), inY = uncurvePoint({ x: cv.width / 2, y: 0 }), mx = 20 + (inX ? inX.x / dpr : 0), my = 20 + (inY ? inY.y / dpr : 0);   // the frame and the curved glass hide this much of each side
     const ax = (wx * scale + panX) / dpr, ay = (wy * scale + panY) / dpr;
-    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, ax - w / 2))), y = Math.round(Math.max(4, Math.min(Hc - h - 4, below ? ay + 2 : ay - h)));
+    const x = Math.round(Math.max(mx, Math.min(Wc - w - mx, ax - w / 2))), y = Math.round(Math.max(my, Math.min(Hc - h - my, below ? ay + 2 : ay - h)));
     ctx.fillStyle = 'rgba(6,5,4,0.92)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#6b5a33'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     ctx.globalAlpha = 0.7; ctx.fillStyle = col; ctx.fillRect(x + 1, y, w - 2, 1); ctx.globalAlpha = 1;
@@ -11649,7 +11649,7 @@ const World = (() => {
   function gripeNoCompute(b) {
     if (!b || !b.agentId) return;
     if (computeOkFor(b.agentId)) { b.noComputeGriped = false; return; }
-    if (b.noComputeGriped) return;
+    if (b.noComputeGriped || crewIsAwaiting(b)) return;   // one that waits for you does not mutter over it
     b.noComputeGriped = true;
     sayAt(b, U.pick(SELF_NOCOMPUTE));
   }
@@ -13122,7 +13122,7 @@ const World = (() => {
       const d = station.doc() || {};
       return {
         belts: d.belts ? Object.keys(d.belts).length : 0,
-        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal').length : 0,
+        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal' && p.connectorId).length : 0,
         // tiles on a COMPLETE intake→bound-bay route (the same energized set the renderer draws) — the
         // st:belt quest completes on THIS, not on belts laid, so it can never reward a dead line.
         // A saved, fitted route connects real workstations too. Drafts, one-off

@@ -1,10 +1,9 @@
 /* User-grounded session recommendations with substantial, explicitly general starting points. */
 'use strict';
 (function (root, factory) {
-  const api = factory();
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Starters = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('./turnkinds.js'));
+  else root.Starters = factory(root.TurnKinds);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (TurnKinds) {
   const MAX_CHIPS = 3, DAY = 86400000;
   const clean = (v, n = 900) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
   const fingerprint = v => [...new Set(clean(v, 200).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2))].sort().join(' ');
@@ -41,8 +40,10 @@
       && Number.isFinite(w.lastActiveAt) && w.lastActiveAt <= s.now && s.now - w.lastActiveAt < 30 * DAY)
       .sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, 6);
     for (const w of recent) {
+      let kept = true;   // "do not remember this": neither that message nor what answered it is quoted in another chat's ideas
       const history = (Array.isArray(w.history) ? w.history : []).filter(m => m && !m.hidden && !m.internal
-        && (m.role === 'user' || m.role === 'assistant') && clean(m.content)).slice(-8);
+        && (m.role === 'user' || m.role === 'assistant') && clean(m.content)
+        && (m.role === 'user' ? (kept = !TurnKinds.optedOut(m.content)) : kept)).slice(-8);
       if (!history.some(m => m.role === 'user' && meaningful(m.content))) continue;
       sessions.push({ id: w.id, title: clean(w.title, 160), lane: w.lane, busy: !!w.busy, lastRunOk: w.lastRunOk,
         projectRoot: w.projectRoot || '', at: w.lastActiveAt });

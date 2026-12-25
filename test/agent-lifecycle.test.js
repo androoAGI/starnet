@@ -88,8 +88,7 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
       fetch: (...args) => { events.push('fetch'); return fetchImpl(...args); },
       World: { despawnAgent: id => events.push('despawn:' + id) },
       station: {
-        propsByAgent: id => [{ id: 'bay-' + id }],
-        assignPropAgent: (id, agentId) => events.push('unbind:' + id + ':' + agentId)
+        releaseAgent: id => events.push('release:' + id)
       },
       Workstreams: { removeByAgent: id => events.push('streams.remove:' + id) },
       StationUI: { setRoster: roster => events.push('roster:' + roster.map(a => a.id).join(',')) }
@@ -136,7 +135,7 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
   A.ok(accepted.events.indexOf('fetch') < accepted.events.indexOf('agents.delete:scout'), 'fetch completes before local removal');
   A.ok(accepted.events.includes('focus:agent'), 'focused deletion hands COMMS to the hero');
   A.ok(accepted.events.includes('despawn:scout'), 'accepted deletion removes the floor body');
-  A.ok(accepted.events.includes('unbind:bay-scout:'), 'accepted deletion clears station bindings');
+  A.ok(accepted.events.includes('release:scout'), 'accepted deletion clears station bindings');
   A.ok(accepted.events.includes('streams.remove:scout'), 'accepted deletion retires bound workstreams');
   A.ok(accepted.events.includes('persist'), 'accepted deletion persists the surviving state');
 

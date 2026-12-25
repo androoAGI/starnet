@@ -48,6 +48,23 @@ for (const t of TERMS) {
 A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/.test(sui),
   'openTerm(key) resolves the SAME BUILDERS map (dock button + projection deep-links share one open path)');
 
+// Another page of SETTINGS while something typed is not saved: its tab is pressed, so nothing is drawn again (a limit whose field is filled in
+// after the station answered had no place to go back to).
+{
+  const calls = []; let dirty = true;
+  const tab = { click: () => calls.push('tab') }, word = { value: '' };
+  const win = { classList: { contains: c => c === 'console' }, style: {}, contains: () => true, focus() {}, querySelector: sel => sel === '#con-tab-settings-usage' ? tab : sel === '.con-search-in' ? word : null };
+  const ctx = { TERM_ALIAS: {}, SECTION_ALIAS: {}, BUILDERS: { settings: ['SETTINGS', () => {}], connectors: ['CONNECT', () => {}] }, open: { settings: win, connectors: Object.assign({}, win, { querySelector: () => tab }) }, suspended: {}, consoleSection: {}, U: { zTop: () => 5 }, document: { activeElement: null }, familyOf: () => null,
+    windowDirty: () => dirty, rerender: (k, fresh) => calls.push('drawn ' + fresh), syncFamilyTabs() {}, resumeTerm() {}, sfx() {} };
+  const vm = require('node:vm'); vm.createContext(ctx); vm.runInContext(A.fnBody(sui, 'function openTerm(') + '\nthis.go = openTerm;', ctx);
+  ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['tab'], 'typed and not saved: the page is shown as it stands');
+  win._sections = { usage: () => calls.push('read anew') };
+  ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['tab', 'read anew'], 'a page that reads its own numbers does so: the limit just reached is why the person was sent there');
+  delete win._sections; A.ok(/readUsage\(\); \}\); \}; sectionsOf\(body\)\.budget = refresh;/.test(sui), 'and USAGE is such a page');
+  ctx.go('settings', 'gone'); A.eq(calls.splice(0), ['drawn false'], 'a page this window has no tab for is drawn, and keeps what is typed');
+  ctx.go('connectors', 'agent'); A.eq(calls.splice(0), ['drawn false'], 'the other consoles are drawn: a door may have asked for one agent or one service');
+  dirty = false; ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['drawn true'], 'nothing typed: drawn new, as before');
+}
 // Use the real toggle, including the guard, without building an entire station.
 {
   const events = [], ctx = {

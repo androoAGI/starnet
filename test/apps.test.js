@@ -68,6 +68,19 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     A.eq(b.id, 'ai-news-brief-2', 'a second app with the same name gets its own id');
     A.ok(/Top &lt;b&gt;AI&lt;\/b&gt;/.test(await apps.readFile(a.id, 'index.html')), 'the building page shows the description escaped');
     A.ok(/give the app a name/.test(await throwsMsg(() => apps.create({ name: '  ' }))), 'an app needs a name');
+
+    // ---- a deleted app's id is never given out again (its old chat still names it to the agent: 12-25) ----
+    {
+      const own = path.join(DIR, 'apps-again'), make = () => makeApps({ fsp, path, dir: own, store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '<p></p>' }), cron });
+      const one = make(), lime = await one.create({ name: 'Lime List' });
+      await one.remove(lime.id);
+      const next = await make().create({ name: 'Lime-List' });   // another instance: also after a restart
+      A.eq([lime.id, next.id], ['lime-list', 'lime-list-2'], 'a new app of the same name gets an id the old chat does not know');
+      A.ok(/there is no app "lime-list"/.test(await throwsMsg(() => one.writeFile(lime.id, 'index.html', 'x'))), 'a change meant for the deleted app reaches no app');
+      await one.remove(next.id);
+      A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-3', 'and so on, for every deleted one');
+      A.eq((await one.list()).map(x => x.id), ['lime-list-3'], 'the list shows only what exists');
+    }
     A.ok(/there is no app/.test(await throwsMsg(() => apps.need('ghost'))), 'an unknown app is refused by name');
     A.ok(/app id/.test(await throwsMsg(() => apps.need('../x'))), 'an id that is not an app id is refused');
 
@@ -89,6 +102,22 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     await apps.writeFile(a.id, 'index.html', '<div class="sn-panel">hi again</div>');
     const dChanged = await apps.describe(a.id);
     A.ok(dChanged.builtAt === built0 && dChanged.changedAt === clock, 'every later write moves changedAt (an automated redesign shows as "Updated"), builtAt stays the first');
+    {
+      // THE DISK IS FULL (or the station is killed) IN THE MIDDLE OF A SAVE: the page and the record stay as they were. Both were emptied first,
+      // then written: the page was gone, and an app without a readable record is gone from APPS.
+      const page = path.join(DIR, 'apps', a.id, 'index.html'), record = path.join(DIR, 'apps', a.id, 'app.json'), was = [await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')];
+      const full = Object.create(fsp), no = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+      full.writeFile = async (file) => { await fsp.writeFile(file, ''); no(); };
+      full.open = async (...x) => { const fh = await fsp.open(...x); return { write: async () => no(), close: () => fh.close() }; };
+      const broke = makeApps({ fsp: full, path, dir: path.join(DIR, 'apps'), store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '' }) });
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.writeFile(a.id, 'index.html', '<p>new</p>'))), 'a full disk: the save fails and says so');
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.rename(a.id, 'Other'))), 'so does a rename');
+      A.eq([await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')], was, 'and the page and the record are what they were');
+      A.eq((await fsp.readdir(path.join(DIR, 'apps', a.id))).filter(n => /tmp/.test(n)), [], 'with nothing left beside them');
+      await fsp.writeFile(page + '.4242.abcdef012345.tmp', 'half a page');   // what a killed station leaves
+      A.ok(!(await apps.listFiles(a.id)).some(x => /tmp/.test(x.path)), 'a half-written file is no file of the app');
+      await fsp.rm(page + '.4242.abcdef012345.tmp');
+    }
     await apps.writeFile(a.id, 'big.js', '//' + 'x'.repeat(70 * 1024) + '\nvar tail = 1;');
     A.ok(/truncated/.test(await apps.readFile(a.id, 'big.js')) && /var tail = 1;$/.test(await apps.readWhole(a.id, 'big.js')), 'readFile shows 64 KB; readWhole (the check) reads it all');
     A.ok(/only text files/.test(await throwsMsg(() => apps.writeFile(a.id, 'run.exe', 'x'))), 'only text files');

@@ -677,9 +677,29 @@ A.eq(JSON.stringify(WM.deserialize({ rooms: {}, order: [], props: [], edges: [{ 
     const r = st.ensureWorkstation('temp-' + i);
     A.ok(r.ok, 'cycle ' + i + ' seats the agent');
     // mirror deleteAgent: unbind every prop assigned to the removed specialist
-    for (const p of st.propsByAgent('temp-' + i)) st.assignPropAgent(p.id, '');
+    st.releaseAgent('temp-' + i);
   }
   A.eq(st.props().filter(p => p.t === 'desk').length, 2, 'four summon/delete cycles leave ONE reusable desk, not four');
+}
+{
+  // UNDO after an agent was deleted: the last edit goes back, the deleted agent does not (its bay's name put a crew member on the floor
+  // who no longer exists). Every other step stays, forwards and back.
+  const st = WM.create();
+  st.ensureWorkstation('agent'); st.ensureWorkstation('scout-2');
+  let lamp = { ok: false };
+  const room = st.roomById(st.spawnRoomId()).rects[0];
+  for (let y = room.y1; y <= room.y2 && !lamp.ok; y++) for (let x = room.x1; x < room.x2 && !lamp.ok; x++) lamp = st.addProp({ t: 'console', x, y, w: 2, h: 1, block: true });
+  A.ok(lamp.ok, 'an edit before the deletion');
+  st.assignPropAgent(lamp.id, 'scout-2');
+  st.undo();   // one step waits in REDO
+  const crew = () => [...new Set(st.props().map(p => p.agentId).filter(Boolean))];
+  A.eq(crew().sort(), ['agent', 'scout-2'], 'both are seated');
+  A.ok(st.releaseAgent('scout-2').freed > 0, 'the agent is deleted: its places are free');
+  A.eq([crew(), st.props().some(p => p.deskId && !p.agentId)], [['agent'], false], 'nothing on the floor is theirs, no desk stays tied to a bay without an owner');
+  st.redo(); A.eq(crew(), ['agent'], 'REDO does not give them a place either');
+  const count = st.props().length; let steps = 0;
+  while (st.canUndo()) { st.undo(); steps++; A.eq(crew().filter(a => a !== 'agent'), [], 'UNDO ' + steps + ' never brings the deleted agent back'); if (steps === 2) A.eq(st.props().length, count - 1, 'and it still takes the last edits back'); }
+  A.ok(steps >= 3, 'every earlier step is still there');
 }
 {
   // a free desk in ANOTHER room is left alone — the specialist is not exiled to a far lab

@@ -14,6 +14,22 @@
   // Commander still presses the card's OWN ▸ SIGN IN, so the existing OAuth path stays the only door. The id
   // parks here until ccRefresh has rendered the cards (the window builds async).
   let ccJumpPending = null;
+  // WHY a service did not connect, in words that say what to do. What the service itself answered stays as it is; only a failure on
+  // the way there is put plainly (the raw line stays under "Error & connection details").
+  function connectWhy(name, detail, next) {
+    const raw = String(detail || '');
+    if (!raw) return name + ' did not connect. To try again, ' + next + '.';
+    return /fetch failed|did not resolve|DNS lookup failed|connection was reset|connection timed out|timed out or was cancelled|connection to the mail server failed/.test(raw)
+      ? name + ' could not be reached. Check your internet connection, then ' + next + '.' : raw;
+  }
+  // COPIED only when the copy happened; else the code beside the key is selected for a manual copy
+  function copyCode(btn, text) {
+    U.copyText(text).then(ok => {
+      btn.textContent = ok ? 'COPIED' : 'SELECT';
+      if (ok) sfx('tick'); else try { getSelection().selectAllChildren(btn.previousElementSibling); } catch (__) {}
+      setTimeout(() => { btn.textContent = 'COPY'; }, 1500);
+    });
+  }
   function ccFlash(target) {
     // An API result can live under the same service as a sign-in connector.
     const parent = target.closest('.cc-service');
@@ -81,11 +97,11 @@
       '<div class="ts-spotify" id="ts-spotify">' +
         '<div id="sp-status" class="mc-url dim">checking…</div>' +
         '<details class="mc-add-fold" id="sp-setup-fold"><summary>Connect your Spotify</summary>' +
-        '<p class="set-about">1. Make a free app at <span class="dim">developer.spotify.com/dashboard</span>.<br>2. Add the Redirect URI below to that app.<br>3. Paste the app’s Client ID here, then choose CONNECT SPOTIFY. ' +
+        '<p class="set-about">1. Make a free app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard ↗</a>.<br>2. Add the Redirect URI below to that app.<br>3. Paste the app’s Client ID here, then choose CONNECT SPOTIFY. ' +
           '<span class="dim">StarNet never stores a client secret.</span></p>' +
         '<div class="mc-form">' +
           '<input id="sp-client" class="key-input" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" maxlength="64">' +
-          '<div class="mc-url dim">Redirect URI: <code id="sp-redir">…</code></div>' +
+          '<div class="mc-url dim">Redirect URI: <code id="sp-redir">…</code> <button class="bb xs" id="sp-copy" type="button" disabled>COPY</button></div>' +
           '<div class="mc-acts">' +
             '<button class="bb sm" id="sp-connect">▶ CONNECT SPOTIFY</button>' +
             '<button class="bb xs danger" id="sp-disconnect" style="display:none">✕ DISCONNECT</button>' +
@@ -226,6 +242,9 @@
         '<input id="ky-name" class="key-input" placeholder="platform name — e.g. Resend" autocomplete="off" spellcheck="false" maxlength="64">' +
         '<input id="ky-key" type="password" class="key-input" placeholder="API key — or a 1Password reference (op://vault/item/field)" autocomplete="off" spellcheck="false">' +
         '<input id="ky-docs" class="key-input" placeholder="API docs URL (optional — helps agents use the service)" autocomplete="off" spellcheck="false">' +
+        '<div class="mc-acts"><button class="bb sm" id="ky-add">+ SAVE KEY</button></div>' +
+      '</div></details>' +
+        '<details class="mc-inspect"><summary>More about keys</summary>' +
         '<div class="mc-hint">Kept on this computer and shown as ····last4 only. Agents get it as an environment variable ' +
           '(e.g. <code>RESEND_API_KEY</code>) in their shell, so they can call the platform’s API directly.</div>' +
         // 1PASSWORD: the same field takes a secret reference. Only the reference is saved; the sidecar reads the key with
@@ -236,9 +255,7 @@
         // prop is placed (capability/office.js grants it nowhere by default), and workspace-process tools are not
         // projected onto unattended surfaces at all (inputpolicy.js), so a saved key is inert until both hold.
         '<div class="mc-hint">These API keys are used through the terminal. Check the selected agent in TOOLS: access may come from a workbench, an execution profile or Full Access. ' +
-          'Scheduled work also follows its saved unattended access settings. Saving a key does not verify that the service accepts it.</div>' +
-        '<div class="mc-acts"><button class="bb sm" id="ky-add">+ SAVE KEY</button></div>' +
-      '</div></details>' +
+          'Scheduled work also follows its saved unattended access settings. Saving a key does not verify that the service accepts it.</div></details>' +
       '<div id="ky-msg" class="msg" role="status" aria-live="polite"></div>';
     /* ---- EXTENSIONS: the Commander's OWN code, running inside the station ----
        Sits in this console and not in SETTINGS because "MCP server", "hook" and "plugin" are one user intent —
@@ -781,16 +798,16 @@
        Commander puts it. #192: it also names the ROOM the gear must stand in and the workstation the agent already owns (a
        CONSOLE is its seat and compute, nothing more), when the sidecar could prove them; never PLACE ONE for orchestration. */
     function tsInertHint(t, scope) {
-      const gear = esc(t.object || 'prop');
+      const name = H.gearNames[t.object] || String(t.object || 'prop').toUpperCase(), gear = esc((/^[AEIOU]/.test(name) ? 'an ' : 'a ') + name);   // the name BUILD and SKILLS use
       const where = scope && scope.roomName
         ? (scope.workstation && scope.workstation.label
           ? esc(scope.workstation.label) + ' = this agent’s workstation (compute); other abilities come from gear in ' + esc(scope.roomName)
-          : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — no ' + gear + ' there yet'
-        : 'no ' + gear + ' in this agent’s workspace — choose one matching prop for this ability';
+          : 'this agent’s abilities come from gear in ' + esc(scope.roomName)) + ' — it needs ' + gear + ' there'
+        : 'this ability needs ' + gear + ' in this agent’s room';
       const place = t.object && t.object !== 'orchestrator';
       return '<span class="ts-inert" data-tip="' + where + '">' +
-          'Place ' + gear + (scope && scope.roomName ? ' in ' + esc(scope.roomName) : ' in this workspace') +
-          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ONE</button>' : '') +
+          'Needs ' + gear + ' in ' + (scope && scope.roomName ? esc(scope.roomName) : 'the room') +
+          (place ? '<button class="bb xs ts-place" type="button" data-ts-place="' + esc(t.object) + '">PLACE ' + esc(name) + '</button>' : '') +
         '</span>';
     }
     function tsRowHTML(t, ri) {
@@ -821,7 +838,7 @@
             '<span class="ts-desc">' + esc(t.desc) + '</span>' +
             '<span class="ts-meta">' + meta + '</span>' + tools +
           '</div></details>' +
-          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent"' : ' disabled data-tip-below data-tip="FULL ACCESS overrides this saved switch. Change access first."') + '>' +
+          '<input type="checkbox" data-ts-toggle="' + esc(t.id) + '"' + (t.enabled ? ' checked' : '') + ' aria-label="Enable ' + esc(t.label) + ' for every agent without Full Access"' + (t.switchEffective ? ' data-tip="Turns ' + esc(t.label) + ' on or off for every agent without Full Access"' : ' disabled data-tip-below data-tip="FULL ACCESS overrides this saved switch. Change access first."') + '>' +
           hint + (isJuke ? spotifyInline : '') +
         '</div>';
     }
@@ -884,7 +901,7 @@
           '<div><b>' + list.filter(t => t.available).length + '</b><span>AVAILABLE</span></div>' +
           '<div><b>' + list.filter(t => tsAvailability(t) === 'NEEDS PROP').length + '</b><span>NEED A PROP</span></div>' +
           '<div><b>' + list.filter(t => !t.available && tsAvailability(t) !== 'NEEDS PROP').length + '</b><span>UNAVAILABLE</span></div></div>' +
-          '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent.</p>' +
+          '<p class="ability-legend">AVAILABLE means this agent has the capability. Each switch below applies to every agent without Full Access.</p>' +
           list.map(tsRowHTML).join('');
         if (body.querySelector('#sp-connect')) setupSpotify(body);   // wire Spotify now the sp-* markup is in the JUKEBOX row
         // Reapply the active search after replacing the rows, including agent changes.
@@ -893,8 +910,8 @@
       } catch (_) {
         if (request !== tsRequest) return;
         delete tsAuthorityEl.dataset.tip;
-        tsAuthorityEl.textContent = 'Access unavailable. Reconnect and refresh.';
-        tsListEl.textContent = '';
+        tsAuthorityEl.textContent = 'Access unavailable.';
+        tsListEl.textContent = ''; H.sayUnread(tsListEl, 'The tools could not be read.', tsRefresh);
       }
     }
     tsListEl.addEventListener('change', async ev => {
@@ -905,7 +922,7 @@
         const r = await Harness.api.post('/api/toolsets/' + encodeURIComponent(id), { enabled });
         const j = r.j || {};
         if (!r.ok || j.error) { cb.checked = !enabled; sfx('bad'); notify('✕ ' + (j.error || 'toggle failed'), 'bad'); }
-        else { sfx('tick'); notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent', enabled ? 'good' : undefined); }
+        else { sfx('tick'); notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent without Full Access', enabled ? 'good' : undefined); }
       } catch (e) { cb.checked = !enabled; sfx('bad'); notify('✕ ' + ((e && e.message) || 'request failed'), 'bad'); }
       cb.disabled = false;
       tsRefresh();
@@ -1027,8 +1044,8 @@
         if (adv) adv.open = hKeys.length > 0 || !!(c.timeoutMs && c.timeoutMs !== 30000);
       }
       const addFold = body.querySelector('#mc-add-fold'); if (addFold) addFold.open = true;   // the form is folded by default
-      formH.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      idInput.focus();
+      if (host && addFold) host.scrollTop = Math.max(0, addFold.offsetTop - host.offsetTop - 8);   // as the key form does
+      (idInput.disabled ? body.querySelector('#mc-label') : idInput).focus({ preventScroll: true });
       sfx('click');
     }
 
@@ -1043,12 +1060,12 @@
       const b = c.releaseDeferred ? ['var(--gold)', '○ deferred'] : badge(c.state);
       const said = msg && msg.text ? '<div class="msg mc-row-msg' + (msg.ok ? ' ok' : '') + '" role="status" aria-live="polite">' + esc(msg.text) + '</div>' : '';
       const tools = (c.tools && c.tools.length) ? '<div class="mc-tools">' + c.tools.map(t => '<code>' + esc(t) + '</code>').join('') + '</div>' : '';
-      const detail = (c.state === 'error' && c.detail) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const next = c.releaseDeferred ? (c.credentialSaved ? 'Saved connection retained.' : 'Unavailable in this release.') : !c.enabled ? 'Turn on the switch above to let agents use this service.'
         : c.oauth && (c.authRequired || !c.oauthAuthorized) ? 'Sign in below to restore access to this account.'
         : c.catalogSignIn ? 'This service now connects by browser sign-in. SIGN IN below replaces the saved token only after you approve.'
-        : c.state === 'error' ? 'Open the error details below, then reload to retry.'
+        : c.state === 'error' ? connectWhy(c.label || c.id, c.detail, 'press RELOAD')
         : '';
+      const detail = (c.state === 'error' && c.detail && c.detail !== next) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const where = c.transport === 'stdio'
         ? ('<span class="mc-tag">stdio</span> <code>' + esc([c.command].concat(c.args || []).join(' ')) + '</code>' + (c.hasEnv ? ' · env set' : '') +
            '<div class="mc-hint">isolated owner: ' + esc(c.agentId || 'unbound') + ' · persistent Safe Cell</div>')
@@ -1060,7 +1077,7 @@
       const timeout = (c.timeoutMs && c.timeoutMs !== 30000) ? '<span class="dim"> · ' + Math.round(c.timeoutMs / 1000) + 's</span>' : '';
       return '<div class="mc-row" data-service data-id="' + esc(c.id) + '" data-enabled="' + (c.enabled ? '1' : '0') + '" style="--ci:' + (ri || 0) + '">' +
         '<div class="mc-top">' +
-          '<span class="set-row mc-enable"><input type="checkbox" data-act="toggle"' + (c.enabled ? ' checked' : '') + (c.releaseDeferred ? ' disabled' : '') + ' aria-label="Enable connector ' + esc(c.id) + '"></span>' +
+          '<span class="set-row mc-enable"><input type="checkbox" data-act="toggle"' + (c.enabled ? ' checked' : '') + (c.releaseDeferred ? ' disabled' : '') + ' aria-label="Use ' + esc(c.label || c.id) + '"></span>' +
           '<b>' + esc(c.label || c.id) + '</b>' +
           '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
         (c.account && c.account.email ? '<div class="mc-summary">Account at last sign-in: ' + esc(c.account.email) + '</div>' : '') +
@@ -1184,10 +1201,9 @@
         }
         wireRemoveButtons();
       } catch (_) {
-        const overview = body.querySelector('#mc-overview');
-        overview.textContent = 'Service status unavailable'; overview.hidden = false;
+        body.querySelector('#mc-overview').hidden = true;
         body.querySelector('#mc-notices').textContent = '';
-        listEl.innerHTML = '<div class="mc-detail">Could not read connections. Retry when the station is available.</div>';
+        listEl.textContent = ''; H.sayUnread(listEl, 'Your services could not be read.', refresh);
       } finally { kyPlatformsRefresh(); }   // CONNECTED PLATFORMS on the same page shows these connections too
     }
     // "✓ connected" from an earlier press is no longer true once a service is removed or switched
@@ -1217,19 +1233,23 @@
       try { return { ok: true, offline: false, status: r.status, json: await r.json() }; }
       catch (_) { return { ok: false, offline: false, status: r.status, json: null }; }
     }
-    // the one honest sentence for a failed read: offline vs the station refusing/erroring.
-    const readFailLine = (res, offlineMsg) => res.offline
-      ? '<div class="mc-detail">' + esc(offlineMsg) + '</div>'
-      : '<div class="mc-detail">The station answered, but could not read this list' + (res.status ? ' (error ' + res.status + ')' : '') + '. Open this tab again to try once more. If it stays, restart StarNet.</div>';
+    // the one honest sentence for a failed read: offline vs the station refusing/erroring, with the key that reads it again.
+    function readFailed(el, res, offlineMsg, again) {
+      const count = el.previousElementSibling.querySelector('.set-sub-d'); if (count) count.textContent = '';   // unread is not 0
+      el.textContent = '';
+      H.sayUnread(el, res.offline ? offlineMsg : 'The station answered, but could not read this list' + (res.status ? ' (error ' + res.status + ')' : '') + '. If it stays, restart StarNet.', again);
+    }
+    const nameOf = id => { const c = lastList.find(x => x.id === id); return (c && c.label) || id; };   // what the page calls it, never its inner id
     async function removeConnector(id, btn) {
+      const name = nameOf(id);
       if (btn) btn.disabled = true;
       try {
         const r = await Harness.api.post('/api/connectors/remove', { id });
         if (!r.ok) {
-          notify('Connector "' + id + '" was NOT removed', 'warn');
+          notify(name + ' was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
+          notify(name + ' removed'); sfx('click'); rowMsgs.delete(id); ccSaid.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1242,7 +1262,7 @@
         if (!id) return;
         btn.dataset.wired = '1';
         ArmConfirm.wire(btn, {
-          armedLabel: 'SURE? REMOVE CONNECTOR',
+          armedLabel: 'SURE? REMOVE',
           restLabel: '✕ REMOVE',
           timeoutMs: 4000,
           onArm: () => sfx('bad'),
@@ -1258,18 +1278,21 @@
       // ⏼ RE-SIGN-IN: a fresh OAuth consent for an installed connector — the callback upserts new tokens and
       // reconnects, so this works for revoked/expired grants where RELOAD just re-errors. ccSignIn owns the
       // pending/poll state; its progress and outcome land on THIS ROW (rowSay), not the pane's off-screen bottom line.
-      if (act === 'resign') { if (startRowSignIn(id)) sfx('click'); return; }
+      if (act === 'resign') { if (startRowSignIn(id)) { ccSaid.delete(id); ccSayPaint(id); sfx('click'); } return; }
       if (act === 'remove' && btn.dataset.wired === '1') return; // ArmConfirm owns both clicks.
       if (act === 'remove') { await removeConnector(id, btn); return; } // defensive fallback for stripped builds.
       btn.disabled = true;
       try {
         if (act === 'reload') {
-          if (!ccPending.has(id)) rowMsgs.delete(id);   // a fresh look at the row retires its last sign-in line
-          msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + id + '…';
+          if (!ccPending.has(id)) { rowMsgs.delete(id); ccSaid.delete(id); ccSayPaint(id); }   // a fresh look at the row retires its last line, here and on its card
+          msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + nameOf(id) + '…';
           const r = await Harness.api.post('/api/connectors/refresh', { id }, CONNECT_WAIT);
           const j = r.j || {};
-          if (r.ok && j.status && j.status.state === 'up') { msgEl.classList.add('ok'); msgEl.textContent = '✓ ' + id + ' — ' + (j.status.toolCount || 0) + ' tool(s)'; }
-          else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + id + ' — ' + ((j.status && j.status.detail) || (r.ok ? 'not connected' : Harness.api.why(r))); }
+          if (r.ok && j.status && j.status.state === 'up') { msgEl.classList.add('ok'); msgEl.textContent = '✓ ' + nameOf(id) + ' connected — ' + (j.status.toolCount || 0) + ' tool(s)'; }
+          else {
+            const name = nameOf(id), why = r.ok || (j.status && j.status.detail) ? connectWhy(name, j.status && j.status.detail, 'press RELOAD again') : Harness.api.why(r);
+            msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + (why.startsWith(name) ? '' : name + ' — ') + why;
+          }
           sfx('click');
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
@@ -1285,7 +1308,7 @@
         const r = await Harness.api.post('/api/connectors', { id, transport: c.transport, enabled: cb.checked }, CONNECT_WAIT);
         if (!r.ok) {
           cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
-        } else { sfx('tick'); rowMsgs.delete(id); clearDone(); }
+        } else { sfx('tick'); rowMsgs.delete(id); ccSaid.delete(id); ccSayPaint(id); clearDone(); }
       }
       catch (e) { cb.checked = !cb.checked; msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       cb.disabled = false;
@@ -1339,12 +1362,12 @@
           // browser flow as catalog connectors; the poll waits for oauthAuthorized before treating that 401 as final.
           await ccSignIn(id, msgEl, label || id);
           if (ccPending.has(id)) resetForm();
-        } else if (!r.ok) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
+        } else if (!r.ok && !j.saved) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
         else if (j.status && j.status.state === 'up') {
           msgEl.classList.add('ok'); msgEl.textContent = '✓ connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
-          notify('Connector "' + id + '" ' + (editing ? 'saved' : 'connected'), 'good');
+          notify((label || id) + (editing ? ' saved' : ' connected'), 'good');
           resetForm();
-        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('state: ' + (j.state || 'error'))); sfx('bad'); }
+        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + connectWhy(label || id, j.error || (j.status && j.status.detail), 'check its address and press RELOAD'); sfx('bad'); }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       refresh();
     });
@@ -1357,6 +1380,32 @@
     // then really connects and reports honest live state, so a card never claims more than the backend proves.
     const ccListEl = body.querySelector('#cc-list');
     const ccMsgEl = body.querySelector('#cc-msg');
+    // What a service answers is said on its own card, where the key was pressed, and stays over a repaint until its next press. The line
+    // under the whole list (far below the window's edge) is left for a service that has no card.
+    const ccSaid = new Map();   // card id -> { text, ok }
+    const ccCardOf = id => ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    function ccSayPaint(id) {
+      const card = ccCardOf(id), said = ccSaid.get(id) || { text: '', ok: false }; if (!card) return;
+      let line = card.querySelector('.cc-said');
+      if (!line) {
+        if (!said.text) return;
+        line = document.createElement('div'); line.className = 'msg cc-said';
+        line.setAttribute('role', 'status'); line.setAttribute('aria-live', 'polite');
+        card.appendChild(line);
+      }
+      line.classList.toggle('ok', !!said.ok); line.textContent = said.text;
+    }
+    function ccSay(id) {
+      if (!ccCardOf(id)) return ccMsgEl;
+      const set = patch => { ccSaid.set(id, Object.assign({ text: '', ok: false }, ccSaid.get(id), patch)); ccSayPaint(id); };
+      return {
+        get textContent() { return (ccSaid.get(id) || { text: '' }).text; },
+        set textContent(v) { set({ text: String(v == null ? '' : v) }); },
+        classList: { add: () => set({ ok: true }), remove: () => set({ ok: false }) },
+        before: node => ccMsgEl.before(node),   // a sign-in's own question keeps its place; when it is gone show() goes back to the card
+        show: () => { const card = ccCardOf(id); if (card) card.scrollIntoView({ block: 'center' }); }
+      };
+    }
     let ccCache = [];   // flat catalog entries, so a click reads the authoritative id/url/name (never re-typed)
     let ccAlternatives = new Map();
     // CATEGORY FOLDS (UX night 10-25): eighteen categories as one ~23,000px wall was the catalog a newcomer met. Popular
@@ -1406,15 +1455,9 @@
       if (e.installed) action = '<button class="bb xs" data-cc-act="manage" data-id="' + esc(cardId) + '">MANAGE SERVICE</button>' +
         // a rejected or revoked app password is fixed HERE (the login error says so): re-open the same form
         (e.appPassword ? '<button class="bb xs" data-cc-act="key" data-id="' + esc(cardId) + '">NEW APP PASSWORD</button>' : '');
-      else if (e.platformApi) action = '<button class="bb xs" data-cc-act="platform" data-id="' + esc(cardId) + '">SET UP API KEY</button>';
-      // Google blocks this sign-in outright: the card's one action opens the connection that works (Gmail -> app password)
-      else if (e.signInHeld && e.useInstead) {
-        const use = ccEntry(e.useInstead);
-        action = '<button class="bb xs" data-cc-act="use" data-id="' + esc(cardId) + '" data-use="' + esc(e.useInstead) + '">' +
-          (use && use.appPassword ? 'SET UP APP PASSWORD' : 'USE ' + esc(String((use && use.name) || e.useInstead).toUpperCase())) + '</button>';
-      }
+      else if (e.platformApi) action = '<button class="bb xs" data-cc-act="platform" data-id="' + esc(cardId) + '">' + (paired ? 'ADD KEY FOR SCRIPTS' : 'SET UP API KEY') + '</button>';
       else if (e.googleApi && e.signInAvailable === false) action =
-        '<button class="bb xs" disabled>' + (e.releaseDeferred ? 'DEFERRED' : 'GOOGLE SIGN-IN UNAVAILABLE') + '</button>';
+        '<button class="bb xs" disabled>' + (e.releaseDeferred ? 'DEFERRED' : 'UNAVAILABLE') + '</button>';
       else if (e.authType === 'oauth') action = e.url
         ? '<button class="bb xs" data-cc-act="signin" data-id="' + esc(cardId) + '" data-idle-label="' + signLabel + '" title="opens a secure browser sign-in (OAuth)">' + signLabel + '</button>'
         : (e.via
@@ -1435,7 +1478,7 @@
             '<a data-g-acct="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" href="' + esc(e.homepage || 'https://myaccount.google.com/apppasswords') + '" target="_blank" rel="noopener">create an app password ↗</a>.</div>' +
             '<label>3. Paste the 16-letter app password' +
             '<input type="password" class="key-input" data-cc-key="' + esc(cardId) + '" aria-label="Google app password" placeholder="16-letter app password" autocomplete="off" spellcheck="false"></label>' +
-            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet Managed.</div>' +
+            '<div class="mc-hint">StarNet saves the password on this computer. Mail read here is never sent to StarNet credits.</div>' +
             '<details class="cc-help"><summary>Account help &amp; privacy</summary>' +
               '<div class="mc-hint">Both links use the address above. Work or school administrators can disable app passwords. StarNet uses IMAP and SMTP directly and never displays the saved password again. Remove the connection in Connected or revoke the app password in Google.</div>' +
               '<div class="mc-hint">' + esc(e.blurb) + '</div>' + origin +
@@ -1474,10 +1517,16 @@
         canva: 'Designs', linear: 'Issues & projects', stripe: 'Payments & invoices', asana: 'Tasks & projects',
         clickup: 'Tasks, docs & spaces'
       };
+      const failed = !!e.live && e.live.state === 'error';
       const warning = e.releaseDeferred || e.signInAvailable === false || e.signInHeld || e.unattendedSupported === false;
       // the row says what the service is for; how it is set up is on the key beside it
-      const about = brief[cardId] || e.blurb || chip[1];
-      const note = warning ? chip[1] : e.installed ? 'Setup saved' : e.local ? 'Local service · ' + about : about;
+      const what = String(e.blurb || '').replace(/\s+(?:Needs .{1,40} sign-in \(OAuth\)|Paste (?:your|an?) .{1,40}|Sign in with Google to connect your account)\.$/, '');
+      // a long one stops at its first pause, not in the middle of a word; the hover tip and the opened card have all of it
+      const about = brief[cardId] || (what.length > 70 && (/^.{20,}?(?=\. | — |: | \()/.exec(what) || [])[0]) || what || chip[1];
+      // what CONNECTED says of it, when the station has just said so; else only that it is set up
+      const live = e.live && (e.live.enabled === false ? 'Switched off' : e.live.state === 'error' ? 'Not working'
+        : e.live.state === 'up' ? 'Connected' + (e.live.toolCount ? ' · ' + e.live.toolCount + ' tool' + (e.live.toolCount === 1 ? '' : 's') : '') : '');
+      const note = warning ? chip[1] : e.installed ? live || 'Setup saved' : e.local ? 'Local service · ' + about : about;
       const codeSignIn = e.deviceFlow && !warning && !e.installed;
       const name = e.id === 'gmail-app-password' && !e.installed ? 'Gmail' : e.name;
       return '<div class="cc-card' + (e.installed ? ' cc-on' : '') + '" data-id="' + esc(cardId) + '"' + alias +
@@ -1488,10 +1537,9 @@
             platformMeta + '</div>' : '') +
           '<details class="cc-details"><summary aria-label="Connection details for ' + esc(e.name) + ' — ' + esc(note) + '">' +
             '<span class="cc-head">' + ccSeal(e) + '<span class="cc-identity"><b>' + esc(name) + '</b></span></span>' +
-            '<span class="cc-brief' + (warning ? ' cc-warning' : '') + '" data-tip="' + esc(note) + '">' + esc(note) + '</span></summary>' +
+            '<span class="cc-brief' + (warning || failed ? ' cc-warning' : '') + '" data-tip="' + esc(note === about && !brief[cardId] ? what || note : note) + '">' + esc(note) + '</span></summary>' +
             '<div class="cc-details-body">' +
-              (codeSignIn ? '' : '<span class="cc-chip" style="color:' + chip[2] + '">' + esc(e.appPassword ? e.name : chip[1]) + '</span>') +
-              '<div class="cc-blurb">' + esc(e.blurb) + '</div>' +
+              '<div class="cc-blurb">' + esc(codeSignIn ? e.blurb : what) + '</div>' +
               (codeSignIn && e.blurb ? '' : '<div class="mc-hint cc-setup-hint">' + esc(setupHint) + '</div>') +
               clientField + presets + platformMeta + '<div class="cc-source">' + origin + home + '</div>' +
             '</div>' + keyField + '</details>' +
@@ -1510,6 +1558,7 @@
           return alternate ? '<div class="cc-service">' + ccCard(e, i) + ccCard(alternate, i, true) + '</div>' : ccCard(e, i);
         }).join('') + '</div></details>';
     }
+    const ccReplaced = e => !!(e.signInHeld && e.useInstead && !e.installed);
     // Editorial picks, not a claim about measured customer usage. Move rather than duplicate
     // cards so sign-in progress, search results and saved-service counts have one owner.
     function ccPopularGroups(groups) {
@@ -1524,7 +1573,8 @@
       try {
         const pair = await Promise.all([
           Harness.api.get('/api/connectors/catalog'),
-          Harness.api.get('/api/servicekeys/catalog')
+          Harness.api.get('/api/servicekeys/catalog'),
+          Harness.api.get('/api/connectors').catch(() => null)   // only says more about a saved service: without it a row says "Setup saved"
         ]);
         const j = pair[0] || {}, keyed = pair[1] || {};
         // A platform API is catalog-worthy but it is NOT an MCP connector. Normalize only the card grammar;
@@ -1543,6 +1593,7 @@
         const groups = [];
         ccAlternatives = new Map();
         const connections = ((j && j.groups) || []).flatMap(g => g.connectors || []);
+        for (const c of (pair[2] && pair[2].connectors) || []) { const e = connections.find(x => x.id === c.id); if (e) e.live = c; }
         const serviceName = value => String(value || '').trim().toLowerCase();
         for (const group of platformGroups) {
           group.connectors = group.connectors.filter(platform => {
@@ -1558,17 +1609,23 @@
           out.connectors.push.apply(out.connectors, g.connectors || []);
         }
         ccCache = groups.flatMap(g => g.connectors).concat([...ccAlternatives.values()]);
+        // a sign-in Google blocks, with another connection that works (Gmail): its only key opened that one's card, so only that one is listed
+        for (const g of groups) g.connectors = g.connectors.filter(e => !ccReplaced(e));
         ccListEl.innerHTML = ccPopularGroups(groups).map(ccGroupHTML).join('') || '<div class="mc-detail">catalog is empty.</div>';
+        for (const id of ccSaid.keys()) ccSayPaint(id);
         ccApplyFilter();   // a refresh re-renders every card, so re-assert the active tier filter
         const search = body.querySelector('.con-search-in');
         if (search && search.value.trim()) search.dispatchEvent(new Event('input', { bubbles: true }));
         if (ccJumpPending) {
-          const jid = ccJumpPending; ccJumpPending = null;
+          const asked = ccEntry(ccJumpPending), jid = asked && ccReplaced(asked) ? asked.useInstead : ccJumpPending; ccJumpPending = null;
           const card = ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(jid) : jid) + '"]');
           if (card) { if (card.hidden) ccSetFilter('all'); ccFlash(card); }
           else { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ "' + jid + '" is not in the catalog'; }
         }
-      } catch (_) { ccListEl.innerHTML = '<div class="mc-detail">The station is not answering. The list shows here once it is back.</div>'; }
+      } catch (_) {
+        if (!ccListEl.querySelector('.cc-card')) ccListEl.textContent = '';   // a list that is already there stays, with the line above it
+        H.sayUnread(ccListEl, 'The services could not be read.', ccRefresh);
+      }
     }
     /* Tier filter. Hides cards, then hides any category group left with nothing visible — a category
        heading over an empty grid reads as a broken render. The per-group count re-states what is SHOWN
@@ -1666,18 +1723,19 @@
     async function ccInstall(id, token) {
       const e = ccEntry(id);
       if (!e || !e.url) { sfx('bad'); return; }
-      ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'connecting ' + e.name + '…';
+      const out = ccSay(id);
+      out.classList.remove('ok'); out.textContent = 'connecting ' + e.name + '…';
       const payload = { id: e.id, label: e.name, transport: 'http', url: e.url, enabled: true };
       if (token) payload.token = token;
       try {
         const r = await Harness.api.post('/api/connectors', payload, CONNECT_WAIT);
         const j = r.j || {};
-        if (!r.ok) { ccMsgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
+        if (!r.ok && !j.saved) { out.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }   // saved but not connected = 200 {ok:false, saved:true}
         else if (j.status && j.status.state === 'up') {
-          ccMsgEl.classList.add('ok'); ccMsgEl.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
-          notify('Connector "' + e.name + '" connected', 'good');
-        } else { ccMsgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('could not connect (' + (j.state || 'error') + ')')); sfx('bad'); }
-      } catch (err) { ccMsgEl.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
+          out.classList.add('ok'); out.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
+          notify(e.name + ' connected', 'good');
+        } else { out.textContent = '✕ ' + connectWhy(e.name, j.error || (j.status && j.status.detail), 'press RELOAD in CONNECTED'); sfx('bad'); }
+      } catch (err) { out.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
     }
@@ -1693,9 +1751,9 @@
     // OAuth sign-in: start the flow, open the provider's consent (browser tab on desktop, popup in a browser),
     // then poll until the connector connects — but only if the consent window actually opened.
     async function ccSignIn(id, msgOut, labelOverride, googleDisclosed = false) {
-      // progress lands in the caller's message line: the catalog's by default, the MCP CONNECTORS pane's when the
+      // progress lands in the caller's message line: the service's card by default, the MCP CONNECTORS pane's when the
       // ⏼ RE-SIGN-IN row action drives this (the user is looking at that tab — the catalog line is off-screen).
-      const out = msgOut || ccMsgEl;
+      const out = msgOut || ccSay(id);
       if (ccPending.has(id)) { sfx('bad'); out.classList.remove('ok'); out.textContent = 'a sign-in is already in progress for this connector…'; return; }
       const e = ccEntry(id); const label = labelOverride || (e && e.name) || id;
       if (e && (e.releaseDeferred || e.signInHeld)) { out.classList.remove('ok'); out.textContent = e.signInMessage; return; }
@@ -1718,11 +1776,11 @@
         const proceed = notice.querySelector('[data-google-continue]');
         proceed.addEventListener('click', () => {
           if (!body.isConnected || !notice.isConnected) return;
-          proceed.disabled = true; notice.remove();
+          proceed.disabled = true; notice.remove(); if (out.show) out.show();
           ccSignIn(id, msgOut, labelOverride, true);
         });
         notice.querySelector('[data-google-cancel]').addEventListener('click', () => {
-          notice.remove(); out.textContent = 'Google sign-in cancelled — no connection was started.';
+          notice.remove(); out.textContent = 'Google sign-in cancelled — no connection was started.'; if (out.show) out.show();
         });
         notice.scrollIntoView({ block: 'center' }); proceed.focus({ preventScroll: true });
         return;
@@ -1739,7 +1797,7 @@
         // the CANCEL key's abort rides the request (Harness.api honours the signal); a refusal is said in the station's words
         const startRes = await Harness.api.post('/api/connectors/oauth/start', { id: id, attemptId: attemptId }, { signal: controller.signal, timeoutMs: 120000 });
         const j = startRes.j || {};
-        if (!startRes.ok || !j.url) { out.textContent = '✕ ' + (startRes.ok ? 'could not start sign-in' : Harness.api.why(startRes)); sfx('bad'); ccPending.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); return; }
+        if (!startRes.ok || !j.url) { out.textContent = '✕ ' + (startRes.ok ? 'could not start sign-in' : connectWhy(label, Harness.api.why(startRes), 'try the sign-in again')); sfx('bad'); ccPending.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); return; }
         url = j.url;
         if (j.deviceFlow) device = j;
       } catch (err) {
@@ -1813,8 +1871,9 @@
         const held = notice.contains(document.activeElement); notice.remove();
         if (!held) return;
         const q = (window.CSS && CSS.escape ? CSS.escape(id) : id);   // the keyboard goes back to the key that asked
-        const key = (out === ccMsgEl ? ccListEl.querySelector('.cc-card[data-id="' + q + '"] button[data-cc-act]') : listEl.querySelector('.mc-row[data-id="' + q + '"] button[data-act="resign"]'));
+        const key = (out === ccMsgEl || out.show ? ccListEl.querySelector('.cc-card[data-id="' + q + '"] button[data-cc-act]') : listEl.querySelector('.mc-row[data-id="' + q + '"] button[data-act="resign"]'));
         if (key) key.focus({ preventScroll: true });
+        if (out.show) out.show();
       };
       notice.scrollIntoView({ block: 'center' }); copy.focus({ preventScroll: true });
       controller.signal.addEventListener('abort', remove, { once: true });
@@ -1858,17 +1917,13 @@
       try { if (w && !w.closed) w.close(); } catch (_) {}
       ccResetSignBtn(id);
       const e = ccEntry(id); const label = (e && e.name) || id;
-      ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'sign-in for ' + label + ' cancelled — press SIGN IN to try again.'; sfx('tick');
+      const out = ccSay(id);
+      out.classList.remove('ok'); out.textContent = 'sign-in for ' + label + ' cancelled — press SIGN IN to try again.'; sfx('tick');
     }
     ccListEl.addEventListener('click', async ev => {
       const copyBtn = ev.target.closest('button[data-cc-copy]');
       if (copyBtn) {
-        // the one clipboard: COPIED only when the copy happened; else the code is selected for a manual copy
-        U.copyText(copyBtn.dataset.ccCopy).then(ok => {
-          if (ok) { copyBtn.textContent = 'COPIED'; sfx('tick'); }
-          else { copyBtn.textContent = 'SELECT'; const code = copyBtn.previousElementSibling; try { getSelection().selectAllChildren(code); } catch (__) {} }
-          setTimeout(() => { copyBtn.textContent = 'COPY'; }, 1500);
-        });
+        copyCode(copyBtn, copyBtn.dataset.ccCopy);
         return;
       }
       const btn = ev.target.closest('button[data-cc-act]'); if (!btn) return;
@@ -1910,27 +1965,12 @@
         let token = ((input && input.value) || '').trim();
         if (addrIn) {
           const addr = (addrIn.value || '').trim();
-          if (!addr || !token) { sfx('bad'); ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'enter your Gmail address and the 16-letter app password first'; return; }
+          if (!addr || !token) { sfx('bad'); const out = ccSay(id); out.classList.remove('ok'); out.textContent = 'enter your Gmail address and the 16-letter app password first'; return; }
           token = addr + ':' + token.replace(/\s+/g, '');
           input.value = '';   // the password never lingers in the page
         }
-        if (!token) { sfx('bad'); ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = 'paste the API key first'; return; }
+        if (!token) { sfx('bad'); const out = ccSay(id); out.classList.remove('ok'); out.textContent = 'paste the API key first'; return; }
         btn.disabled = true; await ccInstall(id, token);
-      }
-      else if (act === 'use') {
-        // a sign-in Google blocks: go to the card that works and open its setup (Gmail -> the app-password form)
-        const useId = btn.dataset.use;
-        const target = ccListEl.querySelector('.cc-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(useId) : useId) + '"]');
-        if (!target) { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ the "' + useId + '" connector is not in the catalog'; sfx('bad'); return; }
-        clearCatalogSearch();
-        if (target.hidden) ccSetFilter('all');
-        ccFlash(target);
-        const wrap = target.querySelector('.cc-key');
-        const keyBtn = target.querySelector('button[data-cc-act="key"]');
-        if (wrap && keyBtn && wrap.style.display === 'none') keyBtn.click();   // a closed form's first tap only reveals it, never submits
-        const e = ccEntry(id);
-        ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = (e && e.signInMessage) || '';
-        sfx('tick');
       }
       else if (act === 'signin') { btn.disabled = true; await ccSignIn(id); btn.disabled = false; }
       else if (act === 'signin-cancel') { ccCancelSignIn(id); }
@@ -1941,7 +1981,8 @@
         const e = ccEntry(id), v = ccEntry(viaId);
         ccMsgEl.classList.remove('ok');
         if (!target || !v) { ccMsgEl.textContent = '✕ the "' + viaId + '" connector is not in the catalog'; sfx('bad'); return; }
-        ccMsgEl.textContent = ((e && e.name) || id) + ' connects through ' + v.name + ' — add ' + v.name + ' with one API key.';
+        const out = ccSay(viaId);   // the view goes to that card
+        out.classList.remove('ok'); out.textContent = ((e && e.name) || id) + ' connects through ' + v.name + ' — add ' + v.name + ' with one API key.';
         clearCatalogSearch();
         if (target.hidden) ccSetFilter('all');
         ccFlash(target);
@@ -1969,7 +2010,12 @@
     const kyNameEl = body.querySelector('#ky-name');
     const kyKeyEl = body.querySelector('#ky-key');
     const kyDocsEl = body.querySelector('#ky-docs');
-    kyNameEl.addEventListener('input', () => { body.querySelector('#ky-guide').hidden = true; });
+    // a service sent the person: its name and docs are filled in and out of sight, only the key is asked; folding the form ends that
+    const kyFor = p => {
+      body.querySelector('#ky-guide').hidden = !p; kyNameEl.hidden = kyDocsEl.hidden = !!p;
+      kyNameEl.value = p ? p.name : ''; kyDocsEl.value = (p && p.docsUrl) || ''; kyKeyEl.value = ''; kyKeyEl.type = 'password';
+    };
+    body.querySelector('#ky-add-fold').addEventListener('toggle', ev => { if (!ev.target.open && kyNameEl.hidden) { kyFor(null); kyMsgEl.textContent = ''; } });
     // a 1Password reference is not a secret (it names where the key lives): show it while it is typed or pasted
     const kyIsRef = v => /^op:\/\//i.test(String(v || '').trim());
     kyKeyEl.addEventListener('input', () => { kyKeyEl.type = kyIsRef(kyKeyEl.value) ? 'text' : 'password'; });
@@ -1979,20 +2025,14 @@
       const tab = body.querySelector('#con-tab-connectors-mcp');   // the key form lives in CONNECTED › API KEYS
       if (tab) tab.click();
       const keyFold = body.querySelector('#ky-add-fold'); if (keyFold) keyFold.open = true;
-      kyNameEl.value = p.name;
-      kyKeyEl.value = '';
-      kyDocsEl.value = p.docsUrl || '';
+      kyFor(p);
       const guide = body.querySelector('#ky-guide');
-      guide.hidden = false;
       guide.innerHTML = '<b>Connect ' + esc(p.name) + '</b><br>1. ' + (p.docsUrl ? '<a href="' + esc(p.docsUrl) + '" target="_blank" rel="noopener">Open ' + esc(p.name) + ' API instructions ↗</a>' : 'Open your ' + esc(p.name) + ' account settings.') +
         '<br>2. Create a key or token using those instructions, then paste it below. Use an API key, not your account password.' +
         '<br>3. Choose SAVE KEY, then ask your agent to try a task with ' + esc(p.name) + '. Saving a key does not verify access.';
       kyMsgEl.classList.remove('ok');
       kyMsgEl.textContent = p.unattendedSupported === false
-        ? p.name + ' is watched/manual only — ' + (p.unattendedReason || 'unattended use is unsupported')
-        : (p.authHint
-          ? 'paste your ' + p.name + ' key — the agent will send it as  ' + p.authHint
-          : 'paste your ' + p.name + ' key — the agent reads ' + (p.docsUrl || 'the docs') + ' for the right header');
+        ? p.name + ' is watched/manual only — ' + (p.unattendedReason || 'unattended use is unsupported') : '';
       if (host && keyFold) host.scrollTop = Math.max(0, keyFold.offsetTop - host.offsetTop - 8);
       kyKeyEl.focus();
       sfx('click');
@@ -2014,7 +2054,7 @@
         if (turn !== kyPlatTurn) return;
         // The CONNECTORS read is what decides "you have none" — if it failed, say so instead of asserting zero.
         // The catalog is only display sugar (names); a failed catalog degrades labels, never the count.
-        if (!cRes.ok) { kyPlatShown(true); kyPlatEl.innerHTML = readFailLine(cRes, 'The station is not answering. Your connections show here once it is back.'); return; }
+        if (!cRes.ok) { kyPlatShown(true); readFailed(kyPlatEl, cRes, 'The station is not answering.', kyPlatformsRefresh); return; }
         const cj = cRes.json, gj = gRes.json;
         const byId = {};
         for (const e of ((gj && gj.connectors) || [])) byId[e.id] = e;
@@ -2027,12 +2067,12 @@
           const cat = byId[c.id];
           const b = c.state === 'up' ? ['var(--ok)', '● connected'] : (c.state === 'cached' ? ['var(--gold)', '◐ idle · starts on use'] : (c.state === 'error' ? ['var(--bad)', '✕ error'] : ['var(--ph-dim)', '○ ' + esc(c.state || 'off')]));
           return '<div class="mc-row" style="--ci:' + i + '">' +
-            '<div class="mc-top"><b>' + esc((cat && cat.name) || c.label || c.id) + '</b> <span class="dim">' + esc(c.id) + '</span>' +
+            '<div class="mc-top"><b>' + esc((cat && cat.name) || c.label || c.id) + '</b>' +
               '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
-            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'SERVICES' : 'CONNECTED › SERVICES') + '</div>' +
+            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in the list above</div>' +
           '</div>';
         }).join('');
-      } catch (_) { kyPlatShown(true); kyPlatEl.innerHTML = '<div class="mc-detail">The station is not answering. Your connections show here once it is back.</div>'; }
+      } catch (_) { kyPlatShown(true); readFailed(kyPlatEl, { offline: true }, 'The station is not answering.', kyPlatformsRefresh); }
     }
     // BOTTOM: the custom store. Checkbox = kill-switch (key stays saved, agents stop seeing it); ✕ deletes.
     // "read 4 min ago" from the sidecar's own read time (refReadAt) — never a client-side guess
@@ -2057,7 +2097,7 @@
           '<span class="mc-state" style="color:' + state[0] + '">' + state[1] + '</span></div>' +
         '<div class="mc-url dim">agents read it as <code>' + esc(k.envVar) + '</code>' + docs + '</div>' +
         (op ? '<div class="mc-url dim">from <code>' + esc(k.ref) + '</code>' + (k.refReady && k.refReadAt ? ' · read ' + kyReadAgo(k.refReadAt) : '') + '</div>' +
-          (k.refError && !notYet ? '<div class="mc-url" style="color:' + (k.refReady ? 'var(--gold)' : 'var(--bad)') + '">' + esc(k.refError) + '</div>' : '') : '') +
+          (k.refError && !notYet ? '<div class="mc-url ' + (k.refReady ? 'warn' : 'bad') + '" style="color:' + (k.refReady ? 'var(--gold)' : 'var(--bad)') + '">' + esc(k.refError) + '</div>' : '') : '') +
         // THE UNATTENDED GRANT, stated plainly. `enabled` = an agent may spend this while you watch;
         // this second switch = ...and while you don't (cron, Night Shift, a Telegram message). Default OFF
         // and never inferred, so pasting a key can't silently change what happens overnight.
@@ -2075,7 +2115,7 @@
       // same law as readJSON's banner above: an errored read must never render as a CONFIRMED
       // empty key list, and a refusal (403 plain-text) is not an offline station.
       const res = await readJSON('/api/servicekeys');
-      if (!res.ok) { kyListEl.innerHTML = readFailLine(res, 'The station is not answering. Your keys show here once it is back.'); return; }
+      if (!res.ok) { readFailed(kyListEl, res, 'Your keys could not be read. The station is not answering.', kyRefresh); return; }
       const list = (res.json && res.json.keys) || [];
       const n = body.querySelector('#ky-mine-n'); if (n) n.textContent = String(list.length);
       kyListEl.innerHTML = list.length ? list.map(kyRow).join('')
@@ -2108,8 +2148,7 @@
             : '✓ ' + name + ' saved' + (j.key && j.key.source === '1password' ? ' and read from 1Password' : '') + ' — agents can use ' + ((j.key && j.key.envVar) || 'it') + ' in their shell');
         sfx(j.saved === false || opUnread ? 'bad' : 'click');
         if (j.saved !== false && !opUnread) notify('Key "' + name + '" saved', 'good');
-        kyNameEl.value = ''; kyKeyEl.value = ''; kyDocsEl.value = ''; kyKeyEl.type = 'password';
-        body.querySelector('#ky-guide').hidden = true;
+        kyFor(null);
       } catch (e) { kyMsgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh(); kyRefresh();
     });
@@ -2153,7 +2192,7 @@
     // panes mount once and tab clicks only toggle visibility — re-poll both lists when the Commander
     // lands on KEYS, so a connector keyed on the CATALOG tab moments ago shows up without a window reopen.
     const kyTab = body.querySelector('#con-tab-connectors-mcp');   // CONNECTED shows the API keys too
-    if (kyTab) kyTab.addEventListener('click', () => { kyPlatformsRefresh(); kyRefresh(); });
+    if (kyTab) kyTab.addEventListener('click', () => { refresh(); kyRefresh(); });   // refresh reads the keyed platforms too
     const ccTab = body.querySelector('#con-tab-connectors-catalog');
     if (ccTab) ccTab.addEventListener('click', ccRefresh);
   }
@@ -2163,7 +2202,8 @@
   function setupSpotify(body) {
     const statusEl = body.querySelector('#sp-status');
     const msgEl = body.querySelector('#sp-msg');
-    const redirEl = body.querySelector('#sp-redir');
+    const redirEl = body.querySelector('#sp-redir'), copyBtn = body.querySelector('#sp-copy');
+    copyBtn.onclick = () => copyCode(copyBtn, redirEl.textContent);
     const connectBtn = body.querySelector('#sp-connect');
     const disconnectBtn = body.querySelector('#sp-disconnect');
     const clientInput = body.querySelector('#sp-client');
@@ -2171,7 +2211,7 @@
     async function refreshStatus() {
       try {
         const j = await Harness.api.get('/api/spotify/status');
-        if (redirEl && j.redirectUri) redirEl.textContent = j.redirectUri;
+        if (redirEl && j.redirectUri) { redirEl.textContent = j.redirectUri; copyBtn.disabled = false; }
         // the setup fold holds RECONNECT / DISCONNECT once connected, so its name follows the state
         const foldName = body.querySelector('#sp-setup-fold > summary');
         if (foldName) foldName.textContent = j.connected ? 'Spotify connection' : 'Connect your Spotify';

@@ -74,7 +74,7 @@
     const s = normalize(state, now);
     const d = dayOf(now);
     if (s.day === d) return s;
-    return { v: STATE_VERSION, day: d, beatsUsedToday: 0, lastBeatAt: s.lastBeatAt, haltedAt: s.haltedAt };   // keep lastBeatAt (cadence spans midnight) + halt (E-STOP is not a daily thing)
+    return { v: STATE_VERSION, day: d, beatsUsedToday: 0, lastBeatAt: Math.min(s.lastBeatAt, Math.floor(now || 0)), haltedAt: s.haltedAt };   // keep lastBeatAt (cadence spans midnight; one stamped by a clock that stood ahead counts from now) + halt (E-STOP is not a daily thing)
   }
 
   // remaining leash beats today, AFTER a day-roll. cap comes from the posture's leashPerDay (server copy). A

@@ -103,10 +103,12 @@ const ENV = { perRun: 3, perAgent: 5, perDay: 40, global: 100 };   // a fully-go
   A.ok(/\/api\/budget\/caps/.test(idx) && /handleBudgetCaps/.test(idx), 'POST /api/budget/caps route + handler present');
   A.ok(/require\('\.\/budgetcaps\.js'\)/.test(idx), 'host uses the pure budgetcaps helper (single source of logic)');
   const save = sidecarTopLevelFunction('saveBudgetOverrides');
-  A.ok(/const budgetStore = makeDomainStore/.test(idx) && /budgetStore\.load\(\)\.value/.test(idx)
+  A.ok(/const budgetStore = makeDomainStore/.test(idx) && /const read = budgetStore\.load\(\);[^\n]*\n  return read\.value;/.test(idx)
     && /budgetOverrides = budgetStore\.save\(next\)\.value;/.test(save) && !/catch\s*\(/.test(save),
     'caps adopt only the normalized value returned by verified durable save; failures propagate before memory changes');
   A.ok(/applyBudgetCaps/.test(idx) && /budget\.setCaps/.test(idx), 'saved caps apply LIVE to the governor (no restart)');
+  // limits that were saved and cannot be read (12-24): two copies from the first save on; the rest is test/limits-lost.http.test.js, on a real station
+  A.ok(/file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable, twin: true,/.test(idx) && /file: MEMORY_CONFIG_FILE, version: 1, writeDurable: writeFileDurable, twin: true,/.test(idx), 'the dollar limits and the background token limit are kept twice');
   A.ok(/spentToday:\s*known \? ledger\.usdForDay\(now\) : null/.test(idx), 'status exposes spentToday from the real ledger read path');
   A.ok(/lifetime:\s*ledger\.totalUsd/.test(idx), 'status exposes lifetime from the real ledger read path');
   // additive: the pre-existing flat perRun field is kept for back-compat
@@ -198,7 +200,7 @@ const ENV = { perRun: 3, perAgent: 5, perDay: 40, global: 100 };   // a fully-go
   const ledger = makeLedger({ io, clock }), caps = { perRun: 0, perAgent: 1, perDay: 0, global: 0 };
   for (const [agentId, usd] of [['nova', 0.8], ['nova', 0.4], ['rhea', 0.9]]) ledger.record({ runId: agentId + usd, agentId, usd, inTokens: 1, outTokens: 1 });
   const budget = makeBudget({ caps: { agent: caps.perAgent }, ledger, clock });
-  const answer = () => { let out; const scope = { ledger, budget, effectiveCaps: caps, BUDGET_CAPS: caps, budgetOverrides: {}, effectiveLimitsStatus: () => null, credits: { configured: () => false }, MANAGED_PER_RUN_DEFAULT: 0, budgetUnsettledRuns: () => [] };
+  const answer = () => { let out; const scope = { ledger, budget, effectiveCaps: caps, BUDGET_CAPS: caps, budgetOverrides: {}, budgetLost: false, effectiveLimitsStatus: () => null, credits: { configured: () => false }, MANAGED_PER_RUN_DEFAULT: 0, budgetUnsettledRuns: () => [] };
     new Function(...Object.keys(scope), 'res', sidecarTopLevelFunction('handleBudgetStatus') + '\nhandleBudgetStatus({}, res);')(...Object.values(scope), { writeHead() {}, end: b => { out = JSON.parse(b); } }); return out.agentsAtCap; };
   A.eq(answer().map(a => [a.agentId, a.usd.toFixed(2), a.cap]), [['nova', '1.20', 1]], 'the agent past its limit is named with what it spent, the one below it is not');
   A.eq([!!budget.check('x', 'nova', 0, clock.now(), null), !!budget.check('y', 'rhea', 0, clock.now(), null)], [true, false], 'exactly the agent whose next run is refused');

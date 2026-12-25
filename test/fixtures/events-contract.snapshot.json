@@ -723,6 +723,14 @@
       "verb"
     ]
   },
+  "station.halted": {
+    "required": [
+      "ts"
+    ],
+    "properties": [
+      "ts"
+    ]
+  },
   "stats": {
     "required": [],
     "properties": []
@@ -852,6 +860,16 @@
       "decision",
       "destPath",
       "runId"
+    ]
+  },
+  "workshop.grant": {
+    "required": [
+      "agentId",
+      "on"
+    ],
+    "properties": [
+      "agentId",
+      "on"
     ]
   },
   "worldChange": {

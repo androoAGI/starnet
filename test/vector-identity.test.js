@@ -171,7 +171,7 @@ for (const [st, col] of [['unseen', 'var(--gold)'], ['working', 'var(--ph-bright
     'the chosen track keeps its ' + st + ' dot colour on the band');
 A.ok(/\.sel:not\(\.attn\) \.ws-dot\.unseen,\n[^{]*\.ws-dot\.needsyou \{ background: var\(--gold\)/.test(css), 'unseen and needs-you tracks keep --gold on the band');
 A.ok(/\.ws-dot\.unseen ~ \.ws-meta \{ color: var\(--gold\) !important/.test(css), 'an unseen track keeps its gold time token (the playlist type never repaints it)');
-A.ok(/#chat-panel #chat-log \{[^}]*background: var\(--vx-lcd\)/.test(css), 'the COMMS transcript is the same kind of LCD screen');
+A.ok(/#chat-panel :is\(#chat-log, #gc-log\) \{[^}]*background: var\(--vx-lcd\)/.test(css), 'the COMMS transcript is the same kind of LCD screen, in a group too');
 // ---- the brand well is centred on the bar's axis and holds the whole mark; the dock keys are silver keys parted by black
 // channels, each LED in a dark lamp pocket so lit vs dark reads on the bright key ----
 A.ok(/#topbar::before \{[^}]*top: calc\(50% - 22px\)[^}]*width: 202px/.test(css), 'the brand well is centred on the top bar and wide enough for the whole mark');
@@ -329,7 +329,7 @@ A.ok(/#left \{ container: vx-rail \/ inline-size; \}/.test(cssF) && /#chat-panel
 A.ok(/:is\(#left, #chat-panel\) \{ --vx-gut: 15px; --vx-gut-u: calc\(15px \/ var\(--sn-unzoom, 1\)\); \}/.test(cssF),
   'one gutter for every block in a housing, with its counter-zoomed twin for the heads and the tab strip');
 A.ok(/:is\(#left, #chat-panel\) > h3 \{\s*margin: calc\(12px \/ var\(--sn-unzoom, 1\)\) var\(--vx-gut-u\) 6px;/.test(cssF), 'the CREW and COMMS plates sit on that gutter');
-A.ok(/#chat-panel :is\(#chat-log, #chat-inputrow\) \{ margin-left: var\(--vx-gut\); margin-right: var\(--vx-gut\); \}/.test(cssF), 'the transcript and the composer sit on it too');
+A.ok(/#chat-panel :is\(#chat-log, #gc-log, #chat-inputrow\) \{ margin-left: var\(--vx-gut\); margin-right: var\(--vx-gut\); \}/.test(cssF), 'the transcript and the composer sit on it too');
 // the rail head: both tabs whole on any rail
 const tabF = (cssF.match(/\.ws-view > \.ws-tab \{[^}]*\}/) || [''])[0];
 A.ok(/flex: 1 1 0; min-width: 0;/.test(tabF) && /\.ws-head \.ws-view \{ flex: 1 1 0; min-width: 0;/.test(cssF), 'SESSIONS and PROJECTS split one seat that spans the rail');
@@ -458,14 +458,14 @@ A.ok(/#05070a 0, #0d1116 60%, #161b21 100%/.test(menuN) && /0 0 0 2px #c4ccd5, 0
 A.ok(new RegExp(D + '::before,\\s*' + D + '::after \\{ content: none; \\}').test(cssN), 'the dock menu’s old frame pieces are off');
 A.ok(new RegExp(D + ' \\.bb \\.bb-i \\{[^}]*background: var\\(--vx-well\\); box-shadow: var\\(--vx-well-shadow\\);').test(cssN), 'a menu row’s icon sits in a glass well');
 // every panel key
-const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.cc-filter, \\.q-filter\\)';
+const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.sn-menu-tabs button, \\.cc-filter, \\.q-filter\\)';
 const pkeyN = ruleN(KEYS);
 A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
 A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-key-ink, var\\(--vx-core\\)\\) !important;').test(cssN),
   'a key’s legend is lit in the station’s hue, and a danger or deny key keeps its own warning ink');
 A.ok(new RegExp(W + KEYS + ':where\\(:hover, :focus-visible\\):where\\(:not\\(:disabled\\)\\) \\{\\s*--vx-key-ink: color-mix\\(in srgb, var\\(--vx-core\\) 45%, #fff\\); background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
   'a hovered or focused key is the hot cap with whiter words, and a disabled key does not answer the pointer');
-const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
+const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.sn-menu-tabs button\\[aria-pressed="true"\\], \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
 const litN = ruleN(LIT);
 A.ok(/background: var\(--vx-cap-on\) border-box !important; box-shadow: var\(--vx-cap-on-shadow\) !important;/.test(litN) && /color: #020604 !important; text-shadow: none !important;/.test(litN),
   'the chosen key and the one key a panel wants pressed are the lit cap with dark ink; a disabled key is never lit');
@@ -1212,7 +1212,7 @@ A.ok(/img\.dataset\.portraitSet = set;/.test(read('frontend/app/agentportraits.j
 // style at all … find ANY other pieces of UI that have not been converted"). Every window had been toured; these are the pieces a
 // script hangs on the page only when it is needed ----
 const selsPop = selsOf(cssPop);
-const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
+const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '#nav-coach', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
 A.ok(selsPop.length >= 80, 'the pop-up pieces are their own section (' + selsPop.length + ' selectors)');
 A.eq(selsPop.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsPop.filter(x => !POPS.some(p => x.slice(TPFX.length + 1).replace(/^#chat-panel /, '').startsWith(p))).join(' | '), '', 'and each is about one of the pop-up pieces, by name: nothing else on the page is restyled from here');
@@ -1236,6 +1236,8 @@ A.eq((stripRules.match(/!important/g) || []).length, 5, 'the strip needs exactly
 A.eq((cssPop.match(/!important/g) || []).length, 10, 'nothing else in the section needs !important (the save banners 5, the withheld-key strip 5)');
 A.ok(/\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && /\.fnv-dialogue \.fnv-custom-send \{ background: var\(--vx-cap-on\);/.test(cssPop),
   'the two keys that were flat fills ("got it", SEND) are the lit glass cap');
+A.ok(/#nav-coach, [^{]*\.tut-coach,/.test(cssPop) && /#nav-coach #nav-coach-x, [^{]*\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && !/#nav-coach \{[^}]*border-radius: 0/.test(css),
+  'the first tip at the dock is the tutorial coach\u2019s own card and key, not a square box of its own (12-25)');
 // the pieces the sources still write, under the names the look styles
 const srcPop = { 'frontend/app/voice-live.js': "'live-voice-panel'", 'frontend/app/cratecard.js': "'lw-card'", 'frontend/app/quitguard.js': 'class="quit-guard-card"', 'frontend/app/tutorial.js': "'tut-brief", 'frontend/app/chat.js': "'comms-lightbox'", 'frontend/app/dialogue.js': "'fnv-floating'", 'frontend/app/stationui.js': "'save-preserved-notice'", 'frontend/app/harness.js': "bar.id = 'token-withheld-bar'" };
 A.eq(Object.keys(srcPop).filter(f => !read(f).includes(srcPop[f])).join(' | '), '', 'each piece is still written by its module under the name the look styles');

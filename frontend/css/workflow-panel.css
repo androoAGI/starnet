@@ -145,7 +145,7 @@
 /* a BAY's agent stands at its machine — the same skin the floor draws, the figure alone */
 .wf-nart .wf-nthumb { position: absolute; right: -2px; bottom: -4px; background: none; box-shadow: none; }
 .wf-nname { max-width: 100%; font-size: 16px; line-height: 1.15; letter-spacing: .7px; color: var(--ph-bright); overflow-wrap: anywhere; }
-.wf-nmeta { max-width: 100%; font-size: 14px; line-height: 1.25; letter-spacing: .3px; color: var(--ph-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf-nmeta { max-width: 100%; font-size: 14px; line-height: 1.25; letter-spacing: .3px; color: var(--ph-dim); overflow-wrap: anywhere; }
 .wf-nmeta.warn { color: var(--gold); }
 .wf-nbadge { position: absolute; top: 7px; left: 9px; font-size: 14px; line-height: 1; letter-spacing: .4px; color: var(--ph-dim); }
 .wf-nbadge.ok { color: var(--ok); }
@@ -352,7 +352,8 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-step-out .src.warn { color: var(--gold); }
 .wf-job-out { max-height: 320px; }
 .wf-steps { display: grid; gap: 2px; }
-.wf-step-out summary { display: flex; justify-content: space-between; gap: 10px; }
+.wf-step-out summary { display: flex; align-items: center; gap: 10px; }
+.wf-step-out summary > .src { margin-left: auto; }
 .wf-step-out .src { color: var(--ph-dim); font-size: 15px; letter-spacing: .4px; }
 .wf-step-out .wf-io { margin: 4px 0 6px; }
 /* a reply drawn as COMMS draws it (Chat.renderProse's classes, on the panel's scale) */
@@ -427,12 +428,11 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 .wf-panel .refit-field { margin: 0; }
 /* the WHEN picker, on the panel's scale: cadence keys the size of the panel's own keys, fields you can read */
 .wf-panel .sp, .wf-panel .rt-when { gap: 8px; margin: 0; }
-.wf-panel .sp-modes, .wf-panel .sp-days, .wf-panel .sp-units { gap: 6px; }
-/* the six cadence keys are two even rows of three — a free wrap left CUSTOM alone on a line under the other five (org P16 polish) */
-.wf-panel .sp-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wf-panel .sp-days, .wf-panel .sp-units { gap: 6px; }
+.wf-panel .sp-frequency { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wf-panel :is(.sp-mode,.sp-unit) { min-height: 34px; padding: 5px 12px; font-size: 16px; letter-spacing: .5px; }
-.wf-panel .sp-mode { min-width: 0; line-height: 1.1; }
 .wf-panel .sp-day { width: 40px; height: 36px; font-size: 16px; }
+.wf-panel :is(.rt-when,.sp-days,.sp-day) { flex-wrap: nowrap; min-width: 0; }   /* the week stays one row: at 1024 px Saturday stood alone under it */
 .wf-panel .sp-pane.on { gap: 8px; }
 .wf-panel :is(.sp-lbl,.sp-tz,.sp-hint,.sp-note) { font-size: 15px; letter-spacing: .4px; text-transform: none; }
 .wf-panel .sp .sp-num { width: 72px; padding: 6px 8px; font-size: 17px; }
@@ -487,7 +487,10 @@ textarea.wf-io:focus { outline: none; border-color: var(--ph); box-shadow: var(-
 body.refit-on .refit-overlay:has(> .wf-panel) {
   & > .build-coach:not(.is-urgent) { display: none; }
   & > .build-coach.is-urgent { right: min(57%, 760px); }
+  & > .refit-guide { z-index: 9; }   /* the quick guide covers the panel too, never half of it */
 }
+/* PICK WHAT GOES HERE is open: only its own pieces are keys, the same pictures under them would drop the pulled belt (1–8 still hold a piece) */
+.refit-overlay:has(.refit-droppick) .refit-hotbar { display: none; }
 body.refit-on .refit-overlay > .wf-panel {
   --wf-edge: #a4c2dd36;
   --wf-light: inset 0 1px #ffffff18;

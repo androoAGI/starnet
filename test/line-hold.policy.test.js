@@ -272,10 +272,10 @@ async function noVerdictBattery(impl) {
     const sentences = V.HOLD_REASONS.map(why => V.heldWhy('12,4', why));
     A.eq(V.HOLD_REASONS, ['blocked', 'missing_verdict', 'spent'], 'the three reasons line-continuation.js knows');
     A.eq(new Set(sentences).size, 3, 'each reason says its own thing');
-    A.ok(sentences.every(s => s.length <= 400 && /so the work is held there — not sent on, not shipped$/.test(s)), 'and each fits a hold record and ends the same way');
-    A.ok(/gave no usable VERDICT line/.test(V.heldWhy('12,4', 'missing_verdict')) && /used all its passes/.test(V.heldWhy('12,4', 'spent')), 'in words a person can act on');
+    A.ok(sentences.every(s => s.length <= 400 && /(so the work is held there — not sent on, not shipped|Look at the work and decide)$/.test(s)), 'and each fits a hold record and ends with where the work is or what to do, without a full stop');
+    A.ok(/did not say yes or no\. Look at the work and decide/.test(V.heldWhy('12,4', 'missing_verdict')) && /used all its passes/.test(V.heldWhy('12,4', 'spent')), 'in words a person can act on');
     for (const why of V.HOLD_REASONS) A.eq(LineFire.lineStop('blocked', { loop: '12,4', reason: why }).why, V.heldWhy('12,4', why), 'the typed stop says ' + why + ' in the same sentence');
-    A.ok(/the work line stopped early — the reviewer at the gate gave no usable VERDICT line/.test(LineFire.lineStopNote({ stopped: 'x', stop: LineFire.lineStop('blocked', { loop: '12,4', reason: 'missing_verdict' }) })), 'the stop note the channel and routine print names it');
+    A.ok(/the work line stopped early — the reviewer did not say yes or no\. Look at the work and decide\.$/.test(LineFire.lineStopNote({ stopped: 'x', stop: LineFire.lineStop('blocked', { loop: '12,4', reason: 'missing_verdict' }) })), 'the stop note the channel and routine print names it');
     for (const when of ['approved', 'revise']) for (const handsOn of [true, false, undefined]) {
       const b = V.verdictBrief(when, handsOn);
       A.ok(b.length <= 600, 'the brief fits the 600 characters handoffPrompt keeps: ' + b.length);

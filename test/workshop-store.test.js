@@ -70,6 +70,17 @@ function freshStore() {
     A.ok(g4.granted === true && g4.changed === false && s2.read('hero').grantExplicit === true, 'an explicit ON is untouched by the dial');
   }
 
+  // ---- 1c. a grant that was SAVED is told once, whoever gave it; one that could not be saved is not (12-24: the crew page's key follows it) ----
+  {
+    const told = []; let full = false;
+    const s = makeWorkshopStore({ fs: memFs(), path, workspaces: '/ws', writeDurable: (o, file, data) => { if (full) throw new Error('disk full'); writeDurable(o, file, data); }, onGrant: (id, on) => told.push([id, on]) });
+    await s.grantIfUndecided('agent'); await s.grantIfUndecided('agent');
+    await s.setGrant('agent', false); await s.grantIfUndecided('agent'); await s.setGrant('rhea', true);
+    A.eq(told, [['agent', true], ['agent', false], ['rhea', true]], 'the dial, the switch off, the switch on: each change is told once');
+    full = true; try { await s.setGrant('rhea', false); } catch (_) {}
+    A.eq(told.length, 3, 'a change that was not saved is not told');
+  }
+
   // ---- 2. queue: idempotent by id, denylisted ids refused, FIFO order preserved, returns { item, reason } ----
   {
     const s = freshStore();

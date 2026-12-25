@@ -78,7 +78,6 @@
     el.innerHTML = '<form class="fv-form">' +
       '<p class="fv-lead">Give the station one real source. Get a useful draft to review.</p>' +
       '<p class="fv-reason">' + esc(ctx.reason || proposed.reason) + '</p>' +
-      (proposed.pain ? '<blockquote class="fv-pain">' + esc(proposed.pain.slice(0, 500)) + '</blockquote>' : '') +
       '<div class="fv-options" role="group" aria-label="Choose the first useful result">' + TASKS.map(t => '<button type="button" class="bb fv-option" data-intent="' + t.id + '" aria-pressed="' + (intent === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' +
       '<p class="fv-outcome"></p>' +
       '<label class="fv-field">What should the result do? <span>(optional for suggested tasks)</span><textarea class="key-input fv-request" rows="2" maxlength="2000" placeholder="For example: a short Friday update for the client, with next steps"></textarea></label>' +
@@ -86,7 +85,7 @@
       '<label class="fv-field fv-sample-field">Notes, messages, or a previous report<textarea class="key-input fv-sample" rows="7" maxlength="16000" placeholder="Paste the real material to work from. Nothing is sent until you click Create draft."></textarea></label>' +
       '<div class="fv-folder-field" hidden><label class="fv-field">Approved source folder<select class="key-input fv-root" aria-label="Approved source folder"><option value="">Choose a folder…</option></select></label><div class="fv-actions"><button type="button" class="bb fv-projects">Manage approved folders</button><button type="button" class="bb fv-refresh">Refresh folders</button></div><p>Selecting a folder here does not grant access. Manage approved folders to add or revoke access.</p></div>' +
       '<p class="fv-preview">The agent will use the selected source, create a draft, and identify missing facts. You review the result before deciding what happens next.</p>' +
-      '<p class="fv-status" role="status" aria-live="polite"></p><div class="fv-actions"><button type="submit" class="bb fv-run">Create draft</button><button type="button" class="bb fv-model">Model & connection</button><button type="button" class="bb fv-platforms">Connect my platforms</button><button type="button" class="bb fv-clear">Clear draft</button></div><p class="muted">Your draft stays here while you visit setup. Return through WORK › TEMPLATES › TASK LIBRARY › DRAFT FROM NOTES. Reloading the app clears unsent drafts.</p></form>';
+      '<p class="fv-status" role="status" aria-live="polite"></p><div class="fv-actions"><button type="submit" class="bb refit-primary fv-run">Create draft</button><button type="button" class="bb fv-model">Model & connection</button><button type="button" class="bb fv-platforms">Connect my platforms</button><button type="button" class="bb fv-clear">Clear draft</button></div><p class="muted">Your draft stays here while you visit setup. Return through WORK › TASK LIBRARY › DRAFT FROM NOTES. Reloading the app clears unsent drafts.</p></form>';
     const q = s => el.querySelector(s), status = message => { if (alive) q('.fv-status').textContent = message; };
     q('.fv-request').value = ctx.request || (intent === 'custom' ? proposed.pain : '');
     q('.fv-sample').value = ctx.sample || '';
@@ -138,9 +137,8 @@
       q('input[value="sample"]').checked = true; q('input[value="folder"]').checked = false;
       ctx.root = ''; delete ctx.findingId; delete ctx.reason; delete ctx.pain;
       retain = false; sourceMode(); clearDraft();
-      const reason = q('.fv-reason'), painQuote = q('.fv-pain');
+      const reason = q('.fv-reason');
       if (reason) reason.textContent = 'Choose a task and provide the source you want to use.';
-      if (painQuote) painQuote.hidden = true;
       if (ctx.onClear) ctx.onClear();
       status('Draft cleared.');
     };

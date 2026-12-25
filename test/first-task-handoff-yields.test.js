@@ -205,11 +205,12 @@ function rig(opts) {
     A.eq(run({ pending: false, text: 'Sort my inbox' }).noted, [], 'nothing pending: nothing completed');
     const sub = A.fnBody(chat, '  async function submitComposer() {');
     const groupSends = sub.split('await GroupChat.sendText(t,').length - 1;
-    A.eq(groupSends, 2, 'submitComposer has its two group send paths');
-    A.eq((sub.match(/stepOfferAside\('turn'\);[^\n]*\n\s*const sent = await GroupChat\.sendText\(t,/g) || []).length, 2, 'both group paths step an offer aside right before the send (a group turn never reaches send())');
-    A.eq((sub.match(/const sent = await GroupChat\.sendText\(t, [^\n]*\n\s*if \(sent\) typedTaskCompletesHandoff\(t, ws\);/g) || []).length, 2, 'and a sent group task completes the hand-off');
+    A.eq(groupSends, 1, 'submitComposer has its one group send path: what cannot go at once is held');
+    A.eq((sub.match(/stepOfferAside\('turn'\);[^\n]*\n\s*const sent = await GroupChat\.sendText\(t,/g) || []).length, 1, 'it steps an offer aside right before the send (a group turn never reaches send())');
+    A.eq((sub.match(/const sent = await GroupChat\.sendText\(t, [^\n]*\n\s*if \(sent\) typedTaskCompletesHandoff\(t, ws\);/g) || []).length, 1, 'and a sent group task completes the hand-off');
+    A.ok(/if \(!sent\) backInBox\([^\n]*\n\s*else \{[^\n]*typedTaskCompletesHandoff\(e\.text, Workstreams\.get\(id\)\); \}/.test(A.fnBody(chat, 'async function sendWaiting')), 'and so does one that was held (its file uploading, its group being made), once the group has it');
     A.ok(/if \(isBusy\(\) \|\| [^\n]*\{\s*enqueue\(t, atts\); stepOfferAside\('turn'\); if \(t\) typedTaskCompletesHandoff\(t, activeWs\);/.test(sub), 'a task typed while busy (queued) completes it too');
-    A.ok(/holdForUploads\(activeWs, t, files\);\s*stepOfferAside\('turn'\);/.test(sub) && /if \(entry\.text\) typedTaskCompletesHandoff\(entry\.text, ws\);/.test(A.fnBody(chat, 'function uploadsSettled')), 'and so does one whose files were uploading, once they are ready and it is really going');   // executed in test/queued-send-now.test.js
+    A.ok(/holdForUploads\(activeWs, t, files, heard, group\);\s*stepOfferAside\('turn'\);/.test(sub) && /if \(entry\.text\) typedTaskCompletesHandoff\(entry\.text, ws\);/.test(A.fnBody(chat, 'function uploadsSettled')), 'and so does one whose files were uploading, once they are ready and it is really going');   // executed in test/queued-send-now.test.js
   }
 
   /* ---------- 8. tutorial.js presentHandoff on a step-aside, executed ---------- */

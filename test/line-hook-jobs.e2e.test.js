@@ -233,6 +233,50 @@ const MODEL = 'hook-job-fixture';
     A.eq(again.status, 202, 'sent again after automation resumes, the same key is accepted: ' + again.text.slice(0, 160));
     A.eq([(await settled(again.body.jobId)).outcome, count('never-halted')], ['delivered', 1], 'and its work runs, once');
     A.eq([(await hook(trigger, 'while-halted', { token: 'never-halted' })).body.jobId, count('never-halted')], [again.body.jobId, 1], 'and the key then stands for that one job');
+
+    /* THE LIST OF RUNS DAMAGED IN BOTH COPIES, WITH A RUN GOING (12-24, r6bad-4): no workflow could ever be started again. Now the damaged files are
+       kept beside it, the list starts empty and says so, new runs work, and the run that was going is not sent a second time. */
+    const list = path.join(fixture.workspace, 'line-jobs.json'), files = [list, list + '.bak'];
+    const cutOff = await hook(trigger, 'damage-live', { token: 'hold-damage' });
+    await until(() => held.has('hold-damage'), 'run before the damage');
+    await fixture.crash();
+    for (const file of files) fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size));
+    const before = calls.length;
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const listed = await fixture.json('GET', '/api/line-jobs');
+    A.eq([listed.status, listed.body.storage.ready, listed.body.jobs], [200, true, []], 'damaged in both copies: the list starts empty');
+    A.ok((await api('GET', '/api/halt')).lostLists.runs > 0, 'and the station says that it was lost');
+    A.eq(fs.readdirSync(fixture.workspace).filter(name => /^line-jobs\.json.*\.corrupt-/.test(name)).sort(), ['line-jobs.json.bak.corrupt-1', 'line-jobs.json.corrupt-1'], 'both damaged files are kept');
+    await hook(trigger, 'damage-live', { token: 'hold-damage' });
+    const fresh = await hook(trigger, 'after-damage', { token: 'after-damage' });
+    A.eq([fresh.status, (await settled(fresh.body.jobId)).outcome], [202, 'delivered'], 'a new run works: ' + fresh.text.slice(0, 200));
+    A.eq([count('hold-damage'), calls.length - before], [1, 2], 'and the run that was going was not sent again, also when its sender asks again');
+    A.eq((await job(cutOff.body.jobId)) || null, null, 'nothing is said of it that the list no longer holds');
+    await fixture.restart();
+    A.eq([(await api('GET', '/api/halt')).lostLists, (await api('GET', '/api/line-jobs')).jobs.map(j => j.id)], [{}, [fresh.body.jobId]], 'the next start has the new list, and nothing more to say');
+    /* SAVED SPENDING LIMITS THAT COULD NOT BE READ (12-24, r7work-5): the steps of a workflow run without anybody watching each one, so one started by
+       hand waits as well. It made a run that failed at its first step; now the press is refused, with the reason and the key that ends it. */
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    await fixture.stop();
+    fs.writeFileSync(path.join(fixture.workspace, 'budget.json'), Buffer.alloc(60)); fs.writeFileSync(path.join(fixture.workspace, 'budget.json.bak'), '{"version":1,"ca');
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const byHand = () => fixture.json('POST', '/api/routing/sample', { line: lineId, text: 'sent by hand without limits' });
+    const waits = await byHand();
+    A.eq([waits.status, waits.body.error, waits.body.jobId], [409, 'Your saved spending limits could not be read, so this workflow did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.', undefined], 'refused at the press');
+    A.eq([(await api('GET', '/api/line-jobs')).jobs.map(j => j.id), count('sent by hand without limits')], [[fresh.body.jobId], 0], 'and no failed run is made of it');
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    const goes = await byHand();
+    A.eq([goes.status, goes.body.delivered && goes.body.delivered.reason], [200, 'done'], 'limits are saved: it runs: ' + goes.text.slice(0, 200));
+    // a list that cannot be written right now (here: one of a newer StarNet) refuses before anything is sent, and says that
+    await fixture.stop();
+    for (const file of files) fs.writeFileSync(file, '{"version":99,"jobs":[]}');
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const refused = await fixture.json('POST', '/api/routing/sample', { line: lineId, text: 'refused before the start' });
+    A.eq([refused.status, refused.body.unstarted, count('refused before the start')], [503, true, 0], 'refused before anything was sent: ' + refused.text.slice(0, 200));
+    A.ok(/nothing was sent/.test(refused.body.error), 'in words');
     A.report('line-hook-jobs.e2e');
   } catch (error) {
     // Synthetic-only evidence survives fixture cleanup. Preserve actual request text and durable jobs so a

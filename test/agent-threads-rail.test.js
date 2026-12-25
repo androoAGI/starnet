@@ -61,8 +61,8 @@ A.ok(/railAgentFilter && !\(opts && opts\.keepAgentFilter\)/.test(app), 'the SES
 A.ok(/chip\.onclick = \(\) => \{ SFX\.click\(\); setRailAgentFilter\(null\); \}/.test(app), 'the chip returns to every session');
 A.ok(/ws\.id === Workstreams\.generalId\(\) \|\| !Workstreams\.setAgent\(ws\.id, f\)\)\) \{\s*ws = Workstreams\.create\(null, \{ agentId: f \}\);/.test(app),
   '+ NEW while narrowed binds the new session to that agent, never rebinding General');
-// Drive the actual search renderer. A member sees the group, another agent's
-// private chat stays out, and only in-scope unread history affects completeness.
+// Drive the actual search renderer. It looks through every agent's chats, whoever's
+// row is open (Andrew 12-24), and any unread history affects completeness.
 {
   const vm = require('node:vm'), items = [];
   const search = { value: 'quartz' }, out = {
@@ -73,23 +73,20 @@ A.ok(/ws\.id === Workstreams\.generalId\(\) \|\| !Workstreams\.setAgent\(ws\.id,
   W.init({ generalId: hero.id, activeId: hero.id, workstreams: [hero, direct, group, unknownGroup].map(w =>
     ({ ...w, kind: 'chat', title: 'Quartz', history: [] })) });
   const ctx = vm.createContext({
-    Workstreams: W, GroupChat: { membersOf }, railAgentFilter: null, railView: 'sessions',
+    Workstreams: W, GroupChat: { membersOf }, railAgentFilter: null, railView: 'sessions', agents: new Map(), U: { esc: String },
     el: id => id === 'ws-search' ? search : id === 'ws-search-results' ? out : null,
     document: { createElement: () => ({ dataset: {}, append() {} }) }
   });
-  vm.runInContext(A.fnBody(app, 'function railHasAgent(') + '\n' + A.fnBody(app, 'function renderSessionSearch()'), ctx);
+  vm.runInContext(['railHasAgent(', 'railAgentName(', 'railAgentLine(', 'railAgentColorAttr(', 'renderSessionSearch()'].map(n => A.fnBody(app, 'function ' + n)).join('\n'), ctx);
   const results = agent => {
     ctx.railAgentFilter = agent;
     ctx.renderSessionSearch();
     return items.slice().sort();
   };
-  A.eq(results('finn'), ['g1', 's1'], 'a member sees their direct chat and the shared group');
-  A.eq(results('echo'), ['g1', 'g2'], 'the lead sees both groups and no private chat');
-  A.eq(results(null), ['g1', 'g2', 's1', 's2'], 'clearing the filter restores all matches');
+  for (const open of ['finn', 'echo', null]) A.eq(results(open), ['g1', 'g2', 's1', 's2'], 'every match of the whole crew, with ' + (open || 'nobody') + ' open');
   W.setHistory('s1', [{ $ref: 'e' }]);
   search.value = 'unmatched';
-  A.eq(results('echo'), ['No agents or chats found.'], 'unread history outside this agent does not affect results');
-  A.eq(results('finn'), ['Some chat history hasn’t loaded yet.'], 'unread history for this agent marks the results incomplete');
+  A.eq(results('echo'), ['Some chat history hasn’t loaded yet.'], 'unread history anywhere in the crew marks the results incomplete');
 }
 A.ok(/filterRailByAgent: setRailAgentFilter/.test(app), 'App exposes the filter to the roster');
 A.ok(/if \(w\.archived && \(!railAgentFilter \|\| railHasAgent\(w, railAgentFilter\)\)\) n\+\+;/.test(app),

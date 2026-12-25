@@ -157,6 +157,7 @@ ok(html.includes('<script src="app/floorgear.js"></script>') && html.includes('h
 ok(html.indexOf('css/floorgear.css') < html.indexOf('css/vector.css'), 'the stylesheet loads before vector.css (which stays last)');
 ok(/registerWindow\('gear', 'STATION GEAR', build, \{ className: 'gear-win' \}\)/.test(src), 'it is a registered station window (it rises from the dock)');
 ok(!/\btitle=/.test(src), 'no native tooltip');
+ok(/const step = String\(p\.label \|\| p\.role \|\| ''\)\.toUpperCase\(\), line = st\.lineNameAt && st\.lineNameAt\(p\.id\);/.test(src) && /setTitle\(body, \[step \|\| 'WORKFLOW STEP', line\]/.test(src), 'a step\'s window is called by the step and its workflow');
 ok(!/window\.(confirm|alert|prompt)\(/.test(src), 'no native dialog');
 ok(/kind === 'desk' \? st\.assignDesk\(p\.id, aid\) : st\.assignPropAgent\(p\.id, aid, \{onboard:true\}\)/.test(src), 'a desk goes through the one-desk rule, an assigned bay includes its own computer');
 ok(/api\/toolsets\?agent=/.test(src), 'who can use a machine is the sidecar\'s answer');

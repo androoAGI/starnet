@@ -218,7 +218,7 @@
   const MILESTONES = [
     { id: 'first_light', label: 'FIRST LIGHT', hint: 'ship 1 task',       when: (c) => (c.tasksDone || 0) >= 1 },     // first task shipped
     { id: 'still_here',  label: 'STILL HERE',  hint: '5 tasks',           when: (c) => (c.tasksDone || 0) >= 5 },     // S4: the first real rung — and the tier credential() first publishes
-    { id: 'approved',    label: 'APPROVED',    hint: 'earn positive feedback', when: (c) => (c.positiveFeedback || 0) >= 1 }, // first user approval
+    { id: 'approved',    label: 'APPROVED',    hint: 'get a thumbs-up', when: (c) => (c.positiveFeedback || 0) >= 1 }, // first user approval
     { id: 'pack_rat',    label: 'PACK RAT',    hint: 'reuse a memory',    when: (c) => (c.memReused || 0) >= 1 },     // first memory reused
     { id: 'long_memory', label: 'LONG MEMORY', hint: 'reuse 10 memories', when: (c) => (c.memReused || 0) >= 10 },    // S4: memory reuse became a habit (one credit per run, never per chunk)
     { id: 'archivist',   label: 'ARCHIVIST',   hint: '10 memories saved', when: (c) => (c.memWrites || 0) >= 10 },    // built a real memory bank

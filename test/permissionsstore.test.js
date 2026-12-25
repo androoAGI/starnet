@@ -163,6 +163,14 @@ const wire = (h) => PermissionsStore.init({ api: h.api, getPosture: h.getPosture
     mode = 'ok';
     snap = await PermissionsStore.refresh();
     ok(!snap.error, 'a later authoritative refresh clears the stale error');
+    // the page says which it was: a read that failed (nothing was being changed) or a change without an answer
+    api.load = async () => { throw new TypeError('Failed to fetch'); };
+    snap = await PermissionsStore.refresh();
+    ok(snap.error === 'The station did not answer.' && snap.unread === true, 'a lost connection is said in plain words, and it was a read');
+    api.grant = async () => { throw new TypeError('Failed to fetch'); };
+    snap = await PermissionsStore.grant('cabinet:write');
+    ok(snap.error === 'The station did not answer.' && snap.unread === false, 'a change without an answer is no read');
+    ok(snap.grants.includes('cabinet:write'), 'and neither touches what was confirmed');
   }
 
   // --- a first-load outage is UNKNOWN, not an authoritative empty approval ledger ---

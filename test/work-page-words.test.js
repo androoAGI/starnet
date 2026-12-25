@@ -40,6 +40,17 @@ async function wishes(opts) {
     begin: async () => { w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); } };
 }
 const tests = {
+  // r7work-5 (12-24): the list before this page said that the schedule waits, the workflow's own page did not
+  async 'a schedule that waits says why on the page of its workflow'() {
+    let jobs = [];
+    const w = await start({ globals: { World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null, startFacts: () => ({ cron: { enabled: true, jobs }, lt: null, chans: null }) } } });
+    await w.open();
+    const job = { id: 'j', runsLine: true, enabled: true, state: 'scheduled', dockId: w.line(w.key).steps[0].id, waits: 'waits for your spending limits', waitsWhy: 'your saved spending limits could not be read, so this schedule does not run: set them again in SETTINGS › USAGE' };
+    const foot = async list => { jobs = list; w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]'); return w.foot(); };
+    assert.match(await foot([job]), /Your saved spending limits could not be read, so this schedule does not run: set them again in SETTINGS › USAGE\./);
+    assert.doesNotMatch(await foot([{ ...job, enabled: false }]), /limits/, 'one that is switched off waits for nothing');
+    assert.doesNotMatch(await foot([{ ...job, waits: undefined, waitsWhy: undefined }]), /limits/, 'and it goes when the limits are set');
+  },
   // W8: any warning took the whole last line of the page away, with the keys in it
   async 'a warning leaves the keys at the foot of the page'() {
     const undo = { create: () => ({ canUndo: () => true, undo() {}, html: () => '', wire() {}, click: () => false, reset() {}, holds: () => false }) };
@@ -69,8 +80,8 @@ const tests = {
   // W12: the time beside the working step stood still between two steps, so a long step looked stuck
   async 'the time of the working step counts on, also when nothing else changes'() {
     for (const kind of ['save', 'place']) {
-      let forMs = 6000;
-      const w = await start({ kind, globals: { World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => ({ state: 'working', agentId: 'orion', forMs }) } } });
+      let forMs = 6000, again = '';
+      const w = await start({ kind, globals: { Chat: { retrySaid: id => id === 'r9' ? again : '' }, World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => ({ state: 'working', agentId: 'orion', runId: 'r9', forMs }) } } });
       w.reply = url => url.endsWith('/api/routing/sample') ? new Promise(() => {}) : null;
       await w.open(); await w.press(w.$('[data-strip="run"]') ? '[data-strip="run"]' : '[data-strip="inbox"]');
       if (w.$('[data-strip="start-run"]')) await w.press('[data-strip="start-run"]');
@@ -80,6 +91,11 @@ const tests = {
       assert.match(w.foot(), /ORION is working · 1m 05s/i, kind + ': ' + w.foot());
       assert.ok(w.$('.ws-strip') === page && w.$('footer [role="status"]') === clock, 'the page was not drawn again for it');
       assert.equal(clock.getAttribute('aria-live'), 'off', 'and a screen reader is not told every second');
+      // r6bad-9 (12-24): the internet was gone for two minutes and this line only counted on; the chat said which retry it was
+      again = 'retry 3/6 in 5s (unreachable) — pretend-1'; await new Promise(done => setTimeout(done, 1300));
+      assert.match(w.foot(), /ORION is working · 1m 05s · retry 3\/6 in 5s \(unreachable\) — pretend-1/i, kind + ': ' + w.foot());
+      again = ''; await new Promise(done => setTimeout(done, 1300));
+      assert.doesNotMatch(w.foot(), /retry/, 'and it goes when the answer comes');
       w.win.close?.();
     }
   },
@@ -103,8 +119,11 @@ const tests = {
       const small = w.$('.ws-tile[data-pos="1"] small')?.textContent || '';
       assert.equal(small, tile); assert.doesNotMatch(w.text(), /cancelled|max_iters/);
       if (ends.length) assert.equal(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed'), 'true', 'the step it ended at is open');
-      assert.equal(!!w.alert(), rest.status !== 'stopped', 'a stop is no fault: ' + w.alert());
-      if (/http 400/.test(rest.error)) assert.equal(w.alert(), 'LUNA could not finish. The AI provider answered with an error: openrouter http 400 — Provider returned error.');
+      // the reason stands once, in the output box of its step, not a second time above the steps (12-25); a stop is no fault and has none
+      const box = w.$('#ws-output').textContent;
+      assert.deepEqual([w.alert(), w.text().split(box).length], ['', 2], box);
+      if (rest.status !== 'stopped') assert.match(box, /could not finish|ran out of turns|has a fault|odd/); else assert.match(box, /was stopped/);
+      if (/http 400/.test(rest.error)) assert.equal(box, 'LUNA could not finish. The AI provider answered with an error: openrouter http 400 — Provider returned error.');
       await w.press('.ws-tile[data-pos="0"]');
       assert.ok(w.foot().startsWith(says) && w.keys().includes('Run again'), 'still there on another step');
     }
@@ -162,9 +181,15 @@ const tests = {
     await w.press('[data-route="' + w.key + '"]');
     assert.equal(w.$('.ws-need')?.textContent, 'Choose agents for steps 1 and 2 before it can run.Choose agents');
     assert.ok(!w.$('[data-strip="run"]') && !w.$('[data-strip="repeat"]'), 'and nothing is offered that cannot work');
-    await w.press('[data-strip="setup"]'); assert.ok(w.$('[data-assign]'), 'the page where the agents are chosen: ' + w.text().slice(0, 200));
-    await w.press('[data-assign]'); w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]');
-    assert.equal(w.$('.ws-need')?.textContent, 'Choose an agent for step 2 before it can run.Choose agent');
+    // an empty step is called by what it is there for, never AGENT, and its agent is chosen in the step itself: Work is not left for another page (12-25)
+    const tile = n => w.$('.ws-tile[data-pos="' + n + '"] b').textContent, roles = w.line(w.key).steps.map(s => (s.label || s.role).toUpperCase());
+    assert.deepEqual([tile(0), tile(1)], roles); assert.doesNotMatch(w.$('.ws-page').textContent, /AGENT/);
+    await w.press('[data-strip="setup"]'); assert.ok(!w.$('[data-assign]') && w.$('.ws-pick [data-assign-strip="orion"]'), 'the agents stand in the first empty step: ' + w.text().slice(0, 200));
+    await w.press('[data-assign-strip="orion"]');
+    assert.equal(w.line(w.key).steps[0].agentId, 'orion'); assert.equal(tile(0), 'ORION');
+    assert.ok(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed') === 'true' && w.$('.ws-pick [data-assign-strip="luna"]'), 'then the next empty one');
+    await w.press('[data-assign-strip="luna"]');
+    assert.equal(w.$('.ws-need'), null); assert.ok(w.$('[data-strip="run"]'), 'and it can run'); assert.equal(w.$('.ws-pick'), null);
     // the same workflow with its people but one step cut off
     const cut = await start(); cut.key = cut.shelf('research_line', ['orion', 'luna']);
     const last = cut.line(cut.key).outbox; cut.st.removeProp(last); cut.win.openHome(); await cut.settle();

@@ -127,6 +127,16 @@ const REFUSED={
 };
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
 const isGone=(station,id)=>!!station && !(Array.isArray(station.meta?.workflows)?station.meta.workflows:[]).some(w=>w?.id===id);
+/* A window that was open before can still show a workflow that another one archived or deleted. A schedule saved on it failed when it was due,
+   and a one-time one was used up (12-24). The sentence that refuses the save, or ''. */
+function closedTo(job,read) {
+  const id=lineOf(job);
+  if(job?.runsLine!==true || !key.test(id)) return '';
+  const state=read(), station=state?.status==='ok'?state.doc?.station:null;
+  if(!station) return '';
+  if(isGone(station,id)) return 'This workflow is not on the station any more, so no schedule was saved. Reload StarNet to see the station as it is.';
+  return rowOf(station,id)?.mode==='archived'?'This workflow is archived, so no schedule was saved. Reload StarNet, then bring it back in Work.':'';
+}
 // Manual submissions and schedule saves share one per-line exclusion boundary.
 // A legacy unaddressed sample could pick any intake. A named sample only
 // conflicts with a hold on its own line. Compare every submitted step against
@@ -265,7 +275,7 @@ function prepare(spec,ctx,all,saving=false) {
       ...(custom?{ask,name:named(j) || '',request:j.prompt,...(stepWords(j)==='earlier'?{earlier:true}:{})}:{}),
       approvals:!!j.unattendedGrants?.length && (j.workflowBinding || fingerprint(before))!==fingerprint(target)};
   });
-  // A collision on the boot sweep's exact key would delete a schedule on restart.
+  // The boot sweep would take one of two schedules this edit makes identical (same time, same everything) on restart.
   const planned=jobs.map(j=>nextById.get(j.id)||j);
   checkDuplicates(jobs,planned);
   // The note of a hold can come while the review is open (its time passed), and a dead run's claim can go: that changes nothing that was reviewed.
@@ -358,17 +368,21 @@ async function handle(spec,ctx) {
 }
 /* WHAT A WORKFLOW'S SCHEDULE IS CALLED. WORK gives it a name made of the first step's words, which nobody chose and nobody changes when
    the workflow is renamed. While it still has that name (meta.autoName, or the words themselves on one made before that was kept) it
-   is shown under the workflow's own name, as the station's plan has it now. A name somebody typed stays. */
-function shownNames(getPlan) {
+   is shown under the workflow's own name, as the station's plan has it now. A workflow the plan leaves out (the agent of a step was
+   deleted or has no desk, a belt circle, put away in Work) is still on the station, which has its name. A name somebody typed stays. */
+function shownNames(getPlan,getStation) {
   return job=>{
     const id=String(job?.dockId||'').slice(0,27), name=String(job?.name||'').trim(), kept=job?.meta?.autoName;
     if(job?.runsLine!==true || !key.test(id)) return job?.name;
     // a held floor names nothing: the stored name is shown
-    let plan;
-    try { plan=getPlan(); } catch (_) { return job.name; }
+    let plan,line,row;
+    try {
+      plan=getPlan(); line=plan?.lines?.find(l=>l.lineId===id);
+      if(!line) row=rowOf(getStation?.(),id);
+    } catch (_) { return job.name; }
     // One made before the mark was kept and given a request of its own since still has its step's words for a name.
-    const auto=kept?[kept]:[job.prompt,plan?.dockBays?.find(b=>b.propId===job.dockId)?.brief];
-    return auto.some(text=>text && Store.autoName(text)===name) && plan?.lines?.find(l=>l.lineId===id)?.name || job.name;
+    const auto=kept?[kept]:[job.prompt,plan?.dockBays?.find(b=>b.propId===job.dockId)?.brief,row?.tasks.find(t=>t.id===job.dockId)?.text];
+    return auto.some(text=>text && Store.autoName(text)===name) && (line || row)?.name || job.name;
   };
 }
 /* WHAT A WORKFLOW'S SCHEDULE WAITS FOR (waitOf), as the station's plan has its workflow now. The run refuses each of them (assertReady) and
@@ -406,4 +420,4 @@ function restHeld(getPlan,getStation,nameOf) {
   };
 }
 const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)?.kind==='steps'; };
-module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};
+module.exports={handle,closedTo,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};

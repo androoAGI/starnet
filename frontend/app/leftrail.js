@@ -340,12 +340,13 @@
     }, true);
   }
 
-  hideBtn.addEventListener('click', () => {
-    set(true);
+  // pressed from the keyboard (a click without a mouse has detail 0), the key that undoes it has the keyboard next
+  hideBtn.addEventListener('click', (e) => {
+    set(true); if (e.detail === 0) showTab.focus();
     try { if (typeof SFX === 'object' && SFX.close) SFX.close(); } catch (_) {}
   });
-  showTab.addEventListener('click', () => {
-    set(false);
+  showTab.addEventListener('click', (e) => {
+    set(false); if (e.detail === 0) hideBtn.focus();
     try { if (typeof SFX === 'object' && SFX.click) SFX.click(); } catch (_) {}
   });
 

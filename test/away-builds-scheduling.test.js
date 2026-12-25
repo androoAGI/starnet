@@ -49,15 +49,15 @@ const OFF = /Scheduling is off \(you turned it off\), so nothing will fire — \
     const s = station({ armed: false, set: true });
     const said = await s.say('on');
     A.eq([s.state(), s.wrote, shifts(s)], [{ armed: false, set: true, halted: false, timers: 0 }, [], 1], 'scheduling turned OFF: the shift is saved, the switch stays off, no timer starts, nothing is written over it');
-    A.ok(/"Build while away" is ON/.test(said) && OFF.test(said), 'and /away on says that nothing will fire, and what turns it on: ' + said);
+    A.ok(/Away jobs are ON/.test(said) && OFF.test(said), 'and /away on says that nothing will fire, and what turns it on: ' + said);
     A.ok(OFF.test(await s.say('build me a dashboard')), 'so does queueing a build');
-    A.ok(/Build while away: ON\./.test(await s.say('list')) && OFF.test(await s.say('list')), 'and the list');
+    A.ok(/Away jobs: ON\./.test(await s.say('list')) && OFF.test(await s.say('list')), 'and the list');
   }
   {
     const s = station({ armed: false, set: false });
     const said = await s.say('on');
     A.eq([s.state(), s.wrote, shifts(s)], [{ armed: true, set: true, halted: false, timers: 1 }, [true], 1], 'a switch nobody ever set is turned on, as with any first schedule');
-    A.ok(/on its next away shift while the station is up\.$/.test(said), 'and nothing is said to be off: ' + said);
+    A.ok(/works through its list while the station is running\.$/.test(said), 'and nothing is said to be off: ' + said);
     await s.say('on');
     A.eq([s.state().timers, s.wrote, shifts(s)], [1, [true], 1], 'a second /away on changes nothing');
   }
@@ -80,7 +80,7 @@ const OFF = /Scheduling is off \(you turned it off\), so nothing will fire — \
   {
     const s = station({ armed: false, set: true, granted: false });
     const said = await s.say('build me a dashboard');
-    A.ok(/"Build while away" is OFF for this agent/.test(said) && !OFF.test(said), 'with away builds off, that is the one thing to fix first: ' + said);
+    A.ok(/Away jobs are OFF for this agent/.test(said) && !OFF.test(said), 'with away builds off, that is the one thing to fix first: ' + said);
   }
   // the page: QUEUE on a quest reads the same answer as the dossier's card (GET /api/workshop/backlog)
   {
@@ -96,7 +96,7 @@ const OFF = /Scheduling is off \(you turned it off\), so nothing will fire — \
     A.eq(await queued({ granted: true, shiftsPaused: null }), { ok: true, reason: 'added', agentId: 'scout' }, 'and nothing when the shift will run');
     A.eq(await queued(null), { ok: true, reason: 'added', agentId: 'scout' }, 'nor when the station could not say');
     const ungranted = await queued({ granted: false, shiftsPaused: 'scheduler-off' });
-    A.ok(ungranted.needsGrant === true && /“build while away” is OFF for scout/.test(ungranted.warn), 'away builds off is still what it says first');
+    A.ok(ungranted.needsGrant === true && /away jobs — but they are OFF for scout/.test(ungranted.warn), 'away builds off is still what it says first');
     A.eq([await WorkshopStore.grantOf('scout'), (away = null, await WorkshopStore.grantOf('scout'))], [false, null], 'reading the grant alone answers as before');
     const ui = require('fs').readFileSync(require('path').join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
     A.ok(/WorkshopStore\.queue\([^\n]*\n[^\n]*notify\(res\.warn \|\| '[^\n]*res\.warn \? 'warn' : 'good'\)/.test(ui), 'the quest list shows it in place of the promise');

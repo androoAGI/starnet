@@ -76,8 +76,9 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // UNTIL COMPLETE and FULL ACCESS replace the retired names; CONCEPTS gains the three group reply modes and the CREW ACCESS slider (+484). The prompt's
 // inline part moves by 13 characters: SESSIONS sit under their agent in CREW, and APPROVAL MODE says FULL ACCESS.
 // Re-pinned 2026-12-24: RECIPES names the key as the screen does, MAKE SCHEDULE (was MAKE ROUTINE, +1). Reference only.
-A.eq(full.length, 28725, 'Personal desks, optional conveyors, home workstations and normal quit');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '62c2bf4d9089f8fe28aa537d7f0092409b5398c8c52a2edc8faa674d6024bb03',
+// Re-pinned 2026-12-25: the TASK LIBRARY is reached from WORK, no longer under TEMPLATES (-5). Reference only.
+A.eq(full.length, 28720, 'Personal desks, optional conveyors, home workstations and normal quit');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '718779758071e0f89ffcfe5f1490187b4cdff52de3366657a886de551fd00de8',
   'the whole manual matches reviewed Work, Crew and Pause Automation behavior');
 
 // ---- B. the sections partition the manual ----

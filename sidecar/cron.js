@@ -82,7 +82,7 @@
   'use strict';
 
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
-  const REWIND_SLACK_MS = 5 * MIN;                 // lastRunAt this far past now = the wall clock went backwards
+  const REWIND_SLACK_MS = 5 * MIN;                 // a time already written down this far past now = the wall clock went backwards
   const CRON_SEARCH_LIMIT_MS = 5 * 366 * DAY;       // enough to cover leap-day schedules
   const UNIT_MS = { s: 1000, m: MIN, h: HOUR, d: DAY };
 
@@ -480,30 +480,112 @@
     [/\bthu(?:r(?:s(?:day)?)?)?s?\b/, 4], [/\bfri(?:day)?s?\b/, 5], [/\bsat(?:urday)?s?\b/, 6]
   ];
   const ORD_WORDS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, tenth: 10, fifteenth: 15, twentieth: 20 };
-  const PART_OF_DAY = { morning: 9, afternoon: 14, evening: 18, night: 21, tonight: 21 };
-  function englishTimes(s, partOfDay) {
-    // every "at <time>" / "<time>am|pm" / "HH:MM" in order; "noon"/"midnight" already normalised upstream.
-    const out = [];
-    const re = /(?:\bat\s+|\b)(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/g;
-    let m;
-    while ((m = re.exec(s))) {
-      const hasAt = /\bat\s+$/.test(s.slice(0, m.index + m[0].indexOf(m[1])));
-      if (!m[3] && !m[2] && !hasAt) continue;               // a bare number ("every 2 hours", "15th") is not a time
-      let h = parseInt(m[1], 10); const min = m[2] ? parseInt(m[2], 10) : 0;
-      if (h > 23 || min > 59) return null;
-      if (m[3] === 'pm' && h < 12) h += 12;
-      else if (m[3] === 'am' && h === 12) h = 0;
-      else if (!m[3] && h >= 1 && h <= 11 && partOfDay != null && partOfDay >= 14) h += 12;   // "every evening at 7"
-      else if (!m[3] && !m[2] && h === 12 && partOfDay != null && partOfDay >= 21) h = 0;   // "every night at 12" is midnight, never noon
-      out.push({ h: h, m: min });
+  const MONTH_WORD = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+  const ZONE_WORD = /\b(?:utc|gmt|[ecmp][sd]?t|cest|cet|bst|ist|jst|aes?t|eastern|central|pacific|mountain)\b/i;
+  /* WHAT IS LEFT UNREAD (12-24). A phrase is saved only when no word left over could change WHEN. Where both the day and the clock time
+     were read, that is a number, a date, a day, a zone, a place, a condition ... (WHEN_WORD): "remind me tomorrow at 9am" is read, "tomorrow
+     at 9am if it rains" is not. Where only one of them was read, the word left over may be the other one ("9am demain", "every day at
+     sunrise"), so there only words known to say nothing about time pass (CALM_WORD). */
+  const CALM_WORD = /^(?:at|on|by|the|this|next|in|of|and|a|an|to|for|once|only|just|please|pls|around|about|my|your|our|local|time|start|run|runs|remind|send|do|it|me|us|check|task|job|one|single|all|o|clock|sharp|exactly|precisely|approximately|approx|roughly|ish|every|each|coming)$/;
+  const WHEN_WORD = new RegExp('^(?:' + [
+    'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|half|quarter|couple|few|several|dozen',
+    'first|second|third|fourth|fifth|last|final|other|alternate|alternating|odd|even|twice|thrice|times|repeat|repeats|repeating|repeatedly|recurring|again',
+    'secs?|seconds|mins?|minutes?|hours?|hrs?|days?|dai?ly|nightly|hourly|weeks?|weekly|wks?|months?|monthly|years?|yearly|yrs?|weekends?|weekdays?|workdays?|fortnights?|business|working|every|each',
+    'after|before|from|since|until|till?|between|through|throughout|thru|past|ago|away|hence|within|during|except|excluding|but|not|never|no|without|unless|if|when|whenever|while|soon|sooner|earlier|now|or|nor|than|instead|skip|skipping|following|previous|starting|beginning|ending|ends?|stop|stops|stopping',
+    'yesterday|today|tonight|tomorrow|noon|midnight|morning|afternoon|evening|night|am|pm|eve|holidays?|christmas|xmas|easter|thanksgiving|halloween|birthday|sunrise|sunset|dawn|dusk',
+    '(?:sun|mon|tues?|wed(?:s|nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:days?)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*|zulu|z|msk|sgt|hkt|sast|brt|eet|eest|wet|nz[sd]t|a[ck][sd]t|hst|wib'
+  ].join('|') + ')$');
+  // a place says whose clock is meant, and only the station's own is stored: every zone's city, and the usual ones no zone is named after
+  let placeWord = null;
+  function namesPlace(rest) {
+    if (!placeWord) {
+      const cities = (typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []).map(z => z.split('/').pop().replace(/_/g, ' ').toLowerCase()).filter(c => !/^(?:wake|center|troll|reunion)$/.test(c));
+      placeWord = new RegExp('(?:^| )(?:' + cities.concat('boston|san francisco|seattle|miami|atlanta|dallas|houston|washington|austin|california|texas|florida|mumbai|delhi|bangalore|beijing|munich|hamburg|frankfurt|barcelona|milan|geneva|manchester|edinburgh|uk|usa|england|britain|scotland|ireland|germany|france|spain|italy|poland|india|china|japan|korea|australia|canada|mexico|brazil|europe|asia'.split('|')).join('|') + ')(?= |$)');
     }
-    return out;
+    return placeWord.test(rest);
+  }
+  // may the phrase be saved with these words unread? all: the day and the clock time were both read
+  function harmless(rest, all) {
+    const words = (rest.match(/[\p{L}\p{M}\p{N}]+/gu) || []), text = words.join(' ');
+    if (!all) return words.every(w => CALM_WORD.test(w));
+    if (words.some(w => /\p{N}/u.test(w) || WHEN_WORD.test(w)) || namesPlace(text)) return false;
+    return !(text.match(/\S+ time\b/g) || []).some(x => !CALM_WORD.test(x.split(' ')[0])) && !/\bin (?!the\b|an?\b)\S/.test(text);   // "german time", "in kyoto"
+  }
+
+  // CLOCK TIMES AS PEOPLE WRITE THEM become "9:30am" or "14:30": 14.30 · 2.15pm · 14h30 · 17h · 0900 · 9 o'clock · @ 9am · at seven. Only what can be
+  // nothing else: "15.01" without "at" may be a date, "2h" after "in" or "every" is a length. What stays as it was is left over, and refused.
+  const HOUR_NAMES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  const HOUR_NAME = '(' + HOUR_NAMES.join('|') + ')', NOT_LENGTH = '(?<!\\b(?:every|in|for|after|before|next|within|than|last) )';
+  const RE_HOUR_AT = new RegExp('\\bat ' + HOUR_NAME + "\\b(?= ?(?:am|pm|o'?clock|in the|at night|on |every|each|tomorrow|today|tonight|sharp|daily|week|$))", 'g');
+  const RE_HOUR_AP = new RegExp('\\b' + HOUR_NAME + " ?(am|pm|o'?clock)\\b", 'g');
+  const RE_H_MIN = new RegExp(NOT_LENGTH + '(?<![\\d.:])\\b(\\d{1,2})h([0-5]\\d)\\b', 'g'), RE_H = new RegExp(NOT_LENGTH + '(?<![\\d.:])\\b(\\d\\d) ?h\\b', 'g');
+  const RE_FOUR = new RegExp(NOT_LENGTH + '(?<![\\d.:/-])\\b(at )?([01]\\d|2[0-3])([0-5]\\d)( ?(?:h|hrs?|hours|uhr))?\\b(?![.:/-]\\d| ?(?:m|mins?|minutes?|s|secs?|seconds?|days?|weeks?)\\b)', 'g');
+  function plainTimes(s) {
+    const n = w => String(HOUR_NAMES.indexOf(w) + 1);
+    return s.replace(/\b(\d{1,2}(?:[:.]\d{2})?) ?([ap])\.? ?m\b\.?/g, '$1$2m')
+      .replace(/@ ?(?=\d)/g, ' at ').replace(/\bat at\b/g, 'at')
+      .replace(RE_HOUR_AP, (x, w, u) => n(w) + (u[0] === 'o' ? " o'clock" : u)).replace(RE_HOUR_AT, (x, w) => 'at ' + n(w))
+      .replace(/\b(?:at )?(\d{1,2}(?::\d{2})?) ?o'?clock\b/g, 'at $1').replace(/(\d) (?=(?:am|pm)\b)/g, '$1')
+      .replace(/\b(?:(?:12|twelve) )?(?:noon|midday)\b/g, '12:00pm').replace(/\b(?:(?:12|twelve) )?midnight\b/g, '12:00am')
+      .replace(/(?<![\d.:/-])\b(at )?(\d{1,2})\.(\d{2})(am|pm)?(?![\d.:/-]|(?!h\b|hrs?\b|hours|uhr)\w)/g, (x, at, h, m, ap) => at || ap || +m > 12 || +m === 0 ? (at || '') + h + ':' + m + (ap || '') : x)
+      .replace(/\b(\d{1,2})([0-5]\d)(am|pm)\b/g, '$1:$2$3').replace(RE_H_MIN, '$1:$2').replace(RE_H, '$1:00')
+      .replace(RE_FOUR, (x, at, h, m, u) => at || u || +h < 19 ? (at || '') + h + ':' + m : x)
+      .replace(/\b(\d{1,2}:\d{2}):00\b/g, '$1').replace(/(\d{1,2}:\d{2}) ?(?:h|hrs?|hours|uhr)\b/g, '$1').replace(/\b(?:at )?(\d{1,2}) uhr\b/g, 'at $1').replace(/\bat (\d{1,2}) ?(?:hrs?|hours|h)\b/g, 'at $1').replace(/(:\d{2}),(?=\d)/g, '$1 ')
+      .replace(/(?<!\b(?:at|every) )(?<![\d.:/-])\b(\d{1,2}) (?=in the (?:morning|afternoon|evening)\b|at night\b)/g, 'at $1 ').replace(/\s+/g, ' ');
+  }
+  // a lone hour first or last beside the day: "tomorrow 9", "9 every day", "mon-fri 9". Not "monday 9" or "monthly 9", which may be the 9th
+  function loneHour(s) {
+    if (/\bat \d|\d:\d|\d[ap]m\b/.test(s) || (/\bmonth/.test(s) && !/\d(?:st|nd|rd|th)\b|\bfirst\b/.test(s))) return s;
+    const on = englishDays(s);
+    if (!/\b(?:every|daily|weekly|monthly|of the month|tomorrow|today|tonight|this evening|(?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/.test(s) && !(on && (on.range || on.names > 1))) return s;
+    return s.replace(/^ (\d{1,2}) (?=[a-z])(?!(?:of|and|to|or|x|times?|days?|weeks?|hours?|hrs?|h|min|mins|minutes?|m|d|w)\b)/, ' at $1 ')
+      .replace(/([a-z]+) (\d{1,2}) $/, (x, w, h) => /^(?:and|to|or|x|on|the|of|by|every|between|from|until|till?|for|in|after|before|next|last|times)$/.test(w) ? x : w + ' at ' + h + ' ');
+  }
+  const PART_OF_DAY = { morning: 9, afternoon: 14, evening: 18, night: 21, tonight: 21 };
+  // an hour without am or pm, in a named part of the day: the hour of the clock, or null where it is not in it ("every evening at 2")
+  function hourIn(pod, h) {
+    if (h === 0 || h > 12 || !pod) return h;
+    if (pod === 'morning') return h === 12 ? null : h;
+    if (pod === 'afternoon') return h === 12 ? 12 : h < 8 ? h + 12 : null;
+    if (pod === 'evening') return h > 3 && h < 12 ? h + 12 : null;
+    return h === 12 ? 0 : h < 5 ? h : h + 12;                 // night at 12 is midnight, at 2 it is 2 in the night
+  }
+  // every "at <hour>" / "<hour>am|pm" / "HH:MM" in order, and the words without them; null where one of them is no time of day
+  function englishTimes(s, pod) {
+    const times = []; let bad = false;
+    const rest = s.replace(/(\bat )?(?<![\d.:]|\d[-–,])\b(\d{1,2})(?::(\d{2}))?(am|pm)?(?![\w:.]|[-–]\d)/g, (x, at, hh, mm, ap) => {
+      if (!at && !mm && !ap) return x;                        // a bare number ("every 2 hours", "15th") is not a time
+      let h = parseInt(hh, 10); const min = mm ? parseInt(mm, 10) : 0;
+      if (h > 23 || min > 59 || (ap === 'am' && h > 12) || (ap === 'pm' && h === 0)) bad = true;
+      if (ap === 'pm' && h < 12) h += 12; else if (ap === 'am' && h === 12) h = 0; else if (!ap) h = hourIn(pod, h);
+      if (h == null) bad = true;
+      times.push({ h: h, m: min, said: !!ap || parseInt(hh, 10) > 12 });
+      return ' \u0001 ';
+    });
+    return bad ? null : { times: times, rest: rest.replace(/\s+/g, ' ') };
+  }
+  const DAY3 = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  const DAY_END = '(sun|mon|tue|wed|thu|fri|sat)(?:s|day|sday|nesday|r|rs|rsday|urday)?s?', RE_RANGE = new RegExp('\\b' + DAY_END + ' ?(?:-|–|—|to|through|thru) ?' + DAY_END + '\\b', 'g');
+  // the days of the week in the words, and the words without them. A RANGE ("monday-friday", "tue to thu") is every day in it, and what is
+  // named beside it counts too ("weekdays and saturday"); null for a range from a day to itself
+  function englishDays(s) {
+    const days = new Set(); let names = 0, range = false, bad = false;
+    let rest = s.replace(RE_RANGE, (x, a, b) => { range = true; if (a === b) bad = true; else for (let d = DAY3[a]; ; d = (d + 1) % 7) { days.add(d); if (d === DAY3[b]) break; } return ' '; })
+      .replace(/\bweekdays?\b/g, () => { range = true; [1, 2, 3, 4, 5].forEach(d => days.add(d)); return ' '; })
+      .replace(/\bweekends?\b/g, () => { range = true; days.add(0); days.add(6); return ' '; });
+    for (const [re, d] of DOW_WORDS) rest = rest.replace(new RegExp(re.source, 'g'), () => { if (!days.has(d) || !range) names++; days.add(d); return ' '; });
+    return bad ? null : { days: Array.from(days).sort((x, y) => x - y), names: names, range: range, rest: rest };
+  }
+  const PODS = /\b(morning|afternoon|evening|night|tonight)s?\b/g;
+  function plainWords(raw) {
+    const s = ' ' + String(raw || '').toLowerCase().replace(/[’`]/g, "'").replace(/[()"“”]/g, ' ').replace(/\b([ap])\.m\.?/g, '$1m').replace(/[.,;!?]+(\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    return plainTimes(s.replace(/\beach\b/g, 'every').replace(/\beveryday\b/g, 'every day').replace(/\bnightly\b/g, 'every night').replace(/\bfirst thing\b|\bor so\b/g, ' ').replace(/(\d|am|pm) ?-?ish\b/g, '$1')
+      .replace(/\btwice (?:a day|daily|every day)\b/g, 'every day twice').replace(/\s+/g, ' '));
   }
   function englishSchedule(raw) {
-    let s = ' ' + String(raw || '').toLowerCase().replace(/[.,;!]+(\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-    s = s.replace(/\ba\.m\.?/g, 'am').replace(/\bp\.m\.?/g, 'pm').replace(/(\d)\s+(am|pm)\b/g, '$1$2')
-      .replace(/\bo'?clock\b/g, '').replace(/\bnoon\b/g, '12:00pm').replace(/\bmidnight\b/g, '12:00am')
-      .replace(/\beach\b/g, 'every').replace(/\beveryday\b/g, 'every day').replace(/\s+/g, ' ');
+    if (/^\s*\d+h\d+\s*$/i.test(raw)) return null;          // "2h30" alone is as much a length as a time
+    const s = loneHour(plainWords(raw));
+    if (/ @/.test(s)) return null;                             // cron's own "@daily" is midnight, "daily" here is 9 in the morning
     // every-other-week has no cron form; refuse it rather than silently firing weekly ("every other monday"
     // otherwise matches the Monday rule below). Twice a month is offered as "the 1st and 15th of every month".
     // any "every N weeks" with N >= 2 (QA 2026-10-02: "every 6 weeks on mondays at 9am" saved WEEKLY)
@@ -521,20 +603,27 @@
     if (/\b(?:years?|yearly|annual(?:ly)?|quarters?|quarterly)\b/.test(s)) return null;
     if (/\b(?:first|second|third|fourth|fifth|last|[1-5](?:st|nd|rd|th))\s+(?:sun|mon|tue|wed|thu|fri|sat)/.test(s)) return null;
     if (/\blast\b/.test(s) && /\bmonth/.test(s)) return null;
+    // a month, a year or a time zone has no place in what is stored: "every january 15 at 9am"
+    // saved every day at 9, "9am PST" saved the station's own 9 (12-24)
+    if (MONTH_WORD.test(s) || ZONE_WORD.test(s) || /\b\d{4}\b/.test(s)) return null;
     // a day-of-month with no month in the words has no safe reading (QA 2026-10-02: "every 15th at 9am" saved DAILY)
     if (/\b\d{1,2}(?:st|nd|rd|th)\b/.test(s) && !/\bmonth/.test(s)) return null;
-    const pod = (s.match(/\b(morning|afternoon|evening|night|tonight)s?\b/) || [])[1];
-    const partOfDay = pod != null ? PART_OF_DAY[pod] : null;
+    const pods = Array.from(new Set((s.match(PODS) || []).map(w => w.replace(/s$/, '').replace('tonight', 'night'))));
+    const lateDay = pods.length === 2 && !pods.includes('morning') && !pods.includes('afternoon');   // "tonight at 7 in the evening"
+    const pod = pods.length === 1 ? pods[0] : lateDay ? 'evening' : null;
 
-    // "every N minutes|hours between A and B" (optionally on weekdays) -> a stepped cron window
-    let m = s.match(/\bevery (\d+) ?(minutes?|mins?|hours?|hrs?)\b.*?\b(?:between|from) (\d{1,2})(?::00)? ?(am|pm)? (?:and|to|-|until) (\d{1,2})(?::00)? ?(am|pm)?/);
+    // "every N minutes|hours between A and B" (optionally on some days) -> a stepped cron window
+    let m = s.match(/\bevery (\d+) ?(minutes?|mins?|hours?|hrs?)\b(.*?)\b(?:between|from) (\d{1,2})(?::00)? ?(am|pm)? (?:and|to|-|until) (\d{1,2})(?::00)? ?(am|pm)?(?![\d:])/);
     if (m) {
       const n = parseInt(m[1], 10), unitH = /^h/.test(m[2]);
-      let a = parseInt(m[3], 10), b = parseInt(m[5], 10);
-      if (m[4] === 'pm' && a < 12) a += 12; if (m[6] === 'pm' && b < 12) b += 12;
-      if (!m[6] && b < a && b < 12) b += 12;                 // "between 9 and 5" -> 9..17
+      let a = parseInt(m[4], 10), b = parseInt(m[6], 10);
+      if (m[5] === 'pm' && a < 12) a += 12; if (m[7] === 'pm' && b < 12) b += 12;
+      if ((m[5] === 'am' && a === 12) || (m[7] === 'am' && b === 12)) return null;   // to midnight is no hour of the same day
+      if (!m[7] && b < a && b < 12) b += 12;                 // "between 9 and 5" -> 9..17
       if (!(n > 0) || a > 23 || b > 23 || b < a) return null;
-      const dow = /\bweekdays?\b/.test(s) ? '1-5' : /\bweekends?\b/.test(s) ? '0,6' : '*';
+      const on = englishDays(s.replace(m[0], () => ' ' + m[3] + ' '));
+      if (!on || !harmless(on.rest.replace(/\bevery(?: day)?\b|\bdaily\b/g, ' '), true)) return null;
+      const dow = on.days.join() === '1,2,3,4,5' ? '1-5' : on.days.join() || '*';
       if (unitH) return { cron: '0 ' + a + '-' + b + '/' + n + ' * * ' + dow };
       if (n >= 60 || 60 % n !== 0) return null;
       return { cron: '*/' + n + ' ' + a + '-' + Math.max(a, b - 1) + ' * * ' + dow };
@@ -543,80 +632,124 @@
     // a schedule with an END or a START ("until friday", "starting monday", "for a week") has no cron form: it was saved
     // as the named day alone ("every day at 9am until friday" → Fridays only) or as forever — refuse (sweep 2026-10-02)
     if (/\buntil\b|\bstarting\b|\bbeginning\b|\bfrom (?:next |this )?(?:sun|mon|tue|wed|thu|fri|sat)|\bfor (?:a|an|one|two|three|\d+) (?:day|week|month|year)s?\b/.test(s)) return null;
-    if (/\bevery (\d+ )?(minutes?|mins?|hours?|hrs?|days?)\b/.test(s) && !/\bat\b|am\b|pm\b/.test(s)) return null;   // plain intervals are step 1's job
 
-    const times = englishTimes(s, partOfDay);
-    if (times == null) return null;
-    if (times.length > 1 && times.some(t => t.m !== times[0].m)) return null;   // "9:15 and 5:40" is not one cron line
-    const hour = times.length ? times.map(t => t.h).join(',') : String(partOfDay != null ? partOfDay : 9);
-    const minute = times.length ? String(times[0].m) : '0';
+    const read = englishTimes(s, pod);
+    if (read == null) return null;
+    const times = read.times, hours = Array.from(new Set(times.map(t => t.h)));
+    const words = times.length === 1 ? read.rest.replace(/\bfrom (?=\u0001(?! (?:to|till?|until|-|–)))/, '') : hours.length === 2 ? read.rest.replace(/\btwice /, '') : read.rest;
+    if (!times.length && /\bevery (\d+ )?(minutes?|mins?|hours?|hrs?|days?)\b/.test(s) && !/\bat\b/.test(s)) return null;   // plain intervals are step 1's job
+    if (times.some(t => t.m !== times[0].m)) return null;     // "9:15 and 5:40" is not one cron line
+    if (pods.length > 1 && !(lateDay && times.length === 1) && !(times.length > 1 && times.every(t => t.said))) return null;   // "every morning and evening at 8" saved the morning
+    // "mondays at 9am and fridays at 5pm" is two schedules: it saved both hours on both days
+    const order = (words.match(/\u0001|\b(?:weekdays?|weekends?|(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:days?)?)\b/g) || []).map(w => w === '\u0001' ? 'T' : 'D').join('');
+    if (hours.length > 1 && (/DT+D|TD+T/.test(order) || (/D/.test(order) && /\bevery day\b|\bdaily\b/.test(words) && !englishDays(words).range))) return null;
+    const hour = times.length ? hours.join(',') : String(pod != null ? PART_OF_DAY[pod] : 9);
+    const minute = times.length ? String(times[0].m) : '0', timed = times.length > 0;
+    const lateNight = pod === 'night' && times.some(t => t.h < 5);   // "friday night at 1" is on Saturday
+    const left = w => w.replace(/\u0001/g, ' ').replace(PODS, ' ');
 
-    // one-shots: tomorrow / today / tonight / next <day> / on <day> (singular, no "every")
+    // one-shots: tomorrow / today / tonight / next <day> / on <day> / <time> <day> (singular, no "every")
     const every = /\bevery\b|\bof (?:the|each) month\b|\bdaily\b|\bweekly\b|\bmonthly\b|\bweekdays\b|\bweekends\b|\b(mon|tues|wednes|thurs|fri|satur|sun)days\b/.test(s);
     if (!every) {
-      if (/\btomorrow\b/.test(s)) return { onceDayOffset: 1, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 };
-      if (/\b(today|tonight|this (morning|afternoon|evening))\b/.test(s)) return { onceDayOffset: 0, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1, strictToday: true };
-      for (const [re, d] of DOW_WORDS) if (re.test(s) && /\b(next|on|this)\b/.test(s)) return { onceDow: d, hour: parseInt(hour, 10), minute: parseInt(minute, 10), single: times.length <= 1 };
-      if (times.length === 1 && /^ ?(at )?\d/.test(s)) return { onceDayOffset: 0, hour: times[0].h, minute: times[0].m, single: true, rollToTomorrow: true };
+      const on = englishDays(words); if (!on) return null;
+      const several = on.range || on.names > 1, day = !several && on.names ? on.days[0] : null, first = /^ ?\u0001/.test(words);
+      const once = (o, gone, all) => several || times.length > 1 || !harmless(left(on.rest.replace(gone, ' ')), all) ? null : Object.assign({ hour: parseInt(hour, 10), minute: parseInt(minute, 10) }, o);
+      if (/\btomorrow\b/.test(s)) return lateNight ? null : once({ onceDayOffset: 1, sameDow: day }, /\btomorrow\b/, timed);
+      if (/\b(today|tonight|this (morning|afternoon|evening))\b/.test(s)) return once({ onceDayOffset: 0, sameDow: day }, pod ? /\blater\b|\btoday\b/g : /\btoday\b/, timed);
+      if (day != null && /\bnext week\b/.test(s)) return lateNight ? null : once({ onceDow: day, nextWeek: true }, /\bnext week\b/, timed);
+      if (on.days.length && (/\b(next|this|coming)\b/.test(s) || (/\bon\b/.test(s) && !on.range))) return lateNight ? null : once({ onceDow: day, today: /\bthis (?:sun|mon|tue|wed|thu|fri|sat)/.test(s) }, /\bcoming\b/, timed);
+      if (first && day != null) return lateNight ? null : once({ onceDow: day }, /$/, true);   // "9am monday" saved the next 9 o'clock
+      if (times.length === 1 && !on.days.length && !several && !/\b(?:mornings|afternoons|evenings|nights)\b/.test(s)) {
+        // "at 5pm to leave": what it is for says no day, unless one of its words does
+        const why = (left(on.rest).match(/ to (?!the ).+$/) || [''])[0];
+        if (why && !harmless(why, true)) return null;
+        return harmless(left(on.rest).replace(why, ' '), false) ? { hour: hours[0], minute: times[0].m, onceDayOffset: 0, rollToTomorrow: true } : null;
+      }
     }
 
     // two dates a month: "the 1st and 15th of every month"
-    m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)? and (?:the )?(\d{1,2})(?:st|nd|rd|th)? of (?:every|the|each) month\b/);
+    const rest = r => { const on = englishDays(r); return !!on && !on.days.length && !lateNight && harmless(left(r).replace(/\bevery\b/g, ' '), timed); };
+    m = words.match(/\b(\d{1,2})(?:st|nd|rd|th)? and (?:the )?(\d{1,2})(?:st|nd|rd|th)? of (?:every|the|each) month\b/);
     if (m) {
       const a = parseInt(m[1], 10), b = parseInt(m[2], 10);
-      if (!(a >= 1 && a <= 31 && b >= 1 && b <= 31) || a === b) return null;
+      if (!(a >= 1 && a <= 31 && b >= 1 && b <= 31) || a === b || !rest(words.replace(m[0], ' '))) return null;
       return { cron: minute + ' ' + hour + ' ' + Math.min(a, b) + ',' + Math.max(a, b) + ' * *' };
     }
     // monthly: "1st of every month", "on the 15th of the month", "first day of each month", "monthly on the 3rd"
-    m = s.match(/\b(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: day)? of (?:every|the|each) month\b/) ||
-      s.match(/\bmonthly on the (\d{1,2})(?:st|nd|rd|th)?\b/) || s.match(/\bevery month on the (\d{1,2})(?:st|nd|rd|th)?\b/);
-    const ordWord = s.match(/\b(first|second|third|fourth|fifth|tenth|fifteenth|twentieth)(?: day)? of (?:every|the|each) month\b/);
-    if (m || ordWord || /\bmonthly\b|\bevery month\b/.test(s)) {
+    m = words.match(/\b(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: day)? of (?:every|the|each) month\b/) ||
+      words.match(/\bmonthly on the (\d{1,2})(?:st|nd|rd|th)?\b/) || words.match(/\bevery month on the (\d{1,2})(?:st|nd|rd|th)?\b/);
+    const ordWord = words.match(/\b(first|second|third|fourth|fifth|tenth|fifteenth|twentieth)(?: day)? of (?:every|the|each) month\b/);
+    if (m || ordWord || /\bmonthly\b|\bevery month\b/.test(words)) {
       if (/\blast day\b/.test(s)) return null;               // cron has no "last day of month"; refuse, never guess
-      if (!m && !ordWord && /\b\d{1,2}(?:st|nd|rd|th)\b/.test(s)) return null;   // "the 15th monthly" saved the 1st: refuse, never guess
       const dom = m ? parseInt(m[1], 10) : ordWord ? ORD_WORDS[ordWord[1]] : 1;
       if (!(dom >= 1 && dom <= 31)) return null;
+      // what is left ("the 15th monthly", "the 1st, 10th and 20th of every month") was dropped without a word
+      if (!rest((m || ordWord ? words.replace((m || ordWord)[0], ' ') : words).replace(/\bmonthly\b|\bevery month\b/g, ' '))) return null;
       return { cron: minute + ' ' + hour + ' ' + dom + ' * *' };
     }
 
     // weekly shapes
-    let dows = [];
-    // a day RANGE ("monday-friday", "tue to thu", "monday through wednesday") is every day in it — it used to be read
-    // as its two ends ("monday-friday at 9am" saved Monday and Friday only, sweep 2026-10-02)
-    const DAY3 = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-    const range = s.match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]* ?(?:-|–|—|to|through|thru) ?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/);
-    if (range) {
-      const a = DAY3[range[1]], b = DAY3[range[2]];
-      if (a === b) return null;
-      for (let d = a; ; d = (d + 1) % 7) { dows.push(d); if (d === b) break; }
-      dows.sort((x, y) => x - y);
+    const on = englishDays(words); if (!on) return null;
+    const daily = /\bevery (?:single )?(?:day|morning|afternoon|evening|night)\b|\bdaily\b|\bevery \u0001/.test(words), weekly = /\bweekly\b|\bevery week\b/.test(words);
+    const unread = left(on.rest.replace(/\bevery (?:single |1 |one )?(?:day|week|morning|afternoon|evening|night)s?\b|\bdaily\b|\bweekly\b|\bevery\b/g, ' '));
+    if (on.days.length) {
+      if (!harmless(unread, timed)) return null;
+      let days = on.days;
+      if (lateNight && !daily) {
+        if (!/day nights?\b|\b(?:sun|mon|tue|wed|thu|fri|sat) nights?\b/.test(s) || times.some(t => t.h >= 5)) return null;
+        days = days.map(d => (d + 1) % 7).sort((x, y) => x - y);
+      }
+      return { cron: minute + ' ' + hour + ' * * ' + days.join(',') };
     }
-    else if (/\bweekdays?\b|\bmon-fri\b/.test(s)) dows = [1, 2, 3, 4, 5];
-    else if (/\bweekends?\b/.test(s)) dows = [0, 6];
-    else for (const [re, d] of DOW_WORDS) if (re.test(s)) dows.push(d);
-    if (dows.length) return { cron: minute + ' ' + hour + ' * * ' + dows.join(',') };
-    if (/\bweekly\b|\bevery week\b/.test(s)) return { cron: minute + ' ' + hour + ' * * 1' };
-    if (/\bevery (day|morning|afternoon|evening|night)\b|\bdaily\b|\bnightly\b|\bevery \d+(?::\d\d)? ?(am|pm)\b/.test(s)) return { cron: minute + ' ' + hour + ' * * *' };
-    if (times.length && /\bevery\b/.test(s) && !/\bevery (\d+ )?(minutes?|hours?|weeks?|months?)\b/.test(s)) return { cron: minute + ' ' + hour + ' * * *' };
+    if (weekly) return harmless(unread, false) ? { cron: minute + ' ' + hour + ' * * 1' } : null;
+    if (daily) return harmless(unread, timed) ? { cron: minute + ' ' + hour + ' * * *' } : null;
+    // "every" and a time, and no day anybody knows ("every wendesday at 9am", "every working day at 9am" saved every day)
+    if (timed && /\bevery\b/.test(words) && harmless(unread, false)) return { cron: minute + ' ' + hour + ' * * *' };
     return null;
   }
   // a one-shot "tomorrow at 9" / "next friday at 3pm" -> the absolute instant on that local wall-clock date.
   function englishOnceAt(e, now, zone) {
-    if (!e.single) return null;
+    // the day is counted on the calendar: 24 hours on is another day beside a clock change (12-24)
+    const lf = localFieldsOf(now, zone), today = localDow(now, zone);
     let offset = e.onceDayOffset;
     if (e.onceDow != null) {
-      const today = localDow(now, zone);
-      offset = (e.onceDow - today + 7) % 7 || 7;              // "next/on friday" never means today
+      offset = (e.onceDow - today + 7) % 7 || (e.today ? 0 : 7);   // "next/on friday" never means today, "this friday" does while its hour is ahead
+      if (e.nextWeek) {
+        if (!today || !e.onceDow) return null;               // whether a week begins on Sunday or on Monday nobody said
+        offset = 7 - today + e.onceDow;
+      }
     }
     for (let tries = 0; tries < 2; tries++) {
-      const lf = localFieldsOf(now + offset * DAY, zone);
-      const spec = parseCronExpression(e.minute + ' ' + e.hour + ' ' + lf.day + ' ' + lf.month + ' *');
+      const day = new Date(Date.UTC(lf.year, lf.month - 1, lf.day + offset));
+      if (e.sameDow != null && day.getUTCDay() !== e.sameDow) return null;   // "tomorrow, monday" said on a Thursday
+      const spec = parseCronExpression(e.minute + ' ' + e.hour + ' ' + day.getUTCDate() + ' ' + (day.getUTCMonth() + 1) + ' *');
       const at = spec ? nextCronFireAt(spec, now, zone) : null;
       if (at != null && at - now <= (offset + 1) * DAY + HOUR) return at;
-      if (!e.rollToTomorrow || tries) return null;           // "today at 5pm" after 5pm is refused, not moved
-      offset = 1;
+      if (!(e.rollToTomorrow || (e.today && !offset)) || tries) return null;   // "today at 5pm" after 5pm is refused, not moved
+      offset = e.today ? 7 : 1;
     }
     return null;
+  }
+
+  // the instant a wall clock in `zone` shows y-mo-d h:min. An hour that comes twice is the first one, one the clock skips is as much later
+  function wallInstant(y, mo, d, h, min, zone) {
+    if (!zone) return new Date(y, mo - 1, d, h, min).getTime();
+    const want = Date.UTC(y, mo - 1, d, h, min);
+    const off = t => { const f = localFieldsOf(t, zone); return Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute) - t; };
+    const a = want - off(want - DAY), b = want - off(want + DAY);
+    return a + off(a) !== want && b + off(b) === want ? b : a;
+  }
+  // "2027-01-15 09:00", also "… at 9am", "… 14.30": the date first, then one clock time. A day the month does not have is no date
+  // (30 February was saved as 2 March). ms, or null
+  function typedDateAt(raw, zone) {
+    const y = +raw.slice(0, 4), mo = +raw.slice(5, 7), d = +raw.slice(8, 10), tail = raw.slice(10), day = new Date(Date.UTC(y, mo - 1, d));
+    if (day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return null;
+    if (/(?:\dz|\b(?:utc|gmt|[ecmp][sd]t)|\d ?[+-](?:0\d|1[0-4]):?[0-5]\d)$/i.test(tail)) { const t = Date.parse(raw); return isNaN(t) ? null : t; }
+    const clock = tail.match(/^(?:T|[ ,]+)(\d{1,2}):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?$/i);
+    if (clock) return +clock[1] < 24 || (+clock[1] === 24 && !+clock[2]) ? wallInstant(y, mo, d, +clock[1], +clock[2], zone) + (+clock[3] || 0) * 1000 : null;
+    const s = plainWords(tail), pods = s.match(PODS) || [], read = pods.length > 1 ? null : englishTimes(s, pods.length ? pods[0].replace(/s$/, '') : null), on = read && englishDays(read.rest);
+    if (!/^[ ,]/.test(tail) || !on || read.times.length !== 1 || on.days.some(x => x !== day.getUTCDay()) || !harmless(on.rest.replace(/\u0001/g, ' ').replace(PODS, ' '), false)) return null;
+    return pods.length && read.times[0].h < 5 ? null : wallInstant(y, mo, d, read.times[0].h, read.times[0].m, zone);
   }
 
   /* parseSchedule(str, now, opts?) — turn a human string into a tagged schedule, or null if unparseable.
@@ -637,7 +770,7 @@
     // 1. INTERVAL — "every <N> <unit>" (N optional => 1, e.g. "every hour"). Minute-granular: m/h/d only.
     let m = lower.match(/^every\s+(?:(\d+)\s*)?([a-z]+)$/);
     // a non-unit word ("every friday", "every morning") is not an interval — it falls through to step 5
-    if (m && !m[1] && !normalizeUnit(m[2])) m = null;
+    if (m && !normalizeUnit(m[2])) m = null;
     if (m) {
       const n = m[1] ? parseInt(m[1], 10) : 1;
       const u = normalizeUnit(m[2]);
@@ -652,19 +785,22 @@
     if (m) {
       const n = parseInt(m[1], 10);
       const u = normalizeUnit(m[2]);
-      if (!u || n <= 0) return null;
-      const runAt = now + n * UNIT_MS[u];
-      return { kind: 'once', runAt: runAt, display: 'once at ' + iso(runAt) };
+      if (u && n <= 0) return null;
+      const runAt = now + n * UNIT_MS[u];                     // ("9am" and "0900 daily" are no length: step 5 reads them)
+      if (u) return { kind: 'once', runAt: runAt, display: 'once at ' + iso(runAt) };
     }
 
     // 3. ONCE (absolute) — an ISO-8601-ish timestamp.
-    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-      const t = Date.parse(raw);
-      if (!isNaN(t)) return { kind: 'once', runAt: t, display: 'once at ' + iso(t) };
+    //    A date alone is no time (midnight in London is the evening before in New York), and it is read in the zone asked for.
+    const zone = tz || (opts.defaultTz && isValidTz(opts.defaultTz) ? String(opts.defaultTz) : null);
+    if (/^\d{4}-\d{2}-\d{2}(?!\d)/.test(raw)) {
+      const t = typedDateAt(raw, zone);
+      return t == null ? null : { kind: 'once', runAt: t, display: 'once at ' + iso(t) };
     }
 
-    // 4. CRON — deterministic 5-field subset: numeric fields with *, lists, ranges, and steps.
-    const cron = parseCronExpression(raw);
+    // 4. CRON — deterministic 5-field subset: numeric fields with *, lists, ranges, and steps; months and days by name too ("30 8 * * MON" saved 9:00).
+    const named = lower.match(/^([\d*,\/-]+(?:\s+[\d*,\/-]+){2})\s+(\S+)\s+(\S+)$/);
+    const cron = parseCronExpression(!named ? raw : named[1] + ' ' + named[2].replace(/[a-z]+/g, w => ('janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(w) / 3 + 1) || w) + ' ' + named[3].replace(/\b(?:sun|mon|tue|wed|thu|fri|sat)\b/g, w => DAY3[w]));
     if (cron) {
       if (tz != null) cron.tz = tz;                         // attach the (already-validated) IANA tz
       if (nextCronFireAt(cron, now, tzFor(cron, null)) != null) return cron;
@@ -672,7 +808,7 @@
 
     // 5. PLAIN ENGLISH — "every day at 7am", "weekdays at 9", "tomorrow at 9am" (see englishSchedule above).
     //    opts.defaultTz is the host zone a one-shot wall-clock time is read in when no tz was given.
-    const e = englishSchedule(raw);
+    const e = named ? null : englishSchedule(raw);
     if (e) {
       if (e.interval) return { kind: 'interval', minutes: e.interval, display: 'every ' + humanDuration(e.interval * MIN) };
       if (e.cron) {
@@ -681,8 +817,7 @@
         if (tz != null) c.tz = tz;
         return nextCronFireAt(c, now, tzFor(c, null)) != null ? c : null;
       }
-      const zone = tz || (opts.defaultTz && isValidTz(opts.defaultTz) ? String(opts.defaultTz) : 'UTC');
-      const at = englishOnceAt(e, now, zone);
+      const at = englishOnceAt(e, now, zone || 'UTC');
       if (at != null && at > now) return { kind: 'once', runAt: at, display: 'once at ' + iso(at) };
     }
 
@@ -760,7 +895,8 @@
      ENABLED job it decides: fire now / skip-as-caught-up / leave alone, and what next-fire to persist.
        fire    : [{ jobId, scheduledFor }]               the jobs to launch this tick
        skipped : [{ jobId, reason, scheduledFor }]       stale recurring jobs fast-forwarded (no backlog)
-       next    : [{ jobId, nextAt, prevAt }]             the advanced next-fire to persist (advance-before-run)
+       next    : [{ jobId, nextAt, prevAt, clock? }]     the advanced next-fire to persist (advance-before-run); clock: this job was
+                                                         written under a wrong clock ('moved' | 'kept', cron-store setNext puts it right)
        cut     : [{ jobId, runId, claimedAt }]           one-shots whose holder died after handing the work to an outside agent: the
                                                          host settles each (cron-store markInterrupted), never fires it again
      The host (index.js) applies this: persist `next`, then launch `fire`, emitting cron.* events.
@@ -778,6 +914,12 @@
     // genuinely-running one-shot across a restart.
     if (job.heartbeatAt != null && now - job.heartbeatAt < limits.heartbeatStaleMs) return true;   // fresh (or future-stamped) heartbeat → in-flight → not due
     return now - job.fireClaim < limits.maxRunMs;   // heartbeat stale (holder crashed — beats stopped): a fresh (or future-stamped) claim → in-flight → not due
+  }
+  /* Was this repeating job written while the clock stood AHEAD? The proof is a time the station itself wrote down that lies past now: when its
+     last run ended, or when its next time was set (plannedAt; when it was created, if nobody set one since). A next time that is merely far
+     away proves nothing: monthly and yearly schedules, a back-off, one the person moved. */
+  function aheadOfClock(job, now) {
+    return [job.lastRunAt, job.plannedAt || job.createdAt].some(function (t) { return !!t && Date.parse(t) > now + REWIND_SLACK_MS; });
   }
   function planTick(jobs, now, opts) {
     now = now || 0;
@@ -816,17 +958,17 @@
       }
 
       const dueAt = dueAtOf(job, now, defaultTz);
-      /* CLOCK REWOUND (sweep/autonomy 2026-10-20): a recurring job that last ran in the FUTURE was advanced by a wall
+      /* CLOCK REWOUND (sweep/autonomy 2026-10-20): a recurring job written in the FUTURE was advanced by a wall
          clock that jumped ahead and was then corrected back — its nextRunAt is a period past a time that never
-         happened, and waiting for it silenced the routine for the whole jump. Re-anchor from the real now (no fire). */
-      if (isRecurring(sched) && job.lastRunAt && dueAt != null && dueAt > now) {
-        const lr = Date.parse(job.lastRunAt);
-        if (isFinite(lr) && lr > now + REWIND_SLACK_MS) {
-          const re = sched.kind === 'interval' ? now + periodMs(sched) : nextRecurringAt(sched, now, defaultTz);
-          if (re != null && isFinite(re) && re < dueAt) next.push({ jobId: job.id, nextAt: re, prevAt: dueAt });
-          continue;
-        }
+         happened, and waiting for it silenced the routine for the whole jump. Re-anchor from the real now (no fire).
+         The last run's end alone missed a run that ended after the correction, and a job moved on without a run (12-24). */
+      const rewound = isRecurring(sched) && aheadOfClock(job, now);
+      if (rewound && dueAt != null && dueAt > now) {
+        const re = sched.kind === 'interval' ? now + periodMs(sched) : nextRecurringAt(sched, now, defaultTz);
+        if (re != null && isFinite(re)) next.push(re < dueAt ? { jobId: job.id, nextAt: re, prevAt: dueAt, clock: 'moved' } : { jobId: job.id, nextAt: dueAt, prevAt: dueAt, clock: 'kept' });
+        continue;
       }
+      const planned = function (nextAt) { return rewound ? { jobId: job.id, nextAt: nextAt, prevAt: dueAt, clock: 'kept' } : { jobId: job.id, nextAt: nextAt, prevAt: dueAt }; };
       if (dueAt == null || isNaN(dueAt) || dueAt > now) continue;   // not due yet (or no computable fire)
 
       if (sched.kind === 'once') {
@@ -852,7 +994,7 @@
              PERMANENTLY (+backoff per transient failure, compounding forever; the header's own no-walk
              promise). retryAnchorAt (stamped by the backoff, cleared on terminal settlement) preserves
              the occurrence the schedule had already advanced to; the interval advances from IT. */
-          const ra = job.retryAnchorAt ? Date.parse(job.retryAnchorAt) : NaN;
+          const ra = job.retryAnchorAt && !rewound ? Date.parse(job.retryAnchorAt) : NaN;
           const anchor = isFinite(ra) ? ra : dueAt;
           nextAt = anchor > now ? anchor : anchor + (Math.floor((now - anchor) / p) + 1) * p;
         } else {
@@ -860,7 +1002,7 @@
         }
         if (nextAt == null || !isFinite(nextAt)) continue;   // a NaN advance would throw iso(NaN) out of the whole tick
         fire.push({ jobId: job.id, scheduledFor: dueAt });
-        next.push({ jobId: job.id, nextAt: nextAt, prevAt: dueAt });
+        next.push(planned(nextAt));
       } else {
         // stale missed run: fast-forward to the next FUTURE occurrence (at-most-one catch-up, never a
         // backlog burst) — then the job's MISFIRE POLICY decides whether the missed occurrence still runs
@@ -870,14 +1012,14 @@
           const p = periodMs(sched);
           if (!(p > 0)) continue;                    // NaN-safe (see the on-time branch)
           // same retry re-anchor as the on-time branch above — a stale backoff instant is not the schedule
-          const ra = job.retryAnchorAt ? Date.parse(job.retryAnchorAt) : NaN;
+          const ra = job.retryAnchorAt && !rewound ? Date.parse(job.retryAnchorAt) : NaN;
           const anchor = isFinite(ra) ? ra : dueAt;
           nextAt = anchor > now ? anchor : anchor + (Math.floor((now - anchor) / p) + 1) * p;   // smallest k with anchor + k*p > now
         } else if (isRecurring(sched)) {
           nextAt = nextRecurringAt(sched, now, defaultTz);
         }
         if (nextAt == null || !isFinite(nextAt)) continue;   // NaN-safe (see the on-time branch)
-        next.push({ jobId: job.id, nextAt: nextAt, prevAt: dueAt });
+        next.push(planned(nextAt));
         if (misfirePolicy(job) === 'fire_once') {
           // the backlog collapses to ONE catch-up run: advance-before-run still persists the FUTURE
           // nextRunAt above, so a crash mid-catch-up never re-fires and there is never a burst.
@@ -915,6 +1057,7 @@
     parseSchedule: parseSchedule,
     nextFireAt: nextFireAt,
     onceAt: onceAt,
+    ZONE_WORD: ZONE_WORD,
     planTick: planTick,
     claimLive: claimLive,
     dueJobs: dueJobs,

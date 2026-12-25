@@ -169,6 +169,7 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   const failed = code => res({ view: { ok: false, stages: [], usd: 0.01 }, runs: [{ runId: 'r2', dockId: a.bays[1], agentId: 'ag', reason: 'error', failureCode: code, usd: 0 }, { runId: 'r1', dockId: a.bays[0], agentId: 'ag', reason: 'done', usd: 0.01 }] });
   A.ok(/has no desk in this room, so this job did not finish cleanly and was not put in the OUTBOX\. Add the desk, then send it again\./.test(failed('capability_denied')) && !/often works/.test(failed('capability_denied')), 'a missing desk is named, with what to do — ' + failed('capability_denied'));
   A.ok(/, so this job did not finish cleanly and was not put in the OUTBOX\. Sending it again often works\./.test(failed('provider_failure')) && !/desk/.test(failed('provider_failure')), 'any other failed step keeps its words — ' + failed('provider_failure'));
+  A.ok(/not put in the OUTBOX\. Set your spending limits again in SETTINGS › USAGE, then send it again\./.test(failed('spend_limits_unread')) && !/often works/.test(failed('spend_limits_unread')), 'saved limits that could not be read: sending it again never helps — ' + failed('spend_limits_unread'));
   // build.js keeps what the sample answered
   const run = build.slice(build.indexOf('  function finRunSample(c, options = {}) {'), build.indexOf('  function finStopSample() {'));
   A.ok(run.length > 200 && run.length < 6000, 'sliced finRunSample (' + run.length + ' chars)');

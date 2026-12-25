@@ -1822,12 +1822,30 @@ function fakeDriver() {
       A.ok(/error response, not the content/.test(out.content), 'and warns that the body is the error page');
       A.eq(out.isError, true, 'a rejected navigation is not successful work');
       const readPage = B403.tools.find(t => t.name === 'browser.get_text');
-      for (const bad of [{status:204},{status:205},{status:302},{status:401},{status:404},{status:503},{status:0,failure:'connection lost'}]) {
+      for (const bad of [{status:204},{status:205},{status:302},{status:503},{status:0,failure:'connection lost'}]) {
         statusDriver.lastResponse = () => bad;
         const nav = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});
         const body = await readPage.run({}, {});
         A.ok(nav.isError && body.isError && !body.content.includes('Example page text') && !/^read \d/.test(body.summary),
           'never credit an error document as a successful page read: '+JSON.stringify(bad));
+      }
+      // A 401/403/404 can still show a page (0.16 gave it): the number and the warning first, then its text. It stays a failed read.
+      const hands = makeBrowserTools({ driver: statusDriver, handoff: { request: async () => ({}) } });
+      const pageWas = statusDriver.getText;
+      for (const status of [401,403,404]) {
+        statusDriver.lastResponse = () => ({status});
+        const nav = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});
+        const body = await readPage.run({}, {});
+        A.ok(nav.isError && body.isError && nav.summary === 'navigation failed ' + status && body.summary === 'read failed ' + status, 'an error page is never credited as a successful page read: ' + status);
+        A.ok(!/could not load/.test(nav.content) && nav.content.indexOf('HTTP ' + status) > 0 && /browser\.get_text/.test(nav.content), 'the navigation says the number and that there is text: ' + nav.content);
+        A.ok(body.content.indexOf('HTTP ' + status) > 0 && body.content.indexOf('error response, not the content') < body.content.indexOf('Example page text'), 'the read gives the warning first and then the text of the page: ' + status);
+        statusDriver.challengeStatus = async () => ({ challenged: false, authWall: 'login', authSignal: 'a password field' });
+        A.ok(/browser\.need_human \{reason:"login"\}/.test((await hands.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {})).content), 'a sign-in page under ' + status + ' names the way to hand the browser over');
+        delete statusDriver.challengeStatus;
+        statusDriver.getText = async () => ' ';
+        const none = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {}), noText = await readPage.run({}, {});
+        A.ok(/could not load/.test(none.content) && /^Cannot read this page/.test(noText.content), 'one that shows nothing did not load: ' + status);
+        statusDriver.getText = pageWas;
       }
       statusDriver.lastResponse = () => ({status:304});
       const cached = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});

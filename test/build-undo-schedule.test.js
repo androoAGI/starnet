@@ -21,7 +21,7 @@ function fixture() {
   s.job = (id, over) => ({ id, name: 'Weekly digest', agentId: 'orion', dockId: w.line(key).steps[0].id, runsLine: true, enabled: true, state: 'scheduled', prompt: 'Summarize the notes.', ...over });
   s.tie = () => { s.jobs = Edit.bind(s.jobs, read, plan); A.ok(s.jobs.every(j => j.workflowBinding), 'fixture: the schedules are tied to the steps as they are'); };
   s.jobs = [];
-  const ctx = vm.createContext({ console, Array, Infinity, Math, String, cv: null, floaters: [], sfxVanish() {}, sfxLand() {}, pushFlash() {}, floatAt: (at, text) => s.floats.push(text), finApi: p => p,
+  const ctx = vm.createContext({ console, Array, Infinity, Math, String, cv: null, tool: 'place', floaters: [], sfxVanish() {}, sfxLand() {}, pushFlash() {}, floatAt: (at, text) => s.floats.push(text), finApi: p => p,
     // the station knows a changed floor only once its plan has arrived
     opts: { world: { syncPlan: async () => { s.synced = { plan: plan(), station: w.st.serialize() }; } } },
     fetch: async url => { s.asked++; if (s.fail) throw new Error('down'); A.eq(url, '/api/cron', 'it asks for the schedules'); return { ok: true, json: async () => ({ jobs: s.jobs.map(j => ({ ...j, ...Scheduler.waitRow({ waits: Edit.waitsFor(() => s.synced.plan, () => s.synced.station) }, j) })) }) }; },

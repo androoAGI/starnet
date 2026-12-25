@@ -101,6 +101,42 @@ const RemoteSessions = (() => {
     return true;
   }
 
+  /* ANOTHER WINDOW'S RUN IN THE CHAT ON SCREEN. A run's events go to the window that sent it, and the list above names a phone's runs
+     only: a second window stood at the question and never showed the reply. The station's live runs tell (GET /api/state/snapshot, which
+     the station link reads every 30 s and an opened chat asks for at once): a run in this chat whose start this page never heard is looked
+     at every 4 s, and once the station lists it no more its reply is read in quietly, as a phone's is. */
+  const heard = new Set();        // runIds whose start reached this page: it follows those itself. Kept from the moment this script is there, not from init(): a slow first load can miss that
+  if (hasU()) U.bus.on('agent.run.start', p => { if (p && p.runId) heard.add(p.runId); });
+  let abroad = null, looking = null, opened = '';
+  function seen(snap) {
+    const id = hasWS() && Workstreams.activeId ? Workstreams.activeId() : null, ws = id && Workstreams.get(id);
+    if (!ws || ws.conversationMode === 'group' || !snap || !Array.isArray(snap.runs) || !hasChat() || !Chat.refreshFromStation) return;
+    if (hasCh() && Channels.runIdOf && Channels.runIdOf(id)) heard.add(Channels.runIdOf(id));   // the run this page is showing now
+    const was = abroad && abroad.id === id ? abroad.runs.filter(r => !heard.has(r)) : [], last = (ws.history || [])[(ws.history || []).length - 1];
+    const runs = snap.runs.filter(r => r && r.runId && r.streamId === id && !r.internal && !heard.has(r.runId)).map(r => r.runId);
+    // (a chat opened on a question without a reply, and no run: it ended between the two reads)
+    const over = was.some(r => !runs.includes(r)) || (opened === id && !runs.length && !!last && last.role === 'user' && !(hasCh() && Channels.isBusy(id)));
+    abroad = runs.length ? { id: id, runs: runs } : null; opened = '';
+    if (over) { Chat.refreshFromStation(ws); if (typeof NeedsYou !== 'undefined' && NeedsYou.readQuestions) NeedsYou.readQuestions(); }
+    if (runs.length && Chat.restoreTaskQuestion) Chat.restoreTaskQuestion(ws, true);   // its question may be answered there: the keys here leave
+    if (runs.length && !looking) looking = setTimeout(() => { looking = null; look(); }, 4000);
+  }
+  async function look(ws) {
+    if (ws) opened = ws.id;
+    const snap = await getJson('/api/state/snapshot');   // no answer: the link's next read tells
+    if (snap && hasChat() && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); else seen(snap);
+    return snap;
+  }
+  /* A QUESTION THAT RUN STILL WAITS ON (0.17.0, two windows by hand). Offered here as if the run were over, the answer began a second run
+     that waited for the first. The station's list of open asks carries it (index.js handleStateSnapshot): it is shown as that run's own card
+     and answered through its own door (chat.js reconcileBackgroundAsks, clarifyRow), and the window that asked is told. */
+  function asks(row) {
+    const ws = row && row.tool === 'brief.ask' && row.argsSummary && row.streamId && !heard.has(row.runId) && hasWS() && Workstreams.get(row.streamId);
+    return !!ws && ws.conversationMode !== 'group';
+  }
+  const live = id => !!(abroad && abroad.id === id);   // a run of another window goes on in this chat (the one on screen)
+  async function asking(id) { const snap = await look(); return !!(snap && Array.isArray(snap.prompts) && snap.prompts.some(p => p && p.streamId === id && asks(p))); }
+
   async function sync(withBackfill) {
     if (!hasWS()) return;
     if (syncing) { again = true; return; }
@@ -145,9 +181,9 @@ const RemoteSessions = (() => {
     }
     setTimeout(() => { sync(true); }, 1800);   // after the save load + rail settle (autosessions runs at 1400)
   }
-  function reset() { if (timer) { clearTimeout(timer); timer = null; } busyMine.clear(); settled.clear(); }
+  function reset() { if (timer) { clearTimeout(timer); timer = null; } if (looking) { clearTimeout(looking); looking = null; } abroad = null; opened = ''; busyMine.clear(); settled.clear(); }
 
-  return { init, reset, _internals: { applyRun, sync, titleOf } };
+  return { init, reset, look, seen, asks, asking, live, _internals: { applyRun, sync, titleOf } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { RemoteSessions };

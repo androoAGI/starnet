@@ -124,7 +124,7 @@
   wrap.append(button);bar.append(menu);wrap.classList.add('gd-agent-enhanced');watchFit(menu);
   source.setAttribute('data-gd-agent-source','');source.setAttribute('aria-hidden','true');source.tabIndex=-1;
   function close(focus=false) {
-    menu.hidden=true;menu.inert=true;button.setAttribute('aria-expanded','false');
+    menu.hidden=true;menu.inert=true;button.setAttribute('aria-expanded','false');wrap.removeAttribute('data-no-tip');
     if(focus)button.focus();
   }
   function rows(){return Array.from(menu.querySelectorAll('button:not(:disabled)'));}
@@ -138,7 +138,10 @@
     Array.from(source.options).forEach(option=>{
       const row=document.createElement('button');row.type='button';row.className='gd-agent-option';
       row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));
-      row.textContent=option.textContent;row.dataset.value=option.value;row.disabled=option.disabled;
+      const name=document.createElement('span');name.textContent=option.textContent;
+      // The @ list's row: the agent's portrait, its name in its suit colour.
+      if(typeof GroupChat!=='undefined'&&GroupChat.portrait){row.append(GroupChat.portrait({id:option.value},28,32));name.style.color=GroupChat.colorOf(option.value);}
+      row.append(name);row.dataset.value=option.value;row.disabled=option.disabled;
       row.addEventListener('click',()=>choose(option.value));
       menu.append(row);
     });
@@ -155,7 +158,7 @@
   }
   function open(last=false) {
     render();if(button.disabled)return;
-    menu.hidden=false;menu.inert=false;button.setAttribute('aria-expanded','true');
+    menu.hidden=false;menu.inert=false;button.setAttribute('aria-expanded','true');wrap.setAttribute('data-no-tip','');   // its note never lies on the open list
     const items=rows();
     (last?items.at(-1):items.find(row=>row.getAttribute('aria-selected')==='true')||items[0])?.focus();
   }

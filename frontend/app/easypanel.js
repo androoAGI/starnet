@@ -32,9 +32,9 @@ const EasyPanel = (() => {
     'LIVE DOCTOR': ['target', 'Test that it all works'],
     'ABOUT': ['book', 'What StarNet is'],
     // SETTINGS › LOOK & SOUND
-    'PHOSPHOR THEME': ['sun', 'Your station’s colour'],
+    'COLOUR': ['sun', 'Your station’s colour'],
     'SCREEN STYLE': ['monitor', 'CREW and COMMS'],
-    'CUSTOM PHOSPHOR': ['sliders', 'Mix your own colour'],
+    'CUSTOM COLOUR': ['sliders', 'Mix your own colour'],
     'ROOM LIGHTING': ['moon', 'How bright rooms are'],
     'BACKDROP': ['globe', 'The view outside'],
     'DISPLAY': ['monitor', 'Text size and hints'],

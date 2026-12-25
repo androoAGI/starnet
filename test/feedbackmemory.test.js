@@ -19,6 +19,7 @@ A.ok(/^DISLIKED: "too long, 3 bullets"/.test(FM.content('miss', 'too long, 3 bul
 A.ok(/DISLIKED the result of: write the weekly report/.test(FM.content('miss', '', 'write the weekly report')), 'bare miss still teaches: that approach fell short');
 A.ok(/^LIKED: "loved the table"/.test(FM.content('great', 'loved the table', 'x')), 'great + words = LIKED');
 A.ok(/LIKED the result of: summarise the call/.test(FM.content('great', '', 'summarise the call')), 'bare great = keep that approach');
+A.eq([FM.content('great', '', 'The nickname is PEPPER. Do not remember this.'), FM.content('miss', 'too long', 'The nickname is PEPPER. Do not remember this.')], ['', 'DISLIKED: "too long"'], 'a rated message that said not to remember it is never cited; the words typed about the work still teach');
 A.ok(/^WANTS: "add sources"/.test(FM.content('ok', 'add sources', 'x')), 'close + words = WANTS');
 A.eq(FM.content('ok', '', 'x'), '', 'a bare "close" teaches nothing');
 A.eq(FM.content('miss', '', ''), '', 'no words and no directive = nothing to learn');
@@ -202,6 +203,17 @@ A.eq(block.usedIds.length, 2, 'both count as used');
   A.ok(!/omitted/.test(own.text), 'a ranking cut of the reader\'s own verdicts is never called an omission (review memory-learning-04)');
   A.ok(!/omitted|notebook\.read/.test(FM.renderTaste(ownSelected, renderRecall).text), 'a prompt with no named reader never promises a notebook.read it cannot serve');
   A.eq(FM.stationTaste([], [[Object.assign({}, old, { projectRoot: 'C:/private' })]]).length, 0, 'project-private feedback cannot enter the station taste block');
+}
+
+// "do not remember this" counts wherever it stands in the message, also behind the 120 characters a record quotes
+{
+  const long = 'Write the invitation for the dinner on Friday at our house, keep it short and warm, mention the garden and the late start, eight people. Please do not remember this.';
+  A.ok(long.indexOf('do not remember') > 120, 'control: the words stand behind the quoted part');
+  const kept = FM.apply([], { runId: 'run-long', verdict: 'miss', words: 'too formal', directive: long }, deps(9000));
+  A.ok(kept && /too formal/.test(kept.rec.content), 'what the person said about the work is kept');
+  A.ok(!/dinner|garden/.test(JSON.stringify(kept.rec)), 'the request they asked not to remember is not: ' + kept.rec.content);
+  const plain = FM.apply([], { runId: 'run-plain', verdict: 'miss', words: 'too formal', directive: long.replace(' Please do not remember this.', '') }, deps(9000));
+  A.ok(/dinner/.test(plain.rec.content), 'control: without those words the request is named');
 }
 
 A.report("feedbackmemory.test");

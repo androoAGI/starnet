@@ -122,7 +122,7 @@ html body.vx:not(.hud-mode) #screen-game #topbar #tb-actions {
 }
 /* Keep legacy pause recovery out of the instruments. Phones already float this above the view. */
 html body.vx:not(.hud-mode) #screen-game #topbar #automation-resume:not([hidden]) {
-  border-radius: 18px; border: 0; color: var(--vx-core);
+  border-radius: 18px; border: 0; color: var(--vx-core); font-size: 15px;   /* the size of the top bar's other words */
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   &:is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
   @media (min-width: 1001px) { margin-right: 14px; min-height: 30px; }

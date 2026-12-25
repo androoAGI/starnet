@@ -395,7 +395,7 @@ const WorldModel = (() => {
      Adding one here is the whole job: give it a recipe in stationbake's HULL_RECIPES and it appears
      in the REFIT SURFACE palette's HULL target automatically. */
   const HULL_MATERIALS = {
-    station:   { label: 'STATION',   suggest: null,     blurb: 'riveted hull plate — the shell you launched with' },
+    station:   { label: 'STATION',   suggest: null,     blurb: 'riveted hull plate — the exterior you launched with' },
     monocoque: { label: 'MONOCOQUE', suggest: 'bone', blurb: 'large inset alloy panels with recessed joints and protected edge rails' },
     timber:    { label: 'TIMBER',    suggest: 'walnut', blurb: 'stacked log courses — the cabin' },
     clapboard: { label: 'CLAPBOARD', suggest: 'ash',    blurb: 'lapped siding boards — the farmhouse' },
@@ -492,7 +492,7 @@ const WorldModel = (() => {
   const rectsHit = (a, b) => a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2; // inclusive: shares a tile
   const inRect = (r, x, y) => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2;
   const clone = o => JSON.parse(JSON.stringify(o));
-  const pad2 = n => String(n).padStart(2, '0');
+  const pad2 = n => String(n).padStart(2, '0'); const freePlaces = (d, id) => { const freed = new Set((d.props || []).filter(p => p.agentId === id).map(p => p.id)); if (freed.size) for (const p of d.props) { if (freed.has(p.id)) { delete p.agentId; delete p.homeBay; } if (freed.has(p.id) || freed.has(p.deskId)) delete p.deskId; } };   // nothing in this layout belongs to that agent any more
 
   /* STATION IDENTITY (2026-08-07 conveyor audit). `meta.createdAt` is the station's DURABLE ID: the
      REFIT one-shots (first ride, ORDERS, the finish-the-line registry) namespace their localStorage
@@ -501,7 +501,7 @@ const WorldModel = (() => {
      string 'default' and every "per-station" latch global. Stamped once at creation, backfilled once
      on migrate for docs saved before this existed, and never touched again. Injectable so tests and
      any future importer stay deterministic. */
-  function stationId() { return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 1; }
+  function stationId() { return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 1; }   let idStart = { of: 0, from: 0 };   // where THIS WINDOW's new ids start (startHistory), kept by station and not by copy: whatever is planned on a copy of the floor and then done on the floor itself gets the same ids
   /* SAVE VERSION. 2 (2026-09-28, the conveyor-links plan): the doc carries `links` — the explicit machine-to-machine
      connections its belts make (Pipeline.deriveLinks). Belts stay in the save, so an older build that opens a v2 save
      still routes by tiles; this build re-derives the links from the belts on load, so a save an older build edited
@@ -1065,7 +1065,7 @@ const WorldModel = (() => {
     migrate(doc);
     let seq = 0;
     const subs = [];
-    const undoStack = [], redoStack = [];
+    const undoStack = [], redoStack = []; const idFrom = () => (idStart.of === doc.meta.createdAt ? idStart.from : 0), newNid = () => { doc._nid = Math.max(doc._nid, idFrom()); return doc._nid++; };   // a new thing's number: right after the last one, never before this window's start
 
     /* ---------- LINKS (the conveyor-links plan, phase A, 2026-09-28) ----------
        doc.links = the floor's explicit machine-to-machine connections (Pipeline.deriveLinks), in world tiles. Until the
@@ -1099,7 +1099,7 @@ const WorldModel = (() => {
       if (Array.isArray(doc.links) && typeof P.reconcileLinks === 'function') {
         // PHASE B: the floor's links are what the Commander built — keep every one the floor still stands behind, drop
         // what an edit broke (its belt stays, loose), and link each loose run that joins two machines
-        try { links = P.reconcileLinks({ props, belts, links: doc.links }).links; } catch (e) { links = doc.links; }
+        try { links = P.reconcileLinks({ props, belts, links: doc.links, idFrom: idFrom() }).links; } catch (e) { links = doc.links; }
       } else try {
         // a floor that never had links (a v1 save, or one this build could not adopt): today's ring rule, written down
         const derived = P.deriveLinks({ props, belts });
@@ -1374,14 +1374,14 @@ const WorldModel = (() => {
       const v = checkRects(rects, kind);
       if (!v.ok) return v;
       snapshot();
-      const id = 'r' + (doc._nid++);
+      const id = 'r' + newNid();
       const floorStyle = FLOOR_STYLES[opts.floorStyle] ? opts.floorStyle : ROOM_KINDS[kind].floor;
       // null = "inherit the kind default" — never write the default out, so a room built today
       // and a room built before the material axis existed serialize (and render) identically.
       const floorMat = FLOOR_MATERIALS[opts.floorMat] ? opts.floorMat : null;
-      const label = ROOM_KINDS[kind].label;
+      const label = ROOM_KINDS[kind].label, autoName = (n) => { const name = label + '-' + pad2(n); return Object.values(doc.rooms).some(r => r.name === name) ? autoName(n + 1) : name; };
       doc.rooms[id] = {
-        id, kind, name: opts.name || (label + '-' + pad2(doc._nid - 1)),
+        id, kind, name: opts.name || autoName(doc.order.length + 1),
         rects, floorStyle, floorMat, wallStyle: null, wallMat: null, hullStyle: null, hullMat: null, tier: 0, floorPaint: {}
       };
       doc.order.push(id);
@@ -1396,7 +1396,7 @@ const WorldModel = (() => {
       const rm = doc.rooms[id];
       if (!rm) return fail('NOT_FOUND', 'no such room');
       // "delete", not "reclaim" — the REFIT tool this message answers is labelled DELETE (build.js)
-      if (id === doc.meta.spawnRoomId) return fail('SPAWN_ROOM', 'can’t delete the spawn room');
+      if (id === doc.meta.spawnRoomId) return fail('SPAWN_ROOM', 'the main room can’t be deleted');
       snapshot();
       const dirty = rm.rects.slice();
       delete doc.rooms[id];
@@ -1432,13 +1432,13 @@ const WorldModel = (() => {
       for (const p of doc.props) {
         const fp = propFootprint(p);
         for (let y = fp.y1; y <= fp.y2; y++) for (let x = fp.x1; x <= fp.x2; x++)
-          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a ' + p.t + ' would be left off the deck');
+          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', aPiece(p.t) + ' would be left off the floor');
       }
-      for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the deck'); }
+      for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the floor'); }
       // Retain the resize-only rule for other wall art.
       for (const p of doc.props) if (!screenWidth(p.t) && ruleOf(p.t).mount === 'wall') {
         for (let x = p.x; x < p.x + (p.w || 1); x++) if (!roomAt(x, p.y - 1) && inNew(x, p.y - 1))
-          return fail('LOSES_WALL', 'a ' + p.t + ' hangs on the wall there: it would be left in mid-floor — move it first');
+          return fail('LOSES_WALL', aPiece(p.t) + ' hangs on the wall there: it would be left in mid-floor — move it first');
       }
       snapshot();
       const before = rm.rects.slice();
@@ -1694,7 +1694,7 @@ const WorldModel = (() => {
 
     // Floor paint is transparent to overlaps. Display bindings and mounts also work headlessly
     // without the catalog rules injected by the renderer.
-    const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {};
+    const ruleOf = (t) => (propRules && t) ? (propRules(t) || {}) : {}, pieceName = t => ruleOf(t).label || LABEL_OF[t] || String(t).toUpperCase().replace(/_/g, ' '), aPiece = t => (/^[AEIOU]/i.test(pieceName(t)) ? 'an ' : 'a ') + pieceName(t);   // the name the library shows, never the id
     const needsBackWall = t => ruleOf(t).mount === 'wall' || wallDisplay(t);
     // the single surface prop wholly covering `foot`, or null
     /* A host must WHOLLY contain `foot`, so it necessarily covers foot's top-left tile — the index
@@ -1785,7 +1785,7 @@ const WorldModel = (() => {
       const screen = screenWidth(t);
       if (screen && (opts.appId != null || opts.appCreatedAt != null) && !validApp(opts.appId, opts.appCreatedAt)) return fail('BAD_APP', 'choose an app from Apps');
       snapshot();
-      const id = 'p' + (doc._nid++);
+      const id = 'p' + newNid();
       // block defaults true; the caller (builder) passes the catalog's blocks flag. Wall murals /
       // floor rugs pass block:false so agents walk over/along them (they're flat decor, not obstacles).
       const prop = { id, t, x, y, w, h };
@@ -2330,7 +2330,7 @@ const WorldModel = (() => {
        tries) — and the links its drawn belts make (the same derivation a stamped floor adopts). The layout engine lays it
        out wherever the drawn tile map will not go (LineEdit.placeBlueprint); applyLineLayout writes it, one undo. */
     function blueprintGraph(id, opts) {
-      const bp = blueprintById(id);
+      const bp = blueprintById(id, opts && opts.name);
       if (!bp) return fail('NOT_FOUND', 'no such blueprint');
       const P = pipelineModule();
       if (!P || typeof P.deriveLinks !== 'function') return fail('NO_COMPILER', 'the line compiler is not loaded');
@@ -2403,7 +2403,7 @@ const WorldModel = (() => {
           let p = propById(n.id);
           if (!p) {
             if (!LINK_MACHINES[n.t]) return fail('NOT_CONNECTABLE', 'a line is made of workflow machines');
-            p = { id: 'p' + (doc._nid++), t: n.t, x: at.x | 0, y: at.y | 0, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
+            p = { id: 'p' + newNid(), t: n.t, x: at.x | 0, y: at.y | 0, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
             if (n.block === false) p.block = false;
             if (n.role && BAY_ROLES[n.role]) p.role = n.role;
             if (typeof n.agentId === 'string' && n.agentId) p.agentId = n.agentId;
@@ -2863,7 +2863,7 @@ const WorldModel = (() => {
     }
     // the next free link id (l1, l2, …) — ids are never reused while a link still holds one
     function nextLinkId(links) {
-      let n = 0;
+      let n = idFrom();
       for (const l of (links || [])) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) n = Math.max(n, +m[1]); }
       return 'l' + (n + 1);
     }
@@ -2973,7 +2973,7 @@ const WorldModel = (() => {
            rule: its links say which machine each end belongs to. */
         const ringKeys = p => new Set(ring(p).map(t => t.x + ',' + t.y));
         const aRing = ringKeys(A), bRing = ringKeys(B);
-        const tooClose = () => fail('TOO_CLOSE', 'these two machines are too close — a belt between them would touch both at once, so the job would never arrive. Move the ' + B.t.toUpperCase() + ' one tile further away, then connect again');
+        const tooClose = () => fail('TOO_CLOSE', 'these two machines are too close — a belt between them would touch both at once, so the job would never arrive. Move the ' + pieceName(B.t) + ' one tile further away, then connect again');
         for (let i = starts.length - 1; i >= 0; i--) if (bRing.has(starts[i].x + ',' + starts[i].y)) starts.splice(i, 1);
         if (!starts.length) return tooClose();
         for (const k of [...goalEdge]) if (aRing.has(k)) goalEdge.delete(k);
@@ -3436,7 +3436,7 @@ const WorldModel = (() => {
       for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (dx || dy) cands.push([x0 - dx, y0 - dy]);
       if (w > 1 || h > 1) for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [-w, 0], [0, -h], [1, 1], [-w, -h]]) cands.push([x0 + dx, y0 + dy]);
       const clearOfBelts = (x, y) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (doc.belts[tileKey(xx, yy)]) return false; return true; };
-      let last = fail('NO_ROOM', 'no room for a ' + String(spec.t).toUpperCase() + ' there');
+      let last = fail('NO_ROOM', 'no room for ' + aPiece(String(spec.t)) + ' there');
       for (const [x, y] of cands) {
         if (!clearOfBelts(x, y)) continue;
         const placement = { t: spec.t, x, y, w, h, block: spec.block !== false };
@@ -3739,7 +3739,7 @@ const WorldModel = (() => {
     }
     // lay one clip node down (no snapshot, no emit): its id, everything it carries, sanitized the way every setter sanitizes it
     function clipProp(n, ax, ay, o, newLabels) {
-      const p = { id: 'p' + (doc._nid++), t: n.t, x: (ax | 0) + n.x, y: (ay | 0) + n.y, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
+      const p = { id: 'p' + newNid(), t: n.t, x: (ax | 0) + n.x, y: (ay | 0) + n.y, w: Math.max(1, n.w | 0 || 1), h: Math.max(1, n.h | 0 || 1) };
       clipExtras(p, n, o, newLabels);
       return p;
     }
@@ -3935,7 +3935,7 @@ const WorldModel = (() => {
        same checkProp a hand placement runs, each belt tile passes beltPlaceable, and nothing may
        stamp over an existing belt (overwriting a laid lane, or burying one under a dock, would
        corrupt a line the Commander already built — BELT_BURIED must never be stampable). */
-    function blueprintById(id) { for (const b of BLUEPRINTS) if (b.id === id) return b; return null; }
+    function blueprintById(id, name) { const bp = BLUEPRINTS.find(b => b.id === id) || null, at = bp && name ? bp.props.findIndex(s => s.t === 'intake') : -1; return at < 0 || bp.props[at].label ? bp : Object.assign({}, bp, { props: bp.props.map((s, i) => i === at ? Object.assign({}, s, { label: name }) : s) }); }   // (name: its tile's, for the first INBOX, numbered like a pre-labeled one; a line that brings its own keeps it)
     function checkBlueprint(bp, tx, ty) {
       if (!bp) return fail('NOT_FOUND', 'no such blueprint');
       tx |= 0; ty |= 0;
@@ -3955,7 +3955,7 @@ const WorldModel = (() => {
       return { ok: true };
     }
     const canPlaceBlueprint = (id, tx, ty) => checkBlueprint(blueprintById(id), tx, ty);
-    /* SET UP BEFORE YOU PLACE (2026-09-28): `opts` = { limits, maxIter } from the shelf card. They ride IN the stamp —
+    /* SET UP BEFORE YOU PLACE (2026-09-28): `opts` = { name, limits, maxIter } from the shelf card. They ride IN the stamp —
        the INBOX's budget through the same normalizer setPropLimits uses, the LOOP's pass cap through the same clamp its
        card uses — inside the ONE snapshot, so one UNDO still removes the whole line. */
     // a stamped BAY of a role the caller gave instructions for carries them (the bounds setPropBrief / setPropHands keep)
@@ -3967,7 +3967,7 @@ const WorldModel = (() => {
       if (hands && !prop.hands) prop.hands = hands;
     }
     function stampBlueprint(id, tx, ty, opts) {
-      const bp = blueprintById(id);
+      const bp = blueprintById(id, opts && opts.name);
       const v = checkBlueprint(bp, tx, ty);
       if (!v.ok) return v;
       tx |= 0; ty |= 0;
@@ -3979,7 +3979,7 @@ const WorldModel = (() => {
       snapshot();   // ONE undo slot for the whole line
       const ids = [], dirty = [];
       for (const s of bp.props) {
-        const prop = { id: 'p' + (doc._nid++), t: s.t, x: tx + s.x, y: ty + s.y, w: s.w, h: s.h };
+        const prop = { id: 'p' + newNid(), t: s.t, x: tx + s.x, y: ty + s.y, w: s.w, h: s.h };
         if (s.block === false) prop.block = false;
         if (s.role && BAY_ROLES[s.role]) prop.role = s.role;   // guided workflows: the dock stamps carrying its ROLE (see BAY_ROLES)
         /* an INBOX may stamp pre-labeled and pre-budgeted (ALLOWANCE DESK, 2026-08-30) — through the
@@ -4036,12 +4036,12 @@ const WorldModel = (() => {
       return { ok: true };
     }
 
-    const startHistory = () => { undoStack.length = redoStack.length = 0; };   // UNDO starts here: what setup placed is not the person's edit
+    const startHistory = (skip) => { undoStack.length = redoStack.length = 0; if (skip > 0) idStart = { of: doc.meta.createdAt, from: doc._nid + Math.floor(skip) }; };   // UNDO starts here: what setup placed is not the person's edit. skip: a number of this window's own, so that two windows open on one station never give two new things the same id (the later save would put one in the place of the other)
     const asItCame = aid => { const came = makeStation(WorldModel.starterDoc()), floor = d => JSON.stringify([d.rooms, d.order, d.props, d.belts, d.edges, d.links, Object.assign({}, d.meta, { createdAt: 0 })]); if (aid) came.ensureWorkstation(aid); return floor(serialize()) === floor(came.serialize()); };
     // Whole-layout changes use the same single-step history and invalidation as ordinary REFIT edits. Assemble and validate before touching the live doc.
-    function replaceLayout(layout, setup) {
+    function replaceLayout(layout, setup, crew) {   // crew: who is on the station now. A kept layout still names an agent deleted since: their places come back free
       if (!layout || layout.schema !== 'starnet.station' || !Array.isArray(layout.props) || !layout.rooms) return fail('BAD_LAYOUT');
-      const candidate = migrate(clone(layout));
+      const candidate = migrate(clone(layout)); if (Array.isArray(crew)) for (const id of new Set(candidate.props.map(p => p.agentId))) if (id && !crew.includes(id)) freePlaces(candidate, id);
       if (!candidate.order.length || new Set(candidate.props.map(p => p.id)).size !== candidate.props.length) return fail('BAD_LAYOUT');
       const probe = makeStation(clone(candidate));
       for (const rid of candidate.order) {
@@ -5051,11 +5051,11 @@ const WorldModel = (() => {
       setWorkflowDrafts(rows) { snapshot('WORKFLOW DRAFT'); doc.meta.workflowDrafts = clone(rows); emit([], { staticBakeUnchanged: true }); return { ok: true }; },
       addProp, removeProp, setStationPlan, moveProp, moveProps, canMoveProp, canMoveProps, rotateProp, faceProp, mirrorProp, assignPropAgent, assignDesk, ensureWorkstation, homeWorkstation, setHomeWorkstation, configureJunction, swapJoinerMerger, setSplitDivide, bindConnector, bindPlugin, bindApp, placePluginTerminal, setDoorState, setPropProject, setPropBrief, setPropRole, setPropHands, setPropLabel, setPropLimits, setSendTo, sendToRefusal, sendToChoices, lineLetter, lineName, lineNameAt, lineNameKey, lineNameTaken, oldHandoffBelts, convertHandoffBelt,
       setBelt, removeBelt, removeBelts, placeBeltRun, connectBelt, connectionPreview, hookedBelts, stampBlueprint:guardFloor(stampBlueprint), insertBayBetween, canInsertBayBetween, transact, lineGraph, applyLineLayout, blueprintGraph,
-      // agent-bay binding queries
+      // agent-bay binding queries. releaseAgent: a deleted agent has no place here any more, in the UNDO steps too (UNDO never brings it back); no step of its own
+      releaseAgent(id) { const mine = doc.props.filter(p => p.agentId === id); for (const s of [doc, ...undoStack, ...redoStack]) freePlaces(s, id); if (mine.length) emit(mine.map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), { staticBakeUnchanged: true }); return { ok: true, freed: mine.length }; },
       propsByType, propsByAgent, pipelineEdges, setPipelineEdges, addPipelineEdge, removePipelineEdge, agentRoomId, bayObjects,
       capForProp: t => CAP_PROP_MAP[t] || null,   // a prop type's capability objectType (single source for the UI)
-      undo, redo, canUndo, canRedo, startHistory, replaceLayout,
-      // projection + io
+      undo, redo, canUndo, canRedo, startHistory, replaceLayout,   // and projection + io:
       projectGeometry, serialize, onChange,
       // the floor's explicit connections (world tiles), or null when not adopted — see LINKS above
       links: () => { const l = currentLinks(); return l ? clone(l) : null; },

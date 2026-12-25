@@ -1018,7 +1018,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept]):not([data-held])'))   // data-kept: its owner holds the text, so closing loses nothing; data-held: judged by w._typing below
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
-      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
+      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"], #budget-form input[data-dirty="1"], .adv-in[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
@@ -1827,7 +1827,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // Home/End jump ends. Both arrow pairs are accepted regardless of orientation, so this handler is shared.
     (tabsTop ? topTabs : rail).addEventListener('keydown', ev => {
       const ids = sections.map(s => s.id).filter(id => !railItems[id].hidden);
-      const cur = ids.indexOf(activeId);
+      const cur = ids.findIndex(id => railItems[id].getAttribute('aria-selected') === 'true');   // the lit one: a search moves the light, not activeId
       let next = -1;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') next = (cur + 1) % ids.length;
       else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') next = (cur - 1 + ids.length) % ids.length;
@@ -2057,14 +2057,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (crewLiveWired || typeof U === 'undefined' || !U.bus) return;
     crewLiveWired = true;
     U.bus.on('agent.run.start', p => { if (p && p.agentId) { if (p.runId && isLineTestStream(p.streamId)) testRunIds.set(p.runId, p.agentId); incRun(p.agentId); crewTick(); } });
-    U.bus.on('agent.run.end', p => { if (p && p.agentId) { if (p.runId) testRunIds.delete(p.runId); decRun(p.agentId); crewTick(); } });
-  }
+    U.bus.on('agent.run.end', p => { if (p && p.agentId) { if (p.runId) testRunIds.delete(p.runId); decRun(p.agentId); crewTick(); } }); U.bus.on('workshop.grant', p => { const key = document.querySelector('.ag-away'); if (p && key && key.dataset.agent === p.agentId) sayAway(key, p.on); });
+  } function sayAway(key, on) { if (key) key.textContent = 'AWAY WORK ' + (on == null ? '' : on ? 'on ' : 'off ') + '›'; }
   // Called from chat.js's run-teardown ONLY on the abort/throw path, where agent.run.end is LOST (E-STOP /
   // cancel / disconnect / network drop) and would otherwise leave the count stuck >0. Normal completions
   // decrement via the agent.run.end listener above — this must NOT also fire for them (double-decrement).
-  function clearRunning(agentId) {
+  function clearRunning(agentId, runId) {
     if (!agentId) return;
-    decRun(agentId); crewTick();
+    decRun(agentId); if (runId && typeof CrewClock !== 'undefined') CrewClock.ended(runId); crewTick();
   }
 
   /* ============== AGENTS — DOSSIER ==============
@@ -2085,18 +2085,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   const CONFIG_FILES = [
     { key: 'identity', file: 'identity.md', badge: 'YOU WRITE THIS',
-      desc: 'The system prompt sent to the model on every run — the heart of who your agent is.',
+      desc: 'Who this agent is and how it works. It reads this before every job.',
       ph: 'You are …' },
     { key: 'purpose', file: 'purpose.md', badge: 'YOU WRITE THIS',
-      // P23 REACH: the purpose and house rules are THIS agent's only; rules for every agent are YOU › STANDING ORDERS'
+      // P23 REACH: the purpose and house rules are THIS agent's only; rules for every agent are YOU › RULES'
       // standing orders (DossierStore.composeBlock rides every agent's prompt + cron's withDossier). Name the reach.
-      desc: n => 'What ' + n + ' is for. It rides only ' + n + '’s prompt, so it colours everything ' + n + ' does. In a workflow, a step’s DOES adds to it for that step only.',
+      desc: n => 'What ' + n + ' is for. Only ' + n + ' reads this, before every job. In a workflow, a step’s DOES adds to it for that step only.',
       ph: 'e.g. Track AI-policy news and brief me each morning.' },
     { key: 'context', file: 'context.md', badge: 'YOU WRITE THIS',
-      desc: 'About you and your world — your project, domain, and what "good" looks like. Grounds every run.',
+      desc: 'Your project, your field, and what good work looks like to you.',
       ph: 'e.g. I build TypeScript web apps solo; "good" = tested, minimal diffs, no hand-waving.' },
     { key: 'manual', file: 'operating-manual.md', badge: 'YOU WRITE THIS',
-      desc: n => 'House rules only ' + n + ' follows: tone, format, the do-nots. Rules for every agent live in YOU › STANDING ORDERS.',
+      desc: n => 'House rules only ' + n + ' follows: tone, format, the do-nots. Rules for every agent live in YOU › RULES.',
       ph: '- Cite your sources.\n- Keep it terse.\n- Never message anyone without asking first.' }
   ];
 
@@ -2123,8 +2123,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const live = !!(a && agentLive(a.id));
     let focused = false;
     try { focused = !!(a && typeof App !== 'undefined' && App.currentAgent && App.currentAgent() && App.currentAgent().id === a.id); } catch (_) {}
-    const dotCls = dn ? 'down' : live ? 'working' : (focused && act === 'talk') ? 'thinking' : 'on';
-    const statusText = dn ? 'OFFLINE' : live ? 'WORKING' : (focused && act === 'talk') ? 'THINKING' : 'ONLINE';
+    const asks = !!a && asksYou(a.id), dotCls = dn ? 'down' : asks || live ? 'working' : (focused && act === 'talk') ? 'thinking' : 'on';
+    const statusText = dn ? 'OFFLINE' : asks ? 'NEEDS YOUR OK' : live ? 'WORKING' : (focused && act === 'talk') ? 'THINKING' : 'ONLINE';
     const lv = (typeof Xp !== 'undefined' && a.stats) ? Xp.compute(a.stats).level : null;   // always-visible level chip
     return '<div class="ag-hero">' +
       // recessed portrait WELL: corner ticks + a slow scan-sweep overlay (v2 hero pattern). The sweep +
@@ -2140,14 +2140,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       (agEdit['__name']
         ? '<div class="ag-name-edit">' +
             '<input id="ag-rename-in" class="ag-name-input" type="text" maxlength="18" spellcheck="false" autocomplete="off" value="' + esc(a.name) + '" aria-label="Rename agent" style="color:' + esc(a.color) + '">' +
-            '<button class="ag-name-ok" id="ag-rename-save" title="save name" aria-label="Save name">✓</button>' +
-            '<button class="ag-name-x" id="ag-rename-cancel" title="cancel" aria-label="Cancel rename">✕</button></div>'
+            '<button class="bb xs ag-name-ok" id="ag-rename-save" title="save name" aria-label="Save name">✓</button>' +
+            '<button class="bb xs ag-name-x" id="ag-rename-cancel" title="cancel" aria-label="Cancel rename">✕</button></div>'
         : '<div class="ag-name" style="color:' + esc(a.color) + '">' + esc(a.name) +
             (duplicateAgentName(a) ? '<span class="ag-name-id">[' + esc(duplicateAgentName(a)) + ']</span>' : '') +
             '<button class="ag-rename" id="ag-rename-btn" title="rename this agent" aria-label="Rename agent">✎</button>' +
             (lv ? '<span class="ag-lv">Lv ' + lv + '</span>' : '') + '</div>') +
       '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText +
-      '<button type="button" class="bb xs ag-away" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
+      '<button type="button" class="bb xs ag-away" data-agent="' + esc(a.id) + '" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
       '<div class="ag-tags">' +
       // the agent's deployed SPECIALTY (set by the Recruitment Bay) — its primary "what it's FOR" identity, shown first.
       ((typeof Specialties !== 'undefined' && a.specialtyId) ? (function () { var s = Specialties.get(a.specialtyId); return s ? '<span class="tag">' + esc(s.emoji + ' ' + s.name) + '</span>' : ''; })() : '') +
@@ -2169,7 +2169,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="stat-grid">' +
       '<div class="stat-cell"><div class="stat-val">' + runs + '</div><div class="stat-lbl">RUNS</div></div>' +
       '<div class="stat-cell"><div class="stat-val">' + (g ? g.level : '—') + '</div><div class="stat-lbl">LEVEL</div></div>' +
-      '<div class="stat-cell"><div class="stat-val pos">' + (g ? g.positiveFeedback : 0) + '</div><div class="stat-lbl">KUDOS</div></div>' +
+      '<div class="stat-cell"><div class="stat-val pos">' + (g ? g.positiveFeedback : 0) + '</div><div class="stat-lbl">THUMBS-UP</div></div>' +
       '</div>';
   }
 
@@ -2219,7 +2219,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="ag-mission"><div class="ag-mission-lbl">PURPOSE</div>' +
       (a.purpose
         ? '<div class="ag-mission-text">' + esc(a.purpose) + '</div>'
-        : '<div class="ag-mission-cta">No purpose set — tell your agent what you need in COMMS, or write it in CONFIG › purpose.md.</div>') +
+        : '<div class="ag-mission-cta">No purpose set — tell your agent what you need in COMMS, or write it in CONFIG › PURPOSE.</div>') +
       '</div>' +
       // the two questions the landing tab used to answer with 39 words of nothing: how is it set up, and what can it do.
       '<div class="sec ag-brief-sec"><span class="sec-l">SET UP AS</span><span class="sec-r"></span><span class="sec-nd"></span></div>' +
@@ -2295,12 +2295,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="gx-station" style="margin-top:18px;">' +
       '<div class="hd"><span class="badge">●</span><span class="ttl">STATION XP</span><span class="agents">&Sigma; ' + nAg + ' AGENT' + (nAg === 1 ? '' : 'S') + '</span></div>' +
       '<div class="body">' +
-        '<div class="lv"><div class="gx-lbl" style="font-size:9px;">STATION</div><div class="n">' + s.level + '</div><div class="gx-lbl" style="font-size:9px;">LEVEL</div></div>' +
+        '<div class="lv"><div class="gx-lbl">STATION</div><div class="n">' + s.level + '</div><div class="gx-lbl">LEVEL</div></div>' +
         '<div style="flex:1;">' +
-          '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-val" style="font-size:13px;">' + s.xp.toLocaleString() + ' <span class="gx-dim">/</span> ' + Xp.xpForLevel(s.level + 1).toLocaleString() + ' <span class="gx-dim" style="font-size:11px;">XP</span></span><span class="gx-val" style="color:var(--gold);font-size:13px;">' + s.pct + '%</span></div>' +
+          '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-val">' + s.inLevel.toLocaleString() + ' <span class="gx-dim">/</span> ' + s.span.toLocaleString() + ' <span class="gx-dim">XP</span></span><span class="gx-val" style="color:var(--gold);">' + s.pct + '%</span></div>' +
           '<div class="gx-trk"><div class="gx-gfill" style="width:' + s.pct + '%;"></div></div>' +
-          '<div class="gx-row" style="margin-top:7px;"><span class="gx-val gx-dim" style="font-size:11px;">' + s.toNext.toLocaleString() + ' XP TO LV ' + (s.level + 1) + '</span>' +
-            '<span class="gx-mono" style="font-size:10px;color:var(--ph-dim);">' + s.positiveFeedback + ' THUMBS-UP &middot; <span style="color:var(--ph);">' + (s.known ? s.band.toUpperCase() : 'CALIBRATING') + '</span></span></div>' +
+          '<div class="gx-row" style="margin-top:7px;"><span class="gx-val gx-dim">' + s.toNext.toLocaleString() + ' XP TO LV ' + (s.level + 1) + '</span>' +
+            '<span class="gx-mono" style="color:var(--ph-dim);">' + s.positiveFeedback + ' THUMBS-UP &middot; <span style="color:var(--ph);">' + (s.known ? s.band.toUpperCase() : 'CALIBRATING') + '</span></span></div>' +
         '</div>' +
       '</div></div>'
     ) : '';
@@ -2319,13 +2319,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="ag-xp-panel">' +
       '<div class="gx-sec"><span class="gx-ref">▣</span><span class="gx-title">Progression</span><span class="gx-tag">LV ' + g.level + '&rarr;' + (g.level + 1) + '</span></div>' +
       '<div class="gx-row" style="margin-bottom:6px;"><span class="gx-lbl">This level</span>' +
-        '<span class="gx-val" style="font-size:15px;">' + g.inLevel + ' <span class="gx-dim">/</span> ' + g.span + ' <span class="gx-dim" style="font-size:11px;">XP</span></span></div>' +
+        '<span class="gx-val">' + g.inLevel + ' <span class="gx-dim">/</span> ' + g.span + ' <span class="gx-dim">XP</span></span></div>' +
       '<div class="gx-trk" style="margin-bottom:5px;"><div class="gx-fill" style="width:' + g.pct + '%;"></div><div class="gx-mark" style="left:' + g.pct + '%;"></div></div>' +
-      '<div class="gx-row"><span class="gx-val gx-dim" style="font-size:12px;">' + g.toNext + ' XP TO LV ' + (g.level + 1) + '</span><span class="gx-val" style="color:var(--ph);font-size:13px;">' + g.pct + '%</span></div>' +
-      '<div class="gx-well"><span class="gx-lbl">Positive feedback</span><span class="v">' + g.positiveFeedback + '</span></div>' +
+      '<div class="gx-row"><span class="gx-val gx-dim">' + g.toNext + ' XP TO LV ' + (g.level + 1) + '</span><span class="gx-val" style="color:var(--ph);">' + g.pct + '%</span></div>' +
+      '<div class="gx-well"><span class="gx-lbl">Thumbs-up</span><span class="v">' + g.positiveFeedback + '</span></div>' +
       // what a level actually MEANS (UX sweep 2026-07-15): honest — levels gate nothing (sandbox law);
       // they are the agent's proven track record from work you rated well.
-      '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">Rate work “nailed it” for XP. All abilities start unlocked.</div>' +
+      '<div class="gx-row gx-dim" style="margin-top:4px;">Give good work a thumbs-up for XP. All abilities start unlocked.</div>' +
       '</div>';
 
     const confnum = g.known ? (g.confidence + '<span style="font-size:18px;color:var(--ph-dim);">%</span>') : '—';
@@ -2351,7 +2351,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
        an honest bad number belongs. Excluded runs are NAMED, not silently dropped from the denominator. */
     const rl = Xp.reliability ? Xp.reliability(a.stats) : null;
     const excludedNote = rl && rl.excluded
-      ? '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">' + rl.excluded + ' run' + (rl.excluded === 1 ? '' : 's') + ' set aside — ' +
+      ? '<div class="gx-row gx-dim" style="margin-top:4px;">' + rl.excluded + ' run' + (rl.excluded === 1 ? '' : 's') + ' set aside — ' +
         (rl.faulted ? rl.faulted + ' the provider failed' : '') + (rl.faulted && rl.neutral ? ', ' : '') +
         (rl.neutral ? rl.neutral + ' you stopped or it asked a question' : '') + ' — never charged to this agent</div>'
       : '';
@@ -2366,7 +2366,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="gx-trk" style="margin-bottom:5px;"><div class="gx-fill" style="width:' + (rl.known ? rl.pct : 0) + '%;"></div></div>' +
       '<div class="gx-well"><span class="gx-lbl">Finished / owned</span><span class="v">' + rl.completed + ' <span class="gx-dim">/</span> ' + rl.attempted + '</span></div>' +
       // the honest distinction from Satisfaction — these two meters measure different things and may disagree.
-      '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">what the station observed — Satisfaction above is what you said</div>' +
+      '<div class="gx-row gx-dim" style="margin-top:4px;">what the station observed — Satisfaction above is what you said</div>' +
       excludedNote +
       '</div>';
 
@@ -2439,9 +2439,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           '<span class="gx-band' + (p.count ? '' : ' cal') + '">' + p.band.toUpperCase() + '</span></div>' +
         '<div class="gx-well"><span class="gx-lbl">Learned / held</span><span class="v">' + p.count + ' <span class="gx-dim">/</span> ' + p.authored + '</span></div>' +
         // the anti-farm line, said out loud: writing a skill is not learning one.
-        '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">Only skills this agent creates and uses count.</div>' +
+        '<div class="gx-row gx-dim" style="margin-top:4px;">Only skills this agent creates and uses count.</div>' +
         // (every aside is a count plus a fixed literal — no agent- or user-supplied text reaches this markup)
-        (aside.length ? '<div class="gx-row gx-dim" style="font-size:11px;margin-top:4px;">' + aside.join(' &middot; ') + '</div>' : '');
+        (aside.length ? '<div class="gx-row gx-dim" style="margin-top:4px;">' + aside.join(' &middot; ') + '</div>' : '');
     }).catch(() => fail('could not read the skillbase'));
   }
 
@@ -2573,13 +2573,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // P1-10 REFLECTION controls — the master on/off + the cooldown, both HONORED live at the reflect gate in the
       // sidecar (station-wide, not per-agent — the reflect loop is a station engine). Plus a plain scope note.
       '<div class="gx-sec"><span class="gx-ref">◈</span><span class="gx-title">Reflection</span></div>' +
-      '<div class="mc-note" id="mc-scope">How the station learns from finished work.</div>' +
-      '<label class="set-row"><input type="checkbox" id="mc-reflect-on"> REFLECTION <b id="mc-reflect-state">…</b> (all agents) <span class="dim">— propose memories after a completed task</span></label>' +
-      '<div class="set-row"><label for="mc-cooldown">TIME BETWEEN SUGGESTIONS (MINUTES)</label><input id="mc-cooldown" class="key-input" type="number" min="0" max="60" step="1" style="max-width:90px" title="minimum gap between turn-in beats per agent"></div>' +
+      '<div class="mc-note" id="mc-scope">How the station learns from finished jobs.</div>' +
+      '<label class="set-row"><input type="checkbox" id="mc-reflect-on"> LEARN AFTER EACH JOB <b id="mc-reflect-state">…</b> (all agents)</label>' +
+      '<div class="set-row"><label for="mc-cooldown">WAIT BETWEEN SUGGESTIONS (MINUTES)</label><input id="mc-cooldown" class="key-input" type="number" min="0" max="60" step="1" style="max-width:90px" title="minimum gap between turn-in beats per agent"></div>' +
       // BACKGROUND TOKEN CEILING (issue #105): the one guard a $0 subscription sign-in can still bind. Every figure comes from
       // /api/memory/config, and the wording claims only what the sidecar enforces: it never promises plan usage.
-      '<div class="set-row"><label for="mc-aux-tokens">BACKGROUND TOKEN CEILING (24 HOURS, 0 = OFF)</label><input id="mc-aux-tokens" class="key-input" type="number" min="0" step="10000" style="max-width:120px"></div>' +
-      '<div class="mc-note" id="mc-aux-tokens-note">On a subscription sign-in, automatic background learning stops on that route once it has used this many tokens in 24 hours. The count is per route: several accounts on one route share it, and after switching a route to an API key its earlier subscription usage still counts until it leaves the 24 hours. Passes skipped meanwhile are not queued. Usage counts when a pass finishes, so it can go over, and a pass cut off before it reports counts as 0. Local models have no ceiling. Not stopped, but counted: reviews from rating a run and REFRESH QUESTS. Neither stopped nor counted: your own runs, one-off actions you press, and planning runs the app starts for you.</div>' +
+      '<div class="set-row"><label for="mc-aux-tokens">TOKEN LIMIT FOR LEARNING (24 HOURS, 0 = OFF)</label><input id="mc-aux-tokens" class="key-input" type="number" min="0" step="10000" style="max-width:120px"></div>' +
+      '<div class="mc-note" id="mc-aux-tokens-note">The token limit is for models you use through a sign-in plan: once learning has used that many in 24 hours it stops, and what it skips is not made up later. Accounts on one service share the count, and it can go a little over. Reviews of a job you rated and REFRESH QUESTS count but do not stop. Your own jobs neither count nor stop. Local models have no limit.</div>' +
       '<div class="mc-note" id="mc-aux-tokens-blocked" style="display:none;"></div>' +
       '<div class="mc-note" id="mc-aux-tokens-used"></div>' +
       '<div class="mc-acts"><button class="bb sm" id="mc-reflect-save">SAVE</button><span class="msg" id="mc-reflect-msg"></span></div></div>' +
@@ -2718,12 +2718,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (at && !at._edited && Number.isFinite(cfg.auxTokenCeiling)) at.value = String(cfg.auxTokenCeiling);
       if (au) au.textContent = routes.length
         ? 'Used in the last 24 hours: ' + routes.map(r => r.label + ' ' + Number(r.used).toLocaleString() + ' tokens').join(', ') + ', as the provider reported them, with cache re-reads counted at 1/10. How tokens count against your plan is not published.'
-        : 'No background tokens used in the last 24 hours on a capped route.';
+        : 'Learning used no tokens of a sign-in plan in the last 24 hours.';
       const ab = $('#mc-aux-tokens-blocked');
       if (ab) {
         ab.style.display = stopped.length ? '' : 'none';
         ab.textContent = stopped.length
-          ? 'Ceiling reached on ' + stopped.map(r => r.label).join(', ') + '. Automatic reflection, study, thread mining, scouting and skill passes are stopped there, even with REFLECTION on. A run finishing now skips them and they do not catch up later: a failure review is lost for good. The skill-review count holds. They resume as older usage leaves the 24-hour window, or raise the ceiling.'
+          ? 'Limit reached on ' + stopped.map(r => r.label).join(', ') + '. Learning, scouting and skill reviews are stopped there, even with LEARN AFTER EACH JOB on. Jobs finishing now are skipped and do not catch up later: a failure review is lost for good. The skill-review count holds. It goes on as older use leaves the 24 hours, or raise the limit.'
           : '';
       }
       if (msg && msg.textContent === unread) setMsg('');
@@ -2734,9 +2734,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       saveBtn.addEventListener('click', () => {
         const o = $('#mc-reflect-on'), c = $('#mc-cooldown');
         const mins = Number(String(c.value).trim());
-        if (!isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
+        if ((c.validity && c.validity.badInput) || !isFinite(mins) || mins < 0 || mins > 60) { setMsg('cooldown: 0–60 minutes'); sfx('bad'); c.focus(); return; }
         const at = $('#mc-aux-tokens'), ceiling = at ? Number(String(at.value).trim()) : NaN;
-        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token ceiling: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
+        if (at && (at.value === '' || !Number.isInteger(ceiling) || ceiling < 0)) { setMsg('token limit: a whole number, 0 = off'); sfx('bad'); at.focus(); return; }
         setMsg('saving…');
         Harness.api.post('/api/memory/config', Object.assign({ reflectEnabled: !!o.checked, reflectCooldownMs: Math.floor(mins * 60000) }, at ? { auxTokenCeiling: ceiling } : {}))
           .then(({ ok, j }) => {
@@ -2819,15 +2819,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const meta = mkEl('div', 'mc-meta');
     const prov = mkEl('span', 'mc-prov');
     const when = rec.createdAt ? new Date(rec.createdAt).toLocaleDateString() : '—';
-    prov.textContent = '◉ learned ' + when + (rec.sourceRunId ? ' · run ' + String(rec.sourceRunId).slice(0, 8) : '');
-    prov.title = rec.sourceRunId ? ('earned in run ' + rec.sourceRunId) : 'origin run unknown';   // drill-to-the-run (identity)
+    prov.textContent = 'learned ' + when;
     meta.appendChild(prov);
     const used = mkEl('span', 'mc-used');
-    used.textContent = rec.useCount ? ('used ' + rec.useCount + '×') : 'never recalled';
+    used.textContent = !rec.useCount ? 'not used yet' : rec.useCount === 1 ? 'used once' : 'used ' + rec.useCount + ' times';
     meta.appendChild(used);
     const pct = Math.max(0, Math.min(100, Math.round((rec.trust || 0) * 100)));
-    const trust = mkEl('span', 'mc-trust', 'trust <span class="mc-trk"><span class="mc-fill" style="width:' + pct + '%;"></span></span>');   // numeric pct only — safe
-    meta.appendChild(trust);
+    if (pct) meta.appendChild(mkEl('span', 'mc-trust', 'trust <span class="mc-trk"><span class="mc-fill" style="width:' + pct + '%;"></span></span>'));   // numeric pct only — safe; an empty bar said nothing
     card.appendChild(meta);
 
     const btns = mkEl('div', 'consent-btns mc-acts'); card.appendChild(btns);
@@ -2950,12 +2948,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     return '<div class="cf-card" id="ag-workshop-card">' +
       '<div class="cf-head"><span class="cf-file">Away jobs</span></div>' +
       '<label class="set-row" style="align-items:flex-start;gap:8px;">' +
-        '<input type="checkbox" id="ag-workshop-on"' + (on ? ' checked' : '') + ' aria-label="Build things while I am away">' +
-        '<span data-tip="Each job is built in the agent’s own sandbox. A finished build arrives as a session to review."><b>Build while I’m away</b>' +
+        '<input type="checkbox" id="ag-workshop-on"' + (on ? ' checked' : '') + ' aria-label="Do these jobs while I am away">' +
+        '<span data-tip="Each job is built in the agent’s own sandbox. A finished job arrives as a session to review."><b>Do these jobs while I’m away</b>' +
         '<span class="dim" style="display:block;margin-top:2px;line-height:1.35;">Works through the list below while StarNet stays open.</span></span>' +
       '</label>' +
       '<div id="ag-workshop-msg" class="msg"></div>' +
-      '<div id="ag-ws-live"><div class="dim" style="font-size:11px;">reading the build list…</div></div>' +
+      '<div id="ag-ws-live"><div class="dim">Reading the list…</div></div>' +
       '<p class="ws-queue-help">Add a job: type <code>/away</code> in COMMS, or use <b>Build while away</b> on a quest.</p>' +
     '</div>';
   }
@@ -3072,11 +3070,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const p = executionProfileOf(current);
     const chips = EXECUTION_PROFILES.map(x => '<button type="button" class="ov-vchip' + (x.id === current ? ' sel' : '') + '" data-execution-profile="' + x.id + '" data-name="' + esc(x.label) + '" data-reach="' + x.reach + '" title="' + esc(x.plain) + '" aria-pressed="' + (x.id === current ? 'true' : 'false') + '">' + reachMeter(x.reach) + esc(x.label) + '</button>').join('');
     return '<div class="cf-card" id="ag-execution-card">' +
-      '<div class="cf-head"><span class="cf-file">▣ execution profile</span></div>' +
-      '<div class="cf-desc">A profile alone never grants real mouse, keyboard, or screen control. That needs Full Access or a live desktop-control grant.</div>' +
+      '<div class="cf-head"><span class="cf-file">execution profile</span></div>' +
+      '<div class="cf-desc">Where it works and what it can reach. Your mouse, keyboard and screen need Full Access, or your OK at that moment.</div>' +
       '<div class="ov-vchips" id="ag-execution-chips">' + chips + '</div>' +
       '<div class="cf-desc pc-plain" id="ag-execution-plain">' + esc(p.plain) + '</div>' +
-      '<div class="mc-hint" id="ag-execution-truth">ROUTES NEXT COMMAND TO <b>' + esc(p.backend.toUpperCase()) + '</b> · FILES: ' + esc(p.files) + ' · TOOLS: ' + esc(p.tools) + ' · DESKTOP: ' + esc(p.desktop) + ' · checking availability…</div>' +
+      '<div class="mc-hint" id="ag-execution-truth">Checking where its next command runs…</div>' +
       '<div id="ag-execution-msg" class="msg"></div>' +
     '</div>';
   }
@@ -3140,7 +3138,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button type="button" class="bb" id="ag-persona-save">SAVE TUNING</button> <button type="button" class="bb" id="ag-persona-reset">RESET TO PRESET</button>';
     return '<div class="cf-card" id="ag-persona-card">' +
       '<div class="cf-head"><span class="cf-file">◉ personality</span></div>' +
-      '<div class="cf-desc">How this agent communicates in conversation and real work. Every personality keeps the same rigor and honesty. Pick one to apply it immediately. Tune energy and language below; audible voice is configured separately.</div>' +
+      '<div class="cf-desc">How this agent talks. The work stays just as careful. Pick one and it changes at once.</div>' +
       '<div class="ov-vchips" id="ag-persona-chips">' + chips + '</div>' +
       // sample-reply preview REMOVED (Andrew, 2026-07-20) — the sel chip + vibe tooltip carry the choice.
       '<details class="ag-tune-fold"><summary>Fine-tune personality' + (Personas.hasTuning(traits, a && a.customVoice) ? ' · customized' : '') + '</summary>' +
@@ -3167,14 +3165,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       : '';
     return '<div class="cf-card" id="ag-model-card">' +
       '<div class="cf-head"><span class="cf-file">▣ model</span></div>' +
-      '<div class="cf-desc">' + (station ? 'What this agent runs on, and every agent that follows the station default. SETTINGS › AI & MODELS and the model key in COMMS change the same choice.'
-        : 'What this agent runs on. Pick a model to run this agent on it everywhere — chat, delegated work, schedules — independent of the station default in the COMMS dock. “Follow station default” clears the pin.') + ' Choose SAVE MODEL to apply your selection.</div>' +
+      '<div class="cf-desc">' + (station ? 'The AI this agent uses, and every agent without a model of its own. SETTINGS › AI & MODELS and the MODEL key in COMMS change the same choice.'
+        : 'The AI this agent uses for everything it does: chats, schedules and work from other agents.') + ' Press SAVE MODEL to keep your choice.</div>' +
       picker +
       '<details class="mc-adv"' + ((pinned && !hasPicker) ? ' open' : '') + '><summary>Advanced — type a model id</summary>' +
         '<div class="set-row"><label for="ag-model-in">MODEL</label><input id="ag-model-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="exact model name" value="' + esc(model) + '"></div>' +
         '<div class="set-row"><label for="ag-prov-in">PROVIDER</label><input id="ag-prov-in" class="key-input" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. openrouter · anthropic · codex" value="' + esc(prov) + '"></div>' +
       '</details>' +
-      '<div class="mc-hint">' + (station ? 'the station default: every agent without a model of its own runs on this' : pinned ? 'pinned — this agent ignores the station default' : 'following the station default') + '</div>' +
+      '<div class="mc-hint">' + (station ? 'This is the station default.' : pinned ? 'This agent has its own model.' : 'This agent follows the station default.') + '</div>' +
       '<div class="mc-acts">' +
         '<button class="bb sm" id="ag-model-save">SAVE MODEL</button>' +
         (pinned && !station ? '<button class="bb xs" id="ag-model-clear" title="run this agent on the station default model again">FOLLOW STATION DEFAULT</button>' : '') +
@@ -3188,6 +3186,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // .md save wiring on purpose: that handler used to omit the id, so a doc edit landed on the focused agent
     // instead of this one (see App.applyAgentConfig's targeting note).
     const a = present[sel];
+    // a choice keeps the page where it is: a rebuild hands back a fresh .con-pane at the top (read before any handler, which may detach this one)
+    let at = 0; const shell = body.closest('.term-body'); body.addEventListener('click', () => { at = body.scrollTop; }, true);
+    const stay = () => { rerender('agents'); const pane = shell && shell.querySelector('.con-pane'); if (pane && at) pane.scrollTop = at; };
     // CONFIG group jump-nav: scroll the pane so the chosen rule sits at the top. Same landing math as BRIEF's
     // setup-strip jump (offsetTop delta, not scrollIntoView — the minimum scroll leaves the target at the bottom
     // edge, which reads as "nothing happened"), and it does NOT rerender: the pane is already the right one.
@@ -3203,8 +3204,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       group.addEventListener('click', ev => { if (ev.target.closest('summary')?.parentElement !== group) { cfOpen.set(group.dataset.cfGroup, true); delete group.dataset.searchOpened; } }, true);   // opened by the search and used: the person's, it stays open when the page is drawn again
       group.addEventListener('toggle', () => { if (group.isConnected) {
         if (group.dataset.searchOpened) return;   // the search shuts it again
-        cfOpen.set(group.dataset.cfGroup, group.open);
-        if (group.open && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
+        const was = cfOpen.get(group.dataset.cfGroup); cfOpen.set(group.dataset.cfGroup, group.open);
+        if (group.open && !was && group.id === 'cf-grp-behaves' && group.closest('.con-pane') && group.getBoundingClientRect().bottom > group.closest('.con-pane').getBoundingClientRect().bottom)
           group.scrollIntoView({ block: 'nearest' });
       } });
     });
@@ -3215,7 +3216,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const fileId = key => 'file:' + (a && a.id) + ':' + key;
     body.querySelectorAll('.cf-acts [data-save]').forEach(b => holdTyping('agents', fileId(b.dataset.save), body.querySelector('#cf-ta-' + b.dataset.save)));
     body.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', () => {
-      typing.agents.delete(fileId(b.dataset.cancel)); delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); rerender('agents');
+      typing.agents.delete(fileId(b.dataset.cancel)); delete agEdit[b.dataset.cancel]; delete agEditBase[b.dataset.cancel]; sfx('click'); stay();
     }));
     body.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', () => {
       const key = b.dataset.save, ta = body.querySelector('#cf-ta-' + key);
@@ -3234,7 +3235,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       typing.agents.delete(fileId(key)); delete agEdit[key]; delete agEditBase[key]; sfx('click');
       const meta = CONFIG_FILES.find(f => f.key === key);
       notify('saved ' + (meta ? meta.file : key) + ' — your agent runs on it now', 'good');
-      rerender('agents');
+      stay();
     }));
     // keep focus in the editor across the rerender that opened it (ignore reserved '__' keys like the header rename)
     const openKey = agEdit[agEditLast] ? agEditLast : Object.keys(agEdit).find(k => agEdit[k] && k.charAt(0) !== '_');
@@ -3272,7 +3273,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!(access.config && access.config.setModel)) { setMMsg('per-agent model unavailable'); return; }
       const ok = own && access.config.apply ? access.config.apply({ reasoningEffort: own }, a && a.id) : keeps ? access.config.setModel(a && a.id, model, provider) : access.config.setModel(a && a.id, model, provider, effort);
       if (ok === false) { setMMsg('could not update this agent'); sfx('bad'); return; }
-      sfx('click'); rerender('agents');
+      sfx('click'); stay();
     };
     if (mSave) mSave.addEventListener('click', () => {
       const pick = (pickWrap && typeof ModelPicker !== 'undefined') ? ModelPicker.read(pickWrap) : { model: '', provider: '', effort: '' };
@@ -3312,7 +3313,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ok = access.config && access.config.setPersona && access.config.setPersona(a && a.id, id, { traits, custom });
         if (!ok) { setPMsg('could not save personality tuning', false); sfx('bad'); return; }
         dropStyle(); notify(reset ? 'personality tuning reset' : 'personality tuning saved', 'good');
-        rerender('agents');
+        stay();
       };
       body.querySelector('#ag-persona-save')?.addEventListener('click', () => saveTuning(false));
       body.querySelector('#ag-persona-reset')?.addEventListener('click', () => saveTuning(true));
@@ -3334,7 +3335,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const ok = access.config.setPersona(a && a.id, id);
         if (ok === false) { setPMsg('could not change personality', false); sfx('bad'); return; }
         notify('personality → ' + (chip.dataset.name || id).toUpperCase() + (id === 'unhinged' && Personas.effective(id, a && a.voiceTraits).profanity > 0 ? ' — it swears, for real' : ''), 'good');
-        sfx('click'); rerender('agents');
+        sfx('click'); stay();
       }));
     }
     // EXECUTION PROFILE chips — capability/runtime/filesystem envelope only. This never changes approvalMode.
@@ -3349,7 +3350,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         remoteSet = row && row.sshTarget ? !!row.sshTarget.configured : null;
         const routed = String((row && row.profile && row.profile.effectiveBackend) || 'unknown').toUpperCase();
         const availability = String((row && row.environment && row.environment.availability && row.environment.availability.state) || 'unknown').toUpperCase();
-        if (epTruth) epTruth.innerHTML = sandboxChip(row) + 'ROUTES NEXT COMMAND TO <b>' + esc(routed) + '</b> · AVAILABILITY <b>' + esc(availability) + '</b>';
+        const where = { LOCAL: 'on this computer', DOCKER: 'in a sealed container', SSH: 'on the other computer' }[routed];
+        if (epTruth) epTruth.innerHTML = sandboxChip(row) + (where ? 'Its next command runs <b>' + where + '</b>' + (availability === 'UNKNOWN' ? routed === 'LOCAL' ? '.' : '. Not checked yet.' : ' · <b>' + esc(availability.replace(/-/g, ' ')) + '</b>') : 'Where its next command runs could not be read.');
         const fix = epTruth && epTruth.querySelector('[data-sandbox-unavailable="ssh"] + .sandbox-chip-fix');
         if (fix) { const b = mkEl('button', 'bb xs', 'ENTER THE OTHER COMPUTER'); b.type = 'button'; b.onclick = () => openRemoteTarget(a.id); fix.append(' ', b); }
       };
@@ -3370,10 +3372,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!(access.config && access.config.setExecutionProfile)) { notify('execution profile change unavailable', 'bad'); sfx('bad'); return; }
         chip.disabled = true;
         Promise.resolve(access.config.setExecutionProfile(a && a.id, id)).finally(() => repaintPermAgents?.()).then(ok => {
-          if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); return; }
+          if (!ok) { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); stay(); return; }
           notify(((a && a.name) || 'agent') + ' execution profile → ' + (chip.dataset.name || id), id === 'this-computer' ? 'warn' : 'good');
-          sfx('click'); rerender('agents');
-        }).catch(() => { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); rerender('agents'); });
+          sfx('click'); stay();
+        }).catch(() => { notify('could not change execution profile — the station kept the prior profile', 'bad'); sfx('bad'); stay(); });
       }));
     }
 
@@ -3405,7 +3407,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (!synced && apWrap.isConnected) loadEffectiveAccess(body, a);
         if (!synced || a.approvalMode !== id) { setApMsg(postureRefusal || 'Approval change not confirmed.', false); sfx('bad'); return; }
         notify((a.name || a.id) + ' · ' + CrewAccess.describe(agentPostureOf(a).id, [a]), id === 'full' ? 'warn' : 'good');
-        sfx('click'); rerender('agents');
+        sfx('click'); stay();
       }));
     }
     const accWrap = body.querySelector('#ag-access-chips');
@@ -3420,7 +3422,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         } finally {
           advanced.inert = false; repaintPermAgents?.();
           notify(name + ' · ' + (ok ? CrewAccess.describe(agentPostureOf(a).id, [a]) : postureRefusal || 'Access change not confirmed.'), ok ? (P.id === 'open' ? 'warn' : 'good') : 'bad');
-          if (accWrap.isConnected) rerender('agents');
+          if (accWrap.isConnected) stay();
         }
       };
       const update = CrewAccess.mount(accWrap, STATION_POSTURES, applyOne, sfx, name);
@@ -3455,7 +3457,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const setWMsg = (t, ok) => { if (wMsg) { wMsg.textContent = t || ''; wMsg.className = 'msg' + (ok ? ' ok' : ''); } };
     if (wOn) wOn.addEventListener('change', () => {
       const next = !!wOn.checked;
-      if (!(access.config && access.config.setWorkshop)) { setWMsg('away workshop unavailable', false); wOn.checked = !next; return; }
+      if (!(access.config && access.config.setWorkshop)) { setWMsg('away jobs are not available', false); wOn.checked = !next; return; }
       // OPTIMISTIC then TRUTHFUL: show the intent immediately, but the switch only stays flipped if the sidecar
       // actually recorded the grant (POST /api/workshop/grant). setWorkshop resolves to that real result; on
       // failure we revert the checkbox + say so, so the UI never asserts a grant the harness didn't record.
@@ -3465,7 +3467,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const said = {}; Promise.resolve(access.config.setWorkshop(a && a.id, next, said)).then(ok => {
         wOn.disabled = false;
         if (!ok) { setWMsg(budgetDeskWords(said, 'not switched ' + (next ? 'on' : 'off')) || 'could not save that — the station didn’t record it', false); sfx('bad'); wOn.checked = !next; return; }
-        setWMsg(next ? 'on — this agent can build in its sandbox while you’re away' : 'off — this agent stays idle while you’re away', true);
+        setWMsg(next ? 'on — this agent does these jobs in its sandbox while you’re away' : 'off — these jobs wait', true);
         loadWsLive();   // grant flips arm/disarm the shift → the next-shift line changes
       }).catch(() => {
         wOn.disabled = false; wOn.checked = !next;
@@ -3492,31 +3494,30 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!ls || !ls.at) return '';
       const when = ago(ls.at);
       const r = String(ls.reason || '');
-      if (r === 'built') return '✓ last shift (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in CREW';
-      if (r === 'empty-backlog') return '· last shift (' + when + '): nothing queued, so it rested';
-      if (r === 'no-capability') return '⚠ last shift (' + when + '): couldn’t run — no model/key available for unattended builds. Fix the provider key in SETTINGS.';
+      if (r === 'built') return '✓ last time (' + when + '): built “' + esc(ls.title || 'a deliverable') + '” — it’s waiting in CREW';
+      if (r === 'empty-backlog') return '· last time (' + when + '): there was no job to do';
+      if (r === 'no-capability') return '⚠ last time (' + when + '): couldn’t run — this agent has no AI model it can use while you’re away. Connect one in SETTINGS › AI & MODELS.';
       // a shift someone STOPPED (review r7) is no failed build: the item stays queued, uncounted
-      if (r === 'stopped') return '■ last shift (' + when + '): “' + esc(ls.title || '') + '” was stopped before it finished — it stays queued';
+      if (r === 'stopped') return '■ last time (' + when + '): “' + esc(ls.title || '') + '” was stopped before it finished — it stays on the list';
       // a saved floor that can’t be proved right now HOLDS the shift: nothing was tried and nothing counted (held, not broken)
-      if (r === 'routing-held') return '· last shift (' + when + '): held — the saved floor can’t be proved right now, so nothing was tried and the queue is untouched';
-      if (r === 'run-failed' || r === 'no-manifest') return '⚠ last shift (' + when + '): tried “' + esc(ls.title || '') + '” but produced nothing reviewable' + (ls.parkedTitle ? ' — it’s now PARKED after repeated failures (retry below to try again)' : ' — it will retry next shift');
+      if (r === 'routing-held') return '· last time (' + when + '): waited — the station couldn’t check its saved floor, so nothing was tried and the list is unchanged';
+      if (r === 'run-failed' || r === 'no-manifest') return '⚠ last time (' + when + '): tried “' + esc(ls.title || '') + '” but nothing came out to review' + (ls.parkedTitle ? ' — it failed twice, so it waits until you press retry' : ' — it is tried again next time');
       // FREE = FINISHED: the top rung chains a plan straight into its build. When that chain doesn't land we
       // still deliver the plan (never an empty morning) — say so, rather than reporting a clean "built".
-      if (r === 'plan-fallback') return '⚠ last shift (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it in the same shift — the plan is waiting in CREW, press BUILD IT to finish it';
-      if (r === 'not-granted') return '· last shift (' + when + '): skipped — the grant was off';
-      return '· last shift (' + when + '): ' + esc(r);
+      if (r === 'plan-fallback') return '⚠ last time (' + when + '): planned “' + esc(ls.title || '') + '” but couldn’t build it too — the plan is waiting in CREW, press BUILD IT to finish it';
+      if (r === 'not-granted') return '· last time (' + when + '): skipped — away jobs were off';
+      return '· last time (' + when + '): ' + esc(r);
     };
     function loadWsLive() {
       if (!wsLive) return;
       Harness.api.get('/api/workshop/backlog?agent=' + encodeURIComponent(aid))
-        .then(j => { if (j && j.ok) renderWsLive(j); else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; })
-        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the build list — the station may be unreachable</div>'; });
+        .then(j => { if (!j || !j.ok) throw 0; if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); })
+        .catch(() => { if (!wsLive.querySelector('.ws-bl-head')) wsLive.textContent = ''; sayUnread(wsLive, 'The list could not be read.', loadWsLive); });
     }
     function renderWsLive(j) {
       const items = Array.isArray(j.items) ? j.items : [];
-      const STATE = { queued: 'queued', building: 'building…', built: 'built — review it', parked: 'parked (failed twice)' };
-      let h = '<div class="ws-bl-head">build list' + (items.length ? ' · ' + items.length : '') + '</div>';
-      if (!items.length) h += '<div class="dim" style="font-size:12px;">No builds queued yet.</div>';
+      const STATE = { queued: 'waiting', building: 'building…', built: 'built — review it', parked: 'failed twice' };
+      let h = items.length ? '<div class="ws-bl-head">Jobs · ' + items.length + '</div>' : '<div class="dim">No jobs yet.</div>';
       h += items.map(it =>
         '<div class="ws-bl-row" data-blid="' + esc(it.id) + '">' +
           '<span class="ws-bl-title">' + esc(it.title || '(untitled)') + '</span>' +
@@ -3530,16 +3531,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const nextAt = j.nextShiftAt ? (Date.parse(j.nextShiftAt) || Number(j.nextShiftAt) || 0) : 0;
       const due = nextAt ? (nextAt - Date.now()) : 0;
       // the station withholds the clock while scheduling is OFF or E-STOPped (shiftsPaused) — say that, never a countdown
-      const next = (j.granted && j.shiftsPaused === 'halted') ? 'shifts paused — the E-STOP is engaged (resume automation to lift it)'
-        : (j.granted && j.shiftsPaused) ? 'shifts paused — scheduling is OFF (WORK › AUTOMATIONS › SCHEDULES › TURN SCHEDULING ON)'
+      const next = (j.granted && j.shiftsPaused === 'halted') ? 'Paused: scheduling is stopped (E-STOP). Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.'
+        : (j.granted && j.shiftsPaused) ? 'Paused: scheduling is off. Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.'
         : (j.granted && nextAt)
-        ? (due <= 60000 ? 'next shift: due now' : 'next shift in ' + rel(due))
-        : (j.granted ? 'shift not scheduled yet' : 'shifts are off — switch on the queue above');
+        ? (due <= 60000 ? 'Looks at the list now' : 'Looks at the list in ' + rel(due))
+        : (j.granted ? 'On. The next look at the list is not set yet' : 'Off. Turn it on above; then it looks at the list');
       // the station's cadence is minutes ('every 360m'); a whole number of hours reads as hours (UX night 10-25)
-      const every = String(j.shiftEvery || '').replace(/(\d+)m\b/, (m, n) => (+n >= 60 && +n % 60 === 0) ? (+n / 60) + 'h' : m);
+      const every = j.granted && j.shiftsPaused ? '' : String(j.shiftEvery || '').replace(/(\d+)m\b/, (m, n) => (+n >= 60 && +n % 60 === 0) ? (+n / 60) + ' hours' : n + ' minutes').replace(/^every 1 hours$/, 'every hour');
       h += '<div class="ws-bl-foot">' +
-        '<span class="dim" style="font-size:11px;">' + esc(next) + (every ? ' · repeats ' + esc(every) : '') + '</span>' +
-        (j.granted && items.some(it => it.state === 'queued') ? '<button class="bb sm" id="ag-ws-now">⚒ build now</button>' : '') +
+        '<span class="dim">' + esc(next) + (every ? (j.granted ? ', and again ' : ' ') + esc(every) + '.' : j.granted && j.shiftsPaused ? '' : '.') + '</span>' +
+        (j.granted && items.some(it => it.state === 'queued') ? '<button class="bb sm" id="ag-ws-now">▸ START NOW</button>' : '') +
         '</div>';
       const ls = lastShiftLine(j.lastShift);
       if (ls) h += '<div class="ws-bl-last' + (/^⚠/.test(ls) ? ' warn' : '') + '">' + ls + '</div>';
@@ -3566,7 +3567,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }));
       const nowBtn = wsLive.querySelector('#ag-ws-now');
       if (nowBtn) nowBtn.addEventListener('click', () => {
-        nowBtn.disabled = true; nowBtn.textContent = 'building…';
+        nowBtn.disabled = true; nowBtn.textContent = '… working';
         // the shift is a run: its lines ride the page's ONE run stream (Harness.streamPost) and its outcome is the
         // workshop.shift.result line at the end — never a connection of its own held for the whole build
         let shift = null;
@@ -3575,15 +3576,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .then(res => {
             const p = res || {};
             if (p.reason === 'built') notify('⚒ built — it’s waiting as a new session in CREW', 'gold');
-            else if (p.reason === 'no-capability') notify('couldn’t build — no model/key available for unattended runs', 'bad');
-            else if (p.reason === 'empty-backlog') notify('nothing queued to build', 'warn');
-            else if (p.reason === 'routing-held') notify('held — the saved floor can’t be proved right now, so nothing was tried and the queue is untouched', 'warn');
+            else if (p.reason === 'no-capability') notify('couldn’t start — this agent has no AI model it can use while you’re away', 'bad');
+            else if (p.reason === 'empty-backlog') notify('there is no job to do', 'warn');
+            else if (p.reason === 'routing-held') notify('not started — the station couldn’t check its saved floor, so nothing was tried and the list is unchanged', 'warn');
             else if (p.chainedFrom) notify('⚒ planned it, then BUILT it — the finished thing is in CREW', 'gold');
             // a shift someone STOPPED (runWorkshopShift's { fired: true, reason: 'stopped' }, review r7) is no failed build: the item stays queued
             // — said as the away card's lastShiftLine says it, in the plain tone (review 7.3: it toasted "produced nothing reviewable" at warn)
-            else if (p.reason === 'stopped') notify('■ the shift was stopped before it finished — the item stays queued', '');
-            else if (p.fired) notify('the shift ran but produced nothing reviewable — it will retry', 'warn');
-            else notify('the shift didn’t run (' + (p.reason || 'unknown') + ')', 'warn');
+            else if (p.reason === 'stopped') notify('■ the job was stopped before it finished — it stays on the list', '');
+            else if (p.fired) notify('the job ran but nothing came out to review — it is tried again next time', 'warn');
+            else notify('the job didn’t start (' + (p.reason || 'unknown') + ')', 'warn');
             loadWsLive();
           })
           .catch(() => { notify('could not reach the station', 'bad'); loadWsLive(); });
@@ -3595,7 +3596,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // header wiring (present on EVERY tab, so it lives here rather than in a per-tab wire): the rename affordance
   // and the "model tag → CONFIG" shortcut. access.config.setName renames; a missing setName degrades to a notice.
   function wireHead(body) {
-    const a = present[sel];
+    const a = present[sel]; if (a && typeof WorkshopStore !== 'undefined') WorkshopStore.grantOf(a.id).then(on => sayAway(body.querySelector('.ag-away'), on));   // what the station has on, not this page's note; not known = not said
     /* "jump to CONFIG" = land the rail on the config section, then rerender (mountConsole reads consoleSection).
        Every element carrying data-goconfig opts in: the hero's MODEL tag (value '1' — the section, no anchor) and
        BRIEF's setup rows (value = the target card's id). The anchor scroll runs AFTER the rerender has rebuilt the
@@ -3721,7 +3722,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       return;
     }
     if (sel >= present.length) sel = 0;
-    const a = present[sel];
+    const a = present[sel]; if (dossierWindow) dossierWindow._drawnAs = drawnAs(a);
     const act = activity();
     let focusedId = '';
     try { focusedId = (typeof App !== 'undefined' && App.currentAgent && App.currentAgent() || {}).id || ''; } catch (_) {}
@@ -3813,9 +3814,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       railTop: (top) => {
         // ROSTER: keep the exact .ag-list / .ag-item class names; upgrade the rows premium (color dot, name,
         // and a cheap live status hint driven by the same run state the crew panel reads).
-        const hint = (x) => agentLive(x.id)
-          ? '<span class="ag-item-st working">' + (x.id === focusedId && act === 'talk' ? 'talking' : 'working') + '</span>'
-          : '<span class="ag-item-st">idle</span>';
+        const hint = x => '<span class="ag-item-st' + (asksYou(x.id) ? ' working asks' : agentLive(x.id) ? ' working' : '') + '">' + rowWord(x.id, focusedId, act) + '</span>';
         top.innerHTML =
           '<div class="ag-list" role="listbox" aria-label="Agents on station">' +
           present.map((x, i) => '<div class="ag-item ' + (i === sel ? 'sel' : '') + '" data-i="' + i + '" role="option" aria-selected="' + (i === sel ? 'true' : 'false') + '" tabindex="0" style="--ci:' + i + '">' +
@@ -3940,18 +3939,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // BRIEF live telemetry, painted in place (no DOM rebuild → open CONFIG/MEMORY editors are never wiped).
   // Touches only: the hero status dot + role line (agHead), and the roster idle/working hints (railTop). Every
   // lookup is scoped to the open dossier window and no-ops if the node isn't there (e.g. mid-rename, retab).
+  // an agent that waits for the person says so here as its crew card does (crewcards.js): an approval or a question still open
+  const asksYou = id => (typeof NeedsYou !== 'undefined' && !!NeedsYou.asking && NeedsYou.asking(id)) || (typeof Channels !== 'undefined' && !!Channels.allPending && Channels.allPending().some(({ p }) => (p.workerAgentId || p.agentId) === id));
+  const drawnAs = a => [a.id, a.model, a.provider, a.reasoningEffort, a.personaId].join('|');
+  const rowWord = (id, focusedId, act) => asksYou(id) ? 'needs your OK' : !agentLive(id) ? 'idle' : id === focusedId && act === 'talk' ? 'talking' : 'working';
   function refreshDossierLive() {
     const w = open.agents; if (!w) return;
     const act = activity();
     const dn = linkDown();   // E2: keep the live-painted status honest — link gone → OFFLINE, not ONLINE
-    const selected = present[sel] || null;
+    const selected = present[sel] || null, at = document.activeElement;
+    // its model or personality was changed in COMMS: the page is drawn again, but never under someone who is writing on it
+    if (selected && w._drawnAs && w._drawnAs !== drawnAs(selected) && !Object.keys(agEdit).length && !windowDirty(w) && !(w.contains(at) && at.matches('input, textarea, select')) && !(w.querySelector('.con-search-in') || {}).value) return void invalidate('agents', null, { fresh: true });
     refreshGrowthLive(w, selected);
     const selectedLive = !!(selected && agentLive(selected.id));
     let focusedId = '';
     try { focusedId = (typeof App !== 'undefined' && App.currentAgent && App.currentAgent() || {}).id || ''; } catch (_) {}
     const selectedTalking = !!(selected && selected.id === focusedId && act === 'talk');
-    const dotCls = dn ? 'down' : selectedLive ? 'working' : selectedTalking ? 'thinking' : 'on';
-    const statusText = dn ? 'OFFLINE' : selectedLive ? 'WORKING' : selectedTalking ? 'THINKING' : 'ONLINE';
+    const asks = !!selected && asksYou(selected.id), dotCls = dn ? 'down' : asks || selectedLive ? 'working' : selectedTalking ? 'thinking' : 'on';
+    const statusText = dn ? 'OFFLINE' : asks ? 'NEEDS YOUR OK' : selectedLive ? 'WORKING' : selectedTalking ? 'THINKING' : 'ONLINE';
     // selected agent: the status dot (class) + the role line's status word
     const dot = w.querySelector('.ag-role-line .ag-sdot');
     if (dot) dot.className = 'ag-sdot ' + dotCls;
@@ -3967,9 +3972,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     w.querySelectorAll('.ag-list .ag-item').forEach(it => {
       const x = present[+it.dataset.i]; if (!x) return;
       const st = it.querySelector('.ag-item-st'); if (!st) return;
-      const live = agentLive(x.id);
-      st.textContent = live ? ((x.id === focusedId && act === 'talk') ? 'talking' : 'working') : 'idle';
-      st.classList.toggle('working', live);
+      st.textContent = rowWord(x.id, focusedId, act);
+      st.classList.toggle('asks', asksYou(x.id)); st.classList.toggle('working', asksYou(x.id) || agentLive(x.id));
     });
   }
   /* className 'dossier' pins the shell to a STEADY height (.term.console.dossier in app.css). Without it the
@@ -4089,14 +4093,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button id="sk-exchange-inspect" class="consent-btn" type="button">INSPECT</button></div>' +
         '<p id="sk-link-help">Review the full package first. StarNet blocks unsafe or broken skills.</p></div>' +
       '<div id="sk-exchange-preview" class="sk-exchange-preview" role="status" aria-live="polite"></div>' +
-      '<details class="mc-add-fold sk-more-ways"><summary>Files &amp; registries</summary>' +
+      '<details class="mc-add-fold sk-more-ways"><summary>Files &amp; skill lists</summary>' +
         '<div class="sk-exchange-form"><label class="consent-btn" for="sk-exchange-import">IMPORT EXPORTED PACKAGE</label><input id="sk-exchange-import" type="file" accept=".json,.starnet-skill.json,application/json" hidden></div>' +
-        '<div class="sk-exchange-form"><label for="sk-registry-url">REGISTRY / TEAM TAP</label>' +
-          '<div class="sk-exchange-row"><input id="sk-registry-url" type="url" autocomplete="off" spellcheck="false" placeholder="Registry URL">' +
-          '<input id="sk-registry-query" aria-label="Search registry" type="search" autocomplete="off" placeholder="Search or browse all">' +
+        '<div class="sk-exchange-form"><label for="sk-registry-url">A SHARED SKILL LIST</label>' +
+          '<div class="sk-exchange-row"><input id="sk-registry-url" type="url" autocomplete="off" spellcheck="false" placeholder="Link to the list">' +
+          '<input id="sk-registry-query" aria-label="Search this list" type="search" autocomplete="off" placeholder="Search or browse all">' +
           '<button id="sk-registry-search" class="consent-btn" type="button">BROWSE</button>' +
-          '<button id="sk-registry-discover" class="consent-btn" type="button">DISCOVER SITE</button>' +
-          '<button id="sk-registry-save" class="consent-btn" type="button">SAVE TAP</button></div><div id="sk-registry-sources"></div><div id="sk-registry-results"></div></div>' +
+          '<button id="sk-registry-discover" class="consent-btn" type="button">FIND LIST ON SITE</button>' +
+          '<button id="sk-registry-save" class="consent-btn" type="button">SAVE THIS LIST</button></div><div id="sk-registry-sources"></div><div id="sk-registry-results"></div></div>' +
       '</details>';
     /* Fill the LIVE VOICE section from the sidecar's real voice list and persist the pick.
        Truthful by construction: if the provider has no native voice endpoint we say so rather than
@@ -4418,7 +4422,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       .catch(() => {
         const h = $('#sk-lib');
         if (h && load === skillLibLoad) {
-          h.innerHTML = '<div class="sk-loading">Could not load the skill library. The station did not answer.</div>';
+          h.textContent = ''; sayUnread(h, 'The skills could not be read.', () => loadSkillLibrary(agentId));
           requestAnimationFrame(() => fitTermInViewport(open.connectors));
         }
       });
@@ -4577,7 +4581,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function scanFindingText(preview) {
     const findings = preview && preview.scan && Array.isArray(preview.scan.findings) ? preview.scan.findings : [];
-    if (!findings.length) return 'No guard findings.';
+    if (!findings.length) return 'Checked: nothing dangerous found.';
     const shown = findings.slice(0, 6).map(f => (f.category || 'finding') + (f.line ? ' at line ' + f.line : '') + ': ' + (f.description || f.severity || 'review needed'));
     if (findings.length > shown.length) shown.push('+' + (findings.length - shown.length) + ' more findings in the reviewed body');
     return shown.join(' · ');
@@ -4619,9 +4623,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               'This skill is pinned. Unpin it before applying an upstream update.' : unchanged ?
               'The installed package already matches these exact upstream bytes.' :
               (asks ? 'After install, this skill stays off until you approve these exact files in Skills › Learned skills.' :
-                'This document passed the static guard. Install will preserve this source and digest.')) +
+                'This skill passed the check.')) +
             (preview.packageDiverged ? ' Local changes are present; applying the reviewed update will replace that fork after preserving its sealed predecessor.' : '') +
-            (canInstall ? ' Installation uses this exact package without downloading it again.' : '') + '</div>' +
+            (canInstall ? ' What you see here is what gets installed.' : '') + '</div>' +
           '<div class="consent-btns mc-acts">' +
             (canInstall ? '<button class="consent-btn" data-exchange-install type="button">' + (opts.update ? 'INSTALL UPDATE' : 'INSTALL SKILL') + '</button>' : '') +
           '</div>' +
@@ -4658,7 +4662,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await Harness.skillExchangeInspect(url);
       button.classList.remove('busy'); button.textContent = 'INSPECT';
       if (r && r.ok && r.preview) renderSkillExchangePreview(host, r.preview, shownAgent());
-      else host.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'That source could not be inspected.') + '</div>';
+      else host.innerHTML = '<div class="sk-exchange-note bad">' + esc(/^SKILL\.md frontmatter must include name/.test((r && r.error) || '') ? 'This link is not a skill. Paste the link of a SKILL.md file.' : (r && r.error) || 'That source could not be inspected.') + '</div>';
     };
     button.addEventListener('click', inspect);
     input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); inspect(); } });
@@ -4684,15 +4688,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (Harness.skillExchangeRegistries) Harness.skillExchangeRegistries().then(r => { if (r && r.ok) renderSources(r.sources); });
     if (registrySave && Harness.skillExchangeRegistries) registrySave.addEventListener('click', async () => {
       const r = await Harness.skillExchangeRegistries({ action: 'add', url: registryUrl.value });
-      if (r && r.ok) { renderSources(r.sources); notify('Saved community registry tap.', 'good'); }
-      else notify((r && r.error) || 'Registry tap could not be saved.', 'warn');
+      if (r && r.ok) { renderSources(r.sources); notify('Skill list saved.', 'good'); }
+      else notify((r && r.error) || 'This list could not be saved.', 'warn');
     });
     if (registryUrl && registryButton && registryResults && Harness.skillExchangeRegistry) registryButton.addEventListener('click', async () => {
-      registryButton.classList.add('busy'); registryResults.innerHTML = '<div class="sk-loading">searching registry…</div>';
+      registryButton.classList.add('busy'); registryResults.innerHTML = '<div class="sk-loading">reading the list…</div>';
       const r = await Harness.skillExchangeRegistry({ url: registryUrl.value, query: registryQuery && registryQuery.value });
       registryButton.classList.remove('busy');
-      if (!(r && r.ok)) { registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'Registry search failed.') + '</div>'; return; }
-      registryResults.innerHTML = '<div class="sk-attr">' + esc(r.name || 'Registry') + ' · ' + (r.entries || []).length + ' result(s)</div>' +
+      if (!(r && r.ok)) { registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'This list could not be read.') + '</div>'; return; }
+      registryResults.innerHTML = '<div class="sk-attr">' + esc(r.name || 'Skill list') + ' · ' + (r.entries || []).length + ' result(s)</div>' +
         (r.entries || []).map((entry, i) => '<button class="consent-btn" data-registry-entry="' + i + '">' + esc(entry.name) + (entry.version ? ' · v' + esc(entry.version) : '') + '</button><span class="sk-attr">' + esc(entry.description || '') + '</span>').join('');
       registryResults.querySelectorAll('[data-registry-entry]').forEach(entryButton => entryButton.addEventListener('click', () => {
         const entry = r.entries[Number(entryButton.dataset.registryEntry)]; if (!entry) return;
@@ -4704,7 +4708,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await Harness.skillExchangeDiscover({ site: registryUrl.value, query: registryQuery && registryQuery.value });
       registryDiscover.classList.remove('busy');
       if (r && r.ok) { registryUrl.value = r.registryUrl; registryButton.click(); }
-      else registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'Well-known discovery failed.') + '</div>';
+      else registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'No skill list could be read from this site.') + '</div>';
     });
   }
 
@@ -4773,12 +4777,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       host.innerHTML = '<div class="sk-loading">Agent skillbase unavailable.</div>'; return;
     }
     Promise.all([
-      Harness.agentSkills(agentId, { archived: true, body: true }),
+      Harness.agentSkillsRead(agentId, { archived: true, body: true }).then(r => { if (!r.ok) throw Error('unread'); return r.skills; }),   // agentSkills() answers a failed read with "none"
       Harness.api.get('/api/agent-skills/candidates?agent=' + encodeURIComponent(agentId) + '&body=1')
         .catch(e => ({ candidates: [], evaluationSuites: [], error: e.message || 'Could not load proposed revisions.' }))
     ]).then(([skills, review]) => {
-      const h = $('#sk-agent'); if (h && load === skillPanelLoad) renderAgentSkills(h, skills || [], agentId, review);
-    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) h.innerHTML = '<div class="sk-loading">Could not load agent skills.</div>'; });
+      const h = $('#sk-agent'); if (!h || load !== skillPanelLoad) return;
+      renderAgentSkills(h, skills || [], agentId, review); if (review.error) sayUnread(h, 'The proposed changes could not be read.', () => loadAgentSkills(agentId));
+    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) { h.textContent = ''; sayUnread(h, 'The learned skills could not be read.', () => loadAgentSkills(agentId)); } });
   }
 
   function renderSkillCandidates(host, agentId, review) {
@@ -4953,7 +4958,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     skills.forEach(s => { byId[s.id] = s; });
     const sorted = skills.slice().sort((a, b) =>
       (!!b.pinned - !!a.pinned) || ((a.state === 'archived') - (b.state === 'archived')) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
-    let html = (review.error ? '<div class="sk-attr sk-held">Proposed revisions unavailable: ' + esc(review.error) + '</div>' : '') + '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
+    let html = '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
     for (const s of sorted) {
       const state = s.state === 'archived' ? 'off' : (s.state === 'stale' ? 'want' : 'on');
       const when = s.updatedAt ? skillDate(s.updatedAt) : 'unknown';
@@ -4967,8 +4972,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const held = !!s.withheld;
       const cats = (s.guardCategories || []).length ? ' (' + esc((s.guardCategories || []).join(', ')) + ')' : '';
       const heldBlock = held
-        ? '<div class="sk-attr sk-held">WITHHELD FROM THE AGENT: ' + esc(s.withheldReason || 'held by the skill guard') + cats +
-            '. This skill is saved, but its steps are not given to ' + esc(crewName(agentId)) + '.</div>'
+        ? '<div class="sk-attr sk-held">' + (s.guardApprovable ? 'Waits for your OK' + cats + ': ' + esc(crewName(agentId)) + ' does not get its steps until you approve it below.'
+            : 'Not given to ' + esc(crewName(agentId)) + ': ' + esc(s.withheldReason || 'held by the skill guard') + cats + '. The skill stays saved.') + '</div>'
         : (s.guardDecision === 'ask' ? '<div class="sk-attr">Approved by you for this exact content — an edit will ask again.</div>' : '');
       const heldBtn = held && s.guardApprovable
         ? '<button class="consent-btn" data-ag-act="allow" title="Give this skill to the agent — the approval covers this exact content">Approve</button>'
@@ -5270,34 +5275,34 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const titleEl = cardEl.querySelector('.kb-title');
     if (!titleEl || titleEl.querySelector('textarea')) return;
     const editing = !w.hasUserTurn(s), inp = document.createElement('textarea');
-    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; inp.value = (editing && s.taskText) || s.title || '';
+    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; if (!editing) inp.maxLength = 80; inp.value = (editing && s.taskText) || s.title || '';
     titleEl.textContent = ''; titleEl.appendChild(inp);
     kbRenaming = id; inp.setAttribute('aria-label', editing ? 'Task instructions' : 'Task name');
     const tip = document.createElement('small'); titleEl.appendChild(tip); tip.setAttribute('role', 'status');
     const review = editing && !s.taskText && s.title?.length === 80;
     tip.textContent = (review ? 'Check the ending. Older tasks could be cut off. ' : '') + 'Enter saves · Esc cancels';
-    let settled = false;
-    const done = commit => {
+    const was = inp.value.trim(); let settled = false;
+    const done = (commit, left) => {
       if (settled) return;
       const t = inp.value.trim(), limit = editing ? w.TASK_MAX : 80;
       if (commit && (!t || t.length > limit)) { tip.textContent = 'Enter 1 to ' + limit + ' characters. Nothing changed.'; return; }
-      settled = true; kbRenaming = null;
+      settled = true; kbRenaming = null; inp.readOnly = true; delete inp.dataset.dirty;   // saved: the window has nothing left to warn about
       if (commit && (editing ? w.editTask(id, t) : w.rename(id, t))) persistWS();
-      sync();   // re-render restores the title row either way
+      if (left) setTimeout(sync, 400);   // the box stands a moment longer, so nothing moves under the press that left it: START on this card sends what was just written
+      else sync();   // re-render restores the title row either way
     };
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();   // the card's own Enter/Space open handler must not fire
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); done(true); }
       else if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
-    });
-    inp.addEventListener('blur', () => done(false));
+    }); inp.addEventListener('blur', () => { const t = inp.value.trim(); done(!!t && t !== was, true); });   // what was written stays, as a chat's name does; Esc gives it up
     inp.addEventListener('click', ev => ev.stopPropagation());
     inp.focus(); if (review) inp.setSelectionRange(inp.value.length, inp.value.length); else inp.select();
   }
   // Old cards exactly at the previous cutoff need review before the first send.
   function assignTask(id, cardEl) {
     const w = WS(); if (!w) return;
-    const s = w.get(id); if (!s) return;
+    const s = w.get(id); if (!s || kbRenaming === id) return;   // its text is still open because it is too long: the box says so
     if (!w.hasUserTurn(s) && ((!s.taskText && s.title?.length === 80) || s.taskText?.length > w.TASK_MAX)) {
       beginCardRename(cardEl, id); return;
     }
@@ -5314,13 +5319,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     sfx('notify');
   }
 
-  // purposeful empty-state per kanban lane (Phase 2 · E). The TO DO column gets a CTA that focuses the
-  // add-a-task input (focus only — no new functionality); ACTIVE/SHIPPED just explain what lands here.
+  // purposeful empty-state per kanban lane (Phase 2 · E): it explains what lands here. ADD TASK beside the box is the one add key.
   function kbEmpty(lane) {
     if (lane === 'todo') return '<div class="kb-empty-col"><div class="empty-state">' +
       '<span class="es-glyph">▧</span><b>NO TASKS</b>' +
-      '<span>A job for an agent to do later.</span>' +
-      '<button class="es-cta" type="button">+ ADD ONE</button></div></div>';
+      '<span>A job for an agent to do later.</span></div></div>';
     if (lane === 'active') return '<div class="kb-empty-col"><div class="empty-state"><span class="es-glyph">▶</span><b>NOTHING IN FLIGHT</b>' +
       '<span>A task you start shows here.</span></div></div>';
     return '<div class="kb-empty-col"><div class="empty-state"><span class="es-glyph">✓</span><b>NO COMPLETED TASKS YET</b>' +
@@ -5398,22 +5401,22 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // One .kb-meta-keys unit so the housekeeping cluster right-aligns AND wraps as a whole — never
     // a stranded ⌫ on its own row (the raggedness the keycap restyle made visible).
     const tail = '<details class="kb-more"><summary>More</summary><span class="kb-meta-keys">' +
-      '<button data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
-      '<button data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
-      (s.lane === 'active' ? '<button data-act="queue">Back to To do</button>' : '') +
-      (s.lane === 'shipped' ? '<button data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
-      '<button data-act="arch" title="Find it again in the crew panel: the archived line under its agent, or Shipped & archived in SESSION OVERVIEW">Archive</button></span></details>';
+      '<button class="bb sm" data-act="rename">' + (s.kind === 'task' && !Workstreams.hasUserTurn(s) ? 'Edit task' : 'Rename') + '</button>' +
+      '<button class="bb sm" data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
+      (s.lane === 'active' ? '<button class="bb sm" data-act="queue">Back to To do</button>' : '') +
+      (s.lane === 'shipped' ? '<button class="bb sm" data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
+      '<button class="bb sm" data-act="arch" title="Find it again in the crew panel: the archived line under its agent, or Shipped & archived in SESSION OVERVIEW">Archive</button></span></details>';
     const started = typeof Workstreams !== 'undefined' && Workstreams.hasUserTurn ? Workstreams.hasUserTurn(s) : (s.history || []).some(m => m.role === 'user');
     const acts = s.lane === 'todo'
-      ? '<button class="assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button><button data-act="open">OPEN</button>' + tail
+      ? '<button class="bb sm assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button>' + (started ? '<button class="bb sm" data-act="open">OPEN</button>' : '') + tail   // not started = no conversation to open yet: START begins it
       : s.lane === 'active'
-        ? '<button data-act="open">OPEN</button><button data-act="ship" title="Mark this task complete; this does not publish or send anything">MARK COMPLETE</button>' + tail
-        : '<button data-act="open">OPEN RESULT</button><button data-act="reopen">REOPEN</button>' + tail;
+        ? '<button class="bb sm" data-act="open">OPEN</button><button class="bb sm" data-act="ship" title="Mark this task complete; this does not publish or send anything">MARK COMPLETE</button>' + tail
+        : '<button class="bb sm" data-act="open">OPEN RESULT</button><button class="bb sm" data-act="reopen">REOPEN</button>' + tail;
     // the newest visible message the history PROVES is the newest (a packed history not read back yet names none rather than a stale one)
     const last = (typeof Workstreams !== 'undefined' && Workstreams.latestVisibleMessage) ? Workstreams.latestVisibleMessage(s)
       : (s.history || []).filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).slice(-1)[0];
     const preview = last ? last.content.replace(/\s+/g, ' ').trim() : '';
-    return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + ' — open conversation" style="--ci:' + (i || 0) + '">' +
+    return '<div class="kb-card' + (s.pinned ? ' pinned' : '') + '" draggable="true" data-id="' + s.id + '" role="button" tabindex="0" aria-label="' + esc(s.title || 'untitled') + (started ? ' — open conversation' : ' — edit task') + '" style="--ci:' + (i || 0) + '">' +
       '<div class="kb-title">' + esc((!started && s.taskText) || s.title || 'untitled') + '</div>' +
       '<div class="kb-meta">' + agentChip(s) + '<span class="kb-time" data-t="' + (s.lastActiveAt || s.createdAt) + '">' + clock(s.lastActiveAt || s.createdAt) + '</span>' +
       (runs ? '<span>' + runs + '</span>' : '') +
@@ -5437,7 +5440,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     try { open.tasks._render(false); } finally { kbLive = false; }   // swap=false: no crossfade on a data poke
   }
   function buildTasks(body) {
-    const live = kbLive;
+    const live = kbLive; kbRenaming = null;   // a new draw removes every open box, so none may hold the board
     // capture the volatile bits a rebuild destroys (live refresh only — a user open starts clean)
     const prevInp = live ? body.querySelector('#kb-in') : null;
     const keepVal = prevInp ? prevInp.value : '';
@@ -5456,7 +5459,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     body.innerHTML =
       '<div class="kb-heading"><header class="kb-header"><p>Write a job down now. Start it when you are ready.</p></header></div>' +   // OUTBOX / DELIVERABLES are this window's MY WORK tabs now (FAMILIES) — no second pair of doors here
       '<div class="kb-add"><textarea id="kb-in" data-draft aria-label="New task" rows="2" placeholder="What would you like to get done?" autocomplete="off"></textarea>' +
-      '<button class="bb sm" id="kb-add">ADD TASK</button></div>' +
+      '<button class="bb sm refit-primary" id="kb-add">ADD TASK</button></div>' +
       '<div class="kb-cols">' +
       COLS.map(([lane, label]) => {
         const items = streams.filter(s => s.lane === lane);
@@ -5485,9 +5488,6 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     body.querySelector('#kb-add').addEventListener('click', () => { sfx('click'); submit(); });
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
-    // empty-state CTA (TO DO column): focus the add-a-task input — no new behaviour, just focus.
-    body.querySelectorAll('.kb-empty-col .es-cta').forEach(b =>
-      b.addEventListener('click', () => { sfx('click'); inp.focus(); }));
     const obLink = body.querySelector('#kb-outbox-link');
     if (obLink) obLink.addEventListener('click', () => { sfx('click'); navigateWork('tasks', 'outbox'); });
     if (typeof EasyWork !== 'undefined') EasyWork.wireDoors(body);
@@ -5537,12 +5537,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else draft();
         }
       }));
-      c.addEventListener('click', () => openStream(id));   // clicking the card body opens its conversation
+      const openCard = () => { const s = Workstreams.get(id); if (s && !Workstreams.hasUserTurn(s)) beginCardRename(c, id); else openStream(id); };   // a task not started yet has no conversation: the card opens its text
+      c.addEventListener('click', openCard);   // clicking the card body opens its conversation
       // keyboard parity for the role=button card: Enter/Space opens it — but only when the CARD itself is focused,
       // so the action buttons inside keep their own native Enter/Space (no double-fire).
       c.addEventListener('keydown', ev => {
         if (ev.target !== c) return;
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sfx('click'); openStream(id); }
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sfx('click'); openCard(); }
       });
       // drag a card between lanes. A drop is the same deliberate human act as the lane buttons
       // (setLane), so hybrid-honest lanes hold: SHIPPED via drag IS a turn-in, and the buttons stay
@@ -5582,7 +5583,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // runs on the credits balance a linked station already has. It is also the one provider that must be able
     // to DISAPPEAR — see creditsProviderState() — because offering it on a station with no cloud configured
     // would advertise an account the user cannot create.
-    { id: 'starnet',       name: 'STARNET MANAGED',   endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance', live: true, credits: true },
+    { id: 'starnet',       name: 'STARNET CREDITS',   endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance', live: true, credits: true },
     { id: 'openrouter',    name: 'OPENROUTER',        endpoint: 'openrouter.ai/api/v1',      blurb: 'one key · 300+ models',  live: true },
     { id: 'codex',         name: 'CHATGPT (CODEX)',   endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key',  live: true },
     { id: 'grok',          name: 'GROK (XAI)',        endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key', live: true },
@@ -5862,7 +5863,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function refreshProviderHealth(provider) {
     const h = H();
     if (!h || !h.probeProvider || providerProbePending[provider]) return;
-    providerProbePending[provider] = true;
+    providerProbePending[provider] = Date.now(); refreshProviderHealth.asked = Object.assign(refreshProviderHealth.asked || {}, { [provider]: Date.now() });
     Promise.resolve(h.probeProvider(provider)).then(result => { providerHealth[provider] = result || null; })
       .catch(() => { providerHealth[provider] = null; })
       .finally(() => {
@@ -6083,7 +6084,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     for (const p of PROVIDERS) {
       const credentialSaved = !!(h.hasStoredCredential && h.hasStoredCredential(p.id));
       const endpointConfigured = p.id === 'ollama' || p.id === 'claude-cli' || (p.id === 'custom' && !!(h.getBaseUrl && h.getBaseUrl(p.id)));
-      if ((credentialSaved || endpointConfigured || p.id === activeProv()) && providerHealth[p.id] === undefined) refreshProviderHealth(p.id);
+      if ((credentialSaved || endpointConfigured || p.id === activeProv()) && (providerHealth[p.id] === undefined || (!providerHealth[p.id]?.reachable && Date.now() - (refreshProviderHealth.asked?.[p.id] || 0) > 20000))) refreshProviderHealth(p.id);   // no answer last time (no internet): ask again
     }
   }
   function connectedKeys() {
@@ -6296,7 +6297,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : '● SIGNED IN' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
         : isClaude ? claudeStat : (p.id === 'antigravity' && typeof AgyCard !== 'undefined') ? AgyCard.stat(readiness, configured) : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
-      if (readiness.cached) stat += ' · CACHED STATION STATUS';
+      if (readiness.cached) stat += ' · CHECKING AGAIN';
       if (readiness.persistenceError) stat += ' · CHECK NOT SAVED';
       // #62: NOT VERIFIED / CHECK FAILED says WHY (the probe's own reason: "credential probe HTTP 401", a station
       // refusal, a timeout) — a bare verdict left a valid-key user with nothing to act on.
@@ -6304,7 +6305,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // a probe with no failure reason (the provider answered, the key was just not confirmed) reads in the amber of
       // the NOT VERIFIED line it explains; only a real failure (HTTP 401, a refusal, no answer) keeps the error red
       const statWhy = p.live && !codexDead && credentialSaved && !isClaude && p.id !== 'antigravity' && !keyless && health && !health.credentialVerified
-        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(health.error).slice(0, 200)
+        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(h.keyCheckLine && !health.refused ? h.keyCheckLine(health.error) : health.error).slice(0, 260)
           : health.reachable ? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider') + '</span>' : '';
       const n = ks.length;
       // NO-KEY cards that accept a key get an inline, collapsible paste-and-save row so the user never has to hunt
@@ -6668,7 +6669,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           try { new URL(norm); } catch (_) { sfx('bad'); setMsg('that doesn\'t look like a URL', 'bad'); return; }
           if (inp) inp.value = norm;
           sfx('click');
-          setMsg('saved — probing endpoint…', '');
+          setMsg('Saved. Checking the endpoint…', 'info');
           Promise.resolve(h.setBaseUrl ? h.setBaseUrl(norm, row.provider) : null).then(res => {
             warnIfStationLacksKey(res);   // #89: the endpoint saved, but the station could not keep its copy for routines
             invalidateProviderHealth(row.provider);
@@ -6755,7 +6756,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).catch(err => {
         notify('✕ ' + ((err && err.message) || ('could not verify and store the ' + provName(provider) + ' key')), 'bad');
         sfx('bad');
-        rerender('settings');
+        if (inp && inp.isConnected) { inp.focus(); inp.select(); } else rerender('settings');   // the row stays open with the key in it, to correct
       });
     };
     const toServiceKeys = body.querySelector('[data-act="to-service-keys"]');
@@ -7252,7 +7253,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const current = () => generation === _creditsStoreGeneration && host.isConnected !== false;
     stopLinkPoll();        // any in-flight link poll from a prior render is stale now
     if (_creditsUnlinkPending) {
-      host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
         '<p class="set-about" role="status">Unlinking this station…</p>';
       return Promise.resolve();
     }
@@ -7309,7 +7310,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      answer keeps UNLINK here: it forgets the link on this machine only (no cloud call; handleCreditsUnlink), the credits
      stay on the account, and relinking is one pairing code. */
   function renderCreditsUnavailable(body, host, linkMayBeSaved) {
-    host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+    host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about" role="alert">Could not check your account connection. Retry to load your balance or linking options.</p>' +
       '<button class="bb sm" id="credits-retry">↻ RETRY</button>' +
@@ -7375,9 +7376,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // operator tops up" is just wrong on the surface that is supposed to be the truthful one.
     const about = j.linkSaved
       ? 'This station runs on <b>your StarNet credits</b> — agents work without you bringing a provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.'
-      : 'This station runs on <b>managed credits</b> — a prepaid balance the operator tops up, so your agents can work without you bringing your own provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.';
+      : 'This station runs on <b>StarNet credits</b> — a prepaid balance the operator tops up, so your agents can work without you bringing your own provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.';
     host.innerHTML =
-      '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">' + about + '</p>' +
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
@@ -7499,7 +7500,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // The UNLINKED-but-linkable state: a LINK STATION card. Clicking begins the pairing dance.
   function renderCreditsLinkCard(body, host, note) {
     host.innerHTML =
-      '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">Confirm a code in your browser to use StarNet credits.</p>' +
       (note ? '<div class="set-row" style="color:var(--gold,#e8c15a)">' + esc(note) + '</div>' : '') +
@@ -7609,23 +7610,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Read-only server facts, grouped by the payers the current station routes can use. No client-side admission rule.
   function effectiveLimitsHtml(effective) {
     if (!effective || !Array.isArray(effective.rows) || !Array.isArray(effective.classes)) return '<div class="dim">effective limits unavailable</div>';
-    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' };
+    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' }, whose = { saved: 'Set by you', default: 'Default', env: 'Set by an environment variable', unknown: 'Not known' };
     const valueText = row => {
       if (typeof row.value !== 'number' || !Number.isFinite(row.value)) return 'unavailable';
       if (row.value === 0 && row.zero === 'off') return 'off';
-      if (row.value === 0 && row.zero === 'inherit') return 'station policy';
-      if (row.value === 0 && row.zero === 'wallet') return 'reported wallet';
-      return (row.unit === 'USD' || row.unit.indexOf('USD/') === 0 ? '$' : '') + row.value.toLocaleString('en-US') + (row.unit === 'USD' ? '' : ' ' + row.unit.replace('USD/', 'per '));
+      if (row.value === 0 && (row.zero === 'inherit' || row.zero === 'wallet')) return row.zero === 'wallet' ? 'what your credits hold' : 'same as the station';
+      if (/^ms\b/.test(row.unit)) return (row.value % 60000 ? (row.value / 1000).toLocaleString('en-US') + ' seconds' : row.value / 60000 + (row.value === 60000 ? ' minute' : ' minutes')) + row.unit.slice(2).replace('/', ' per ');
+      return (/^USD/.test(row.unit) ? '$' : '') + row.value.toLocaleString('en-US') + (/^(USD|count)$/.test(row.unit) ? '' : ' ' + row.unit.replace('USD/', 'per ').replace(/\//g, ' per '));
     };
     return effective.classes.map(cls => {
-      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0);
-      if (!rows.length) return '';
-      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.map(r => {
-        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(r.nextValue.toLocaleString('en-US')) + '; after restart)</span>' : '';
+      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0), own = r => / > /.test(r.where || ''), built = rows.filter(r => !own(r)); if (!rows.length) return '';
+      const line = r => {
+        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(valueText({ ...r, value: r.nextValue })) + '; after restart)</span>' : '';
         const media = r.group === 'spending' && (cls === 'subscription' || cls === 'local') ? ' Paid images only; chat calls spend no dollars.' : '';
         return '<div class="set-row"><span>' + esc(r.label) + '</span><strong>' + esc(valueText(r)) + '</strong>' + pending + '</div>' +
-          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + '<br>' + esc((r.hint || '') + media) + '</div>';
-      }).join('') + '</div>';
+          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(whose[r.source] || r.source || whose.unknown) + ' · ' + esc(String(r.where || '').replace(/ > /g, ' › ')) + '<br>' + esc((r.hint || '') + media) + '</div>';
+      };   // the limits a person can change in the app stand first: "where" names the page
+      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.filter(own).map(line).join('') +
+        (built.length ? '<details class="mc-adv set-more"><summary>Limits built into StarNet</summary>' + built.map(line).join('') + '</details>' : '') + '</div>';
     }).join('') || '<div class="dim">No payer is selected yet.</div>';
   }
   function wireBudget(body) {
@@ -7636,13 +7638,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const saveBtn = body.querySelector('#bg-save');
     const resetBtn = body.querySelector('#bg-reset');
     const inputOf = k => body.querySelector('#bg-' + k);
-    // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing.
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing. It stands under SAVE, often
+    // below the window's edge: every answer to a press is brought into view.
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); if (t && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); } };
     // the buttons in the open top of the pane (SETTLE, COUNT AS, RESUME) answer on their own line beside them (#budget-act-msg)
     const actMsgEl = body.querySelector('#budget-act-msg') || msgEl;
     const setActMsg = (t, ok) => {
       if (!actMsgEl) return;
-      actMsgEl.textContent = t || ''; actMsgEl.className = 'msg' + (ok ? ' ok' : '');
+      actMsgEl.textContent = t || ''; actMsgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : '');
       // in a short window the line can sit just under the fold of the pane: bring it into view, it is the answer to the click
       if (t && actMsgEl.scrollIntoView) { try { actMsgEl.scrollIntoView({ block: 'nearest' }); } catch (_) { /* not laid out */ } }
     };
@@ -7657,9 +7660,18 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let loaded = false;
     // what each input was last painted with (+ whether that value was saved here) and the env defaults: SAVE posts only
     // what the Commander changed — a posted untouched field became a SAVED cap, and a saved PER DAY is strict.
-    let painted = {}, paintedEnv = {};
+    let painted = {}, paintedEnv = {}, limitsGone = false;
     const enable = value => { if (saveBtn) saveBtn.disabled = !value; if (resetBtn) resetBtn.disabled = !value; };
     enable(false);
+    // whose number stands in the field. One that is not the limit in force (typed, or refused by the station) is nobody's yet: word says so.
+    const sayWhose = (k, word) => {
+      const badge = body.querySelector('#bg-src-' + k), was = painted[k]; if (!badge || !was) return;
+      const saved = was.saved, other = word && U.money(inputOf(k)).n !== was.v;
+      badge.textContent = other ? word : saved ? '· set by you' : '· default';
+      badge.title = other ? 'the limit before this number still applies' : saved ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
+      badge.classList.toggle('src-env', !saved || !!other); badge.classList.toggle('src-saved', saved && !other); badge.hidden = false;
+    };
+    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => { sayWhose(k, '· not saved'); el.dataset.dirty = '1'; }); });   // unsaved work: windowDirty
     const paintSpent = (st) => {
       const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
       const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
@@ -7668,7 +7680,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       spendEl.classList.toggle('bg-stats', true);
     };
     // paint the inputs + spend readout + reset visibility from a /api/budget/status payload.
-    const paint = (st) => {
+    const paint = (st, keep) => {   // keep = not an answer to SAVE or RESET: a number being typed stays in its field
       if (!st || !st.caps || !BG_KEYS.every(k => typeof st.caps[k] === 'number' && Number.isFinite(st.caps[k]) && st.caps[k] >= 0)) throw new Error('invalid budget response');
       loaded = true; enable(true);
       const effectiveEl = body.querySelector('#budget-effective');
@@ -7687,21 +7699,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (typeof caps[k] === 'number') ? caps[k]
           : (k === 'perRun' && typeof st.perRun === 'number') ? st.perRun
           : (typeof envd[k] === 'number' ? envd[k] : 0);
-        el.value = String(v);
+        const typed = keep && el.dataset?.dirty === '1'; if (!typed) { el.value = String(v); if (el.dataset) el.dataset.dirty = ''; }
         // annotate whether this value is a saved override or the env default (honest, non-blocking). Visible badge +
         // hover title. Truthful precedence: a saved value WINS here (env is only the fallback default, never an
         // override that silences a saved cap), so the badge says "environment default" — not "ignored".
         const savedHere = Object.prototype.hasOwnProperty.call(saved, k);
         painted[k] = { v: Number(v), saved: savedHere };
         el.title = savedHere ? 'saved on this machine' : 'environment default (not yet saved here)';
-        const badge = body.querySelector('#bg-src-' + k);
-        if (badge) {
-          badge.textContent = savedHere ? '· set by you' : '· default';
-          badge.title = savedHere ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
-          badge.classList.toggle('src-env', !savedHere);
-          badge.classList.toggle('src-saved', savedHere);
-          badge.hidden = false;
-        }
+        sayWhose(k, typed ? '· not saved' : '');
       });
       // Issue #53: "0 = no cap" is not the whole truth on StarNet credits — a managed run with PER RUN at 0 stops
       // at the default the sidecar reports (null when no managed credits are wired: then say nothing).
@@ -7714,8 +7719,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : '';
         managedHint.hidden = !showManaged;
       }
-      const anySaved = BG_KEYS.some(k => Object.prototype.hasOwnProperty.call(saved, k));
-      if (resetBtn) resetBtn.style.display = anySaved ? '' : 'none';
+      const anySaved = BG_KEYS.some(k => Object.prototype.hasOwnProperty.call(saved, k)), lost = typeof EasyUsage !== 'undefined' && !!EasyUsage.limitsLost && EasyUsage.limitsLost(st);
+      limitsGone = lost; if (resetBtn) resetBtn.style.display = anySaved || lost ? '' : 'none';   // lost: limits were saved and cannot be read, and the built-in ones may be kept on purpose
       const acc = st.accounting;
       if (spendEl && acc && (!acc.complete || !acc.durable)) {
         spendEl.classList.toggle('bg-stats', false);
@@ -7779,7 +7784,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       try { return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date(ts).toISOString(); }
     };
     const settleRun = (r, payload, btns) => {
-      btns.forEach(b => { b.disabled = true; }); setActMsg('settling…');
+      btns.forEach(b => { b.disabled = true; }); setActMsg('settling…', 'info');
       Harness.api.post('/api/budget/settle', Object.assign({ runId: r.runId }, payload))
         .then((reply) => {
           const { ok, j } = reply;
@@ -7790,7 +7795,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             refresh();
             return;
           }
-          paint(j); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
+          paint(j, true); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
         })
         .catch(() => { setActMsg('the station did not answer'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
     };
@@ -7847,7 +7852,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         else if (measured && measured.unpricedCalls > 0) what.appendChild(document.createTextNode(' · NO PRICE KNOWN FOR ITS ' + callCount(measured.unpricedCalls, 'CALL').toUpperCase()));
         const usd = document.createElement('input');
         usd.className = 'key-input bg-cap bg-un-usd';
-        usd.type = 'number'; usd.min = '0'; usd.step = '0.01'; usd.placeholder = '$ charged';
+        usd.setAttribute('type', 'decimal'); usd.placeholder = '$ charged';
         usd.setAttribute('inputmode', 'decimal'); usd.setAttribute('autocomplete', 'off');
         usd.setAttribute('aria-label', chargedBy + ' for this run, in USD');
         const btn = document.createElement('button');
@@ -7871,9 +7876,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           btns.push(capBtn);
         }
         btn.addEventListener('click', () => {
-          const raw = String(usd.value).trim();
-          const n = raw === '' ? NaN : Number(raw);
-          if (!Number.isFinite(n) || n < 0) { setActMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
+          const typed = U.money(usd);
+          const n = typed.n;
+          if (typed.empty || typed.why) { setActMsg('enter ' + chargedBy + ' for that run (a number ≥ 0)'); sfx('bad'); if (usd.focus) usd.focus(); return; }
           settleRun(r, { usd: n }, btns);
         });
         if (capBtn) capBtn.addEventListener('click', () => settleRun(r, { mode: offerMeasured ? 'measured' : countAs ? 'bound' : 'limit' }, btns));
@@ -7889,7 +7894,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const poolsEl = body.querySelector('#budget-pools');
     const paintPools = (st) => {
       if (!poolsEl) return;
-      poolsEl.textContent = '';
+      poolsEl.textContent = ''; if (st && st.capsLost === true) { const row = document.createElement('div'); row.className = 'set-row bg-pool-hit'; row.appendChild(document.createElement('span')).textContent = EasyUsage.LOST_PAGE; poolsEl.appendChild(row); }
       for (const scope of ['day', 'global']) {
         const p = st && st[scope];
         if (!p || typeof p.usd !== 'number' || typeof p.cap !== 'number' || !(p.cap > 0)) continue;   // ungoverned — nothing to claim
@@ -7906,7 +7911,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         btn.textContent = 'RESUME (+' + fmtUsd(p.base) + ' headroom)';
         btn.title = 'grant one more base-cap of ' + scope + ' headroom for the rest of this session';
         btn.addEventListener('click', () => {
-          btn.disabled = true; setActMsg('resuming…');
+          btn.disabled = true; setActMsg('resuming…', 'info');
           Harness.api.post('/api/budget/resume', { scope })
             .then((reply) => {
               const { ok, j } = reply;
@@ -7921,9 +7926,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       } for (const x of (st && st.agentsAtCap) || []) { const who = present.find(p => p.id === x.agentId), row = who && document.createElement('div'); if (!row) continue; row.className = 'set-row bg-pool-hit'; row.innerHTML = '<span>PER AGENT CAP HIT — ' + esc(who.name || who.id) + ' used <b>' + fmtUsd(x.usd) + '</b> of <b>' + fmtUsd(x.cap) + '</b>. It starts no new paid runs until you raise PER AGENT, or set it to 0 for no limit.</span>'; poolsEl.appendChild(row); }   // one agent's own limit: the field above is the way on
     };
     let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
-    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
-      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); }); };   // never paint an error body as $0 spend
-    refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
+    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st, true); })
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'The station did not answer. StarNet asks again by itself.'; readUsage(); }); }; sectionsOf(body).budget = refresh;   // never paint an error body as $0 spend
+    AutonomyStore.keepReading(spendEl, () => loaded || refresh().then(() => loaded), () => !loaded);   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
     let quietRead = 0;
@@ -7941,9 +7946,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const payload = {};
       for (const k of BG_KEYS) {
         const el = inputOf(k); if (!el) continue;
-        const raw = String(el.value).trim();
-        const n = raw === '' ? 0 : Number(raw);   // blank -> "no cap" (0), matching the placeholder semantics
-        if (!isFinite(n) || n < 0) { setMsg(k + ': enter a number ≥ 0 (leave blank or 0 for no cap)'); sfx('bad'); el.focus(); return; }
+        const typed = U.money(el);
+        const n = typed.n;   // blank -> "no cap" (0), matching the placeholder semantics
+        if (typed.why) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + ': ' + typed.why + '. Nothing was saved (leave blank or 0 for no cap).'); sfx('bad'); el.focus({ preventScroll: true }); return; }
         const was = painted[k];
         // Only a value the Commander CHANGED is a choice. Saving an untouched field turned the shipped soft day rail
         // into a strict saved cap (fail-closed whenever spend history is uncertain — DECISIONS.md "Strict vs soft").
@@ -7953,13 +7958,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (was && was.saved && typeof paintedEnv[k] === 'number' && n === paintedEnv[k]) { payload[k] = null; continue; }
         payload[k] = n;
       }
-      if (!Object.keys(payload).length) { setMsg('no changes to save', true); return; }
-      setMsg('saving…');
+      if (!Object.keys(payload).length) { setMsg(limitsGone ? 'Nothing was saved: type your limits first, or press RESET TO DEFAULTS to keep these.' : 'no changes to save', !limitsGone); return; }
+      setMsg('saving…', 'info');
       Harness.api.post('/api/budget/caps', payload)
         .then((reply) => {
           const { ok, j } = reply;
           if (!ok) { setMsg(budgetDeskWords(reply, 'limits not saved') || (j && j.error) || 'could not save limits'); sfx('bad'); return; }
-          paint(j); setMsg('✓ limits saved & applied', true); sfx('click');
+          paint(j); setMsg('✓ limits saved & applied', true); sfx('click'); if (typeof QuerySpine !== 'undefined') QuerySpine.refresh('cron').catch(() => {});   // schedules that waited for these limits say so no longer
         })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
@@ -7967,9 +7972,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (!loaded) return;
       // clear every saved override -> each cap falls back to its env default, live.
       const payload = {}; BG_KEYS.forEach(k => { payload[k] = null; });
-      setMsg('resetting…');
+      setMsg('resetting…', 'info');
       Harness.api.post('/api/budget/caps', payload)
-        .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); })
+        .then((reply) => { const { ok, j } = reply; if (!ok) { setMsg(budgetDeskWords(reply, 'not reset') || (j && j.error) || 'reset failed'); sfx('bad'); return; } paint(j); setMsg('✓ reset to environment defaults', true); sfx('click'); if (typeof QuerySpine !== 'undefined') QuerySpine.refresh('cron').catch(() => {}); })
         .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
     });
   }
@@ -8004,7 +8009,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const saveBtn = body.querySelector('#fbc-save');
     const resetBtn = body.querySelector('#fbc-reset');
     const maxEl = body.querySelector('#fbc-max');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     let chain = [], base = null;   // the WORKING copy being edited (posted whole on SAVE), and the saved list it was made from: null until that was read
     let savedFlag = false;   // is the server chain a saved override (vs env default)?
     let maxEntries = 8;
@@ -8021,7 +8026,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="fbc-id" title="' + esc(id) + '">' + esc(id) + '</span>' +
             '<button class="bb xs" data-act="up" title="try this model earlier"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
             '<button class="bb xs" data-act="dn" title="try this model later"' + (i === chain.length - 1 ? ' disabled' : '') + '>▼</button>' +
-            '<button class="bb xs" data-act="rm" title="remove from the chain">✕</button>' +
+            '<button class="bb xs" data-act="rm" title="remove from the list">✕</button>' +
           '</div>').join('');
       }
       // annotate the source honestly, mirroring the Budget panel's saved-vs-env truthfulness
@@ -8063,16 +8068,16 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (addSel) addSel.addEventListener('change', () => {
       const id = addSel.value; addSel.value = '';
       if (!id || !ready()) return;
-      if (chain.indexOf(id) >= 0) { setMsg('already in the chain'); sfx('bad'); return; }
-      if (chain.length >= maxEntries) { setMsg('the chain holds at most ' + maxEntries + ' models'); sfx('bad'); return; }
+      if (chain.indexOf(id) >= 0) { setMsg('Already in the list.'); sfx('bad'); return; }
+      if (chain.length >= maxEntries) { setMsg('The list holds at most ' + maxEntries + ' models.'); sfx('bad'); return; }
       chain.push(id); setMsg(''); sfx('click'); paint();
     });
     const post = (models, okText) => {
       const sent = JSON.stringify(chain);
-      setMsg('saving…');
+      setMsg('saving…', 'info');
       Harness.api.post('/api/fallback/chain', { models: models })
         .then(({ ok, j }) => {
-          if (!ok) { setMsg((j && j.error) || 'could not save the chain'); sfx('bad'); return; }
+          if (!ok) { setMsg((j && j.error) || 'The list could not be saved.'); sfx('bad'); return; }
           const mine = chain, newer = JSON.stringify(chain) !== sent;   // edited again while this was on its way
           applyStatus(j);
           if (newer) { chain = mine; paint(); }
@@ -8084,7 +8089,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // The whole list is sent, so it is compared first: another window may have saved a different one since this was read.
     if (saveBtn) saveBtn.addEventListener('click', () => {
       if (!ready()) return;
-      setMsg('saving…');
+      setMsg('saving…', 'info');
       read().then(st => {
         const now = JSON.stringify(st.chain);
         if (now === base || now === JSON.stringify(chain)) return post(chain, 'chain saved & applied');
@@ -8096,7 +8101,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // CLASS TIER MODELS (Class Loadouts S3) — the tier->model pins app.resolveTierModel reads, in localStorage under the SAME
   // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
-  // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
+  // bay and dossier pickers do); an empty value = a recruit copies the model of the agent on the line (the words of RECRUIT).
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
   const TM_TIERS = ['reasoning', 'balanced', 'fast'], TM_NAMES = { reasoning: 'DEEP', balanced: 'BALANCED', fast: 'FAST' };   // the names on the screen
   function readTierModels() {
@@ -8113,7 +8118,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const form = body.querySelector('#tm-form');
     if (!form) return;
     const msgEl = body.querySelector('#tm-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     let list = null;   // every model that can be picked, once the catalog answered
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     const MP = typeof ModelPicker !== 'undefined' ? ModelPicker : null;
@@ -8124,7 +8129,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const paint = () => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
       const pin = tierPinOf(readTierModels(), tier, active);
-      MP.fillOptions(sel, list || [], '(station default)');
+      MP.fillOptions(sel, list || [], 'Copy the model of the agent on the line');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
@@ -8148,7 +8153,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
         const ok = writeTierModels(map); paint(); sfx(ok ? 'click' : 'bad');
         setMsg(!ok ? 'Could not save: this window’s storage is full or blocked. The lists show what is still saved. Pick again to retry.'
-          : '✓ New ' + TM_NAMES[tier] + ' agents will use ' + (pick.model ? pick.model + ' via ' + (pick.provider || active) : 'the station default'), ok);
+          : '✓ New ' + TM_NAMES[tier] + ' agents will ' + (pick.model ? 'use ' + pick.model + ' via ' + (pick.provider || active) : 'copy the model of the agent on the line'), ok);
       });
     });
   }
@@ -8163,7 +8168,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const effortSel = body.querySelector('#vcm-effort');
     const hintEl = body.querySelector('#vcm-hint');
     const msgEl = body.querySelector('#vcm-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const active = Harness.getProv ? Harness.getProv() : 'openrouter';
     let saved = null, configured = null, catalog = null;   // saved: what the station last said is stored
     let edits = {}, turn = 0, busy = false;   // edits: changed here and not confirmed yet; turn: counts the changes, so an answer from before the last one is not drawn
@@ -8217,7 +8222,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const was = shown(), v = modelSel ? String(modelSel.value || '') : '', cut = v.indexOf('|');
       if (modelSel && v !== optVal(was.provider, was.model)) Object.assign(edits, { provider: cut > 0 ? v.slice(0, cut) : '', model: cut > 0 ? v.slice(cut + 1) : '' });
       if (effortSel && effortSel.value !== was.reasoningEffort) edits.reasoningEffort = effortSel.value;
-      turn++; setMsg('saving…');
+      turn++; setMsg('saving…', 'info');
       if (busy) return;
       busy = true;
       for (let n = 0; n !== turn;) {
@@ -8263,20 +8268,20 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function wireAdvanced(body) {
     const form = body.querySelector('#adv-form');
     const msgEl = body.querySelector('#adv-msg');
-    if (!form) return;
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    if (!form) return; form.addEventListener('input', ev => { if (ev.target.classList.contains('adv-in')) ev.target.dataset.dirty = '1'; });   // unsaved work: windowDirty
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const render = (st) => {
       const fields = (st && st.fields) || {};
-      const definitions = st && Array.isArray(st.definitions) ? st.definitions : [];
+      const definitions = st && Array.isArray(st.definitions) ? st.definitions : [], per = f => f.unit === 'ms' ? 1000 : 1;   // the station keeps milliseconds, the page shows seconds
       if (!definitions.length) { form.innerHTML = '<div class="dim">runtime settings unavailable</div>'; return; }
       form.innerHTML = definitions.map(f => {
         const d = fields[f.key] || {};
         const envLocked = !!d.envLocked;
-        const val = (d.effective != null) ? d.effective : (d.default != null ? d.default : '');
+        const val = (d.effective != null) ? d.effective / per(f) : (d.default != null ? d.default / per(f) : '');
         const note = envLocked ? '<span class="dim"> · locked by an environment variable</span>'
           : (d.saved != null ? '<span class="dim"> · saved override</span>' : '<span class="dim"> · default</span>');
-        return '<div class="set-row"><label for="adv-' + f.key + '">' + esc(f.label) + (f.unit === 'ms' ? ' (MS)' : '') + note + '</label>' +
-          '<input id="adv-' + f.key + '" class="key-input adv-in" data-key="' + f.key + '" type="number" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" value="' + esc(String(val)) + '"' + (envLocked ? ' disabled' : '') + '></div>' +
+        return '<div class="set-row"><label for="adv-' + f.key + '">' + esc(f.label) + (f.unit === 'ms' ? ' (SECONDS)' : '') + note + '</label>' +
+          '<input id="adv-' + f.key + '" class="key-input adv-in" data-key="' + f.key + '" type="number" min="' + f.min / per(f) + '" max="' + f.max / per(f) + '" step="' + f.step / per(f) + '" value="' + esc(String(val)) + '"' + (envLocked ? ' disabled' : '') + '></div>' +
           '<div class="mc-hint">' + esc(f.hint) + ' ' + esc({ 'next-run': 'Changes apply from the next run.', restart: 'Changes apply after restart.', live: 'Changes apply immediately.' }[f.applies] || '') + '</div>';
       }).join('') +
         '<div class="mc-acts"><button class="bb sm" id="adv-save">SAVE</button>' +
@@ -8287,14 +8292,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         for (const f of definitions) {
           const el = form.querySelector('#adv-' + f.key); if (!el || el.disabled) continue;
           const raw = String(el.value).trim();
-          if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
+          if (el.validity && el.validity.badInput) { setMsg(f.label + ': that is not a number. Enter ' + f.min / per(f) + '–' + f.max / per(f)); sfx('bad'); el.focus(); return; }   if (raw === el.defaultValue) continue;   // only what was changed: saving one limit used to pin all of them
           if (raw === '') { payload[f.key] = null; continue; }   // blank -> clear override
-          const n = Number(raw);
-          if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min + '–' + f.max); sfx('bad'); el.focus(); return; }
+          const n = per(f) > 1 ? Math.round(Number(raw) * per(f)) : Number(raw);
+          if (!isFinite(n) || n < f.min || n > f.max) { setMsg(f.label + ': enter ' + f.min / per(f) + '–' + f.max / per(f)); sfx('bad'); el.focus(); return; }
           payload[f.key] = Math.floor(n);
         }
-        if (!Object.keys(payload).length) { setMsg('Nothing changed.'); return; }
-        setMsg('saving…');
+        if (!Object.keys(payload).length) { setMsg('Nothing changed.', 'info'); return; }
+        setMsg('saving…', 'info');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => {
             if (!ok) { setMsg((j && j.error) || 'could not save'); sfx('bad'); return; }
@@ -8304,14 +8309,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const resetBtn = form.querySelector('#adv-reset');
       if (resetBtn) resetBtn.addEventListener('click', () => {
         const payload = {}; definitions.forEach(f => { payload[f.key] = null; });
-        setMsg('resetting…');
+        setMsg('resetting…', 'info');
         Harness.api.post('/api/runtime/knobs', payload)
           .then(({ ok, j }) => { if (!ok) { setMsg('reset failed'); sfx('bad'); return; } render(j); setMsg(j.appliesMessage || 'Reset to defaults.', true); sfx('click'); })
           .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     };
-    Harness.api.get('/api/runtime/knobs').then(render)
-      .catch(() => { form.innerHTML = '<div class="dim">runtime settings unavailable</div>'; });   // never render an error body as knobs
+    let read = false; AutonomyStore.keepReading(form, () => read || Harness.api.get('/api/runtime/knobs').then(st => { render(st); return (read = true); })
+      .catch(() => { form.innerHTML = '<div class="dim">The station did not answer. StarNet asks again by itself.</div>'; }), () => !read);   // never render an error body as knobs
   }
 
   // P1-7 STATION BACKUP — export/import the whole station config to one JSON file. Export bundles the browser-owned
@@ -8336,11 +8341,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     (function paintSwallowed() {
       const el = body.querySelector('#diag-swallowed');
       if (!el || typeof Diag === 'undefined' || typeof Diag.fetchReport !== 'function') return;
-      el.textContent = 'swallowed errors: reading…';
+      el.textContent = 'Errors since start: reading…';
       Diag.fetchReport().then(rep => { el.textContent = Diag.formatSwallowed(rep); }).catch(() => { el.textContent = Diag.formatSwallowed(null); });
     })();
     if (!btn) return;
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     btn.addEventListener('click', () => {
       if (typeof Diag === 'undefined' || !Diag.copy) { setMsg('diagnostics unavailable', false); return; }
       btn.disabled = true; sfx('click');
@@ -8375,7 +8380,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         return;
       }
       liveBtn.disabled = true; liveConsent.disabled = true;
-      if (liveMsg) { liveMsg.textContent = 'running bounded live probes…'; liveMsg.className = 'msg'; }
+      if (liveMsg) { liveMsg.textContent = 'Running the checks…'; liveMsg.className = 'msg info'; }
       if (liveOut) { liveOut.hidden = true; liveOut.textContent = ''; }
       if (liveCopy) liveCopy.hidden = true;
       Diag.runLive({ confirmed: true }).then(result => {
@@ -8397,7 +8402,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function wireBackup(body) {
     const msgEl = body.querySelector('#bk-msg');
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok === 'info' ? ' info' : ok ? ' ok' : ''); } };
     const exportBtn = body.querySelector('#bk-export');
     const importBtn = body.querySelector('#bk-import');
     const fileIn = body.querySelector('#bk-file');
@@ -8419,7 +8424,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // #134: the line names WHERE the file went, as far as the app can know it — the desktop sidecar writes it and
     // returns the real path; a browser is only handed it (Backup.exportStation owns both + the honest fallback).
     if (exportBtn) exportBtn.addEventListener('click', () => {
-      setMsg('building export…');
+      setMsg('building export…', 'info');
       Backup.exportStation({ sections: browserSections(), post: Harness.api.post, desktop: !!tauriInvoke() })
         .then(r => { setMsg(r.line, r.ok); sfx(r.ok ? 'sale' : 'bad'); })
         .catch(() => { setMsg('export failed'); sfx('bad'); });
@@ -8434,7 +8439,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let rbInfo = null;
     const paintSteps = () => {
       const text = (rbInfo && Backup.recoverySteps(rbInfo)) || '';
-      if (rbSteps) { rbSteps.textContent = text; rbSteps.hidden = !text; }
+      if (rbSteps) { rbSteps.textContent = text; rbSteps.parentElement.hidden = rbSteps.hidden = !text; }
       if (rbCopy) rbCopy.hidden = !text;
     };
     if (rbBtn) {
@@ -8442,7 +8447,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rbBtn.addEventListener('click', () => {
         rbBtn.disabled = true;
         if (rbDetail) { rbDetail.textContent = ''; rbDetail.hidden = true; }
-        if (rbMsg) { rbMsg.textContent = 'writing the bundle… changes are paused until it finishes'; rbMsg.className = 'msg'; }
+        if (rbMsg) { rbMsg.textContent = 'Writing the file. Changes are paused until it is done.'; rbMsg.className = 'msg info'; }
         const drain = () => (typeof Updates !== 'undefined' && Updates.preInstallDrain) ? Updates.preInstallDrain() : null;
         Backup.createRecoveryBundle({ post: Harness.api.post, drain }).then(r => {
           if (rbMsg) { rbMsg.textContent = r.line; rbMsg.className = 'msg' + (r.ok ? ' ok' : ''); }
@@ -8463,11 +8468,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const f = fileIn.files && fileIn.files[0]; if (!f) return;
         // Backup.readImport names a zip, a macOS "._" file, an empty or cut-off copy, an unreadable pick and a recovery
         // bundle before parsing; only a plain parse failure keeps this door's own words
-        Backup.readImport(f).then(read => {
+        Backup.readImport(f, 'station').then(read => {
           if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
           const env = read.doc;
-          setMsg('importing…');
-          Harness.api.post('/api/config/import', { envelope: env })
+          setMsg('importing…', 'info');
+          Harness.api.post('/api/config/import', { envelope: env, only: Backup.STATION_PARTS })
             .then(async ({ ok, j }) => {
               fileIn.value = '';
               if (!ok) {
@@ -8475,7 +8480,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
                 setMsg(((j && j.error) || 'import failed') + partial); sfx('bad'); return;
               }
               // restore the browser-owned slices locally.
-              const b = (j && j.browser) || {};
+              const b = (j && j.browser) || {}, crew = await Backup.restoreCrew(b.roster);
               if (b.settings) {
                 Object.assign(store.settings, b.settings); store.settings.roomLighting = resolveRoomLighting(store.settings.roomLighting);
                 store.settings.screenStyle = resolveScreenStyle(store.settings.screenStyle);
@@ -8490,18 +8495,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               // the imported rung (a diverged record is retired; user override wins), so a stale earned record can
               // never later demote FROM a rung the dial isn't even at (the silent-escalation blocker).
               try { if (typeof TrustStore !== 'undefined' && TrustStore.onManualInitiative && typeof AutonomyStore !== 'undefined' && AutonomyStore.get) TrustStore.onManualInitiative((AutonomyStore.get() || {}).initiative); } catch (_) {}
-              const need = (j && j.secretsNeeded) || [];
               rerender('settings');   // repaint so the imported budgets/chains/prefs show
-              const needTxt = need.length ? ' — re-enter: ' + need.map(n => {
-                const name = n.id || n.kind;
-                return name + (Array.isArray(n.fields) && n.fields.length ? ' (' + n.fields.join(', ') + ')' : '');
-              }).join('; ') : '';
               const freshMsg = document.querySelector('#bk-msg');
               if (freshMsg) {
-                freshMsg.textContent = '✓ imported ' + ((j.applied || []).length) + ' section' + (((j.applied || []).length) === 1 ? '' : 's') + needTxt;
-                freshMsg.className = 'msg ok';
+                freshMsg.textContent = Backup.importLine(j, crew);
+                freshMsg.className = crew.ok ? 'msg ok' : 'msg';
               }
-              sfx('level');
+              sfx(crew.ok ? 'level' : 'bad');
             }).catch(() => { setMsg('the station did not answer'); sfx('bad'); });
         }).catch(e => { setMsg('the file could not be read' + (e && e.message ? ' (' + e.message + ')' : '')); sfx('bad'); fileIn.value = ''; });
       });
@@ -8577,7 +8577,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-sub" id="auto-helpers-sub" hidden><span class="set-sub-k">LIVE HELPERS</span><span class="set-sub-d">background sub-agents running now</span></div>' +
       '<div class="key-list" id="auto-helpers" hidden></div>';
     const secAwayActivity =
-      EasyPanel.settingFold('auto-activity', 'clock', 'Away jobs', 'activity away report recent decisions status history', 'auto-activity-value') +
+      EasyPanel.settingFold('auto-activity', 'clock', 'Own jobs', 'activity away jobs report recent decisions status history', 'auto-activity-value') +
       '<div class="set-option-body">' +
       '<p class="set-about ns-away" id="ns-awayrule"></p>' +
       '<div class="ns-grid">' +
@@ -8634,11 +8634,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // the SPENDING LIMITS card (closed until asked for), where a refusal of a button up here was never seen.
       '<div id="budget-act-msg" class="msg"></div>' +
       '<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4><div class="mc-form" id="budget-form">' +
-        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perRun"><span class="bg-name">PER RUN <span class="src-badge" id="bg-src-perRun" hidden></span></span><span class="bg-what">The most one job can cost.</span></label><span class="bg-money"><input id="bg-perRun" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
         '<div class="mc-hint" id="bg-managed-hint" hidden></div>' +   // #53: the StarNet-credit default, painted from /api/budget/status
-        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
-        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perAgent"><span class="bg-name">PER AGENT <span class="src-badge" id="bg-src-perAgent" hidden></span></span><span class="bg-what">The most one agent can spend, ever.</span></label><span class="bg-money"><input id="bg-perAgent" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-perDay"><span class="bg-name">PER DAY <span class="src-badge" id="bg-src-perDay" hidden></span></span><span class="bg-what">The most all agents can spend in 24 hours.</span></label><span class="bg-money"><input id="bg-perDay" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
+        '<div class="set-row bg-row"><label for="bg-global"><span class="bg-name">GLOBAL <span class="src-badge" id="bg-src-global" hidden></span></span><span class="bg-what">The most StarNet can spend, ever.</span></label><span class="bg-money"><input id="bg-global" class="key-input bg-cap" type="decimal" inputmode="decimal" autocomplete="off" placeholder="0" aria-describedby="bg-zero-hint"></span></div>' +
         '<div class="mc-hint" id="bg-zero-hint">Blank or 0 = no cap. StarNet credit limits still apply.</div>' +
         '<div class="mc-acts">' +
           '<button class="bb sm" id="bg-save">SAVE LIMITS</button>' +
@@ -8667,25 +8667,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p class="set-about">If your model fails mid-run, try these in order.</p>' +
       '<div class="mc-hint">Uses OpenRouter or StarNet credits for outages, sign-in errors, low credit and rate limits.</div>' +
       '<div class="mc-form" id="fbc-form">' +
-        '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading chain…</div></div>' +
+        '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading the list…</div></div>' +
         '<div class="set-row"><select id="fbc-add" class="fbc-sel" aria-label="Add a fallback model"><option value="">＋ Add a model…</option></select></div>' +
         '<div class="mc-hint">Up to <span id="fbc-max">8</span> models.</div>' +
         '<div class="mc-acts">' +
-          '<button class="bb sm" id="fbc-save">SAVE CHAIN</button>' +
-          '<button class="bb xs" id="fbc-reset" title="clear the saved chain so it follows the environment default again" style="display:none">RESET TO DEFAULT</button>' +
+          '<button class="bb sm" id="fbc-save">SAVE</button>' +
+          '<button class="bb xs" id="fbc-reset" title="clear the saved list and use the default again" style="display:none">RESET TO DEFAULT</button>' +
         '</div>' +
       '</div>' +
       '<div id="fbc-msg" class="msg"></div>' +
       // CLASS TIER MODELS (Class Loadouts S3) — map each class clearance tier to a concrete model. A class's
       // model is a TIER indirection (DEEP / BALANCED / FAST); when summoned it resolves through this map. Left
-      // at "(station default)" a tier inherits the model dock's primary, so this is purely opt-in. Saved per-machine
+      // empty, a recruit copies the model of the agent on the line, so this is purely opt-in. Saved per-machine
       // (localStorage) and read live by the summon path (app.resolveTierModel) — no rerun/rebuild needed.
       '<h4 class="ms-h">New agent defaults <span class="dim">— model choice by class tier</span></h4>' +
       '<p class="set-about">New agents use your COMMS model unless you choose one here.</p>' +
       '<div class="mc-form" id="tm-form">' +
-        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">(station default)</option></select></div>' +
+        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">Copy the model of the agent on the line</option></select></div>' +
         '<div class="mc-hint">A pick here never changes a model you set on one agent.</div>' +
       '</div>' +
       '<div id="tm-msg" class="msg"></div>' +
@@ -8725,7 +8725,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p id="set-lv-effect-msg" class="msg" aria-live="polite"></p>';
 
     const secAppearance =
-      '<h4 class="ms-h">PHOSPHOR THEME</h4><div class="set-themes">' +
+      '<h4 class="ms-h">COLOUR</h4><div class="set-themes">' +
       THEMES.map(([t, c]) => '<button type="button" class="set-theme settings-swatch ' + (s.theme === t ? 'sel' : '') + '" aria-pressed="' + (s.theme === t ? 'true' : 'false') + '" data-t="' + t + '" aria-label="' + t + ' theme" title="' + t + '" style="--sw:' + c + '"></button>').join('') +
       '<button type="button" class="set-theme settings-swatch settings-swatch-custom ' + (s.theme === 'custom' ? 'sel' : '') + '" aria-pressed="' + (s.theme === 'custom' ? 'true' : 'false') + '" data-t="custom" id="set-theme-custom" aria-label="Custom color theme" title="Custom color" style="--sw:' + customSw + '"></button>' +
       '</div>' +
@@ -8736,7 +8736,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p class="set-about">Enhanced highlights the active crew member, tints the glass and frames the message box in silver. Classic keeps the screens dark.</p>' +
       // CUSTOM PHOSPHOR — hue + saturation derive a full palette live (moving either switches to CUSTOM);
       // GLOW is independent and scales the bloom on EVERY theme, presets included. All instant-save.
-      '<h4 class="ms-h">CUSTOM PHOSPHOR <span class="dim">— dial in any colour</span></h4>' +
+      '<h4 class="ms-h">CUSTOM COLOUR</h4>' +
       '<p class="set-about">Hue and saturation create a custom color. Glow controls the light around text; brightness takes the panel glass darker (left) or lighter (right). Changes preview and save immediately.</p>' +
       '<label class="set-slider"><span class="set-slider-name">HUE</span><input type="range" id="set-hue" class="set-hue-track" min="0" max="359" step="1" value="' + clampN(s.themeHue, 0, 359, 35) + '"><span class="set-slider-val" id="set-hue-val">' + clampN(s.themeHue, 0, 359, 35) + '°</span></label>' +
       '<label class="set-slider"><span class="set-slider-name">SATURATION</span><input type="range" id="set-sat" min="0" max="100" step="1" value="' + clampN(s.themeSat, 0, 100, 100) + '"><span class="set-slider-val" id="set-sat-val">' + clampN(s.themeSat, 0, 100, 100) + '%</span></label>' +
@@ -8779,7 +8779,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
       '</div>' +
       // HINTS (hint.js) — the glossary bubble on hover; once the station's words are familiar it can go quiet.
-      '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">— explain station terms when you hover them</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">Explain station terms when you hover them</span></label>' +
       // CRT — its own section, and a LEVEL rather than a named mode. Framing this as an
       // accessibility fix ("easy read") tells the people who like the tube that they are enduring
       // something, which is not what most of them report. There is no OFF: the station is a CRT.
@@ -8794,21 +8794,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<label class="set-row"><input type="checkbox" id="set-flicker" ' + (s.flicker ? 'checked' : '') + '> SCREEN FLICKER</label>' +
       // TERMINAL AUDIO is a sound control, not a display one — its own header (it also gates notification chimes).
       '<h4 class="ms-h">SOUND</h4>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">— clicks &amp; chimes</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound-hum" ' + (s.soundHum ? 'checked' : '') + '> BACKGROUND HUM <span class="dim">— awakening ambience (needs TERMINAL AUDIO on)</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">— awakening pulse (needs TERMINAL AUDIO on)</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">Clicks and chimes</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound-hum" ' + (s.soundHum ? 'checked' : '') + '> BACKGROUND HUM <span class="dim">Needs TERMINAL AUDIO on</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">Needs TERMINAL AUDIO on</span></label>' +
       '<div class="dim">Turn off the hum and heartbeat to keep just the clicks and chimes.</div>' +
       '<span class="msg" id="appearance-msg" aria-live="polite"></span>';
     const secSystem =
       // "POWER" — this header held only KEEP COMPUTER AWAKE, so "SCHEDULED TASKS" mislabelled it.
       '<h4 class="ms-h">POWER</h4>' +
-      '<label class="set-row"><input type="checkbox" id="set-awake" ' + (awakeChecked ? 'checked' : '') + (awakeDesktop ? '' : ' disabled') + '> KEEP COMPUTER AWAKE <span class="dim">— ' + (awakeDesktop ? 'prevent idle sleep while StarNet is open' : 'desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-awake" ' + (awakeChecked ? 'checked' : '') + (awakeDesktop ? '' : ' disabled') + '> KEEP COMPUTER AWAKE <span class="dim">' + (awakeDesktop ? 'No idle sleep while StarNet is open' : 'Desktop app only') + '</span></label>' +
       // Lane 4D — native startup/tray choices + the honest background-lifecycle explainer. All controls are
       // desktop-only; they stay disabled and the line names the browser reality otherwise. The explainer
       // is filled live from the tray supervisor's REAL armed state (wireLifecycle) so it never over-claims.
-      '<label class="set-row"><input type="checkbox" id="set-autostart" disabled> LAUNCH AT LOGIN <span class="dim">— ' + (lifecycleDesktop ? 'start StarNet automatically when you sign in' : 'desktop app only') + '</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-start-minimized" disabled> START MINIMIZED TO TRAY <span class="dim">— ' + (lifecycleDesktop ? 'begin each launch hidden; open from the tray icon' : 'desktop app only') + '</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-close-to-tray" disabled> CLOSE WINDOW TO TRAY <span class="dim">— ' + (lifecycleDesktop ? 'X hides StarNet; tray Quit stops it' : 'desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-autostart" disabled> LAUNCH AT LOGIN <span class="dim">' + (lifecycleDesktop ? 'Start StarNet when you sign in' : 'Desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-start-minimized" disabled> START MINIMIZED TO TRAY <span class="dim">' + (lifecycleDesktop ? 'Start hidden; open it from the tray icon' : 'Desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-close-to-tray" disabled> CLOSE WINDOW TO TRAY <span class="dim">' + (lifecycleDesktop ? 'X hides StarNet; Quit in the tray stops it' : 'Desktop app only') + '</span></label>' +
       '<p class="set-about" id="lifecycle-desc">' + (lifecycleDesktop ? 'Checking what runs in the background…' : 'The desktop app can stay supervised in the system tray. This browser tab has no background process.') + '</p>' +
       // ADVANCED — env-only runtime knobs, now editable + persisted server-side (P1-9). PRECEDENCE is spelled out
       // in the card: an explicit environment variable ALWAYS wins over a value saved here (a deploy stays in control).
@@ -8821,11 +8821,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="adv-msg" class="msg"></div>' +
       // #119 RECOVERY BUNDLE — the whole station as one verified file a restore can use. STATION BACKUP below is the configuration.
       '<h4 class="ms-h">RECOVERY BUNDLE <span class="dim">— the whole station, for a restore</span></h4>' +
-      '<p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p>' +
-      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div>' +
-      '<div id="rb-msg" class="msg" aria-live="polite"></div>' +
+      '<p class="set-about">Saves your whole station as one file in your Downloads folder. <b>The file is not encrypted</b>, so keep it private.</p>' +
+      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button></div><div id="rb-msg" class="msg" aria-live="polite"></div>' +
       '<pre id="rb-detail" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
-      '<pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
+      '<details class="mc-adv set-more"><summary>What is in the file, and what a restore changes</summary><p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p></details>' +
+      '<details class="mc-adv set-more" hidden><summary>How to check or restore it</summary><pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre><div class="set-save"><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div></details>' +
       // DATA / STATION BACKUP — export the whole station config to one JSON file, import it back, reset a section.
       // Secrets NEVER leave the machine (configexport.js redacts to a configured-marker); import surfaces re-enter states.
       '<h4 class="ms-h">STATION BACKUP <span class="dim">— export / import your setup</span></h4>' +
@@ -8855,7 +8855,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-save"><button class="bb sm" id="diag-copy">⧉ COPY DIAGNOSTICS</button></div>' +
       '<div id="diag-msg" class="msg"></div>' +
       // fail-open pressure: per-tag swallowed-error counts since boot, from report.swallowed. Painted in wireDiagnostics().
-      '<div id="diag-swallowed" class="dim" style="margin-top:6px;font-size:11px">swallowed errors: reading…</div>' +
+      '<div id="diag-swallowed" class="dim" style="margin-top:6px;font-size:14px">Errors since start: reading…</div>' +
       '<h4 class="ms-h">LIVE DOCTOR <span class="dim">— opt-in runtime proof</span></h4>' +
       // plain first (UX night 10-26); every probe it runs is still named
       '<p class="set-about">Checks, for real, that StarNet works: one tiny reply from your model, one harmless test command, a hello to each connected service, and a status check of each chat channel. It sends no chat messages and shares no secrets.</p>' +
@@ -8865,7 +8865,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<pre id="diag-live-out" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
       // P1.5 build provenance — the git commit this desktop binary was compiled from. Hidden until resolved (and
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
-      '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
+      '<div id="diag-build" class="dim" style="margin-top:6px;font-size:14px" hidden></div>' +
       '<h4 class="ms-h">ABOUT</h4>' +
       '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under each agent in CREW.</p>';
 
@@ -8923,10 +8923,10 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const save = want => {
         try {
           VoiceLive.setVoice(want, target.value);
-          message.textContent = want ? 'Voice saved. Applies to the next reply or new Live Voice session.' : 'Using the station default. Applies to a new Live Voice session.';
+          message.className = 'msg ok'; message.textContent = want ? 'Voice saved. Applies to the next reply or new Live Voice session.' : 'Using the station default. Applies to a new Live Voice session.';
           refresh();
           try { SFX.click(); } catch (_) {}
-        } catch (_) { message.textContent = 'Voice could not be saved. Please try again.'; }
+        } catch (_) { message.className = 'msg'; message.textContent = 'Voice could not be saved. Please try again.'; }
       };
       const paint = (list, chosen, assigned) => {
         inherit.hidden = !target.value;
@@ -8952,8 +8952,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           if (seq === request) paint(v.available || [], v.current || '', v.assigned);
         } catch (_) { if (seq === request) wrap.innerHTML = '<span class="dim">voice list unavailable</span>'; }
       };
-      target.onchange = () => { message.textContent = ''; refresh(); };
-      inherit.onclick = () => save('');
+      target.onchange = () => { message.textContent = ''; inherit.hidden = !target.value; refresh(); };   // the key belongs to an agent: gone before the voices are read
+      inherit.onclick = () => { if (target.value) save(''); };
       const wish = voiceForWanted();   // a dossier VOICE door that just opened this window (openVoiceFor)
       if (wish && Array.from(target.options).some(o => o.value === wish)) target.value = wish;
       refresh();
@@ -8972,9 +8972,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           btn.onclick = () => {
             try {
               Voice.setVoiceEffect(btn.getAttribute('data-lv-effect'));
-              effectMsg.textContent = 'Effect saved. Applies to the next spoken reply.';
+              effectMsg.className = 'msg ok'; effectMsg.textContent = 'Effect saved. Applies to the next spoken reply.';
               try { SFX.click(); } catch (_) {}
-            } catch (_) { effectMsg.textContent = 'Effect could not be saved. Please try again.'; }
+            } catch (_) { effectMsg.className = 'msg'; effectMsg.textContent = 'Effect could not be saved. Please try again.'; }
             paintEffect();
           };
         });
@@ -8996,7 +8996,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'budget', label: 'USAGE', search: 'budget, spending limits, costs', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
-      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, brightness, dark mode, light mode, mute, volume, live voice, appearance', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
+      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, phosphor, theme, brightness, dark mode, light mode, mute, volume, live voice, appearance', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
       // STARNET REMOTE: pair a phone and drive the station from anywhere (app/remote-devices.js owns the pane)
       { id: 'remote', label: 'REMOTE', glyph: '▯', desc: 'Pair your phone and control this station from anywhere.', build: el => { if (typeof RemoteDevices !== 'undefined') RemoteDevices.mount(el, arrangeSettingsPane); else el.textContent = 'Remote is not available in this build.'; } },
       // BROWSER: where the station browser lives — built-in / a Chrome window (YOUR CHROME is not offered yet; app/outputbrowser.js owns the pane)
@@ -9044,7 +9044,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
     wireProviderActions(host);
     wireKeyActions(host);
-    queueProviderHealthRefresh();
+    queueProviderHealthRefresh(); if (Harness.readiness) AutonomyStore.keepReading(host.querySelector('.prov-list')?.closest('.con-sec-body'), () => !Harness.readiness().cached || Harness.refreshProviderReadiness().then(() => !Harness.readiness().cached && (scheduleSettingsRepaint(), true)), () => Harness.readiness().cached);
     // The STARNET MANAGED card is drawn from a cached credits state, so the FIRST paint of a fresh session
     // has nothing to go on. Re-read, and repaint only if the answer changed the card's existence or its
     // balance — an unconditional rerender here would wipe an open key editor on every settings open.
@@ -9584,7 +9584,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           return;
         }
         const mins = Math.round(Number(status.awayAfterMs) / 60000);
-        setDim(nsAwayRule, manual ? 'Choose Small Jobs or Free to run jobs while away.' :
+        setDim(nsAwayRule, manual ? 'Choose Small Jobs or Free to let agents start jobs of their own while you are away.' :
           mins > 0 ? 'Keep StarNet open. Away starts after ' + mins + ' min idle.' : m.awayRuleText || '');
         setDim(nsState, m.stateText);
         setDim(nsWhy, manual ? '' : m.why || '');
@@ -9768,7 +9768,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           '<div class="mc-hint">0 disables automatic cleanup. The STOP IDLE CELL button on a Safe Cell crew row uses the same active-work refusal.</div>';
         const policySave = policyHost.querySelector('[data-exec-policy-save]');
         if (policySave) policySave.addEventListener('click', () => {
-          const input = policyHost.querySelector('#exec-idle-min');
+          const input = policyHost.querySelector('#exec-idle-min'); if (input && input.validity && input.validity.badInput) { notify('Stop after: that is not a number', 'bad'); input.focus(); return; }
           policySave.disabled = true;
           Harness.api.post('/api/execution/policy', { idleCleanupMinutes: Number(input && input.value) }).then(r => {
             const j = r.j, ok = r.ok && j && j.ok === true;
@@ -9796,7 +9796,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           (cells ? '<p class="pg-floor">Safe Cell blocks commands under Full Access. Local files and screen control are still available.</p>' : '') +
           (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
           (bypassOn && !snap.envFullAccess ? '<p class="pg-floor">Turn the station override off in <b>Advanced</b>.</p>' : '') +
-          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions unsealed. Programs running as you could change Full Access.</p>' : '');
+          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions are not protected. Programs running as you could change Full Access.</p>' : '');
       };
       const postureWrap = host.querySelector('#perm-postures');
       const activePosture = () => {
@@ -9821,7 +9821,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
           ? (snap.envFullAccess ? 'The environment forces Full Access. See Advanced.' : 'Station access overrides individual approvals.')
           : !lastTruth ? (checking ? 'Checking crew access…' : 'Access could not be verified. Full Access may still be active.')
-          : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
+          : !present.length ? 'Recruit an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
         const key = JSON.stringify(present.map(a => [a.id, a.approvalMode, executionProfileId(a)]));
@@ -9837,7 +9837,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         paintGlance();
         paintPostures();
         if (!lastTruth) {
-          crewList.innerHTML = checking ? '' : '<p class="set-about">Couldn’t verify this crew. If another window changed the roster, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
+          crewList.innerHTML = checking ? '' : '<p class="set-about">This crew could not be checked. StarNet asks again by itself. If another window changed the crew, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
           crewList.querySelector('[data-retry-crew]')?.addEventListener('click', refreshExecutionProfiles);
           return;
         }
@@ -9915,7 +9915,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
-              '<span class="pc-caret" aria-hidden="true">▸</span>' +
+              '<span class="ez-chev" aria-hidden="true"></span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
@@ -9983,8 +9983,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
         crewList.querySelectorAll('[data-ssh-save]').forEach(button => button.addEventListener('click', () => {
-          const box = button.closest('[data-exec-agent]'); if (!box) return;
-          button.disabled = true;
+          const box = button.closest('[data-exec-agent]'), port = box && box.querySelector('[data-ssh-port]'); if (!box) return;
+          if (port && port.validity && port.validity.badInput) { notify('SSH port: that is not a number. Enter 1 to 65535; nothing was saved.', 'bad'); port.focus(); return; }   button.disabled = true;
           const payload = { agentId: box.getAttribute('data-exec-agent'), host: (box.querySelector('[data-ssh-host]') || {}).value || '', user: (box.querySelector('[data-ssh-user]') || {}).value || '', port: Number((box.querySelector('[data-ssh-port]') || {}).value || 22), remoteRoot: (box.querySelector('[data-ssh-root]') || {}).value || '/workspace' };
           Harness.api.post('/api/execution/ssh', payload).then(r => {
             const j = r.j, ready = r.ok && j && j.ok === true && j.ready === true;
@@ -10067,15 +10067,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
       };
-      const refreshExecutionProfiles = async () => {
-        const version = ++readVersion;
+      const refreshExecutionProfiles = async quiet => {   // quiet === true: asked again by itself, so the page stands still until the answer is another one
+        const version = ++readVersion, was = quiet === true && PermissionsStore.snapshot().error;
         const valid = () => readVersion === version && postureWrap?.isConnected !== false;
         if (!valid() || flipping) return;
-        lastTruth = null; checking = true; repaintPerm();
+        if (quiet !== true) { lastTruth = null; checking = true; repaintPerm(); }
         let truth;
         try { truth = await CrewAccess.readSettings(() => access.config.readCrewAccess(present.slice(), valid), PermissionsStore); }
         catch (_) { truth = null; }
-        if (!valid()) return;
+        if (!valid() || (quiet === true && !truth && PermissionsStore.snapshot().error === was)) return;
         lastTruth = truth; checking = false; repaintPerm();
         document.getElementById('ag-access-chips')?.refreshAccess?.(true);
         if (truth) paintPolicy(truth);
@@ -10169,19 +10169,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // switch — a flip that repainted only the card left the rows claiming "ASKS" under an ON override.
         paintCrew();
         if (permStatus) {
-          if (snap.error) permStatus.textContent = '⚠ ' + snap.error + (snap.loaded ? ' — showing the last confirmed approvals; changes were not applied.' : ' — standing approvals could not be verified; no changes are available.');
+          if (snap.error) permStatus.textContent = '⚠ ' + snap.error.replace(/[.\s]*$/, '. ') + (snap.unread ? '' : 'The change is not confirmed. ') + (snap.loaded ? 'These are the approvals the station confirmed last.' : '') + (snap.unread ? ' StarNet asks again by itself.' : '');
           else permStatus.textContent = snap.loaded ? '' : 'checking standing approvals…';
         }
         if (grantsWrap) {
           const offersOpen = grantsWrap.querySelector('.perm-offers')?.open;
-          grantsWrap.innerHTML = snap.loaded ? renderGrants(snap) : '<p class="set-about">Standing approvals are unavailable until the local permission service confirms them.</p>';
+          grantsWrap.innerHTML = snap.loaded ? renderGrants(snap) : '<p class="set-about">Standing approvals show here once the station answers.</p>';
           const offers = grantsWrap.querySelector('.perm-offers');
           if (offers && offersOpen) offers.open = true;
           if (snap.loaded) wireGrants();
         }
       };
       syncPerm = repaintPerm;
-      refreshExecutionProfiles();
+      AutonomyStore.keepReading(postureWrap?.closest('.con-sec'), first => (first || !(lastTruth || checking) ? refreshExecutionProfiles(!first) : Promise.resolve()).then(() => !!lastTruth), () => !lastTruth && !checking);
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
   }
@@ -10891,7 +10891,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      provenance — add / edit / pin / forget, all local-first. It reads + mutates DossierStore (which
      recomposes the live prompt + persists on each edit); the panel re-renders after a mutation. Belief text
      is rendered as textContent (never interpreted), mirroring the Memory Core's injection-safe discipline. */
-  const CD_SOURCE = { onboarding: 'from your awakening', commander: 'you told the station', interview: 'from the intake interview', curiosity: 'you answered a question', study: 'observed from your work' };
+  const CD_SOURCE = { onboarding: 'from your first setup', commander: 'you told the station', interview: 'from the intake interview', curiosity: 'you answered a question', study: 'observed from your work' };
   const CDS = () => (typeof DossierStore !== 'undefined') ? DossierStore : null;
 
   // STATION RECORD — the durable lifetime pride counters (G3a). Reads the pure PrideStore snapshot and renders a
@@ -11280,7 +11280,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       case 'station':
         return q.id === 'st:crew' ? 'a second specialist joins your crew'
           : q.id === 'st:belt' ? 'a live work route reaches an agent'
-          : q.id === 'st:connector' ? 'a tool portal is bound to real powers'
+          : q.id === 'st:connector' ? 'a connector with a service is placed'
           : 'the floor reaches this milestone';
       default: return '';
     }
@@ -11449,7 +11449,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + (latest ? '<p>' + esc(latest.evidence || 'No detail was saved with this step.') + '</p>'
         + '<span class="sub dim">' + (latest.source === 'commander' ? 'You reported this action' : 'Recorded work completion') + ' · ' + esc(qrRel(latest.doneAt)) + '</span>' : '<p>This is a step you chose toward ' + esc(goal.text) + '.</p>')
       + (latest ? '<div class="q-return-actions">' + jump('progress', 'VIEW PROGRESS')
-        + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S OUTPUTS</button>'
+        + (latestWork && latestWork.runId ? '<button class="consent-btn q-step-outputs" data-run="' + esc(latestWork.runId) + '" data-label="' + esc(latest.text) + '">OPEN THIS STEP’S RESULTS</button>'
           : latest.source !== 'commander' ? '<button class="consent-btn q-go" data-dest="deliverables">OPEN FILES &amp; REVIEWS</button>' : '') + '</div>' : '') + '</details>';
     const action = next && !brief.inFlight
       ? '<button class="consent-btn q-arc-accept" data-gid="' + esc(goal.id) + '" data-mid="' + esc(next.id) + '">START THIS STEP</button>' : '';
@@ -12304,9 +12304,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       + pane('completed', 'q-journal-history', () => {
         // TROPHIES: goal-path wins lead; finished setup and about-you quests keep their own folds below (moved, never dropped).
         // Each fold is named as its open list is (audit 11-28: finished About you quests sat under "Station setup done").
-        const won = done.filter(categories[0][2]), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
+        const won = arcs.filter(q => q.kind === 'arc-step' && q.status === 'done').concat(done.filter(categories[0][2])), about = done.filter(categories[2][2]), setup = done.filter(q => !categories[0][2](q) && !categories[2][2](q));
         const doneFold = (label, rows) => rows.length ? '<details class="q-setup-done"><summary>' + label + ' (' + rows.length + ')</summary><div class="gx-tros q-grid q-done">' + rows.map(tro).join('') + '</div></details>' : '';
-        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No trophies yet</h3><p>Every goal step you finish lands here with its proof.</p></div>') + '</div>'
+        return '<div class="gx-tros q-grid q-done">' + (won.map(tro).join('') || '<div class="q-journal-empty"><h3>No finished goal steps yet</h3><p>Every goal step you finish lands here with its proof. Medals you earn stand in the trophy case.</p><button type="button" class="bb sm" data-open-trophies>OPEN THE TROPHY CASE</button></div>') + '</div>'
           + doneFold('Station setup done', setup) + doneFold('About you done', about)
           + journeyChaptersHtml();
       })
@@ -12758,12 +12758,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       ev.stopPropagation();
       const q = qs.find(x => x && x.id === b.dataset.qid);
       if (!q) return;
-      if (typeof WorkshopStore === 'undefined' || !WorkshopStore.queue) { notify('away workshop unavailable', 'bad'); return; }
+      if (typeof WorkshopStore === 'undefined' || !WorkshopStore.queue) { notify('Away jobs are not available right now', 'bad'); return; }
       b.disabled = true;
       const text = q.title + (q.desc ? ' — ' + q.desc : '');
       WorkshopStore.queue({ agentId: (heroAgent() && heroAgent().id) || 'agent', text: text, sourceType: 'quest', sourceId: q.id }).then(res => {
-        if (res && res.ok) { sfx('click'); notify(res.warn || 'Queued for the away workshop — it’ll be built in the sandbox while you’re away.', res.warn ? 'warn' : 'good'); }
-        else { b.disabled = false; notify('could not queue: ' + ((res && res.error) || 'refused'), 'bad'); }
+        if (res && res.ok) { sfx('click'); notify(res.warn || 'Added to the away jobs: your agent builds it while you are away.', res.warn ? 'warn' : 'good'); }
+        else { b.disabled = false; notify('Not added to the away jobs: ' + ((res && res.error) || 'refused'), 'bad'); }
       });
     }));
     // Tier 2 — ACCEPT a milestone step: route the next open milestone through the work-quest path (a real run
@@ -12945,7 +12945,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function registerWindow(key, title, buildFn, opts) { BUILDERS[key] = [title, buildFn, opts || {}]; }
   const h = {
     // dom + format primitives
-    esc, mkEl, sayUnread, sfx, clock, ts, fmtRel,
+    esc, mkEl, sayUnread, gearNames: SK_OBJ_NAME, sfx, clock, ts, fmtRel,
     // hud + window plumbing
     notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
@@ -13079,8 +13079,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const w = open[key];
     if (w) {
       if (suspended[key]) resumeTerm(key);
-      // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { const word = w.querySelector('.con-search-in'); if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); syncFamilyTabs(w, key); }
+      // another page of SETTINGS: what is typed on this one goes along (its pages are all there, each field in its place; USAGE reads its numbers anew)
+      if (section) { const word = w.querySelector('.con-search-in'), tab = key === 'settings' && w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) { tab.click(); w._sections?.[section]?.(); } else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;
@@ -13167,7 +13167,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // Following work should uncover the destination and preserve the source's scroll/draft.
   // Reuse the window manager's suspension, never destroy a form to follow a link.
-  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
+  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATIONS', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
   let workTrail = [];
   function navigateWork(from, to, section, back, workflowName) {
     const alias = TERM_ALIAS[to];
@@ -13200,12 +13200,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     nav.toggleAttribute('data-via-work', workTrail.some(step => step.key === 'workflows'));
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
-      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
+      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : (s => s[0].toUpperCase() + s.slice(1).toLowerCase())(WORK_LABELS[previous.key] || previous.key);
       const b = mkEl('button', 'work-back', '‹ ' + label);
       b.type = 'button'; b.onclick = () => { workTrail.pop(); navigateWork(to, previous.key, previous.key === 'workflows' ? undefined : previous.section, true); };
       nav.appendChild(b);
     }
-    if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
+    nav.appendChild(mkEl('strong', 'work-location', WORK_LABELS[to] || to.toUpperCase()));   // the bar of Work's own pages: ‹ back, then the page
     syncBB();
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
@@ -13215,7 +13215,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     suspendTerm(from);
     const nav = $('#comms-workpath'); if (!nav) return;
     nav.replaceChildren(); nav.hidden = false;
-    const b = mkEl('button', 'work-back', '‹ BACK TO ' + (WORK_LABELS[from] || from.toUpperCase())); b.type = 'button';
+    const b = mkEl('button', 'work-back', '‹ ' + (s => s[0].toUpperCase() + s.slice(1).toLowerCase())(WORK_LABELS[from] || from)); b.type = 'button';
     b.onclick = () => { openTerm(from); nav.hidden = true; };
     nav.appendChild(b);
     const dismiss = mkEl('button', 'work-dismiss', '×'); dismiss.type = 'button'; dismiss.setAttribute('aria-label', 'Dismiss return shortcut');

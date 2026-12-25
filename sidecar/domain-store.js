@@ -6,6 +6,7 @@
 'use strict';
 
 const { createJsonStore } = require('./persist/json-store.js');
+const { badCopies, readPatient } = require('./persist/read.js');
 
 function clone(value) {
   if (value == null || typeof value !== 'object') return value;
@@ -40,6 +41,15 @@ function makeDomainStore(options) {
   });
 
   function defaultValue() { return normalize(defaults()); }
+  /* twin: THE BACKUP HOLDS THE VALUE IN FORCE (spending limits, 12-24). The primitive's backup is the save BEFORE this one, so a value saved
+     once had none, and a damaged file gave back nothing or an older limit. The same envelope is written once more: both copies then hold it. */
+  function twinned(envelope) {
+    if (!opts.twin) return;
+    try { store.save(envelope); } catch (error) { onIssue('unbacked', { file, error }); }
+  }
+  const textOf = target => { try { return fs.readFileSync(target, 'utf8'); } catch (_) { return null; } };   // null = not there, or not readable
+  // a damaged copy moved aside (persist/names.js <file>.corrupt-<n>): with no main and no backup it is all that says a value was saved here
+  const movedAside = () => { try { return fs.readdirSync(path.dirname(file)).some(name => name.startsWith(path.basename(file) + '.corrupt-')); } catch (_) { return false; } };
 
   function decodeEnvelope(envelope) {
     const fromVersion = Math.max(0, Number(envelope && envelope.version) || 0);
@@ -50,19 +60,23 @@ function makeDomainStore(options) {
   }
 
   function load() {
+    if (opts.pause) readPatient(fs, file, opts.pause);   // a file locked for a moment is waited for (spending limits, 12-24), before a read that counts as lost
     const read = store.readTagged();
-    if (read.status === 'absent') return { value: defaultValue(), status: 'absent', version };
+    // lost: a value was saved here and cannot be read, and nothing was saved since. The defaults stand in for it, and the caller must say so.
+    // bad: the damaged files of a corrupt or recovered read, for a caller that moves them aside itself (index.js lineJobsMend)
+    if (read.status === 'absent') return Object.assign({ value: defaultValue(), status: 'absent', version }, movedAside() ? { lost: true } : {});
     if (read.status !== 'ok' && read.status !== 'recovered') {
       onIssue(read.status, { file, read });
-      return { value: defaultValue(), status: read.status, version, error: read.err };
+      return Object.assign({ value: defaultValue(), status: read.status, version, error: read.err, lost: true }, read.status === 'corrupt' ? { bad: badCopies(file, read) } : {});
     }
     try {
       const value = decodeEnvelope(read.value);
       if (read.status === 'recovered') onIssue('recovered', { file, read });
-      return { value, status: read.status, version };
+      if (opts.twin && (read.status === 'recovered' || textOf(file) !== textOf(file + '.bak'))) twinned(read.value);   // two copies again
+      return Object.assign({ value, status: read.status, version }, read.status === 'recovered' ? { bad: badCopies(file, read) } : {});
     } catch (error) {
       onIssue('invalid', { file, read, error });
-      return { value: defaultValue(), status: 'invalid', version, error };
+      return { value: defaultValue(), status: 'invalid', version, error, lost: true };
     }
   }
 
@@ -85,6 +99,7 @@ function makeDomainStore(options) {
       error.code = 'EDOMAIN_UNPROVEN';
       throw error;
     }
+    twinned(envelope);
     return { ok: true, value: normalized, version };
   }
 

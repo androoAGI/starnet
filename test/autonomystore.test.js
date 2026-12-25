@@ -87,7 +87,7 @@ global.fetch=async(url,opts)=>{
   // left loops halted never says RESUMED / LIFTED, and names where the rest lifts.
   global.StationUI.initiativeLabel=id=>({wait:'WAIT',propose:'SUGGEST',leash:'SMALL JOBS',free:'FREE'})[id]||id;
   notes.length=0;after={halt:picture({loops:true}),cronArmed:true};await S.setInitiative('leash');await S.setInitiative('wait');
-  assert.deepEqual(notes,[['E-STOP PARTLY LIFTED: schedules can run again; away work can run again; goal loops stay paused — RESUME AUTOMATION in the top bar','good'],['E-STOP PARTLY LIFTED: schedules can run again; away work stays off while ON ITS OWN is WAIT; goal loops stay paused — RESUME AUTOMATION in the top bar','good']],'loops still halted → PARTLY LIFTED + the top-bar door, never AUTOMATION RESUMED');
+  assert.deepEqual(notes,[['E-STOP PARTLY LIFTED: schedules can run again; away work can run again; goals stay paused — RESUME AUTOMATION in the top bar','good'],['E-STOP PARTLY LIFTED: schedules can run again; away work stays off while ON ITS OWN is WAIT; goals stay paused — RESUME AUTOMATION in the top bar','good']],'loops still halted → PARTLY LIFTED + the top-bar door, never AUTOMATION RESUMED');
   // a cleared cron halt flag is not an armed scheduler: with scheduling switched off the receipt never promises schedules
   notes.length=0;after={halt:picture(),cronArmed:false};await S.setInitiative('free');await S.setInitiative('propose');
   assert.deepEqual(notes,[['AUTOMATION RESUMED: away work can run again','good'],['E-STOP LIFTED: away work stays off while ON ITS OWN is SUGGEST','good']],'cron unarmed → no "schedules can run" claim');

@@ -8,7 +8,7 @@ const WorldRenderer = (() => {
   const GENERATION = 'II';
   // Night Shift. The camera owns the tube, so hit testing and drawing share the same warp.
   const PHOSPHOR = Object.freeze({ scan: .245, pitch: 1, fade: .22, curve: .064, vig: .22,
-    over: 1.115, dust: .35, aberr: .045, grain: .26, bloom: .39, sharpen: .22, film: .29 });
+    over: 1.147, dust: .35, aberr: .045, grain: .26, bloom: .39, sharpen: .22, film: .29 });
   // Five-tap local contrast, bounded by the existing neighbourhood. Flat light
   // gradients stay quiet; no bright/dark ringing is introduced beyond an edge.
   const DETAIL_GLSL = `

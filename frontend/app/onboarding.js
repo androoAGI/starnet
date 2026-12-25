@@ -120,7 +120,7 @@ const Onboarding = (() => {
   function fallbackPurposeStep(opening = false) {
     const lead = (role === 'orchestrator');
     return { field: 'purpose', presets: true, optional: later,   // a station that has a mission is never made to replace it
-      leadIn: (filed ? 'your answers are in your dossier. ' : '') + 'choose a direction or write your own. we can change it later.',
+      leadIn: (filed ? 'your answers are in CREW › YOU. ' : '') + 'choose a direction or write your own. we can change it later.',
       prompt: opening ? 'what made you want to set up an agent?' : (lead ? 'what would you like me to help you with?' : 'so — what’d you switch me on to do?'),
       options: [
         { label: 'Code & build', value: 'Help me write, debug, and ship software.' },
@@ -282,7 +282,7 @@ const Onboarding = (() => {
     const goal = decision.action === 'confirm' ? GoalStore.confirm(res.belief, decision.path) : null;
     if (!goal) {
       GoalStore.declineDecomposition(res.belief);   // re-offers only if the mission itself changes (never a nag)
-      await Dialogue.say([seg('fine — the mission stays in your dossier. you can plan it any time from QUESTS.', 44, 340)]);
+      await Dialogue.say([seg('fine — the mission stays in CREW › YOU. you can plan it any time from QUESTS.', 44, 340)]);
       return;
     }
     bumpTruth();
@@ -797,8 +797,8 @@ const Onboarding = (() => {
     // Stage the answer locally until the visitor accepts a mission.
     const opening = {
       field: 'context', optional: true, discover:true,
-      leadIn: guided ? 'choose a skill or tell me what’s on your mind. examples stay out of your dossier.'
-        : 'your answers help me choose work that matters to you. ' + (later ? '' : 'if you keep a mission, ') + 'they’re saved in your dossier, where you can review and change them.',
+      leadIn: guided ? 'choose a skill or tell me what’s on your mind. examples are not saved as your answers.'
+        : 'your answers help me choose work that matters to you. ' + (later ? '' : 'if you keep a mission, ') + 'they’re saved in CREW › YOU, where you can review and change them.',
       prompt: guided ? 'what would you like a hand with?' : 'what made you want to set up an agent?',
       starters: guided ? starters : null,
       options: guided ? [{ label:'Just explore for now', value:'', skip:true }]
@@ -1188,8 +1188,8 @@ const Onboarding = (() => {
     // stage, so the panel never flips READY TO BEGIN → YOUR FIRST TASK between two back-to-back beats.
     stage('YOUR FIRST TASK', 'From getting acquainted to working together');
     const readyLine = role === 'orchestrator'
-      ? 'i’m ready. you can change my setup in your dossier.'
-      : 'i’m ' + NAME + '. ready for my first assignment. you can change my setup in the agent dossier.';
+      ? 'i’m ready. you can change my setup in CREW › AGENTS.'
+      : 'i’m ' + NAME + '. ready for my first assignment. you can change my setup in CREW › AGENTS.';
     await Dialogue.say([seg(readyLine, 46, 0)]);
     if (connectionFailed) {
       await Dialogue.say([seg('the model connection failed during setup. check SETTINGS › AI & MODELS before starting a task; your saved setup is still here.', 46, 0)]);
@@ -1258,7 +1258,7 @@ const Onboarding = (() => {
         await runLeadMeeting({ interviewOnly: true });
         if (running && Dialogue.isOpen()) Dialogue.close();
         if (turns.length) fileAnswers();   // reads them back: the line below is said of what is there
-        if (running && notifyFn && turns.length) notifyFn(filed ? 'you can review your answers in your dossier.' : 'your answers could not be saved to your dossier.', filed ? 'good' : 'bad');
+        if (running && notifyFn && turns.length) notifyFn(filed ? 'you can review your answers in CREW › YOU.' : 'your answers could not be saved to CREW › YOU.', filed ? 'good' : 'bad');
       } catch (_) {
         try { if (Dialogue.isOpen && Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
       } finally {

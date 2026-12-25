@@ -48,8 +48,11 @@
 /* a row's own SIGN IN line: the pane's .msg voice (red refusal, gold .ok), full width under the row's glance */
 .mc-row[data-service] > .mc-row-msg { grid-column: 1 / -1; margin: 0; min-height: 0; overflow-wrap: anywhere; }
 .mc-row[data-service] > .mc-inspect { align-self: start; }
-.mc-row[data-service] > .mc-acts { align-self: start; justify-content: flex-end; max-width: 280px; }
-@media (max-width: 800px) {
+.mc-row[data-service] > .mc-inspect[open] { grid-column: 1 / -1; }
+.mc-row[data-service] > .mc-acts { align-self: start; justify-content: flex-end; max-width: 300px; grid-column: -2; }
+/* a narrow list: the fold and the keys each have a line of their own */
+#mc-list { container: services / inline-size; }
+@container services (max-width: 560px) {
   .mc-row[data-service] { grid-template-columns: minmax(0, 1fr); }
   .mc-row[data-service] > .mc-acts { justify-content: flex-start; max-width: none; }
 }
@@ -211,26 +214,27 @@
    disclosure marker. A fold with its own marker (＋/−, ▸/▾) or none by design (the Workflow panel's) is not on it. */
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
-    details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary {
+    details:is(.sn-menu-options, .lp-adv, .lp-preview, .kb-more), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
 }
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
-    details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary::-webkit-details-marker { display: none; }
+    details:is(.sn-menu-options, .lp-adv, .lp-preview, .kb-more), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary::-webkit-details-marker { display: none; }
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
-    details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary::before {
+    details:is(.sn-menu-options, .lp-adv, .lp-preview, .kb-more), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary::before {
   content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 3px 0 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
   transition: transform var(--t-fast, .12s) var(--ease-soft, ease);
 }
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
-    details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold)[open] > summary::before { transform: rotate(45deg); }
+    details:is(.sn-menu-options, .lp-adv, .lp-preview, .kb-more), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold)[open] > summary::before { transform: rotate(45deg); }
+.sk-package-file > summary { flex-wrap: wrap; }   /* the file's name stays whole, its long code goes under it */
 .mc-add-fold > summary:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mc-add-fold > summary:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
 .mc-add-fold[open] > .mc-form { margin-top: 10px; }
@@ -238,12 +242,15 @@
    Additive: new selectors only, on-theme via the same vars. */
 /* the number field is the Build Library field (old-UI review 10-26 #4): a recessed glass well, 8px radius, a phosphor focus
    ring — never the retired CRT field (a black gradient well with glowing digits, banned 30 Sep). Digits sit on VT323's grid. */
+input[type=decimal].key-input,   /* a money field: U.money in util.js */
 input[type=number].key-input {
   font-family: inherit; font-size: calc(round(down, 19.5px / var(--sn-unzoom, 1), 2.5px) * var(--sn-unzoom, 1)); color: var(--ph-bright);
   background: rgba(0, 0, 0, .18); border: 1px solid rgba(var(--ph-rgb), .2); border-radius: 8px; padding: 8px 11px; outline: none;
   text-shadow: none; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .15);
 }
+input[type=decimal].key-input:focus,
 input[type=number].key-input:focus { border-color: var(--ph); box-shadow: 0 0 0 2px rgba(var(--ph-rgb), .1); }
+input[type=decimal].key-input:disabled,
 input[type=number].key-input:disabled { opacity: .55; cursor: not-allowed; }
 #budget-form .set-row { display: flex; align-items: center; gap: 10px; }
 #budget-form .set-row label { flex: 0 0 108px; color: var(--ph-dim); font-size: 12px; letter-spacing: .5px; }
@@ -270,6 +277,7 @@ input[type=number].key-input:disabled { opacity: .55; cursor: not-allowed; }
 #budget-unsettled .bg-unsettled { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--warn); background: rgba(0,0,0,.32); padding: 6px 9px; margin: 2px 0 8px; font-size: 12.5px; color: var(--warn); }
 #budget-unsettled .bg-un-what { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #budget-unsettled .bg-un-what b { color: var(--ph-bright); }
+#budget-unsettled .bg-un-usd::placeholder { color: var(--text); opacity: .7; }
 #budget-unsettled .bg-un-usd { flex: 0 0 104px; width: 104px; font-size: 15px; padding: 4px 8px; text-align: right; }
 #budget-unsettled .bb { flex: 0 0 auto; }
 /* MODELS panel — the ordered fallback chain (P0-3). Additive: new selectors only, on-theme via the same vars. */
@@ -1117,12 +1125,6 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .perm-crew-row .pc-head .pa-state {
   flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.perm-crew-row .pc-caret {
-  flex: 0 0 auto; margin-left: auto; color: var(--ph-dim); font-size: 12px;
-  transition: transform .12s ease, color .12s ease;
-}
-.perm-crew-row[open] .pc-caret { transform: rotate(90deg); color: var(--ph); }
-.perm-crew-row .pc-head:hover .pc-caret { color: var(--ph); }
 /* a collapsed list is a LIST — tighten the rows so ten of them read as one block, not ten cards */
 .perm-crew-row:not([open]) { padding: 7px 12px; }
 /* the first axis inside an OPEN row already carries the divider; kill the doubled gap under the summary */
@@ -1157,7 +1159,7 @@ select.fbc-sel:focus { border-color: var(--ph); box-shadow: inset 0 2px 5px rgba
 .perm-crew-row .pc-plain { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--ph-dim); max-width: var(--perm-measure); }
 /* the routing truth line stays visible (truthful telemetry) but demoted below the plain sentence —
    it answers "is this actually happening", which is the second question, never the first. */
-.perm-crew-row .pc-truth { margin-top: 5px; opacity: 0.6; }
+.perm-crew-row .pc-truth { margin-top: 5px; }
 .perm-crew-row .pc-truth b { color: var(--ph); }
 /* SANDBOX UNAVAILABLE chip — the router refused (or, under allow, is running on the host) because the requested
    sandbox is not there. Red inset chip in the house chip language; the fix line sits on its own row under it. */

@@ -267,7 +267,7 @@ const sliceOr = (header, max) => { try { const b = A.fnBody(SRC, header); return
     'every crew preset leaves Autonomy and halted schedules untouched and says so');
   A.ok(/m\.perJobText/.test(ui), 'the AUTONOMY panel carries tokens per beat on its existing job-limit line');
   const si = rt.indexOf('function spendLine(j)'), spend = si >= 0 ? rt.slice(si, rt.indexOf('\n    }', si)) : '';
-  A.ok(/perFireLine\(j\)/.test(spend) && /' · last ' \+ lastResult\(j\) \+ spendLine\(j\)/.test(rt) && /j\.tokensPerFire/.test(rt), 'the routine row carries tokens per fire beside its spend');
+  A.ok(/perFireLine\(j\)/.test(spend) && /'last ' \+ lastResult\(j\)\) \+ spendLine\(j\)/.test(rt) && /j\.tokensPerFire/.test(rt), 'the routine row carries tokens per fire beside its spend');
   A.ok(/tokensPerBeat: unattendedPerStart\('nightshift'/.test(SRC) && /tokensPerFire: t/.test(SRC), 'both numbers are read from the receipts the rail counts');
 })();
 

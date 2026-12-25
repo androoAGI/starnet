@@ -264,6 +264,20 @@ function launch(store, opts) {
     A.eq(readyToasts(), toastsBefore + 1, 'the reminder toast arrives');
   }
 
+  // the one switch stands in SETTINGS › APP & BACKUP (where PRIVACY.md names it); the UPDATES tab says how it is set and leads there
+  const autoCheck = (w, on) => { let press = null; w.updates.wireSettings({ querySelector: sel => (sel === '#set-updates-auto' ? { addEventListener: (ev, fn) => { press = fn; } } : null) }); press({ target: { checked: on } }); };
+  {
+    const s = launch(new Map(), { current: '0.13.2', latest: '0.13.3' }), went = [];
+    await s.init(); await tick();
+    s.context.StationUI = { showTerm: (...a) => went.push(a) };
+    const body = s.open(); await tick();
+    A.ok(/AUTO-CHECK FOR UPDATES: ON/.test(body.innerHTML) && !/type="checkbox"/.test(body.innerHTML), 'the UPDATES tab says it is on, under the name of the switch, and has no second switch');
+    body.click('#up-auto-go'); await tick();
+    A.eq(went, [['settings', 'system']], 'its key leads to the switch');
+    autoCheck(s, false); s.updates.render(body); await tick();
+    A.ok(/AUTO-CHECK FOR UPDATES: OFF/.test(body.innerHTML), 'and it says off once the switch is off');
+  }
+
   // ---- S-B 2026-12-24: two open windows share these settings; a change writes only what it changes, a failed write is said ----
   {
     const store = new Map(), saved = () => JSON.parse(store.get('starnet.updates.v1') || 'null');
@@ -272,7 +286,7 @@ function launch(store, opts) {
     const newer = launch(store, { current: '0.13.2', latest: '0.13.3' });
     await newer.init(); await tick();
     const nb = newer.open(); await tick();
-    nb.click('#up-auto', { checked: false }); await tick();
+    autoCheck(newer, false); await tick();
     A.eq(saved().autoCheck, false, 'the newer window switches the automatic check off');
     const ob = older.open(); await tick(); await tick();
     ob.click('#up-remind'); await tick();
@@ -290,7 +304,7 @@ function launch(store, opts) {
     await s.init(); await tick();
     const body = s.open(); await tick();
     full.on = true;
-    body.click('#up-auto', { checked: false }); await tick();
+    autoCheck(s, false); await tick();
     A.ok(s.toasts.some(t => /could not be saved/.test(t)), 'a choice that could not be saved says so');
     A.eq(s.updates.prefs().autoCheck, false, '…and still counts in this window');
     body.click('#up-remind'); await tick();

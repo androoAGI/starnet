@@ -289,7 +289,7 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
   flex: 0 0 auto; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
   color: var(--ink); background: var(--ph); border: none; border-radius: 3px; padding: 4px 10px;
 }
-.nav-coach-x:hover { background: var(--ph-bright); }
+.nav-coach-x:hover { background: var(--ph-bright); filter: brightness(1.12); }
 .nav-coach-arrow { position: absolute; left: 32px; bottom: -15px; color: var(--ph); font-size: 17px; text-shadow: 0 0 7px var(--ph-glow); }
 @keyframes coach-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 
@@ -642,15 +642,15 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
    .ws-menu glyph tint, .ag-del glow, .q-dismiss padding) sit below.
    ============================================================ */
 .mkt-del.armed, .mkt-recipe-del.armed, .mkt-fam-forget.armed,
-.bb.sm.danger.armed, .ws-menu-item.danger.armed, .ag-del.armed, .q-dismiss.armed,
+.bb.sm.danger.armed, .bb.xs.danger.armed, .ws-menu-item.danger.armed, .ag-del.armed, .q-dismiss.armed,
 .mkt-del.armed:hover, .mkt-recipe-del.armed:hover, .mkt-fam-forget.armed:hover,
-.bb.sm.danger.armed:hover, .ws-menu-item.danger.armed:hover, .ag-del.armed:hover, .q-dismiss.armed:hover {
+.bb.sm.danger.armed:hover, .bb.xs.danger.armed:hover, .ws-menu-item.danger.armed:hover, .ag-del.armed:hover, .q-dismiss.armed:hover {
   color: var(--ink) !important; background: var(--bad) !important;
   border-color: var(--bad) !important; text-shadow: none !important;
 }
 /* The windows' metal key caps (vector.css) are !important and more specific: without this the armed key kept its dark
    letters and lost its red fill, so SURE? could not be read. */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .q-dismiss).armed {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb.sm.danger, .bb.xs.danger, .q-dismiss).armed {
   color: var(--ink) !important; background: var(--bad) border-box !important; text-shadow: none !important;
 }
 /* The market's recruit and re-spec keys wait for their second press in caution amber (marketplace.css): the same metal caps took that fill. */
@@ -678,7 +678,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.m
   border: 0; background: none; color: var(--ph-dim); vertical-align: baseline; white-space: nowrap;
 }
 .src-badge[hidden] { display: none; }
-.src-badge.src-env { color: var(--ph-dim); }
+.src-badge.src-env { color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); }
 .src-badge.src-saved { color: var(--ph); }
 
 /* ---------- WORKSTREAMS rail (left) ---------- */
@@ -1034,9 +1034,15 @@ body.rows-inbox #workstreams .ws-kebab { grid-area: meta; }
 /* archived reveal — a QUIET footer line at the end of the sessions list, never a header button
    (the rail head stays SESSIONS/PROJECTS + NEW, nothing else). Shown only when ≥1 archived exists. */
 .ws-arch-row {
-  padding: 3px 8px 4px; cursor: pointer; font-size: 11px; letter-spacing: 1px;
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 16px; letter-spacing: .3px;
   color: var(--ph-dim); background: transparent; border-left: 2px solid transparent;
 }
+/* the drawn arrow of "4 runs" (app-windows.css .ws-runs), turned when the archived chats are open */
+.ws-arch-row::before {
+  content: ''; width: 0; height: 0; border-style: solid; border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent currentColor; transition: transform var(--t-fast, .12s) ease;
+}
+.ws-arch-row.on::before { transform: rotate(90deg); }
 .ws-arch-row:hover { color: var(--ph); background: var(--ph-faint); }
 .ws-arch-row.on { color: var(--ph); }
 /* pinned rows sort to the top AND carry a small gold star so the "kept" state is legible at a glance */
@@ -1116,7 +1122,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
 
 /* ---- the floating actions menu (phosphor chrome, never the native context menu) ---- */
 .ws-menu {
-  position: fixed; z-index: 140; min-width: 170px; padding: 4px; border-radius: 6px;
+  position: fixed; z-index: 9700; min-width: 170px; padding: 4px; border-radius: 6px;   /* over the notices (9600): one lay on "Confirm delete" */
   background: var(--panel); border: 1px solid var(--ph);
   box-shadow: 0 0 0 1px var(--ph-dim), 0 8px 24px rgba(0,0,0,.7), 0 0 18px var(--ph-glow2);
   display: flex; flex-direction: column; gap: 1px; animation: wsMenuIn .09s ease-out;
@@ -1341,7 +1347,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
 .gx-ref { font-family:inherit; font-size:11px; letter-spacing:.1em; color:var(--ink); background:var(--ph); padding:1px 6px; border-radius:2px; }
 .gx-ref.gold { background:var(--gold); }
 .gx-title { font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.16em; color:var(--ph); text-transform:uppercase; }
-.gx-tag { margin-left:auto; font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.1em; color:var(--ph-dim); }
+.gx-tag { margin-left:auto; font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.1em; color:color-mix(in srgb, var(--ph) 33%, #ddd4c9); }
 
 .gx-lbl { font-family:inherit; font-size:10px; letter-spacing:.12em; color:var(--ph-dim); text-transform:uppercase; }
 .gx-val { font-family:inherit; color:var(--ph-bright); }

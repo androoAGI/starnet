@@ -102,7 +102,7 @@ global.App.currentAgent = () => ({ name: 'NOVA', onboarded: true });
 
   const app = read('frontend/app/app.js');
   ok(/const isOllama = pickedProvider === 'ollama';/.test(app) && /el\('ollama-block'\)[\s\S]{0,80}toggle\('hidden', !isOllama\)/.test(app), 'selectProviderUI shows the ollama block only while OLLAMA is picked');
-  ok(/ollama detected on this machine/.test(app) && /ollama not detected yet/.test(app), 'loadModels paints the ollama status from the live catalog');
+  ok(/ollama detected on this machine/.test(app) && /no ollama models found yet — start ollama and pull a model/.test(app) && !/ollama not detected/.test(app), 'loadModels paints the ollama status from the live catalog, and an empty one (not installed, not running or no model pulled: the station cannot tell) is not called "not detected"');
   ok(/if \(p === 'ollama' && pickedProvider === 'ollama'\)/.test(app), 'the ollama status is written only for the ollama catalog of the current pick');
   // The seed slug ('llama3.1') is not an installed model unless that exact tag was pulled: with a live local catalog
   // the default is an installed model, preferring one Ollama says can call tools (live-proven 2026-09-30: a machine

@@ -5,7 +5,8 @@
   if (!recovery) return;
   const UNSAVED = 'E-STOP stopped the messages waiting in your chats, but this could not be saved. If StarNet restarts before it can save, they may still run. Check that the disk is not full.';
   const names = { cron: 'routines', nightshift: 'autonomy', loops: 'loops' };
-  let state = null, busy = false, sequence = 0, failure = '', toldUnsaved = false;
+  let state = null, busy = false, sequence = 0, failure = '', toldUnsaved = false, schedulesHeld = null;
+  const held = { cron: 'schedules', loops: 'goals', nightshift: 'away work' }, unreadSaid = {};
 
   async function request(path, body) {
     const response = await fetch(path, {
@@ -17,14 +18,49 @@
     return { response, data: await response.json() };
   }
   function tell(text, kind) { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(text, kind); }
+  /* A SAVED SWITCH THAT COULD NOT BE READ (12-24, sidecar kept-switch.js): the station took the careful side, stopped or off. NEEDS YOU says so
+     once, until a person's own press puts it right. */
+  function sayUnread(key, words, section) {
+    if (unreadSaid[key] === words || typeof StationUI === 'undefined' || !StationUI.settleNotifs) return;
+    unreadSaid[key] = words;
+    if (!words) StationUI.settleNotifs(key);
+    else if (!StationUI.waitingNotifKeys(key).length) StationUI.notify(words, 'warn', undefined, { kind: 'needs', key, go: { term: 'automation', section } });
+  }
+  /* A SAVED LIST THAT WAS LOST (12-24): both copies were damaged, so the station moved them aside and began a new one (index.js lostLists: when).
+     Said once for each loss (list + when), whatever becomes of the entry in the bell, and also after the page opens again. */
+  const LOST_SAID = 'starnet.lists-lost.v1', lostSaid = {};
+  const LOST = {
+    runs: 'The list of workflow runs was damaged and could not be read, so StarNet started a new one. Earlier runs are no longer in Work, and one that waited for your answer must be started again. Your workflows are unchanged. The damaged file is kept.',
+    groups: 'The saved group chats were damaged and could not be read, so their messages and shared files can no longer be opened. Your other chats are unchanged. The damaged file is kept.' };
+  function sayLost(lists) {
+    if (typeof StationUI === 'undefined' || !StationUI.notify) return;
+    for (const k of Object.keys(LOST)) {
+      const at = lists?.[k];
+      if (!at || lostSaid[k] === at) continue;
+      lostSaid[k] = at;
+      let kept = {};
+      try { kept = JSON.parse(localStorage.getItem(LOST_SAID)) || {}; } catch (_) { kept = {}; }
+      if (kept[k] === at) continue;
+      try { localStorage.setItem(LOST_SAID, JSON.stringify(Object.assign(kept, { [k]: at }))); } catch (e) { console.warn('[halt] not kept that a lost list was said', e); }
+      StationUI.notify(LOST[k], 'warn', undefined, { kind: 'alert', key: 'list-lost-' + k + '-' + at });
+    }
+  }
+  function unread(data) {
+    const stay = Object.keys(held).filter(k => data.subsystems[k].halted && data.subsystems[k].unread === true).map(k => held[k]).join(', ');
+    sayUnread('stop-unread', stay ? 'The saved E-STOP could not be read, so StarNet keeps this stopped: ' + stay + '. Press RESUME at the top of the screen to go on.' : '', 'routines');
+    sayUnread('scheduling-unread', data.switchUnread === true ? 'The saved scheduling switch could not be read, so scheduling is off. Turn it on again in SCHEDULES, or nothing runs by itself.' : '', 'routines');
+  }
   function accept(data) {
     if (!data || !data.subsystems || !Object.keys(names).every(k =>
       typeof data.subsystems[k]?.halted === 'boolean')) throw new Error('Pause state could not be verified');
     // Derive from the individual receipts, including partially recovered saves.
-    const unsaved = data.keptStopPersisted === false, known = toldUnsaved;
+    const unsaved = data.keptStopPersisted === false, known = toldUnsaved, stopped = data.subsystems.cron.halted, was = schedulesHeld;
     state = { stopped: Object.keys(names).filter(k => data.subsystems[k].halted), unsaved };
     toldUnsaved = unsaved;
     if (unsaved && !known) tell(UNSAVED, 'bad');
+    // schedules stopped or resumed, here or from a chat: what the page says of them is read again now, not at the next minute
+    schedulesHeld = stopped; unread(data); sayLost(data.lostLists);
+    if (was !== null && was !== stopped && typeof QuerySpine !== 'undefined') QuerySpine.invalidate('cron', { refresh: true })?.catch?.(() => {});
   }
   function render() {
     recovery.hidden = !!state && !state.stopped.length;

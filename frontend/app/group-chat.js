@@ -1,7 +1,8 @@
 /* Group DM UI: backend-owned membership, dispatch and transcript; direct COMMS stays intact. */
 'use strict';
 const GroupChat = (() => {
-  let active = null, group = null, root, timer, busy = false, replyTo = null, roster = [], selected = [];
+  let active = null, group = null, root, timer, replyTo = null, roster = [], selected = [];
+  const sending = new Map();   // group id -> the message on its way there (its end)
   let aimed = '';
   const aims = new Map();   // group id -> whom its unsent words answer ({ replyTo, selected })
   // …as the draft of those words keeps it (composer.js saves it with them and gives it back when StarNet opens again); null = the group
@@ -234,12 +235,24 @@ const GroupChat = (() => {
         const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', agentId: m.author === 'user' ? undefined : m.author, content: m.content, ts: m.at, ...(m.projectRoot ? { projectRoot: m.projectRoot } : {}), ...(m.artifactIds?.length ? { artifactIds: m.artifactIds.slice() } : {}) }));
         if (Workstreams.setHistory) Workstreams.setHistory(ws, rows); else ws.history = rows;   // the backend's copy IS this chat's history: rows a saved history named are replaced with it, never kept beside it
         ws.runIds = g.turns.filter(t => t.runId).map(t => t.runId);
-        ws.lastActiveAt = g.updatedAt;
-        if (Workstreams.activeId && Workstreams.activeId() === g.id) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
-        if (typeof Composer !== 'undefined') Composer.arrived(ws);
+        const open = Workstreams.activeId && Workstreams.activeId() === g.id;
+        ws.lastActiveAt = open ? g.updatedAt : Math.max(ws.lastActiveAt || 0, newsAt(g));
+        if (open) ws.lastReadAt = Math.max(ws.lastReadAt || 0, g.updatedAt || 0);   // on screen: read as it lands, like the open one-agent chat
+        if (typeof Composer !== 'undefined') Composer.arrived(ws, g);
       }
     }
     return ws;
+  }
+  // what an unnamed group is called, in the crew list and over the chat: its lead first ('' while its members are not known)
+  function namesOf(ws) {
+    const members = membersById.get(ws.id) || [], ids = [ws.agentId, ...members.filter(id => id !== ws.agentId)].filter(id => members.includes(id));
+    return ids.length < 2 ? '' : ids.slice(0, 2).map(name).join(', ') + (ids.length > 2 ? ' +' + (ids.length - 2) : '');
+  }
+  /* When a group last had something to read: a message, or a turn that ended. Every change moves updatedAt (a new name, a member, a
+     mode), and a group you had read was marked unread for it. The list says it (group-sessions.js); a whole group shows it. */
+  function newsAt(g) {
+    if (g.newsAt != null || !g.messages) return g.newsAt ?? g.updatedAt ?? 0;
+    return Math.max(0, g.messages.at(-1)?.at || 0, ...(g.turns || []).map(t => t.endedAt || 0));
   }
   // the live crew: the station registry first (it is what CREW shows), the backend's roster as the fallback
   function crew() {
@@ -292,6 +305,7 @@ const GroupChat = (() => {
     const persons = [...people.querySelectorAll('.gc-person')], more = people.querySelector('.gc-more');
     people.classList.toggle('gc-folded', false);
     people.classList.toggle('gc-tight', false);
+    people.classList.toggle('gc-cut', false);
     for (const p of persons) p.hidden = false;
     if (more) more.hidden = true;
     // If names wrap, reclaim the redundant count before folding members into +N.
@@ -302,6 +316,9 @@ const GroupChat = (() => {
       if (more) { more.hidden = false; more.textContent = '+' + hidden; }
       if (hidden === persons.length - 1) people.classList.add('gc-folded');
     }
+    // the last name left is still cut: the key beside it says its short form
+    const last = persons[0]?.querySelector('.gc-name');
+    if (last && last.scrollWidth > last.clientWidth + 1) people.classList.add('gc-cut');
   }
   /* Per-row description for the picker (the row's hover tip, never a line under the name): the class tagline when the agent was recruited from the
      catalog, otherwise its role. Never invented — blank beats a made-up job title. */
@@ -315,10 +332,13 @@ const GroupChat = (() => {
   let mode = 'lead';
   const modeKey = id => 'starnet.gc.mode.' + id;
   function restoreMode(id) {
+    mode = savedMode(id);
+    showMode();
+  }
+  function savedMode(id) {
     let saved;
     try { saved = localStorage.getItem(modeKey(id)); } catch (_) {}
-    mode = replyModes.includes(saved) ? saved : 'lead';
-    showMode();
+    return replyModes.includes(saved) ? saved : 'lead';
   }
   function showMode(route = addresses($('chat-input')?.value)) {
     const info = $('gc-mode-info'), g = group?.id === active?.id ? group : null;
@@ -388,13 +408,13 @@ const GroupChat = (() => {
     }
     return [...out];
   }
-  function addresses(value) {
+  function addresses(value, aim = { selected, replyTo }) {
     const plain = addressText(value);
     const addressed = /(?:^|\s)@(?=[\w-])/.test(plain), everyone = /(?:^|\s)@all(?![\w-])/i.test(plain);
     // A typed address overrides both parts of a clicked reply until that address is deleted.
     const handles = addressed && !everyone ? addressees(value, plain) : [];
     const mentions = handles.length === 1 ? handles[0] : handles.length + ' mentioned';
-    return { addressed, everyone, mentions, recipients: addressed ? [] : selected, reply: addressed ? null : replyTo };
+    return { addressed, everyone, mentions, recipients: addressed ? [] : aim.selected, reply: addressed ? null : aim.replyTo };
   }
   function closeAudience(focus = false) {
     $('gc-modes').hidden = true;
@@ -625,6 +645,7 @@ const GroupChat = (() => {
       @container gc-rail (max-width:240px){#gc-members .gc-pic{display:none}#gc-members .gc-people{max-height:18px;overflow:hidden}#gc-members .gc-person{line-height:18px}
         #gc-members .gc-person+.gc-person:before{content:'·';color:var(--ph-dim)}#gc-audience{padding-inline:6px;gap:3px}}
       #gc-short{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #gc-header:has(.gc-cut) #gc-mode-info{display:none}#gc-header:has(.gc-cut) #gc-short{display:block}
       @container gc-rail (max-width:195px){
         #gc-audience{max-width:67%}#gc-mode-info,#gc-members .gc-person .gc-name,#gc-members .gc-person+.gc-person:before{display:none}
         #gc-short{display:block}
@@ -770,7 +791,7 @@ const GroupChat = (() => {
             if (!known) { if (Workstreams.isDeleted && Workstreams.isDeleted(g.id)) continue; if (adopt(g)) changed = true; }   // a session you deleted stays deleted
             else if (!was || was.join('\n') !== (g.members || []).join('\n') || known.title !== g.title) { adopt(g); changed = true; }
             const ws = Workstreams.get(g.id);
-            if (ws && g.id !== active?.id && g.updatedAt && g.updatedAt > (ws.lastActiveAt || 0)) { ws.lastActiveAt = g.updatedAt; changed = true; }
+            if (ws && g.id !== active?.id && newsAt(g) > (ws.lastActiveAt || 0)) { ws.lastActiveAt = newsAt(g); changed = true; }
           }
           if (changed) save();
         }
@@ -795,7 +816,7 @@ const GroupChat = (() => {
     const waiting = group && group.id === active.id ? (group.questions || []).find(q => q.state === 'pending') : null;
     const answering = waiting && !route.addressed && (!route.recipients.length || route.recipients.includes(waiting.agentId)) &&
       !(typeof Composer !== 'undefined' && Composer.hasAttachments?.(active.id));
-    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' · @name messages someone else'
+    box.placeholder = answering ? 'Answer ' + name(waiting.agentId) + ' or @name'
       : route.recipients.length ? 'Reply to ' + route.recipients.map(name).join(', ')
       : mode === 'lead' || group?.members.length === 1 ? 'Ask ' + (group?.id === active.id && group.leadId ? name(group.leadId) : 'the lead') + ' or @name'
       : mode === 'discussion' ? 'Ask everyone in order or @name' : 'Get separate answers or @name';
@@ -808,7 +829,7 @@ const GroupChat = (() => {
     $('gc-header').hidden = !enabled;
     $('comms-idbar').classList.toggle('gc-group', enabled);
     $('comms-idbar').hidden = false;
-    for (const id of ['chat-log', 'chat-queued']) { const e = $(id); if (e) e.style.display = enabled ? 'none' : ''; }
+    if ($('chat-log')) $('chat-log').style.display = enabled ? 'none' : '';   // (what waits above the box is shown in a group too)
     $('chat-inputrow').style.display = '';
     root.hidden = !enabled;
     // the message box says who hears it: in a group, everyone (the lead answers an un-@ed message)
@@ -868,7 +889,7 @@ const GroupChat = (() => {
     } catch (e) {
       if (e && e.name === 'TimeoutError') { /* past its deadline: asked again on the next beat, below; nothing on screen */ }
       else if (gen === generation) showError(/not found/i.test(e.message || '') ? new Error('This group no longer exists on this station. Delete it from the session list.') : e);
-      if (/not found/i.test(e.message || '')) { goneGen = gen; return; }   // never poll a gone group every 900 ms forever
+      if (/not found/i.test(e.message || '')) { goneGen = gen; if (gen === generation) $('gc-log').querySelector('.gc-empty')?.remove(); return; }   // never poll a gone group every 900 ms forever
     } finally { if (pollingGen === gen) pollingGen = -1; }
     if (gen === generation && active?.conversationMode === 'group') timer = setTimeout(() => poll(gen), POLL_BEAT_MS);
   }
@@ -934,6 +955,11 @@ const GroupChat = (() => {
     d.append(stack);
     return d;
   }
+  // the oldest messages of a long chat did not fit into its group: how many, and where they are
+  function earlierLine(g) {
+    const n = g.earlier.count, chat = Workstreams.get(g.earlier.chatId), one = n === 1;
+    return n.toLocaleString() + ' earlier message' + (one ? ' is' : 's are') + ' not in this group. ' + (chat ? (one ? 'It is' : 'They are') + ' in “' + Workstreams.titleOf(chat) + '”, the chat it was made from.' : 'The chat it was made from is no longer in your list.');
+  }
   function paint() {
     if (!group || group.id !== active?.id) return;
     // the station's stamp names exactly what this group shows (idle CPU piece 3); a stampless group (a POST answer, an older
@@ -955,6 +981,10 @@ const GroupChat = (() => {
     const keep = (key, sig, build) => { let n = previous.get(key); if (!n || n._gcSig !== sig) { n = build(); n._gcKey = key; n._gcSig = sig; } nodes.push(n); return n; };
     if (group.projectRoot || active.projectRoot || group.projectGone?.root) {
       keep('masthead', JSON.stringify([group.projectRoot, active.projectRoot, group.projectGone]), () => masthead(group));
+    }
+    if (group.earlier) {
+      const line = earlierLine(group);
+      keep('earlier', line, () => { const d = h('div', { class: 'cmsg broadcast gc-masthead', role: 'note' }), stack = h('span', { class: 'bc-stack' }); stack.append(h('span', { class: 'bc-line' }, line)); d.append(stack); return d; });
     }
     if (!group.messages.length && group.members.length > 1 && !group.turns.length) {
       keep('start', JSON.stringify(group.members), () => {
@@ -1419,6 +1449,36 @@ const GroupChat = (() => {
      real-size crew — so "add one and minimize" lost it every time; truthful telemetry).
      The General home stream is never converted: it stays the station's casual line, and a fresh group starts beside it
      (the same rule the rail's + NEW keeps — General is never rebound). */
+  /* THE WHOLE CHAT GOES INTO ITS GROUP (0.17.0 review, F10). The page holds the newest 120 messages of a long chat (historyfit.js
+     HISTORY_CAP: what it draws and what a model is sent) and the group was made of those, without a word about the rest. The
+     station has every one: the ones before the page's first are read from it (wholeDialogue). fitOneGroup -> { rows, earlier },
+     earlier = how many of the oldest do not fit in the one request a group is made with (2 MiB, sidecar/group-run-files.js readRequest). */
+  const CREATE_BYTES = (2 << 20) - 16384, MESSAGE_MAX = 100000;   // (…of one message the station keeps that many characters, and says that it was cut)
+  const cutShort = origin => (origin.history || []).some(m => m && m.truncated) || typeof HistoryFit !== 'undefined' && (origin.history || []).length >= HistoryFit.HISTORY_CAP;
+  // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
+  // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom).
+  // Nor what a tool gave back, a reply without words, or what the station itself sent a run (a screen capture): the chat shows none of them
+  const isSaid = m => !!m && !m.truncated && !m.sys && !m.error && (m.role === 'user' || m.role === 'assistant') && !!(String(m.content || '').trim() || m.attachments?.length) &&
+    !(typeof TurnMerge !== 'undefined' && TurnMerge.stationSent && TurnMerge.stationSent(m));
+  const dialogueHere = origin => (origin.history || []).filter(isSaid);
+  async function wholeDialogue(origin) {
+    const unread = () => new Error('The earlier messages of this chat could not be read, so no group was made. Try again in a moment.');
+    const all = await Workstreams.readForExport(origin, url => Harness.api.get(url)).catch(() => { throw unread(); });
+    if (all && all.partial) throw unread();
+    const said = !all ? [] : all.rows.filter(isSaid), mine = dialogueHere(origin), first = Math.min(...mine.map(m => Number(m && m.rowId) || Infinity));
+    if (first === Infinity) return said.length > mine.length ? said : mine;   // none of the page's rows names its place: the station's own copy is the chat
+    // a message the page holds without its place yet (ahead of the first that has one) is not taken twice
+    const loose = mine.slice(0, mine.findIndex(m => Number(m && m.rowId) === first)), same = m => m.role + '\n' + m.content, known = new Set(loose.map(same));
+    return said.filter(m => Number(m.rowId) < first && !(known.has(same(m)) && !(m.ts < loose[0].ts - 5000))).concat(mine);
+  }
+  function fitOneGroup(all) {
+    const rows = all.map(m => ({ role: m.role, content: typeof m.content === 'string' && m.content.length > MESSAGE_MAX ? m.content.slice(0, MESSAGE_MAX + 1) : m.content, ts: m.ts, agentId: m.agentId, attachments: m.attachments, projectRoot: m.projectRoot }));
+    if (JSON.stringify(rows).length * 3 < CREATE_BYTES) return { rows, earlier: 0 };   // (at most three bytes a character)
+    const size = new TextEncoder();
+    let from = rows.length;
+    for (let left = CREATE_BYTES; from > 0; from--) if ((left -= size.encode(JSON.stringify(rows[from - 1])).length + 1) < 0) break;
+    return { rows: rows.slice(from), earlier: from };
+  }
   function isGeneral(ws) { return !!ws && typeof Workstreams !== 'undefined' && typeof Workstreams.generalId === 'function' && Workstreams.generalId() === ws.id; }
   async function startGroup(origin, ids, opts = {}) {   // opts.kickoff: the lead's next turn, when an agent brought the crew in; opts.sending: a message in the box names them
     if (!origin) throw new Error('Open a chat first');
@@ -1427,35 +1487,41 @@ const GroupChat = (() => {
     const members = [lead, ...ids.filter(id => id !== lead)];
     // THE chat being converted must be idle (not merely the one on screen): a reply still running there would be lost to the
     // group, its approval cards hidden and its STOP retargeted. group.add waits for that reply instead (drainAfterRun).
-    if (!general && typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(origin.id)) throw new Error(name(lead) + ' is still working in this chat. Let the run finish (or stop it), then add agents.');
+    const idle = () => { if (!general && typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(origin.id)) throw new Error(name(lead) + ' is still working in this chat. Let the run finish (or stop it), then add agents.'); };
+    idle();
     // the group is made of this chat's WHOLE dialogue: a history still packed (save v7) is read back first, and one that cannot be read stops the
     // conversion rather than make a group that is missing its earlier turns
     if (typeof Workstreams !== 'undefined' && Workstreams.needsHydration && Workstreams.needsHydration(origin) && typeof Chat !== 'undefined' && Chat.hydrateHistory) {
       if (!(await Chat.hydrateHistory(origin)).complete) throw new Error('Conversation history could not be restored.');
     }
     if (typeof App !== 'undefined' && App.pushRoster) await App.pushRoster();   // the backend must know every agent it seats
-    const id = general ? 'ws_' + uid().replace(/-/g, '').slice(0, 20) : origin.id;
-    const title = general ? members.map(name).join(' + ') : (origin.title || 'Group chat');
+    const whole = general ? null : fitOneGroup(cutShort(origin) ? await wholeDialogue(origin) : dialogueHere(origin));
+    idle();   // reading takes a moment: a message sent meanwhile is on its way
+    // a chat too long for one group stays as it is, complete, and the group opens beside it with the newest of it (as General's do)
+    const beside = general || whole.earlier > 0;
+    const id = beside ? 'ws_' + uid().replace(/-/g, '').slice(0, 20) : origin.id;
+    const title = general ? members.map(name).join(' + ') : (origin.title || 'Group chat') + (beside ? ' (group)' : '');
     // from General the new group carries the request it was made for (only that: General's own history stays in General)
     const ask = general && opts.kickoff ? [...(origin.history || [])].reverse().find(m => m && m.role === 'user' && !m.sys && String(m.content || '').trim()) : null;
     const kick = opts.kickoff ? { kickoff: opts.kickoff } : {};
     const g = await api(general ? { op: 'create', id, members, leadId: lead, title, ...(ask ? { history: [{ role: 'user', content: ask.content, ts: ask.ts }], originalAgentId: lead } : {}), ...kick }
-      // only the dialogue: the local markers (a run-failed / stopped line, a history-cap marker, a status line) are this
-      // page's records, not anyone's words — imported, every member would read them as the lead's (chat.js historyWindowFrom)
       // anchored: this chat already works in that folder, so one that is gone does not refuse the group: it starts without it, and says so
-      : { op: 'create', id, conversionKey: origin.id, ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: (origin.history || []).filter(m => !(m && (m.truncated || m.sys || m.error))), originalAgentId: lead, members, leadId: lead, title, ...kick });
+      : { op: 'create', id, ...(beside ? { earlier: { count: whole.earlier, chatId: origin.id } } : { conversionKey: origin.id }), ...(origin.projectRoot ? { projectRoot: origin.projectRoot, anchored: true } : {}), history: whole.rows, originalAgentId: lead, members, leadId: lead, title, ...kick });
     adopt(g); save();
-    const still = !active || active.id === origin.id;
-    // the words and files in General's box travel with the conversation (any other chat keeps its id, so its box is already
-    // the group's). If you left General meanwhile only a message you sent to the group goes along: an agent may have opened it.
-    if (general && (still || opts.sending) && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
+    // you went on writing in the chat that stays: that draft and its files are for its own agent, and so do you stay
+    const writing = beside && opts.sending && typeof Composer !== 'undefined' && !Composer.isEmpty(origin.id);
+    const still = (!active || active.id === origin.id) && !writing;
+    // the words and files in the box travel with the conversation (a chat that became the group keeps its id, so its box is already
+    // the group's). A message sent to the group has left the box and goes by itself (chat.js holdForUploads).
+    if (beside && still && !opts.sending && typeof Composer !== 'undefined') Composer.move(origin.id, g.id);
     if (pickerFor === origin.id) pickerFor = g.id;
+    if (writing && active?.id === origin.id && typeof StationUI !== 'undefined') StationUI.notify?.('The new group “' + g.title + '” is in your chat list.', 'good', undefined, { go: { ws: g.id } });
     if (!still) return g;   // you moved on while it was created: it waits in the rail, you are not pulled back
     active = null;   // a same-id conversion must rebind COMMS (bind returns early for the session it already shows)
     if (typeof App !== 'undefined' && App.openWorkstream) App.openWorkstream(g.id);
     if (typeof Chat !== 'undefined' && Chat.load) Chat.load(Workstreams.get(g.id));
     if (!active) bind(Workstreams.get(g.id));   // nothing else rebound COMMS: show the group we just made
-    if (active?.id === g.id) { group = g; lastPaint = ''; paint(); }
+    if (active?.id === g.id) { group = g; lastPaint = ''; paint(); if (g.earlier) say(earlierLine(g)); }
     return g;
   }
   // configure carries the revision it read; any turn-state write bumps it, so a busy group answers 409 — re-read and retry
@@ -1802,7 +1868,7 @@ const GroupChat = (() => {
     return true;
   }
 
-  function confirmSend(id, originalTarget, picked) {
+  function confirmSend(id, originalTarget, picked, waited) {
     unconfirmed.delete(id);
     clearMentionBindings(id, picked);
     // A click always installs a fresh target array, even when it names the same agent again.
@@ -1811,7 +1877,7 @@ const GroupChat = (() => {
     if (active?.id !== id) return;
     if (selected === originalTarget) { selected = []; replyTo = null; }
     if (mentionCtx && !sameMention()) closeMentions();
-    say('');
+    if (!waited) say('');   // (one that waited cleared the line as it was entered: what is there now is about another message)
     recipientLabel();
   }
 
@@ -1819,19 +1885,46 @@ const GroupChat = (() => {
   // first one arrived, only an emptied box says so.
   function leaveAttempt(value) {
     const now = String(value || '').trim(), attempt = active && unconfirmed.get(active.id);
-    if (!attempt || busy || now === attempt.text) return;
+    if (!attempt || sending.has(active.id) || now === attempt.text) return;
     const here = group?.id === active.id ? group : null, arrived = attempt.questionId
       ? here?.questions?.some(q => q.id === attempt.questionId && q.state !== 'pending') : here?.messages?.some(m => m.key === attempt.key);
     if (!now || arrived) unconfirmed.delete(active.id);
   }
 
+  /* WHAT A MESSAGE IS SENT WITH IS FIXED WHEN SEND IS PRESSED (0.17.0 review, F1): its chat, whom it is for, what it answers and
+     how many reply. A file may still be uploading then, and all of it can be chosen anew for the next message meanwhile. */
+  function asEntered(value) {
+    const here = group?.id === active.id ? group : null;
+    return { id: active.id, agentId: active.agentId, text: String(value || '').trim(), selected, replyTo, mode, picked: mentionBindings(active.id, value),
+      paused: here?.paused, projectRoot: active.projectRoot || here?.projectRoot, question: here?.questions?.find(q => q.state === 'pending') };
+  }
+  // …of a message that waits: it takes its agents along, out of the box (`to`, as a draft keeps them). made = the new group its words asked for
+  function order(value, made) {
+    if (made) return { id: made.id, agentId: made.leadId, text: String(value || '').trim(), selected: [], replyTo: null, mode: savedMode(made.id), picked: [], paused: made.paused, projectRoot: made.projectRoot };
+    const o = asEntered(value), draft = mentionDrafts.get(o.id), lead = draft ? draft.text.length - draft.text.trimStart().length : 0;
+    const picks = draft && draft.text.trim() === o.text ? draft.picks.map(p => ({ at: p.at - lead, handle: p.handle, agentId: p.agentId })) : null;
+    if (selected.length || picks) o.to = { replyTo, selected: selected.slice(), ...(picks ? { picks } : {}) };
+    aimAt(o.id, null); say('');
+    return o;
+  }
+  // it did not go and its words are back in the box: so are its agents, unless the box is about something else by now
+  function reaim(id, to, text) {
+    const now = active?.id === id ? { replyTo, selected } : aims.get(id);
+    if (to && !now?.selected.length && !mentionDrafts.has(id)) aimAt(id, to, text);
+  }
   async function sendText(value, options = {}) {
-    if (busy || !active || active.conversationMode !== 'group' || (!String(value || '').trim() && !options.attachments?.length)) return false;
-    const id = active.id, agentId = options.attachmentAgent || active.agentId, paused = group?.paused;
-    const originalTarget = selected, text = String(value || '').trim();
-    const picked = mentionBindings(id, text);
-    const projectRoot = active.projectRoot || group?.projectRoot;
-    const { addressed, everyone, recipients, reply } = addresses(value);
+    if (!String(value || '').trim() && !options.attachments?.length) return false;
+    const waited = !!options.order;
+    if (!waited && (!active || active.conversationMode !== 'group' || sending.has(active.id))) return false;
+    while (waited && sending.has(options.order.id)) await sending.get(options.order.id);
+    const entered = options.order || asEntered(value), going = dispatch(entered, value, options, waited);
+    sending.set(entered.id, going);
+    try { return await going; } finally { if (sending.get(entered.id) === going) sending.delete(entered.id); }
+  }
+  async function dispatch(entered, value, options, waited) {
+    const { id, projectRoot, mode, selected: originalTarget } = entered, agentId = options.attachmentAgent || entered.agentId;
+    const text = String(value || '').trim(), picked = text === entered.text ? entered.picked : [];
+    const { addressed, everyone, recipients, reply } = addresses(value, entered);
     const round = !addressed && !reply && !recipients.length && mode !== 'lead';
     const independent = mode === 'independent' && (round || everyone);
     // Use the actual routing decision, never just the words. A changed target must not
@@ -1840,17 +1933,16 @@ const GroupChat = (() => {
       projectRoot || '', (options.attachments || []).map(f => f.id)]);
     let attempt = unconfirmed.get(id);
     if (attempt?.action !== action) {
-      const question = group?.questions?.find(q => q.state === 'pending');
+      const question = entered.question;
       const answering = question && !addressed && !options.attachments?.length &&
         (!recipients.length || (recipients.length === 1 && recipients[0] === question.agentId));
       attempt = { action, text, key: uid(), questionId: answering ? question.id : null };
     }
-    busy = true;
     try {
       if (attempt.questionId) {
         unconfirmed.set(id, attempt);
         await answerQuestion(id, attempt.questionId, text);
-        confirmSend(id, originalTarget, picked);
+        confirmSend(id, originalTarget, picked, waited);
         return true;
       }
       const artifactIds = [];
@@ -1871,20 +1963,24 @@ const GroupChat = (() => {
       // a paused group (E-STOP, a restart, PAUSE) resumes INSIDE the send, only once the message is valid
       unconfirmed.set(id, attempt);
       const result = await api({ op: 'send', id, key: attempt.key, text: text || 'Please review the attached files.', replyTo: reply,
-        recipients, ...(picked.length ? { picked } : {}), artifactIds, ...(paused ? { resume: true } : {}),
+        recipients, ...(picked.length ? { picked } : {}), artifactIds, ...(entered.paused ? { resume: true } : {}),
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);
-      confirmSend(id, originalTarget, picked);
+      confirmSend(id, originalTarget, picked, waited);
       if (active?.id === id && !(group?.revision > result.revision)) { group = result; paint(); }
       return true;
     } catch (e) {
       if (e.refused) unconfirmed.delete(id);   // the station said no: nothing of it is under way, the next press asks anew
       if (active?.id === id) showError(e);
-      else if (typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
+      else if (!waited && typeof StationUI !== 'undefined') StationUI.notify?.('Group message not confirmed. Check the original chat before retrying.', 'bad');
       return false;
-    } finally { busy = false; }
+    }
   }
+  // the last message of this group: did its answer get lost? Then nobody knows whether it arrived
+  const unsure = id => unconfirmed.has(id);
+  // …the key it went out with: words saved as a draft meanwhile are known by it when the group shows them (composer.js went)
+  function keyOf(id, text) { const a = unconfirmed.get(id); return a && !a.questionId && a.text === String(text || '').trim() ? a.key : ''; }
   function isBusy() { return !!(group && group.id === active?.id && group.turns.some(t => ['queued', 'held', 'connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping'].includes(t.state))); }
   async function stop() {
     const id = active?.id; if (!id) return;
@@ -2087,7 +2183,7 @@ const GroupChat = (() => {
     const g = await api(null, '?id=' + encodeURIComponent(id));
     const rows = g.messages.map(m => ({ role: m.author === 'user' ? 'user' : 'assistant', ...(m.author === 'user' ? {} : { speaker: name(m.author) }),
       content: m.author === 'user' || typeof Fork === 'undefined' ? m.content : Fork.readable(m.content) }));
-    return Workstreams.exportConversation(id, format, { rows });
+    return Workstreams.exportConversation(id, format, { rows, ...(g.earlier ? { partial: true, note: earlierLine(g) } : {}) });
   }
   async function rename(id, title) { const state = await api(null, '?id=' + encodeURIComponent(id)); await api({ op: 'configure', id, revision: state.revision, title }); return true; }
   // a group the backend already lost is already gone: deleting or archiving it must still finish on this side
@@ -2097,5 +2193,5 @@ const GroupChat = (() => {
     states.delete(id); aims.delete(id); unconfirmed.delete(id); mentionDrafts.delete(id);
   }
   async function pause(id) { await api({ op: 'control', id, action: 'pause' }).catch(goneOk); }
-  return { bind, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
+  return { bind, portrait, colorOf, namesOf, aimOf, aimAt, refreshRecipients() { if (active?.conversationMode === 'group' && $('gc-recipients')) recipientLabel(); }, sendText, order, reaim, unsure, keyOf, slash, slashRule, slashRules: () => SLASH, say, crewChanged, exportBundle, discover, rename, remove, pause, isBusy, stop, mentionKey, mentionTargets, startWith, stateOf, attentionIds, membersOf: id => membersById.get(id) || null, addAgents, drainAfterRun };
 })();

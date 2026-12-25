@@ -96,9 +96,10 @@ const FloorGear = (() => {
         + '<div class="fg-foot">' + (p.agentId ? '<button type="button" class="bb sm" data-a="desk">OPEN ' + esc(nameOf(p.agentId).toUpperCase()) + '’S SCREEN</button>' : '')
         + '<button type="button" class="bb sm" data-a="build">OPEN IN BUILD MODE</button></div>';
     } else if (kind === 'bay') {
-      setTitle(body, (p.label ? String(p.label).toUpperCase() : 'WORKFLOW STEP'));
+      const step = String(p.label || p.role || '').toUpperCase(), line = st.lineNameAt && st.lineNameAt(p.id);   // the same two names the floor and Build's panel use
+      setTitle(body, [step || 'WORKFLOW STEP', line].filter(Boolean).join(' · '));
       const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(st,p);
-      h = head('A WORKFLOW STEP', 'The agent here does one step of a line of work.')
+      h = head('A WORKFLOW STEP', line ? 'The agent you pick here works ' + (step ? 'the step ' + step : 'one step') + ' of ' + line + '.' : 'This step is on no line yet. The agent here works it once it is connected.')
         + '<p class="fg-sec">WHO WORKS THIS STEP</p>' + crewHtml(crewRows(st, p, agents), 'NOBODY')
         + '<p class="fg-note" role="status">' + esc(note) + '</p>'
         + (home ? '<p class="fg-dim">' + esc(home.note) + '</p>' : '')

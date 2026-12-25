@@ -110,7 +110,7 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
 {
   const log = reset();
   const ToolWords = require('../frontend/app/toolwords.js');
-  const ctx = vm.createContext({ document, log, JSON, Array, Map, Set, Math, Number, String, Object, ToolWords, autoscroll() {}, clearEmptyState() {}, activeWs: { id: 'ws1' }, App: { agentName: () => '' } });
+  const ctx = vm.createContext({ document, log, JSON, Array, Map, Set, Math, Number, String, Object, ToolWords, TaskIntent: require('../frontend/app/fork.js').TaskIntent, autoscroll() {}, clearEmptyState() {}, activeWs: { id: 'ws1' }, App: { agentName: () => '' } });
   const code = A.fnBody(src, 'function brief(s)') + '\n' + A.fnBody(src, 'function fmtMs(ms)') + '\n'
     + slice('  let toolRail = null;', '  // a clickable COMMS row for a file the agent produced')
     + '\n;this.__t = { toolChip, resolveChip, toolRailOf, syncRail, endToolRail, holdAskedChip, toolSaid, retirePendingTools };';
@@ -147,7 +147,19 @@ const reset = () => { ROOT.children = []; const log = new El('div'); log.id = 'c
   T.resolveChip({ callId: 'v5', summary: 'denied', isError: true, ms: 0 });
   A.eq(head(f1), ['✗', 'Read', 'gone.md', '5ms'], 'a failed read: the red ✗ beside the plain verb');
   A.eq(head(f2), ['▸', 'Write', 'out.md', 'denied'], 'a denied write reads "Write … denied", never "Wrote"');
-  A.eq(read(f1.parentElement), ['✓', '2 steps', 'Read, Write', '1 failed'], 'nothing ran: the burst names its calls and counts, never a tally of work done');
+  A.eq(read(f1.parentElement), ['–', '2 steps', 'Read, Write', '1 failed · 1 denied'], 'nothing ran: no check, the burst names its calls and counts, never a tally of work done');
+
+  // NEVER A TICK OVER WORK NOT DONE (12-24): "✓ 2 steps Write" stood over two writes that both read "not run yet"
+  {
+    const heldSaid = 'not run yet — waiting on the task brief';
+    const burst = (...calls) => { T.endToolRail(); let c; for (const [id, name, path, sum, bad] of calls) { c = T.toolChip({ callId: id, name, argsSummary: JSON.stringify({ path }) }); if (sum) T.resolveChip({ callId: id, summary: sum, isError: !!bad, ms: 4 }); } return c.parentElement; };
+    const both = burst(['h1', 'fs_write', 'a.md', heldSaid, true], ['h2', 'fs_write', 'b.md', heldSaid, true]);
+    A.eq(read(both), ['–', '2 steps', 'Write', 'not run yet'], 'two held writes: no check, and the folded line says they did not run');
+    A.ok(!both.querySelector(':scope > .tr-sum').classList.contains('ok'), '…and it is not painted as done');
+    A.eq(read(burst(['h3', 'fs_write', 'a.md', 'denied', true], ['h4', 'fs_write', 'b.md', 'denied', true])), ['–', '2 steps', 'Write', 'denied'], 'two denied writes say so the same way');
+    A.eq(read(burst(['h5', 'fs_read', 'n.md', 'ok'], ['h6', 'fs_write', 'b.md', heldSaid, true])), ['✓', '', 'Read 1 file', '1 not run yet'], 'one ran, one is held: what ran keeps its check and the held one is counted');
+    A.eq(read(burst(['h7', 'fs_write', 'b.md', heldSaid, true], ['h8', 'fs_write', 'b.md', 'ok'])), ['✓', '', 'Wrote 1 file', '8ms'], 'the held write ran when it was made again: nothing is left to say');
+  }
 
   // the approval card holds its call: the rail does not say it a second time, and its result brings it back
   T.endToolRail();

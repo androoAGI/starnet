@@ -29,6 +29,24 @@ const GUIDE = [
   '- Build order: app.read → app.schedule (if it updates by itself — do this BEFORE any web research, or the station asks the Commander to approve it) → app.write index.html → app.check → research → app.publish real data. Tell the Commander in one or two sentences what the app does and when it refreshes.'
 ].join('\n');
 
+/* requestNote(apps, texts) -> how an app asked for in the APPS window is built or changed, for the run's <run_context> note
+   (beside DomainTask.prompt, which also knows a request by its words). '' when the chat asks for no app the station has.
+   COMMS shows the Commander's own sentence; until 0.17.0 this text stood in it, under their name. `texts` are their messages,
+   newest first: every later message of the app's chat has the note too, as it had the first message. */
+const REQUEST = /^(?:Build my new|Change my) StarNet app "([^\n]*?)" \(app id: ([a-z0-9-]+)\)[.:]/;
+async function requestNote(apps, texts) {
+  const m = (texts || []).map(t => REQUEST.exec(String(t))).find(Boolean);
+  if (!m) return '';
+  const id = m[2];
+  try { await apps.need(id); } catch (_) { return ''; }
+  return '\n\nSTARNET APP "' + m[1] + '" (app id: ' + id + '), asked for in the APPS window. ' +
+    'Use the app tools (find them with tool.search "app") and read it first with app.read. ' +
+    'To build it: write index.html with app.write, app.check it, and make it exactly what the Commander described: if they said how it should look or behave, do that; where they did not, match the station. ' +
+    'If it should update by itself, app.schedule it FIRST (before any web research); if it shows information, fill it with REAL content now with app.publish; if it is a tool they use themselves, make it work and keep what they enter. ' +
+    'To change it: app.write the new version, app.check it, and keep what already works. ' +
+    'Then tell them in a sentence what it does.';
+}
+
 // the station's real date, in words — a model assumes its training-era date, so every app turn is told it
 // the SAME line every run's [RUNTIME] block carries (sidecar/runtimeinfo.js) — one wording, one place
 function todayLine(now) {
@@ -155,4 +173,4 @@ function makeAppTools(deps) {
 }
 
 function toolNames() { return ['app.create', 'app.read', 'app.write', 'app.check', 'app.publish', 'app.schedule']; }
-module.exports = { makeAppTools, toolNames, GUIDE, todayLine };
+module.exports = { makeAppTools, toolNames, GUIDE, todayLine, requestNote };

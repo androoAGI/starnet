@@ -13,7 +13,7 @@
 'use strict';
 
 const PROVIDERS = [
-  { id: 'starnet', name: 'STARNET MANAGED', endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance' },
+  { id: 'starnet', name: 'STARNET CREDITS', endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance' },
   { id: 'openrouter', name: 'OPENROUTER', endpoint: 'openrouter.ai/api/v1', blurb: 'one key · 300+ models' },
   { id: 'codex', name: 'CHATGPT (CODEX)', endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key' },
   { id: 'grok', name: 'GROK (XAI)', endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key' },

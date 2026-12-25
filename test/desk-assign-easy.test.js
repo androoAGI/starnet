@@ -46,6 +46,7 @@ A.ok(/return station\.assignDesk\(propId, String\(aid \|\| ''\)\);/.test(assign)
 // 3. PLACE ITS DESK places THEIR desk
 A.ok(/placement\.agentId = owner;/.test(build) && /const owner = WORKSTATION_TYPES\[propType\] \? deskOwner : null;/.test(build), 'a desk placed for an agent lands bound to it');
 A.ok(/selectedPropId = res\.id; renderSelection\(\);   \/\/ the tool stays armed/.test(build), 'a placed desk becomes the selection so its card asks who sits there');
+A.ok(/if \(owner\) deselectTool\(\);/.test(build), 'THEIR desk is down: the tool is put away, so no second desk hangs on the pointer (12-25)');
 A.ok(/if \(id !== 'prop'\) deskOwner = null;/.test(fn('selectTool')) && /deskOwner = null;/.test(fn('close')), 'leaving the prop tool or BUILD MODE drops the pending owner');
 A.ok(/openAssign, placeDeskFor,/.test(build), 'Build exports placeDeskFor');
 A.ok(/function openDeskPlacement\(agentId\)/.test(app) && /Build\.placeDeskFor\(agentId\)/.test(app), 'the app door passes the agent through');

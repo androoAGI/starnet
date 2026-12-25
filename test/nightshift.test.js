@@ -111,6 +111,7 @@ function inp(now, over) {
   const rolled = ns.rollDay(s, nextDay);
   A.eq(rolled.beatsUsedToday, 0, 'rollDay zeroes the counter');
   A.ok(rolled.lastBeatAt === s.lastBeatAt, 'rollDay keeps lastBeatAt (cadence spans midnight)');
+  A.eq(ns.rollDay(ns.recordBeat(s, nextDay + 366 * DAY), nextDay).lastBeatAt, nextDay, 'a beat stamped by a clock that stood a year ahead rests from now, not for that year');
   // a beat that fires the day after full-spend should be allowed (cooldown permitting):
   const d = ns.decide(s, inp(nextDay, { lastUserActivityAt: nextDay - 20 * 60000 }));
   A.eq(d.fire, true, 'a fresh day re-enables acting');

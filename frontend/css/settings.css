@@ -215,7 +215,7 @@
 #screen-game #terms .term.settings-console:not(.pw) {
   --set-line: rgba(var(--ph-rgb), .22);
   --set-light: color-mix(in srgb, var(--text) 70%, var(--ph-bright));
-  --set-muted: color-mix(in srgb, var(--text) 67%, var(--ph-dim));
+  --set-muted: color-mix(in srgb, var(--ph) 33%, #ddd4c9);
   --set-face: linear-gradient(110deg, rgba(var(--ph-rgb),.07), rgba(var(--ph-rgb),.012) 64%), rgba(5,5,8,.34);
 
   & .con-pane { padding: clamp(12px, 2.4%, 26px) !important; }
@@ -255,6 +255,12 @@
   & :is(.ez-txt,.prov-way .prov-fold-txt) {
     flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 2px 16px;
   }
+  /* one place for the short text in every row: at the right, in a narrow window under the name */
+  & .ez-head .ez-txt { flex-wrap: nowrap; }
+  & .ez-head .ez-name { flex: none; }
+  @container settings-pane (max-width: 700px) {
+    & .ez-head .ez-txt { flex-direction: column; align-items: flex-start; justify-content: center; }
+  }
   & :is(.ez-name,.prov-way .prov-fold-names) { color: var(--set-light); font-size: 18px; letter-spacing: 1px; }
   & :is(.ez-line,.prov-way .prov-fold-stat) { color: var(--set-muted); font-size: 16px; line-height: 1.2; }
   & .ez-line.is-value { color: var(--ph); letter-spacing: 1px; text-transform: uppercase; }
@@ -273,6 +279,8 @@
   & .set-sub { margin: 12px 0 8px; }
   & .set-sub-k { font-size: 18px; letter-spacing: 1px; }
   & :is(.set-about,.mc-hint,.set-sub-d) { color: var(--set-muted); line-height: 1.35; font-size: 16px; }
+  & :is(.set-about,.pg-floor,.pc-plain,.perm-m-desc,.fbc-row,.bg-what,.perm-m-floor,.pc-exact > summary,.up-mini span,.dim:not(.bb *)) { color: var(--set-muted) !important; }
+  & .set-row > label + :is(.key-input:not(.bg-cap),.fbc-sel) { margin-left: 0; }
   & :is(.set-about,.msg):empty { margin: 0; }
   & :is(#auto-init,#auto-pace) { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
   & #auto-reach { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -334,7 +342,8 @@
   & #perm-crew .pc-head .pa-state { grid-area: 2 / 2 / 3 / -1; color: var(--set-muted); white-space: normal; line-height: 1.25; }
   & #perm-crew .perm-crew-row:not([open]) .pc-preset .pa-state { display: none; }
   & #perm-crew .pc-head .pa-mode { grid-area: 1 / 3; border: 0; padding: 0; background: none; color: var(--ph); }
-  & #perm-crew .pc-head .pc-caret { grid-area: 1 / 4; width: 18px; line-height: 18px; margin: 0; text-align: center; }
+  & #perm-crew .pc-head .ez-chev { grid-area: 1 / 4; justify-self: end; margin-right: 4px; }
+  & #perm-crew .perm-crew-row[open] > .pc-head .ez-chev { transform: rotate(45deg); }
   & #perm-crew .full .pc-head .pa-mode { color: var(--bad); }
   & #perm-crew .pc-axis { padding: 12px 0; }
   & #perm-crew .pc-chips { padding-bottom: 6px; }
@@ -345,6 +354,19 @@
   & :is(#perm-advanced,.perm-offers) > summary {
     padding: 11px 12px; font-size: 16px; color: var(--set-light); cursor: pointer; line-height: 1.2;
   }
+  & :is(#perm-advanced,.perm-offers,.pc-exact,.set-more) > summary {
+    list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    &::before { display: none; }
+    &::after {
+      content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; opacity: .76; transform: rotate(-45deg);
+      border-right: 2px solid var(--ph); border-bottom: 2px solid var(--ph);
+    }
+  }
+  & :is(#perm-advanced,.perm-offers,.pc-exact,.set-more)[open] > summary::after { transform: rotate(45deg); opacity: 1; }
+  & .set-more { margin: 10px 0; }
+  & .set-more > summary { padding: 8px 0; font-size: 16px; color: var(--set-light); line-height: 1.2; }
+  & .msg { margin-inline: 0; }
+  & .msg.info { color: var(--set-muted); }   /* work under way is no error */
   & #perm-advanced { margin-top: 8px; }
   & .perm-offers { border: 1px solid var(--set-line); border-radius: 9px; background: var(--set-face); }
   & .perm-offers > .set-row { margin: 0 12px 8px; }
@@ -373,7 +395,7 @@
   }
   @container settings-pane (max-width: 330px) {
     & #perm-crew .pc-head { grid-template-columns: 32px minmax(0,1fr) 18px; }
-    & #perm-crew .pc-head .pc-caret { grid-area: 1 / 3; }
+    & #perm-crew .pc-head .ez-chev { grid-area: 1 / 3; }
     & #perm-crew .pc-head .pa-mode { grid-area: 2 / 2; justify-self: start; }
     & #perm-crew .pc-head .pa-state { grid-area: 3 / 2 / 4 / -1; }
     & :is(#auto-reach,#brw-mode) { grid-template-columns: 1fr; }
@@ -512,7 +534,7 @@
    drawn in whole pixels and follows the station color and brightness. */
 #screen-game #terms .term.settings-console:not(.pw) .con-sec:is([data-section="autonomy"],[data-section="providers"]) {
   --choice-ink: color-mix(in srgb, var(--ph-bright) 25%, #fff3e4);
-  --choice-sub: color-mix(in srgb, var(--ph) 33%, #ddd4c9);
+  --choice-sub: var(--set-muted);
   --choice-edge: rgba(var(--ph-rgb),.28);
   --choice-face: linear-gradient(to bottom,rgba(var(--ph-rgb),.055),rgba(var(--ph-rgb),.012)), rgba(7,6,10,.5);
   & .settings-pane > .settings-group:has(> :is(.set-autonomy,.prov-list)) {
@@ -631,7 +653,7 @@
   & #auto-activity.manual-only .ns-grid { grid-template-columns: repeat(auto-fit,minmax(min(132px,100%),1fr)); }
   & .ns-k { color: var(--choice-sub) !important; }
   & .ns-v { color: var(--choice-ink); }
-  & .set-option-body :is(#auto-pace,#auto-reach) .set-theme:not(.sel) { color: var(--choice-sub) !important; }
+  & .set-option-body .set-theme:not(.sel) { color: var(--choice-sub) !important; }
   & .set-option-body :is(#auto-pace,#auto-reach) .set-theme.sel {
     background: rgba(var(--ph-rgb),.17) !important; color: var(--choice-ink) !important;
     box-shadow: inset 0 -3px var(--ph) !important; border: 1px solid var(--ph-bright) !important;
@@ -646,15 +668,7 @@
   & .prov-way .prov-select { min-height: 34px; align-self: center; }
   & .prov-way .prov-name { font-size: 17px !important; color: var(--choice-ink); line-height: 1.15; }
   & .prov-way .prov-stat-t { letter-spacing: .25px; overflow-wrap: anywhere; }
-  & .set-option .bb, & .prov-way .bb:not(.active), & .ez-body .bb {
-    border: 1px solid var(--choice-edge) !important;
-    color: var(--choice-ink) !important; background: rgba(var(--ph-rgb),.08) !important;
-    border-radius: 7px !important; box-shadow: inset 0 1px rgba(255,255,255,.06) !important;
-    white-space: normal; min-height: 36px; overflow-wrap: anywhere;
-  }
-  & :is(.set-option,.prov-way,.ez-body) .bb:not(:disabled):is(:hover,:focus-visible) {
-    border-color: var(--ph-bright) !important; background: rgba(var(--ph-rgb),.18) !important;
-  }
+  & .set-option .bb, & .prov-way .bb:not(.active), & .ez-body .bb { white-space: normal; min-height: 36px; overflow-wrap: anywhere; }
   & .prov-way .prov-card:has(:is(.prov-select:hover,.prov-select:focus-visible)) {
     background: rgba(var(--ph-rgb),.06) !important;
   }

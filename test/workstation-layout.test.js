@@ -269,4 +269,39 @@ for(const st of [fresh(),vintage()]) for(const rm of st.rooms().filter(r=>r.kind
   assert.ok(R.change(st,env,edit,'saved',d.id,R.preview(st,env,edit,d.id,false)).ok);
   assert.equal(R.rows(st,P)[0].layout,undefined,'a missing home never traps a generated conveyor');
 }
+// r7work-6 (12-24): Place conveyor set the new workflow hard under a line that stood there, though the room had plenty of floor:
+// its name plates and arms, drawn above their own tiles, lay over that line's workstations.
+{
+  const wide=(h,...lines)=>{
+    const st=WM.create(), x0=st.rooms().find(r=>r.kind!=='corridor').rects[0].x1+30;
+    const room=st.addRoom({kind:'hab',name:'WIDE',rect:{x1:x0,y1:0,x2:x0+15,y2:h-1}}).id;
+    for(const y of lines) {
+      const ids=[['intake',0],['bay',4],['bay',8],['outbox',12]].map(([t,x])=>st.addProp({t,x:x0+x,y,w:2,h:2}).id);
+      for(let i=1;i<4;i++) assert.ok(st.connectBelt(ids[i-1],ids[i]).ok);
+    }
+    return {st,row:make(room,2)};
+  };
+  // the nearest new machine, belt or tray to anything of the lines that stand there; 1 = they touch, corners too
+  const gap=({st,row},route)=>{
+    const old=Object.keys(st.doc().belts).map(k=>k.split(',').map(Number)), now=route.ports.concat(...route.segments.map(s=>s.tiles)).map(t=>[t.x,t.y]);
+    for(const p of st.props()) if(st.roomAt(p.x,p.y)===row.room) for(let x=0;x<p.w;x++) for(let y=0;y<p.h;y++) old.push([p.x+x,p.y+y]);
+    for(const d of route.desks) for(let x=0;x<2;x++) for(let y=0;y<2;y++) now.push([d.x+x,d.y+y]);
+    return Math.min(...old.flatMap(([a,b])=>now.map(([x,y])=>Math.max(Math.abs(a-x),Math.abs(b-y)))));
+  };
+  for(const [say,h,...lines] of [['under a line at the top',12,1],['in a room with just enough floor',7,1],['between and below two lines',12,1,6]]) {
+    const at=wide(h,...lines), hit=L.plan(at.st,at.row,WM);
+    assert.ok(hit.ok && !hit.grow,say); verify(at.st,at.row,hit.route);
+    assert.ok(gap(at,hit.route)>=2,say+': one free tile stays between them');
+  }
+  const small=wide(6,1), hit=L.plan(small.st,small.row,WM);
+  assert.ok(hit.ok && !hit.grow,'a room without that much floor is not refused, nor made bigger');
+  assert.equal(gap(small,hit.route),1,'there it stands close, as before');
+  // a saved place stays where the owner has it, close or not
+  small.row.layout=hit.layout; assert.deepEqual(L.plan(small.st,small.row,WM).layout,hit.layout);
+  // and a second workflow of Work keeps the same distance from the first
+  const two=wide(16), first=make(two.row.room,2), one=L.plan(two.st,first,WM); first.layout=one.layout; two.st.doc().meta.workflows=[first];
+  const fresh2=WM.create(structuredClone(two.st.doc())), second=make(two.row.room,2,'b'), next=L.plan(fresh2,second,WM);
+  assert.ok(next.ok); const cells=r=>r.desks.flatMap(d=>[[d.x,d.y],[d.x+1,d.y],[d.x,d.y+1],[d.x+1,d.y+1]]).concat(r.ports.concat(...r.segments.map(s=>s.tiles)).map(t=>[t.x,t.y]));
+  assert.ok(Math.min(...cells(one.route).flatMap(([a,b])=>cells(next.route).map(([x,y])=>Math.max(Math.abs(a-x),Math.abs(b-y)))))>=2,'two workflows of Work');
+}
 console.log('workstation-layout: OK');

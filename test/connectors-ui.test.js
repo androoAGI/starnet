@@ -168,7 +168,7 @@ function fakeStack(tools) {
   A.ok(/async function removeConnector\([\s\S]{0,500}if \(!r\.ok\)/.test(station),
     'connector delete checks HTTP success before claiming removal');
   A.ok(/function wireRemoveButtons\(\)/.test(station) && /ArmConfirm\.wire\(btn/.test(station) &&
-    /armedLabel:\s*'SURE\? REMOVE CONNECTOR'/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
+    /armedLabel:\s*'SURE\? REMOVE',/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
     'connector removal requires the shared two-step armed confirmation');
   A.ok(/Harness\.api\.post\('\/api\/connectors', \{ id, transport: c\.transport, enabled: cb\.checked \}(?:, CONNECT_WAIT)?\)[\s\S]{0,250}if \(!r\.ok\)/.test(station),
     'connector enable toggles reject and visibly revert a refused HTTP write');
@@ -203,7 +203,7 @@ function fakeStack(tools) {
   A.ok(/data-cc-act="signin"/.test(station) && /function ccSignIn/.test(station), 'oauth connectors get a live SIGN IN button + handler');
   A.ok(/action = e\.url/.test(station), 'an oauth entry with no endpoint is NOT shown as sign-in-able (no dead button — truthful telemetry)');
   A.ok(!/data-cc-act="oclient"|data-cc-oclientid|data-cc-oclientsecret/.test(station), 'customers never see Google developer credential fields');
-  A.ok(/signInAvailable/.test(station) && /GOOGLE SIGN-IN UNAVAILABLE/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
+  A.ok(/signInAvailable/.test(station) && /'DEFERRED' : 'UNAVAILABLE'/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
   A.ok(!/\/api\/connectors\/oauth\/client/.test(station), 'customer UI never saves an OAuth application registration');
   // url-less oauth entries with an aggregator route get a LIVE "VIA <name>" jump, never a mute disabled button
   A.ok(/data-cc-act="via"/.test(station) && /data-via=/.test(station), 'url-less oauth entries with `via` get a live VIA jump button');
@@ -244,8 +244,8 @@ function fakeStack(tools) {
   const disclosure = gmail.slice(gmail.indexOf('<details class="cc-details">'), gmail.indexOf('</details>'));
   A.ok(disclosure.includes('data-cc-addr=') && disclosure.includes('data-cc-key='), 'Gmail summary owns both setup inputs');
   A.eq((disclosure.match(/data-g-acct=/g) || []).length, 2, 'both Google steps use the chosen account');
-  A.ok(disclosure.indexOf('never sent to StarNet Managed') > 0 &&
-    disclosure.indexOf('never sent to StarNet Managed') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
+  A.ok(disclosure.indexOf('never sent to StarNet credits') > 0 &&
+    disclosure.indexOf('never sent to StarNet credits') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
   const platform = { id: 'github', name: 'GitHub', catalogId: 'platform:github', platformApi: true, authType: 'apikey', envVar: 'GITHUB_API_KEY' };
   const renderGroup = vm.runInNewContext('(' + A.fnBody(station, 'function ccGroupHTML(') + ')', {
     ccCard: renderCatalog, esc: String, ccDefaultOpen: () => true, ccAlternatives: new Map([['github', platform]])
@@ -346,7 +346,7 @@ function fakeStack(tools) {
   // detail stays available behind one disclosure. Escaping still applies inside the folded content.
   const renderService = vm.runInNewContext('(' + A.fnBody(station, 'function row(') + ')', {
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-    badge: s => ['var(--ph)', s]
+    badge: s => ['var(--ph)', s], connectWhy: vm.runInNewContext('(' + A.fnBody(station, 'function connectWhy(') + ')')
   });
   const deferredRow = renderService({id:'google-sheets',label:'Google Sheets',releaseDeferred:true,credentialSaved:true,oauth:true,url:'https://example.test',detail:'Shared release explanation'},0);
   const glance = deferredRow.replace(/<details[\s\S]*?<\/details>/g, '');
@@ -388,9 +388,9 @@ function fakeStack(tools) {
     A.ok(/class="msg mc-row-msg ok"/.test(renderService(fiverrRow, 0, { text: '✓ Fiverr signed in — 3 tool(s)', ok: true })), 'a success line wears the pane\'s ok colour');
     A.ok(/\.mc-row\[data-service\] > \.mc-row-msg \{[^}]*grid-column: 1 \/ -1/.test(css), 'the row line spans the row');
     A.ok(/listEl\.innerHTML = list\.map\(\(c, i\) => row\(c, i, rowMsgs\.get\(c\.id\)\)\)/.test(station), 'every list repaint redraws each row\'s kept line');
-    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) sfx\('click'\); return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
+    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) \{ ccSaid\.delete\(id\); ccSayPaint\(id\); sfx\('click'\); \} return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
       'the row SIGN IN goes through the guarded row starter, never the bottom line');
-    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
+    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) \{ rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
 
     // the REAL rowSay + startRowSignIn + ccSignIn, with the network and the DOM stubbed
     const rig = (answer) => {
@@ -406,7 +406,7 @@ function fakeStack(tools) {
         Harness: { api: { post: (p, b) => { posts.push(p + ' ' + b.id); return answer(); }, why: r => String(r.j.error).trim().replace(/\.\s*$/, '') } }
       };
       vm.runInNewContext('const rowMsgs = new Map();\n' + A.fnBody(station, 'function rowSay(') + '\n' + A.fnBody(station, 'function startRowSignIn(') + '\n' +
-        A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
+        A.fnBody(station, 'function connectWhy(') + '\n' + A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
       return Object.assign(ctx.rig, { posts, ctx });
     };
     const tick = () => new Promise(r => setImmediate(r));
@@ -440,13 +440,24 @@ function fakeStack(tools) {
     'a service row says what the service is for, whole in its hover tip and its spoken words, never "sign in" beside a key that says SIGN IN');
   A.ok(/>Local service · Runs beside you<\/span>/.test(renderCatalog({ id: 'loc', name: 'Loc', local: true, blurb: 'Runs beside you' })), 'a local service says both');
   A.ok(/>Setup saved<\/span>/.test(savedCard), 'a saved one still says it is saved');
+  const long = 'Search your Fireflies meeting transcripts, summaries, and action items.', needs = renderCatalog({ id: 'fireflies', name: 'Fireflies', authType: 'oauth', url: 'x', blurb: long + ' Needs Fireflies sign-in (OAuth).' });
+  A.ok(!/Needs Fireflies/.test(needs) && needs.includes('<div class="cc-blurb">' + long + '</div>'), 'how it is set up is on its key, not a second time in the line and the opened card');
+  const shot = renderCatalog({ id: 'px', name: 'Px', authType: 'none', url: 'x', blurb: 'Templated image and design rendering at scale — product mockups, social graphics, thumbnails.' });
+  A.ok(/ — product mockups, social graphics, thumbnails\.">Templated image and design rendering at scale<\/span>/.test(shot), 'a long line ends at its first pause, all of it in the hover tip');
+  const liveCard = live => renderCatalog({ id: 'exa', name: 'Exa', installed: true, blurb: 'Search', live });
+  A.ok(/>Connected · 3 tools<\/span>/.test(liveCard({ state: 'up', enabled: true, toolCount: 3 })) && /cc-warning"[^>]*>Not working<\/span>/.test(liveCard({ state: 'error', enabled: true })) && />Switched off<\/span>/.test(liveCard({ state: 'down', enabled: false })) && />Setup saved<\/span>/.test(liveCard({ state: 'connecting', enabled: true })),
+    'YOUR SERVICES says which one works and which does not, as CONNECTED does');
+  const away = renderService({ id: 'stripe', label: 'Stripe', enabled: true, state: 'error', detail: 'connector request failed: fetch failed [ENETUNREACH]', url: 'x' }, 0), refusal = renderService({ id: 'z', label: 'Zapier', enabled: true, state: 'error', detail: 'The key was refused (401)', url: 'x' }, 0);
+  A.ok(away.indexOf('<div class="mc-summary">Stripe could not be reached. Check your internet connection, then press RELOAD.</div>') > 0 && away.indexOf('[ENETUNREACH]') > away.indexOf('<details'), 'a service that could not be reached says so and what to do; the raw line stays in its details');
+  A.ok(refusal.includes('<div class="mc-summary">The key was refused (401)</div>') && refusal.split('The key was refused').length === 2, 'the service\'s own answer stands in the open, once');
   const lift = (head, ctx) => vm.runInNewContext('(' + A.fnBody(station, head) + ')', ctx);
   for (const read of [async () => { throw new Error('away'); }, async () => ({ connectors: [] })]) {
-    let platforms = 0; const el = {};
+    let platforms = 0, again = null; const el = {};
     await lift('async function refresh() {\n      try {\n        const j = await Harness.api.get(\'/api/connectors\');', {
-      Harness: { api: { get: read } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
+      Harness: { api: { get: read } }, H: { sayUnread: (host, words, f) => { again = f; } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
     })();
     A.eq(platforms, 1, 'every new reading of the connections reads CONNECTED PLATFORMS on the same page again');
+    A.eq(typeof again === 'function', read.toString().includes('away'), 'a reading that failed has the key that reads again');
   }
   {
     const placed = [], cancelled = [], hung = []; let focused = '';

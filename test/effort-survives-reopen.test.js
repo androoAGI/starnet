@@ -180,7 +180,7 @@ async function form(s, id) {
   const root = { querySelector: q => q === '.mp-model' ? model : q === '.mp-effort' ? effort : null }, parts = { '#ag-model-save': save, '#ag-model-msg': msg, '#ag-model-pick': root };
   const Picker = require('../frontend/app/modelpicker.js'), filled = [];
   const ModelPicker = Object.assign({}, Picker, { populate: (...x) => { const p = Picker.populate(...x); filled.push(p); return p; } });
-  new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'rerender', FORM)({ querySelector: q => parts[q] || null }, s.row(id), { config: { setModel: s.pin, apply: () => true } }, ModelPicker, () => {}, () => {});
+  new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'stay', FORM)({ querySelector: q => parts[q] || null }, s.row(id), { config: { setModel: s.pin, apply: () => true } }, ModelPicker, () => {}, () => {});
   await Promise.all(filled);
   return { shows: () => effort.value, model: m => model.press(m.provider + '|' + m.id), level: e => effort.press(e), save: () => save.press() };
 }

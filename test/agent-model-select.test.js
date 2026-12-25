@@ -89,7 +89,7 @@ A.ok(/function relabel\(id, name\)/.test(world), 'World implements relabel');
 A.ok(/\brelabel,/.test(world), 'relabel is exported on the World public API');
 A.ok(/World\.relabel/.test(appjs), 'setAgentName relabels the floor body');
 A.ok(/function setAgentName[\s\S]{0,2600}Chat\.refreshAgentIdentity\(\)/.test(appjs), 'rename invalidates the COMMS identity cache for focused overseer and non-focused crew labels');
-A.ok(/function refreshAgentIdentity\(\)[\s\S]{0,500}App\.agentName\(activeWs\.agentId \|\| 'agent'\)[\s\S]{0,220}renderIdBar\(\)/.test(chat), 'COMMS rename refresh re-resolves the focused speaker and rebuilds the live-roster selector without reloading the stream');
+A.ok(/function refreshAgentIdentity\(\)[\s\S]{0,500}App\.agentName\(activeWs\.agentId \|\| 'agent'\)[\s\S]{0,480}renderIdBar\(\)/.test(chat), 'COMMS rename refresh re-resolves the focused speaker and rebuilds the live-roster selector without reloading the stream');
 A.ok(/refreshAgentIdentity\s*,/.test(chat), 'Chat exposes the narrow rename invalidation hook');
 
 // ---- review fix: rename must re-sync the DEFAULT identity so the PROMPT (not just the label) takes the new name ----
@@ -165,7 +165,7 @@ for (const file of ['frontend/app/stationui.js']) {
     nodes['#ag-prov-in'].value = row.provider || '';
     let selection = { model: row.model || '', provider: row.provider || '', effort: 'high' }, change;
     const saves = [], applies = [];
-    new Function('body', 'ModelPicker', 'access', 'a', 'sfx', 'rerender', 'present', 'Harness', handlers)(
+    new Function('body', 'ModelPicker', 'access', 'a', 'sfx', 'stay', 'present', 'Harness', handlers)(
       { querySelector: id => nodes[id] || null },
       { populate: () => Promise.resolve(), choose() {}, read: () => selection, onChange: (_, callback) => { change = callback; } },
       { config: { setModel: (...args) => { saves.push(args); return true; }, apply: (...args) => { applies.push(args); } } },
@@ -248,7 +248,7 @@ for (const file of ['frontend/app/app.js']) {
     global.ModelDock = Object.assign({}, ModelDock, { catalog: ({ ensure }) => later.then(l => ensure && !l.some(m => m.id === ensure.id) ? [ensure, ...l] : l) });
     const model = list(), level = list(), save = box(''), msg = {}, id = box(row.model || ''), via = box(row.provider || ''); model.innerHTML = level.innerHTML = 'shell';
     const parts = { '#ag-model-save': save, '#ag-model-msg': msg, '#ag-model-in': id, '#ag-prov-in': via, '#ag-model-pick': { querySelector: q => q === '.mp-model' ? model : q === '.mp-effort' ? level : null } };
-    new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'rerender', 'present', 'Harness', src)({ querySelector: q => parts[q] || null }, row, { config: { setModel: (...x) => { saves.push(x); return true; }, apply: (...x) => { saves.push(['own', ...x]); } } },
+    new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'stay', 'present', 'Harness', src)({ querySelector: q => parts[q] || null }, row, { config: { setModel: (...x) => { saves.push(x); return true; }, apply: (...x) => { saves.push(['own', ...x]); } } },
       Object.assign({}, Picker, { populate: (...x) => { const p = Picker.populate(...x); filled.push(p); return p; } }), () => {}, () => {}, [{ id: 'agent', provider: 'codex' }], { getProv: () => 'openrouter' });
     if (words) [id.value, via.value] = words;   // what restoreForms puts back after a repaint in the background: no input event
     return { model, level, id, via, msg, arrive: async () => { arrive(); await Promise.all(filled); }, save: () => { save.on.click(); return saves.pop() || null; } };

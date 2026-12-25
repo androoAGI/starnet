@@ -59,6 +59,21 @@ assert.deepEqual(r.doc.station, station.station, 'the floor stays the station\'s
 assert.deepEqual(r.doc.deletedIds, ['gone']);
 assert.equal(restorable(station, windowSave), 5);
 
+// A conversation from before 0.17 went through the turn merge on the station: its old rows carry the merge's own mark (legacy). The window's copy
+// says the same without it: nothing to restore. It was offered, and Restore made a second copy of a chat the station has whole.
+{
+  const old = [turn('user', 'an old question'), turn('assistant', 'its answer')], more = [turn('user', 'and more'), turn('assistant', 'here')];
+  const marked = rows => rows.map(row => ({ ...row, legacy: true }));
+  const has = rows => ({ ...station, workstreams: [ws('g-station', [turn('user', 'hi')], { title: null }), ws('old', rows)] });
+  const left = rows => ({ ...windowSave, workstreams: [ws('old', rows)] });
+  assert.equal(restorable(has(marked(old)), left(old)), 0, 'a chat the station has complete is not offered');
+  assert.equal(restorable(has(marked([...old, ...more])), left(old)), 0, 'nor one the station has more of');
+  assert.equal(restorable(has(old), left(marked(old))), 0, 'whichever side carries the mark');
+  assert.deepEqual(plan(has(marked(old)), left([...old, ...more])).extended, ['old'], 'the window has more of it: that comes back, into the same chat');
+  assert.deepEqual(plan(has(marked(old)), left([old[0], turn('assistant', 'another answer')])).copied, ['old~restored'], 'a real difference is still kept beside it');
+  assert.deepEqual(plan(has(marked(old)), left([old[0], { ...old[1], attachments: [{ name: 'a.png' }] }])).copied, ['old~restored'], 'so is a turn that carries something the station does not have');
+}
+
 const again = plan(r.doc, windowSave);
 assert.deepEqual([again.added, again.extended, again.copied], [[], [], []], 'a second restore brings nothing back twice');
 assert.equal(restorable(r.doc, windowSave), 0, 'so a notice never offers it again');

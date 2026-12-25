@@ -165,7 +165,8 @@ function makeDurableJsonStore(deps) {
     try { await persist.replaceJsonAsync({ fs: fs, fsp: fsp, path: pathMod, writeDurableAsync: wdAsync }, file, value, opts); }
     finally { const k = String(key); if (writeGen.has(k)) writeGen.set(k, writeGen.get(k) + 1); }
   }
-  function setAsync(key, value) { return writeAsync(key, value, false); }
+  // prior { status: 'ok' }: the caller wrote this key last, in this process, so what is on disk need not be read and parsed again
+  function setAsync(key, value, prior) { return writeAsync(key, value, !!prior, prior); }
   /* signature(key) — ADDITIVE + OPT-IN (2026-10-19, idle-CPU pass): a cheap token that changes whenever this key's
      committed main file may have changed, so a caller can keep its last parsed read and skip the read+parse+normalize
      while the token holds. It is the bigint stat of the main file (dev, ino, size, mtimeNs, ctimeNs — a tmp+rename

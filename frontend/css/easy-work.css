@@ -24,6 +24,6 @@ html body #terms .term .ew-doors > button.ew-door:focus-visible { outline: 2px s
 @media (prefers-reduced-motion: reduce) { .ew-door { transition: none !important; } }
 
 /* ── DELIVERABLES: the rail's second group, MADE BY (EasyWork.railFrom) ── */
-.dlv-from-h { display: block; margin: 12px 0 2px; padding: 8px 10px 0; border-top: 1px solid rgba(var(--ph-rgb), .22); font-size: 13px; letter-spacing: 1.6px; color: var(--ph-dim); }
-.dlv-from-k { flex-basis: 100%; font-size: 12px; letter-spacing: 1.2px; color: var(--ph-dim); }
+.dlv-from-h { display: block; margin: 12px 0 2px; padding: 8px 10px 0; border-top: 1px solid rgba(var(--ph-rgb), .22); font-size: 15px; letter-spacing: 1.6px; color: var(--text); }
+.dlv-from-k { flex-basis: 100%; font-size: 14px; letter-spacing: 1.2px; color: var(--text); }
 .dlv-proj.dlv-from { flex-wrap: wrap; }

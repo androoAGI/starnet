@@ -20,6 +20,9 @@
 'use strict';
 const SchedulerState = require('./scheduler-state.js');
 const { note } = require('./failopen.js');
+const { writeAtomicAsync } = require('./persist/write-async.js');
+const { isTemp } = require('./persist/names.js');
+const LineJobs = require('./routing/linejobs.js');
 
 const ID_RX = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const MAX_FILE = 512 * 1024, MAX_FILES = 48, MAX_TOTAL = 6 * 1024 * 1024;
@@ -92,7 +95,14 @@ function makeApps(deps) {
 
   // a record that is being written reads as half a file, which is no proof that there is no app: the reader waits for that write, and
   // reads again when one came in between
-  const writing = new Map();   // id -> the write of app.json going on
+  const writing = new Map();   // id -> the write in its folder going on
+  // beside the file and then in its place: a crash, a forced quit or a full disk while it is saved leaves the page or the record as it was
+  async function save(id, file, text) {
+    let ended;
+    writing.set(id, new Promise((r) => { ended = r; }));   // readers wait for its end; whether it worked is the writer's to say
+    try { await writeAtomicAsync({ fsp, path: P }, file, text); }
+    finally { writing.delete(id); dirty(id); ended(); }
+  }
   async function readMeta(id) {
     for (;;) {
       await writing.get(id);
@@ -101,12 +111,7 @@ function makeApps(deps) {
       catch (_) { if (!writing.has(id) && (gens.get(id) || 0) === gen) return null; }
     }
   }
-  async function writeMeta(id, meta) {
-    let ended;
-    writing.set(id, new Promise((r) => { ended = r; }));   // readers wait for its end; whether it worked is the writer's to say
-    try { await fsp.writeFile(P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8'); }
-    finally { writing.delete(id); dirty(id); ended(); }
-  }
+  const writeMeta = (id, meta) => save(id, P.join(appDir(id), 'app.json'), JSON.stringify(meta, null, 2) + '\n');
   async function need(id) {
     const a = String(id || '').trim();
     if (!idOk(a)) throw new Error('`app` is the app id, like "habit-tracker"');
@@ -121,11 +126,15 @@ function makeApps(deps) {
     if (!idOk(id)) return null;
     const c = digests.get(id);
     if (c && now() - c.at < 1500 && now() >= c.at) return c.rec;
-    const gen = gens.get(id) || 0;
-    const tree = await treeDigest(appDir(id));
-    const rec = tree.error ? null : { id, dir: appDir(id), digest: tree.digest };
-    if ((gens.get(id) || 0) === gen) digests.set(id, { rec, at: now() });
-    return rec;
+    for (;;) {   // a folder seen in the middle of a save holds the file being written too: its digest would reload the open window for nothing
+      await writing.get(id);
+      const gen = gens.get(id) || 0;
+      const tree = await treeDigest(appDir(id));
+      if (writing.has(id) || (gens.get(id) || 0) !== gen) continue;
+      const rec = tree.error ? null : { id, dir: appDir(id), digest: tree.digest };
+      digests.set(id, { rec, at: now() });
+      return rec;
+    }
   }
 
   async function listFiles(id) {
@@ -135,6 +144,7 @@ function makeApps(deps) {
       let names = [];
       try { names = (await fsp.readdir(d)).sort(); } catch (_) { return; }
       for (const n of names) {
+        if (isTemp(n)) continue;   // what a killed save left behind is no file of the app
         const abs = P.join(d, n), r = rel ? rel + '/' + n : n;
         const st = await fsp.lstat(abs);
         if (st.isSymbolicLink()) continue;
@@ -147,15 +157,23 @@ function makeApps(deps) {
   }
 
   // ---- lifecycle ------------------------------------------------------------------------------------------------
+  // The id of a deleted app is never given out again: its old chat still names that id to the agent, so a new app of the same name
+  // would be changed by a message meant for the old one. One id per line, beside the app folders.
+  const usedFile = P.join(dir, '.deleted-ids');
+  async function usedIds() {
+    try { return new Set((await fsp.readFile(usedFile, 'utf8')).split('\n').filter(Boolean)); }
+    catch (e) { if (e && e.code === 'ENOENT') return new Set(); throw e; }
+  }
   async function create(spec) {
     const name = plain(spec && spec.name, 60);
     if (!name) throw new Error('give the app a name');
     const description = plain(spec && spec.description, 1500);
     await fsp.mkdir(dir, { recursive: true });
     let id = slugify(name), n = 1;
+    const used = await usedIds();
     // mkdir WITHOUT recursive claims the id atomically: two creates of the same name can never share a folder
     for (;;) {
-      try { await fsp.mkdir(appDir(id)); break; }
+      try { if (used.has(id)) throw Object.assign(new Error('the id "' + id + '" was a deleted app\'s'), { code: 'EEXIST' }); await fsp.mkdir(appDir(id)); break; }
       catch (e) { if (!e || e.code !== 'EEXIST' || n > 200) throw e; id = slugify(name).slice(0, 44) + '-' + (++n); }
     }
     // it starts with no schedule: a routine an older version left behind for a deleted app of this name is not this app's
@@ -163,7 +181,7 @@ function makeApps(deps) {
     try {
       const workflowResults = spec.workflowResults === true;
       const files = template({ id, name, description, workflowResults });
-      for (const rel of Object.keys(files)) await fsp.writeFile(P.join(appDir(id), rel), files[rel], 'utf8');
+      for (const rel of Object.keys(files)) await save(id, P.join(appDir(id), rel), files[rel]);
       const createdAt = now();
       await writeMeta(id, { id, name, description, createdAt, builtAt: workflowResults ? createdAt : null,
         ...(workflowResults ? { workflowResults: true } : {}), schedule: null });
@@ -179,6 +197,7 @@ function makeApps(deps) {
     const { meta } = await need(id);
     const { left } = await stopAll(id, meta);
     if (left) throw new Error('The app was not deleted. ' + left);
+    await fsp.appendFile(usedFile, id + '\n');   // first: a delete cut short here leaves the app, and at worst an id that is not used again
     await fsp.rm(appDir(id), { recursive: true, force: true });
     try { await store.op(id, 'clear'); } catch (e) { note('apps.remove-data', e); }
     dirty(id);
@@ -227,8 +246,7 @@ function makeApps(deps) {
     if (files.reduce((t, f) => t + (f.path === r ? 0 : f.bytes), 0) + bytes > MAX_TOTAL) throw new Error('an app may hold at most 6 MB');
     const abs = P.join(appDir(id), ...r.split('/'));
     await fsp.mkdir(P.dirname(abs), { recursive: true });
-    await fsp.writeFile(abs, text, 'utf8');
-    dirty(id);
+    await save(id, abs, text);
     // the crew (or an automated update) has written the page: it is built, and it changed NOW
     meta.changedAt = now(); if (!meta.builtAt) meta.builtAt = meta.changedAt;
     await writeMeta(id, meta);
@@ -289,17 +307,17 @@ function makeApps(deps) {
         if (!keys.ok || feed != null || keys.value.includes(RESULTS_KEY))
           refuse('This app already uses the workflow data key. Choose a different app.');
       }
-      const items = feed ? feed.items.slice(0, 12) : [];
+      let items = feed ? feed.items.slice(0, 12) : [];
       const existing = items.find(x => x.jobId === job.id);
       if (existing) {
-        if (existing.line !== job.line || existing.at !== job.endedAt || existing.output !== job.output)
+        // (its beginning says it: the app may hold it shortened)
+        if (existing.line !== job.line || existing.at !== job.endedAt || existing.output.slice(0, LineJobs.MAX_OUTPUT) !== job.output.slice(0, LineJobs.MAX_OUTPUT))
           refuse('The saved result has a different source. Check Results.');
         return;
       }
-      const latest = { jobId: job.id, line: job.line, name: job.name, at: job.endedAt, output: job.output };
-      items.unshift(latest);
-      const value = { source: RESULTS_KEY, appCreatedAt, updatedAt: now(), latest, items };
-      while (items.length > 12 || (items.length > 1 && JSON.stringify(value).length > 256 * 1024)) items.pop();
+      const at = now(), valueOf = list => ({ source: RESULTS_KEY, appCreatedAt, updatedAt: at, latest: list[0], items: list });
+      items = [{ jobId: job.id, line: job.line, name: job.name, at: job.endedAt, output: job.output }, ...items].slice(0, 12);
+      const value = valueOf(LineJobs.fitted(items, list => JSON.stringify(valueOf(list)).length <= 256 * 1024));
       const saved = await store.op(id, 'set', RESULTS_KEY, value);
       if (!saved.ok) refuse('The app could not store this result. Check its storage and retry.');
       const check = await store.op(id, 'get', RESULTS_KEY);
@@ -325,7 +343,7 @@ function makeApps(deps) {
   // why(error, what?) — the store's own words are for its log; a schedule nobody can read, or a prompt that is refused, keeps its sentence
   function why(e, what) {
     const s = String((e && e.message) || e || '');
-    if (/ENOSPC/.test(s)) return 'the disk is full. Free some space, then try again.';
+    if (/ENOSPC|disk is full/.test(s)) return 'the disk is full. Free some space, then try again.';
     return what || !s || /(?:store|file) is busy|read-back|degraded|E(?:BUSY|PERM|ACCES|IO|MFILE|ROFS)\b/i.test(s) ? 'the station could not write ' + (what || 'its schedules') + '. Try again in a moment.' : s;
   }
   async function scheduleNow(id, spec) {

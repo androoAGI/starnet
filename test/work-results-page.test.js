@@ -30,6 +30,12 @@ const tests = {
     assert.match(w.html(), /<small>RHEA · Stopped · 3d ago<\/small>/); assert.doesNotMatch(w.html(), /was stopped/);
     w.jobs = [job({ status: 'delivered', outcome: 'delivered', endedAt: 6000, preview: 'The brief.' })];
     assert.match(w.html(), /wh-excerpt">The brief\./);
+    // OW11 (12-24): the line under a result showed its raw marks, "- **Menu:** six drinks"
+    const was = global.Deliverables; global.Deliverables = require('../frontend/app/deliverables.js');
+    try {
+      w.jobs = [job({ status: 'delivered', outcome: 'delivered', endedAt: 6000, preview: '- **Menu:** six drinks\n- **Hours:** 9 to 5' })];
+      assert.match(w.html(), /wh-excerpt">Menu: six drinks Hours: 9 to 5</);
+    } finally { global.Deliverables = was; }
   },
   // W17: a station with 306 results said there had never been a job, until the list came
   async 'Results says it is reading until it has read, and only then that there is nothing'() {

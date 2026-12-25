@@ -83,7 +83,7 @@ function sameRule(a, b) {
 }
 
 const MAIL_HEADER = '[Line trigger: new Gmail message]';
-const MAIL_HELD = 'Gmail needs your own model provider on every step. StarNet Managed cannot read this mail.';
+const MAIL_HELD = 'Gmail needs your own model provider on every step. StarNet credits cannot be used for this mail.';
 function mailBlocked(plan, lineId, providerFor) {
   const line = (plan.lines || []).find(l => l.lineId === lineId);
   if (!line || !Array.isArray(line.agents) || !line.agents.length) return 'No agents are assigned to this workflow.';

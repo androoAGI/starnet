@@ -17,9 +17,9 @@ const Build = (() => {
     { id: 'room', key: '1', label: 'DRAW ROOM', verb: 'Drag on the empty grid to draw a room', hint: 'Drag from one corner to the opposite corner, then release', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
     // Preserve the saved tool IDs and shortcut map.
-    { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
+    { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this floor', hint: 'click a room to lay the selected floor · drag to paint single tiles in the colour', cursor: 'cell' },
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
-    { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
+    { id: 'prop', key: '6', label: 'PROPS', verb: 'click the floor to place it', hint: 'browse equipment and decoration, then click the floor to place your selection', cursor: 'crosshair' },
     { id: 'belt', key: '7', letter: 'B', label: 'BELT', verb: 'drag from one machine to the next · the belt lays itself', hint: 'DRAG from one machine to the next — the belt lays itself · (or click one, then the other)', cursor: 'crosshair' },
     { id: 'dupe', key: '8', label: 'COPY', verb: 'click a room or prop to copy it', hint: 'click a room or prop to copy it · then every click stamps a copy — mirror your build fast', cursor: 'copy' },
     { id: 'line', key: '9', label: 'CONVEYOR LINES', verb: 'choose a conveyor line below, then click clear floor to place it', hint: 'add connected workflow equipment to your existing station — choose a line, then place it on clear floor', cursor: 'copy' },
@@ -94,7 +94,7 @@ const Build = (() => {
     BAY_NOT_FED: 'NOT FED — BELT INTO IT',
     // the belt into it starts inside the ring of the machine feeding it (placed a tile apart), so moving it is the fix
     BAY_TOO_CLOSE: 'TOO CLOSE — MOVE IT 1 TILE AWAY',
-    CYCLE: 'LOOP! — BREAK THE CIRCLE', FILTER_NO_DEFAULT: 'NO DEFAULT LANE — CLICK', SPLIT_CREW: 'PLACE A DESK — TOOLS FOLLOW THE DOCK',
+    CYCLE: 'LOOP! — BREAK THE CIRCLE', FILTER_NO_DEFAULT: 'NO DEFAULT LANE — CLICK', SPLIT_CREW: 'NO DESK — TOOLS CHANGE WITH THE ROOM',
     UNBOUND_BAY: 'NO AGENT — CLICK', SPLIT_ONE_LANE: 'NEEDS 2 OUT-LANES',
     JOIN_ONE_LANE: 'NEEDS 2 IN-LANES',
     // the done lane defaults to the FIRST exit (E, S, W, N order); this only fires with no exit, or a done set to a non-exit
@@ -165,6 +165,7 @@ const Build = (() => {
   let selBelts=null;   // THE HAND part 2: the belts a box (or a whole line) took with the selection — { key, links:[id], tiles:[{x,y}] } (see beltSel)
   let beltCardHot=null;   // the belt card's REMOVE key under the pointer / focus: { cells, ver } — the tiles only that connection rides, lit on the floor
   let selectedRoomId=null, furnishOpen=false, roomDelArmedAt=0, hoverHandle=-1;   // a selected ROOM (THE ROOM CARD); its hovered edge handle
+  let furnishArt=[];   // the pictures of FURNISH's tiles, painted again when their art arrives
   let roomAsk=null;   // a furnish / clear that would take equipment out, waiting on FURNISH ANYWAY (THE ROOM CARD)
   let propSection = 'decoration', propAbility = '', equipmentAgentId = '';
   let buildGroup = 'props';
@@ -309,7 +310,6 @@ const Build = (() => {
     // finish-the-line: fresh session state (the registry itself persists in localStorage) + one seam probe
     wfHighlightId = null; wfPaused = null; wfHostMemo = null; wfKitAuto = false;
     finSample = null; finKeySel = null; finEngaged = false; finSig = ''; finCardEl = null; finComp = null; valComps = null; lastStampIds = null; finPollTs = 0; finSampleRes = null;
-    for (const k in stampNameOf) delete stampNameOf[k];   // session-scoped blueprint-name placeholders (line naming)
     clearLineFields();   // a fresh session never inherits a prior floor's "where can this go" answers
     bumpGeo();           // …nor a prior floor's bounds/belts/bay-objects/mount memos (see geoVer)
     probeSampleSeam();
@@ -450,7 +450,7 @@ const Build = (() => {
           <div class="refit-section-label" id="refit-palette-label">OPTIONS</div>
           <div class="refit-palette" id="refit-palette"></div>
         </div>
-        <div class="refit-tool-help" id="refit-tool-help"><span></span><button class="bb sm" type="button" id="refit-stop">STOP PLACING</button></div>
+        <div class="refit-tool-help" id="refit-tool-help"><span class="refit-tool-say"></span><button class="bb sm" type="button" id="refit-stop">STOP PLACING</button></div>
         <div class="refit-hint" id="refit-hint"></div>
       </div>
       <div class="refit-tip" id="refit-tip"></div>
@@ -491,7 +491,12 @@ const Build = (() => {
       btn.title = t.hint + (kbd ? '  (' + kbd + ')' : '');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
-      btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
+      // (DRAW ROOM only turns on: Rooms puts it in hand by itself, so a press on the lit key was the first press. CANCEL, Esc and
+      // right-click put it down. The LINES key has no tool of its own: it shows the page it is named after.)
+      btn.onclick = () => {
+        if (t.id === 'line') convSection = 'lines';
+        selectTool(t.id === 'line' || (t.id === tool && t.id !== 'room') ? 'select' : t.id);
+      };
       return btn;
     };
     const byId = id => TOOLS.find(x => x.id === id);
@@ -559,7 +564,7 @@ const Build = (() => {
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('dblclick', onDblClick);   // THE HAND part 2: a double-click on a conveyor piece takes its whole line
     cv.addEventListener('pointercancel', onCancel);
-    cv.addEventListener('pointerleave', () => { hoverRoomId = null; hoverPropId = null; hoverTile = null; if (!drag) hideTip(); hidePropCard(); });
+    cv.addEventListener('pointerleave', () => { hoverRoomId = null; hoverPropId = null; hoverTile = null; if (!drag && !tipTimer) hideTip(); hidePropCard(); });   // (an answer to a click keeps its time: the panel that opens on a new line covers the pointer, and took the answer with it)
     cv.addEventListener('wheel', onWheel, { passive: false });
     cv.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('resize', resize);
@@ -1186,12 +1191,11 @@ const Build = (() => {
     if (head) {
       head.setAttribute('role', 'button'); head.tabIndex = 0;
       head.setAttribute('aria-expanded', String(open));
-      head.dataset.tip = open ? 'Close MAKE A PROP' : 'Make your own prop: type any object, StarNet draws it in the station\u2019s style (StarNet credits)';
+      const tip = on => { head.dataset.tip = on ? 'Close MAKE A PROP' : 'Make your own prop: type any object, StarNet draws it in the station\u2019s style (StarNet credits)'; }; tip(open);
       const toggle = () => {
         if (busy) return;   // a running job, a preview or a message keeps it open
         makeOpen = !box.classList.contains('is-compact') ? false : true;
-        box.classList.toggle('is-compact', !makeOpen); head.setAttribute('aria-expanded', String(makeOpen));
-        sfx('click');
+        box.classList.toggle('is-compact', !makeOpen); head.setAttribute('aria-expanded', String(makeOpen)); tip(makeOpen); sfx('click');
         if (makeOpen) setTimeout(() => { const f = box.querySelector('#refit-makeprop-input'); if (f) f.focus(); }, 0);
       };
       head.onclick = toggle;
@@ -1331,7 +1335,7 @@ const Build = (() => {
     } else if (tool === 'paint' || (tool === 'select' && buildGroup === 'surfaces')) {
       if (tool === 'select') pal.addEventListener('click', armPaintFromBrowse, true);   // the same function twice is one listener
       const walls = paintTarget === 'walls', shell = paintTarget === 'hull';
-      paletteLabel = shell ? 'SHELL' : walls ? 'WALLS' : 'DECK';
+      paletteLabel = shell ? 'EXTERIOR' : walls ? 'WALLS' : 'FLOOR';
       const styles = station.FLOOR_STYLES || {};
       const matCatalog = shell ? (station.HULL_MATERIALS || {}) : walls ? (station.WALL_MATERIALS || {}) : (station.FLOOR_MATERIALS || {});
       const order = shell ? (station.HULL_ORDER || Object.keys(matCatalog))
@@ -1353,7 +1357,7 @@ const Build = (() => {
       // The deck and shell both have a second palette for room detailing.
       const tgt = document.createElement('div'); tgt.className = 'refit-tiers';
       tgt.setAttribute('aria-label', 'Surface target');
-      [['floor', '▧ DECK'], ['walls', '▤ WALLS'], ['hull', '▥ SHELL']].forEach(([id, label]) => {
+      [['floor', '▧ FLOOR'], ['walls', '▤ WALLS'], ['hull', '▥ EXTERIOR']].forEach(([id, label]) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'bb sm refit-tier refit-painttarget' + (paintTarget === id ? ' active' : '');
@@ -1368,7 +1372,7 @@ const Build = (() => {
 
       cap('MATERIAL', (matCatalog[curMat] && matCatalog[curMat].label) || '');
       const matGrid = document.createElement('div'); matGrid.className = walls ? 'refit-matgrid refit-wallgrid' : 'refit-matgrid';
-      matGrid.setAttribute('aria-label', shell ? 'Shell materials' : walls ? 'Wall materials' : 'Deck materials');
+      matGrid.setAttribute('aria-label', shell ? 'Exterior materials' : walls ? 'Wall materials' : 'Floor materials');
       order.forEach(mid => {
         const def = matCatalog[mid];
         if (!def) return;
@@ -1390,7 +1394,7 @@ const Build = (() => {
         b.appendChild(nm);
         // the shell catalog carries a one-line blurb — nine exteriors is past the point where a name
         // alone teaches the difference between CLAPBOARD and SHINGLE
-        b.title = shell ? (def.label + ' — ' + (def.blurb || 'shell')) : def.label + (walls ? ' walls' : ' deck');
+        b.title = shell ? (def.label + ' — ' + (def.blurb || 'exterior')) : def.label + (walls ? ' walls' : ' floor');
         // picking a material also moves the hue to the one it was drawn for (wood wants a wood
         // tone) — visibly, in the row below, so the Commander can still override it right after.
         b.onclick = () => {
@@ -1408,7 +1412,7 @@ const Build = (() => {
 
       cap('COLOUR', autoOn ? 'AUTO' : ((styles[curHue] && styles[curHue].label) || ''));
       const hueGrid = document.createElement('div'); hueGrid.className = 'refit-huegrid';
-      hueGrid.setAttribute('aria-label', shell ? 'Shell colours' : walls ? 'Wall colours' : 'Deck colours');
+      hueGrid.setAttribute('aria-label', shell ? 'Exterior colours' : walls ? 'Wall colours' : 'Floor colours');
       if (walls || shell) {
         // AUTO — walls inherit the room's deck hue; a SHELL has no deck to inherit, so its AUTO is
         // the tone its material was drawn for (TIMBER→walnut, BRICK→rust, STATION→the shell grey it
@@ -1423,9 +1427,9 @@ const Build = (() => {
         // preview what AUTO itself yields — the material's own tone, ignoring any hue currently picked
         b.appendChild(shell ? hullSwatchCanvas(hullMat, hullAutoBase(hullMat), 3, 28) : wallSwatchCanvas(wallMat, null, 3, 24));
         const nm = document.createElement('span'); nm.className = 'refit-matname';
-        nm.textContent = shell ? 'AUTO — THE MATERIAL’S OWN TONE' : 'AUTO — MATCH THE DECK';
+        nm.textContent = shell ? 'AUTO — THE MATERIAL’S OWN TONE' : 'AUTO — MATCH THE FLOOR';
         b.appendChild(nm);
-        b.title = shell ? 'the tone this material was drawn for' : 'match the room’s deck colour';
+        b.title = shell ? 'the tone this material was drawn for' : 'match the room’s floor colour';
         b.onclick = () => { if (shell) hullStyle = 'follow'; else wallStyle = 'follow'; renderPalette(); sfx('click'); };
         hueGrid.appendChild(b);
       }
@@ -1849,7 +1853,7 @@ const Build = (() => {
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?4:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
 
-    const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
+    const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
     const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + '×' + c.h; b.appendChild(size);
     // Purpose lives in the tooltip and accessible description. The old hidden
@@ -2027,7 +2031,7 @@ const Build = (() => {
     return Object.assign(base, linePrefs[bp.id] || {});
   }
   function lineStampOpts(bp) {
-    const p = linePrefsOf(bp), o = {};
+    const p = linePrefsOf(bp), o = { name: LINE_PLAIN[bp.id] || bp.label };   // the name on its tile is the workflow's name everywhere, until the Commander types another
     if (bp.props.some(x => x.t === 'intake')) o.limits = { maxUsdPerDay: p.cap };
     if (p.tries != null) o.maxIter = p.tries;
     // every step lands with its role's instructions (WorkflowLine.defaultBrief) — part of the same one-undo stamp
@@ -2473,10 +2477,6 @@ const Build = (() => {
     }
     if (res && res.ok) {
       lastStampIds = res.ids || null;   // the finish-the-line card adopts this line on the next recompile
-      // LINE NAMING: a stamp leaves the intake's `label` UNSET (the save carries only what the Commander
-      // typed) — but this session remembers which blueprint stamped it, so the intake card's name field
-      // can offer the blueprint's name as its placeholder (session-scoped, like lastStampIds).
-      try { for (const id of (res.ids || [])) { const sp = station.propById(id); if (sp && sp.t === 'intake') stampNameOf[id] = LINE_PLAIN[bp.id] || bp.label; } } catch (_) {}
       landProps((res.ids || []).map(id => station.propById(id)).filter(Boolean).sort((a, b) => a.x - b.x || a.y - b.y).map(p => p.id), 70);
       if (laidOut) pushFlash((res.ids || []).map(id => station.propById(id)).filter(Boolean).map(p => ({ x1: p.x, y1: p.y, x2: p.x + (p.w || 1) - 1, y2: p.y + (p.h || 1) - 1 })), false);
       else pushFlash(bp.props.map(p => ({ x1: o.x + p.x, y1: o.y + p.y, x2: o.x + p.x + p.w - 1, y2: o.y + p.y + p.h - 1 })), false);
@@ -2484,7 +2484,7 @@ const Build = (() => {
       // PLACEMENT FLOW: a blueprint stamps ONCE, then the tool drops back to SELECT — the next
       // click on the fresh line inspects a dock instead of stamping a second copy on top of it.
       // (Deselect BEFORE the tip: selectTool hides any tip it finds.)
-      deselectTool({ silent: true });
+      deselectTool({ silent: true }); repaintIcons();
       /* WHAT NOW? (2026-09-27 audit B2): the stamp used to leave "Nothing is selected yet" and a tip, and the part that guides you
          — the Workflow panel, starting with "Who works here?" — only appeared if you thought to click a BAY. It opens now, on the
          line's first BAY, the moment the line lands (compiled first, so it names the line). */
@@ -2492,14 +2492,16 @@ const Build = (() => {
       try { for (const id of (res.ids || [])) { const sp = station.propById(id); if (sp && sp.t === 'bay') { firstBay = sp.id; break; } } } catch (_) {}
       if (firstBay && typeof WorkflowPanel !== 'undefined') {
         try { rebake(); openFlowCard(firstBay); } catch (_) {}
-        flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + (laidOut ? ' LAID OUT TO FIT HERE' : ' PLACED') + ' — pick who works each step in the panel', true);
+        // (laid out, it stands where there was clear floor, which may be another room than the one clicked: that room is named)
+        const b1 = station.propById(firstBay), rid = laidOut && b1 && station.roomAt(b1.x, b1.y), where = rid && rid !== station.roomAt(w.tx, w.ty) ? String((station.roomById(rid) || {}).name || '').toUpperCase() : '';
+        flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + (laidOut ? ' LAID OUT TO FIT ' + (where ? 'IN ' + where : 'HERE') : ' PLACED') + ' — pick who works each step in the panel', true);
       } else flashTip(ev, String(LINE_PLAIN[bp.id] || bp.label).toUpperCase() + ' PLACED — click each step to pick who works it', true);
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
       // belts just landed — the same first-touch coach a hand-laid run earns (points at ▸ PREVIEW)
       if (typeof Tutorial !== 'undefined' && Tutorial.onBeltPlaced) Tutorial.onBeltPlaced();
     } else {
       sfx('bad');
-      flashTip(ev, (res && res.msg) || 'needs clear deck — every tile on a room, nothing in the way', false);
+      flashTip(ev, (res && res.msg) || 'needs clear floor — every tile in a room, nothing in the way', false);
     }
   }
 
@@ -2588,13 +2590,13 @@ const Build = (() => {
     if (tool === 'dupe' && dupe && dupe.type === 'lines') verb = 'Holding ' + dupe.label + ' · click to place a copy (it stays in hand) · R turns it · right-click or Esc puts it down';   // THE HAND part 2
     if (tool === 'select' && touchArm === 'remove') verb = 'REMOVE · tap a conveyor piece or a belt to remove it · tap REMOVE again to stop';
     if (tool === 'select' && touchArm === 'pipette') verb = 'PICK UP · tap a piece to hold one like it · tap PICK UP again to stop';
-    if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
+    if (tool === 'select' && buildGroup === 'edit') verb = 'Click an object to select it · Drag it to move it';
     if (tool === 'select' && buildGroup === 'rooms') verb = 'Select a room to move, resize or furnish it';
     if (tool === 'room' && stampRoom) verb = 'Place a ' + stampW + ' × ' + stampH + ' room on the grid';
-    if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · DECK, WALLS or SHELL';
+    if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · FLOOR, WALLS or EXTERIOR';
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
-      : 'click a room to lay this deck · drag to paint tiles';
+      : 'click a room to lay this floor · drag to paint tiles';
     if (tool === 'paint' && typeof HullPalette !== 'undefined') verb = HullPalette.hint(paintTarget) || verb;
     // the PROP hint carries the orientation the next stamp will use, and only advertises the keys
     // this prop actually honours — a prop with one authored facing never mentions R.
@@ -2604,13 +2606,13 @@ const Build = (() => {
          belt under its own tile, and dropping one onto an existing lane is how every ready-made line is built — the old
          'clear deck tile' copy steered people to empty floor and three hand-wired belts. */
       const JUNC = { splitter: 1, joiner: 1, filter: 1, merger: 1, loop: 1 };
-      if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear deck tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
+      if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear floor tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
       else if (isDisplay(propType)) verb = spec.label + (spec.mount==='wall' ? ' · place on the back wall, then choose an app' : ' · place on the floor, then choose an app');
-      else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear deck tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
+      else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear floor tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
       const bits = [];
       if (canTurn(propType)) bits.push('R turn (facing ' + FACE_WORD[propFacing(propType)] + ')');
       if (canFlip(propType)) bits.push('M flip' + (propFlipOn(propType) ? ' ✓' : ''));
-      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear deck tile', 'tap a clear tile');
+      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear floor tile', 'tap a clear tile');
       else if (bits.length) verb += ' · ' + bits.join(' · ');
     }
     hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>' + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
@@ -2902,8 +2904,11 @@ const Build = (() => {
         let doc;
         if(selected.file){const r=BuildShare.readBuild(selected.file,WorldModel,station.doc()._nid+100);if(!r.ok)throw Error(r.message);doc=r.doc;}
         else doc=StationTemplates.build(selected.id,WorldModel,PropSprites,station.doc()._nid+100);
+        const before=localStorage.getItem(backupKey);
         localStorage.setItem(backupKey,JSON.stringify(station.serialize()));
-        const result=station.replaceLayout(doc);if(!result.ok)throw Error(result.msg||result.error);
+        const result=station.replaceLayout(doc);
+        // refused: nothing was replaced, so RESTORE PREVIOUS still leads to the layout before the last change
+        if(!result.ok){if(before)localStorage.setItem(backupKey,before);else localStorage.removeItem(backupKey);throw Error(result.msg||result.error);}
         fitCamera();closeP();sfx('click');
         if (currentPresetExample()) openPresetExample();   // a WORK preset: choosing who works it is the next click
       }catch(e){armed=false;status.textContent='Layout unchanged: '+e.message;apply.textContent='USE '+selected.name;}
@@ -2913,7 +2918,7 @@ const Build = (() => {
         const originalBackup=localStorage.getItem(backupKey),saved=JSON.parse(originalBackup);
         const current=JSON.stringify(station.serialize());
         localStorage.setItem(backupKey,current);
-        const result=station.replaceLayout(saved);
+        const result=station.replaceLayout(saved,false,opts?.agents?.().map(a=>a.id));   // an agent deleted since does not come back with it
         if(!result.ok){localStorage.setItem(backupKey,originalBackup);throw Error(result.msg||result.error);}
         fitCamera();closeP();
       }catch(e){status.textContent='Could not restore the previous layout: '+e.message;}
@@ -3058,8 +3063,9 @@ const Build = (() => {
 
   function sharedBuildCopy(name, stats, dropped, lead) {
     const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
-    const left = ['Crew, step instructions, project folders and connections stay with the station that made it.'];
+    const left = ['Crew, step instructions, machine names, project folders, limits, connections, apps and SEND TO links stay with the station that made it.'], lost = [dropped.rooms && n(dropped.rooms, 'room', 'rooms'), dropped.props && n(dropped.props, 'prop', 'props')].filter(Boolean);
     if (dropped.made) left.push(n(dropped.made, 'made prop was', 'made props were') + ' left out: made props belong to the station that paid for them.');
+    if (lost.length) left.push(lost.join(' and ') + ' left out: this StarNet does not know ' + (dropped.rooms + dropped.props === 1 ? 'it.' : 'them.'));
     if (stats.lines) left.push('Its ' + (stats.lines === 1 ? 'line arrives' : 'lines arrive') + ' wired but unstaffed, with no step instructions.');
     return '<span>' + lead + '<b>' + esc(name) + '</b> · ' + n(stats.rooms, 'room', 'rooms') + ' · ' + n(stats.props, 'prop', 'props') + '</span>'
       + '<span class="station-build-need">' + left.map(esc).join(' ') + '</span>';
@@ -3073,7 +3079,7 @@ const Build = (() => {
       if (r.error) { status.textContent = 'This station could not be exported.'; sfx('bad'); return; }
       const receipt = await U.saveFile({ name: r.filename, ext: 'json', text: r.text });
       status.innerHTML = '<span>' + esc(receipt.line) + '</span>' + (receipt.ok ? sharedBuildCopy(r.filename, r.stats, r.dropped, 'Build snapshot: ') : '');
-      sfx(receipt.ok ? 'click' : 'bad');
+      sfx(receipt.ok ? 'click' : 'bad'); if (exp.scrollIntoView) exp.scrollIntoView({ block: 'nearest' });   // the message made the foot taller: the two keys stay in sight
     };
     imp.onclick = () => fileIn.click();
     fileIn.onchange = () => {
@@ -3142,7 +3148,7 @@ const Build = (() => {
         (offerAll ? '<button type="button" class="bb sm example-all" data-example-all'+(pending?' disabled':'')+'>GIVE '+esc(String(agentLabelFor(firstAid)).toUpperCase())+' EVERY STEP</button>' : '')+
         '<p class="example-note">'+(agents.length ? 'One agent can work every step. ' : 'You have no agents yet. ')+(canSummon ? 'RECRUIT adds that step\'s specialist to your crew; it costs nothing until it works.' : '')+'</p>'+
         '<p class="example-note">Choosing an agent saves the assignment. Click a workstation to edit its instructions.</p>'+
-        '<section class="example-sample"><h4>Send a real job</h4><p>'+esc(e.sample.replace(/^SAMPLE JOB: /,''))+'</p><p class="example-note">This is one real job: the agents you chose run it on their own models, and normal model costs apply.</p><button class="bb refit-primary" data-example-run'+(!ready||pending?' disabled':'')+'>'+(pending?'JOB IN PROGRESS…':sr?.view?.ok?'↻ SEND IT AGAIN':'▶ SEND A REAL JOB')+'</button></section>'+
+        '<section class="example-sample"><h4>Send a real job</h4><p>'+esc(e.sample.replace(/^SAMPLE JOB: /,''))+'</p><p class="example-note">This is one real job: the agents you chose run it on their own models, and normal model costs apply.</p><button class="bb refit-primary" data-example-run'+(!ready||pending?' disabled':'')+'>'+(pending?'JOB IN PROGRESS…':sr?.view?.ok?'↻ RUN AGAIN':'▶ SEND A REAL JOB')+'</button></section>'+
         '<p class="example-status" role="status">'+esc(status)+'</p>'+
         (sr?.view ? '<div class="example-result">'+finSampleHTML(sr.view)+finOnwardHTML(sr)+(sr.output?'<details><summary>Read the finished result</summary><pre>'+esc(sr.output)+'</pre></details>':'')+'</div>' : '')+
         /* NEXT: USE IT FOR REAL — one click to the Inbox's own settings in the Workflow panel (what starts it; the working
@@ -3236,7 +3242,7 @@ const Build = (() => {
             <span>Press <b>BELT</b>, then <b>drag</b> from one machine to the next. <b>INBOX → WORKSTATION → OUTBOX</b> is a whole line.</span>
           </div>
         </div>
-        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>Drag any piece to move it: its belts follow. With <b>BELT</b> (or <b>B</b>) a drag from one machine to the next lays the belt, wherever the two stand. Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
+        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> asks how: <b>WATCH IT</b> is free, <b>STEP THROUGH</b> and <b>SEND A REAL JOB</b> run your agents.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>Drag any piece to move it: its belts follow. With <b>BELT</b> (or <b>B</b>) a drag from one machine to the next lays the belt, wherever the two stand. Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p></details>
         <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
       </div>`;
     root.appendChild(g);
@@ -3429,7 +3435,7 @@ const Build = (() => {
     if (wfHostMemo) return wfHostMemo;
     wfHostMemo = {
       root: () => root, station: () => station, plan: () => valPlan, comps: () => valComps || [], geo: () => cacheGeo,
-      openStudio, lineOfProp, lineNameOf, stampName: id => stampNameOf[id] || null, stationKey: () => stationKeyOf(station),
+      openStudio, lineOfProp, lineNameOf, stationKey: () => stationKeyOf(station),
       agents: () => (opts && typeof opts.agents === 'function' && opts.agents()) || [],
       agentLabel: agentLabelFor, esc, sfx, flashTip: (msg, ok) => flashTip(null, msg, ok), valLabel: valWhy,
       roleInfo: r => (typeof WorldModel !== 'undefined' && WorldModel.bayRoleInfo) ? WorldModel.bayRoleInfo(r) : null,
@@ -4008,8 +4014,8 @@ const Build = (() => {
     if (typeof fetch === 'undefined') { rowsEl.innerHTML = note('Open the StarNet app to see your ' + o.many + ' here.'); return; }
     o.read().then(r => {
       rowsEl.innerHTML = (r.note ? note(r.note) : '') + (r.list.length ? r.list.map(x => '<button type="button" class="bb sm conn-row' + (x.id === o.now ? ' active' : '') + '" aria-pressed="' + (x.id === o.now) + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name) + '">'
-        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none));
-      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.';
+        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none) + '<button type="button" class="bb sm" data-link-door>' + o.door[0] + '</button>');
+      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.'; else rowsEl.querySelector('[data-link-door]').onclick = () => { close(); StationUI.openTerm('connectors', o.door[1]); };
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => link(b.dataset.id, b.dataset.label));
     }).catch(() => { rowsEl.innerHTML = note('The station is not answering. Your ' + o.many + ' show here once it is back.'); });
   }
@@ -4019,7 +4025,7 @@ const Build = (() => {
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'connector_portal') return;
     openLinkCard(p, ev, { title: 'Choose a service', about: 'Agents with a desk in this room can use the tools of the service you pick.', many: 'services', now: p.connectorId, link: id => station.bindConnector(propId, id),
-      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.',
+      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.', door: ['OPEN SERVICES', 'catalog'],
       read: () => fetch('/api/connectors').then(linkRead).then(j => { const all = (j && j.connectors) || [];
         return { note: p.connectorId && !all.some(c => c.id === p.connectorId) ? 'Linked to <b>' + esc(p.connectorId) + '</b>, which was removed.' : '',
           list: all.map(c => { const dot = LINK_DOT[c.state] || ''; return { id: c.id, name: c.label || c.id, dot, meta: (dot === 'ok' && linkCount(c.toolCount, 'tool')) || LINK_WORD[c.state] || 'not connected' }; }) }; }) });
@@ -4030,7 +4036,7 @@ const Build = (() => {
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'plugin_terminal') return;
     openLinkCard(p, ev, { title: 'Choose a plugin', about: 'Agents with a desk in this room can use the tools of the plugin you pick. Each use asks you first, unless you choose Always or Full access. Clicking the terminal in the station opens the plugin’s window.',
-      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.',
+      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.', door: ['OPEN EXTENSIONS', 'extensions'],
       read: () => fetch('/api/plugins').then(linkRead).then(j => { const all = (j && j.plugins) || [], now = p.pluginId && all.find(x => x.id === p.pluginId);
         return { note: !p.pluginId || (now && now.active) ? '' : !now ? 'Linked to <b>' + esc(p.pluginId) + '</b>, which was removed.'
             : 'Linked to <b>' + esc(now.name || now.id) + '</b>, which is off' + (now.pending ? ' because it changed since you approved it' : '') + '. Turn it on in <b>CONNECT › ABILITIES › EXTENSIONS</b>.',
@@ -4249,7 +4255,7 @@ const Build = (() => {
     note(t.x, t.y, '① WORK COMES IN HERE', '#e8c860');
     // the auto ride's word is said by the line's own door on the floor — never at the last pointer spot (that was over the panel)
     const at = auto ? tileClient(t.x, t.y) : ev;
-    flashTip(at, auto ? 'LINE READY — a test crate rides it now (free: no agent runs). ' + PREVIEW_LABEL + ' › WATCH IT replays it' : 'test work riding — watch the loop', true);
+    flashTip(at, auto ? 'LINE READY — a test crate rides it now (free: no agent runs). ' + PREVIEW_LABEL + ' › WATCH IT replays it' : 'a test crate rides the line: no agent runs', true);
     sfx('click');
     return true;
   }
@@ -4431,7 +4437,6 @@ const Build = (() => {
   }
   let valComps = null;          // Pipeline.lineComponents of the CURRENT compiled geometry (set in rebake)
   let lastStampIds = null;      // prop ids of the line stamped this session → the card adopts that line
-  const stampNameOf = {};       // intake propId -> blueprint label (session-scoped; the name field's placeholder)
   let finKeySel = null;         // the line key the card is focused on (session-scoped)
   let finEngaged = false;       // workflow guidance follows an explicit configuration action
   let finCardEl = null, finComp = null, finSig = '', finPollTs = 0;
@@ -4752,9 +4757,9 @@ const Build = (() => {
        row into the OUTBOX's ledger — a job sent from the panel never showed there. Same rule as chat.js: a clean 'done' only. */
     const settle = (view, response) => {
       let folded = false;
-      if (view.ok && response && response.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(response.delivered).ok : response.delivered.reason === 'done')) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = !!ReturnStore.foldRow(response.delivered); } catch (_) {} }
+      if (view.ok && response && response.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(response.delivered).ok : response.delivered.reason === 'done')) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = !!ReturnStore.foldRow(response.delivered, response.totalUsd); } catch (_) {} }
       finSampleRes = { key, stamp: Date.now(), view, exampleSignature:options.exampleSignature, output: Array.isArray(response?.replies) ? response.replies.join('') : '',
-        runs: Array.isArray(response?.runs) ? response.runs : [], streamId: response?.streamId || null, folded, text: options.text || '',
+        runs: Array.isArray(response?.runs) ? response.runs : [], streamId: response?.streamId || null, folded, jobId: response?.jobId || null, writer: response?.delivered?.writer || null, text: options.text || '',
         // COUNTED IN SHIPPED? (rc walk #30) the server's own answer from the receipts the line's SHIPPED counts: true / false / null (unknown)
         shipped: response && typeof response.shipped === 'boolean' ? response.shipped : null,
         shippedWhy: response && response.shipped === false && typeof response.shippedWhy === 'string' ? response.shippedWhy : null,   // why not, only when the server proved it
@@ -4948,14 +4953,15 @@ const Build = (() => {
   /* A HALLWAY JOINS TWO ROOMS (the station builder's rule, now Build Mode's too): a room move, nudge, resize or delete that
      leaves a hallway leading nowhere is refused and nothing changes — Build Mode stranded hallways the builder refuses. A
      hallway already stranded before the edit is not this edit's doing. One edit, one undo (transact). */
-  function keepsHalls(op) {
-    if (typeof StationBuilder === 'undefined' || !StationBuilder.strandedHalls || typeof station.transact !== 'function') return op();
-    const before = new Set(StationBuilder.strandedHalls(station));
-    return station.transact(() => {
+  function keepsHalls(op, copy) {   // copy: ask it of a copy of the floor, the floor itself is not touched
+    const floor = copy || station;
+    if (typeof StationBuilder === 'undefined' || !StationBuilder.strandedHalls || typeof floor.transact !== 'function') return op();
+    const before = new Set(StationBuilder.strandedHalls(floor));
+    return floor.transact(() => {
       const r = op(); if (!r || !r.ok) return r;
-      const now = StationBuilder.strandedHalls(station).filter(id => !before.has(id));
+      const now = StationBuilder.strandedHalls(floor).filter(id => !before.has(id));
       if (!now.length) return r;
-      const h = station.roomById(now[0]);
+      const h = floor.roomById(now[0]);
       return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name && !/^CORRIDOR-\d+$/i.test(h.name) && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
     });
   }
@@ -4966,13 +4972,22 @@ const Build = (() => {
     if(warnSendCuts(on.map(p=>p.id),ev,roomId)) return false;   // (the room stays selected: "repeat DELETE" means the very next Delete)
     const res = keepsHalls(() => station.removeRoom(roomId));
     if (res && res.ok) { if (rm) pushFlash(rm.rects, true); on.forEach(p => vanishProp(p)); flashUndo(); flashTip(ev, 'deleted — UNDO to restore', true); sfx('click'); }
-    else if (res && res.error === 'SPAWN_ROOM') { flashTip(ev, 'spawn room — can’t delete (select it and drag it to move it)'); sfx('bad'); }
+    else if (res && res.error === 'SPAWN_ROOM') { flashTip(ev, 'the main room can’t be deleted — drag it to move it instead'); sfx('bad'); }
     else { flashTip(ev, (res && res.msg) || 'blocked'); sfx('bad'); }
     return !!(res && res.ok);
   }
 
+  /* What sealing this airlock would end, asked of a copy of the floor: equipment one room shares with the next is shared only while
+     they are joined, and joining them again never shares it by itself (roomequipment.js). */
+  function sealEnds(propId) {
+    if (!station.doc().meta.roomEquipment) return '';
+    const items = st => (st.doc().meta.roomEquipment?.items || []).map(a => JSON.stringify(a)), copy = WorldModel.deserialize(station.serialize());
+    if (!copy.setDoorState(propId, 'closed').ok) return '';
+    const kept = items(copy), lost = items(station).filter(a => !kept.includes(a)).map(a => JSON.parse(a)).map(a => agentLabel(a[5]) + ' (' + (a[0] === 'dish' ? 'Web' : 'Images') + ')');
+    return lost.length ? 'Sealing ends the equipment shared from the next room: ' + [...new Set(lost)].join(', ') + '. Opening it again does not bring that back. Share it again in Room settings.' : '';
+  }
   /* ---------- THE AIRLOCK CARD: whether anyone walks in and out of this room. It closes doorways on the floor (closed / jammed do
-     the same); it never changes what an agent may do. The station's first room (trunkRoomId) always stays open. */
+     the same). The station's first room (trunkRoomId) always stays open. */
   function openDoorPicker(propId, ev) {
     if (!root) return;
     const p = station.propById(propId); if (!p || p.t !== 'airlock') return;
@@ -4982,7 +4997,7 @@ const Build = (() => {
     const g = document.createElement('div');
     g.className = 'refit-guide refit-door-picker refit-workflow-editor';
     g.innerHTML = '<div class="refit-guide-card" role="dialog" aria-modal="true" aria-labelledby="workflow-title">'
-      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. Their work, tools and permissions stay the same.')
+      + workflowIntroHTML(propLabel(p.t), 'Open or seal this room', 'Decide if the crew can walk in and out. ' + (sealEnds(propId) || 'Their work, tools and permissions stay the same.'))
       + '<div class="workflow-body">' + (first ? '<p class="workflow-help">This is the station’s first room. It always stays open.</p>' : '') + '<div class="workflow-start-options">'
       + [['open', 'OPEN', 'The crew walks in and out.'], ['closed', 'SEALED', 'Nobody walks in or out.'], ['jammed', 'JAMMED', 'Sealed too, with a stuck, sparking door.']]
         .map(([id, name, says]) => '<button type="button" class="bb workflow-choice door-state' + (id === cur ? ' active' : '') + '" aria-pressed="' + (id === cur) + '" data-st="' + id + '"><b>' + name + '</b><span>' + says + '</span></button>').join('')
@@ -5500,7 +5515,7 @@ const Build = (() => {
   // (they acted on the floor's older pick, so Delete removed another machine). A group already holding it stays a group.
   function pickFromPanel(id) {
     if (!id || !running || tool !== 'select' || selectedPropId === id || groupIds.indexOf(id) >= 0 || !station.propById(id)) return;
-    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection();
+    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection(); setHint();
   }
   function onInspect(p,ev) {
     if(!p)return;
@@ -5559,7 +5574,7 @@ const Build = (() => {
     addKey('DUPLICATE','Ctrl+D',()=>duplicateSelected(orientEv()));
     addKey('COPY','Ctrl+C',()=>copySelected(orientEv()));
     // a conveyor piece on a line: its WHOLE LINE in one press (what a double-click / double-tap does) — then COPY LINE / DELETE LINE
-    if(CONNECT_TYPES[p.t]&&typeof station.lineMembers==='function'){const lm=station.lineMembers(p.id);if(lm&&lm.ids.length>1)addKey('WHOLE LINE','dbl-click',()=>selectWholeLine(p.id,orientEv()));}
+    if(CONNECT_TYPES[p.t]&&typeof station.lineMembers==='function'){const lm=station.lineMembers(p.id);if(lm&&lm.ids.length>1)addKey('WHOLE LINE','2×click',()=>selectWholeLine(p.id,orientEv()));}
     // a MADE prop carries its library controls right here: SIZE (free) and its side view, like the MAKE A PROP panel
     const made=(typeof UserProps!=='undefined'&&UserProps.get&&typeof PropSprites!=='undefined'&&PropSprites.isUserProp&&PropSprites.isUserProp(p.t))?UserProps.get(p.t):null;
     if(made){
@@ -6176,11 +6191,14 @@ const Build = (() => {
   }
   function deleteSelectedRoom(ev) {
     const rm = station.roomById(selectedRoomId); if (!rm) return;
-    if (rm.id === station.spawnRoomId()) { sfx('bad'); flashTip(ev, 'the spawn room can’t be deleted — drag it to move it instead'); return; }
+    if (rm.id === station.spawnRoomId()) { sfx('bad'); flashTip(ev, 'the main room can’t be deleted — drag it to move it instead'); return; }
     const now = performance.now();
     // (after a SEND TO cut warning FOR THIS ROOM the repeat confirms anywhere in its own 6 s window — reading it took longer than
     // the 2.5 s arm, live 10-12; any other room, or a lapsed warning, keeps the 2.5 s confirm)
-    if (!roomDelArmedAt || now - roomDelArmedAt > (cutArmFor(rm.id) ? 6000 : 2500)) { roomDelArmedAt = now; sfx('tick'); flashTip(ev, 'press Delete again to delete ' + (rm.name || 'this room') + ' — everything on it goes (one Undo brings it back)'); return; }
+    if (!roomDelArmedAt || now - roomDelArmedAt > (cutArmFor(rm.id) ? 6000 : 2500)) {
+      const copy = WorldModel.deserialize(station.serialize()), no = keepsHalls(() => copy.removeRoom(rm.id), copy);   // a room that cannot go says so now, not after the second press
+      if (!no || !no.ok) { roomDelArmedAt = 0; sfx('bad'); flashTip(ev, (no && no.msg) || 'blocked'); return; }
+      roomDelArmedAt = now; sfx('tick'); flashTip(ev, 'press Delete again to delete ' + (rm.name || 'this room') + ' — everything on it goes (one Undo brings it back)'); return; }
     /* deselect only once the room is GONE (final floor lane M15): after a SEND TO cut warning ("DELETE AGAIN TO CONTINUE")
        the room stays selected and armed, so the next Delete goes straight through; a refused delete leaves a room that still stands */
     roomDelArmedAt = 0;
@@ -6239,8 +6257,8 @@ const Build = (() => {
     if (v && v.ok) {
       const inOld = (x, y) => rm.rects.some(r => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2), inNew = (x, y) => x >= nr.x1 && x <= nr.x2 && y >= nr.y1 && y <= nr.y2;
       outer: for (const p of station.props()) for (let y = p.y; y < p.y + (p.h || 1); y++) for (let x = p.x; x < p.x + (p.w || 1); x++)
-        if (inOld(x, y) && !inNew(x, y)) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'Move the ' + propLabel(p.t) + ' first · it would be left off the deck' }; break outer; }
-      if (v.ok) for (const k of Object.keys(station.belts() || {})) { const q = k.split(','); if (inOld(+q[0], +q[1]) && !inNew(+q[0], +q[1])) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'A belt would be left off the deck · clear it first' }; break; } }
+        if (inOld(x, y) && !inNew(x, y)) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'Move the ' + propLabel(p.t) + ' first · it would be left off the floor' }; break outer; }
+      if (v.ok) for (const k of Object.keys(station.belts() || {})) { const q = k.split(','); if (inOld(+q[0], +q[1]) && !inNew(+q[0], +q[1])) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'A belt would be left off the floor · clear it first' }; break; } }
     } else v = { ok: false, error: (v && v.error) || 'BLOCKED', msg: String((v && v.msg) || 'blocked').replace(/^\w/, c => c.toUpperCase()) };
     resizeMemo = { key, v };
     return v;
@@ -6278,7 +6296,7 @@ const Build = (() => {
       + '<label>' + (info?.shared ? 'Edit shared room name' : corridor ? 'Edit hallway name' : 'Edit room name')
       + '<input class="refit-room-name" type="text" maxlength="24" placeholder="name this room" value="' + esc(named.name || '') + '"></label>'
       + (info?.shared ? '<small>' + esc(info.shared) + '</small><small>Selected section · ' + esc(rm.name) + '</small>' : '')
-      + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
+      + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the main room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
     try {
@@ -6306,7 +6324,7 @@ const Build = (() => {
     if (!corridor && plain && furnishReady()) key('FURNISH', '', () => { furnishOpen = !furnishOpen; sfx('click'); renderSelection(); }, 'refit-room-furnish').setAttribute('aria-expanded', String(furnishOpen));
     if (!corridor && furnishReady() && station.props().some(p => station.roomAt(p.x, p.y) === rm.id)) key('CLEAR', '', () => clearRoom(rm, orientEv()));
     const del = key(isSpawn ? 'PROTECTED' : 'DELETE', isSpawn ? '' : 'Del', () => deleteSelectedRoom(orientEv()), 'refit-sel-del');
-    if (isSpawn) { del.disabled = true; del.setAttribute('data-tip', 'the spawn room can’t be deleted — drag it to move it instead'); }
+    if (isSpawn) { del.disabled = true; del.setAttribute('data-tip', 'the main room can’t be deleted — drag it to move it instead'); }
     // the ask: what equipment goes, and the two ways on — never applied until FURNISH ANYWAY / CLEAR ANYWAY
     if (roomAsk) {
       const ask = document.createElement('div'); ask.className = 'refit-room-ask'; ask.setAttribute('role', 'alert');
@@ -6323,7 +6341,7 @@ const Build = (() => {
     if (furnishOpen && !corridor && plain && furnishReady()) {
       const grid = document.createElement('div'); grid.className = 'refit-furnish-grid'; grid.setAttribute('aria-label', 'Furnish this room as');
       const presets = typeof RoomFinish !== 'undefined' ? RoomFinish.presets : {};
-      const menu = Object.keys(presets);
+      const menu = Object.keys(presets); furnishArt = [];
       for (const sid of RoomStyles.ROOM_ORDER || Object.keys(RoomStyles.ROOMS)) menu.push(sid);
       for (const sid of menu) {
         const rec = presets[sid] ? {about:presets[sid][2]} : RoomStyles.ROOMS[sid]; if (!rec) continue;
@@ -6331,7 +6349,7 @@ const Build = (() => {
         tile.setAttribute('data-tip', styleLabel(sid) + ' — ' + rec.about);
         const art = document.createElement('span'); art.className = 'refit-furnish-art'; tile.appendChild(art);
         const icon = presets[sid]?.[1] || styleIcon(sid), sp = propSpec(icon);
-        propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 });
+        const paint = () => { art.replaceChildren(); propArtInto(art, { t: icon, w: sp.w || 1, h: sp.h || 1 }); }; paint(); furnishArt.push(paint);
         const nm = document.createElement('span'); nm.className = 'refit-furnish-name'; nm.textContent = styleLabel(sid); tile.appendChild(nm);
         tile.onclick = () => furnishRoom(rm, sid, orientEv());
         grid.appendChild(tile);
@@ -6465,7 +6483,7 @@ const Build = (() => {
     if (foot && res && res.ok && res.x != null) { px = res.x; py = res.y; }   // an inserted BAY flashes where it LANDED (final floor lane M4)
     if (res && res.ok) {
       pushFlash([{ x1: px, y1: py, x2: px + s.w - 1, y2: py + s.h - 1 }], false);
-      landProps([res.id]);
+      landProps([res.id]); placedAt = [propType, d.cur.tx, d.cur.ty].join('|');
       // a prop just landed → resolve the quest generators + fold NOW, so a station gap this placement closes
       // celebrates on its own edge (fast back-to-back placements can't coalesce it away on the 1s tick).
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
@@ -6489,7 +6507,7 @@ const Build = (() => {
       setSelection([res.id]); return feedback(res, ev, 'Display placed · Choose app in the selection card');
     }
     if (res && res.ok && WORKSTATION_TYPES[propType]) {
-      if (owner) { deskOwner = null; setHint(); }   // the next desk dropped is nobody's until picked
+      if (owner) deselectTool();   // an agent has ONE desk: its own is down, so no second one hangs on the pointer (the owner goes with the tool)
       selectedPropId = res.id; renderSelection();   // the tool stays armed; the new desk's card asks who sits there
       return feedback(res, ev, owner ? (agentLabel(owner) + '’s desk · they sit here now') : 'desk placed · pick who sits here');
     }
@@ -6537,6 +6555,7 @@ const Build = (() => {
     });
     if (res && res.ok) {
       pushFlash(laid, false);
+      if (hoverTile) placedAt = [propType, hoverTile.tx, hoverTile.ty].join('|');   // (the ghost waits where the drag began)
       landProps(made, 45);   // they drop in down the row, in the order it was dragged
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
       if (typeof Tutorial !== 'undefined' && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
@@ -6598,7 +6617,7 @@ const Build = (() => {
   }
   function commitPaint(d, ev) {
     if (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget)) {
-      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'deck detailed');
+      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'floor detailed');
       return;
     }
     // WALLS are a whole-room surface — there's no per-tile wall, so a drag means the same thing
@@ -6609,7 +6628,7 @@ const Build = (() => {
     }
     // the SHELL is a whole-room surface too — there is no per-tile exterior
     if (paintTarget === 'hull') {
-      feedback(station.setHull(d.roomId, { style: hullStyle, mat: hullMat }), ev, 'shell re-clad');
+      feedback(station.setHull(d.roomId, { style: hullStyle, mat: hullMat }), ev, 'exterior changed');
       return;
     }
     if (!paintLaysDeck(d)) {
@@ -6618,7 +6637,7 @@ const Build = (() => {
     } else {
       // a plain click LAYS THE WHOLE DECK — material and hue together, in one undo slot, so
       // "undo" reverses the deck the Commander just saw laid rather than half of it.
-      feedback(station.setDeck(d.roomId, { style, mat }), ev, 'deck laid');
+      feedback(station.setDeck(d.roomId, { style, mat }), ev, 'floor laid');
     }
   }
   /* THE BRUSH NEVER DROPS A PICKED MATERIAL (2026-10-17, Andrew: "when applying different textures like turf, it would keep the
@@ -7037,6 +7056,7 @@ const Build = (() => {
   function floatAt(tileCenter, text, tone) { floaters.push({ x: tileCenter.x, y: tileCenter.y, text: String(text).toUpperCase(), tone: tone || 'ok', t0: performance.now() }); if (floaters.length > 6) floaters.shift(); }
   function floatHistory(r, word) {
     if (!r || !r.ok) return;
+    if (tool === 'select' && !groupIds.length && !(selectedPropId && station.propById(selectedPropId)) && !(selectedRoomId && station.roomById(selectedRoomId))) setHint();   // what the note spoke about is gone
     const rects = Array.isArray(r.rects) ? r.rects : [];
     let x = null, y = null;
     if (rects.length) {
@@ -7407,7 +7427,7 @@ const Build = (() => {
     return { dx: dx + (s.x1 - moved.x1), dy: dy + (s.y1 - moved.y1) };
   }
 
-  let propHoverMemo = null;
+  let propHoverMemo = null, placedAt = '';   // placedAt: where the pointer stood when the last piece went down
   /* WILL IT CONNECT? (2026-09-23 playtest) — the ghost asks the model which EXISTING machines a placement would
      hook (station.connectionPreview: the compiler's own ring rule), so a line stamped against another, or a
      machine dropped against a lane, turns the ghost AMBER and names what it joins before the click. Placement
@@ -7495,7 +7515,9 @@ const Build = (() => {
             propHoverMemo = { key, ghost: { rects: [rect], v: station.canPlaceProp(propType, tx, ty, s.w, s.h), kind: 'prop', stamp: true, links } };
           }
         }
-        return propHoverMemo.ghost;
+        // a piece just went down here: its own spot is not refused to the still pointer. The next tile (or another piece) is judged as ever
+        if (placedAt && placedAt !== [propType, tx, ty].join('|')) placedAt = '';
+        return placedAt && !propHoverMemo.ghost.v.ok ? null : propHoverMemo.ghost;
       }
       // ROOM / HALLWAY armed: the footprint a CLICK would stamp, previewed under the cursor and
       // validated live — so "what happens if I press here" is answered before you press. A drag
@@ -9368,7 +9390,7 @@ const Build = (() => {
         ctx.globalAlpha = 1;
         const def = station.FLOOR_MATERIALS && station.FLOOR_MATERIALS[mat];
         const bb = { x1: Math.min(...rm.rects.map(r => r.x1)), y1: Math.min(...rm.rects.map(r => r.y1)), x2: Math.max(...rm.rects.map(r => r.x2)), y2: Math.max(...rm.rects.map(r => r.y2)) };
-        ghostBadge(t, [((def && def.label) || 'NEW') + ' DECK', 'WHOLE ROOM'], true, bb);
+        ghostBadge(t, [((def && def.label) || 'NEW') + ' FLOOR', 'WHOLE ROOM'], true, bb);
         return;
       }
       let n = 0;
@@ -9429,14 +9451,14 @@ const Build = (() => {
     // no — the reason on its own line right under them. (Was a DOM tip trailing into a screen corner.)
     const r0 = g.rects[0], w = r0.x2 - r0.x1 + 1, h = r0.y2 - r0.y1 + 1;
     let dims = (hand && g.kind === 'prop' && g.stamp) ? propLabel(propType)   // THE HAND: what is held, not its footprint
-      : g.kind === 'line' ? (String(g.label || '').toUpperCase() + (ok ? ' — CLICK TO PLACE' : g.laid ? ' — CLICK TO LAY IT OUT HERE' : ''))   // a red ghost invites the click only when the line fits laid out (2026-09-27 audit B1; phase E)
+      : g.kind === 'line' ? (String(g.label || '').toUpperCase() + (ok ? ' — CLICK TO PLACE' : g.laid ? (hoverPropId ? ' — CLICK CLEAR FLOOR TO LAY IT OUT' : ' — CLICK TO LAY IT OUT') : ''))   // a red ghost invites the click only when the line fits laid out (2026-09-27 audit B1; phase E)
       : g.move ? ('MOVE ' + (g.dx >= 0 ? '+' : '') + g.dx + ', ' + (g.dy >= 0 ? '+' : '') + g.dy)
       : (tool === 'hall' ? (Math.max(w, h) + ' LONG × ' + Math.min(w, h) + ' WIDE') : (w + ' × ' + h));
     const lines = [dims];
     // a sized footprint also gets its area — "how much floor is this?" is the other question a drag asks
     if (!g.move && g.kind !== 'line' && w * h > 1) lines[0] = dims + '   ' + (w * h) + ' TILES';
     // (a line that fits laid out: the drawn shape will not go here, but the click lays the same line out round what stands here)
-    if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT TO FIT' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
+    if (!ok) lines.push(g.kind === 'line' && g.laid ? 'THE DRAWN SHAPE DOES NOT FIT HERE — IT WILL BE LAID OUT WHERE THERE IS CLEAR FLOOR' : ((footprint && footprint.msg) || placementReason(g)).toUpperCase());
     else if (g.kind === 'room' && !g.stamp) lines.push('RELEASE TO BUILD');
     else if (g.stamp && root.classList.contains('library-drag')) lines.push('RELEASE TO PLACE');
     else if (g.stamp) lines.push(g.insert ? (propType === 'bay' ? 'INSERT A STEP — THE LINE MAKES ROOM' : 'CLICK TO PUT IT ON THIS BELT') : g.kind === 'prop' ? (rowable(propType) ? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE') : 'CLICK TO PLACE · DRAG TO SIZE');
@@ -9484,7 +9506,7 @@ const Build = (() => {
     if (ev) lastClient = { x: ev.clientX, y: ev.clientY };   // ev-less callers (the auto first ride) anchor at the last pointer spot
     showTip(text, ok); clearTimeout(tipTimer);
     // a refusal is a sentence that names the fix: give it time to be read (1.3 s was gone before the second clause)
-    tipTimer = setTimeout(hideTip, Math.min(6500, Math.max(1300, String(text || '').length * (ok ? 30 : 48))));
+    tipTimer = setTimeout(() => { tipTimer = 0; hideTip(); }, Math.min(6500, Math.max(1300, String(text || '').length * (ok ? 30 : 48))));
   }
 
   /* ---------- Fallout-style prop description card ----------
@@ -9497,7 +9519,7 @@ const Build = (() => {
     // MOUNT is a placement RULE, so it belongs on the footprint line next to the other placement facts —
     // a player who only meets it as a red ghost has been told "no" without being told "why".
     const mount = c.mount === 'surface' ? ' · stands on a table'
-      : c.stack ? ' · deck or table'
+      : c.stack ? ' · floor or table'
       : (c.surface ? ' · things can stand on it' : '');
     const foot = c.w + '×' + c.h + (c.blocks === false ? ' · walkable' : ' · solid') + mount;
     const desc = c.desc || (fn ? '' : 'Decor — looks only. Sets the mood; no effect on how the station runs.');
@@ -9854,9 +9876,14 @@ const Build = (() => {
       if (!waitingBake) return;
       waitingBake = false; bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false;
     });
+    // the first pack of room art sends no event of its own: a Build opened before it arrived drew the plain floors, and is drawn again with it
+    if (typeof IndustrialTextures !== 'undefined') IndustrialTextures.ready?.then(() => {
+      if (root && IndustrialTextures.enabled()) { bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false; }
+    });
     window.addEventListener('starnet:prop-art-ready', () => {
       mountOrder = null; // Loaded support geometry can change host-relative sorting without an edit.
       if (!root) return;
+      if (root.querySelector('.refit-furnish-grid')) furnishArt.forEach(f => f());
       const host = root.querySelector('#refit-selected-prop');
       if (host) delete host.dataset.previewKey;
       renderPropPreview(); paintThumbs(0,true);
@@ -9866,13 +9893,17 @@ const Build = (() => {
   // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
   function openStudio(prop,text,jobId,step,runId) {
     if(!running || typeof WorkflowsWindow==='undefined')return;
-    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[];
+    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[], card=wfHighlightId, folded=!!root.querySelector('.refit-dock.is-collapsed');
     text ??= prop && WorkflowPanel.inboxFor(stationKeyOf(st),lineOfProp(prop)?.key);
     close(); // Save the selected bay before reading its workflow.
     const resume=()=>{
       if(running || App.station()!==st)return;
       pendingGroup=group;open();
-      if(running){setSelection(selection);[zoom,panX,panY]=camera;}
+      if(!running)return;
+      setSelection(selection);
+      if(card&&station.propById(card))openFlowCard(card);   // the panel that was open, and the library as it was left: the view was framed for them
+      if(folded!==!!root.querySelector('.refit-dock.is-collapsed'))toggleKit(folded);
+      [zoom,panX,panY]=camera;
     };
     if(!WorkflowsWindow.openFromBuild({prop,text,jobId,step,runId,resume}))resume();
   }

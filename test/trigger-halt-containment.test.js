@@ -79,7 +79,7 @@ function fixture(failQueue) {
     clearInterval: id => cleared.push(id),
     disarmCron: noop, disarmNightshift: noop, disarmLoops: noop,
     groupSessions: { halt: () => Promise.resolve() }, pluginRuntime: { setJobsPaused: noop },
-    stationOneShots: new Set(), remoteHost: { _remoteRuns: new Map() },
+    stationOneShots: new Set(), remoteHost: { _remoteRuns: new Map(), halted: noop }, chanEmit: noop,
     cronDriver: { abortAllLeases: () => 0 }, nightshiftDriver: { abortBeat: () => 0 }, loopDriver: { abortAllLeases: () => 0 },
     nightshiftState: {}, nightshift: { engageHalt: state => Object.assign({}, state, { halted: true }) },
     saveNightshiftHalt: noop, saveCronHalted: noop, saveLoopsHalted: noop, cronHalted: false, loopsHalted: false,
@@ -93,6 +93,15 @@ function fixture(failQueue) {
   vm.runInContext(hostSource, context);
   return { context, active, prior, late, unrelated, resumed, notes, events, cleared, coreSignal,
     counts: () => [queueCalls, mapReads], close: () => core.release() };
+}
+
+{ // telling the open pages to hold what waits is a courtesy: when that feed fails, everything still stops
+  const f = fixture(false); f.context.chanEmit = () => { throw new Error('page feed down'); };
+  try {
+    f.context.handleHalt({}, { writeHead() {}, end() {} });
+    A.ok(f.active.abort.signal.aborted && f.unrelated.abort.signal.aborted && f.coreSignal.aborted, 'a page feed that fails never keeps a run alive');
+    A.eq(f.notes, [['halt.tell', 'page feed down']], 'and the fault is noted');
+  } finally { f.close(); }
 }
 
 for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {

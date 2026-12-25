@@ -137,7 +137,7 @@
     managed_credit_empty: { retryable: false, action: 'store', msg: "Your StarNet credits can't cover this call — nothing was charged. Top up under SETTINGS → AI & MODELS, or connect your own provider key. If you just added credits and they show there, part may still be held by calls that haven't finished on your account; it comes back as they end." },
     // The account service ANSWERED and refused this station's token (unlinked on the account page, or linked to a
     // different account). Topping up fixes nothing; relinking does — same PROVIDERS door as the STARNET card.
-    managed_credit_link: { retryable: false, action: 'store', msg: "Your StarNet account didn't accept this station's link (it was unlinked, or it belongs to another account) — your credits are safe. Relink it under SETTINGS → AI & MODELS → STARNET MANAGED." },
+    managed_credit_link: { retryable: false, action: 'store', msg: "Your StarNet account didn't accept this station's link (it was unlinked, or it belongs to another account) — your credits are safe. Relink it under SETTINGS → AI & MODELS → STARNET CREDITS." },
     // capdenied copy is REBUILT per-error in friendlyError() to name the exact power + gear; this is the fallback
     // when the capability can't be parsed. The door is BUILD MODE (place the gear), NOT the SKILLS list.
     capdenied:     { retryable: false, action: 'refit',    msg: "This task needed a tool this agent doesn't have on station yet — open BUILD MODE to place the gear it's missing." },
@@ -185,6 +185,8 @@
        refusal until the cause is fixed. The copy is REBUILT per cause in friendlyError() (spendUnknownMessage); this is
        the fallback. The door is SETTINGS › USAGE, where the cause and its fix are listed. */
     spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › USAGE to fix it." },
+    // the saved limits themselves could not be read (loop.js, code spend_limits_unread): workflows, and work that starts by itself, wait until they are set again
+    limits_unread: { retryable: false, action: 'budget',   msg: 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.' },
     /* HARNESS STOPS (2026-10-11 — "they start a task and then stop repeatedly with no explanation"). The loop's own
        stop messages (loop guard, loop breaker, unkept promises, output-limit cuts, hooks, checkpoints) fell through to
        `unknown` and led with "Something went wrong on that turn". Each now leads with what happened + what to do;
@@ -262,7 +264,7 @@
   const CODE_TO_KIND = Object.assign({}, REASON_TO_KIND, {
     format_error: null, unknown: null, output_cap: null, local_error: null, local_timeout: 'local_timeout', provider_stalled: 'timeout',
     oneshot_unusable: null,   // a session title's small-model reply was unusable: the run model took the turn over (W3.5) — never a run's end
-    spend_history_unavailable: 'spend_unknown', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
+    spend_history_unavailable: 'spend_unknown', spend_limits_unread: 'limits_unread', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
     memory_write_unverified: 'memory_unverified', incomplete_work: 'incomplete_work', repeated_identical_failure: 'loop_stuck',
     unknown_tools: 'unknown_tools', repeated_tool_failure: 'tool_keeps_failing', no_progress: 'no_progress',
     checkpoint_failed: 'checkpoint_failed', hook_blocked: 'hook_blocked',
@@ -469,8 +471,8 @@
       text: () => 'The agent said it saved (or would remember) something, but nothing was written to memory — it will not remember this next time. Ask it again to save it.' },
     { kind: 'output_limit', re: /hit the model's output limit while writing a large (\S+) call/i,
       text: m => 'The reply hit the model’s output limit while writing a large ' + m[1] + ' call, so it never ran and nothing from it was saved. Ask for it in smaller parts (for example "write it section by section"), or switch to a model with a larger output limit.' },
-    { kind: 'checkpoint_failed', re: /run checkpoint failed/i,
-      text: () => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. Check free disk space, then try again.' },
+    { kind: 'checkpoint_failed', re: /(?:run checkpoint failed|recovery journal could not be persisted)(?:[\s\S]*?\b(EPERM|EACCES|EROFS)\b)?/i,
+      text: m => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. ' + (m[1] ? 'Its folder refused the write. Check its permissions, then try again.' : 'Check free disk space, then try again.') },
     { kind: 'hook_blocked', re: /blocked by your hook(?: `([^`]*)`)?: ?(.*)$/i,
       text: m => 'Your hook' + (m[1] ? ' `' + m[1] + '`' : '') + ' blocked this run' + (m[2] ? ': ' + m[2].replace(/\.\s*$/, '') : '') + '. Change or turn off that hook to let it run.' },
     { kind: 'context_overflow', re: /context still too large after compacting/i,
@@ -830,7 +832,7 @@
     // MUST precede isTransportLoss: that predicate also matches `fetch failed`, and whichever runs first owns the
     // verdict. Upstream is the more specific (and provable) reading, so it wins.
     if (isUpstreamFetchFailure(low)) return 'provider_unreachable';
-    // the sidecar is unreachable (fetch threw — Harness throws "cannot reach the STARNET sidecar…")
+    // the sidecar is unreachable (fetch threw — Harness throws "Cannot reach the station.")
     if (isTransportLoss(low)) return 'network';
     // content / policy beats a status
     if (/content[ _]?policy|moderation|flagged|safety|content_filter/.test(low)) return 'content_policy_blocked';
@@ -1053,6 +1055,8 @@
       // would offer "🔑 Add a key", the wrong door (EL-11 FIX 2). The only fix is the fresh boot token → reload.
       // Only for a station that names no refusal: one that does said which 403 this was (the gate's code is read above).
       kind = 'stale_session';
+    } else if (/^your saved spending limits could not be read/.test(raw.toLowerCase())) {
+      kind = 'limits_unread';   // the station's own sentence, where no code rides with it (a schedule's record)
     } else if (SPEND_UNKNOWN_RE.test(raw.toLowerCase())) {
       // StarNet's own spend ledger refused the run (UI-level: the provider classifier would call it `unknown` and
       // offer a doomed RETRY) — caught before delegating so both paths open USAGE.
@@ -1176,7 +1180,7 @@
       const named = raw.match(/connect an? (.+?) api key\b/i);   // the sidecar guard: providerCredentialError()
       let userMessage = k.msg;
       if (/link this station to a starnet account/.test(low)) {
-        userMessage = "This station isn't linked to StarNet credits yet — link it under SETTINGS → AI & MODELS → STARNET MANAGED, or connect your own provider key.";
+        userMessage = "This station isn't linked to StarNet credits yet — link it under SETTINGS → AI & MODELS → STARNET CREDITS, or connect your own provider key.";
       } else if (named) {
         userMessage = 'No ' + named[1].trim().replace(/\s+api$/i, '') + ' API key is connected yet — add it under SETTINGS → AI & MODELS, or pick a model from a provider you have already connected.';
       } else if (/configure the (.+?) base url/i.test(raw)) {

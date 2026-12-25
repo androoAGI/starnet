@@ -768,7 +768,19 @@ function world(opts) {
     A.ok(/^This loop's folder is no longer an approved project folder/.test(revoked.message) && !/routine/.test(revoked.message) && revoked.code === 'WORKDIR_UNAPPROVED', 'a revoked loop folder: ' + revoked.message);
     A.ok(/^This schedule's folder is no longer an approved/.test(lapsed('schedule', new Error('x')).message), 'a schedule says schedule');
     const core = sidecarTopLevelFunction('runOnceCore');
-    A.ok(/try \{ cronRoot = cronCanonicalWorkdir\(o\.workdir\); \}[^\n]*\n\s*catch \(e\) \{ throw workdirLapsedError\(o\.trigger, e\); \}/.test(core), 'runOnceCore raises it when the run\'s workdir lapsed');
+    // (r7work-7) a WORKFLOW whose working folder was deleted: Build and Work read "sidecar failure: ENOENT ... lstat 'C:\...'".
+    // It names the folder by its name, says the way out, and reaches the person without the program's prefix.
+    const named = new Function('path', helper + '\nreturn workdirLapsedError;')(px), root = px.join(osx.tmpdir(), 'harborproj');
+    const line = named('workflow', enoent, root), job = named('schedule', enoent, root);
+    A.ok(/^This workflow's working folder "harborproj" no longer exists, so nothing ran: put it back, or choose another one in Build \(its INBOX, Working folder\)/.test(line.message), 'a workflow: ' + line.message);
+    A.ok(/^This schedule's folder "harborproj" no longer exists, so nothing ran: put it back, or make the schedule again/.test(job.message), 'a schedule: ' + job.message);
+    const said = [], Held = require('../sidecar/routing/saved-hold.js');
+    require('../sidecar/run-table.js').thrownReceipt((n, p) => said.push(p), { agentId: 'agent', runId: 'r1' }, line, true, 0);
+    A.eq([Held.thrownWords(line), said[0].message], [line.message, line.message], 'the run and its record say the sentence as it is');
+    A.ok(!/sidecar failure|ENOENT|lstat/.test(JSON.stringify(said)) && JSON.stringify(said).indexOf(osx.tmpdir()) < 0, 'no code, no path of the computer');
+    A.eq(Held.thrownWords(enoent).indexOf('sidecar failure: '), 0, 'any other fault keeps its words');
+    A.ok(/try \{ root = cronCanonicalWorkdir\(line\.projectRoot\); \} catch \(e\) \{ throw workdirLapsedError\('workflow', e, line\.projectRoot\); \}/.test(core), 'runOnceCore raises it for the folder of a workflow');
+    A.ok(/try \{ cronRoot = cronCanonicalWorkdir\(o\.workdir\); \}[^\n]*\n\s*catch \(e\) \{ throw workdirLapsedError\(o\.cronJobId \? 'schedule' : o\.trigger, e, o\.workdir\); \}/.test(core), 'runOnceCore raises it when the run\'s workdir lapsed');
   }
 
   // ---- (saved-floor routing authority) INVARIANT held-is-a-stand-down: an iteration runs in its agent's bay room (stationFor), and a saved floor that

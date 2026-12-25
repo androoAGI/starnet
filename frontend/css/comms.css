@@ -390,7 +390,6 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 }
 #comms-presence.paused .cp-dot { animation: none; color: var(--gold); text-shadow: 0 0 6px color-mix(in srgb, var(--gold) 55%, transparent); opacity: .9; }
 #comms-presence.paused .cp-verb { color: var(--gold); text-shadow: 0 0 5px color-mix(in srgb, var(--gold) 45%, transparent); }
-#comms-presence .cp-tool.paused-note { color: var(--gold); flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .95; }   /* one line: the card above holds the request */
 /* PAUSED reads at body size and matte (2026-10-13 review: a 12px glowing line under a decision card) */
 #comms-presence.comms-presence.paused { font-size: 14px; box-shadow: none; background: color-mix(in srgb, var(--gold) 8%, transparent); }
 #comms-presence.paused :is(.cp-dot, .cp-verb) { text-shadow: none; }
@@ -475,7 +474,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   transform: rotate(45deg);
   transition: transform var(--t-fast) var(--ease-out);
 }
-.comms-newpill.show { opacity: .85; transform: translate(-50%, 0); pointer-events: auto; }
+.comms-newpill.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 /* fresh content while unstuck → the lit, inverted-phosphor alert variant with a beacon dot */
 .comms-newpill.hasnew {
   color: var(--ink);
@@ -489,7 +488,6 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
   background: var(--ink); opacity: .85;
   animation: newpill-beat 1.4s steps(8, jump-none) infinite;
 }
-.comms-newpill.hasnew.show { opacity: 1; }
 .comms-newpill:hover {
   color: var(--ink); background: var(--ph-bright); border-color: var(--ph-bright);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 20px var(--ph-glow), 0 4px 14px rgba(0,0,0,.55);
@@ -788,6 +786,8 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.user  + .cmsg.user  > .cmsg-head {
 .chat-attach-view { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .chat-attach-view a.thumb { display: inline-block; line-height: 0; border: 1px solid var(--ph-dim); border-radius: 4px; overflow: hidden; cursor: pointer; }
 .chat-attach-view a.thumb img { display: block; max-width: 148px; max-height: 118px; }
+.chat-attach-view a.thumb.loading { width: 118px; height: 118px; }
+.chat-attach-view a.thumb.loading img { visibility: hidden; }   /* no broken-picture sign, no underlined words while it loads */
 .chat-attach-view a.thumb:hover { border-color: var(--ph-bright); box-shadow: 0 0 6px var(--ph-glow); }
 .chat-attach-view a.filechip {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--ph-dim);

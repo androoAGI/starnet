@@ -32,7 +32,8 @@
   let pickedDir = '';                   // the blessed project root for a project-shaped loop
   let dailyCap = 5;                     // $/day — a real default, so an unattended loop is never born uncapped
   // armed by a pre-flight warning: the NEXT start proceeds anyway. Reset on any edit so a new mistake re-warns.
-  let preflightOk = false;
+  // It holds the folder and command that were warned about, so a late answer never arms another project.
+  let preflightOk = '';
   // the one-use approval a desk-confirmed pre-flight hands back for exactly that folder and command (review2 #4), so
   // START asks at the desk once for the try and the loop together
   let checkApproval = null;
@@ -54,7 +55,7 @@
     const source = fromStep;
     if (source) {
       loopAgentId = source.aid; pickedId = 'step-goal'; pickedDir = '';
-      checkApproval = null; preflightOk = false; dailyCap = 5;
+      checkApproval = null; preflightOk = ''; dailyCap = 5;
     }
     if (!source && pickedId === 'step-goal') pickedId = 'build-test-verify';
     if (!roster.some(a => a && a.id === loopAgentId)) loopAgentId = (H.present[H.sel] && H.present[H.sel].id) || roster[0].id || 'agent';
@@ -71,7 +72,7 @@
       '<div class="lp-wiz' + (source ? ' lp-from-step' : '') + '">' +
         (source?.count>1 ? '<div class="lp-scope">Step ' + (source.index+1) + ' only. ' + (source.previous ?
           esc(source.previous) + ' won’t run. Paste any needed input below.' :
-          'The other steps won’t run.') + '</div>' : '') +
+          source.index ? 'The other steps won’t run. Paste any needed input below.' : 'The other steps won’t run.') + '</div>' : '') +
         (source ? '<details class="lp-method"><summary id="lp-method-title">How to stop</summary>' :
           '<div class="lp-step-h">How will you know it’s done?</div>') +
         '<div id="lp-shapes" class="lp-shapes"></div>' + (source ? '</details>' : '') +
@@ -80,10 +81,11 @@
           '<div id="lp-form" class="mc-form"></div>' +
         '</div>' +
         '<div id="lp-limit" role="alert" hidden></div>' +
+        '<div id="lp-need" class="lp-checkline" hidden>Fill in the boxes marked * to start this goal.</div>' +
         '<div id="lp-s3" class="lp-stage" hidden>' +
           (source ? '' : '<div class="lp-step-h">Review and start</div>') +
           '<div id="lp-ready" class="lp-ready"></div>' +
-          '<button class="bb sm lp-go" id="lp-create">✦ START GOAL</button>' +
+          '<button class="bb sm refit-primary lp-go" id="lp-create">✦ START GOAL</button>' +
         '</div>' +
       '</div>' +
       '<div id="lp-msg" class="msg"></div>';
@@ -97,6 +99,7 @@
     ];
     function wire() {
     const listEl = body.querySelector('#lp-list'), gateEl = body.querySelector('#lp-gate');
+    const newKey = body.querySelector('[data-auto-go="loops-start"]'); if (newKey) newKey.classList.add('refit-primary');   // the page's one add key is lit, as + NEW SCHEDULE is
     const shapesEl = body.querySelector('#lp-shapes'), formEl = body.querySelector('#lp-form'), msgEl = body.querySelector('#lp-msg');
     // EVERY JSON EXCHANGE HERE IS Harness.api.post (truthful acks, 2026-11-03): a refusal is the station's answer, worded by
     // Harness.api.why, and a success word appears only on r.ok. START used to say "loop started" over a 409 {ok:false}.
@@ -324,7 +327,8 @@
         if (j && j.halted) {
           gateEl.innerHTML = '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
             '<div class="brief-k" style="color:var(--bad)">✕ GOALS ARE STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your goals are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.' +
+            '<div class="brief-v">' + (j.haltUnread ? 'The saved E-STOP was damaged and could not be read, so StarNet stays stopped. Your goals are saved but <b>will not run</b> until you resume them.'
+              : 'Your goals are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.') +
             '<div style="margin-top:8px"><button class="bb xs" id="lp-unhalt">▶ RESUME GOALS</button></div></div></div>';
           const ub = gateEl.querySelector('#lp-unhalt');
           if (ub) ub.addEventListener('click', async () => {
@@ -335,12 +339,7 @@
             catch (_) { notify('could not reach the station — goals are still stopped', 'warn'); }
             refresh();
           });
-        } else if (loops.length) {
-          gateEl.innerHTML = j.armed
-            ? '<span style="color:var(--gold)">● goals running</span> <span class="dim">— they advance when you rule on their work' +
-              (j.inFlight ? ', ' + j.inFlight + ' working now' : '') + '.</span>'
-            : '<span class="dim">○ nothing to advance right now — every goal is waiting, paused or finished.</span>';
-        } else gateEl.innerHTML = '';
+        } else gateEl.innerHTML = '';   // each goal's own row says whether it works, waits or is paused
 
         if (loops.length) {
           const existing = new Map(Array.from(listEl.querySelectorAll('.mc-row')).map(el => [el.dataset.id, el]));
@@ -381,14 +380,7 @@
         }
         else {
           listEl.innerHTML = '<div class="empty-state"><span class="es-glyph">∞</span>' +
-            '<b>NO GOALS YET</b><span>An agent keeps working on one goal and stops for you to check it.</span>' +
-            '<button class="es-cta" id="lp-empty-cta" type="button">+ NEW GOAL</button></div>';
-          const cta = listEl.querySelector('#lp-empty-cta');
-          if (cta) cta.addEventListener('click', () => {
-            sfx('click');
-            consoleSection['automation'] = 'loops-start';
-            const tab = body.querySelector('#con-tab-automation-loops-start'); if (tab) tab.click();
-          });
+            '<b>NO GOALS YET</b><span>An agent keeps working on one goal and stops for you to check it.</span></div>';
         }
       } catch (_) {
         if (generation !== refreshGeneration || !body.isConnected) return;
@@ -427,10 +419,10 @@
         const n = parseInt(vb.dataset.n, 10);
         const verdictKey = id + ':' + n;
         if (pendingVerdicts.has(verdictKey)) return;
-        pendingVerdicts.add(verdictKey);
         const verdict = act === 'approve' ? 'approved' : 'rejected';
         const note = verdict === 'rejected' ? ((card.querySelector('.lp-why-in') || {}).value || '') : undefined;
         if (note && note.length > 800) { notify('Shorten your feedback to 800 characters. No changes made.', 'warn'); card.querySelector('.lp-why-in').focus(); return; }
+        pendingVerdicts.add(verdictKey);   // only a review that really goes out holds the keys
         card.querySelectorAll('button[data-vact]').forEach(el => { el.disabled = true; }); sfx('click');
         ++refreshGeneration;
         try {
@@ -467,7 +459,7 @@
       const btn = ev.target.closest('button[data-act]'); if (!btn) return;
       const act = btn.dataset.act;
       if (act === 'remove') {
-        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = '✕ CONFIRM'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕ DELETE'; } }, 5000); return; }
+        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = 'SURE? DELETE'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = '✕ DELETE'; } }, 5000); return; }
         // ⛔ A REFUSAL RESOLVES — Harness.api.post rejects only when no answer came, so this toast reads r.ok. It used to
         // announce a delete the sidecar refused, with the still-present row re-drawn underneath it by refresh().
         sfx('bad');
@@ -512,7 +504,7 @@
           '<span class="lp-shape-n">' + esc(t.name) + '</span>' +
           // rigor is on the CARD, not buried — it is the difference between a proof and a convention.
           '<span class="lp-shape-r ' + (t.rigor === 'hard' ? 'hard' : 'soft') + '">' +
-            (t.rigor === 'hard' ? '✓ ends on a real check' : '~ ends on its own report') + '</span>' +
+            (t.rigor === 'hard' ? '✓ stops when your tests pass' : 'stops when the agent reports nothing new') + '</span>' +
         '</button>').join('');
       shapesEl.querySelectorAll('.lp-shape').forEach(b => b.addEventListener('click', () => {
         if (pickedId === b.dataset.tpl) return;
@@ -537,10 +529,12 @@
         '</label>';
     }
 
+    let checkRead = 0;   // the newest look for a check command: an older answer belongs to another folder or form
     function renderForm(goal = source?.text) {
       const tpl = T(); if (!tpl) return;
       const t = tpl.get(pickedId); if (!t) return;
       body.querySelector('#lp-s2').hidden = false;
+      ++checkRead;
       if (source) {
         const summary=body.querySelector('#lp-method-title');
         summary.textContent=t.id==='step-goal'?'Stop after '+t.dryStopAfter+' passes with no reported progress · Change':'Stop when ' + (t.rigor==='hard'?'the project check passes':t.id==='research'?'research turns up nothing new':'the agent finds no more fixes')+' · Change';
@@ -550,7 +544,7 @@
       const projectRow = t.needsProject
         ? '<label class="mc-lbl">Which project? <span style="color:var(--bad)">*</span>' +
           '<div class="lp-dir"><input id="lp-dir" class="key-input" placeholder="the folder this goal works in" value="' + esc(pickedDir) + '" autocomplete="off">' +
-          '<button class="bb xs" id="lp-pick" type="button">PICK</button></div></label>'
+          '<button class="bb xs" id="lp-pick" type="button">BROWSE…</button></div></label>'
         : '';
       /* THE CHECK COMMAND IS NO LONGER A QUESTION when we can answer it ourselves. Typing a shell command is
          the most technical thing this form ever asked for, and /api/loops/detect already reads the project's
@@ -577,7 +571,7 @@
           t.shape.map(s => '<span class="lp-step-i">' + esc(s) + '</span>').join('<span class="lp-step-sep">›</span>') + '</div>' +
         '<div class="mc-detail ' + (t.rigor === 'hard' ? '' : 'dim') + '" style="margin-bottom:8px">' + esc(tpl.rigorNote(t)) + '</div>' +
           '<label class="mc-lbl">Stop for the day after <span class="dim">(0 = no limit)</span>' +
-            '<div class="lp-dir"><span class="dim">$</span><input id="lp-cap" class="key-input" type="number" min="0" step="0.5" value="' + esc(String(dailyCap)) + '"></div></label>' +
+            '<div class="lp-dir"><span class="dim">$</span><input id="lp-cap" class="key-input" type="decimal" inputmode="decimal" autocomplete="off" value="' + esc(String(dailyCap)) + '"></div></label>' +
           (source ? '<pre id="lp-prev"></pre>' : '<details class="lp-preview"><summary>Preview the full instructions</summary><pre id="lp-prev"></pre></details>') +
         '</details>';
       const purpose = formEl.querySelector('textarea.lp-p');
@@ -606,17 +600,20 @@
            project's manifests answer the question we say what will run and why, as a fact with no field. Only
            when nothing is recognisable do we ask, because a machine-checked ending is impossible without one.
            The command is always SHOWN: it runs at your project root, so you are entitled to see it. */
-        const detect = async () => {
-          const val = (dirEl.value || '').trim();
+        const detect = async drawn => {
+          const val = (dirEl.value || '').trim(), read = ++checkRead;
           const rowEl = formEl.querySelector('#lp-checkrow');
+          if (checkEl) checkEl.dataset.dir = val;
           if (!val && checkEl && rowEl) {
             checkEl.value = '';
             rowEl.className = 'lp-checkline dim';
             rowEl.textContent = 'Pick a project folder. StarNet then finds the command that tests it.';
           } else if (checkEl && rowEl) {
             rowEl.className = 'lp-checkline dim'; rowEl.textContent = 'reading the project…';
+            checkEl.value = ''; gate();   // the command of another project never stays
             try {
               const res = await Harness.api.post('/api/loops/detect', { path: val });
+              if (read !== checkRead) return;
               const r = res.j;
               if (res.ok && r.cmd) {
                 checkEl.value = r.cmd;
@@ -628,14 +625,14 @@
                 if (ed) ed.addEventListener('click', () => { sfx('click'); askForCheck(r.cmd); });
               } else {
                 // nothing recognisable is the station's answer (ok, no cmd); a refusal says why it could not read the project
-                askForCheck('', res.ok ? (r.why || '') : 'the station could not read the project: ' + Harness.api.why(res));
+                askForCheck('', res.ok ? (r.why || '') : 'the station could not read the project: ' + Harness.api.why(res), drawn);
               }
-            } catch (_) { askForCheck('', 'the station did not answer, so the project was not read'); }
+            } catch (_) { if (read !== checkRead) return; askForCheck('', 'the station did not answer, so the project was not read', drawn); }
           }
           gate();
         };
         // the fallback: nothing recognisable here, so the one question we cannot answer for them.
-        function askForCheck(current, why) {
+        function askForCheck(current, why, drawn) {
           const rowEl = formEl.querySelector('#lp-checkrow'); if (!rowEl) return;
           rowEl.className = 'lp-checkline';
           rowEl.innerHTML = '<label class="mc-lbl">What command checks this project? <span style="color:var(--bad)">*</span>' +
@@ -643,9 +640,10 @@
             '<span class="dim">' + esc(why || 'the station runs it after each pass to know when the goal is done') + '</span></label>';
           const inp = rowEl.querySelector('#lp-checktext');
           inp.addEventListener('input', () => { checkEl.value = inp.value; gate(); });
-          inp.focus();
+          if (!drawn) inp.focus();
         }
-        dirEl.addEventListener('change', detect);
+        dirEl.addEventListener('change', () => detect());
+        if (checkEl && dirEl.value.trim()) detect(true);   // the folder is already filled in: nobody will pick it again
         dirEl.addEventListener('input', gate);
         const pick = formEl.querySelector('#lp-pick');
         if (pick) pick.addEventListener('click', async () => {
@@ -669,6 +667,9 @@
     function currentValues() {
       const values = {};
       formEl.querySelectorAll('.lp-p').forEach(el => { values[el.dataset.key] = el.value; });
+      // a check counts only for the folder it was found in or typed for
+      const checkEl = formEl.querySelector('#lp-check');
+      if (checkEl && checkEl.dataset.dir !== currentExtra().workdir) values.check = '';
       return values;
     }
     function currentExtra() {
@@ -677,14 +678,16 @@
       return {
         workdir: dirEl ? (dirEl.value || '').trim() : '',
         agentId: loopAgentId,
-        perDayUsd: capEl ? Math.max(0, parseFloat(capEl.value) || 0) : 0
+        perDayUsd: capEl && !U.money(capEl).why ? U.money(capEl).n : 0
       };
     }
+    // a daily limit that cannot be read is no "no limit": the goal waits, and #lp-limit says why
+    const capWhy = () => { const el = formEl.querySelector('#lp-cap'), why = el ? U.money(el).why : ''; return why && 'Daily limit: ' + why + '.'; };
     /* gate — reveal step 3 once the loop is actually describable, and keep the summary + prompt preview in
        sync. Nothing is DISABLED here: a missing field simply means there is not yet a loop to summarise,
        which is a statement of fact rather than a permission wall. */
     function gate() {
-      preflightOk = false;   // the form changed — re-check before starting
+      preflightOk = '';   // the form changed — re-check before starting
       const tpl = T(); const t = tpl && tpl.get(pickedId); if (!t) return;
       const taskLabel=formEl.querySelector('.lp-task-label');
       const agentName=roster.find(a=>a.id===loopAgentId)?.name || loopAgentId;
@@ -701,10 +704,11 @@
         // loopjob-store caps the whole objective, including the stopping instructions.
         const excess=spec.objective.length-4000;
         const limit=body.querySelector('#lp-limit');
-        limit.textContent=excess>0?'Shorten the task by '+excess+' characters so the full instructions fit.':'';
-        limit.hidden=excess<=0;
-        if (excess>0) { s3.hidden=true; return; }
+        limit.textContent=excess>0?'Shorten the task by '+excess+' characters so the full instructions fit.':capWhy();
+        limit.hidden=!limit.textContent;
+        if (!limit.hidden) { s3.hidden=true; return; }
       }
+      body.querySelector('#lp-need').hidden = !(missing.length || needDir);   // no start key yet: say what it waits for
       if (missing.length || needDir) { s3.hidden = true; return; }
       s3.hidden = false;
       const ready=body.querySelector('#lp-ready');
@@ -720,7 +724,7 @@
     async function createLoop() {
       const tpl = T(); const t = tpl && tpl.get(pickedId); if (!t) return;
       const values = currentValues(), extra = currentExtra();
-      if (tpl.buildSpec(t,values,extra).objective.length>4000) { gate(); return; }
+      if (tpl.buildSpec(t,values,extra).objective.length>4000 || capWhy()) { gate(); return; }
       const missing = tpl.requiredMissing(t, values);
       if (missing.length) {
         sfx('bad');
@@ -756,8 +760,8 @@
 
          NOT A WALL. A second click proceeds anyway (someone may genuinely intend a check that cannot run yet,
          e.g. deps this loop will install). It makes the mistake visible; it does not overrule the Commander. */
-      const cmdNow = (values.check || '').trim();
-      if (cmdNow && extra.workdir && !preflightOk) {
+      const cmdNow = (values.check || '').trim(), tried = extra.workdir + ' | ' + cmdNow;
+      if (cmdNow && extra.workdir && preflightOk !== tried) {
         try {
           // the station runs the project's check for up to 120 s: wait for its verdict, never the page's own deadline
           const res = await Harness.api.post('/api/loops/testcheck', { path: extra.workdir, cmd: cmdNow }, { timeoutMs: 150000 });
@@ -767,7 +771,7 @@
             : r.alreadyGreen ? 'that check ALREADY passes — this goal would finish immediately with nothing to do'
             : r.couldNotRun ? 'that command could not run — ' + String(r.summary || '').slice(0, 90) : null;
           if (warn) {
-            preflightOk = true;   // armed: the next click goes ahead regardless
+            preflightOk = tried;   // armed: the next click goes ahead regardless
             msgEl.innerHTML = '<span style="color:var(--gold)">⚠ ' + esc(warn) + '</span>' +
               '<span class="dim"> — fix it above, or press START again to go ahead anyway.</span>';
             sfx('bad');
@@ -787,7 +791,8 @@
         msgEl.textContent = '';
         notify(t.id==='step-goal' ? 'Goal started. Review progress in Work › Automations.' : 'goal started — it runs until ' + (t.rigor === 'hard' ? 'your check passes' : 'it stops finding things'), 'good');
         sfx('click');
-        formEl.querySelectorAll('.lp-p').forEach(el => { el.value = ''; delete el.dataset.dirty; });
+        // the found command stays with its folder: the line above still says that it will run
+        formEl.querySelectorAll('.lp-p').forEach(el => { if (el.id !== 'lp-check') el.value = ''; delete el.dataset.dirty; });
         delete formEl.querySelector('#lp-cap').dataset.dirty;
         body.querySelector('#lp-s3').hidden = true;
         consoleSection['automation'] = 'loops';

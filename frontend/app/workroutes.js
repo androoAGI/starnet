@@ -34,6 +34,18 @@ const WorkRoutes = (() => {
     floors.set(st,result);
     return result;
   }
+  // No door or hallway leads from the first room to these: their floor may be free, but the crew could not walk to a desk there.
+  function apart(geo,spawn,roomIds) {
+    const zone=(x,y)=>geo.zoneGrid[geo.idx(x,y)], met=new Set([spawn]);
+    for(let grew=true;grew;) {
+      grew=false;
+      for(const [x,y,u,v] of geo.doorDefs) {
+        const a=zone(x,y), b=zone(u,v);
+        if(met.has(a)!==met.has(b)) { met.add(a); met.add(b); grew=true; }
+      }
+    }
+    return !roomIds.some(id=>met.has(id));
+  }
   // A desk stays in the chosen room (including its open floor extensions).
   // Search from the real spawn so a sealed-off annex cannot strand the crew.
   function placeDesk(st,aid,roomIds) {
@@ -48,7 +60,7 @@ const WorkRoutes = (() => {
       for(let a=x;a<=x+1;a++) for(let b=y;b<=y+1;b++) if(fixed.has(at(a,b))) return false;
       return st.canPlaceProp('desk',x,y,2,1).ok;
     });
-    if(!spot) return {ok:false,full:true};
+    if(!spot) return {ok:false,full:true,apart:!!geo.zones[spawn] && apart(geo,spawn,roomIds)};
     return st.transact(()=>{
       const added=st.addProp({t:'desk',...spot,w:2,h:1,block:true});
       if(!added.ok) return added;

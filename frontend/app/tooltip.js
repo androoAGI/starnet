@@ -148,10 +148,13 @@
       // Under a held button (a seam being dragged) and on the control just pressed there is nothing left to explain.
       if (el === pressed || (!immediate && ev.buttons)) return;
       const text = adopt(el);
-      // adopt() first (it silences the OS bubble); then no card over an open dock menu
-      if (!text || el.getAttribute('aria-expanded') === 'true') return;
+      // adopt() first (it silences the OS bubble); then no card over an open dock menu. Two picture keys are 'open' for as long as the
+      // crew rail shows or a window is enlarged, with no menu under them: their note is the only word they have, so it still comes.
+      if (!text || (el.getAttribute('aria-expanded') === 'true' && !(el.matches && el.matches('.crew-hide, .gd-window-button')))) return;
       // a control with a glossary hint speaks through hint.js only — no second card stacked on it
       if (el.hasAttribute('data-hint')) return;
+      // a chat's name is being typed: the card of the row below would lie on the field
+      if (typeof doc.querySelector === 'function' && doc.querySelector('.ws-rename:not([readonly])')) return;
       hide();
       if (immediate) show(el, text);
       else { pending = el; timer = setTimeout(() => { timer = null; show(el, text); }, SHOW_DELAY); }

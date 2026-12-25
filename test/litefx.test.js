@@ -193,7 +193,8 @@ A.ok(/\.glass-demo \.term-scrim \{[^}]*-webkit-backdrop-filter: none;[^}]*backdr
   };
   const els = { 'chat-panel': mk('panel'), 'chat-inputrow': mk('composer'), 'chat-queued': null, 'comms-newpill': null };
   const log = mk('log');
-  const ctx = { stick: false, heldCard: null, log, SFX: undefined, jumpToBottom() {},
+  let below = true;   // is there anything under what is being read?
+  const ctx = { stick: false, heldCard: null, log, SFX: undefined, jumpToBottom() {}, nearBottom: () => !below,
     el: id => els[id], document: { createElement: () => { const p = mk('pill'); els['comms-newpill'] = p; return p; } } };
   vm.runInNewContext(src.join('\n') + '\nthis.show = showNewPill; this.hide = hideNewPill;', ctx);
   ctx.show(false);
@@ -208,6 +209,8 @@ A.ok(/\.glass-demo \.term-scrim \{[^}]*-webkit-backdrop-filter: none;[^}]*backdr
   A.eq(writes, [], 'and holds that state silently');
   els['chat-inputrow'].offsetHeight = 90; ctx.show(false);
   A.eq(writes, ['pill bottom'], 'a taller composer still moves the pill (only real changes write)');
+  below = false; ctx.show(true);
+  A.ok(!els['comms-newpill'].classList.contains('show'), 'nothing is below (an answered question took its card along): no key to go there');
 }
 
 A.report('litefx.test');

@@ -332,7 +332,7 @@
     }
     const byStart = {};   // "tileKey|fromProp" -> a dropped link that started there (its id and ports carry over)
     for (const l of dropped) if (l && Array.isArray(l.path) && l.path[0] && l.from) byStart[key(l.path[0].x, l.path[0].y) + '|' + l.from.prop] = l;
-    let maxId = 0;
+    let maxId = (geo && +geo.idFrom) || 0;   // where the window's own new ids start
     for (const l of prev) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) maxId = Math.max(maxId, +m[1]); }
     const added = [], out = kept.slice();
     for (const s in map) {
@@ -967,7 +967,7 @@
                                             // ends at a bay with no agent yet is named "BAY n (no agent yet)", never "nowhere"
     /* SPLIT_CREW (multi-bay, 2026-09-22): a DESK-LESS agent whose bays sit in more than one room gets a
        different toolbox at each bay (station isolation is per dock — never the union), which is surprising.
-       Advice, never a blocker: "PLACE A DESK — TOOLS FOLLOW THE DOCK" — a desk pins every bay to one room.
+       Advice, never a blocker: "NO DESK — TOOLS CHANGE WITH THE ROOM" — a desk pins every bay to one room.
        Anchored on the agent's second-oldest bay (the one whose room differs from the first). */
     for (const a in capRoomsOf) {
       if (capRoomsOf[a].length < 2) continue;
@@ -2489,11 +2489,13 @@
     return 'LINE ' + bare.toUpperCase();
   }
   /* lineLetterOf(intakeId) -> 'N' — an unnamed line's LETTER, from its INBOX's persistent id (p14 -> N), never its index among
-     surviving lines (worldmodel.lineLetter is this, for an INBOX). Pure. */
+     surviving lines (worldmodel.lineLetter is this, for an INBOX). A window starts its new numbers far up (worldmodel idStart): such a
+     number is folded to two letters, or a line built by hand was called LINE BAMHL. Pure. */
   function lineLetterOf(id) {
     const digits = /^p([1-9][0-9]*)$/.exec(String(id));
     let n = digits ? Number(digits[1]) : 0;
     if (!Number.isSafeInteger(n) || n <= 0) { n = 0; for (const c of String(id)) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0; n++; }
+    if (n > 18278) n = n % 702 + 1;
     let name = ''; do { n--; name = String.fromCharCode(65 + n % 26) + name; n = Math.floor(n / 26); } while (n > 0);
     return name;
   }

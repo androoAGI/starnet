@@ -104,7 +104,7 @@ const { makePluginRuntime } = require('./plugin-runtime.js');   // each plugin's
 const { makePluginToolDefs } = require('./plugin-tools.js');      // a plugin's api.tool()s as crew tools (connector trust)
 const { makePluginAuthorTools } = require('./tools/builtin/plugin-author.js');   // the crew drafts plugins; inert until approved
 const { makeApps, refreshBlock } = require('./apps.js');                        // APPS: describe it -> a real app window, refreshed on a schedule
-const { makeAppTools } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
+const { makeAppTools, requestNote: appRequestNote } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
 const { makeFsTools } = require('./tools/builtin/fs.js');
 // fs.read extracts .docx / .xlsx / .ipynb to readable text. inflateRawSync is injected so the extractor stays
 // pure + headless-testable, and so the OOXML path needs no dependency beyond what Node already ships.
@@ -317,7 +317,7 @@ const { makePathTrust } = require('./pathtrust.js');            // NS-5: convers
 // Tool-result images (browser.screenshot / browser.vision -> real pixels in the prompt). ON by default; set
 // SKYNET_TOOL_IMAGES=0 for a text-only endpoint that rejects image content parts.
 const TOOL_IMAGES_ON = String(process.env.SKYNET_TOOL_IMAGES == null ? '' : process.env.SKYNET_TOOL_IMAGES).trim() !== '0';
-const { makeProjectBless, projectScopeLine, projectLapsedLine, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
+const { makeProjectBless, projectScopeLine, projectLapsedLine, projectMissingLine, folderMissing, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
 const { makeFolderPick } = require('./folderpick.js');          // Projects rail "browse": native OS folder chooser (convenience only — bless stays the consent)
 const { makeTelegramAdapter } = require('./channels/telegram.js');
 const { makeTelegramTransport } = require('./channels/telegram.transport.js');   // multi-bot connect: getMe token probe
@@ -510,7 +510,7 @@ const { makeAuxAdmission } = require('./aux-admission.js');
 const LearnedTail = require('./learned-tail.js');             // issue #105: learned blocks of a persona stay out of the cached prefix
 const DeclinedIndex = require('./declinedindex.js');         // flagship cross-wire (NS-8 lite): read-side shared declined index — a decline ANYWHERE suppresses a re-propose EVERYWHERE
 const { tailLines, loadBounded, rotateIfLarge, appendJsonlDurable } = require('./logbound.js'); // P3: bounded boot-load + size rotation for the append-only JSONL logs
-const { makeCronLock } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
+const { makeCronLock, diskWords } = require('./cron-lock.js');         // G4.3: cross-process exactly-once advisory lock (O_EXCL+pid:nonce+stale-break)
 const { withDossier } = require('./dossierinject.js');     // Phase C: fold the Commander dossier into server-composed (cron) personas
 const GrantedContext = require('./granted-context.js');    // GHSA-2hpj NEW-1: what a desk-granted unattended run takes as instructions
 const RoutineAccess = require('./routine-access.js');      // what a schedule's next run really gets of the access saved on it (0.17 review C5, C6)
@@ -1702,7 +1702,7 @@ const cliPayer = require('./cli-payer.js').makeCliPayer({ probe: cliPayerProbe, 
 // a paid call OUTSIDE a run (the quest refresh) asks who the CLI bills first, as a run does before its first admission. Its adapter
 // is built on the CLI's default sign-in (only a run rotates through the extra accounts), so that is the answer it asks and names.
 const payerKnown = providerId => (BillingClass.perCallRoute(getProviderProfile(providerId)) ? cliPayer.refresh() : Promise.resolve(false));
-const governor = BillingClass.makeGovernor({ budget, auxTokenGate, classOfProvider: (id, o) => cliPayer.classFor(billing.classOf(id), getProviderProfile(id), cliCallAccounts(id, o)), onError: (kind, e) => failNote('governor.' + kind, e) });
+const governor = BillingClass.makeGovernor({ budget, auxTokenGate, limitsLost: () => budgetLost, classOfProvider: (id, o) => cliPayer.classFor(billing.classOf(id), getProviderProfile(id), cliCallAccounts(id, o)), onError: (kind, e) => failNote('governor.' + kind, e) });
 // WHICH SIGN-IN MAKES THE CALL. A run names the account its next call is on (o.account: the one it starts on, then each one it
 // moves to), for its own calls and its run-end passes; the quest refresh names the default sign-in its adapter is built on. An
 // admission that names none (a skill review, the curator, the night shift's look before its beats, a one-shot, an evaluation) is
@@ -1830,8 +1830,9 @@ function retryCreditsSelfHealIfDue() {
    mutable source the status endpoint + loop read; BUDGET_CAPS stays the frozen env-default fallback. */
 const BUDGET_FILE = path.join(WORKSPACES, 'budget.json');
 const BUDGET_CAP_KEYS = budgetCaps.KEYS;
+const waitSync = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };   // only for a saved switch or limit that is locked at the start (persist/read.js readPatient)
 const budgetStore = makeDomainStore({
-  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable,
+  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable, twin: true, pause: waitSync,
   defaults: () => ({}),
   normalize: value => budgetCaps.cleanOverrides(value || {}),
   encode: value => ({ caps: value }),
@@ -1840,13 +1841,14 @@ const budgetStore = makeDomainStore({
 });
 // the caps actually in force this process = persisted-or-env, recomputed by applyBudgetCaps(). Starts = env defaults.
 let effectiveCaps = Object.assign({}, BUDGET_CAPS);
-let budgetOverrides = {};   // only the keys the user has explicitly saved (each a finite >=0 number); absent = use env
+let budgetLost = false, budgetOverrides = {};   // budgetLost: limits were saved and no copy can be read, so unattended work waits (billing-class.js LIMITS_LOST). budgetOverrides: only the keys the user has explicitly saved (each a finite >=0 number); absent = use env
 function loadBudgetOverrides() {
-  return budgetStore.load().value;
+  const read = budgetStore.load(); budgetLost = read.lost === true; if (budgetLost) console.warn('[budget] the saved spending limits could not be read: the built-in limits apply, and unattended paid work waits until limits are saved again.');
+  return read.value;
 }
 function saveBudgetOverrides(next) {
   // The store verifies normalized durable readback. Publish the saved/live choice only after it accepts.
-  budgetOverrides = budgetStore.save(next).value;
+  budgetOverrides = budgetStore.save(next).value; budgetLost = false;
 }
 // recompute effectiveCaps from (persisted override ?? env default) and push the cross-run pools into the live
 // governor. Called at boot and after every saved cap change — no restart needed.
@@ -3046,7 +3048,7 @@ const widgetsDeleting = new Set();
 const workshopStore = makeWorkshopStore({
   fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable, closedNote: id => { try { return closedRunNote(id); } catch (e) { failNote('workshop.closed', e); return ''; } },
   onRecover: (key, file) => console.warn('[workshop] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
-  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'),
+  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'), onGrant: (agentId, on) => chanEmit('workshop.grant', { agentId, on }),
   warn: (...args) => console.warn.apply(console, args)
 });
 const deliverableStore = makeDeliverableStore({
@@ -3164,11 +3166,11 @@ function jobsForAgent(agentId) {
   return (cronJobs || []).filter(j => j && j.agentId === id);
 }
 /* mintGate — the single choke-point check both create paths funnel through. Returns { dup } where dup is an
-   EXISTING live job (exact/near name match for this agent) that the caller returns instead of minting a second,
+   EXISTING live job (exact/near name for this agent, same time, bay and workflow) that the caller returns instead of minting a second,
    or null when the name is free to mint. Also blocks a name the agent already DECLINED (deleted) from re-minting
    even if no live job carries it — a declined creation must never be resurrected. */
-function mintGate(agentId, name) {
-  const dup = mintLedger.dupOf(name, jobsForAgent(agentId));
+function mintGate(agentId, name, start) {
+  const dup = mintLedger.dupOf(name, jobsForAgent(agentId), start && Object.assign({ hostTz: CRON_HOST_TZ }, start));
   if (dup) return { dup: dup, reason: 'duplicate' };
   if (mintLedger.isDeclined(mintLedgerFor(agentId), name)) return { dup: null, reason: 'declined' };
   return { dup: null, reason: null };
@@ -3751,7 +3753,7 @@ function providerCredentialError(provider) {
   if (registryProviderUsesDeviceOAuth(id)) return 'sign in to ' + label + ' first - a signed-in subscription + model are required';
   // starnet's baseUrl+bearer both come from the device link, so "configure the base URL" / "connect a key"
   // are remedies that do not exist for it — the one real remedy is (re)linking the station.
-  if (id === 'starnet') return 'link this station to a StarNet account (SETTINGS -> AI & MODELS -> STARNET MANAGED) to run on credits';
+  if (id === 'starnet') return 'link this station to a StarNet account (SETTINGS -> AI & MODELS -> STARNET CREDITS) to run on credits';
   if (providerRequiresBaseUrl(id)) {
     const base = 'configure the ' + label + ' base URL';
     if (credStore.resolve(id).missing !== 'unpaired') return base;
@@ -4257,7 +4259,7 @@ function normalizeMemoryConfig(value) {
     };
 }
 const memoryConfigStore = makeDomainStore({
-  fs, path, file: MEMORY_CONFIG_FILE, version: 1, writeDurable: writeFileDurable,
+  fs, path, file: MEMORY_CONFIG_FILE, version: 1, writeDurable: writeFileDurable, twin: true,   // it holds the 24-hour background token limit
   defaults: () => ({}),
   normalize: normalizeMemoryConfig,
   encode: value => value,
@@ -4266,8 +4268,8 @@ const memoryConfigStore = makeDomainStore({
 });
 let memoryConfig = memoryConfigStore.load().value;
 function saveMemoryConfig() {
-  try { memoryConfigStore.save(memoryConfig); }
-  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); }
+  try { memoryConfigStore.save(memoryConfig); return true; }
+  catch (e) { console.warn('[memory-config] persist failed:', (e && e.message) || e); return false; }
 }
 const proposalsByRun = new Map();      // runId -> { agentId, runId, createdAt, proposals:[{id,kind,content,scope}] }
 const latestProposalRun = new Map();   // agentId -> newest pending runId (fetch fallback when the runId is unknown)
@@ -5882,7 +5884,7 @@ const apps = makeApps({
       const scan = cronGuard.scanRoutinePrompt(p.prompt);
       if (!scan.ok) return { ok: false, error: scan.error };
       let schedule;
-      try { schedule = parseCronScheduleOr400(p.schedule, Date.now(), (cur.schedule && cur.schedule.tz) || undefined); } catch (e) { return { ok: false, error: e.message }; }
+      try { schedule = parseCronScheduleOr400(p.schedule, Date.now(), (cur.schedule && cur.schedule.tz) || undefined, true); } catch (e) { return { ok: false, error: e.message }; }
       // GRANTS BIND TO THE APPROVED INSTRUCTION (routine.manage does the same): an app.schedule that rewrites a granted
       // routine's task drops its unattended grants — the Commander re-grants from SCHEDULES (QA 2026-10-02). Since review2 #2
       // that holds for the app window's own SAVE too, not only the crew's: this path has no desk confirmation to keep them.
@@ -7326,12 +7328,12 @@ function cronCanonicalWorkdir(raw) {
 /* A run whose working folder lapsed says WHOSE folder and WHY (run-paths review round 2, F8). A loop used to stop with the
    routine's wording ("routine workdir must be a currently approved project folder"), or with a raw ENOENT that quoted
    the host path, when its folder was revoked or deleted between the precheck and the run. */
-function workdirLapsedError(trigger, e) {
-  const whose = trigger === 'loop' ? "This loop's folder" : (trigger === 'schedule' ? "This schedule's folder" : "This run's working folder");
+function workdirLapsedError(trigger, e, root) {
+  const line = trigger === 'workflow', whose = (trigger === 'loop' ? "This loop's folder" : trigger === 'schedule' ? "This schedule's folder" : line ? "This workflow's working folder" : "This run's working folder") + (root ? ' "' + path.basename(String(root).trim()) + '"' : '');
   const gone = !!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || /existing directory/.test(String(e.message || ''))));
   const err = new Error(whose + (gone ? ' no longer exists' : ' is no longer an approved project folder') + ', so nothing ran: '
-    + (gone ? 'restore it, or pick another folder,' : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
-  err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
+    + (gone ? 'put it back, or ' + (line ? 'choose another one in Build (its INBOX, Working folder),' : trigger === 'schedule' ? 'make the schedule again with another folder,' : 'pick another folder,') : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
+  err.plain = true; err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
   return err;
 }
 function cronScriptSpec(job) {
@@ -7896,8 +7898,8 @@ function lineHopRun(o) {
   if (!sc) return runOnce(o);
   return asUnattended(sc.origin, sc.ref, () => runOnce(o), sc.start);
 }
-const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
-  get: id => LineJobs.get(lineJobsRefresh(), id), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
+const lineReplyRows = (streamId, run) => streamId ? transcriptStore.view('display', streamId, { run, limit: 600 }) : []; const workflowDelivery = require('./workflow-delivery.js').makeWorkflowDelivery({ apps, failNote, getPlan: () => admit.getPlan(), now: () => Date.now(),
+  get: id => LineJobs.whole(LineJobs.get(lineJobsRefresh(), id), lineReplyRows), record: (id, d) => lineJobsSet(s => LineJobs.recordAppDelivery(s, id, d)) });
 const lineRunner = LineRunner.makeLineRunner({ chain: chainRunner, runOnce: lineHopRun, now: () => Date.now(), newId: () => crypto.randomUUID(),
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts), label: stepTestLabel, handoffFiles: lineHandoffFiles,
   liveRuns: { add: (runId, rec) => {
@@ -7990,6 +7992,7 @@ function holdAuthority(q) {
       for (const agent of agents) {
         const cfg = sampleRunConfigFor(agent);
         if (!cfg || cfg.ok === false || (cfg.ok === undefined && cfg.configured !== true)) return { refused: 'the agent ' + agent + ' cannot run now (' + String((cfg && cfg.error) || 'no model provider is connected').slice(0, 160) + ')' };
+        if (spendWait.unread(cfg.provider)) return { refused: 'your saved spending limits could not be read. Set them again in SETTINGS › USAGE and press SAVE LIMITS' };
       }
       const lim = c.accounting.limits, spent = c.accounting.entryUsd + c.accounting.hopUsd;
       if (spent >= lim.maxUsd) return { refused: 'this job has already spent its $' + lim.maxUsd.toFixed(2) + ' limit, so nothing more can be bought for it' };
@@ -8657,13 +8660,13 @@ function loadToolsetState() {
     return out;
   } catch (_) { return {}; }   // unrecoverable -> everything enabled (fail OPEN: a broken flag never silently strips tools)
 }
-let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
-function saveToolsetState() {
+const SWITCH_NOT_SAVED = 'This could not be saved to disk, so nothing was changed. Check for free disk space, then try again.'; let toolsetDisabled = loadToolsetState();   // { capId: false } for OFF families (absent = ON)
+function saveToolsetState() {   // false = the disk still holds the old switches
   try {
     const disabled = {};
     for (const c of TOGGLEABLE_CAPS) { if (toolsetDisabled[c] === false) disabled[c] = false; }
     saveResilient(TOOLSETS_FILE, { version: 1, disabled });   // fsync-durable + .bak last-known-good
-  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); }
+  } catch (e) { console.warn('[toolsets] persist failed:', (e && e.message) || e); return false; } return true;
 }
 // the disabledCaps view resolveTools consumes: a live snapshot of OFF families (compute can never appear).
 function disabledCapsSet() {
@@ -8973,10 +8976,10 @@ if (cronWiresPairedOnLoad && !cronToolsetsRepairedOnLoad) {
   try { saveCronJobs(); console.warn('[run-wire] saved the cleared provider-only {provider, model} of ' + cronWiresPairedOnLoad + ' routine(s)'); }
   catch (e) { failNote('run-wire.routinePair.persist', e); }   // re-applied on every load until a write lands
 }
-/* W6 ONE-TIME SWEEP — on boot, collapse any accidental double-mints (jobs identical in agentId + normalized name
-   + prompt), keeping the OLDEST, logging each removal plainly. This cleans up the pre-fix duplicate "ULTRON daily
-   operating loop" pair the mint gate now prevents going forward. Only ever removes a true exact-triple dup, never
-   two deliberately-distinct routines. Persists through the SAME durable saveCronJobs so the cleanup survives. */
+/* W6 SWEEP — on boot, collapse an accidental double save (jobs identical in everything a person can choose and saved
+   within a minute of each other: mint-ledger.js sweepDuplicates), keeping the OLDEST, logging each removal plainly.
+   A schedule that differs in anything (its time, its day, its zone, its bay, its access) is somebody's own and stays.
+   Persists through the SAME durable saveCronJobs so the cleanup survives. */
 (function sweepCronDuplicatesOnBoot() {
   try {
     const { jobs: kept, removed } = mintLedger.sweepDuplicates(cronJobs);
@@ -9044,29 +9047,12 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
    is written through the SAME durable temp→fsync→rename helper (G4.2), so a crash never leaves a torn flag.
    INERT-WHEN-OFF guarantee: a user who never enables cron has no cron.armed.json (load fails closed to false),
    no SKYNET_CRON_ENABLED, so cronArmed=false at boot, no timer is armed, and the off-path is byte-identical. ---- */
-const CRON_ARMED_FILE = path.join(WORKSPACES, 'cron.armed.json');
-function loadCronArmed() {
-  // fail-closed: missing/corrupt/non-boolean -> false (an unreadable flag must never silently ARM the scheduler).
-  // Route through the resilient loader so a torn main recovers from the .bak last-known-good instead of silently
-  // disarming; a genuinely-absent file returns undefined (fresh install -> false, the inert default). A file that
-  // EXISTS but fails to parse is logged (loadResilient quarantines + warns) so a disarm-on-corrupt is never silent.
-  try {
-    if (fs.existsSync(CRON_ARMED_FILE)) {
-      const env = loadResilient(CRON_ARMED_FILE, 'cron-armed');
-      if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
-      return !!(env && env.armed === true);
-    }
-    return false;   // no file -> inert default (byte-identical to a user who never enabled cron)
-  } catch (_) { return false; }
-}
-function saveCronArmed(armed) {   // durable like the jobs file; throws on a real write failure so the route surfaces it
-  // route through the resilient writer (fsync temp→rename + snapshot the prior good value to .bak) so a torn write
-  // can be recovered on the next boot instead of silently disarming the scheduler. Same idiom as connectors/cron.jobs.
-  const intended = { version: 1, armed: armed === true };
-  const r = saveJsonVerified({ save: () => saveResilient(CRON_ARMED_FILE, intended), load: () => loadResilient(CRON_ARMED_FILE, 'cron-armed'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('cron arm durable read-back failed: ' + r.error);
-  cronArmSet = true;
-}
+const lostLists = {};   // runs / groups: when that saved list, damaged in both copies, was started anew by this process. /api/halt carries it and the bell says it once
+const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e), pause: waitSync });
+// fail-closed: a saved switch that cannot be read never silently ARMS the scheduler. It is off, .lost tells the SCHEDULES page and NEEDS YOU why
+// (12-24), and it stays so until the switch is set again. No file at all (fresh install) is off too, and says nothing.
+const armedSwitch = keptSwitch(path.join(WORKSPACES, 'cron.armed.json'), 'armed', false, 'scheduling switch');
+function saveCronArmed(armed) { armedSwitch.save(armed === true); cronArmSet = true; }   // durable; throws on a real write failure so the route surfaces it
 /* ONE ARM RULE FOR EVERY SAVE (org P16, 2026-10-14): a scheduling switch nobody ever set (no cron.armed.json, no
    SKYNET_CRON_ENABLED) is turned ON by the first saved schedule; a switch the Commander turned OFF (armed:false on disk)
    stays off — a save never overrides an explicit OFF, it says so and offers the switch. An E-STOP is never lifted here:
@@ -9074,7 +9060,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
    form and the INBOX form) and station.start_line's schedule — and (org wire AUTO-P16-1) by the agent's routine.create
    (armScheduler(true)), chat's /routine add and away builds (armWorkshopShift), so no save path re-arms a scheduler the Commander turned off. Returns true
    when THIS save turned the switch on. */
-let cronArmSet = (() => { try { return CRON_ENABLED || fs.existsSync(CRON_ARMED_FILE); } catch (_) { return false; } })();
+let cronArmSet = CRON_ENABLED || armedSwitch.set;
 function armOnSaveIfUnset() {
   if (cronArmed || cronArmSet) return false;
   saveCronArmed(true); cronArmed = true;
@@ -9088,23 +9074,10 @@ function armOnSaveIfUnset() {
 // the user's arm intent survives: halt freezes the scheduler durably (survives restart); it lifts only on an
 // explicit resume — POST /api/cron/arm (either direction: a deliberate arm write IS the resume signal) or a
 // re-write of the autonomy dial (the same "autonomy back on" signal that lifts the night-shift halt).
-const CRON_HALT_FILE = path.join(WORKSPACES, 'cron.halt.json');
-function loadCronHalted() {
-  // fail-open-to-false ONLY when the file is genuinely absent; an unreadable existing flag logs (loadResilient
-  // quarantines) and defaults false — the arm flag still gates firing, so a lost halt never invents arming.
-  try {
-    if (fs.existsSync(CRON_HALT_FILE)) {
-      const env = loadResilient(CRON_HALT_FILE, 'cron-halt');
-      return !!(env && env.halted === true);
-    }
-    return false;
-  } catch (_) { return false; }
-}
-function saveCronHalted(halted) {
-  const intended = { version: 1, halted: halted === true, at: Date.now() };
-  const r = saveJsonVerified({ save: () => saveResilient(CRON_HALT_FILE, intended), load: () => loadResilient(CRON_HALT_FILE, 'cron-halt'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('cron halt durable read-back failed: ' + r.error);
-}
+// An E-STOP whose saved state cannot be read is still an E-STOP: .lost says so (kept-switch.js), and only a person's resume ends it.
+const cronHaltSwitch = keptSwitch(path.join(WORKSPACES, 'cron.halt.json'), 'halted', true, 'E-STOP of the schedules');
+function loadCronHalted() { return cronHaltSwitch.on; }
+function saveCronHalted(halted) { cronHaltSwitch.save(halted === true, { at: Date.now() }); }
 let cronHalted = loadCronHalted();
 // a station booted while E-STOPped starts its plugins with background jobs paused (their hooks still guard)
 pluginRuntime.setJobsPaused(cronHalted);
@@ -9121,7 +9094,7 @@ function liftCronHalt() {
 }
 // the LIVE armed state: SKYNET_CRON_ENABLED (env, boot-frozen) OR the persisted runtime flag. Mutated only by
 // armCron()/disarmCron() (below) — never via process.env. GET /api/cron reports THIS so the panel is honest.
-let cronArmed = CRON_ENABLED || loadCronArmed();
+let cronArmed = CRON_ENABLED || armedSwitch.on;
 
 /* ---- G4.3: cross-process / reentrancy EXACTLY-ONCE lock. Two sidecars sharing one WORKSPACES dir (or a
    second sidecar's boot-resume reconcile racing the first's timer tick, or a CRUD save racing an advance)
@@ -9160,15 +9133,15 @@ async function withCronWrite(mutate) {
     catch (e) {
       if (cronDegraded && cronDegraded.publicationReadOnly) cronJobs = prior;
       else { try { cronJobs = loadCronJobs(); } catch (_) { cronJobs = prior; } }
-      throw e;
+      throw diskWords(e) ? Object.assign(new Error(diskWords(e)), { code: e.code }) : e;
     }
-  };   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
+  }; let why = '';   // re-read -> apply -> verified persist; a failed receipt never leaves a RAM-only mutation
   for (let i = 0; i < CRON_WRITE_RETRIES; i++) {
-    const r = cronLock.withLock(run);
+    const r = cronLock.withLock(run); why = r.why;
     if (r.ran) return;
     await _sleep(CRON_WRITE_RETRY_MS);                 // yield to the event loop (not a busy-wait) between attempts
   }
-  throw new Error('the schedules file is busy — retry after the current writer finishes');
+  throw new Error(why || 'the schedules file is busy — retry after the current writer finishes');   // why: the disk is full or refuses the write (cron-lock.js)
 }
 // validated + redacted cron telemetry -> the sidecar console AND the live station HUD (the SAME SSE bridge the
 // channel/work-item events ride). No secret is ever on a cron.* payload; redact() runs as a second backstop.
@@ -9415,7 +9388,7 @@ const routineDelivery = makeRoutineDelivery({
   redact: redact, runStore: runStore, egressReader: egressReader, transcriptStore: transcriptStore, stationBridge: stationBridge, now: () => Date.now(),
   writeDelivery: fields => TurnDelivery.write(transcriptStore, fields)   // a session's return is written here (strict, once per session and run) BEFORE the page is asked
 });
-const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), payer: cliPayer, account: p => (BillingClass.perCallRoute(getProviderProfile(p)) ? orderedAccountChain(p)[0].id : undefined), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
+const { deliverCronResult, cronPreflightConfig, cronDeliveryNote } = routineDelivery; const spendWait = require('./spend-wait.js').makeSpendWait({ admit: (kind, o) => governor.admit(kind, o), limitsLost: () => budgetLost, payer: cliPayer, account: p => (BillingClass.perCallRoute(getProviderProfile(p)) ? orderedAccountChain(p)[0].id : undefined), leased: id => cronDriver.leases.has(id), now: () => Date.now(), onError: e => failNote('cron.spend-wait', e), routes: job => require('./workflow-edit.js').crewOf(job, () => admit.getPlan()).map((id, i) => ({ agentId: id, who: stepName(id) || 'another agent', provider: (i ? runWireFor(id) : cronWireFor(job)).provider || 'openrouter' })) });   // a one-time schedule waits while the spending check would refuse it
 
 const cronDriver = makeCronDriver({
   getJobs: () => cronJobs,
@@ -9636,14 +9609,12 @@ function cronTickHealthy() {
   else LocalDay.configure((ms) => -new Date(ms).getTimezoneOffset() * 60000);
 })();
 const NIGHTSHIFT_STATE_FILE = path.join(WORKSPACES, 'nightshift.state.json');
-function loadNightshiftState() {
-  try { return nightshift.loadEnvelope(loadResilient(NIGHTSHIFT_STATE_FILE, 'nightshift'), Date.now()); }
-  catch (e) { console.warn('[nightshift] load failed:', (e && e.message) || e); return nightshift.fresh(Date.now()); }
-}
-let nightshiftState = loadNightshiftState();
+// it holds the E-STOP of away work: a saved state that cannot be read stays stopped until a person resumes (kept-switch.js)
+const nightshiftKept = keptFile({ file: NIGHTSHIFT_STATE_FILE, what: 'state of away work', valid: v => v.day != null, careful: old => nightshift.toEnvelope(nightshift.engageHalt(nightshift.loadEnvelope(old, Date.now()), Date.now()), Date.now()) });
+let nightshiftState = nightshift.loadEnvelope(nightshiftKept.value, Date.now());
 function saveNightshiftState(next) {
   const candidate = next || nightshiftState;
-  saveResilient(NIGHTSHIFT_STATE_FILE, nightshift.toEnvelope(candidate, Date.now()));
+  nightshiftKept.save(Object.assign(nightshift.toEnvelope(candidate, Date.now()), nightshiftKept.lost && nightshift.isHalted(candidate) ? { unread: true } : {}));
   nightshiftState = candidate;
   return candidate;
 }
@@ -10097,7 +10068,7 @@ function unattendedRail(now) {
 function unattendedHold(origin, ctx) {
   if (!UnattendedAdmission.isUnattended(origin)) return null;
   try {
-    const now = Date.now();
+    const now = Date.now(), unread = spendWait.unread(ctx && ctx.provider); if (unread) return Object.assign({ ok: false, why: {}, ledger: { origin: origin, hold: unread.binding } }, unread);   // saved limits that could not be read
     const provider = auxRoute((ctx && ctx.provider) || '');
     const signIn = !!provider && auxCeilingRoute(provider);
     const d = UnattendedAdmission.admit({ origin: origin, provider: provider, signIn: signIn, now: now, thresholds: UNATTENDED_LIMITS,
@@ -11117,7 +11088,7 @@ function nightshiftPrecheck() {
     let provider = null;
     try { provider = cronProviderFor({ agentId: NIGHTSHIFT_AGENT }); } catch (_) { return { ok: false, reason: 'precheck-error' }; }
     const b = governor.admit('nightshift', { providerId: provider, agentId: NIGHTSHIFT_AGENT });
-    if (b) return { ok: false, reason: b.gate === 'check' ? 'precheck-error' : b.unknown ? 'spend-unknown' : 'budget' };
+    if (b) return { ok: false, reason: b.gate === 'check' ? 'precheck-error' : b.cause === 'limits' ? 'limits-unread' : b.unknown ? 'spend-unknown' : 'budget' };
     // Check the route before spending an unattended beat.
     try {
       if (provider === 'antigravity' || !cronModelFor({ agentId: NIGHTSHIFT_AGENT }) || !cronHasCredential(provider, cronKeyFor(provider))) return { ok: false, reason: 'no-provider' };
@@ -11618,7 +11589,7 @@ function disarmCron() {
    The E-STOP still owns it: `loopsHalted` is a DURABLE stand-down (survives restart) engaged by POST /api/halt
    alongside the cron/night-shift halts, and lifted only by an explicit POST /api/loops/resume. ============= */
 const LOOPS_FILE = path.join(WORKSPACES, 'loops.json');
-const LOOPS_HALT_FILE = path.join(WORKSPACES, 'loops.halt.json');
+const loopsHaltSwitch = keptSwitch(path.join(WORKSPACES, 'loops.halt.json'), 'halted', true, 'E-STOP of the goals');
 // 20s, not cron's 60s: after the Commander rules on a candidate the next iteration should start while they are
 // still looking at the screen. A loop with nothing to do costs one gate evaluation per tick — no model call.
 // ENV() already prefixes STARNET_/SKYNET_ — pass the bare suffix, never the prefixed name.
@@ -11653,15 +11624,8 @@ function commitLoops(next) {
   loopsUnreadable = '';   // read back durably: the store is proven again
   return loopJobs;
 }
-function loadLoopsHalted() {
-  try { const raw = loadResilient(LOOPS_HALT_FILE, 'loops-halt'); return !!(raw && raw.halted); } catch (_) { return false; }
-}
-let loopsHalted = loadLoopsHalted();
-function saveLoopsHalted(v) {
-  const intended = { halted: !!v };
-  const r = saveJsonVerified({ save: () => saveResilient(LOOPS_HALT_FILE, intended), load: () => loadResilient(LOOPS_HALT_FILE, 'loops-halt'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('loop halt durable read-back failed: ' + r.error);
-}
+let loopsHalted = loopsHaltSwitch.on;
+function saveLoopsHalted(v) { loopsHaltSwitch.save(!!v); }
 
 /* loopPrecheck — the PURELY-LOCAL readiness gate, evaluated BEFORE any spend (the night shift's NS-2
    cold-leash discipline: a stand-down no model call could have avoided must cost neither money nor an
@@ -12285,7 +12249,7 @@ function loopStateSnapshot() {
       precheck: loopReadiness(l)
     }
   }));
-  const out = { loops: rows, halted: loopsHalted, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
+  const out = { loops: rows, halted: loopsHalted, haltUnread: loopsHalted && loopsHaltSwitch.lost, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
   if (loopsUnreadable) out.unreadable = loopsUnreadable;   // GH #204: only when the boot read failed (loop.list says unknown)
   return out;
 }
@@ -12682,7 +12646,7 @@ async function runQuestRefreshCycle(why, admittedProviderId) {
     await payerKnown(providerId);   // a Claude plan is not held by the dollar limits here either (integration audit 11-24)
     const blocked = governor.admit('quest-refresh', { providerId, agentId: 'station', trigger: (why === 'manual' || why === 'goal') ? 'commander' : 'background', account: '' });
     if (blocked) {
-      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.unknown
+      questRefreshNote({ ...refreshStamp, outcome: 'skipped', blocked: blocked.gate !== 'tokens', reason: blocked.gate === 'tokens' ? 'background token ceiling reached' : blocked.cause === 'limits' ? blocked.why + ' — ' + blocked.exit : blocked.unknown
         ? 'spend history is unavailable — see SETTINGS › USAGE before refreshing quests'
         : 'spending cap reached (' + blocked.scope + ') — resume spending or raise the cap before refreshing quests' });
       return;
@@ -13990,6 +13954,7 @@ const groupFiles = require('./group-run-files.js').makeGroupRunFiles({
 const groupSessions = require('./group-sessions.js').makeGroupSessions({
   fs, path, root: WORKSPACES, now: () => Date.now(), id: () => crypto.randomUUID(),
   log: message => console.warn('[groups]', message),
+  onCorrupt: (_key, file, r) => { const kept = quarantineCorrupt(file, 'groups'); if (r.status === 'corrupt') lostLists.groups = kept ? Date.now() : 0; return kept; },
   isBusy: agentId => runTable.groupBusy(agentId), holding: () => updateHolding(),   // an update waiting: queued replies stay queued
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
   validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, goneLine: groupFiles.goneLine, readFile: groupFiles.readFile,
@@ -14257,7 +14222,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
       system: raw ? personaWithNote(raw, REMOTE_NOTE) : withDossier(CRON_PERSONA + REMOTE_NOTE, dossierWithGoals()) };
   },
   // a project chat's folder, answered as handleRun answers the desk's: approved right now, with its line and house rules, or no folder and the lapsed line
-  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), ok = !!r && isBlessedRoot(r); return { root: ok ? r : '', system: (projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
+  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), trusted = !!r && isBlessedRoot(r), gone = trusted && await folderMissing(r, fsp.stat, _sleep), ok = trusted && !gone; return { root: ok ? r : '', system: (gone ? projectMissingLine(r) : projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
   // A phone run is a station run: its run-table admission owns its stop like a group-session turn, so E-STOP,
   // /api/cancel, shutdown and the reconnect snapshot all reach it. Its abort goes through the host's own stop, which owns
   // the run's controller (and so ends it on the phone as 'stopped').
@@ -15402,8 +15367,19 @@ function lineJobsStorageRefusal(code) {
     message: 'Line job storage is unconfirmed. Existing work is preserved; no further mutation is accepted until the saved state can be verified.' };
 }
 function lineJobsStorageStatus() { return lineJobsStorageIssue || { ready: true, code: 'verified' }; }
-function lineJobsReadVerified() {
-  const loaded = lineJobStore.load();
+/* A DAMAGED LIST HELD EVERY WORKFLOW FOR GOOD (12-24, r6bad-4): no run could be recorded, so none started, on any later start. The damaged files
+   are moved aside, never deleted, and the list is written anew: what this station holds of it, else its good copy, else an empty one, and that is
+   said (lostLists). A file that cannot be moved keeps the refusal. No run is started from here: what was open is gone or interrupted, never sent again. */
+function lineJobsMend(loaded) {
+  const held = lineJobsBootIds !== null;   // read in this process: the last confirmed state is in memory
+  if (!(loaded.bad || []).every(file => quarantineCorrupt(file, 'line-jobs'))) return loaded;
+  const value = lineJobsWriteVerified(held ? lineJobs : loaded.value);
+  if (!held && loaded.status !== 'recovered') lostLists.runs = Date.now();
+  return { value, status: 'ok' };
+}
+function lineJobsReadVerified(mend) {
+  let loaded = lineJobStore.load();
+  if (mend && (loaded.bad || (loaded.status === 'absent' && loaded.lost))) loaded = lineJobsMend(loaded);   // absent + lost: stopped between the move and the new list
   if ((loaded.status !== 'ok' && loaded.status !== 'absent') || (loaded.status === 'absent' && lineJobsKnownStore)) {
     const error = new Error('line-jobs: canonical storage is ' + loaded.status);
     error.code = 'ELINE_JOBS_READ'; throw error;
@@ -15425,7 +15401,7 @@ function lineJobsWriteVerified(next) {
   return readback.value;
 }
 function lineJobsRefresh() {
-  const loaded = lineJobsReadVerified();
+  const loaded = lineJobsReadVerified(true);
   lineJobs = loaded.value; // fresh canonical state before computing any mutation, including after a lost save acknowledgement
   if (lineJobsBootIds === null) lineJobsBootIds = new Set(lineJobs.jobs.filter(j => j.status === 'running' || LineJobs.entryBootPending(j)).map(j => j.id));
   if (lineJobsBootIds.size) {
@@ -15661,7 +15637,7 @@ async function handleLineJobId(req, res, gm) {
   const id = gm[1], job = LineJobs.get(lineJobs, id);
   if (!job && lineJobsStorageIssue) return respondJson(res, 503, { ok: false, error: 'Line job storage could not be verified.', storage: lineJobsStorageStatus() });
   if (!job) return respondJson(res, 404, { ok: false, error: 'no such job' });
-  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.withBill(job, id => billedRow(runStore.latest(id)))) });
+  if (req.method === 'GET' && !gm[2]) return respondJson(res, lineJobsStorageIssue ? 503 : 200, { ok: !lineJobsStorageIssue, storage: lineJobsStorageStatus(), job: withRerun(LineJobs.named(LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id))), lineReplyRows)) });
   // STOP: DELETE on the job, or POST …/stop (the same ask for a client that only posts: WORKFLOWS' STOP key on a running walk)
   const stopAsk = (req.method === 'DELETE' && !gm[2]) || (req.method === 'POST' && gm[2] === '/stop');
   if (stopAsk && req.method === 'POST') { try { await readBody(req, 1 << 12); } catch (e) { failNote('linejobs.stop.body', e); } }   // (the body of a stop says nothing)
@@ -15711,7 +15687,7 @@ async function handleLineJobId(req, res, gm) {
     try {
       const kept = lineJobsSet(state => LineJobs.note(state, id, Object.assign({}, body, { at: Date.now() })));
       if (!kept) return respondJson(res, 400, { ok: false, error: 'not a change this record keeps' });
-      return respondJson(res, 200, { ok: true, job: withRerun(kept) });
+      return respondJson(res, 200, { ok: true, job: withRerun(LineJobs.named(LineJobs.whole(kept, lineReplyRows), lineReplyRows)) });
     } catch (_) { return respondJson(res, 503, { ok: false, error: 'This note could not be confirmed durably. Read the job before retrying.', storage: lineJobsStorageStatus() }); }
   }
   return respondJson(res, 405, { ok: false, error: 'method not allowed' });
@@ -15812,6 +15788,8 @@ async function runSampleJob(readArgs) {
       return json(409, { ok: false, error: 'no provider/model is configured for headless runs — connect a provider and set a default model first.' });
     }
 
+    const lostLimits = await spendWait.started(reachedDocks.map(dk => (Pipeline.hasDockLayer(plan) ? Pipeline.dockLayer(plan).agentOfDock[dk] : dk)).filter(Boolean).map(agentId => ({ agentId, provider: runWireFor(agentId).provider || 'openrouter' })));
+    if (lostLimits) return json(409, { ok: false, error: lostLimits });
     const refusal = sampleRuns.claim(sampleInFlight, body, plan, line, reachedDocks);
     if (refusal) return json(409, { ok: false, error: refusal.error });
     // ■ STOP pressed while the line was still being checked (POST /api/routing/sample/stop): nothing runs, nothing is spent
@@ -15819,7 +15797,8 @@ async function runSampleJob(readArgs) {
     const t0 = Date.now();
     // the job is out from here: its record exists, as running (a refusal above is not a job — nothing was sent down the line)
     if (line) {
-      sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 });
+      try { sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 }); }
+      catch (e) { failNote('routing.sample.open', e); return json(503, { ok: false, unstarted: true, error: 'StarNet could not save this run, so nothing was sent. Check that the disk is not full, then run it again.' }); }
       sampleInFlight.jobId = sampleInFlight.job.id;
     }
     const streamId = sampleInFlight.streamId;
@@ -15882,7 +15861,7 @@ async function runSampleJob(readArgs) {
     if (jobId) {
       sampleInFlight.jobId = null;
     }
-    const recordedJob = jobId ? LineJobs.get(lineJobs, jobId) : null;
+    const recordedJob = jobId ? LineJobs.get(lineJobs, jobId) : null, wrote = completed && LineJobs.writer(recordedJob, lineReplyRows), wroteRow = wrote && runs.find((r, i) => i && r.runId === wrote.runId);   // delivered.writer: whose reply the result is, when it was not the last step's
     const onward = recordedJob && recordedJob.sentTo ? { sentTo: recordedJob.sentTo } : {};
     // the OUTBOX id is plan.sendTo's KEY (as pipeline.js sendRec reads it): the values carry no outboxId, so a line with
     // two OUTBOXes used to tell the lead its destinations without saying which OUTBOX hands on to which.
@@ -15920,7 +15899,7 @@ async function runSampleJob(readArgs) {
     return json(200, Object.assign({
       ok: true, sample: true, outcome: result.outcome, stop: result.stop, chatId: SAMPLE_CHAT, streamId: streamId,
       agentId: agentId || null, isTask: isTask, workitemId: workitemId || null,
-      replies: sampleReplies.slice(), runs: runs, delivered: delivered, totalUsd: totalUsd, shipped
+      replies: sampleReplies.slice(), runs: runs, delivered: wroteRow ? Object.assign({}, delivered, { writer: Object.assign({ jobId }, wroteRow) }) : delivered, totalUsd: totalUsd, shipped
     // (GitHub #122) an unapproved job is never a receipt: that is the reason, said before any other
     }, (shipped === false && unapproved) ? { shippedWhy: 'unapproved' } : shippedWhy ? { shippedWhy } : null, unapproved ? { unapproved } : null, line ? { line: line } : null, jobId ? { jobId } : null, onward));
   } finally {
@@ -16023,7 +16002,8 @@ function makeTriggerHub(hooks) {
   }));
 }
 const triggerRunner = makeTriggerRunner({
-  hasJob: id => !!LineJobs.get(lineJobs, id),
+  // the same message or mail again: its job, or (a list that was damaged and started anew no longer has it) what its run wrote in its own chat
+  hasJob: id => !!LineJobs.get(lineJobs, id) || lineReplyRows('trigger-' + String(id).replace(/^job-/, '')).length > 0,
   mailBlocked: (t, plan) => TriggerEvents.mailBlocked(plan, t.lineId, id => (sampleRunConfigFor(id) || {}).provider),
   lineRunner,
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
@@ -16459,8 +16439,8 @@ async function handleRoutingImprove(req, res) {
 async function handleRoutingFixSuggest(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body = {};
-  try { const raw = await readBody(req, 1 << 17); body = raw && raw.trim() ? (JSON.parse(raw) || {}) : {}; }
-  catch (_) { return json(400, { ok: false, error: 'bad json' }); }
+  try { const raw = await readBody(req, 1 << 18); body = raw && raw.trim() ? (JSON.parse(raw) || {}) : {}; }
+  catch (_) { return json(400, { ok: false, error: 'The station could not read this, so nobody was asked. Your words are still here. Try again.' }); }
   const input = LineFix.normalizeInput(body);
   if (!input.ok) return json(400, { ok: false, error: input.error });
   // NEEDS CHANGES on a WORKFLOWS job is the Commander's dislike of its result: it persists as taste on the agent whose reply came
@@ -16468,7 +16448,7 @@ async function handleRoutingFixSuggest(req, res) {
   let feedbackMemory = null;
   const jobId = String(body.jobId || '');
   if (LineJobs.isId(jobId)) {
-    const job = LineJobs.get(lineJobs, jobId), last = job && (job.runs || [])[0];
+    const job = LineJobs.get(lineJobs, jobId), last = job && (LineJobs.writer(job, lineReplyRows) || (job.runs || [])[0]);
     if (last && last.runId) feedbackMemory = await recordFeedbackMemory({ agentId: last.agentId || 'agent', runId: last.runId, verdict: 'miss', words: String(body.complaint || ''), directive: job.text || '' });
   }
   const fm = feedbackMemory ? { feedbackMemory } : null;
@@ -16715,7 +16695,7 @@ function handleBudgetStatus(req, res) {
     },
     effective: effectiveLimitsStatus(),
     pools: governor.caps, agentsAtCap: known ? budget.agentsAtCap(ledger.agentIds(), now) : [],   // the governor's own {agent,day,global} view, kept honestly; and who used up PER AGENT
-    saved: Object.assign({}, budgetOverrides),        // only the keys the user explicitly saved
+    saved: Object.assign({}, budgetOverrides), capsLost: budgetLost,   // only the keys the user explicitly saved; and whether some were saved that no copy can give back
     envDefaults: { perRun: BUDGET_CAPS.perRun, perAgent: BUDGET_CAPS.perAgent, perDay: BUDGET_CAPS.perDay, global: BUDGET_CAPS.global },
     perRun: effectiveCaps.perRun,                     // back-compat: pre-existing flat field kept
     // Issue #53: the default a StarNet-credit run reserves (and stops at) while PER RUN is 0. Null on a station with
@@ -17497,8 +17477,8 @@ function prepareConnectorImport(rows) {
 }
 
 /* POST /api/config/import { envelope, only?: [names] } -> validate + APPLY to the server-side stores, live.
-   Returns { ok, applied:[names], secretsNeeded:[...], notes:[...], browser:{settings,autonomy,notifyPrefs} } so
-   the app can (a) surface re-enter-your-key states and (b) restore its own localStorage slices. Additive/durable:
+   Returns { ok, applied:[names], secretsNeeded:[...], notes:[...], browser:{settings,autonomy,notifyPrefs,roster} } so
+   the app can (a) surface re-enter-your-key states and (b) restore its own localStorage slices and the crew. Additive/durable:
    each store's own save path runs, so nothing bypasses the .bak/fsync discipline. */
 async function handleConfigImport(req, res) {
   const json = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -17541,21 +17521,8 @@ async function handleConfigImport(req, res) {
     if (!saveFallbackChain(models)) return json(500, { ok: false, error: 'Not imported: the station could not write the fallback models. Check free disk space and import again.', applied });
     applied.push('fallback');
   }
-  if (want('roster') && Array.isArray(sec.roster)) {
-    // MERGE over the live roster: an imported entry updates/adds metadata but preserves the live system prompt
-    // (never in the export). A roster with no live match is added with an empty system (re-woken later).
-    for (const a of sec.roster) {
-      const cur = agentRoster.get(a.agentId) || { system: '', name: a.agentId, model: null, provider: null, role: '', approvalMode: 'ask' };
-      const next = Object.assign({}, cur, {
-        name: a.name || cur.name, model: a.model || cur.model,
-        provider: a.provider ? normalizeProviderId(a.provider) : cur.provider, role: a.role || cur.role
-      });
-      // FULL ACCESS IS LOCKED ON (owner decision 2026-11-19): an import that changes a Full Access agent's model or
-      // provider leaves it at Full Access (0.15.2 and 0.15.3 dropped it to ask-first)
-      agentRoster.set(a.agentId, next);
-    }
-    saveAgentRoster(); applied.push('roster');
-  }
+  // THE CREW IS THE PAGE'S (12-24): agentRoster is its copy, pushed whole, so rows merged in here were gone at the next push while `applied`
+  // counted them. They go back to the app with the browser slices below; Backup.restoreCrew puts them on the crew and says what came.
   if (want('dossier') && sec.dossier) {
     // a restored backup is a write like any other: admitted by the runs its block was learned from (an old backup that names none is incomplete)
     const verdict = commanderDossier.offer(sec.dossier.block || '', sec.dossier);
@@ -17599,6 +17566,7 @@ async function handleConfigImport(req, res) {
   if (want('settings') && sec.settings) browser.settings = sec.settings;
   if (want('autonomy') && sec.autonomy) browser.autonomy = sec.autonomy;
   if (want('notifyPrefs') && sec.notifyPrefs) browser.notifyPrefs = sec.notifyPrefs;
+  if (want('roster') && sec.roster) browser.roster = sec.roster;
 
   return json(200, { ok: true, applied, secretsNeeded: effectiveSecretsNeeded, notes: (parsed.notes || []).concat(importNotes), browser });
 }
@@ -17655,7 +17623,7 @@ async function handleConfigReset(req, res) {
 const RUNTIME_KNOB_DEFS = limitsRegistry.definitions('runtime');
 function saveRuntimeKnobs(next) {
   const saved = saveJsonVerified({
-    save: () => saveResilient(RUNTIME_KNOBS_FILE, { version: 1, knobs: next }),
+    save: () => { for (let copy = 0; copy < 2; copy++) saveResilient(RUNTIME_KNOBS_FILE, { version: 1, knobs: next }); },   // twice: the backup then holds these same limits too, not the ones before them
     load: () => JSON.parse(fs.readFileSync(RUNTIME_KNOBS_FILE, 'utf8')),
     proof: value => {
       if (!value || value.version !== 1) return false;
@@ -17865,7 +17833,7 @@ function deskWords(action, d) {
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
-      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in schedules, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
+      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in schedules, away jobs and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
     // review2 #9: the away workshop is a standing unattended write grant, asked like the station-wide one below
     case 'toolset-on': return { title: 'StarNet — turn a toolset back on', verb: 'Turn it on',
       summary: 'Turn the ' + (o.label || 'toolset') + ' toolset back on?\n\nEvery agent can use its tools again'
@@ -17876,19 +17844,19 @@ function deskWords(action, d) {
     case 'budget-raise': return { title: 'StarNet — raise ' + (o.count === 1 ? 'a spending limit' : 'spending limits'),
       verb: o.via === 'import' ? 'Restore the backup' : o.via === 'reset' ? 'Reset the limits' : o.count === 1 ? 'Raise the limit' : 'Raise the limits',
       summary: (o.via === 'import' ? 'This backup raises your spending limits:' : o.via === 'reset' ? 'Resetting your spending limits to their defaults raises them:' : 'Raise your spending limits?')
-        + '\n' + o.lines + '\n\nYour agents, schedules and the night shift can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
+        + '\n' + o.lines + '\n\nYour agents, schedules and away jobs can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
     case 'budget-resume': return { title: 'StarNet — keep spending', verb: 'Resume spending',
-      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, schedules and the night shift can spend it, with nobody watching.' };
+      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, schedules and away jobs can spend it, with nobody watching.' };
     case 'budget-settle': return { title: 'StarNet — settle an unknown charge', verb: 'Settle it',
       summary: 'Book ' + o.what + ' at ' + o.usd + '?'
         + (o.below ? '\n\nThat is less than the ' + o.floor + ' StarNet counts it at until it is settled, so your spending limits get ' + o.room + ' more room.' : '')
         + (o.last ? '\n\nIt is the last charge StarNet does not know: limits you chose stop refusing paid calls, and schedules and other work nobody watches start again.' : '')
         + '\n\nBook only what was really charged (your provider dashboard, or Recent Activity in the StarNet store).' };
     case 'grant': if (o.workshop) return o.dial
-      ? { title: 'StarNet — let the night shift build', verb: 'Raise the dial',
-        summary: 'Raise the autonomy dial to building?\n\nThat also lets ' + who + ' build from its away queue while you are away: it writes files in its own workspace with nobody watching, within the dial\'s daily leash. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD.' }
-      : { title: 'StarNet — build while you are away', verb: 'Turn on',
-        summary: 'Let ' + who + ' build from its away queue while you are away?\n\nIt writes files in its own workspace with nobody watching, and its build shift runs on a schedule and spends from your budget. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD. Turn it off any time.' };
+      ? { title: 'StarNet — small jobs while you are away', verb: 'Allow it',
+        summary: 'Let ' + who + ' do small jobs while you are away?\n\nIt writes files in its own workspace with nobody watching, up to the number of jobs a day you set in SETTINGS › AUTONOMY. Each one waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD.' }
+      : { title: 'StarNet — away jobs', verb: 'Turn on',
+        summary: 'Let ' + who + ' work on its away jobs while you are away?\n\nIt writes files in its own workspace with nobody watching. The jobs run on a schedule and spend from your budget. Each one waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD. Turn it off any time.' };
       return { title: 'StarNet — pre-approve a permission', verb: 'Pre-approve',
       summary: 'Let every agent use "' + o.key + '" without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'grant-import': if (o.spend) return { title: 'StarNet — restore permissions and limits', verb: 'Restore the backup',
@@ -18319,8 +18287,8 @@ async function handleToolsetToggle(req, res) {
     if (!deskGate(req, res, 'toolset-on', id, { label: String(row.label || id), tools: (row.tools || []).slice(0, 8).join(', '),
       more: Math.max(0, (row.tools || []).length - 8) })) return;
   }
-  if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
-  saveToolsetState();   // durable; the in-memory map is already live for the next resolveTools call
+  const was = Object.assign({}, toolsetDisabled); if (body.enabled) delete toolsetDisabled[id]; else toolsetDisabled[id] = false;   // sparse: only OFF is persisted
+  if (!saveToolsetState()) { toolsetDisabled = was; return json(500, { error: SWITCH_NOT_SAVED }); }   // durable, and live for the next resolveTools call; a switch the disk did not take is not switched
   return json(200, { ok: true, id, enabled: body.enabled });
 }
 
@@ -18538,20 +18506,20 @@ function connectorSignInUnavailable(entry) {
 // parse a user-supplied schedule string into a stored schedule, or throw a 400-able Error. Rejects an
 // unparseable string (including impossible cron dates, AND an invalid IANA tz) before it can be persisted —
 // a typo'd tz fails the parse rather than silently firing on UTC (G4.1).
-function parseCronScheduleOr400(str, now, tz) {
+function parseCronScheduleOr400(str, now, tz, byAgent) {
   const opts = (tz != null && tz !== '') ? { tz: String(tz), defaultTz: CRON_HOST_TZ } : { defaultTz: CRON_HOST_TZ };
   const sched = cron.parseSchedule(String(str == null ? '' : str), now, opts);
   if (!sched) {
     const why = (opts && opts.tz != null && !cron.isValidTz(opts.tz))
       ? ('unknown timezone "' + opts.tz + '" — use an IANA zone like America/New_York')
       : /\bevery other\b|\bbi-?weekly\b|\bfortnight|\bevery (?:2|two|3|three|4|four) weeks\b|\btwice a month\b/i.test(String(str || ''))
-      ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am"), and tell the Commander which you chose'
-      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\" or a cron like \"0 9 * * *\"";
+      ? 'every other week cannot be scheduled — use one weekday ("mondays at 10am") or two dates a month ("the 1st and 15th of every month at 10am")' + (byAgent ? ', and tell the Commander which you chose' : '')
+      : "couldn't read that schedule — try \"every day at 9am\", \"weekdays at 8:30am\", \"mondays at 6pm\", \"tomorrow at 9am\", \"every 30m\", \"in 2h\", a date with its time like \"2027-01-15 09:00\", or a cron like \"0 9 * * *\"" + (cron.ZONE_WORD.test(String(str || '')) ? '. Leave the time zone out: the time is read in ' + (tz || CRON_HOST_TZ) : '');
     const e = new Error(why); e.code = 400; throw e;
   }
   // a one-shot in the PAST is not a schedule: stored, it fires on the very next tick (sweep/autonomy 2026-10-20)
   if (sched.kind === 'once' && Number(sched.runAt) < Number(now) - 60000) {
-    const e = new Error('that time already passed (' + new Date(sched.runAt).toISOString() + ') — a one-shot in the past would run the moment it is saved; give a future time, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
+    const e = new Error('that time already passed. Pick a later one, e.g. "tomorrow at 9am" or "in 2h"'); e.code = 400; throw e;
   }
   return sched;
 }
@@ -18574,7 +18542,7 @@ function schedulerState() {
   return SchedulerState.schedulerState({ enabled: cronArmed, halted: cronHalted, degraded: cronDegraded, jobs: cronJobs, waits: typeof routineWaits === 'function' ? routineWaits : null, again: job => cronDriver.leases.has(job.id) ? null : cron.claimEndsAt(job, { maxRunMs: CRON_MAX_RUN_MS, heartbeatStaleMs: CRON_HEARTBEAT_STALE_MS }) });
 }
 
-const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
+const routineName = require('./workflow-edit.js').shownNames(() => admit.getPlan(), () => admit.getStation()); const routineStepWords = require('./workflow-edit.js').stepWords;   // a workflow's schedule goes by the workflow's name, and says when it waits for a review of its steps
 function cronStateSnapshot(now) {
   now = Number(now) || Date.now();
   // TICKER HEALTH (additive, 2026-07-15 audit): armed alone can't prove ticks are completing. `healthy`
@@ -18603,7 +18571,7 @@ function cronStateSnapshot(now) {
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
   // OFF (a save keeps it off); armSet:false is a switch never set (the first save turns it on)
-  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, tickMs: CRON_TICK_MS, health: health,
+  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, ...(!cronArmed && typeof armedSwitch !== 'undefined' && armedSwitch.lost ? { switchUnread: true } : {}), ...(cronHalted && typeof cronHaltSwitch !== 'undefined' && cronHaltSwitch.lost ? { haltUnread: true } : {}), tickMs: CRON_TICK_MS, health: health,
     degraded: cronDegraded ? { quarantinePath: cronDegraded.quarantinePath, since: cronDegraded.since,
       ...(cronDegraded.publicationReadOnly ? { readOnly: true, reason: cronDegraded.reason } : {}) } : null,
     maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
@@ -18787,7 +18755,7 @@ function handleStateSnapshot(req, res, storageReady) {
         // worker's ask also outlives its lead's turn: it carries what a reloaded page needs to file and answer it
         // (the conversation, what it asks for) — the same fields its permission.prompt carried (askHuman)
         const row = { runId: runId, agentId: (ask && ask.workerAgentId) || agentId, promptId: promptId };
-        if (ask && ask.tool) row.tool = ask.tool;   // additive: a reloaded floor words a question (brief.ask) as one, not an approval
+        if (ask && ask.tool) row.tool = ask.tool; if (ask && ask.tool === 'brief.ask' && meta && meta.streamId) Object.assign(row, { argsSummary: ask.argsSummary, streamId: meta.streamId, leadAgentId: agentId, workerAgentId: ask.workerAgentId, workerRunId: ask.workerRunId, workerStreamId: ask.workerStreamId });   // a question: another window of the station shows and answers it. additive: a reloaded floor words a question (brief.ask) as one, not an approval
         // additive (2026-11-28): when the fail-closed timer denies it unanswered — the waiter's own deadline (consentwait.js),
         // an ack's one extension included — on this snapshot's clock (ts): the HUD counts down to it, never to a default
         if (f && Number.isFinite(f.deadlineAt)) row.deadlineAt = f.deadlineAt;
@@ -18890,7 +18858,7 @@ function handleCronDegradedClear(req, res) {
           }
           cronJobs = cronOpenAuthority(primary.value, validated.jobs);   // review 4a: checked like any load
         });
-        if (!checked.ran) return json(409, { error: 'The schedules file is busy; retry the confirmation' });
+        if (!checked.ran) return json(409, { error: checked.why || 'The schedules file is busy; retry the confirmation' });
       } catch (error) { holdCronPublication(error); return json(409, { error: (error && error.message) || 'The saved schedule publication is still unavailable' }); }
       cronDegraded = null;
       cronHealth.lastTickError = null;
@@ -18928,11 +18896,11 @@ function handleCronHistory(req, res) {
       // a fire reads the outcome its record settled (review 5.2): a line a reviewer held ends its entry run 'succeeded' — its receipt, which
       // a later config block or unfireable mark never clears (review 6.1), kept per fire so its routine's next fire never does (6.2: fireOf)
       const fire = cronStore.fireOf(job, r.runId), byFire = !!(fire && fire.outcome);
-      out.push({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
+      out.push(Object.assign({ runId: r.runId, at: r.endedAt || r.ts || 0, startedAt: r.startedAt || 0, durationMs: r.durationMs || 0,
         reason: r.reason, usd: r.usd || 0, spendUnknown: !!r.spendUnknown, unmetered: !!billedRow(r).unmetered, toolsOk: r.toolsOk || 0, streamId: r.streamId || '',
         error: withRerun.row(r).error || '', artifacts: (r.artifacts || []).length,
         // TYPED OUTCOMES: the row's outcome code — the RUN HISTORY line reads it (RunOutcome.ofRow), never `reason` alone
-        outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true });
+        outcome: (byFire ? fire.outcome : r.outcome) || '', failureCode: (byFire ? fire.failureCode : r.failureCode) || '', clarifying: r.clarifying === true }, job.runsLine === true ? LineJobs.ofFire(lineJobs, r.runId, x => billedRow(runStore.latest(x))) : null));
     }
     return json(200, { ok: true, id, runs: out });
   } catch (e) { return json(200, { ok: false, error: 'could not read the history of this schedule' }); }
@@ -19036,8 +19004,8 @@ async function createCronJobFromSpec(body, opts) {
     const scan = cronGuard.scanRoutinePrompt(body.prompt);
     if (!scan.ok) return out(400, { error: scan.error, blocked: scan.patternId });
   }
-  let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz); } catch (e) { return out(e.code || 400, { error: e.message }); }
-  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz, !(opts && (opts.commander || opts.person))); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); } const closed = body.runsLine === true && require('./workflow-edit.js').closedTo(body, () => saveStore.loadState('agent')); if (closed) return out(409, { error: closed });
   let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return out(e.code || 400, { error: e.message }); }
   try {
     body.skills = cronStringList(body.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
@@ -19061,28 +19029,28 @@ async function createCronJobFromSpec(body, opts) {
     if (mode.indexOf('targets:') === 0) for (const target of mode.slice(8).split(',').map(s => s.trim()).filter(Boolean)) if (!channelStore.getChatRecord(target)) throw new Error('unknown chat target ' + target);
     if (mode === 'all') { const map = channelStore.loadChatMap(); body.deliver = 'targets:' + Object.keys((map && map.chats) || {}).slice(0, 16).join(','); }
   } catch (e) { return out(400, { error: (e && e.message) || String(e) }); }
-  // W6 MINT GATE — server is the authority. If this agent already has a routine with the same (or near-same)
-  // name, return the EXISTING job with a plain anti-retry message instead of minting a second one. Same guard
-  // as routine.create so every create path funnels through it.
+  // W6 MINT GATE, for what an AGENT makes (station.start_line): a routine of the same (or near-same) name at the same
+  // time, bay and workflow is returned instead of minting a second one. A schedule a PERSON saves is never refused for
+  // its words (12-24: "sales report for Paris" read as "sales report for Berlin"): only the same press twice is one.
   // An APP's refresh routine is exempt: the app owns exactly one (sidecar/apps.js replaces it itself), and the
   // near-name match would hand "App: Tech News" the routine of "App: News" — then deleting one app deletes the other's.
-  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name);
-  if (gate.dup) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
+  const id = (opts && opts.commander === true && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(body.requestId || ''))) ? String(body.requestId) : crypto.randomUUID();   // the form's own id for THIS save: pressed again after a lost answer, it finds the schedule it already made
+  const gate = (body.meta && body.meta.appId) ? {} : mintGate(agentId, body.name, { schedule, prompt: body.prompt, origin: body.origin, dockId: body.dockId, runsLine: body.runsLine });
+  if (gate.dup && !(opts && (opts.commander === true || opts.person === true))) return out(200, { ok: true, duplicate: true, job: gate.dup, message: mintLedger.ANTI_RETRY });
   /* A DELETED NAME IS THE AGENT'S TO LEAVE ALONE, NOT THE COMMANDER'S (routine-deps, 2026-11-30): the declined mark stops the
      agent that made a routine re-minting the one the Commander deleted. It also refused the Commander's own replacement
      under that name, from the very form they deleted it in. POST /api/cron says commander:true; every other caller of this
      path (an app's refresh routine, /routine add, a line's schedule) keeps the refusal. */
   if (gate.reason === 'declined' && !(opts && opts.commander === true)) return out(200, { ok: false, declined: true, message: mintLedger.ANTI_RETRY });
-  const id = crypto.randomUUID();
   let takeoverDuplicate = null;
   try {
     // G4.3: re-read-modify-write UNDER the cron lock so a concurrent advance/CRUD save is not clobbered.
     await withCronWrite(jobs => {
       if (widgetId && (widgetsDeleting.has(widgetId) || !widgetTools.list().some(w => w.id === widgetId && w.config))) throw new Error('Widget was removed before scheduling completed.');
       if (widgetId) { const existing = jobs.find(j => j.meta?.widgetId === widgetId); if (existing) { takeoverDuplicate = existing; return jobs; } }
-      takeoverDuplicate = takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId);
+      takeoverDuplicate = jobs.find(j => j.id === id) || (takeoverId && jobs.find(j => j.meta && j.meta.workflowTakeoverId === takeoverId));
       if (takeoverDuplicate) return jobs;
-      return cronStore.createJob(jobs, {
+      const next = cronStore.createJob(jobs, {
       id: id, name: body.name, prompt: body.prompt, schedule: schedule,
       agentId: agentId, model: body.model, provider: provider, deliver: body.deliver,
       enabled: body.enabled, repeat: body.repeat,
@@ -19111,7 +19079,7 @@ async function createCronJobFromSpec(body, opts) {
       // R3: pass through the caller-supplied provenance bag ({ recipeId } from MAKE ROUTINE). cron-store normMeta
       // keeps only a plain object; absent → null. Additive — no existing caller sends it and old jobs load fine.
       meta: body.meta
-    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ });
+    }, { id: id, now: Date.now(), defaultTz: CRON_HOST_TZ }); takeoverDuplicate = mintLedger.twinOf(cronStore.getJob(next, id), jobs); return takeoverDuplicate ? jobs : next;
     });
   } catch (e) { return out(500, { error: 'could not save the schedule: ' + ((e && e.message) || e) }); }
   if (takeoverDuplicate) return out(200, { ok: true, duplicate: true, job: takeoverDuplicate });
@@ -19301,13 +19269,13 @@ function handleCronPreview(req, res) {
 function cronPreviewOf(scheduleStr, tzIn) {
   const now = Date.now();
   let sched; try { sched = parseCronScheduleOr400(scheduleStr, now, tzIn); } catch (e) { return { ok: false, status: e.code || 400, error: e.message }; }
-  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms (UTC display).
-  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : 'UTC';
+  // a cron schedule resolves under its own tz, else the host tz; interval/once are absolute-ms, told in the clock the asker reads.
+  const tz = sched.kind === 'cron' ? cron._internals.tzFor(sched, CRON_HOST_TZ) : tzIn ? String(tzIn) : CRON_HOST_TZ;
   const localFmt = (ms) => {
     try {
       return new Intl.DateTimeFormat('en-US', {
         timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true,
-        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short'
+        weekday: 'short', month: 'short', day: 'numeric', timeZoneName: 'short', year: ms - now > 300 * 86400000 ? 'numeric' : undefined
       }).format(ms);
     } catch (_) { return cron._internals.iso(ms); }
   };
@@ -19506,7 +19474,7 @@ async function handleCronRun(req, res) {
       initialTaint: !!(job.contextFrom && job.contextFrom.length)
     });
   } catch (e) {
-    state.errMsg = state.errMsg || ('sidecar failure: ' + ((e && e.message) || e));   // runOnce's belt already ended the run on this stream (run-table S2)
+    state.errMsg = state.errMsg || thrownWords(e);   // runOnce's belt already ended the run on this stream (run-table S2)
   } finally {
     // A terminal event is authoritative. Cancellation, refusal, budget exhaustion, and iteration limits can
     // end without agent.run.error; treating "no error event" as success would publish partial output and stamp
@@ -20101,7 +20069,7 @@ async function armWorkshopShift(agentId) {
   const jobId = crypto.randomUUID();
   try {
     await withCronWrite(jobs => cronStore.createJob(jobs, {
-      id: jobId, name: 'Away workshop — ' + id, prompt: WORKSHOP_MARK, schedule: schedule,
+      id: jobId, name: 'Away jobs — ' + id, prompt: WORKSHOP_MARK, schedule: schedule,
       agentId: id, enabled: true, meta: { workshop: true }
     }, { id: jobId, now: Date.now(), defaultTz: CRON_HOST_TZ }));
   } catch (e) { console.warn('[workshop] arm routine failed:', (e && e.message) || e); return false; }
@@ -20271,7 +20239,7 @@ async function deliverableRows() {
       id: 'line:' + job.id, agentId: (last && last.agentId) || '', runId: (last && last.runId) || '', jobId: job.id, line: job.line,
       title: ((job.name ? job.name + ' — ' : '') + (ask || 'workflow job')).slice(0, 120), source: 'workflow',
       status: job.status === 'delivered' || RunOutcome.lineTested(job) ? 'produced' : (job.status === 'stopped' ? 'stopped' : 'failed'), tested: RunOutcome.lineTested(job), kind: 'workflow',   // a stopped job is no failure (review r7), and neither is a test that finished
-      summary: LineJobs.glance(output, 220), output: output, authored: false, ask: String(job.text || ''),
+      summary: LineJobs.glance(output, 220), output: LineJobs.whole(job).output, authored: false, ask: String(job.text || ''),
       files: [], createdAt: job.endedAt || job.startedAt || 0, updatedAt: job.endedAt || job.startedAt || 0,
       actions: { open: false, keep: false, discard: false }
     };
@@ -21208,7 +21176,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     scheduler: () => schedulerState(),
     preview: (str) => cronPreviewOf(str, null),
     create: async (spec) => {
-      const r = await createCronJobFromSpec(spec);
+      const r = await createCronJobFromSpec(spec, { person: true });
       const b = r.body || {};
       if (r.status !== 200) return { ok: false, error: b.error || 'the station refused that schedule' };
       /* ONE ARM RULE (org wire AUTO-P16-1): /routine add is a save like the SCHEDULES form's — a switch nobody ever set is
@@ -21263,7 +21231,7 @@ const slashActions = slashActionsMod.makeSlashActions({
     queue: async (agentId, text) => {
       const item = { id: crypto.randomUUID(), title: String(text || '').slice(0, 200), detail: '', source: 'queued' };
       let r; try { r = await workshopStore.queue(agentId, item, Date.now()); } catch (e) { return { ok: false, error: 'could not queue that' }; }
-      if (r.reason === 'duplicate') return { ok: false, error: 'that is already on the build list' };
+      if (r.reason === 'duplicate') return { ok: false, error: 'that is already one of its away jobs' };
       if (r.reason === 'discarded') return { ok: false, error: 'that work was discarded before and will not be rebuilt' };
       return { ok: true, granted: workshopOf(agentId) };
     },
@@ -21473,7 +21441,7 @@ async function runSlashForChannel(input, ctx) {
   // plainly rather than returning an empty reply that reads like a failure.
   if (out.directive.type !== 'server') return { ok: false, text: 'That command only works in the StarNet desktop app.' };
   // review2 #9: a chat cannot confirm at the desk, so it cannot turn on the away workshop ("/away off" still works)
-  if (slashAwayGrant(out.directive, agentId)) return { ok: false, text: 'Turning on "build while away" is confirmed in the StarNet window: turn it on there (/away on in the desktop app, or the agent\'s settings).' };
+  if (slashAwayGrant(out.directive, agentId)) return { ok: false, text: 'Turning on away jobs is confirmed in the StarNet window: turn it on there (/away on in the desktop app, or the agent\'s settings).' };
   let r;
   // the chat a messaging hub ran this from (hub.js: { channel, chatId, threadId }) — /routine add delivers there
   const dOrigin = (ctx.deliveryOrigin && typeof ctx.deliveryOrigin === 'object' && ctx.deliveryOrigin.channel && ctx.deliveryOrigin.chatId) ? ctx.deliveryOrigin : null;
@@ -21626,9 +21594,9 @@ async function handleRun(req, res) {
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
   // access the grant layer can't prove. The line rides `system` so it reaches every provider identically.
   const projectRootRaw = (body && typeof body.projectRoot === 'string') ? body.projectRoot.trim().slice(0, 4096) : '';
-  const projectBlessed = !!(projectRootRaw && isBlessedRoot(projectRootRaw));
+  const projectTrusted = !!(projectRootRaw && isBlessedRoot(projectRootRaw)), projectMissing = projectTrusted && await folderMissing(projectRootRaw, fsp.stat, _sleep), projectBlessed = projectTrusted && !projectMissing;   // a trusted folder that was deleted: nobody works there, and the run is told so
   // an anchor the grant layer no longer backs says so (projectLapsedLine) instead of silently writing elsewhere (#60)
-  const projectLine = projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
+  const projectLine = projectMissing ? projectMissingLine(projectRootRaw) : projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
   // ...and the project's OWN house rules, on the same grant. Read ONCE here, before the run, so the text is
   // byte-stable for the whole run and never shifts the cached system prefix mid-stream (providers/anthropic.js).
   let projectRules = '';
@@ -22338,7 +22306,7 @@ async function runOnceCore(o) {
     const crews = !!line && ((line.agents || []).includes(o.agentId) || admit.docksOf(String(o.agentId)).some(d => admit.lineOfDock(d) === workflowLine));
     if (!crews) throw new Error('The workflow changed before this stage could run.');
     if (line.projectRoot) {
-      const root = cronCanonicalWorkdir(line.projectRoot);
+      let root; try { root = cronCanonicalWorkdir(line.projectRoot); } catch (e) { throw workdirLapsedError('workflow', e, line.projectRoot); }
       o = { ...o, workdir: root, projectRoot: root };
     }
   }
@@ -22389,7 +22357,7 @@ async function runOnceCore(o) {
   if (o.workdir) {
     let cronRoot;
     try { cronRoot = cronCanonicalWorkdir(o.workdir); }   // re-check at every fire; revocation is immediate
-    catch (e) { throw workdirLapsedError(o.trigger, e); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
+    catch (e) { throw workdirLapsedError(o.cronJobId ? 'schedule' : o.trigger, e, o.workdir); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
     let rules = '';
     try { rules = (await projectInstructions.load(cronRoot, true)).text || ''; } catch (_) {}
     system = String(system || '') + '\n' + projectScopeLine(cronRoot, true) + rules;
@@ -23575,11 +23543,11 @@ async function runOnceCore(o) {
       }
       // W6 MINT GATE (server authority): the target agent already runs this (or a near-identical) routine → do NOT
       // mint a second. Return the EXISTING job flagged `_duplicate` so the tool answers with the anti-retry line.
-      const gate = mintGate(spec.agentId, spec.name);
+      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone, true);
+      const gate = mintGate(spec.agentId, spec.name, { schedule, prompt: spec.prompt, origin: spec.origin });
       if (gate.dup) return Object.assign({}, gate.dup, { _duplicate: true });
       if (gate.reason === 'declined') return { _declined: true, name: spec.name };
       const id = crypto.randomUUID();
-      const schedule = parseCronScheduleOr400(spec.schedule, Date.now(), spec.timezone);
       if (String(spec.deliver || 'local').trim() === 'local' && spec.attachToSession && !(spec.origin && (spec.origin.sessionId || spec.origin.streamId))) throw new Error('follow-up needs a captured session origin');
       const skillRefs = cronStringList(spec.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
       for (const ref of skillRefs) if (!skillStore.view(spec.agentId, ref, { bump: false })) throw new Error('unknown runtime skill "' + ref + '" for ' + spec.agentId);
@@ -23633,7 +23601,7 @@ async function runOnceCore(o) {
       // The schedule STRING is parsed through the one shared parser (never a second implementation — "when does
       // this run" is exactly what a user trusts us on), carrying the optional tz the tool passed alongside it.
       if (Object.prototype.hasOwnProperty.call(patch, 'schedule')) {
-        next.schedule = parseCronScheduleOr400(patch.schedule, Date.now(), patch.timezone);
+        next.schedule = parseCronScheduleOr400(patch.schedule, Date.now(), patch.timezone, true);
       }
       let grantsCleared = [];
       await withCronWrite(jobs => {
@@ -24900,7 +24868,7 @@ async function runOnceCore(o) {
       try {
         const mutating = !!(liveTool && liveTool.scope !== 'read');
         runJournal.toolIntent(runId, {
-          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}',
+          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}', folder: executionEnvironment.backendIdFor(agentId) === 'ssh' ? '' : RunPaths.rootOf(ctx) || path.join(WORKSPACES, String(agentId)),   // folder: where its relative path lands
           replayFingerprint: RunRecovery.replayFingerprint(c.name, c.argsRaw || '{}'),
           mutating, boundaryModel: DISPATCH_BOUNDARY_MODEL
         });
@@ -25682,7 +25650,7 @@ async function runOnceCore(o) {
      threads, recent activity and TRACK RECORD it used to carry in its system prompt ride this run's <run_context> note,
      so that prompt (and the Codex cache route hashed from it) is byte-identical from one run to the next. A run with a
      Task Brief already carries the same evidence inside its brief block, so it never gets a second copy. */
-  let stationEvidenceBlock = '';
+  let stationEvidenceBlock = '', appRequestBlock = internal || grantedRun ? '' : await appRequestNote(apps, recentUserTexts(messages, 200)).catch(e => { failNote('run.appRequest', e); return ''; });   // an app asked for in APPS: how it is built
   if (o.stationEvidence === true && !internal && !taskBrief && !grantedRun) {
     try { const t = stationEvidenceNote(); if (t) stationEvidenceBlock = '\n\n' + t; } catch (e) { failNote('run.stationEvidence', e); }
   }
@@ -25702,11 +25670,11 @@ async function runOnceCore(o) {
   const delegatedBlock = (!grantedRun && typeof o.delegatedContext === 'string' && o.delegatedContext.trim()) ? '\n\n' + PromptScrub.scrubStored(o.delegatedContext.trim()) : '';
   // the crew call is NOT a run-context block: it trails the Commander's words as its own <crew_call> note (below)
   // (with STARNET_SLIM_NOTE on, runtimeSkillBlock, runtimeBlock and questsBlock are here without their constant paragraphs: THE SLIM NOTE, above)
-  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + runtimeBlock;
+  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + appRequestBlock + runtimeBlock;
   const taskSystem = stablePrefix
     ? FinishLine.append(cacheSystemPrefix + serviceKeysBlock + taskDoctrine + journeyBlock + deliverableNote, { isTask, internal, tools: resolved.tools, restated: howToWorkLean })
     : FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + handedFilesBlock + stationEvidenceBlock + runtimeSkillBlock
-      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock
+      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + appRequestBlock + journeyBlock
       + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });   // STABLE_PREFIX=0: the per-run blocks get the run_context belt
   const sys = internal
     ? (String(system || '') + evidenceBlock + delegatedBlock)
@@ -26225,7 +26193,7 @@ async function runOnceCore(o) {
     if (recoveryQuestion) {
       // Recovery must never answer its own pending question with the original directive.
       const text = 'TASK_QUESTION: ' + recoveryQuestion.text + ' || '
-        + (recoveryQuestion.options.length ? recoveryQuestion.options.join(' | ') : '[free text]');
+        + (recoveryQuestion.options.length > 1 ? recoveryQuestion.options.join(' | ') : '[free text]');
       loopEmit('agent.run.start', {agentId, runId, model, trigger});
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});
@@ -26582,7 +26550,7 @@ async function runOnceCore(o) {
       }
       try { if (o.streamId && kinds.directiveKind !== 'station') { const files = TurnDelivery.fileRows(transcriptStore, { streamId: o.streamId, agentId, runId, turnId: runStartExtra.turnId, root: o.projectRoot || '', artifacts: execution.artifactList(), note: deliverableNotes.get(runId), quotes: execution.quotes(), taint: execution.rowTaint() || (typeof o.connectorAuthority?.taintedBy === 'function' ? o.connectorAuthority.taintedBy() : null) }); if (files.skipped.length) failNote('turn.files.skipped', new Error(files.skipped.length + ' artifact(s) not published as file rows: ' + files.skipped.map(s => s.why).join(','))); } } catch (e) { failNote('turn.files', e); }   // the run's files, as rows of their own (turn identity commit 10): get, never take, and a failure here skips nothing below (runStore.record, the final drain)
       const runEndedAt = entryEndedAt === null ? Date.now() : entryEndedAt;
-      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', pageClosed: pageClosedRuns.get(runId) || null, startedFrom: startedFromOf(o), steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
+      runStore.record({ runId, parentRunId: o.parentRunId || '', delegatedBy: o.delegatedBy || '', agentId, provider: activeProviderId, wireSource: runWire.source, reason: ((result && result.reason) || 'error'), error: redact((result && result.rowError) || ''), clarifying: taskQuestionAsked, turns: finalTurns, tokens: finalTokens, cachedTokens: finalCachedTokens, nudges: (result && result.nudges) || null, usd: finalUsd, title: title, streamId: o.streamId || '', sessionTitle: o.sessionTitle || '', deliveryPrompt: o.syntheticTrigger ? '' : (o.sessionPrompt || ''), deliveryText, dispatchDelivery: o.dispatchDelivery, recipeId: o.recipeId || '', projectRoot: o.projectRoot || '', deliverable: deliverableNotes.take(runId), model: finalModel, reasoningEffort: effortRan(), unmetered: mediaFlags.unmetered, unpriced: mediaFlags.unpriced, usageMissing, spendUnknown: cutSpendUnknown, effortRule: (crew && crew.record) || undefined, artifacts: execution.artifactList(), toolsOk: execution.toolsOk(), toolTrace: execution.toolTraceList(), failureStage: execution.failureStage(), failureCode: execution.failureCode(), uncertainMutations: execution.uncertainMutations(), cancelledWhile: (result && result.cancelledWhile) || null, completionEvidence: finalCompletionEvidence, recoveryAttempts: execution.recoveryAttempts(), startedAt: runStartedAt, endedAt: runEndedAt, durationMs: runEndedAt - runStartedAt, identityFallback, internal, surface, ownerDirective, recoveryOf: o.recovery ? String(o.recovery.sourceRunId || '') : '', handoffEdited: o.handoffEdited === true, stepTest: o.stepTest === true, lineId: o.lineId || '', dockId: o.dockId || '', cronJobId: isRoutineTrigger(trigger) ? String(o.cronJobId || '') : '', runsLine: !!o.cronJobId && o.runsLine === true, pageClosed: pageClosedRuns.get(runId) || null, startedFrom: startedFromOf(o), steerNotes: steerBufs.ledgerOf(runId), wordless: TurnDirective.labelOnly(directive) || TurnKinds.optedOut(TurnDirective.typedText(directive)), taintedBy: execution.taintedBy() || '', rowTaintedBy: execution.rowTaint() || '' });   // wordless: the directive was only the label of its files, or its words are not to be remembered: the title is quoted nowhere else. taintedBy stays the FIRST source (the relay, the refusal wording); rowTaintedBy is the stamp that durable rows written after the run carry (dispatch-delivery). Execution terminal stays separate from the neutral Task Brief outcome used by progression; recoveryOf links a continuation to the interrupted run it resumed
 
       // P0.1/H1.1: persist the full DIALOGUE (not just the outcome) — a durable server-side transcript for EVERY
       // run, incl. headless ones (cron/Telegram/delegated). Append the triggering user directive, then EVERY new
@@ -26737,7 +26705,7 @@ async function runOnceCore(o) {
   // transcript is not evidence of their preferences, but their own run keeps its tools, standing grants and workers.
   // The evidence keeps the two apart: `tainted` stays the run's execution taint (outside content), `trustedOnly` marks
   // quoted material (learning reads only the captured directive and host checks, never the raw transcript).
-  const quotedLearning = o.quotedOwnerInput === true || replayedQuoted;
+  const quotedLearning = o.quotedOwnerInput === true || replayedQuoted || TurnKinds.optedOut(runDirective);   // "do not remember this" withholds the same passes (a channel's own turn is asked here)
   const learningTaint = execution.taintedBy() || (quotedLearning ? 'quoted user material' : null);
   const learningEvidence = TrustedLearning.evidence({ runId, trigger: o.trigger, tainted: execution.taintedBy(), trustedOnly: quotedLearning, trustedInput: trustedLearningInput, completion: finalCompletionEvidence, loadedSkills });
   /* ONE LEARNING ELIGIBILITY RULE (memory-truth-1027; releases#7, quick win 19). The run is classified once —
@@ -27064,7 +27032,7 @@ async function handleConsentAnswer(req, res) {
   const issue = finish && TaskIntent.answerIssue(text);
   if (issue) return respondJson(res, 400, { ok: false, error: issue });
   if (finish && text) finish({ __clarify: true, text });
-  if (finish && text && body.via === 'terminal' && typeof finish.announce === 'function') finish.announce('once');   // the desk's question card lets go
+  if (finish && text && (body.via === 'terminal' || body.via === 'window') && typeof finish.announce === 'function') finish.announce('once');   // the desk's question card lets go
   if(body.receipt === true) return respondJson(res,200,{ok:!!(finish && text)});
   res.writeHead(200); res.end('ok');
 }
@@ -27154,9 +27122,9 @@ async function handlePermissionsRevoke(req, res) {
 // carries the metadata (displayPath, grantedAt, lastTouchedAt, isGitRepo) PLUS a live-joined `blessed` flag:
 // the standing `path:<root>` grant is the authority, so a revoked-but-remembered root truthfully reports
 // blessed:false rather than the store silently implying trust it no longer has. Token-gated like every /api route.
-function handleProjectsList(req, res) {
+async function handleProjectsList(req, res) {
   const snap = projectsStore.snapshot();
-  const projects = snap.projects.map(p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root) }));
+  const projects = await Promise.all(snap.projects.map(async p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root), missing: await folderMissing(p.root, fsp.stat, _sleep) })));   // missing: proven gone; a drive that does not answer in time is not called gone
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify({ projects: projects }));
 }
@@ -28334,16 +28302,16 @@ async function handleLiveDoctor(req, res) {
 // A running timer is not proof that a subsystem is allowed to execute work.
 function haltStatus() {
   const subsystems = {
-    cron: { halted: !!cronHalted },
-    nightshift: { halted: nightshift.isHalted(nightshiftState) },
-    loops: { halted: !!loopsHalted },
+    cron: { halted: !!cronHalted, unread: cronHaltSwitch.lost },   // unread: stopped because the saved E-STOP could not be read (kept-switch.js)
+    nightshift: { halted: nightshift.isHalted(nightshiftState), unread: nightshiftKept.lost },
+    loops: { halted: !!loopsHalted, unread: loopsHaltSwitch.lost },
     overseer: { halted: overseer.paused(), error: overseer.error() }
   };
   // Keep the legacy any-pause flag. The three automation controls match station.control
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, keptStopPersisted: channelStore.ledger.haltSaved() };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved(), lostLists };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -28381,19 +28349,13 @@ async function handleHaltResume(req, res) {
 
 // Unlike ordinary beat accounting, a stop/resume receipt owes a durable read-back.
 function saveNightshiftHalt(next) {
-  const intended = nightshift.toEnvelope(next, Date.now());
-  const receipt = saveJsonVerified({
-    save: () => saveResilient(NIGHTSHIFT_STATE_FILE, intended),
-    load: () => loadResilient(NIGHTSHIFT_STATE_FILE, 'nightshift'),
-    proof: got => JSON.stringify(got) === JSON.stringify(intended)
-  });
-  if (!receipt.ok) throw new Error('night shift halt durable read-back failed: ' + receipt.error);
+  nightshiftKept.save(nightshift.toEnvelope(next, Date.now()));
   nightshiftState = next;
 }
 function handleHalt(req, res) {
   // a group-store fault must never skip the rest of the E-STOP (killAll, the durable stand-down stamps)
   try { if (typeof groupSessions !== 'undefined') groupSessions.halt().catch(e => console.warn('[groups] halt persistence failed:', e.message)); }
-  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }
+  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }   try { chanEmit('station.halted', { ts: Date.now() }); } catch (e) { failNote('halt.tell', e); }   // what a page still holds back goes to the person, not out
   const tgInflight = (telegram && telegram.hub && telegram.hub._internals) ? telegram.hub._internals.inflight : null;
   const dcInflight = (discord && discord.hub && discord.hub._internals) ? discord.hub._internals.inflight : null;
   // EVERY connected channel's hub, not just the two bespoke slots — a Slack/Matrix/Signal run must die on E-STOP too.
@@ -28425,7 +28387,7 @@ function handleHalt(req, res) {
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;
   for (const c of Array.from(stationOneShots)) { try { c.abort(); phoneAborted += 1; } catch (e) { failNote('oneshot.estop', e); } }   // a NEEDS CHANGES / SET IT UP call
-  try { for (const id of Array.from(remoteHost._remoteRuns.keys())) if (!runTable.owned(id)) { remoteHost.stop({ runId: id }).catch(e => failNote('remote.estop', e)); phoneAborted += 1; } } catch (e) { failNote('remote.estop', e); }
+  try { for (const id of Array.from(remoteHost._remoteRuns.keys())) if (!runTable.owned(id)) { remoteHost.stop({ runId: id }).catch(e => failNote('remote.estop', e)); phoneAborted += 1; } remoteHost.halted(); } catch (e) { failNote('remote.estop', e); }
   let cronAborted = 0;
   try { cronAborted = cronDriver.abortAllLeases(); } catch (_) {}   // Phase 0: E-STOP also aborts in-flight cron runs (unattended spend)
   let beatAborted = 0;
@@ -30803,7 +30765,7 @@ async function handleGrowthRatings(req, res) {
   let feedbackMemory = null;
   if (!result.duplicate) {
     const fbPacket = verdictReview.peek(runId);
-    const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (fbPacket && fbPacket.directive && fbPacket.directive.text) || '', lead.title], fbPacket && fbPacket.messages);
+    const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (fbPacket && fbPacket.directive && fbPacket.directive.text) || '', lead.wordless ? '' : lead.title], fbPacket && fbPacket.messages);
     // run: the DESIGN ANCHOR — the record also carries what this run really made (files, palette, fonts, image args, tools)
     feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: canonical.verdict, words: String(body.correction || ''), directive, run: lead });
   }
@@ -30846,7 +30808,7 @@ async function handleGrowthRatingCorrection(req, res) {
     const typed = String(body.source || '') === 'message';
     if (rating && lead && !lead.internal && typed && !FeedbackMemory.looksLikeFeedback(body.text)) feedbackMemory = { stored: false, reason: 'not feedback on the work' };
     else if (rating && lead && !lead.internal) {
-      feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: rating.verdict, words: String(body.text || ''), directive: lead.deliveryPrompt || lead.title || '' });
+      feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: rating.verdict, words: String(body.text || ''), directive: lead.deliveryPrompt || (!lead.wordless && lead.title) || '' });
     }
   } catch (e) { failNote('feedback.correction', e); }
   if (!r.ok) return json(200, { ok: true, held: false, fired: false, reason: r.reason, feedbackMemory });
@@ -30878,7 +30840,7 @@ async function handleTasteKeepStyle(req, res) {
     return json(200, { ok: true, undone: !!out, removed: !!(out && out.removed) });
   }
   const packet = verdictReview.peek(runId);
-  const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (packet && packet.directive && packet.directive.text) || '', lead.title], packet && packet.messages);
+  const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (packet && packet.directive && packet.directive.text) || '', lead.wordless ? '' : lead.title], packet && packet.messages);
   const feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: 'great', kept: true, directive, run: lead });
   // the crew learned nothing when the store refused the write: never answer ok (both callers then said "the crew
   // learns its style"). Paused learning and an idempotent re-keep stay ok:true; their reason is already shown.
@@ -30976,7 +30938,7 @@ function serveRuns(req, res) {
 }
 
 // GET /api/run-recoveries — authenticated by the shared /api gate, read-only, and intentionally conservative.
-// It exposes safe checkpoint dialogue plus tool names/call ids, never raw tool arguments or results. An uncertain
+// It exposes safe checkpoint dialogue, tool names/call ids and what an uncertain call worked on (RunRecovery.workingOn: one redacted line), never raw tool arguments or results. An uncertain
 // side effect is review-required; the harness does not replay it or claim that it did/didn't happen.
 function runRecoveryToken(r) {
   const uncertainty = (r.uncertain || []).map(x => [String(x.callId || ''), String(x.name || '')]);
@@ -31194,7 +31156,7 @@ function runRecoveryDto(r) {
     // additive: 'none' | 'torn_tail' (only the final record was cut off by a crash; still actionable) | 'corrupt'
     damage: String(r.damage || (r.corrupt ? 'corrupt' : 'none')),
     repairError: r.repairError ? String(r.repairError).slice(0, 500) : '',
-    uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
+    uncertain: (r.uncertain || []).map(x => RunRecovery.workingOn(x, forgotten ? null : { redact, who: stepName(String((r.meta && r.meta.agentId) || 'agent')) || 'the agent', runId: r.runId, jail: path.join(WORKSPACES, String((r.meta && r.meta.agentId) || 'agent')), snapshots: () => checkpointStore.list(String((r.meta && r.meta.agentId) || 'agent')).snapshots })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
     canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
@@ -32426,10 +32388,10 @@ function handleMemoryForget(req, res) {
    station may remember). POST persists { reflectEnabled?, reflectCooldownMs? } and applies LIVE (the reflect gate
    reads memoryConfig on every run). Cooldown clamps to a sane 0–1h so a typo can't wedge or spam the loop. ---- */
 function memoryScopeNote() {
-  return 'After a completed task, reflection may save ordinary factual notes with a receipt you can undo. ' +
-    'Sensitive beliefs and proposed changes to existing memories wait for Keep, Edit or Discard. ' +
-    'Direct notebook saves happen during the task. A Discard means "never propose this again". ' +
-    'Turning reflection off stops automatic reflection, but does not disable direct notebook saves.';
+  return 'After a finished job the station may keep a plain fact and tell you, and you can undo it. ' +
+    'Anything sensitive, and any change to what it already remembers, waits for your Keep, Edit or Discard. ' +
+    'What you discard is not suggested again. ' +
+    'Switched off, an agent can still write a note itself while it works.';
 }
 function handleMemoryConfigGet(req, res) {
   const routes = auxTokenRoutes();
@@ -32459,7 +32421,7 @@ function handleMemoryConfigGet(req, res) {
 async function handleMemoryConfigSet(req, res) {
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
   let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
-  if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
+  const was = Object.assign({}, memoryConfig); if (Object.prototype.hasOwnProperty.call(body, 'reflectEnabled')) memoryConfig.reflectEnabled = !!body.reflectEnabled;
   if (Object.prototype.hasOwnProperty.call(body, 'reflectCooldownMs')) {
     const n = Number(body.reflectCooldownMs);
     if (!isFinite(n) || n < 0 || n > 3600000) return json(400, { error: 'reflectCooldownMs must be 0–3600000 (up to 1 hour)' });
@@ -32487,7 +32449,7 @@ async function handleMemoryConfigSet(req, res) {
     if (n == null) return json(400, { error: 'auxTokenCeiling must be a whole number 0–' + AuxGovernor.MAX_TOKEN_CEILING + ' (0 = off)' });
     memoryConfig.auxTokenCeiling = n;
   }
-  saveMemoryConfig();
+  if (!saveMemoryConfig()) { memoryConfig = was; return json(500, { error: SWITCH_NOT_SAVED }); }
   return handleMemoryConfigGet(req, res);
 }
 // Class Loadouts S1: serve read-only .js from the shared/ dir for the browser (the shared specialty catalog).

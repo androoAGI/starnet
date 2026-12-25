@@ -83,7 +83,7 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   A.eq(byClass(card, 'gc-q-hint')[0].textContent, 'Tap an answer, or type your own below. ★ is NOVA\'s suggestion.', 'one plain line on how to answer, and what ★ means');
   A.eq(card.children.map(c => c.className.split(' ')[0]).join(' '), 'gc-q-who gc-q-text gc-q-whole gc-question-choices gc-q-hint gc-q-folds', 'reading order: who · question · (whole question) · answers · hint · folds');
   A.eq(byClass(card, 'gc-q-whole')[0].getAttribute('hidden'), null, 'a question that cannot be measured yet (no layout) keeps its "whole question" key — never clamped without one');
-  A.eq(ctx.document.getElementById('chat-input').placeholder, 'Answer NOVA · @name messages someone else', 'the message box says whom it answers while a question waits');
+  A.eq(ctx.document.getElementById('chat-input').placeholder, 'Answer NOVA or @name', 'the message box says whom it answers while a question waits');
   const folds = byClass(card, 'gc-q-more');
   A.eq(folds.map(f => f.children[0].textContent).join('|'), 'Why NOVA is asking|See the draft NOVA suggests', 'the reason and the draft are folded under labelled lines (kept, never removed)');
   A.ok(!folds.some(f => f.open), 'folds start closed');
@@ -159,7 +159,7 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   const why = kids.find(k => k._cls.has('cq-why'));
   A.ok(why && why.tagName === 'details' && why.children[0].textContent === 'Why NOVA is asking' && why.children[1].textContent === 'It decides the layout.', 'the reason is folded under a labelled line, kept whole');
   const hint = kids.find(k => k._cls.has('cq-hint'));
-  A.eq(hint && hint.textContent, 'Tap an answer. ★ is NOVA\'s suggestion.', 'the hint says what ★ means');
+  A.eq(hint && hint.textContent, 'Tap an answer, or type your own below. ★ is NOVA\'s suggestion.', 'the hint says what ★ means');
   const btns = kids.find(k => k._cls.has('consent-btns'));
   A.eq(btns.children.map(b => b.textContent + (b._cls.has('primary') ? '[lit]' : '') + (b._cls.has('quiet') ? '[quiet]' : '')).join('|'), 'Starter|★ Pro[lit]|Use your judgment[quiet]', 'the suggested answer is the lit key; "Use your judgment" is quiet');
   let confirm; clarifyReply = new Promise(r => { confirm = r; });
@@ -169,7 +169,7 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   A.ok(!r1.body.children.includes(hint) && !r1.body.children.includes(btns) && /✓ Pro/.test(r1.body.textContent), 'answered: the keys and the hint go, the answer stays');
   A.eq(r1.body.children.map(k => k.className.split(' ')[0]).join(' '), 'cq-who cq-text cq-whole consent-result cq-why', 'the answer sits right under the question, the reason still folded under it');
   const r2 = clarify({ question: 'Which?', options: ['A', 'B'], reason: 'x', grounded: { options: ['B'], count: 3 } });
-  A.eq(r2.body.children.find(k => k._cls.has('cq-hint')).textContent, 'Tap an answer. ★ is your usual pick (chosen 3 times before).', 'a grounded ★ states its real count in the one hint line, in the same sentence shape as the group card');
+  A.eq(r2.body.children.find(k => k._cls.has('cq-hint')).textContent, 'Tap an answer, or type your own below. ★ is your usual pick (chosen 3 times before).', 'a grounded ★ states its real count in the one hint line, in the same sentence shape as the group card');
   A.ok(r2.body.children.some(k => k._cls.has('cq-why')), 'the reason stays one tap away when the ★ is grounded too');
   A.ok(!r2.body.children.some(k => k._cls.has('tq-reason')), 'no second suggestion line');
   // a card follows the bottom unless that cuts its top off; then it shows from its top until it is answered
@@ -233,8 +233,9 @@ const byClass = (root, c) => all(root).filter(e => e._cls && e._cls.has(c));
   for (const st of ['awaiting your answer…', 'awaiting your context…', 'awaiting your approval…']) { sc.status(st); A.ok(statusEl._cls.has('status-approval'), st + ': hidden in the COMMS header (the card and the presence line say it)'); }
 
   /* ---- C. the presence line + LET'S SHAPE THIS ---- */
-  // SAID ONCE (comms-say-once-1210): the card names the action; the paused line points at it and never repeats it, nor a raw tool id
-  A.ok(/pend\.tool === 'brief\.ask' \? 'see the question above' : 'see the card above'/.test(chat) && !/waiting for you to approve ' \+ shortName/.test(chat) && !/'to ' \+ glance\(actionPhrase\(pend\)/.test(chat), 'the paused line points at the card, never repeats its action or a raw tool id');
+  // SAID ONCE (comms-say-once-1210): the card right above names the action; the paused line never repeats it, nor a raw tool id. It has no
+  // second half at all since 12-24: "see the question above" never fitted beside the verb and was always cut ("· see t…")
+  A.ok(!/see the (question|card) above'/.test(chat) && !/paused-note/.test(chat + read('frontend/css/comms.css')) && !/waiting for you to approve ' \+ shortName/.test(chat) && !/'to ' \+ glance\(actionPhrase\(pend\)/.test(chat), 'the paused line is its verb and its time: nothing that is cut, never its action again or a raw tool id');
   const tc = read('frontend/app/taskconversation.js');
   A.ok(/fold\('tc-why',q\.asker \? 'Why '\+q\.asker\+' is asking'/.test(tc) && /fold\('tc-draft',q\.asker \? 'See the draft '\+q\.asker\+' suggests'/.test(tc), 'LET\'S SHAPE THIS folds its reason and its draft, named like every other card');
   A.ok(/:is\(\.cmsg\.nudge, \.cmsg\.consent\) \.task-conversation \{/.test(read('frontend/css/comms-layout.css')), 'the conversation card is ONE frame inside the decision card, never a card inside a card');

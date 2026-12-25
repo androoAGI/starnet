@@ -30,7 +30,7 @@
    A CronJob (see cron.js for schedule shapes):
      { id, name, prompt, schedule, scheduleDisplay, agentId, model, provider, deliver, enabled,
        state:'scheduled'|'paused'|'completed'|'error'|'stopped' (a one-shot someone stopped), repeat:{times,completed},
-       createdAt, nextRunAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
+       createdAt, nextRunAt, plannedAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
        lastOutcome, lastFailureCode,                                  // TYPED OUTCOMES: the last run's outcome code (markRun)
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
@@ -379,6 +379,11 @@
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'schedule')) {
         next.schedule = patch.schedule || null;
+        // "ONCE" WAS THE OLD SCHEDULE'S OWN LIMIT, not a number anybody chose: kept, a one-shot changed to every day ran one more time and
+        // switched itself off as "finished its repeats" (12-24). The new schedule brings its own, and nothing of it has run yet.
+        const wasOnce = !!(job.schedule && job.schedule.kind === 'once'), isOnce = !!(next.schedule && next.schedule.kind === 'once');
+        if (wasOnce || isOnce) next.repeat = { times: isOnce ? 1 : (patch.repeat && patch.repeat.times != null ? next.repeat.times : null), completed: 0 };
+        if (wasOnce && !isOnce && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // as below: it can run again
         next.scheduleDisplay = next.schedule && next.schedule.display ? next.schedule.display : '';
         // A NEW once-schedule on a SETTLED one-shot is a fresh commitment: clear the settled markers so the
         // new time genuinely arms. Without this, planTick's lastRunAt bar silently made every reschedule of
@@ -388,7 +393,17 @@
           next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null; delete next.cutOffAt;
           if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
-        if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
+        /* HOW MANY TIMES GOES WITH THE KIND OF SCHEDULE. A one-time routine moved to "every day" kept its "1 time": it ran once and switched
+           itself off. One time is 1; a repeating one runs on unless a number was chosen, which it keeps, and it starts that number afresh
+           once it is used up. A repeating one that is done after 1 run is that same old fault on a saved routine: it runs on too. */
+        if (next.schedule) {
+          const once = next.schedule.kind === 'once', was = !!job.schedule && job.schedule.kind === 'once', had = next.repeat || {};
+          const chosen = !!patch.repeat && patch.repeat.times !== undefined, old = job.repeat || {};
+          const used = old.times != null && (Number(old.completed) || 0) >= Number(old.times);
+          if (once !== was || (used && !once)) next.repeat = { times: once ? 1 : chosen || !(was || (used && Number(old.times) === 1)) ? had.times : null, completed: 0 };
+          if (used && !once && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // it can be switched on again
+        }
+        if (next.enabled) { next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz); next.plannedAt = iso(now); }   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
         next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
         next.occurrenceScope = null;
@@ -405,6 +420,22 @@
     return mapJob(jobs, id, (job) => Object.assign({}, job, { enabled: false, state: 'paused', disabledReason: 'paused', disabledAt: null }));
   }
 
+  /* setNext — the scheduler's look (cron.planTick's `next`) writes a repeating job's next time, and when it did: plannedAt, by which a later
+     look sees that this one was made under a clock that stood ahead. When that is so (nx.clock) the rest of what the wrong clock wrote goes
+     with it: the retry anchor, and the times of the last run and the last success. Nobody knows when that run really was, only that it was
+     before now; lastRunClock says so and the page names no time. 'moved': the retry it stood in is over, so its count and scope are too. */
+  function setNext(jobs, nx, now) {
+    return mapJob(jobs, nx.jobId, (job) => {
+      const next = Object.assign({}, job, { nextRunAt: iso(nx.nextAt), plannedAt: iso(now) });
+      if (!nx.clock) return next;
+      next.retryAnchorAt = null;
+      if (nx.clock === 'moved') { next.retryCount = 0; next.occurrenceScope = null; }
+      if (Date.parse(job.lastRunAt || '') > now) { next.lastRunAt = iso(now); next.lastRunClock = 'wrong'; }
+      if (Date.parse(job.lastOkAt || '') > now) next.lastOkAt = iso(now);
+      return next;
+    });
+  }
+
   function resumeJob(jobs, id, ctx) {
     const now = (ctx && ctx.now) || 0;
     return mapJob(jobs, id, (job) => {
@@ -413,7 +444,7 @@
       // about a fire that can never happen — the exact claim the harness may never make.
       if (job.schedule && job.schedule.kind === 'once' && job.lastRunAt) return job;
       return Object.assign({}, job, {
-        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz),
+        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz), plannedAt: iso(now),
         // a deliberate re-enable forgives the failure streak: the counter restarts from zero and the
         // auto-disable reason is cleared (otherwise one more failure would re-pause it instantly).
         // The pre-pause retry anchor goes with it — a resumed job advances from ITS re-anchored
@@ -889,7 +920,7 @@
          routines off within five hours of one stale receipt, and settling the receipt turned none of them back on. Such a fire
          stays a FAILURE (lastStatus and state 'error', its code kept: NEEDS YOU lists it with its way out, COUNT AS; a stop it
          would skip), leaves the streak exactly as it was, never trips the auto-pause, and the routine stays on its schedule. */
-      const spendPaused = !ok && !stopped && String(result.failureCode || '') === 'spend_history_unavailable';
+      const spendPaused = !ok && !stopped && ['spend_history_unavailable', 'spend_limits_unread'].includes(String(result.failureCode || ''));   // the second: saved limits that could not be read
       /* PAUSED WHILE IT RAN (review r7): pausing a routine writes pauseJob (enabled false, state 'paused') BEFORE its running fire is
          aborted, and the settlement then rewrote 'paused' to 'error' (or 'scheduled'), re-armed nextRunAt and — with prior failures —
          relabelled the Commander's own pause 'consecutive-failures'. deliveriesHeld read false, so the result went out at once instead
@@ -1019,7 +1050,7 @@
       // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
-      next.lastRunAt = iso(now);
+      next.lastRunAt = iso(now); delete next.lastRunClock;
       if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
       next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual || moved ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
@@ -1193,6 +1224,7 @@
     UNFIREABLE_ERROR: UNFIREABLE_ERROR,
     DEFAULT_MAX_CONSECUTIVE_FAILURES: DEFAULT_MAX_CONSECUTIVE_FAILURES,
     removeJob: removeJob,
+    setNext: setNext,
     getJob: getJob,
     loadEnvelope: loadEnvelope,
     toEnvelope: toEnvelope,

@@ -19,6 +19,7 @@ const block = source.slice(start, end);
 const handlers = A.fnBody(source, 'function handleLineJobsList(') + '\n' + A.fnBody(source, 'async function handleLineJobId(');
 if (handlers.length < 100 || handlers.length > 9000) throw new Error('actual LineJob handler extraction escaped its boundary');
 const old = !!process.env.LINE_JOBS_HOST_CONTROL;
+const persistHost = require('../sidecar/persist/index.js').host({ fs, path, writeDurable: require('../sidecar/durable-write.js').writeFileDurable });
 const { job, continuation } = fixture();
 const held = J.checkpoint(J.start({ jobs: [] }, Object.assign({}, job, { at: 100 })).state, job.id, 0, continuation).job;
 const request = { token: 'persist-decision', revision: 1, action: 'approve', note: 'this exact saved draft', at: 200 };
@@ -52,18 +53,21 @@ function sandbox(seed, configure) {
   try {
     if (seed !== undefined) fs.writeFileSync(file, JSON.stringify({ version: 1, jobs: seed }, null, 2));
     if (configure) configure({ faults, file, dir });
-    const notes = [];
+    const notes = [], lost = {};
     const context = { fs: proxy, path, WORKSPACES: dir, makeDomainStore, LineJobs: J, writeFileDurable: undefined,
+      quarantineCorrupt: (bad, tag) => faults.hold ? null : persistHost.quarantineCorrupt(bad, tag), lostLists: lost,
       LineEntryInvocation: require('../sidecar/routing/line-entry-invocation.js'),
       LineEntryAdoption: require('../sidecar/routing/line-entry-adoption.js'), chainRunner: require('../sidecar/routing/chain.js').makeChainRunner({}),
       Date: { now: () => 900 }, failNote: (tag, error) => notes.push([tag, String(error && error.message)]),
       reportDomainStoreIssue: tag => status => notes.push([tag, status]), URL,
+      lineReplyRows: () => [],
       withRerun: require('../sidecar/schedule-rerun.js').makeScheduleRerun({ redone: () => false, scheduleOf: () => null, schedule: () => null, liveRun: () => null, scheduler: () => null }),   // these jobs belong to no schedule
       readBody: async req => JSON.stringify(req.body || {}), respondJson: (res, status, body) => Object.assign(res, { status, body }) };
     const adapter = old ? '(change, strict) => lineJobsSet(change(lineJobs), !!strict)' : 'change => lineJobsSet(change)';
     vm.runInNewContext(block + '\n' + handlers + '\nglobalThis.owner = { mutate: ' + adapter + ', value: () => lineJobs, directSave: value => lineJobStore.save(value), status: () => '
       + (old ? '({ ready: true })' : 'lineJobsStorageStatus()') + ', list: handleLineJobsList, handle: handleLineJobId };', context);
-    return { dir, file, faults, notes, owner: context.owner,
+    return { dir, file, faults, notes, lost, owner: context.owner,
+      kept: () => fs.readdirSync(dir).filter(name => name.includes('.corrupt-')).sort().map(name => [name, digest(fs.readFileSync(path.join(dir, name), 'utf8'))]),
       disk: () => JSON.parse(fs.readFileSync(file, 'utf8')),
       close() {
         const resolved = path.resolve(dir);
@@ -207,6 +211,47 @@ withStore([held], fx => {
   A.eq(computed, 0, 'known missing storage refuses before calculating another mutation');
   A.ok(!fs.existsSync(fx.file), 'refusal does not silently recreate a known missing store');
 });
+/* A DAMAGED LIST NEVER HOLDS THE WORKFLOWS FOR GOOD (12-24, r6bad-4, found live). With both files damaged, and also with the list alone damaged
+   beside a good copy, no workflow could be started again, on any later start. */
+const zeros = file => { const bytes = '\0'.repeat(fs.statSync(file).size); fs.writeFileSync(file, bytes); return digest(bytes); };
+const next = (state, id) => J.start(state, Object.assign({}, job, { id, at: 1001 }));
+const lone = { version: 1, jobs: [Object.assign({}, job, { id: 'job-onlyincopy01', status: 'running', startedAt: 100, endedAt: null })] };
+{
+  let bytes;
+  withStore([held], fx => {
+    A.ok(fx.owner.status().ready && fx.owner.value().jobs.length === 0, 'both files damaged: the list starts empty');
+    A.eq(fx.kept(), [['line-jobs.json.bak.corrupt-1', bytes[1]], ['line-jobs.json.corrupt-1', bytes[0]]], 'and both damaged files are kept, byte for byte');
+    A.eq(fx.lost, { runs: 900 }, 'the station says that the list is lost, and when');
+    fx.owner.mutate(state => next(state, 'job-afterloss0001'));
+    A.eq(fx.disk().jobs.map(j => j.id), ['job-afterloss0001'], 'a new run is saved');
+  }, ({ file }) => { fs.copyFileSync(file, file + '.bak'); bytes = [zeros(file), zeros(file + '.bak')]; });
+}
+withStore([held], fx => {
+  A.eq([fx.owner.value().jobs.map(j => [j.id, j.status]), fx.lost, fx.kept().length], [[['job-onlyincopy01', 'interrupted']], {}, 1], 'the list alone damaged: repaired from its copy, and nothing is said to be lost; a run that was open is interrupted, never finished');
+  fx.owner.mutate(state => next(state, 'job-afterrepair01'));
+  A.eq(fx.disk().jobs.length, 2, 'new runs are saved beside the repaired ones');
+}, ({ file }) => { fs.writeFileSync(file + '.bak', JSON.stringify(lone)); zeros(file); });
+withStore([held], fx => {
+  fx.owner.mutate(state => next(state, 'job-stillgoing001'));
+  zeros(fx.file); zeros(fx.file + '.bak');
+  const done = fx.owner.mutate(state => J.note(state, 'job-stillgoing001', { kind: 'example', text: 'still here', at: 1002 }));
+  A.eq([done && done.notes.length, fx.disk().jobs.length, fx.lost], [1, 2, {}], 'damaged while the station runs: what it still holds is written anew, nothing is lost');
+});
+withStore([held], fx => {
+  const before = digest(fs.readFileSync(fx.file, 'utf8'));
+  A.ok(attempt(() => fx.owner.mutate(state => next(state, 'job-cannotmove001'))).error && !fx.owner.status().ready, 'a damaged file that cannot be moved aside keeps its refusal');
+  A.eq([digest(fs.readFileSync(fx.file, 'utf8')), fx.lost], [before, {}], 'and is not written over');
+  fx.faults.hold = false;
+  fx.owner.mutate(state => next(state, 'job-cannotmove001'));
+  A.eq([fx.disk().jobs.length, fx.lost], [1, { runs: 900 }], 'the next press gets past it');
+}, ({ file, faults }) => { faults.hold = true; zeros(file); });
+withStore([held], fx => {
+  A.eq([fx.owner.status().ready, fx.owner.value().jobs.length, fx.lost, fx.disk().jobs], [true, 0, { runs: 900 }, []], 'stopped between the move and the new list: the next start goes on from there, and says it');
+}, ({ file }) => { fs.renameSync(file, file + '.corrupt-1'); });
+withStore([held], fx => {
+  A.ok(attempt(() => fx.owner.mutate(state => next(state, 'job-newerfile0001'))).error, 'a list of a newer StarNet is not damaged: refused as before');
+  A.eq([fx.disk().version, fx.kept(), fx.lost], [99, [], {}], 'and left as it is');
+}, ({ file }) => { fs.writeFileSync(file, JSON.stringify({ version: 99, jobs: [held] })); });
 async function routes() {
   const fx = sandbox([held]);
   try {

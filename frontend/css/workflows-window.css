@@ -52,7 +52,7 @@
 .wfw-field:hover { border-color: rgba(var(--ph-rgb),.38); }
 .wfw-field:focus { border-color: var(--ph); box-shadow: var(--wf-ring); }
 .wfw-field:focus-visible { outline: none; }
-.wfw-field::placeholder { color: var(--text); opacity: .55; }
+.wfw-field::placeholder { color: var(--text); opacity: .7; }
 textarea.wfw-field { min-height: 76px; }
 
 /* header: where you are, the status, the one way into the editor */
@@ -155,7 +155,7 @@ body.vx .wfw-deck h3 { border-bottom: 1px solid var(--vx-line-dim); }
 .wfw-map { padding: 10px 12px 12px; }
 .wfw-map span.wf-node { cursor: default; }
 /* here the line is a summary, not the editor: the panel's own tiles, a size smaller, so the job keeps the room */
-.wfw-map .wf-node { width: 100px; min-height: 0; padding: 8px 5px 7px; }
+.wfw-map .wf-node { width: 108px; min-height: 0; padding: 8px 5px 7px; }
 .wfw-map .wf-nart { width: 78px; height: 44px; margin-bottom: 2px; }
 .wfw-map .wf-nart .wf-mthumb { width: 58px; height: 44px; }
 .wfw-map .wf-belt { min-width: 40px; }

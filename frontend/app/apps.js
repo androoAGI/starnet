@@ -140,15 +140,12 @@
     const name = who.name || 'Your Overseer';
     return name + ' runs on ' + profile.name + ', which cannot build or change StarNet apps. Give ' + (wire.name || name) + ' another model, then try again. What you typed stays here.';
   }
-  // the model's own sense of the date is its training era: every hand-off states the real one
-  const today = () => { try { return 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '. '; } catch (_) { return ''; } };
-  const buildText = (a, what) => 'Build my new StarNet app "' + a.name + '" (app id: ' + a.id + ').\n\nWhat it should do: ' + what + '\n\n' + today() +
-    'Use the app tools (find them with tool.search "app"): read it with app.read, write index.html with app.write, app.check it, ' +
-    'and make it exactly what I described — if I said how it should look or behave, do that; where I did not, match the station. ' +
-    'If it should update by itself, app.schedule it FIRST (before any web research); if it shows information, fill it with REAL content now with app.publish; if it is a tool I use myself, make it work and keep what I enter. ' +
-    'Then tell me in a sentence what it does.';
-  const changeText = (a, what) => 'Change my StarNet app "' + a.name + '" (app id: ' + a.id + '): ' + what + '\n\n' + today() +
-    'Read it first with app.read (find the app tools with tool.search "app"), then app.write the new version and app.check it. Keep what already works.';
+  // What COMMS shows under the person's name is what they asked for. How an app is built goes to the agent beside it: the station knows these
+  // two openings and adds it to the run's own note (requestNote in sidecar/tools/builtin/apps.js). The id always stands here:
+  // the name can be changed, or given to a second app, while this chat goes on.
+  const named = (a) => '"' + a.name + '" (app id: ' + a.id + ')';
+  const buildText = (a, what) => 'Build my new StarNet app ' + named(a) + '.\n\n' + what;
+  const changeText = (a, what) => 'Change my StarNet app ' + named(a) + ': ' + what;
 
   /* create(name, what) -> { app, sent } — the app exists either way; `sent` says whether the crew has the build. */
   async function create(name, what) {
@@ -360,7 +357,8 @@
   let listEl = null;
   function showView(view) {
     const home = listEl.closest('.apps-home');
-    if (view) home.dataset.view = view;
+    // another view: what the last press said is about the one just left (a redraw of the same view keeps it)
+    if (view) { home.dataset.view = view; home.querySelector('.apps-msg').textContent = ''; }
     const empty = lastRead > 0 && !loadError && !list.length;
     const form = home.querySelector('.apps-new'), toggle = home.querySelector('[data-app-new]');
     const editing = empty || home.dataset.view === 'new';
@@ -462,14 +460,14 @@
     toggle.addEventListener('click', () => {
       const opening = form.hidden;
       showView(opening ? 'new' : 'list');
-      if (opening) { msg.textContent = ''; nameEl.focus(); }
+      if (opening) nameEl.focus();
     });
     form.addEventListener('input', () => {
-      home.dataset.view = 'new';
+      home.dataset.view = 'new'; msg.textContent = '';
       lit(chips, () => false);
     });
     chips.forEach(b => b.addEventListener('click', () => {
-      home.dataset.view = 'new';
+      home.dataset.view = 'new'; msg.textContent = '';
       const e = EXAMPLES[+b.dataset.appExample];
       nameEl.value = e[0]; whatEl.value = e[1]; whatEl.dataset.dirty = '1';
       lit(chips, (c) => c === b);

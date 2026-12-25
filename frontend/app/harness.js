@@ -1138,6 +1138,7 @@ const Harness = (() => {
     try { kind = (typeof Friendly !== 'undefined' && Friendly.friendlyError) ? Friendly.friendlyError(new Error(why)).kind : ''; } catch (_) {}
     if (kind === 'provider_unreachable') return 'couldn’t reach the AI provider — check your internet connection, VPN or proxy, then try again (' + why + ')';
     if (kind === 'provider_server_error') return 'the AI provider’s servers are having trouble right now — wait a moment and try again (' + why + ')';
+    if (/rejected this key/.test(why)) return 'the provider rejected this key. Check that you copied all of it, or make a new key on the provider’s website (' + why + ')';
     return why;
   }
   async function postKeyCheck(route, body) {
@@ -1456,6 +1457,7 @@ const Harness = (() => {
         readiness: readiness(p), cached: readiness(p).cached,
         reachable: !!(r.ok && j.reachable), catalogAvailable: !!(j && j.catalogAvailable),
         credentialVerified: !!(j && j.credentialVerified), selected,
+        refused: !r.ok,   // by the station itself: its words are never put down to the provider
         // a refused probe (403 origin/host/token) names the refusal, never a blank "check failed" (#62)
         error: r.ok ? String((j && j.error) || '') : keyCheckFailure(r.status, j, text, stationCodeOf(r)).replace('key check', 'provider check')
       };
@@ -1747,8 +1749,8 @@ const Harness = (() => {
     // the last look: the agent can move to Antigravity after a goal step was let through (chat.js kickGoal) and before it is sent
     if (provider === 'antigravity' && goalContinuation === true) return { error: "Goals don't work with Antigravity because StarNet can't check its steps.", text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
-    // sidecar's env (keychain). Neither needs a key sent from here.
-    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key) throw new Error('no API key set');
+    // sidecar's env (keychain). Neither needs a key sent from here, nor does a station that says it holds one itself.
+    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key && !hasStoredCredential(provider)) throw new Error('no API key set');
     if (!model) throw new Error('no model selected');
 
     /* TRANSPORT PROVENANCE (night N2, 2026-10-15 — found by the GH#116 lane). A transport loss is known by WHERE an
@@ -1867,7 +1869,7 @@ const Harness = (() => {
       // (an abort already withdrew it)
       if (shared) { shared.abandon(); shared = null; }
       // a Stop while connecting keeps today's message, but only a real refused/failed fetch is a transport loss
-      const refused = new Error('cannot reach the STARNET sidecar — start it with `npm start` (node sidecar/index.js)');
+      const refused = new Error('Cannot reach the station.');
       throw isAbortError(e) ? refused : transportLoss(refused, 'fetch');
     }
     // A pre-stream failure's TRUE reason lives in the response body — runRouteFailure's {"error":"sidecar
@@ -2134,10 +2136,10 @@ const Harness = (() => {
   // resumes the SAME paused turn — deliberately a separate route from consent, whose decisions are a closed
   // enum with grant semantics. Fire-and-forget; a stale id is a harmless no-op (the run fell back to the
   // durable end-run question).
-  async function consentAnswer(runId, promptId, answer, receipt) {
+  async function consentAnswer(runId, promptId, answer, receipt, via) {   // via 'window': not the page whose run asked, which is then told
     if (!runId || !promptId || !answer) return;
     try {
-      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true }) });
+      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true, ...(via ? { via } : {}) }) });
       if(receipt) return r.ok ? await r.json() : {ok:false};
     } catch (_) { if(receipt) return {ok:false}; }
   }
@@ -2612,6 +2614,7 @@ const Harness = (() => {
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
     getSelectionRevision, getKey, keyPoolSize,
     setKey: (k, provider) => changeKey(k, provider, (_, mine) => { mine(); return setKey(k, provider); }),
+    keyCheckLine,
     validateAndSetKey: (k, provider, model, baseUrl) => changeKey(cleanKey(k), provider, newest => validateAndSetKey(k, provider, model, baseUrl, newest)),
     setKeyPool: (keys, provider) => changePool(keys, provider, (_, mine) => { mine(); return setKeyPool(keys, provider); }),
     validateAndSetKeyPool: (keys, provider) => changePool(keys, provider, newest => validateAndSetKeyPool(keys, provider, newest)),

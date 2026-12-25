@@ -578,8 +578,8 @@ async function testScheduledEdits() {
   assert.equal((await api({op:'finish',ticket:hold.ticket,cancel:true})).status,200);
   assert.deepEqual(jobs[0],base,'cancel restores exactly the prior record');
   jobs=[base,{...source,name:base.name}];
-  assert.equal((await api({...spec,tasks:[{aid:'orion',text:source.prompt}]})).status,409,
-    'never create a duplicate another boot would delete');
+  assert.equal((await api({...spec,tasks:[{aid:'orion',text:source.prompt}]})).status,200,
+    'two schedules may do the same job at different times: no start deletes one of them any more (mint-ledger.js sweepDuplicates)');
   jobs=[base,source];
   const interrupted=(await api({...spec,op:'hold',stamp:review.stamp})).j;
   assert.ok(interrupted.ticket);

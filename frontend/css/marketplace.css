@@ -273,12 +273,8 @@
    re-speccing rewrites but doesn't destroy. Overrides the accent fill so "RE-SPEC <NAME>?" reads unmistakably. */
 .mkt-cta-main.armed, .mkt-cta-alt.armed { color: var(--ink) !important; background: var(--gold) !important;
   border-color: var(--gold) !important; text-shadow: none !important; box-shadow: 0 0 12px rgba(var(--gold-rgb), .5); }
-/* the narrow-viewport "‹ ROSTER" back control — hidden while both panes show, revealed with the dossier sheet */
-.mkt-dos-back { display: none; font-family: inherit; font-size: 14px; letter-spacing: 1.5px; cursor: pointer;
-  color: var(--ph); background: transparent; border: 1px solid var(--ph-dim); border-radius: 2px; padding: 5px 12px;
-  margin-bottom: 12px; align-self: flex-start; }
-.mkt-dos-back:hover { color: var(--ph-bright); border-color: var(--ph); background: var(--ph-faint); }
-.mkt-dos-back:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
+/* the narrow-viewport "‹ BACK" key — hidden while both panes show, revealed with the dossier sheet */
+.mkt-dos-back { display: none !important; margin-bottom: 12px; align-self: flex-start; }
 .mkt-dos-empty { font-style: italic; padding: 30px 12px; text-align: center; }   /* dim grade + size via the grouped empty rule (motion.css) */
 
 /* ---- the adopt-voice + save-as toolbar (deploy mode) lives atop the roster ---- */
@@ -325,7 +321,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   color: var(--ph); border: 1px solid var(--ph-dim); }
 .mkt .bb.sm:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt .bb.sm.danger:hover { color: var(--bad); border-color: var(--bad); }
-.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch, .mkt-do-routine { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
 /* .mkt-del/.mkt-recipe-del/.mkt-fam-forget armed skin = the canonical danger-armed rule in app.css */
 
 /* ---- forms (save specialty / save mission / launch) reuse the .mkt-save shell ---- */
@@ -343,7 +339,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-in:focus { outline: none; border-color: var(--ph); box-shadow: inset 0 2px 5px rgba(0,0,0,.55), 0 0 9px var(--ph-glow2); }
 .mkt-emoji-in { width: 56px; text-align: center; font-size: 20px; }
 .mkt-save-acts { display: flex; gap: 8px; margin-top: 4px; }
-.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch { margin-left: auto; }
+.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch, .mkt-save-acts .mkt-do-routine { margin-left: auto; }
 .mkt-save-acts .mkt-do-save.caution { background: transparent !important; color: var(--gold) !important; border-color: var(--gold) !important; }
 .mkt-launch-form textarea.mkt-in { resize: vertical; min-height: 2.6em; line-height: 1.45; font-size: 14px; }
 .mkt-recipe-form textarea.mkt-r-task { resize: vertical; min-height: 4.2em; line-height: 1.5; font-size: 14px; }
@@ -458,7 +454,9 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 
 /* ---- launch pane R3: MAKE ROUTINE cadence panel + unattended-run warning ---- */
 .mkt-r-routine { border: 1px solid var(--ph-line, rgba(120,200,170,.22)); border-radius: 6px; padding: 10px 12px; margin: 6px 0; background: rgba(0,0,0,.14); }
-.mkt-r-routine .mkt-l-custom[hidden] { display: none; }
+.mkt-r-routine .mkt-lbl + .mkt-lbl { margin-top: 12px; }
+.mkt-launch-form .mkt-intake-opt:not(.sel):not(.mkt-intake-skip) { color: var(--ph-bright); }
+.mkt-r-routine .rt-when { padding: 12px; margin: 4px 0; border: 1px solid var(--ph-faint); border-radius: 8px; }
 .mkt-r-pv { font-size: 14px; color: var(--ph-dim); min-height: 16px; margin-top: 4px; }
 .mkt-r-warn { font-size: 14px; line-height: 1.5; color: var(--gold); background: rgba(217,168,90,.08);
   border-left: 3px solid var(--gold); border-radius: 3px; padding: 7px 10px; margin: 6px 0 0; }
@@ -755,7 +753,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   .mkt.show-dossier .mkt-roster { display: none; }
   .mkt.show-dossier .mkt-dossier { display: block; }
   /* the sheet needs its own way out — reveal the back control only while it's the visible pane */
-  .mkt.show-dossier .mkt-dos-back { display: inline-flex; align-items: center; }
+  .mkt.show-dossier .mkt-dos-back { display: inline-flex !important; align-items: center; }
   .mkt-grid { grid-template-columns: 1fr; }
 }
 
@@ -867,11 +865,8 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-lineup .mkt-coin { --coin: 28px; }
 .mkt-recruit .mkt-dossier { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .mkt-dos-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 16px; flex: 1 1 auto; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) { scrollbar-width: thin;
-  scrollbar-color: var(--ph-dim) transparent; overscroll-behavior: contain; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker)::-webkit-scrollbar { width: 6px; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker)::-webkit-scrollbar-thumb { background: var(--ph-dim); border-radius: 3px; }
-.mkt-recruit .mkt-dos-back { flex-shrink: 0; margin: 8px 12px; border-color: var(--ui-edge); background: var(--ui-face); }
+.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) { overscroll-behavior: contain; }   /* their bar is the one every window has (pipglass.css) */
+.mkt-recruit .mkt-dos-back { flex-shrink: 0; margin: 8px 12px; }
 .mkt-recruit .mkt-dos-label, .mkt-recruit .mkt-config-h { display: flex; padding: 9px 14px; color: var(--ph-bright);
   background: linear-gradient(180deg, rgba(var(--ph-rgb), .22), rgba(var(--ph-rgb), .10) 52%, rgba(var(--ph-rgb), .04));
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .18), inset 0 -1px 0 rgba(0,0,0,.25);
@@ -990,7 +985,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   .mkt-recruit .mkt-dossier { display: none; }
   .mkt.show-dossier .mkt-recruit .mkt-roster { display: none; }
   .mkt.show-dossier .mkt-recruit .mkt-dossier { display: flex; }
-  .mkt.show-dossier .mkt-recruit .mkt-dos-back { display: inline-flex; }
+  .mkt.show-dossier .mkt-recruit .mkt-dos-back { display: inline-flex !important; }
 }
 
 /* Recipe briefs use the same roster sockets and recessed dossier as Recruitment. */
@@ -1080,7 +1075,19 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-inline-launch .mkt-p-lbl-t { margin-bottom: 6px; }
 .mkt-inline-launch > .mkt-brief { margin: 20px 0; border: 0; background: none; }
 .mkt-inline-launch > .mkt-cta-main { width: 100%; margin-top: 8px; }
-.mkt-library-more { margin: 22px 6px 0; color: var(--ph-dim); }
+.mkt-library-more { margin: 22px 6px 0; color: var(--text); }
+/* its suggestions stand one under the other, whole: the list column has no room for a rail that runs out of it */
+.mkt-recipes .mkt-library-more .mkt-rec-rail { grid-template-columns: minmax(0,1fr); grid-auto-flow: row; gap: 8px; overflow: visible; padding-bottom: 0; }
+.mkt-recipes .mkt-library-more :is(.mkt-rec, .mkt-rec-why) { text-align: left; }
+.mkt-recipes .mkt-library-more .mkt-rec-top { flex-direction: row; align-items: center; gap: 8px; text-align: left; }
+.mkt-recipes .mkt-library-more :is(.mkt-ready-fill, .mkt-ready-basis, .mkt-prospect-prov, .mkt-consent-strip, .mkt-fam-note, .mkt-fam-k, .mkt-fam-v, .mkt-fam-priv, .mkt-scoutlog-sum) { color: var(--text); opacity: 1; white-space: normal; }
+.mkt-recipes .mkt-library-more .mkt-consent-strip { font-size: 16px; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-head, .mkt-scoutlog-head) { flex-wrap: wrap; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-note, .mkt-scoutlog-sum) { flex: 1 1 180px; }
+.mkt-recipes :is(.mkt-empty, .mkt-dos-empty) { font-style: normal; font-size: 16px; color: var(--text); opacity: 1; }
+.mkt-l-need { margin: 14px 0 6px; font-size: 16px; line-height: 1.4; color: var(--gold); }
+.mkt-l-need:empty { display: none; }
+#terms .mkt-window .mkt-recipes .mkt-in.mkt-bad { outline: 1px solid var(--bad); outline-offset: 0; }   /* as .mkt-p-chips.mkt-bad: the look gives a field no edge to redden */
 .mkt-library-more > summary { cursor: pointer; padding: 10px 0; }
 
 /* The expanded recipe area is a small editor, with one purpose visible at a time. */
@@ -1120,11 +1127,10 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit > :is(.mkt-roster, .mkt-dossier) { min-width: 0; min-height: 0; }
 .mkt-recruit .mkt-roster { -webkit-mask-image: none; mask-image: none; padding-bottom: 12px; }
 .mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) {
-  scrollbar-gutter: stable; scrollbar-color: var(--ph) var(--ph-faint); scroll-padding-block: 8px;
+  scrollbar-gutter: stable; scroll-padding-block: 8px;
 }
 .mkt-recruit .mkt-sect-h { margin: 12px 5px 8px; color: var(--mkt-note); }
 .mkt-recruit button.mkt-archive-head { margin-inline: 0; box-sizing: border-box; }
-.mkt-recruit .mkt-dos-back { color: var(--mkt-label); }
 .mkt-recruit .mkt-rows .mkt-card .mkt-name {
   flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; color: var(--mkt-label);
 }
@@ -1233,7 +1239,11 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-class-editor .mkt-class-icons .mkt-class-own { width: 64px; height: 40px; text-align: center; font-size: 18px; padding: 0 4px; }
 .mkt-class-editor .mkt-lbl { margin: 16px 0 8px; gap: 7px; font-size: 14px; letter-spacing: .3px; }
 .mkt-class-editor .mkt-in { width: 100%; box-sizing: border-box; }
-.mkt-class-editor .mkt-save-acts { position: sticky; bottom: 0; padding: 16px 0; background: var(--panel); border-top: 1px solid var(--ph-faint); }
+/* the foot of the card, pinned to the foot of the pane (-16px is the pane's own padding). Opaque and as wide as the card, so no field
+   or its focus ring shows through or beside it; the pane keeps that height free under the field that has the keyboard */
+.mkt-class-editor .mkt-save-acts { position: sticky; bottom: -16px; z-index: 1; margin: 6px -18px -18px; padding: 14px 18px; border-radius: 0 0 6px 6px;
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); border-top: 1px solid var(--ph-faint); }
+.mkt-stage.form:has(> .mkt-class-editor) { scroll-padding-bottom: 84px; }
 /* the one line that replaced the tool/skill/model pickers: tools + skills come built in (it is the truth). */
 .mkt-class-builtin { display: flex; gap: 12px; align-items: flex-start; margin: 22px 0 4px; padding: 12px 14px;
   border: 1px solid var(--ph-faint); border-radius: 8px; background: rgba(var(--ph-rgb),.05);

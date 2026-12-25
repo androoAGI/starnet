@@ -47,6 +47,21 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   const badge = over => /(○ waiting|● scheduled|● running)/.exec(ctx.row({ ...job, ...over }))[1];
   A.eq([badge({ stepsChanged: true, waits: 'waits for a review in WORK' }), badge({ workflowGone: true, waits: 'its workflow is gone' }), badge({}), badge({ waits: 'x', inFlight: true })],
     ['○ waiting', '○ waiting', '● scheduled', '● running'], 'a lit "scheduled" stands only beside a schedule that will run by itself');
+  // SCHEDULING IS OFF stands above the list: no card beside it says "scheduled" (12-24)
+  ctx.schedulerArmed = false;
+  const state = over => /○ [a-z ]+|● [a-z]+/.exec(ctx.row({ ...job, nextFireAt: null, ...over }))[0].trim();
+  A.eq([state({}), state({ enabled: false }), state({ inFlight: true }), state({ waits: 'x' })], ['○ scheduling is off', '○ paused', '● running', '○ waiting'], 'with the switch off a card promises nothing');
+  ctx.schedulerArmed = true;
+  // a run under way: its own start is no "next 3m ago", and it is no schedule that has never run
+  ctx.fmtRel = t => t === atTime ? 'in 2h' : '3m ago';
+  const nextOf = over => / next (.*?) ·/.exec(ctx.row({ ...job, ...over }))[1], then = '2026-01-01T09:00:00Z';
+  A.eq([nextOf({ inFlight: true, nextFireAt: then }), nextOf({ inFlight: true, nextFireAt: atTime }), nextOf({ nextFireAt: then })], ['—', 'in 2h', 'now'], 'next is never in the past');
+  ctx.fmtRel = String;
+  const last = new Function('fmtRel', 'esc', A.fnBody(src, 'function lastResult(j) {') + '\nreturn lastResult;')(String, String);
+  A.eq([last({ inFlight: true }), last({})].map(h => h.replace(/<[^>]+>/g, '')), ['—', 'never run'], '"never run" only while it does not run');
+  // 12-24: a run made while the computer's clock stood a year ahead read "✓ ok in 366d"
+  const ran = lastRunAt => ({ lastStatus: 'ok', lastRunAt }), plain = h => h.replace(/<[^>]+>/g, ''), early = '2026-01-01T09:00:00Z';
+  A.eq([last(ran(new Date(Date.now() + 366 * 864e5).toISOString())), last({ ...ran(early), lastRunClock: 'wrong' }), last(ran(early))].map(plain), ['✓ ok while the computer’s clock was wrong', '✓ ok while the computer’s clock was wrong', '✓ ok ' + early], 'a time that cannot be is not shown as if it were one');
   // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
   const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
   A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));
@@ -181,8 +196,9 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 6, 'handleCronCreate, startLineFor, routine.create, /routine add and away builds all use the one rule (definition + 5 callers)');
   A.ok(/if \(enabled === true\) \{ armOnSaveIfUnset\(\); return cronArmed; \}/.test(idx), 'routine.create\'s default arm never overrides an explicit OFF');
   const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
-  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule) {'), mkt.indexOf('function makeRoutine(r, values, schedule) {') + 4200);
+  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule, tz) {'), mkt.indexOf('function makeRoutine(r, values, schedule, tz) {') + 4200);
   A.ok(/\n\s*arm: true\n\s*\};/.test(mr) && /const sch = \(d && d\.scheduler\) \|\| null/.test(mr), 'RECIPES › SCHEDULE IT saves with arm:true and reads the server\'s scheduler verdict');
+  A.ok(/name: r\.name, prompt, schedule, tz, agentId,/.test(mr) && /SchedPicker\.html\(\{ inputId: 'mkt-l-custom', compact: true \}\)/.test(mkt) && !/>CADENCE</.test(mkt), 'its time comes from the one picker, in this computer\'s time zone');
   A.ok(/else if \(sch && !sch\.armed\) note\('schedule saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "scheduled" about one that cannot fire');
   A.ok(/armSet: !!cronArmSet/.test(idx) && /armedNow: armedNow, offByChoice: !cronArmed && !!cronArmSet/.test(idx), 'GET /api/cron and the create reply carry armSet / armedNow / offByChoice');
 }

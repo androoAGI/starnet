@@ -26,17 +26,19 @@ function fn(src, name) {
   const sandbox = { activeWs: origin, focusVersion: 0, input: { value: 'original draft' }, pendingAtts: [{ status: 'uploading' }], queued: new Map(),
     composerContextIssue: () => null, recordSent() {}, isBusy: () => false, renderAttachStrip() {}, stepOfferAside() {}, typedTaskCompletesHandoff() {},
     holdForUploads: (ws, text, files) => held.push([ws.id, text, files.length]),
-    settleAttachments: async () => {}, takeAttachments: () => [{id:'upload'}], closeSlash() {}, autoGrowInput() {}, send: (...args) => sent.push(args) };
+    takeAttachments: () => [{id:'upload'}], closeSlash() {}, autoGrowInput() {}, send: (...args) => sent.push(args) };
   await vm.runInNewContext(fn(chat, 'submitComposer') + ';submitComposer();', sandbox);
   assert.deepEqual(held, [['original', 'original draft', 1]], 'the message and its file stay with the chat it was typed in');
   assert.equal(sent.length, 0, 'nothing sends until its file is ready');
   assert.equal(sandbox.input.value, '', 'and the box is free at once');
-  sandbox.pendingAtts = [{}]; sandbox.input.value = 'group draft';
-  sandbox.settleAttachments = async () => { sandbox.focusVersion++; }; // left and returned during upload
-  origin.conversationMode = 'group'; sandbox.GroupChat = { sendText: () => sent.push('group') };
+  // a group's too, with whom it is for: fixed here, so leaving and coming back during the upload changes nothing of it (test/send-is-what-you-sent.test.js)
+  sandbox.pendingAtts = [{ status: 'uploading' }]; sandbox.input.value = 'group draft';
+  sandbox.holdForUploads = (ws, text, files, heard, order) => held.push([ws.id, text, files.length, order]);
+  origin.conversationMode = 'group'; sandbox.GroupChat = { sendText: () => sent.push('group'), order: text => 'as entered: ' + text };
   await vm.runInNewContext(fn(chat, 'submitComposer') + ';submitComposer();', sandbox);
-  assert.equal(sent.length, 0, 'group submission obeys the navigation guard');
-  void target;
+  assert.deepEqual(held[1], ['original', 'group draft', 1, 'as entered: group draft'], 'a group message is held with the agents it was entered for');
+  assert.equal(sent.length, 0, 'and nothing of it is sent before its file is ready');
+  assert.equal(sandbox.input.value, '', 'its box is free at once as well');
 
   // Run identity, current navigation generation, and a clear composer all matter. Going away and
   // back must not revive an old model request, nor may another run forge the selected run's intent.

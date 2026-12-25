@@ -1225,7 +1225,7 @@
       const asked = new Set();   // W3.1: the fires this tick that a person asked for (taken below, in the advance write)
       {
         const advanceById = Object.create(null);
-        for (const nx of plan.next) { if (!deferredSet.has(nx.jobId)) advanceById[nx.jobId] = nx.nextAt; }
+        for (const nx of plan.next) { if (!deferredSet.has(nx.jobId)) advanceById[nx.jobId] = nx; }
         // which one-shots will actually fire this tick (in plan.fire, not deferred, not already leased)?
         const claimOnce = new Set();
         for (const f of plan.fire) {
@@ -1250,7 +1250,7 @@
         if (Object.keys(advanceById).length || claimOnce.size || consumeAsked.length) {
           let jobs = getJobs();
           for (const id in advanceById) {
-            jobs = jobs.map(function (j) { return (j && j.id === id) ? Object.assign({}, j, { nextRunAt: iso(advanceById[id]) }) : j; });
+            jobs = cronStore.setNext(jobs, advanceById[id], nowMs);
           }
           // stamp + persist the one-shot fire-claim through the store reducer (keeps the claim shape in one place).
           for (const id of claimOnce) { jobs = cronStore.claimOnceFire(jobs, id, { now: nowMs }); }

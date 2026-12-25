@@ -250,6 +250,8 @@
     // a workshop shift completed with a VALIDATED manifest (files proven to exist on disk). manifest is the
     // deliverable.json body (see docs/AWAY_WORKSHOP_PLAN.md §4) — carried as an opaque object so a manifest-schema
     // bump never re-freezes the bus contract. Emitted ONLY after validation; an invalid/missing manifest emits nothing.
+    // the station recorded a change of an agent's "Build while I'm away", whoever made it (a window, COMMS, a phone, the autonomy dial): every open page follows it.
+    'workshop.grant': obj(['agentId', 'on'], { agentId: str, on: bool }),
     'workshop.built': obj(['agentId', 'runId', 'manifest'], { agentId: str, runId: str, manifest: any }),
     // the Commander decided a pending deliverable: keep (copied out to destPath under normal interactive consent),
     // discard (run dir wiped + backlogId denylisted so it isn't silently retried), or later (dismissed only).
@@ -317,6 +319,8 @@
        that only the page can do — open a session, switch agent, delegate. `id` correlates the page's reply on
        POST /api/station/ack. Carries no result: this is the REQUEST half only. */
     'station.command': obj(['id', 'verb'], { id: str, verb: str, args: any }),
+    // ADDITIVE (2026-12-24): the E-STOP was pressed, from wherever. A page that holds messages for later (a file still uploading) gives them back to the person.
+    'station.halted': obj(['ts'], { ts: num }),
     // ADDITIVE (STEP-IN, 2026-09-29): a browser HANDOFF changed state — the agent paused on a login/2FA/CAPTCHA and
     // asked the Commander to take its live browser (sidecar/browser-handoff.js). State-carrying and replayable: the
     // station renders exactly this record. `id` is the handoff's OWN id (never a consent promptId). `where` is

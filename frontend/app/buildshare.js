@@ -22,12 +22,12 @@ const BuildShare = (() => {
   const LIMITS = { rooms: 120, rects: 600, props: 3000, belts: 20000, paint: 60000 };
   const COORD = 4096;
   const KEY_RE = /^-?\d{1,5},-?\d{1,5}$/;
-  const TYPE_RE = /^[a-z][a-z0-9_]{0,47}$/;
+  const TYPE_RE = /^[a-z][A-Za-z0-9_]{0,47}$/;   // consoleL and rackV are catalogue names too
   const STYLE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
   // per-prop LAYOUT fields copied as-is; worldmodel.migrate re-validates every one (cleanRot/cleanDoor/applyJunctionCfg)
-  const PROP_LAYOUT = ['r', 'm', 'door', 'routes', 'def', 'bufferSize', 'timeoutMin', 'maxIter', 'done', 'esc', 'when', 'onSpent'];
+  const PROP_LAYOUT = ['r', 'm', 'door', 'routes', 'def', 'bufferSize', 'timeoutMin', 'maxIter', 'done', 'esc', 'when', 'onSpent', 'divide'];
   // per-prop WORK fields — never shared (counted so the UI can say what stayed home)
-  const PROP_WORK = ['agentId', 'role', 'brief', 'hands', 'label', 'projectRoot', 'limits', 'connectorId', 'pluginId'];
+  const PROP_WORK = ['agentId', 'role', 'brief', 'hands', 'label', 'projectRoot', 'limits', 'connectorId', 'pluginId', 'sendTo', 'appId'];
 
   const isObj = x => x != null && typeof x === 'object' && !Array.isArray(x);
   const int = v => (typeof v === 'number' && Number.isInteger(v) && Math.abs(v) <= COORD) ? v : null;
@@ -126,8 +126,10 @@ const BuildShare = (() => {
     return { doc, dropped };
   }
 
-  function statsOf(doc) {
-    const rooms = doc.order.filter(id => doc.rooms[id].kind !== 'corridor').length;
+  // rooms as Build's top line counts them: sections joined into one room are one
+  function statsOf(doc, model) {
+    const joined = typeof RoomScope !== 'undefined' && RoomScope.roomInfo && model ? RoomScope.roomInfo(model.deserialize(doc)).rooms : 0;
+    const rooms = joined || doc.order.filter(id => doc.rooms[id].kind !== 'corridor').length;
     return { rooms, props: doc.props.length, belts: Object.keys(doc.belts).length, lines: doc.props.filter(p => p.t === 'intake').length, steps: doc.props.filter(p => p.t === 'bay').length };
   }
   function slug(name) { return String(name || 'station').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'station'; }
@@ -139,7 +141,7 @@ const BuildShare = (() => {
     r.doc.meta.name = name;
     delete r.doc.meta.createdAt;   // a build has no station identity; the importer's station keeps its own
     const file = { format: FORMAT, version: VERSION, name, station: r.doc };
-    return { text: JSON.stringify(file, null, 1) + '\n', filename: slug(name) + EXT, stats: statsOf(r.doc), dropped: r.dropped };
+    return { text: JSON.stringify(file, null, 1) + '\n', filename: slug(name) + EXT, stats: statsOf(r.doc, model), dropped: r.dropped };
   }
 
   const ERRORS = {
@@ -169,9 +171,14 @@ const BuildShare = (() => {
     else return fail('NOT_BUILD');
     const r = cleanDoc(src, model, nextId);
     if (r.error) return fail(r.error);
+    // a piece this StarNet does not have (a newer build) would vanish on landing: leave it out here, where it is counted
+    if (model && model.deserialize) {
+      const lands = new Set(model.deserialize(r.doc).props().map(p => p.id)), all = r.doc.props.length;
+      r.doc.props = r.doc.props.filter(p => lands.has(p.id)); r.dropped.props += all - r.doc.props.length;
+    }
     const name = cleanName(file.name, 40) || r.doc.meta.name;
     r.doc.meta.name = name;
-    return { ok: true, doc: r.doc, name, stats: statsOf(r.doc), dropped: r.dropped };
+    return { ok: true, doc: r.doc, name, stats: statsOf(r.doc, model), dropped: r.dropped };
   }
 
   return { FORMAT, VERSION, EXT, MAX_BYTES, LIMITS, cleanDoc, exportBuild, readBuild, statsOf };

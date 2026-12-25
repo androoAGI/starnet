@@ -220,7 +220,8 @@ const NY = require('../frontend/app/needsyou.js');
   A.ok(/<span class="nf-kind">in STEP-IN<\/span>/.test(needsSec) && /<span class="nf-kind">in EXTENSIONS<\/span>/.test(needsSec) && !/<span class="nf-kind">NEEDS YOU</.test(needsSec) && !/Waiting on you/.test(h),
     'each row\'s tag says where it waits (the NEEDS YOU heading above already says what they are; never "Waiting on you")');
   A.ok(/<span class="nf-txt">MIRA needs you to sign in at github\.com<\/span>/.test(needsSec), 'the line is who + what, the place in the tag (never " · in STEP-IN" again)');
-  A.ok(/data-ny-key="build:b1"[^>]*>[\s\S]{0,120}<span class="nf-kind">in Pricing page v2<\/span>/.test(needsSec), 'a build\'s row there names its own session too, where its OPEN lands');
+  A.ok(/data-ny-key="build:b1"[^>]*>[\s\S]{0,120}<span class="nf-kind">Build to review<\/span>/.test(needsSec) && (needsSec.match(/<span class="nf-kind">[^<]*Pricing page v2/g) || []).length === 0,
+    'a build\'s sentence names its session already, so the tag above it says what waits, not the same title again (st-system-3)');
   A.eq((needsSec.match(/OPEN ▸/g) || []).length, 7, 'every row is a door');
   A.ok(!/data-ny-dismiss/.test(needsSec), 'no Dismiss on a wait (only failed work, or a stored wait with no conversation left, has one)');
   A.ok(!/ title=/.test(needsSec), 'no native title tooltips on the new rows');
@@ -231,6 +232,9 @@ const NY = require('../frontend/app/needsyou.js');
     const row = it => { const b = {}; ctx.EasyPlay.mountNotifInbox({ set innerHTML(v) { b.h = v; }, get innerHTML() { return b.h; }, querySelector: () => null, querySelectorAll: () => [] },
       { view: 'all', NY, live: [it], waiting: [], history: [], severityOf: () => 'warn', stamp: () => '', sfx() {}, notifsMarkRead() {}, selectView() {}, onConversation() {}, openSaved() {}, dismissSaved() {}, onDismiss() {} }); return b.h; };
     A.ok(/data-ny-press="routine:r1" aria-label="Retry: [^"]+">Retry</.test(row(routine)), 'a failed schedule has its Retry on the row');
+    const tag = it => /class="nf-kind">([^<]*)</.exec(row(it))[1], long = 'Use the browser to find the most relevant news from the last week';
+    A.eq([tag(routine), tag({ ...routine, what: 'schedule "' + long.slice(0, 40) + '…" failed', where: long }), tag({ ...routine, what: 'schedule "' + long + '" failed', where: long.slice(0, 30) + '…' })],
+      ['Schedule failed', 'Schedule failed', 'Schedule failed'], 'a title the sentence has already is not the tag as well, also when one of the two is cut short');
     A.ok(!/data-ny-press/.test(row({ ...routine, oc: 'asked' })), 'a schedule that asked something wants an answer, not a rerun');
     A.ok(!/data-ny-press/.test(row({ key: 'failed:x', kind: 'failed', what: 'failed', where: 'Lunch', wsId: 'other' })), 'failed work keeps its one Dismiss, the ✕');
     A.eq(NY.press('nothing'), null, 'a wait that is gone has nothing to press');

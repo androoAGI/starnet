@@ -212,10 +212,25 @@
   // The history one record is saved with. A session whose rows are not all here: its packed form, verbatim, followed by the rows pushed
   // since. A session whose rows are all here: HistoryRef.pack over the seals (the very record when nothing packs, so a page that has read
   // nothing saves exactly the live records). A group chat's rows are the backend's own copy and carry no transcript row ids: never packed.
+  /* A LONG GROUP IS SAVED WITH ITS NEWEST MESSAGES. The station has the whole group and gives it back when the chat is opened (group-chat.js
+     adopt); the browser has room for about 5 MB of everything. The row in front says that there are more, as in a long chat. */
+  const GROUP_KEPT = 250000, groupSaves = new WeakMap();
+  function groupRecord(w) {
+    const h = w.history;
+    if (!Array.isArray(h) || !h.length) return w;
+    let kept = groupSaves.get(h);
+    if (!kept || kept.of !== h.length) {
+      let from = h.length;
+      for (let room = GROUP_KEPT; from > 0; from--) if ((room -= String((h[from - 1] || {}).content || '').length + 200) < 0) break;
+      groupSaves.set(h, kept = { of: h.length, rows: from ? [{ role: 'system', truncated: true, content: '… earlier messages are stored on the station' }].concat(h.slice(from)) : h });
+    }
+    return kept.rows === h ? w : Object.assign({}, w, { history: kept.rows });
+  }
   function persistedRecord(w) {
     if (w.historyRef) return Object.assign({}, w, { history: composedHistory(w) });
+    if (w.conversationMode === 'group') return groupRecord(w);
     const h = w.history;
-    if (!seals.size || !HistoryRef || !HistoryRef.pack || w.conversationMode === 'group' || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
+    if (!seals.size || !HistoryRef || !HistoryRef.pack || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
     const packed = HistoryRef.pack(h, { streamId: w.id, seal: sealOf });
     return packed.length === h.length && packed.every((el, i) => el === h[i]) ? w : Object.assign({}, w, { history: packed });
   }
@@ -419,6 +434,8 @@
     const t = w.title && String(w.id).indexOf('workshop-') === 0 ? w.title.replace(BUILD_MARK, '') : w.title;
     // a schedule's run that 0.16 and older saved without the schedule's name was titled "Routine"; a name somebody gave stays
     if (t === 'Routine' && w.titleAuto !== false && String(w.id).indexOf('cron-') === 0) return 'Schedule';
+    // a group nobody named ('Group chat' is the station's placeholder, group-sessions.js create) goes by its members: ATLAS, RHEA +1
+    if (w.conversationMode === 'group' && (!t || t === 'Group chat') && typeof GroupChat !== 'undefined' && GroupChat.namesOf) return GroupChat.namesOf(w) || t || 'Group chat';
     return t || (w.id === generalId ? 'General' : 'New chat');
   }
 
@@ -1077,7 +1094,7 @@
       return { format: 'json', mime: 'application/json', filename: 'starnet-' + slug + '.json', text: JSON.stringify(doc, null, 2), doc };
     }
     const lines = ['# ' + title, '', '_Exported from StarNet. Hidden/system data and obvious credentials are excluded._', ''];
-    if (opts.partial) lines.push('_This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read._', '');
+    if (opts.partial) lines.push('_' + (opts.note || 'This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read.') + '_', '');   // note: a group that was made of the newest messages of a chat says so itself
     for (const m of messages) {
       if (m.goalStep != null) { lines.push('## Station', '', 'Goal step: ' + m.goalStep, ''); continue; }
       lines.push('## ' + (m.role === 'user' ? 'Commander' : m.speaker || 'Agent'), '', m.content, '');
@@ -1188,6 +1205,10 @@
   function searchIncomplete(inScope) {
     return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
   }
+  // …and a long chat is searched as far as this page holds it: a word said before its first row here is not found (0.17.0 review, F10)
+  function searchCut(inScope) {
+    return ws.some(w => Array.isArray(w.history) && w.history.some(m => m && m.truncated) && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
   // What a chat draws of a message (chat.js renderHistory): the station's own text under your role is never found (0.17 list: a search hit
   // the instructions StarNet hands from step to step), a goal step stands for its goal, a typed message for what was typed.
   function shownText(m) {
@@ -1204,7 +1225,7 @@
       // a delegated worker's words are found, but the hit is its CONVERSATION (workerId says whose work it is)
       const hidden = isHidden(w);
       const title = safeTitle(w), ti = title.toLowerCase().indexOf(q);
-      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'title match', match: 'title' }); } continue; }
+      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'in the title', match: 'title' }); } continue; }
       // a worker's thread is named after what it was asked, the words on its card: they find the conversation that asked
       if (hidden && ti >= 0) { const home = find(w.parentStreamId); if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet: title, match: 'delegated', workerId: w.id }); } continue; }
       for (const m of visibleMessages(w)) {
@@ -1280,7 +1301,7 @@
     const opts = options || {}, expanded = new Set(opts.expanded || []), urgent = new Set(opts.urgent || []);
     const groups = new Map(), result = [];
     for (const w of rows) {
-      const auto = automationOf(w), keep = w.id === opts.activeId || w.pinned || w.lastRunOk === false || urgent.has(w.id);
+      const auto = automationOf(w), held = w.id === opts.activeId || w.pinned || urgent.has(w.id), keep = held || w.lastRunOk === false;
       // AUTOMATED means automation only. Pending responses remain reachable through session attention.
       if (opts.view === 'automated' && !auto) continue;
       if (!auto || !auto.id) {
@@ -1294,10 +1315,13 @@
         groups.set(key, group); result.push(group);
       }
       group.rows.push(w);
-      if (keep) group.visible.push(w);
+      if (held) group.visible.push(w);
     }
     groups.forEach(group => {
-      const latest = group.rows.reduce((a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a);
+      const newest = (a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a, latest = group.rows.reduce(newest);
+      // Failed runs of one schedule read as one row, the newest of them: four stood under each other and its "4 runs" key folded nothing (12-24)
+      const failures = group.rows.filter(w => w.lastRunOk === false);
+      if (failures.length) group.visible.push(failures.reduce(newest));
       const included = opts.view !== 'conversations' || group.visible.length > 0;
       group.visible = included ? group.rows.filter(w => expanded.has(group.key) || (opts.view !== 'conversations' && w === latest) || group.visible.includes(w)) : [];
     });
@@ -1335,7 +1359,7 @@
   }
 
   return {
-    init, reset, serialize, all, list, search, searchIncomplete, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
+    init, reset, serialize, all, list, search, searchIncomplete, searchCut, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
     exportConversation, readForExport, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
     create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,

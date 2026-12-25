@@ -2488,7 +2488,7 @@ const PropSprites = (() => {
   function ruleFor(t) {
     if (USER_DELETED.has(String(t || ''))) return null;
     const s = spec(t);
-    if (s) return { mount: s.mount || null, stack: !!s.stack, surface: !!s.surface, flat: !!s.flat, ...(s.flat && (s.cat === 'screens' || t.startsWith('wall_')) ? {screenSpace:true} : {}), footprintMigration: s.footprintMigration };
+    if (s) return { label: s.label, mount: s.mount || null, stack: !!s.stack, surface: !!s.surface, flat: !!s.flat, ...(s.flat && (s.cat === 'screens' || t.startsWith('wall_')) ? {screenSpace:true} : {}), footprintMigration: s.footprintMigration };
     return USER_ID.test(String(t || '')) ? { mount: null, stack: false, surface: false, flat: false } : null;
   }
   /* The OS reduced-motion preference, read per draw. (2026-10-10) a fresh MediaQueryList per prop per frame was ~3% of

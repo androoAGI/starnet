@@ -10,6 +10,7 @@
   const H = StationUI.h;
   const esc = H.esc, sfx = H.sfx, notify = H.notify, fmtRel = H.fmtRel;
   let routineAgentId = 'agent'; // selected roster agent for new scheduled routines (window-local state)
+  let lastTry = null;           // the last save the form sent: { asked, id } (a press after a lost answer keeps its id)
   let routineLineKey = null;    // RUN BY a workflow (org P16): the picked line's key, or null when an agent runs it
   /* RUN BY's workflows (org P16, 2026-10-14): every line on the floor, read the way WORKFLOWS reads it (its compiled plan —
      WorkflowsWindow.startLines). A line with no agent on its first step has no dockId and is offered disabled. [] when the
@@ -45,6 +46,15 @@
       return up ? (up.name || id) : '⚠ ' + String(id).slice(0, 8) + '… (deleted)';
     }).join(', ');
   }
+  // one tick per other schedule, by its name (0.17.0: both forms asked for typed IDs that no screen shows). The ones it reads now come
+  // first and in their order, so ticks left alone save what was saved; a deleted one can only be taken out.
+  function contextPicks(ids, jobs, selfId) {
+    const on = (Array.isArray(ids) ? ids : []).map(String), rest = (Array.isArray(jobs) ? jobs : []).filter(j => j && j.id !== selfId && on.indexOf(j.id) < 0).map(j => j.id);
+    return on.concat(rest).map((id, i) => '<label class="set-row rt-term"><input type="checkbox" value="' + esc(id) + '"' + (i < on.length ? ' checked' : '') + '><span>' + esc(contextNames([id], jobs)) + '</span></label>').join('')
+      || '<span class="dim">No other schedules yet.</span>';
+  }
+  const contextTicked = el => Array.from(el.querySelectorAll('input')).filter(x => x.checked).map(x => x.value);
+  const CONTEXT_FULL = 'a schedule can read from at most ' + CONTEXT_MAX + ' others';
   // the delete's toast when other routines still read from the deleted one (POST /api/cron/remove `dependents`)
   function deletedWithReaders(dependents) {
     const names = (Array.isArray(dependents) ? dependents : []).map(d => (d && (d.name || d.id)) || '').filter(Boolean);
@@ -60,7 +70,7 @@
     try {
       return new Intl.DateTimeFormat('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-        hour12: true, timeZoneName: 'short'
+        hour12: true, timeZoneName: 'short', year: t - Date.now() > 300 * 86400000 ? 'numeric' : undefined
       }).format(t);
     } catch (_) { return ''; }
   }
@@ -104,6 +114,7 @@
     // data-attr / wiring stays; the markup just moved into panes (mountConsole appends its host to `body`, so the
     // body.querySelector wiring below resolves unchanged).
     const secActive =
+      '<div id="rt-propose-note" class="msg info" role="status"></div>' +
       '<div id="rt-gate" class="set-about"></div>' +
       // SELF-INITIATION (autonomy Slice 2): let the agent propose standing jobs grounded in what it knows about you.
       '<button class="bb sm" id="rt-propose">✦ SUGGEST SCHEDULES</button>' +
@@ -136,9 +147,9 @@
           '<div class="sn-menu-tabs" role="group" aria-label="Advanced schedule options">' +
           ['Context', 'Execution', 'Delivery', 'Access'].map((label, i) => '<button type="button" data-auto-tab="' + i + '" aria-pressed="' + (i === 0) + '">' + label + '</button>').join('') + '</div>' +
           '<div data-auto-panel="0"><p class="sn-menu-note">Give each run the files and background it needs.</p>' +
-            '<label class="sn-menu-field">Project folder<input id="rt-workdir" class="key-input" placeholder="Approved absolute path (optional)"></label>' +
+            '<label class="sn-menu-field">Project folder<div class="lp-dir"><input id="rt-workdir" class="key-input" placeholder="Choose a folder, or leave it empty" autocomplete="off"><button class="bb xs" id="rt-pick" type="button">BROWSE…</button></div></label>' +
             '<label class="sn-menu-field">Saved skills<input id="rt-skills" class="key-input" placeholder="Skill names, separated by commas"></label>' +
-            '<label class="sn-menu-field">Results from other schedules<input id="rt-context" class="key-input" placeholder="Schedule IDs, separated by commas"></label></div>' +
+            '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div id="rt-context" class="rt-from"><span class="dim">Reading the list…</span></div></div></div>' +
           '<div data-auto-panel="1" hidden><p class="sn-menu-note">Optional script and tool restrictions for this job.</p>' +
             '<label class="sn-menu-field">Pre-check script<input id="rt-script" class="key-input" placeholder="Path relative to the project"></label>' +
             '<label class="set-row rt-term"><input type="checkbox" id="rt-no-agent"><span>Run the script only, without a model</span></label>' +
@@ -322,13 +333,15 @@
        unattended hold refused (job.lastHold) and a fire whose work line stopped mid-way (lastStatus stays 'ok' by the line law, lastLine says
        where) are no green ✓; every other record is drawn exactly as before. */
     function lastResult(j) {
+      // when a run was: nobody knows for one made while the computer's clock stood ahead (cron-store setNext marks it, the next run clears it)
+      const ranWhen = at => j.lastRunClock || Date.parse(at) > Date.now() + 300000 ? 'while the computer’s clock was wrong' : fmtRel(at);
       const RO = typeof RunOutcome !== 'undefined' ? RunOutcome : null;
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
-        return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
-          (fl.why && !(j.waits && ['workflow-review', 'spend'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
+        return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(ranWhen(fl.at)) +
+          (fl.why && !(j.waits && ['workflow-review', 'spend', 'limits-unread'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
-      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">never run</span>';
+      if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">' + (j.inFlight === true ? '—' : 'never run') + '</span>';
       const ok = j.lastStatus === 'ok';
       // a fire someone STOPPED (review r7: lastStatus 'stopped'; an older record's 'error' beside lastOutcome 'stopped', or a pre-lane one's beside
       // its 'cancelled') is no failure — never the red ✕ a crash gets — and no success: said as the stop, in the neutral colour
@@ -336,7 +349,7 @@
       const stoppedRun = !ok && (j.lastStatus === 'stopped' || oc === 'stopped');
       return (ok ? '<span class="pos">✓ ok</span>'
         : stoppedRun ? endMark('stopped', '', j.lastReason)
-        : endMark(oc, j.lastFailureCode, j.lastReason)) + ' <span class="dim">' + esc(fmtRel(j.lastRunAt)) + '</span>';
+        : endMark(oc, j.lastFailureCode, j.lastReason)) + ' <span class="dim">' + esc(ranWhen(j.lastRunAt)) + '</span>';
     }
     // TICKER HEALTH (scheduler-audit GA-9): armed alone can't prove ticks are completing. GET /api/cron carries a
     // real observed `health` block; render it beside the armed banner. Only meaningful when armed (a disarmed
@@ -349,12 +362,12 @@
       const relOf = t => fmtRel(typeof t === 'number' ? new Date(t).toISOString() : t);
       if (hh.healthy) {
         const age = hh.lastSuccessAt != null ? relOf(hh.lastSuccessAt) : 'just now';
-        return ' <span class="dim">· last looked for due work ' + esc(age === 'now' ? 'just now' : age) + '</span>';
+        return ' <span class="dim">Last looked for due work ' + esc(/^(now|in .*)$/.test(age) ? 'just now' : age) + '</span>';   // "in 366d": the clock was set back since, less than one look ago
       }
       // Armed but not proven healthy: surface WHY, never a fake-green. A real tick error wins; otherwise we honestly
       // say we're still waiting for the first successful tick (no success timestamp yet).
-      if (hh.lastTickError) return ' <span style="color:var(--bad)">· the last look for due work failed: ' + esc(hh.lastTickError) + '. If this stays, restart StarNet.</span>';
-      return ' <span class="dim">· about to look for due work for the first time…</span>';
+      if (hh.lastTickError) return ' <span style="color:var(--bad)">The last look for due work failed: ' + esc(hh.lastTickError) + '. If this stays, restart StarNet.</span>';
+      return ' <span class="dim">About to look for due work for the first time…</span>';
     }
     // Per-job DELIVERY OUTCOME (scheduler-audit): a routine can succeed while its channel notification fails — that
     // failure is durable (cron-store markDelivery) and must be visible, never swallowed. Show ONLY a failure (the
@@ -423,13 +436,15 @@
         : completedOnce ? '<span style="color:var(--good,var(--gold))">✓ completed</span>'
         : stoppedOnce ? '<span class="dim">■ stopped</span>'
         : failedOnce ? '<span style="color:var(--bad)">× failed</span>'
+        : on && !j.waits && !schedulerArmed ? '<span class="dim">○ scheduling is off</span>'   // the switch above the list: nothing starts by itself (12-24)
         : on ? '<span style="color:var(--gold)">' + (j.waits ? '○ waiting' : '● scheduled') + '</span>'   // waits: no run starts until a person acts, and its own line says what for
         : autoPaused ? '<span style="color:var(--bad)">○ paused — failing</span>'
         : j.done === 'finished its repeats' ? '<span class="dim">✓ finished its repeats</span>' : '<span class="dim">○ paused</span>';
-      // A routine can remain scheduled while E-STOP has durably stood down the global scheduler. Keep the saved
-      // scheduled badge, but never run a moving countdown for work the host has proven will not fire.
+      // A routine can remain switched on while E-STOP has durably stood down the global scheduler: never a moving countdown for work the
+      // host has proven will not fire, nor a "next 3m ago": the time of a run that is under way is its start, and one that is due is due now.
       const nextFireAt = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : on && schedulerArmed ? j.nextRunAt : null;
-      const next = nextFireAt && !j.waits ? esc(fmtRel(nextFireAt)) : '—';   // one that waits for a person would not run then
+      const rel = nextFireAt ? fmtRel(nextFireAt) : '', past = / ago$|^now$/.test(rel);
+      const next = !nextFireAt || j.waits || (past && running) ? '—' : past ? 'now' : esc(rel);   // one that waits for a person would not run then
       // R3 provenance: a routine minted from a recipe (meta.recipeId) shows "from recipe: <name>". Resolve the live
       // recipe name when we can; fall back to the id (never lies — a deleted recipe still shows its id). Tolerates
       // an absent meta (every pre-R3 job) — no badge then.
@@ -437,7 +452,7 @@
       let fromRecipe = '';
       if (recipeId) {
         const rec = (typeof Recipes !== 'undefined' && Recipes.get) ? Recipes.get(recipeId) : null;
-        fromRecipe = ' <span class="mc-from-recipe" title="scheduled from a recipe">❒ from recipe: ' + esc(rec ? rec.name : recipeId) + '</span>';
+        fromRecipe = ' <span class="mc-from-recipe" title="made from a task in the Task library">❒ from Task library: ' + esc(rec ? rec.name : recipeId) + '</span>';
       }
       // UNATTENDED TERMINAL GRANT — a standing permission to run commands with nobody watching must be VISIBLE
       // on the row that holds it, not buried in the record. Absent/empty on every ungranted routine -> no badge.
@@ -494,8 +509,8 @@
       const cutOff = j.runsAgain ? 'Its last run did not finish.' + (waits ? '' : ' It runs again from the start ' + esc(j.runsAgain) + '.') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
-          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
-        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
+          (schedHuman !== sched && !/^once at /.test(sched) ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
+        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · ' + (/>never run</.test(lastResult(j)) ? 'has not run yet' : 'last ' + lastResult(j)) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
         (cutOff || waits ? '<div class="mc-detail">' + [cutOff, waits].filter(Boolean).join(' ') + '</div>' : '') +
         (j.lastError && !(waits && /review the steps|not on the station any more|no desk or computer on the station|names another agent/.test(j.lastError) && !/the rest was not started/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +
@@ -597,7 +612,7 @@
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
     });
     // the switch line above the list, and what the create form says about it: from one read, whoever asked for it
-    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held)]);
+    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held), !!(j && j.switchUnread), !!(j && j.haltUnread)]);
     let gateShown = '';
     function paintGate(j) {
       const held = document.activeElement && document.activeElement.id === 'rt-arm';
@@ -612,6 +627,7 @@
       if (createState) createState.textContent = schedulerArmed ? 'Scheduling is on.'
         : (j && j.halted) ? 'Scheduling is stopped (E-STOP). Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in Schedules.'
         : (j && j.degraded) ? 'Scheduling paused. Open Schedules to recover your saved jobs.'
+        : (j && j.switchUnread) ? 'Scheduling is off: its saved switch could not be read. Press ▶ TURN SCHEDULING ON in Schedules, or nothing runs by itself.'
         : (j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off: press ▶ TURN SCHEDULING ON in Schedules when you want it to run.'
         : 'Scheduling is off. Saving turns it on for the whole station, so every saved schedule runs at its time.';
       maxConsecutive = (j && Number(j.maxConsecutiveFailures)) || 0;
@@ -646,7 +662,8 @@
       gateEl.innerHTML = degradedBlock + (j && j.halted
         ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
             '<div class="brief-k" style="color:var(--bad)">✕ SCHEDULING IS STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your schedules are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
+            '<div class="brief-v">' + (j.haltUnread ? 'The saved E-STOP was damaged and could not be read, so StarNet stays stopped. Your schedules are saved but <b>will not run</b> until you turn scheduling on.'
+              : 'Your schedules are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.') +
             '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
           '</div></div>'
         : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'
@@ -654,7 +671,7 @@
         ? '<div class="brief-block rt-switch"><div><div class="brief-k">● SCHEDULING IS ON</div>' +
           tickHealthLine(j) + '</div><button class="bb xs" id="rt-arm" data-arm="0">⏸ TURN SCHEDULING OFF</button></div>'
         : '<div class="brief-block rt-switch rt-off"><div><div class="brief-k">○ SCHEDULING IS OFF</div>' +
-            '<div class="brief-v">Saved jobs <b>will not run</b> automatically.</div></div>' +
+            '<div class="brief-v">' + (j && j.switchUnread ? 'The saved switch was damaged and could not be read, so StarNet left scheduling off. ' : '') + 'Saved jobs <b>will not run</b> automatically.</div></div>' +
             '<button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>');
       const degradedBtn = gateEl.querySelector('#rt-degraded-clear');
       if (degradedBtn) degradedBtn.addEventListener('click', async () => {
@@ -702,6 +719,7 @@
         listedJobs = jobs;
         if (!asked && working()) { repaintOpen(Object.assign({}, j, { jobs })); return; }
         painted = paintKey(Object.assign({}, j, { jobs }));
+        const from = body.querySelector('#rt-context'); if (from) from.innerHTML = contextPicks(contextTicked(from).filter(x => jobs.some(r => r.id === x)), jobs);
         const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         paintGate(j);
@@ -738,8 +756,10 @@
     if (propBtn) propBtn.addEventListener('click', async () => {
       if (typeof AutoJobStore === 'undefined' || !AutoJobStore.propose) { notify('self-initiation is unavailable', 'warn'); return; }
       propBtn.disabled = true; sfx('click');
+      // the page may have been left and opened again by then: the line goes to the one that is open, else it is a notice
+      const say = line => { const at = document.getElementById('rt-propose-note'); if (at) at.textContent = line; else if (line && !/…$/.test(line)) notify(line); };
       try {
-        const r = await AutoJobStore.propose();
+        const r = await AutoJobStore.propose({ say });
         if (r && r.scheduled) { notify(r.scheduled + ' schedule' + (r.scheduled === 1 ? '' : 's') + ' added', 'good'); refresh(); }
       } catch (_) {} finally { propBtn.disabled = false; }
     });
@@ -861,8 +881,7 @@
         '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
         (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
-        '<label class="sn-menu-field">Results from other schedules<input class="key-input" data-edit-context placeholder="Schedule IDs, separated by commas" autocomplete="off"></label>' +
-        (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
+        '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div class="rt-from" data-edit-context>' + contextPicks(job.contextFrom, listedJobs, id) + '</div></div>' +
         '<div class="mc-detail" data-edit-error role="alert" hidden></div>' +
         '<div class="mc-acts"><button class="bb xs" data-edit="save">✓ SAVE CHANGES</button>' +
         // shown only after the desk did not keep a granted routine's permissions through this change (review2 #2)
@@ -886,7 +905,6 @@
       };
       promptEl.addEventListener('input', sayRequest);
       sayRequest();
-      contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
       // What this form showed for each field. The station refuses a change to a field that says something else by now, and the
       // form then says what stands there: another window's or an agent's edit is never replaced unseen (12-23).
@@ -899,9 +917,9 @@
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
         if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
         const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(shown.prompt) ? shown.prompt : promptEl.value.trim();
-        const ctx = contextEdit(shown.contextFrom, contextEl.value);
+        const ctx = contextEdit(shown.contextFrom, contextTicked(contextEl).join(','));
         const error = !name ? 'give this schedule a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this schedule') : '')
-          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a schedule ID' : ctx.list.length > CONTEXT_MAX ? 'a schedule can read from at most ' + CONTEXT_MAX + ' others' : '')
+          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a schedule ID' : ctx.list.length > CONTEXT_MAX ? CONTEXT_FULL : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
         // Only send changed fields. An agent may have edited the other field since this form opened;
@@ -966,21 +984,22 @@
       const host = document.createElement('div');
       host.className = 'rt-resched';
       host.innerHTML =
-        '<div class="rt-when-k">MOVE THIS SCHEDULE TO…</div>' +
-        (typeof SchedPicker !== 'undefined' ? SchedPicker.html({}) : '<input class="key-input" data-sp-input autocomplete="off">') +
-        '<div class="rt-resched-pv dim"></div>' +
+        '<div class="rt-when-k">When should it run?</div>' +
+        (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ compact: true }) : '<input class="key-input" data-sp-input autocomplete="off">') +
+        '<div class="rt-resched-pv"></div>' +
         '<div class="mc-acts"><button class="bb xs" data-resched="save">✓ SAVE SCHEDULE</button>' +
         '<button class="bb xs" data-resched="cancel">CANCEL</button></div>';
       rowEl.insertAdjacentElement('afterend', host);
       btn.classList.add('on');
       const savedTz = rowEl.dataset.tz || '';
       const zoneLabel = host.querySelector('.sp-tz');
-      if (zoneLabel) zoneLabel.textContent = 'repeating: ' + (savedTz || 'station time') + ' · once: your time';
+      if (zoneLabel && savedTz !== deviceTz()) zoneLabel.textContent = 'repeats in ' + (savedTz || 'the station’s time') + ' · just once is your time';
       const inp = host.querySelector('[data-sp-input]'), pv = host.querySelector('.rt-resched-pv');
       if (inp && pv) wirePreview(inp, pv, savedTz);
       const p = (typeof SchedPicker !== 'undefined') ? SchedPicker.mount(host, {}) : null;
       if (p) p.set(rowEl.dataset.sched || '');
       else if (inp) { inp.value = String(rowEl.dataset.sched || '').replace(/^cron /, ''); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+      host.scrollIntoView({ block: 'nearest' });   // its SAVE key opened under the window's edge
       host.addEventListener('click', async ev2 => {
         const b = ev2.target.closest('button[data-resched]'); if (!b) return;
         if (b.dataset.resched === 'cancel') { sfx('click'); closeResched(); return; }
@@ -1009,16 +1028,16 @@
       // the row's own outcome (RunOutcome.ofRow), as the card reads the job's: a reply the provider cut ended 'done' and read "✓ ok"
       const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r) : { ok: r.reason === 'done', outcome: '', failureCode: '' };
       const ok = oc.ok;
-      const cost = RunOutcome.costWords(r, r.usd);   // an interrupted run's spend was never reconciled (runstore spendUnknown): never $0
+      const cost = RunOutcome.costWords(r, r.usd) + (r.firstStep ? ' for step 1' : '');   // an interrupted run's spend was never reconciled (runstore spendUnknown): never $0
       const secs = Math.round((Number(r.durationMs) || 0) / 1000);
       const took = secs >= 60 ? Math.floor(secs / 60) + 'm ' + (secs % 60) + 's' : secs + 's';
       const tools = Number(r.toolsOk) || 0, files = Number(r.artifacts) || 0;
       // a run someone STOPPED is no failure (review r7): the neutral '■', never the red ✕ a crash gets
-      return '<div class="mc-detail">' + (ok ? '<span class="pos">✓ ok</span>' : endMark(oc.outcome, oc.outcome === 'stopped' ? '' : oc.failureCode, r.reason)) +
+      return '<div class="mc-detail">' + (r.working ? '<span class="dim">still working</span>' : ok ? '<span class="pos">✓ ok</span>' : endMark(oc.outcome, oc.outcome === 'stopped' ? '' : oc.failureCode, r.reason)) +
         ' <span class="dim">' + esc(r.at ? new Date(r.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') +
         ' · ' + took + ' · ' + cost + ' · ' + tools + ' tool call' + (tools === 1 ? '' : 's') +
         (files ? ' · ' + files + ' file' + (files === 1 ? '' : 's') : '') + '</span>' +
-        (r.error && !ok ? '<div class="dim">' + esc(String(r.error).slice(0, 240)) + '</div>' : '') +
+        (r.error && !ok && !r.working ? '<div class="dim">' + esc(String(failureWords(r.error)).slice(0, 240)) + '</div>' : '') +
         // (2026-10-09) every past run opens the run itself — its session holds what it said and did
         (r.runId ? ' <button class="bb xs" data-act="open-run" data-run="' + esc(r.runId) + '" data-stream="' + esc(r.streamId || ('cron-' + r.runId)) + '">OPEN</button>' : '') + '</div>';
     }
@@ -1067,7 +1086,7 @@
         return;
       }
       if (act === 'remove') {
-        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = '✕ CONFIRM'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕ DELETE'; } }, 5000); return; }
+        if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = 'SURE? DELETE'; sfx('bad'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = '✕ DELETE'; } }, 5000); return; }
         // ⛔ A REFUSAL RESOLVES: Harness.api.post rejects only when no answer came, so the toast reads r.ok. It used to
         // announce a delete the sidecar had REFUSED — and then refresh() re-drew the still-present row underneath it.
         sfx('bad');
@@ -1182,6 +1201,8 @@
                 const nf = rj && rj.lastRefused && String(rj.lastRefused.runId) === String(ownRunId) ? rj.lastRefused : null;
                 const said = nf && typeof RO.notAllowedSaid === 'function' ? RO.notAllowedSaid(nf.count, nf.tools) : '';
                 if (oc.ok && said) notOk = 'schedule finished, but ' + said;
+                // a workflow's stream is step 1's: its result is the one the schedule's record keeps
+                if (f && rj.runsLine === true) reply = oc.ok ? String(rj.lastOutput || '') : reply && 'Step 1: ' + reply;
               } catch (_) { /* the entry run's own outcome stands */ }
             }
             // a STOP is its own outcome: neither the red ✕ of a failure nor the green "routine ran"
@@ -1203,6 +1224,15 @@
       }
     });
 
+    const pickBtn = body.querySelector('#rt-pick');
+    if (pickBtn) pickBtn.addEventListener('click', async () => {   // the goal form's PICK, and adding a project's BROWSE…
+      sfx('click');
+      try {
+        const res = await Harness.api.post('/api/projects/pickfolder', {}, { timeoutMs: 6 * 60 * 1000 });   // a human is browsing (5 min)
+        if (res.ok && res.j.path) body.querySelector('#rt-workdir').value = res.j.path;
+        else if (!res.ok) notify('could not open the folder picker: ' + Harness.api.why(res) + ' — type the path instead', 'warn');
+      } catch (_) { notify('could not open the folder picker — type the path instead', 'warn'); }
+    });
     body.querySelector('#rt-add').addEventListener('click', async () => {
       // IN-FLIGHT GUARD (every other async control in this file has one; this was the omission): a
       // double-click created TWO identical routines, both firing on the same schedule forever.
@@ -1211,7 +1241,8 @@
       const name = (body.querySelector('#rt-name').value || '').trim();
       const prompt = (body.querySelector('#rt-prompt').value || '').trim();
       const schedule = (body.querySelector('#rt-sched').value || '').trim();
-      let agentId = (body.querySelector('#rt-agent').value || '').trim();
+      const runBy = (body.querySelector('#rt-agent').value || '').trim();
+      let agentId = runBy;
       /* RUN BY a workflow (org P16): the line's first-step agent at that step's BAY, runsLine:true — the very body the INBOX
          form posts (createCronJobFromSpec's line path). Re-read at save so a floor edit since the paint is honoured. */
       let line = null;
@@ -1223,6 +1254,7 @@
       // Inherit the selected agent's provider; the station's chat selection is not an override.
       const nothingToDo = !prompt && !(body.querySelector('#rt-script').value || '').trim();   // a pre-check script alone is a job too
       if (nothingToDo || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = nothingToDo ? 'Fill in Task first: what should it do?' : 'Say when it runs first.'; return; }
+      if (contextTicked(body.querySelector('#rt-context')).length > CONTEXT_MAX) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = CONTEXT_FULL + '.'; return; }
       addBtn.disabled = true;
       // a save's own lines read in the success ink (.msg.ok); refusals below paint their own --bad span
       msgEl.className = 'msg ok'; msgEl.textContent = 'saving…';
@@ -1244,7 +1276,7 @@
         const activeSession = (typeof Workstreams !== 'undefined' && Workstreams.active) ? Workstreams.active() : null;
         const attachToSession = !!body.querySelector('#rt-continue').checked;
         if ((deliveryMode === 'origin' || attachToSession) && !activeSession) throw new Error('Open the conversation this schedule should return to, then save again.');
-        const res = await Harness.api.post('/api/cron', {
+        const spec = {
           name, prompt, schedule, agentId: agentId || undefined, tz, arm: true,   // ONE ARM RULE (org P16): turns a never-set switch on; an explicit OFF and an E-STOP hold
           dockId: line ? line.dockId : undefined, runsLine: line ? true : undefined,
           meta: body.querySelector('#rt-prompt').dataset.widgetId
@@ -1252,22 +1284,30 @@
             : body.querySelector('#rt-prompt').dataset.workflowTakeoverId
               ? { workflowTakeoverId: body.querySelector('#rt-prompt').dataset.workflowTakeoverId } : undefined,
           unattendedGrants: grants.length ? grants : undefined,
-          skills: split('#rt-skills'), contextFrom: split('#rt-context'),
+          skills: split('#rt-skills'), contextFrom: contextTicked(body.querySelector('#rt-context')),
           workdir: workdir || undefined, script: script || undefined,
           noAgent: !!body.querySelector('#rt-no-agent').checked,
           enabledToolsets: toolsetText ? split('#rt-toolsets') : undefined,
           deliver: deliveryMode,
           origin: (deliveryMode === 'origin' || attachToSession) && activeSession ? { sessionId: activeSession.id, streamId: activeSession.id, sessionTitle: activeSession.title || '' } : undefined,
           attachToSession
-        });
+        };
+        // THE SAME PRESS AGAIN AFTER A LOST ANSWER is the same save: it keeps its id, so the station finds the schedule it already made
+        // instead of making a second one. Anything changed on the form is another schedule, with an id of its own.
+        const held = line ? await WorkflowPanel.floorUnsaved() : '';   // a workflow just made or changed: the station must have it first
+        if (held) throw new Error(held);
+        const asked = JSON.stringify(spec);
+        if (!lastTry || lastTry.asked !== asked) lastTry = { asked, id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '' };
+        const res = await Harness.api.post('/api/cron', Object.assign({ requestId: lastTry.id }, spec));
         const r = res.j || {};
-        // THE MINT GATE'S REFUSALS ARE 200s (declined / near-duplicate name): treating "no error key" as
+        const made = !!(r.duplicate && r.job && r.job.id === lastTry.id);   // saved by the first press, whose answer was lost
+        // THE STATION'S REFUSALS ARE 200s (declined / the same press twice within a minute): treating "no error key" as
         // success toasted "scheduled", cleared the form, and the list redrew WITHOUT the routine — the
         // user's work silently gone. Say what actually happened and keep their text in the form.
         if (r.declined) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(r.message || 'a schedule with this name was deleted before — pick a different name') + '</span>'; sfx('bad'); }
         // any other refusal is the station's answer in its words (a plain-text refusal used to read as "the station did not answer")
         else if (!res.ok) { msgEl.innerHTML = '<span style="color:var(--bad)">✕ ' + esc(Harness.api.why(res)) + '</span>'; sfx('bad'); }
-        else if (r && r.duplicate) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar schedule already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
+        else if (r && r.duplicate && !made) { msgEl.innerHTML = '<span style="color:var(--warn,var(--gold))">◈ ' + esc('a similar schedule already exists' + (r.job && r.job.name ? (': "' + r.job.name + '"') : '') + ' — nothing new was created') + '</span>'; sfx('bad'); }
         else {
           msgEl.textContent = '';
           // HONEST create-confirm: don't claim "scheduled" if the scheduler that fires it is off. armStateLine
@@ -1276,9 +1316,12 @@
           if (r && r.scheduler) schedulerArmed = !!r.scheduler.armed;   // the create reply carries the live arm state
           const arm = (typeof AutoJobs !== 'undefined' && AutoJobs.armStateLine) ? AutoJobs.armStateLine(schedulerArmed) : null;
           const who = line ? 'the ' + String(line.name || 'workflow').toUpperCase() + ' workflow' : agentLabel(agentId || 'agent');
-          if (r && r.scheduler && r.scheduler.halted) notify('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn');
+          // said on the form, beside the key that was pressed; a notice stands over that key, so it is for a page that was left meanwhile
+          const seen = addBtn.getClientRects().length > 0, tell = (line, tone) => { if (!seen) notify(line, tone); };
+          const kept = '✓ saved · “' + (name || 'unnamed') + '” is on the SCHEDULES page now';
+          if (r && r.scheduler && r.scheduler.halted) { msgEl.textContent = kept + ', and scheduling is stopped (E-STOP), so it will not run yet'; tell('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn'); }
           // ONE ARM RULE (org P16): said as it happened — this save turned scheduling on, or it kept the Commander's OFF and offers the switch
-          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
+          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; tell('schedule "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
           else if (r && r.scheduler && r.scheduler.offByChoice) {
             msgEl.innerHTML = '✓ saved · scheduling is off (you turned it off), so it will not run yet. <button class="bb xs" id="rt-msg-arm" type="button">▶ TURN SCHEDULING ON</button>';
             const mArm = msgEl.querySelector('#rt-msg-arm');
@@ -1291,13 +1334,20 @@
               refresh();
             });
           }
-          else if (arm) notify('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn');
-          else notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good');
+          else if (arm) { msgEl.textContent = kept + ', and scheduling is off, so it will not run yet'; tell('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn'); }
+          else { msgEl.textContent = kept; tell('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good'); }
+          msgEl.scrollIntoView({ block: 'nearest' });
           sfx('click');
+          lastTry = null;
+          const box = body.querySelector('#rt-prompt'), sent = spec.meta || {};
+          if (box.dataset.workflowTakeoverId === sent.workflowTakeoverId) delete box.dataset.workflowTakeoverId;
+          if (box.dataset.widgetId === sent.widgetId) delete box.dataset.widgetId;
+          [['#rt-term', 'workbench'], ['#rt-conn', 'connectors'], ['#rt-img', 'studio']].forEach(([s, g]) => { const el = body.querySelector(s); if (el && grants.includes(g)) el.checked = false; });   // a grant is never sticky across creates
+          // the answer can take a while: what was filled in meanwhile is the NEXT schedule and stays as it was typed
+          const now = s => (body.querySelector(s).value || '').trim();
+          if (now('#rt-name') !== name || now('#rt-prompt') !== prompt || now('#rt-sched') !== schedule || now('#rt-agent') !== runBy) { addBtn.disabled = false; refresh(); return; }
           ['#rt-name', '#rt-prompt'].forEach(s => { body.querySelector(s).value = ''; });
-          delete body.querySelector('#rt-prompt').dataset.workflowTakeoverId;
-          delete body.querySelector('#rt-prompt').dataset.dirty;
-          ['#rt-term', '#rt-conn', '#rt-img'].forEach(s => { const el = body.querySelector(s); if (el) el.checked = false; });   // a grant is never sticky across creates
+          delete box.dataset.dirty;
           // the WHEN selection SURVIVES a create (people add three morning routines in a row) — but a
           // sticky cadence with a cleared field would be a lie, so we re-emit it and let the preview
           // redraw from the server rather than blanking one half of the pair.

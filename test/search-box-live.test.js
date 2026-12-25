@@ -140,7 +140,7 @@ const box = html => el => { el.innerHTML = html; };
     Object.assign(S.ctx, { TERM_ALIAS: {}, BUILDERS: { settings: ['', build] }, open: { settings: w }, suspended: {}, U: { zTop: () => 1 }, syncFamilyTabs() {}, revealInTerm() {},
       windowDirty: () => true, rerender: (k, swap) => how.push(swap, S.body.querySelector('.con-search-in').value) });
     S.run(functionSourceIn(ui, 'openTerm'), 'openTerm')('settings', 'permissions');
-    A.eq(how, [false, ''], 'the fields are kept, the search is empty');
+    A.eq([how, S.body.querySelector('.con-search-in').value, S.shown()], [[], '', ['permissions']], 'the fields are kept (nothing is drawn again), the search is empty, the page is the one asked for');
   }
 
   /* ---------- 6. and 8. folds: what the search opens is not the person's, what the person shuts stays shut ---------- */
@@ -179,6 +179,17 @@ const box = html => el => { el.innerHTML = html; };
     await S.type('remote', 30); A.ok(row('a').open, 'the same word typed anew opens it again');
     row('a').open = false; await tick(10); row('a').open = true; await tick(10); await S.type('', 30);
     A.ok(row('a').open, 'shut and opened by hand: the person\'s');
+  }
+  /* ---------- the arrow keys go on from the lit page, also when a search lit it ---------- */
+  {
+    const S = station(), tab = id => S.body.querySelector('.con-rail-item[data-section="' + id + '"]'), lit = () => S.body.querySelectorAll('.con-rail-item').filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.dataset.section).join();
+    const press = async (id, key) => { tab(id).focus(); tab(id).dispatchEvent(event('keydown', { key })); await tick(10); };
+    S.ctx.consoleSection.settings = 'providers';
+    S.mount(S.body, 'settings', [['providers', 'OpenAI'], ['autonomy', 'Night'], ['appearance', 'Volume'], ['remote', 'Phone']].map(([id, words]) => ({ id, label: id, build: box('<div class="set-row">' + words + '</div>') })), { search: true });
+    await S.type('volume', 30); A.eq(lit(), 'appearance', 'the search lights the page it found');
+    await press('appearance', 'ArrowDown'); A.eq(lit(), 'remote', 'down goes to the page under it');
+    await S.type('volume', 30); await press('appearance', 'ArrowUp'); A.eq(lit(), 'autonomy', 'up to the page above it');
+    await press('autonomy', 'ArrowDown'); A.eq(lit(), 'appearance', 'and without a search as before');
   }
   A.report('search-box-live.test');
 })().catch(e => { console.error(e); process.exit(1); });

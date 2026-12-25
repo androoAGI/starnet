@@ -17,12 +17,14 @@
      bindStart(rows, start, runId, sent)     binds the run.start echo { turnId, directiveRowId } to the user row this send
                                              named (sent.turnId): sets its sourceRunId (when missing) and directive rowId
                                              (when missing), and re-keys it to a differing echoed turnId while it has no
-                                             rowId (the station answered it as a new turn). Mutates only that row. A send
-                                             that named no turn (a recovery continuation) binds nothing.
+                                             rowId (the station answered it as a new turn). A retry the station took also marks
+                                             the replies of the try it replaces `replaced` (shown, never sent again: windowRows).
+                                             Mutates only those rows. A send that named no turn (a recovery continuation) binds nothing.
                                              -> { index, rekeyed, turnId }: turnId = the turn the run answers (the echo,
                                              else the sent one)
      ofTurn(row, { turnId, sourceRunId })    a copy of a reply / partial / stopped / hop row naming its turn and run (a
                                              field the row already holds is kept)
+     ownOnly(shown, read)                    true when a read of an open chat holds nothing but the page's own finished runs
      deliverableOf(row)                      the one adapter from a canonical file row to the page's deliverable record
                                              { title, kind, runId, t, agentId, root, rowId }; null for anything else
      splitSteer(rows)                        a reply that embeds '[steering] ' lines (the trunk save shape) becomes, in place, its prose parts
@@ -79,6 +81,7 @@
       if (echoed && echoed !== row.turnId && !isRowId(row.rowId)) { row.turnId = echoed; result.rekeyed = true; }
       if (runId && !row.sourceRunId) row.sourceRunId = String(runId);
       if (start && isRowId(start.directiveRowId) && !isRowId(row.rowId) && row.turnId === echoed) row.rowId = start.directiveRowId;
+      if (sent.retryOf && result.turnId === sent.retryOf) for (const old of list.slice(i + 1)) if (old && old.role === 'assistant') old.replaced = true;
       return result;
     }
     return result;
@@ -234,7 +237,7 @@ function legacyMerge(local, turns) {
     return merged;
   }
 
-  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended']);
+  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended', 'replaced', 'legacy']);   // legacy: this merge's own mark on an old row
   const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus', 'ended'];
   const textOf = r => String(r && r.content != null ? r.content : '');
   const objectRow = r => !!r && typeof r === 'object' && !Array.isArray(r);
@@ -727,6 +730,16 @@ function legacyMerge(local, turns) {
     return { title: d.path, kind: d.media, runId: row.sourceRunId, t: row.ts, agentId: d.workspace, root: d.root, rowId: row.rowId };
   }
 
+  /* ownOnly(shown, read) — does a read of an open chat bring nothing but what this page has just run itself? A reply the page streamed has no
+     rowId until a read binds one; when the station's rows of that run end in the same words, that run stands on screen with its steps, and
+     only a row of somebody else (another window, a phone, an undo) is a reason to draw the chat again. */
+  function ownOnly(shown, read) {
+    const text = m => String(m.content == null ? '' : m.content).trim(), reply = m => m && m.role === 'assistant' && m.sourceRunId && text(m);
+    const ran = new Set(shown.filter(m => reply(m) && !m.rowId && read.some(r => reply(r) && r.sourceRunId === m.sourceRunId && text(m).endsWith(text(r)))).map(m => m.sourceRunId));
+    const rest = rows => JSON.stringify(rows.filter(m => m && (m.role === 'user' || !ran.has(m.sourceRunId))).map(m => [m.role, m.content]));
+    return ran.size > 0 && rest(shown) === rest(read);
+  }
+
   /* A STEERED REPLY, SPLIT AT ITS NOTES (turn identity, commit 10; A2-REB-1). The trunk save shape of a reply a note steered is ONE
      assistant row whose text holds the run's '\n[steering] <note>\n' echoes between its paragraphs (the token stream carried them).
      Replayed as it is, the model would read the Commander's words as its own: so in a window each such row becomes, in place, its
@@ -757,7 +770,8 @@ function legacyMerge(local, turns) {
   }
 
   function windowRows(input, options) {
-    const rows = Array.isArray(input) ? input : [], o = options || {};
+    // `replaced`: a try the station took back for a retry (turn-view.js). The chat still shows it, the station's own replay leaves it out, so does this
+    const rows = (Array.isArray(input) ? input : []).filter(row => !(row && row.replaced)), o = options || {};
     // a canonical system-kind row (a file row, from commit 10) is display only: the rollback window never carries one either
     if (o.window === 'legacy') return rows.filter(row => !(row && (row.truncated || row.sys || row.error || (row.role === 'system' && TurnKinds.SYSTEM_KINDS.indexOf(row.kind) >= 0))));
     const ctx = { finalRuns: new Set(rows.filter(row => TurnKinds.isFinalDeliveryRow(row)).map(row => String(row.sourceRunId || ''))) };
@@ -824,5 +838,5 @@ function legacyMerge(local, turns) {
     return out;
   }
 
-  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, ownOnly, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });

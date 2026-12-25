@@ -77,10 +77,10 @@ function station(root) {
   s.recorded = (id) => JSON.parse(fs.readFileSync(s.recordFile(id), 'utf8')).schedule;
   s.forget = (id) => { const m = JSON.parse(fs.readFileSync(s.recordFile(id), 'utf8')); m.schedule = null; fs.writeFileSync(s.recordFile(id), JSON.stringify(m)); };
   const disk = Object.create(fsp);
-  disk.writeFile = async (f, ...rest) => {
-    if (s.record > 0 && path.basename(f) === 'app.json') { s.record--; if (s.then) { s.busy = s.then; s.then = 0; } throw Object.assign(new Error('EBUSY: resource busy or locked, open ' + f), { code: 'EBUSY' }); }
+  disk.rename = async (from, f) => {   // a save is written beside the file and takes its place: here is where it can fail or take long
+    if (s.record > 0 && path.basename(f) === 'app.json') { s.record--; if (s.then) { s.busy = s.then; s.then = 0; } throw Object.assign(new Error('ENOSPC: no space left on device, rename ' + f), { code: 'ENOSPC' }); }
     if (s.slow && path.basename(f) === 'app.json') { await fsp.writeFile(f, ''); await new Promise((r) => setTimeout(r, 60)); }   // a write in progress, as a reader can meet it
-    return fsp.writeFile(f, ...rest);
+    return fsp.rename(from, f);
   };
   s.apps = makeApps({
     fsp: disk, path, dir: appsDir, statSync: fs.statSync, now: () => s.clock, cron, relPathOk: (r) => /^[\w./-]+$/.test(r),

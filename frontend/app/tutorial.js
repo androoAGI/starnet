@@ -221,7 +221,7 @@ const Tutorial = (() => {
       if (res.value === 'value') {
         // A concrete first task owns the handoff: do not overlay the connector pitch or a second coach.
         finishOrientation(true);
-        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › NEW WORKFLOW › TEMPLATES to choose a useful first task. the optional tool tour is still in the field manual.');
+        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › TASK LIBRARY to choose a useful first task. the optional tool tour is still in the field manual.');
         return;
       }
       if (res.skip) return finishOrientation();
@@ -988,7 +988,7 @@ const Tutorial = (() => {
     tickBrief('build');
     watchConnectors(1);
     showCoach('connector', '#refit-palette',
-      'that’s a connector portal. connect the service in CONNECT › ABILITIES › SERVICES first; placing a portal does not sign you in. the connection guide is in SYSTEM › FIELD MANUAL › CONNECT PLATFORMS.');
+      'that’s a connector. connect the service in CONNECT › ABILITIES › SERVICES first; placing it does not sign you in. the connection guide is in SYSTEM › FIELD MANUAL › CONNECT PLATFORMS.');
   }
   function onLevelUp() {
     tickBrief('level');
@@ -1189,7 +1189,7 @@ const Tutorial = (() => {
         + fmEntry('02', 'Stay on the channel', 'Watch the reply and tool activity in COMMS. If the agent needs context, answer in the conversation. If an approval appears, read the proposed action and choose whether to allow it. Movement around the station accompanies activity; the run details tell you what actually happened.')
         + fmEntry('03', 'Inspect the payoff', 'Read the checklist and ask for a revision if it misses the mark. For jobs that create files or apps, use <b>WORK › RESULTS › FILES &amp; REVIEWS</b> and <b>OPEN</b> the result. A finished run is your cue to inspect the work.')
         + '<div class="fm-actions">' + fmAction('comms', 'GO TO COMMS') + fmAction('deliverables', 'OPEN FILES &amp; REVIEWS') + '</div>'
-        + '<p class="fm-note">Need an idea? <b>WORK › NEW WORKFLOW › TEMPLATES</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
+        + '<p class="fm-note">Need an idea? <b>WORK › TASK LIBRARY</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
         + stagedNote();
     }
     if (tab === 'CONTROLS') {
@@ -1212,7 +1212,7 @@ const Tutorial = (() => {
         + '<div><b>WORK</b><span>Start a workflow, schedule a job or review results.</span></div>'
         + '<div><b>BUILD</b><span>Choose Build beside Cinema to edit rooms and equipment. When the station is tucked away, Build moves to the bottom bar.</span></div>'
         + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
-        + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + New app.</span></div>'
+        + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + NEW APP.</span></div>'
         + '<div><b>SYSTEM</b><span>Change settings, check for updates or open the Field Manual.</span></div></div>'
         + '<h3 class="fm-subhead">ANYWHERE</h3><p class="fm-note">The first four keys work from any screen. <kbd>Esc</kbd> and <kbd>Shift + F10</kbd> act on what has focus, so read their rows before you press them in COMMS.</p>'
         + '<dl class="fm-keys">' + keyRows(anywhere) + '</dl><dl class="fm-keys fm-keys-wide">' + keyRows(onFocus) + '</dl>'
@@ -1230,7 +1230,7 @@ const Tutorial = (() => {
         + fmEntry('ROSTER', 'Recruit &amp; configure', '<b>CREW › RECRUIT</b> adds an agent. In <b>CREW › AGENTS</b>, inspect its identity, model, abilities, and configuration. The model belongs to the agent, so changing it affects that agent across its chats.')
         + fmEntry('COMMS', 'Direct messages &amp; group work', 'Choose an agent in COMMS for a direct conversation. Use <b>Add agents</b> to bring crew into a group conversation. To return to an earlier conversation, click its agent in <b>CREW</b>: its chats open under it, with Search above the crew.')
         + fmEntry('WORK', 'Know where a job lives', '<b>TASKS</b> holds planned board work. Chats, scheduled runs and while-away runs are listed under their agent in <b>CREW</b> and open in COMMS; not every conversation becomes a board task. Find finished files in <b>WORK › RESULTS › FILES &amp; REVIEWS</b>.')
-        + fmEntry('VOICE', 'Talk to your crew', 'Use the microphone in COMMS to speak, or the hands-free control for a live conversation. <b>SYSTEM › SETTINGS › LOOK &amp; SOUND</b> configures voice and microphone options, including different voices for individual agents.')
+        + fmEntry('VOICE', 'Talk to your crew', 'Use the microphone in COMMS to speak, or the hands-free control for a live conversation. <b>SYSTEM › SETTINGS › LOOK &amp; SOUND</b> configures voice options, including different voices for individual agents.')
         + '<p class="fm-note">Every crew member you recruit is a real, separate agent with its own identity, workspace, memory, and sessions. Specialists own their desk; other equipment is shared through the station’s overseer.</p>'
         + stagedNote()
         + '<div class="fm-actions">' + fmAction('agents', 'INSPECT CREW') + fmAction('tasks', 'OPEN TASKS') + '</div>';
@@ -1241,7 +1241,7 @@ const Tutorial = (() => {
         ['war_intelcab', 'CABINET', 'File tools: read and write within the agent’s configured reach. Includes safes, vaults, racks, and shelves.'],
         ['comms_dish', 'DISH', 'Web search and page access. Uplinks and beacons provide the same capability.'],
         ['gigs_servercart', 'SERVER', 'Persistent notebook and reusable skill procedures. Relay stacks and cores also provide memory.'],
-        ['connector_portal', 'CONNECTOR PORTAL', 'Tools from a bound connector. Connect the service in ABILITIES and check its status; placing a portal alone does not sign you in.'],
+        ['connector_portal', 'CONNECTOR', 'Tools from a connected service. Connect the service in ABILITIES and check its status; placing the piece alone does not sign you in.'],
         ['workbench', 'WORKBENCH', 'Run terminal commands and verification tools under the agent’s configured permissions and reach.'],
         ['studio', 'MEDIA STUDIO', 'Image generation and image analysis. Available providers and their configuration determine which operations can run.'],
         ['jukebox', 'JUKEBOX', 'Spotify search and playback controls. Requires Spotify to be connected in ABILITIES.']
@@ -1275,7 +1275,7 @@ const Tutorial = (() => {
       return '<p class="fm-lead">The campaign is your real life. Set a goal, take useful steps, and record what changed.</p>'
         + fmEntry('YOU', 'Commander progress', 'Open <b>CREW › QUESTS</b> to reach the QUEST LOG. Define a life goal and what success means. Record completed actions and metrics as you go. Confirm the outcome when it actually happens: finishing the plan alone does not complete the goal.')
         + fmMission('Name a finish line you can recognize', '<b>Goal:</b> play a song for a friend. <b>Success:</b> play the whole song without stopping. <b>First step:</b> practise the chorus. Record the practice now; confirm the goal after the performance.')
-        + fmEntry('CREW', 'Agent experience', 'Positive feedback on agent work grows that agent’s XP. Your Commander journey and the crew’s track record are separate. Neither level locks capabilities behind a grind.')
+        + fmEntry('CREW', 'Agent experience', 'A thumbs-up on agent work grows that agent’s XP. Your Commander journey and the crew’s track record are separate. Neither level locks capabilities behind a grind.')
         + fmEntry('NEXT STEP', 'Keep the plan useful', 'Use the QUEST LOG to report progress, extend a plan, or defer a suggestion that does not fit. The station can suggest a next action; you decide whether it belongs in your life.')
         + fmAction('quests', 'OPEN QUEST LOG');
     }

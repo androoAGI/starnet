@@ -26,7 +26,7 @@
       '<h4 class="ms-h">PHONE ACCESS <span class="dim">— your station, from your phone</span></h4>' +
       '<p class="set-about">Send tasks, approve requests and view results on your phone. Messages are encrypted end to end.</p>' +
       '<p class="set-about">Match the codes before approving a new phone here. ALWAYS ASK starts on. Turning it off lets agents use their desk permissions, including Full Access without prompts. Only this desk can grant Full Access or standing approvals.</p>' +
-      '<label class="set-row"><input type="checkbox" id="rmt-on"> REMOTE ON <span class="dim" id="rmt-on-note">— checking…</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="rmt-on"> REMOTE ACCESS <span class="dim" id="rmt-on-note">checking…</span></label>' +
       '<p class="set-about" id="rmt-link"></p>' +
       '<div class="set-save"><button class="bb sm" id="rmt-pair" type="button" disabled>PAIR A PHONE</button></div>' +
       '<div id="rmt-pairbox" hidden></div>' +
@@ -38,13 +38,13 @@
     const $ = (id) => el.querySelector('#' + id);
     let snap = null, pairTimer = null, poll = null, pairing = null;
 
-    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); }
+    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); m.classList.toggle('info', !bad); }
 
     function paint(poll) {
       if (!snap) return;
       $('rmt-on').checked = !!snap.enabled;
       const relay = snap.relay || null;
-      let note = snap.enabled ? '— paired phones can reach this station' : '— off: no phone can reach this station';
+      let note = snap.enabled ? 'On. Paired phones can reach this station.' : 'Off. No phone can reach this station.';
       $('rmt-on-note').textContent = note;
       let link;
       if (!snap.enabled) link = '';

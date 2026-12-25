@@ -123,6 +123,18 @@ eq([model().check,model().goal],[undefined,prompt.content],'deletion clears cont
   active={...casual,id:'casual',runIds:['greeting']};
   view.render(active,[]);
   ok(strip.hidden,'no disclosure on a short chat without context');
+  // A group keeps its question above the message box (12-25: the strip said the same question a second time under it).
+  const at=(top,bottom)=>({getBoundingClientRect:()=>({top,bottom,height:bottom-top})}), log2=document.getElementById;
+  let who=at(610,640);
+  document.getElementById=id=>id==='gc-tray'?{...at(600,850),querySelector:s=>/gc-q-who/.test(s)?who:null}:log2(id);
+  active={...casual,id:'team',runIds:['greeting']};
+  const waits=[{key:'group:team',kind:'group',wsId:'team',what:'has a question waiting'}];
+  view.render(active,waits);
+  ok(strip.hidden,'a group question in view is not asked a second time in the strip');
+  who=at(900,930);
+  view.render(active,waits);
+  ok(!strip.hidden && shown('has a question waiting') && shown('data-action="review"'),'one scrolled out of view still leads there');
+  document.getElementById=log2;
 }
 // The speaker shortcut is only a second door into a verified run's own
 // receipt. A successful outcome can still carry a warning: leave that visible.
@@ -445,7 +457,7 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     ok(run(false)==='','and without the crew list nothing is touched');
     // another room was chosen: going to every room folds the cards, and that has to happen before this one opens, not after
     const room={id:'lab'}, open=new Set(['old','keep']);
-    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;const uncover=()=>{};'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
+    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;const keepShut=()=>{},uncover=()=>{};'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
       ({activeRoomId:()=>room.id,showsAgent:()=>!room.id,belongsToRoom:()=>true,setRoom(id){room.id=id;}},open,new Set(['keep']),new Map(),{style:{removeProperty(){}}},'',()=>{},()=>{},id=>open.add(id));
     eq([reveal({id:'w9'},'zed'),[...open]],['',['keep','zed']],'and its card is still open when the list is drawn');
     ok(/if\(!mode\) rescope\(\);/.test(railSource),'the drawing uses the same step');
@@ -524,6 +536,23 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     eq(A.page(four,{key:'d',wsId:'d',slot:3},false).rows.map(r=>r.key).join(''),'abcd','a pinned chat you press does not jump up');
     eq(A.page([row('p','read',{pinned:true})],null,false),{rows:[row('p','read',{pinned:true})],cut:2,more:''},'one pinned chat alone: one row, nothing folded');
   }
+  // THE CHAT IN COMMS ALWAYS HAS ITS ROW (12-24): after a restart, or opened from the bell, its agent was lit with nothing under it
+  {
+    const C=load('crewactivity','CrewActivity',{App:{sessionDisplayName:w=>w.title},Workstreams:{get:()=>null}});
+    const chat={id:'x',title:'Prices',lastActiveAt:7}, rest=(items,anchor=null)=>C.rest(items,anchor,chat).map(r=>r.key+(r.reading?'*':'')).join();
+    eq([rest([]),rest(all),rest([row('x','new')]),rest([row('w','working'),row('x','failed')])],['chat:x*','q,w,c,chat:x*','x*','w,x*'],
+      'the open chat has one row under a folded agent, also with nothing new in it');
+    eq([rest([{...row('need:1','needs'),wsId:'x'}]),rest([{...row('work:1','working'),wsId:'x'}]),rest([{...row('p','read'),wsId:'x',pinned:true}])],['need:1*','work:1*','p*'],
+      'its question, its job or its pin is that row: never a second one beside it');
+    eq(C.rest([],null,chat)[0],{key:'chat:x',wsId:'x',title:'Prices',state:'read',detail:'',at:7,reading:true},'a chat with no news reads under its own name and age');
+    const busy=[row('a','needs'),row('b','working'),row('c','working')], page=(...a)=>{const p=C.page(...a);return [p.rows.map(r=>r.key).join(),p.more];};
+    eq(page(C.rest(busy,null,chat),null,false),['a,b,chat:x','1 more working'],'and it stands in sight however much the agent does');
+    eq(page(C.rest([{...row('work:1','working'),wsId:'x'}],{key:'chat:x',wsId:'x',slot:0},chat),{key:'chat:x',wsId:'x',slot:0},false),['work:1',''],'pressed in the list, then taken over by a job: one row still');
+    eq(C.inside(all,C.rest(all,null,{...chat,id:'n'})),['failed','1 failed, 1 new'],'the head counts only what is not on show');
+    ok(/if\(active && read!==active\.id\) \{if\(read\) came=active\.id;read=active\.id;\}/.test(railSource) &&
+      /if\(!open && shut\.has\(id\) && id===reader && reading && came===reading\.id\) items\.push\(CrewActivity\.rest\(work,null,reading\)\.find\(r=>r\.reading\)\);/.test(railSource) &&
+      /came='';\s*if\(current\(\)===id\) choose\(null\);/.test(railSource),'a card folded by hand lists nothing, until another of its chats is opened: then that one');
+  }
   // a pin holds the chat, whatever stands for it now: its question, its job or itself, and one row of them
   {
     const run=(w,needs,jobs)=>{
@@ -549,8 +578,13 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   two.openCard('nova');eq([two.shut.size,start().shut.size],[0,0],'opening it ends that');
   // "Pin chats open" lasts as long as a closed agent does
   two.pins.add('luna');two.keepShut();
-  eq([[...start().pins],[...start().expanded]],[['luna'],['luna']],'an agent whose chats are pinned open stands open after a restart');
-  start().closeCard('luna');eq([start().pins.size,[...start().shut]],[0,['luna']],'and closing it ends the pin for good');
+  eq([[...start().pins],[...start().expanded]],[['luna'],['nova','luna']],'one left open, and one whose chats are pinned open, stand open after a restart; any other is folded as before');
+  start().closeCard('luna');eq([start().pins.size,[...start().shut],[...start().expanded]],[0,['luna'],['nova']],'and closing one ends that for good');
+  // the first drawing after a restart is no change of room; a room chosen later folds what is not pinned, and that is remembered too
+  {const kept2=[], fold=new Function('RoomScope','expanded','pins','drawers','stack','keepShut','let scope,anchor=1,tail=2;'+fnBody(railSource,'function rescope(')+'return rescope;');
+    let room='';const open=new Set(['nova','luna']), go=fold({activeRoomId:()=>room},open,new Set(['luna']),new Map(),{style:{removeProperty(){}}},()=>kept2.push([...open].join()));
+    go();eq([[...open],kept2],[['nova','luna'],[]],'StarNet just opened: what was left open stays open');
+    room='lab';go();eq([[...open],kept2],[['luna'],['luna']],'another room folds it');}
   kept['starnet.crewrail.shut']='{broken';eq(start().shut.size,0,'a damaged note is no reason to stop');
   ok(/shut\.has\(id\)\?\[\]:CrewActivity\.rest\(work/.test(railSource) && /if\(expanded\.has\(id\)\) \{closeCard\(id\);return;\}\s*(?:\/\/[^\n]*\s*)?const asks=[^\n]*\s*pick\(id\);/.test(railSource),'the head opens and closes, and a closed card lists nothing');
   // three ways to a chat's options: its key, the other mouse button, the keyboard

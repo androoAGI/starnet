@@ -211,13 +211,16 @@ const WorkflowImprove=(()=>{
             block(s.draft?'Instruction':'After · proposed',s.instruction)):
         s.tab==='downstream'?s.tests.slice(1).map(t=>block(t.name,t.out)).join(''):
           (s.original?block(first?'Before':'Last output',s.original,!!s.run && !s.sample):'')+
-          (first?block((s.original?'After':'Preview')+' · '+(s.proposed?'cold test':'step test'),first.out):'');
+          (first?block(s.original?'After':'Preview',first.out):'');
       const nextStep=first && !s.draft && s.ctx.tail.length>=s.tests.length && canContinue(d);
       const limit=nextStep?tailLimit(s):'';
       const draftEdit=draftOnly && different;
       const apply=!s.draft && different && s.target && !s.target.error;
-      const note=s.chat&&s.ctx.files?.length?'Coach sees the reply and file names only. Describe what to change, then choose Draft instructions.':s.chat?'Tell '+s.name+' what to fix. When the reply looks right, choose Draft instructions.':
-        s.proposed?'Test cold uses the original input without coaching or tools. One model call.':
+      // The key Draft instructions stands in the coach once there is a reply to draft from. Nothing names it before.
+      const answered=s.chat&&s.thread.messages.some(m=>m.role==='assistant');
+      const note=s.chat?(s.ctx.files?.length?'The coach sees the reply and the file names only. ':'')+
+          (answered?'When the reply looks right, choose Draft instructions.':'Tell '+s.name+' what to fix.'):
+        s.proposed?'Runs once with the new instructions. Text only, no tools. Nothing is saved.':
         'One model call per test. Text only, no tools or publishing.';
       const versions=s.thread.versions||[];
       const history=versions.length>1 || versions.length && !first?
@@ -229,7 +232,7 @@ const WorkflowImprove=(()=>{
         (!s.draft&&!s.chat?btn('ref-chat','Coach again','',!!busy):'')+
         '</div>'+history+'<div class="wi-pair">'+body+'</div>'+alert+(s.target?.error&&!draftOnly?'<div class="ws-warn">'+esc(s.target.error)+'</div>':'')+
         '<div class="wi-note">'+esc(note)+'</div><div class="ws-actions wi-tools">'+(meter||
-        btn('ref-try',s.proposed?'Test cold':s.draft?'Try step':'Try again',apply?'':'ws-primary',!s.instruction.trim())+
+        btn('ref-try',s.proposed?'Test':s.draft?'Try step':'Test step',apply||s.chat?'':'ws-primary',!s.instruction.trim())+
         (limit?'<span class="ws-limit">'+esc(limit)+'</span>':nextStep?btn('ref-tail','Continue workflow'):'')+
         (draftEdit?btn('ref-draft','Use in draft','ws-primary'):apply?btn('ref-save','Save for future runs','ws-primary'):''))+'</div></div>'+
         (s.chat?'<aside class="wi-host"></aside>':'')+'</div></section>';

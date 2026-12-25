@@ -6,7 +6,7 @@ const HullPalette = (() => {
   const active = target => tab !== null && target === tab;
   function hint(target) {
     if (!active(target)) return '';
-    if (tab === 'floor') return 'Click a room to change deck detailing · furniture stays in place';
+    if (tab === 'floor') return 'Click a room to change floor details · furniture stays in place';
     if (part === 'auto') return 'Reset exterior gear · large rooms get one feature where space allows';
     if (part === 'bare') return 'Click a room to clear all exterior equipment';
     if (part === 'empty' || part === 'turn') return 'Click an exterior piece to ' + (part === 'empty' ? 'remove' : 'flip') + ' it';
@@ -45,11 +45,11 @@ const HullPalette = (() => {
           HullFittings.thumbnail(cv,key); b.appendChild(cv);
         }
         const name=document.createElement('span'); name.className='refit-matname'; name.textContent=label;
-        b.appendChild(name); b.title=!deck&&key==='auto'?`Resets individual pieces. Larger rooms get one fitted exterior based on the wall, hull and deck details. Placing equipment on it replaces it. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.`:label; grid.appendChild(b);
+        b.appendChild(name); b.title=!deck&&key==='auto'?`Resets individual pieces. Larger rooms get one fitted exterior based on the wall, exterior and floor details. Placing equipment on it replaces it. On Forest, Ocean and Night City, choose a ship hull or a wall like Pressure for automatic gear.`:label; grid.appendChild(b);
       }
       pal.appendChild(grid);
     };
-    if (deck) group('DECK DETAILS', RoomFinish.interiors.map((id,i)=>[id,RoomFinish.decks[i]]));
+    if (deck) group('FLOOR DETAILS', RoomFinish.interiors.map((id,i)=>[id,RoomFinish.decks[i]]));
     else {
       group('ROOM & PIECES', Object.entries(tools));
       for (const [edge,label] of [['n','ROOF'],['x','SIDES'],['s','UNDERSIDE']]) {

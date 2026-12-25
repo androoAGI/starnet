@@ -68,7 +68,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   {
     const h = WW._resultHTML(line, heldJob()), t = text(h);
     A.ok(/WAITING FOR YOU/.test(h) && !/>BLOCKED</.test(h), 'the header says whose move it is, not BLOCKED');
-    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer at the gate answered VERDICT: blocked, so the work is held there') && !/12,4/.test(t), 'it says why the job is held, without the gate\'s place on the floor');
+    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer did not approve this. Look at the work and decide') && !/12,4|answered VERDICT/.test(t), 'it says why the job is held in plain words, without the gate\'s place on the floor');
     A.ok(h.includes('data-md-src="THE DRAFT &lt;b&gt;under&lt;/b&gt; review"') && t.includes('The work under review'), 'it shows the work under review (escaped, never markup)');
     A.ok(/What the reviewer said/.test(h) && h.includes('not safe to publish'), 'and what the reviewer said');
     A.ok(h.includes('data-decision="approve"') && h.includes('data-decision="send_back"') && h.includes('data-decision="stop"') && h.includes('id="wfw-decide-note"'), 'APPROVE, SEND BACK, STOP and the note box are in the existing job box');
@@ -76,7 +76,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     const spent = WW._resultHTML(line, heldJob({}, { hold: { gateId: '12,4', reason: 'spent', why: WHY, pass: 3, allowed: ['approve', 'stop'] } }));
     A.ok(!spent.includes('data-decision="send_back"') && /used all its passes/.test(text(spent)) && spent.includes('data-decision="approve"'), 'a gate with no pass left does not offer SEND BACK, and says why');
     const done = WW._resultHTML(line, Object.assign(heldJob(), { status: 'delivered', outcome: 'delivered', endedAt: 2, output: 'The result.', continuation: undefined, stop: null }));
-    A.ok(!done.includes('data-decision') && !/WAITING FOR YOU/.test(done) && /SEND IT AGAIN/.test(done), 'a job that is not held shows none of it');
+    A.ok(!done.includes('data-decision') && !/WAITING FOR YOU/.test(done) && />Run again</.test(done), 'a job that is not held shows none of it');
   }
 
   /* ---- 2. one press, one decision: the token is the checkpoint\'s, the revision the job read\'s ---- */
@@ -196,7 +196,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     A.ok(list.includes('data-job="job-aaaaaaaaaaaa"') && /no longer on your floor/i.test(text(list)) && /WAITING FOR YOU/.test(list), 'a hold of a workflow that is gone is a row of the list, said to be waiting for you');
     S.view = 'line'; S.line = 'gone-line-key'; S.job = stray;
     const page = WW._pageHTML(WW._floor());
-    A.ok(page.includes('data-decision="stop"') && !page.includes('data-decision="approve"') && !page.includes('data-decision="send_back"') && /ALL WORKFLOWS/.test(page), 'its page offers STOP and a way back, not APPROVE or SEND BACK: the floor it was bound to is gone');
+    A.ok(page.includes('data-decision="stop"') && !page.includes('data-decision="approve"') && !page.includes('data-decision="send_back"') && /‹ Work</.test(page), 'its page offers STOP and a way back, not APPROVE or SEND BACK: the floor it was bound to is gone');
     A.ok(text(page).includes('The work under review'), 'and still shows the work under review');
     S.view = 'list'; S.job = null;
     A.ok(/Waiting for you/i.test(text(WW._pageHTML({ lines: [] }))), 'with every workflow gone the stray is still listed (not hidden behind the new-workflow page)');

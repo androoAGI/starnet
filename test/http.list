@@ -99,6 +99,7 @@ test/station-layout.e2e.test.mjs
 test/station-control.e2e.test.mjs
 test/station-show.e2e.test.mjs
 test/panel-census.e2e.test.mjs
+test/startup-late-scripts.e2e.test.mjs
 test/station-control-gaps.e2e.test.mjs
 test/estop-partial-halt.e2e.test.mjs
 test/comms-owner.e2e.test.js
@@ -456,6 +457,8 @@ test/routine-drive.http.test.js
 test/routine-access.http.test.js
 test/routine-refused.http.test.js
 test/once-cut-short.http.test.js
+test/limits-lost.http.test.js
+test/switch-damage.http.test.js
 test/once-cut-chat.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js

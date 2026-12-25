@@ -17,6 +17,7 @@
   else { root.VerdictFollowup = api; }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const optedOut = text => (typeof TurnKinds !== 'undefined' ? TurnKinds : require('./turnkinds.js')).optedOut(text);
 
   // which verdicts earn a follow-up. 'great' never does — a popup after praise is exactly the "fake and
   // unprompted" texture this lane exists to remove.
@@ -46,7 +47,8 @@
   // turn a tapped chip into the dossier belief it writes. Returns null for skip / unknown (write nothing).
   //   value   — the chip value
   //   ctx     — { directive?: string, now?: number } — the run's directive is cited (trimmed) so the belief
-  //             stays traceable to the run that taught it (truthful telemetry: every belief names its evidence).
+  //             stays traceable to the run that taught it (truthful telemetry: every belief names its evidence);
+  //             never one the Commander said not to remember, asked of the whole message before it is cut.
   const CITE_CHARS = 80;
   function belief(value, ctx) {
     ctx = ctx || {};
@@ -55,7 +57,7 @@
     const now = Number.isFinite(ctx.now) ? ctx.now : 0;
     let text = c.text;
     const d = String(ctx.directive || '').replace(/\s+/g, ' ').trim();
-    if (d) text += ' (from: “' + (d.length > CITE_CHARS ? d.slice(0, CITE_CHARS - 1) + '…' : d) + '”)';
+    if (d && !optedOut(ctx.directive)) text += ' (from: “' + (d.length > CITE_CHARS ? d.slice(0, CITE_CHARS - 1) + '…' : d) + '”)';
     return { dim: c.dim, text: text, source: 'verdict', weight: 'observed', observedAt: now > 0 ? now : null };
   }
 

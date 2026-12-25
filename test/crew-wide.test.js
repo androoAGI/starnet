@@ -317,10 +317,10 @@ const RAIL = readFrontendFile('app/crewrail.js');
 {
   // A search among the cards finds what the names find, says what the names say and opens what the names open.
   const opened = [], said = {}, worker = { id: 'k1', agentId: 'kai' }, chats = { a: { id: 'a' }, b: { id: 'b' }, k1: worker };
-  let packed = false, asked = 0;
+  let packed = false, long = '', asked = 0;
   const env = { size: 'wide', shelf: false, setText: (n, v) => { n.text = v; }, name: id => id.toUpperCase(), rows: () => [], choose() {}, said, none: said, seg: { hidden: true }, flat: () => true,
-    RoomScope: { belongsToRoom: () => true, noMatch: () => 'No agents or chats found in LAB.' }, App: { openWorkstream: id => opened.push(id), railHasAgent: () => false },
-    Workstreams: { all: () => [{ ...chats.a, historyRef: packed }], get: id => chats[id], searchIncomplete: () => packed,
+    RoomScope: { belongsToRoom: () => true, strictlyInRoom: () => false, noMatch: () => 'No agents or chats found in LAB.' }, App: { openWorkstream: id => opened.push(id), railHasAgent: w => !!w.id },
+    Workstreams: { all: () => [{ ...chats.a, historyRef: packed }], get: id => chats[id], searchIncomplete: () => packed, searchCut: sought => sought({ id: long }),
       search: () => { asked++; return [{ id: 'a', match: 'delegated', workerId: 'k1', snippet: 'the harbor times' }, { id: 'b', match: 'title', snippet: 'title match' }]; } } };
   const at = vm.runInNewContext('let query = "harbor", foundKey = "", found_;' + ['matches', 'activatePreview', 'paintShelf'].map(n => functionSourceIn(RAIL, n)).join('\n') + '\n({ matches, activatePreview, paintShelf })', env);
   const hits = at.matches(); at.matches();
@@ -329,7 +329,11 @@ const RAIL = readFrontendFile('app/crewrail.js');
   A.eq(opened, ['k1', 'b'], 'pressed, that card opens on the helper\'s work');
   const line = shown => { at.paintShelf(shown, 0, 0); return said.hidden ? '' : said.text; };
   A.eq([line([1]), line([])], ['', 'No agents or chats found in LAB.'], 'an empty search names the room it looked in');
-  packed = true;
+  long = 'c';
+  A.eq([line([1]), line([])], ['Only the newest messages of long chats are searched.', 'No agents or chats found in LAB. Only the newest messages of long chats are searched.'], 'a long chat is searched as far as it is here, and the cards say so as the names do');
+  long = 'a';
+  A.eq(line([1]), '', 'not about a chat that was found');
+  long = ''; packed = true;
   A.eq([line([1]), line([])], ['Some chat history hasn’t loaded yet.', 'Some chat history hasn’t loaded yet.'], 'history that is not read yet is said beside results too');
   at.matches(); A.ok(asked === 2, 'and it is searched again once it is');
 }
@@ -353,8 +357,9 @@ const RAIL = readFrontendFile('app/crewrail.js');
 {
   // An agent the Commander closed is still closed when the panel comes back from the cards.
   const fn = functionSourceIn(RAIL, 'measure');
-  A.ok(/if\(current\(\) && !shut\.has\(current\(\)\)\) expanded\.add\(current\(\)\);/.test(fn), 'a closed agent stays closed through a trip to the cards');
-  A.ok(!/shut\.(?:delete|clear)|openCard/.test(fn) && !/openCard/.test(functionSourceIn(RAIL, 'latest')), 'and looking at the cards never opens it');
+  const opens = fn.match(/[^\n]*openCard[^\n]*/g);
+  A.ok(opens.length === 2 && opens.every(l => /if\(current\(\) && !shut\.has\(current\(\)\)\) openCard\(current\(\)\);/.test(l)), 'a closed agent stays closed through a trip to the cards, and one opened by the drag stands open after a restart');
+  A.ok(!/shut\.(?:delete|clear)/.test(fn) && !/openCard/.test(functionSourceIn(RAIL, 'latest')), 'and looking at the cards never opens it');
 }
 
 {
@@ -533,15 +538,6 @@ A.ok(HTML.indexOf('css/crew-metal.css') > 0 && HTML.indexOf('css/crew-wide.css')
   A.eq([quiet('mid', row(false, 'activity', 'Name')), quiet('mid', row(true, 'activity', 'Name'))], [true, false], 'and has none when it would only say its name again');
   A.eq(quiet('wide', row(false), 'find'), false, 'a list that is being searched keeps it');
   A.ok(RAIL.includes("for(const kind of ['pointerover','focusin']) stack.addEventListener(kind,quietTip);"), 'asked on the list itself, before the page draws the tip, for the pointer and the keyboard');
-}
-{ // StarNet opens in a room: that is no change of room, which folds every agent. At the replies nothing was open after a restart.
-  const mount = functionSourceIn(RAIL, 'mount'), open = scope => { const expanded = new Set(['nova']); vm.runInNewContext(functionSourceIn(RAIL, 'rescope') + '\nrescope', { RoomScope: { activeRoomId: () => 'lab' }, scope, anchor: null, drawers: new Map(), tail: 0, stack: { style: { removeProperty() {} } }, expanded, pins: new Set() })(); return [...expanded]; };
-  A.eq([open('lab'), open('')], [['nova'], []], 'only another room folds them');
-  A.ok(/^\s*left=\$\('left'\);\s*scope=RoomScope\.activeRoomId\(\)\|\|'';/m.test(mount), 'the room it opens in is known from the start');
-}
-{ // the archived line: never under StarNet's smallest type, the same at the names and at the replies, and lit while it is open
-  const rule = /#left#left\.cf-on:not\(\.cf-browse\) #cf-stack #workstreams > \.ws-arch-row \{([\s\S]*?)\n\}/.exec(read('css/crew-wide.css'))[1];
-  A.ok(+/font: (\d+)px/.exec(rule)[1] >= 16 && /&\.on \{ color: var\(--ph\); \}/.test(rule), 'the archived line is as legible as the foot under it');
 }
 { // the seam: its tip and its grip
   const SEAM = read('app/leftrail.js');

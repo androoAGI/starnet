@@ -92,6 +92,22 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   await e.press('.ws-last');
   assert.match(e.text(), /Answer job-new/, 'and it opens that run');
 
+  // r6bad-9 (12-24): a run that failed at step 2 while Work was closed: the workflow opened on step 1, and the reason stood only on step 2
+  store.clear();
+  const f = await open(w => {
+    save(w); w.fine = w.save('One question', TASKS); const [one, two] = w.line(w.key).steps;
+    job(w, 'job-bad', w.key, 20, { status: 'problem', outcome: 'failed', output: '', error: two.agentId + ' failed: a reason nobody knows', stop: { code: 'stage_failed', dockId: two.id, why: '' },
+      runs: [{ agentId: two.agentId, runId: 'r2', dockId: two.id, reason: 'error' }, { agentId: one.agentId, runId: 'r1', dockId: one.id, reason: 'done' }] });
+    job(w, 'job-fine', w.fine, 10, { status: 'stopped', outcome: 'stopped', output: '' });
+  });
+  const at = () => f.$('.ws-tile[data-pos][aria-pressed="true"]')?.dataset.pos;
+  await f.press('[data-route="' + f.key + '"]'); await f.settle();
+  assert.deepEqual([at(), /failed: a reason nobody knows/.test(f.text())], ['1', true], 'it opens on the step that failed, with its reason');
+  await f.press('[data-pos="0"]'); await f.settle();
+  assert.equal(at(), '0', 'the other steps are a press away');
+  f.win.openHome(); await f.settle(); await f.press('[data-route="' + f.fine + '"]'); await f.settle();
+  assert.equal(at(), '0', 'a run the person stopped is no failure: that workflow opens on its first step');
+
   // the first job "Set it up for me" wrote (paid for) is as unsent as typed words: it was gone after a restart. Undo takes it away
   store.clear();
   const DRAFT = { ok: true, starter: 'research_line', name: 'AI digest', briefs: { RESEARCHER: 'Find the news.', WRITER: 'Write the digest.' }, job: 'This week in AI.', usd: .002, model: 'pretend-1' };
@@ -111,6 +127,17 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   assert.match(said, /^NOVA could not finish\. Your OpenRouter account is out of credit/);
   assert.doesNotMatch(said, /http|402|\{/);
   for (const kept of ['NOVA failed: a reason nobody knows', 'the line reached its $2.00 limit', 'not sent on: no desk', '']) assert.equal(SM.plainWhy(kept), kept);
+
+  // r6bad-7 (12-24): the station's own sentences name the agent by its inner id; every one of them says the name here
+  const { lineStop } = require('../sidecar/routing/line-fire.js'), crew = { rhea: 'RHEA', agent: 'NOVA', ag_x1: 'Mail desk' };
+  global.App = { agentName: id => crew[id] || null };
+  assert.match(SM.plainWhy('agent failed: openrouter http 402 — {"error":{"message":"Insufficient credits"}}'), /^NOVA could not finish\. Your OpenRouter account is out of credit/);
+  for (const code of ['stage_failed', 'stage_incomplete', 'stage_empty', 'stopped', 'station_fault', 'restart', 'wrong_line', 'no_outbox']) for (const id of Object.keys(crew)) {
+    const now = SM.plainWhy(lineStop(code, { agent: id, error: 'a reason nobody knows', maxUsd: 1 }).why);
+    assert.ok(now.includes(crew[id]) && !new RegExp('(^|\\s)' + id + '(\\s|$)').test(now), code + ' names ' + crew[id] + ': ' + now);
+  }
+  assert.equal(SM.plainWhy('ghost failed: a reason nobody knows'), 'ghost failed: a reason nobody knows');   // nobody on the crew: as the station said it
+  delete global.App;
 
   console.log('work-draft-restart: unsaved workflows survive a restart, without keys, bounded, per station; Last run is the last run');
   process.exit(0);

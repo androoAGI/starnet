@@ -196,7 +196,7 @@
       // may clear it. Say the real reason instead of showing them an HTTP code they cannot act on.
       const gone = /\b404\b/.test(String((e && e.message) || ''));
       if (say) say(gone
-        ? 'That file is no longer on disk — it was moved or deleted after this deliverable was recorded.'
+        ? 'That file is no longer on disk — it was moved or deleted after this result was recorded.'
         : 'Could not preview that file: ' + e.message, true);
     } finally { if (state.previewAbort === controller) state.previewAbort = null; }
     return true;
@@ -321,27 +321,27 @@
     let rows = [], projects = [], kinds = [], summary = null, loadSeq = 0, project = '', kind = '', total = 0, clearable = 0;   // clearable null = unknown
     let runFilter = null;   // { runId, label } one step's outputs · { from, label } one source's (the rail's MADE BY group, easy-work.js)
     let fetched = [];       // the rows this view was sent, before a MADE BY pick narrows them: the group's counts
-    let lastUndo = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line
+    let lastUndo = null, lastDone = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line; so does what KEEP IT / DISCARD did
     const openState = { blobUrl: '', previewHost: null };
     const revoke = () => revokePreview(openState);
     // self-driving lane 5: no second DELIVERABLES heading under the MY WORK tab that already says it, and one short line where
     // a four-line paragraph sat (TO REVIEW still lands right after this p.muted — stationui's deliverables builder)
     body.innerHTML = '<div class="cfg dlv"><p class="muted dlv-lead" title="Previews open safely inside StarNet in a browser; desktop OPEN uses your file app.">Everything your crew finished. Open one to see it.</p>' +
-      '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-run-scope" class="cfg-block" hidden></div>' +
-      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search deliverables" placeholder="Search results…"><button type="button" id="dl-filter-toggle" class="bb sm" aria-expanded="false" aria-controls="dl-status dl-kinds dl-rail dl-tools dl-clear-shown">FILTERS &amp; TOOLS</button><select id="dl-status" aria-label="Filter deliverables"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
+      '<div id="dl-run-scope" class="cfg-block" hidden></div>' +
+      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search results" placeholder="Search results…"><button type="button" id="dl-filter-toggle" class="bb sm" aria-expanded="false" aria-controls="dl-status dl-kinds dl-rail dl-tools dl-clear-shown">FILTERS &amp; TOOLS</button><select id="dl-status" aria-label="Filter results"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
         // the two upkeep keys fold behind ONE quiet MORE key (org pass 10-14, P13): search, the status filter, the KIND chips and
         // CLEAR ALL/THESE stay in view (FOLD BY FREQUENCY); the fold opens inline in this row — never a popover.
         '<details class="dlv-tools" id="dl-tools"><summary class="bb sm" aria-label="More library tools">MORE <span class="dlv-tools-car" aria-hidden="true">▸</span></summary>' +
         '<span class="dlv-tools-keys"><button class="bb sm" id="dl-refresh">REFRESH</button><button class="bb sm" id="dl-clean" data-tip="Previews first: removes only the records of failed and discarded runs — files are not deleted, and UNDO brings them back">DELETE FAILED &amp; DISCARDED RECORDS</button></span></details></div>' +
-      '<div id="dl-kinds" class="dlv-kinds"></div>' +
+      '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-kinds" class="dlv-kinds"></div>' +
       '<div id="dl-msg" class="msg" aria-live="polite"></div><div id="dl-cleanup"></div>' +
       '<div class="dlv-split"><nav id="dl-rail" class="dlv-rail" aria-label="Projects"></nav><div id="dl-list" class="dlv-main"></div></div></div>';
     const q = body.querySelector('#dl-query'), status = body.querySelector('#dl-status'), list = body.querySelector('#dl-list'), rail = body.querySelector('#dl-rail'), msg = body.querySelector('#dl-msg'), cleanup = body.querySelector('#dl-cleanup'), head = body.querySelector('#dl-head'), kindbar = body.querySelector('#dl-kinds');
     const say = (s, bad) => { msg.textContent = s || ''; msg.className = 'msg ' + (bad ? 'bad' : 'ok'); };
-    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say('');
+    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say(lastDone && lastDone.text);
     const runScope = body.querySelector('#dl-run-scope');
     const filterToggle = body.querySelector('#dl-filter-toggle');
-    const expand = v => filterToggle?.setAttribute?.('aria-expanded', String(v));
+    const expand = v => { filterToggle?.setAttribute?.('aria-expanded', String(v)); filterToggle?.classList?.toggle?.('on', v); };
     filterToggle?.addEventListener('click', () => expand(filterToggle.getAttribute('aria-expanded') !== 'true'));
     const renderRunScope = () => {
       const step = runFilter && !runFilter.from;   // a MADE BY pick is lit in the rail: it needs no second banner
@@ -373,14 +373,18 @@
       ).join('') + (typeof EasyWork !== 'undefined' && EasyWork.railFrom ? EasyWork.railFrom(fetched, runFilter && runFilter.from) : '');
     }
 
+    // a name wears its agent's own colour, as in WORK (workflowstrip.js crewInk)
+    const crewInk = id => {
+      let c = ''; try { c = (App.agents().find(a => a.id === id) || {}).color; } catch (_) {}
+      return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(c) ? ' style="--crew-ink:' + c + '"' : '';
+    };
     function crewHtml(r) {
       const crew = Array.isArray(r.contributors) ? r.contributors : [];
       if (!crew.length) return '';
-      // The LEAD carries the phosphor rail, workers are dim chips — the same "position identifies the speaker"
-      // idea COMMS uses, so a two-agent card reads as a hierarchy without anyone having to parse a legend.
+      // The LEAD stands first and brighter than the workers, so a two-agent card reads as a hierarchy.
       // `identityFallback` is surfaced, never swallowed: that run was NOT the named specialist.
       return '<span class="dlv-crew">' + crew.map(c =>
-        '<span class="dlv-who' + (c.role === 'lead' ? ' lead' : '') + '">' + esc(agentLabel(c.agentId)) +
+        '<span class="dlv-who' + (c.role === 'lead' ? ' lead' : '') + '"' + crewInk(c.agentId) + '>' + esc(agentLabel(c.agentId)) +
         (c.identityFallback ? '<i> stand-in</i>' : '') + '</span>').join('') + '</span>';
     }
 
@@ -418,13 +422,16 @@
         : '<p class="dlv-none">This run recorded no files.</p>';
       const repeat = typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? '<button class="bb sm" data-act="repeat">REPEAT THIS</button>' : '';
       const openSession = repeat + (r.jobId ? '<button class="bb sm" data-act="workflow">OPEN IN WORKFLOWS</button>' : '') + ((run && run.streamId) ? '<button class="bb sm" data-act="session">↗ OPEN THE FULL CONVERSATION</button>' : '');
-      const decide = ((r.actions && r.actions.keep) ? '<button class="bb sm" data-act="keep">KEEP IT</button>' : '') +
+      const decide = ((r.actions && r.actions.keep) ? '<button class="bb sm refit-primary" data-act="keep">KEEP IT</button>' : '') +
         ((r.actions && r.actions.discard) ? '<button class="bb sm danger" data-act="discard">DISCARD</button>' : '') +
         // DONE WITH IT (2026-10-10): clears the card out of the library — files stay on disk, UNDO brings it back. An
         // undecided build is the one row that can't go: it still needs KEEP IT or DISCARD (the backend refuses it too).
         (r.status !== 'pending' ? '<button class="bb sm" data-act="clear" data-tip="Takes it out of this library. The files stay on disk.">✓ DONE · CLEAR</button>' : '');
-      const acts = (openSession || decide) ? '<div class="row dlv-acts">' + openSession + decide + '</div>' : '';
-      return ask + back + sec('FILES', fileRows) + acts;
+      const acts = (openSession || decide) ? '<div class="row dlv-acts">' + (r.status === 'pending' ? decide + openSession : openSession + decide) + '</div>' : '';
+      // a kept build was copied out: its folder is named, the whole path rides the tip like the file keys' (never printed on the card)
+      const kept = String(r.status === 'kept' && r.keptIn || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
+      const keptIn = kept.length ? '<p class="dlv-none" data-tip-path data-tip="' + esc(r.keptIn.replace(/([\\/])(?=.)/g, '$1\u200b')) + '">Kept in the folder ' + esc(kept[kept.length - 1]) + (kept.length > 2 ? ', in ' + esc(kept[kept.length - 2]) : '') + '.</p>' : '';
+      return ask + back + sec('FILES', fileRows + keptIn) + acts;
     }
 
     function cardHtml(r, i, now) {
@@ -457,12 +464,13 @@
     function renderSummary() {
       if (!summary) { head.innerHTML = ''; return; }
       const bits = [];
-      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'output' : 'outputs'));
+      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'result' : 'results'));
       const nProjects = projects.filter(p => !p.unfiled).length;
       if (nProjects) bits.push('across <b>' + nProjects + '</b> ' + (nProjects === 1 ? 'project' : 'projects'));
       if (summary.newestAt) bits.push('newest <b>' + esc(agoOf(summary.newestAt, Date.now())) + '</b>');
       const pend = summary.pending
         ? '<button class="dlv-needs" data-status="pending">' + summary.pending + ' need' + (summary.pending === 1 ? 's' : '') + ' a decision</button>' : '';
+      (pend ? runScope : kindbar).before?.(head);   // with nothing to decide it opens under the FILTERS key, which so stays where it was pressed
       head.innerHTML = '<div class="dlv-sumline">' + bits.join(' · ') + '</div>' + pend;
     }
 
@@ -525,7 +533,7 @@
       return b === 'TODAY' ? { after: t } : b === 'THIS WEEK' ? { after: week, before: t } : { before: week };
     }
     function sayUndo(text, token) {
-      if (token) lastUndo = { text, token };   // a clear that took nothing leaves the earlier clear's UNDO standing
+      if (token) { lastUndo = { text, token }; lastDone = null; }   // a clear that took nothing leaves the earlier clear's UNDO standing
       msg.className = 'msg ok';
       msg.innerHTML = esc(text) + (token ? ' <button type="button" class="bb sm" data-undo-clear="' + esc(token) + '">UNDO</button>' : '');
     }
@@ -536,7 +544,7 @@
         await load();
         const kept = j.skipped ? ' ' + j.skipped + (j.skipped === 1 ? ' still needs' : ' still need') + ' a decision and stayed.' : '';
         sayUndo(j.cleared
-          ? 'Cleared ' + j.cleared + (j.cleared === 1 ? ' deliverable' : ' deliverables') + ' from the library. The files stay on disk.' + kept
+          ? 'Cleared ' + j.cleared + (j.cleared === 1 ? ' result' : ' results') + ' from the library. The files stay on disk.' + kept
           : (j.skipped ? 'Nothing cleared —' + kept.replace(/ and stayed\.$/, ': KEEP IT or DISCARD first.') : 'Nothing to clear here.'), j.cleared ? j.undoToken : '');
       } catch (e) { if (b) b.disabled = false; say('Could not clear: ' + e.message, true); }
     }
@@ -566,7 +574,7 @@
         shown.dataset.wired = '1';
         ArmConfirm.wire(shown, {
           armedLabel: 'CLEAR THEM — SURE?',
-          onArm: () => say('Clears every deliverable in this view out of the library (anything still waiting for a decision stays). The files stay on disk, and UNDO brings them back. Click again to confirm.'),
+          onArm: () => say('Clears every result in this view out of the library (anything still waiting for a decision stays). The files stay on disk, and UNDO brings them back. Click again to confirm.'),
           onDisarm: () => { shown.textContent = clearShownLabel(); restoreMsg(); },
           onConfirm: () => clearRows(runFilter ? { ids: rows.map(r => r.id) } : { filter: curFilter() }, shown)
         });
@@ -594,7 +602,7 @@
     msg.addEventListener('click', async ev => {
       const b = ev.target.closest && ev.target.closest('button[data-undo-clear]'); if (!b) return;
       b.disabled = true;
-      try { const u = await post('/api/deliverables/clear-undo', { undoToken: b.dataset.undoClear }); lastUndo = null; await load(); say('Brought back ' + u.restored + (u.restored === 1 ? ' deliverable.' : ' deliverables.')); }
+      try { const u = await post('/api/deliverables/clear-undo', { undoToken: b.dataset.undoClear }); lastUndo = null; await load(); say('Brought back ' + u.restored + (u.restored === 1 ? ' result.' : ' results.')); }
       catch (e) {
         if (e.status === 404) lastUndo = null;   // the server no longer holds that clear (aged out, or used elsewhere): never offer it again
         b.disabled = false; say(e.message, true);
@@ -659,6 +667,7 @@
         lastView = view;
         const place = quiet ? placeOf(document.activeElement) : null;
         rows = j.items || [];
+        if (lastDone && rows.some(r => r.id === lastDone.id && r.status !== lastDone.status)) { const was = lastDone.text; lastDone = null; if (msg.textContent === was) say(''); }   // the keep was undone since: the sentence goes too
         total = Number(j.total) || rows.length;   // the FULL match count — the list itself ships at most 500
         clearable = provableClearable(j, rows, total);   // before the run narrowing below: the server's view, not the run's
         // The backend's text search narrows the request; equality supplies the actual provenance boundary.
@@ -686,7 +695,7 @@
     async function decide(r, act, b) {
       if (b.disabled) return;   // belt to the once-wiring: a second confirm on an in-flight decide is never a second POST
       b.disabled = true;
-      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); say(j.decision === 'keep' ? ('Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '')) : ('Discarded ' + r.title)); await load(); }
+      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); lastDone = j.decision === 'keep' ? { id: r.id, status: 'kept', text: 'Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '') } : { id: r.id, status: 'discarded', text: 'Discarded ' + r.title }; await load(); }
       catch (e) { b.disabled = false; say(e.message, true); }
     }
     /* ONE DRAWER OPEN AT A TIME — the same rule the OUTBOX accordion follows. Two open drawers turn a scannable

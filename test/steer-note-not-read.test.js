@@ -5,6 +5,7 @@
 'use strict';
 const A = require('./_assert.js');
 const { open } = require('./helpers/chat-rig.js');
+const SteeringMessage = require('../frontend/app/steering-message.js'), TurnKinds = require('../frontend/app/turnkinds.js');
 const NOTE = 'use the blue folder';
 
 (async () => {
@@ -59,6 +60,18 @@ const NOTE = 'use the blue folder';
     const { p, run } = await steered(q => answer(q, { ok: true, next: true }));
     A.ok(/^next/.test(p.pills().join()), 'the strip says it goes next'); await run.end('Done.', 'done'); await rest(p);
     A.eq(said(p), ['count the invoices', NOTE], 'and it does');
+  }
+  { // a message with a file, handed to the run while it works: after another chat it still reads as it was typed (12-24)
+    const p = await open(), chat = p.chat('Budget', 'agent'); await p.go(chat); await p.send('count the invoices'); await p.attach('notes1.txt'); await p.send('second with file');
+    const posted = p.station.asked.filter(a => a.route === '/api/run/steer' && a.body).pop().body, wire = SteeringMessage.encode({ id: posted.noteId, text: posted.message.text, attachments: posted.message.attachments }), run = runs(p)[0];
+    await run.line('agent.token', { delta: '\n[steering] ' + wire + '\n' });
+    // what the loop puts before the model, and so what the station files: the file's text folded in (sidecar/loop.js)
+    run.messages.push(TurnKinds.tag({ role: 'user', content: 'second with file\n\n[Attached file: notes1.txt]\ninside notes1.txt\n[saved in your workspace at uploads/1-notes1.txt]', steeringWire: wire }, 'steer', { noteId: posted.noteId }));
+    await run.end('Done.', 'done'); await rest(p);
+    const mine = q => [...q.document.querySelectorAll('#chat-log .steer-echo')].map(r => [r.querySelector('.body').textContent, r.querySelectorAll('.chat-attach-view > *').length]);
+    A.eq(mine(p), [['second with file', 1]], 'as it was typed, its file with it');
+    await p.go(p.chat('Other', 'mira')); await p.go(chat); await rest(p); A.eq(mine(p), [['second with file', 1]], 'another chat and back: the same');
+    const later = await p.reopen(); await later.go(chat.id); await rest(later); A.eq(mine(later), [['second with file', 1]], 'closed and opened: the same');
   }
   A.report('steer-note-not-read');
 })();

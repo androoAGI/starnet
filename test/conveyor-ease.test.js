@@ -58,16 +58,16 @@ A.ok((panel.match(/\? jobResultHTML\(mine, /g) || []).length === 2 && (panel.mat
 /* ---------- NOT RIGHT? — say what's wrong, get exact changes, use them, run the same job again ---------- */
 const nr = at(panel, '  function notRightHTML(mine, f) {', '  function testModeNow() {');
 A.ok(/notRightHTML\(mine, f\) \+ '<\/div>';/.test(res) && /✎ NEEDS CHANGES/.test(nr) && /SUGGEST CHANGES/.test(nr) && !/NOT RIGHT\?<|SUGGEST FIXES'/.test(nr), 'under a delivered job: ✎ NEEDS CHANGES — a box to say what is wrong, then SUGGEST CHANGES (the WORKFLOWS words, org P17)');
-A.ok(/api\('\/api\/routing\/fix-suggest', 'POST', \{ complaint, job: mine\.text \|\| '', result: mine\.output \|\| '', steps \}\)/.test(nr), '…sent with the job, the result and every step (what it was told, what it produced)');
+A.ok(/api\('\/api\/routing\/fix-suggest', 'POST', \{ complaint, job: mine\.text \|\| '', result: \(mine\.output \|\| ''\)\.slice\(0, 6100\), steps, jobId: mine\.jobId \|\| '' \}\)/.test(nr), '…sent with the job, the result and every step (what it was told, what it produced)');
 A.ok(/for \(const r of \(mine\.runs \|\| \[\]\)\.slice\(\)\.reverse\(\)\) \{ if \(!r\.dockId\) continue; const got = stepOut\[r\.runId\]; byDock\.set\(r\.dockId/.test(nr), '…each BAY once, with its LAST reply (a looping line runs a BAY more than once)');
 A.ok(/const r = st\.setPropBrief\(x\.dockId, x\.does\);/.test(nr) && /st\.setPropHands\(x\.dockId, x\.hands\)/.test(nr) && /✓ USE THIS/.test(nr), 'USE THIS is the ordinary brief edit (saved, one UNDO) — nothing changes on its own');
-A.ok(/↻ SEND IT AGAIN/.test(nr) && /S\.prevJob = \{ text: mine\.text, output: mine\.output, stamp: mine\.stamp \};/.test(nr) && /H\.runSample\(cc, \{ text: mine\.text/.test(nr), '…then the same job runs again');
+A.ok(/↻ RUN AGAIN/.test(nr) && /S\.prevJob = \{ text: mine\.text, output: mine\.output, stamp: mine\.stamp \};/.test(nr) && /H\.runSample\(cc, \{ text: mine\.text/.test(nr), '…then the same job runs again');
 A.ok(/const prev = S\.prevJob && S\.prevJob\.stamp !== mine\.stamp && S\.prevJob\.text === mine\.text \? S\.prevJob : null;/.test(res) && /Last time, before your fix/.test(res), '…and what it gave last time stays one click away beside the new result');
 A.ok(/Suggested by ' \+ esc\(fx\.model/.test(nr) && /\$' \+ \(\+fx\.usd\)\.toFixed\(4\)/.test(nr), 'the suggestion says which model made it and what it cost');
 /* ---------- ★ KEEP AS THE EXAMPLE — consistency: the last step matches a result the Commander liked ---------- */
 const ex = at(panel, '  const EX_HEAD = ', '  // after a job\'s card is painted');
-A.ok(/const last = \(mine\.runs \|\| \[\]\)\[0\], dockId = last && last\.dockId/.test(ex) && /H\.station\(\)\.setPropBrief\(dockId, next\)/.test(ex),
-  'KEEP AS THE EXAMPLE writes the result into the instructions of the step whose reply shipped (the delivered run), one UNDO');
+A.ok(/const last = writerOf\(mine\), dockId = last && last\.dockId/.test(ex) && /H\.station\(\)\.setPropBrief\(dockId, next\)/.test(ex),
+  'KEEP AS THE EXAMPLE writes the result into the instructions of the step whose reply shipped, one UNDO');
 A.ok(/replace\(\/\\n\*MATCH THIS EXAMPLE of a good result\[\\s\\S\]\*\$\/, ''\)/.test(ex) && /Math\.min\(1200, room\)/.test(ex) && /if \(room < 300\) return null;/.test(ex),
   '…as one marked block that replaces any earlier example, bounded to fit the 2000-character brief');
 A.ok(/★ KEEP THIS STYLE/.test(res) && /★ STYLE KEPT/.test(res) && !/KEEP AS THE EXAMPLE</.test(res), '…a key under the result (★ KEEP THIS STYLE, the WORKFLOWS word), then a tag saying the style is kept');
@@ -123,7 +123,7 @@ A.ok(/; it runs when you send it a job\. /.test(read('frontend/app/workflowline.
 /* ---------- a job whose steps ran but did not all finish clean (a real model: a RESEARCHER answered, then its model sent empty
    turns — "empty" — and the card said only "REFUSED — sample job did not complete cleanly", hiding a good delivered answer) ---------- */
 A.ok(/if \(v\.stopped \|\| \(!v\.ok && !runs\.length\)\) return '<div class="wf-sample-res">' \+ H\.sampleHTML\(v\) \+ '<\/div>';/.test(res), 'STOPPED, or REFUSED before any step ran, keeps the server\'s own verdict card');
-A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. ' \+ \(noDesk\(bad\) \? 'Add the desk, then send it again\.' : 'Sending it again often works\.'\)/.test(res)
+A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. ' \+ \(noDesk\(bad\) \? 'Add the desk, then send it again\.' : limitsLost\(bad\) \? 'Set your spending limits again in SETTINGS › USAGE, then send it again\.' : 'Sending it again often works\.'\)/.test(res)
   // (typed-outcomes) a step finished only when its run row's OUTCOME succeeded: a provider-cut 'done' is a problem step too
   && /const stepOk = r => \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(r\)\.ok : r\.reason === 'done'\);/.test(res),
   'a job whose steps ran but did not finish clean names the step and what happened, in words — never just REFUSED');
@@ -171,7 +171,7 @@ A.ok(/dockId: r\.dockId \|\| null, lineId: r\.lineId \|\| null/.test(sidecar), '
 
 /* ---------- the OUTBOX is told ---------- */
 const settle = at(build, '    const settle = (view, response) => {', '    const bad = reason =>');
-A.ok(/if \(view\.ok && response && response\.delivered && \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(response\.delivered\)\.ok : response\.delivered\.reason === 'done'\)\) \{ try \{ if \(typeof ReturnStore !== 'undefined' && ReturnStore\.foldRow\) folded = !!ReturnStore\.foldRow\(response\.delivered\); \} catch \(_\) \{\} \}/.test(settle),
+A.ok(/if \(view\.ok && response && response\.delivered && \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(response\.delivered\)\.ok : response\.delivered\.reason === 'done'\)\) \{ try \{ if \(typeof ReturnStore !== 'undefined' && ReturnStore\.foldRow\) folded = !!ReturnStore\.foldRow\(response\.delivered, response\.totalUsd\); \} catch \(_\) \{\} \}/.test(settle),
   'a clean delivered job is folded into the OUTBOX\'s ledger (only a clean \'done\', as COMMS does)');
 A.ok(/output: Array\.isArray\(response\?\.replies\) \? response\.replies\.join\(''\) : ''/.test(settle) && /runs: Array\.isArray\(response\?\.runs\) \? response\.runs : \[\], streamId: response\?\.streamId \|\| null, folded/.test(settle),
   '…and the server\'s answer is kept whole: every stage\'s run, the stream, and the full delivered text (all its chunks)');

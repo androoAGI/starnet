@@ -17,8 +17,8 @@ const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const SUI = read('frontend/app/stationui.js');
 
 /* ---------- P23: say where each instruction applies ---------- */
-A.ok(/desc: n => 'What ' \+ n \+ ' is for\. It rides only ' \+ n \+ '’s prompt[^']*' \+ n \+ ' does\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
-A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › STANDING ORDERS\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
+A.ok(/desc: n => 'What ' \+ n \+ ' is for\. Only ' \+ n \+ ' reads this, before every job\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
+A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › RULES\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
 A.ok(SUI.includes("typeof f.desc === 'function' ? f.desc(esc((a && a.name) || 'this agent'))"), 'P23: fileCard renders the reach with the agent name escaped');
 A.ok(read('frontend/app/easy-home.js').includes("standing_orders: ['shield', 'Rules every agent follows']"), 'P23: ABOUT YOU’s STANDING ORDERS card says every agent follows them (the topic list replaced the PREFERENCES tab, 12-07)');
 A.ok(read('frontend/app/app.js').includes('DossierStore.composeBlock()') && readSidecarSource().includes('withDossier(CRON_PERSONA'), 'P23: the "every agent" claim stays true — the dossier rides every browser prompt and cron runs');
@@ -47,14 +47,14 @@ A.ok(/if \(anchor === 'ag-voice'\) \{ sfx\('click'\); openVoiceFor\(a\.id\); ret
   'P21: VOICE opens LOOK & SOUND with VOICE FOR preselected on this agent (and refreshes its voice list)');
 A.ok(/if \(anchor === 'ag-skills'\) \{ sfx\('click'\); skillsPick = a\.id; openTerm\('connectors', 'agent'\); return; \}/.test(SUI), 'P21: SKILLS opens ABILITIES › AGENT SKILLS for this agent');
 A.ok(SUI.includes('AWAY WORK ▸</button>') && !SUI.includes('WHILE I’M AWAY → AUTOMATE'), 'P21: CONFIG\'s away door reads AWAY WORK ▸');
-A.ok(SUI.includes('REFLECTION <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION ON <'), 'P21: the MEMORY reflection switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
+A.ok(SUI.includes('LEARN AFTER EACH JOB <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION <'), 'P21: the MEMORY learning switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
 A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — this agent’s Away work settings renders with it');
 A.ok(/'Reusable procedures ' \+ n \+ ' created or learned\./.test(SUI) && SUI.includes('id="sk-agent-pick" class="ab-agent-pick"'), 'P21: AGENT SKILLS names the agent shown and has an agent picker');
 A.ok(/const shownId = skillsAgentId\(\);\n\s+if \(\(p\.agentId \|\| 'agent'\) !== shownId\) return;/.test(SUI), 'P21: the live skills refresh follows the agent the lane shows (one-shot pick behaviour in test/abilities.skills-lane.test.js)');
 A.ok(SUI.includes("return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };") && SUI.includes("authority.unrestricted ? 'FULL ACCESS' : askingPosture()") && SUI.includes("'FULL ACCESS · ' + overrideBy") && SUI.includes('data-tip-below>'), 'P21: the ACCESS summary speaks the posture words, gated on the live authority');
 A.ok(CONN.includes('id="ts-agent" class="ab-agent-pick"') && /select\.ab-agent-pick \{[^}]*appearance: none/.test(read('frontend/css/interface.css')), 'P21: the ABILITIES agent pickers are glass fields with a drawn chevron, not key-input/OS paint');
-A.ok(CONN.includes('Each switch below applies to every agent.') && CONN.includes('FULL ACCESS overrides this saved switch.'), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
-A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent'"),'P21: the switch tip and toast name the ability and say every agent');
+A.ok(CONN.includes('Each switch below applies to every agent without Full Access.') && CONN.includes('FULL ACCESS overrides this saved switch.'), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
+A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent without Full Access\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent without Full Access'"),'P21: the switch tip and toast name the ability and say every agent');
 A.ok(/toolsetDisabled/.test(readSidecarSource()), 'P21: "for every agent" stays true — the toggle writes the station-wide toolsetDisabled map');
 
 /* ---------- P22: RECRUIT speaks one language ---------- */
@@ -106,7 +106,7 @@ A.ok(/id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or c
 const CHAT = read('frontend/app/chat.js');
 const from = CHAT.indexOf('  function sessionTitleText(ws) {'), to = CHAT.indexOf('  function load(ws) {', from);
 A.ok(from > 0 && to > from, 'P26: chat.js has the one COMMS title writer');
-const vm = require('vm');
+const vm = require('vm'), { functionSourceIn } = require('./helpers/source.js');
 function titleFor(ws, opts) {
   opts = opts || {};
   const kids = [];
@@ -121,13 +121,17 @@ function titleFor(ws, opts) {
     el: id => id === 'comms-title' ? title : null,
     // the HUD's view classes live on <html> (hudmode.js, 11-28): a body that says ACTIVITY must not count
     document: { documentElement: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, body: { classList: { contains: () => false } }, createElement: () => ({ className: '', textContent: '' }) },
-    activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New chat') },
-    streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New chat'),
-    GroupChat: { membersOf: () => opts.members || null },
+    activeWs: ws, streamLabel: w => ctx.Workstreams.titleOf(w),
     App: { agentName: id => ({ agent: 'ULTRON', cy: 'CYPHER', a3: 'NOVA', a4: 'IRIS', a5: 'ECHO' })[id] || null, sessionDisplayName: opts.displayName },
     ProjectHome: { owns: () => !!opts.project }
   };
   vm.createContext(ctx);
+  // the crew list's own name for a chat (workstreams.js titleOf), a group nobody named by its members (group-chat.js namesOf)
+  ctx.members = opts.members || [];
+  vm.runInContext(`const generalId = 'general', find = () => null, BUILD_MARK = /^$/, membersById = { get: () => members }, name = id => App.agentName(id) || id;
+    ${functionSourceIn(read('frontend/app/group-chat.js'), 'namesOf')}
+    ${functionSourceIn(read('frontend/app/workstreams.js'), 'titleOf')}
+    this.GroupChat = { namesOf }; this.Workstreams = { active: () => activeWs, titleOf };`, ctx);
   vm.runInContext(CHAT.slice(from, to) + '\nthis.paintTitle = paintTitle;', ctx);
   ctx.paintTitle();
   return { text: title.textContent, tip: title.attrs['data-tip'] };

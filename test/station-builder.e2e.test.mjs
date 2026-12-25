@@ -215,7 +215,7 @@ try {
   const runH = await leadRun(base, token, 'test the SHIP IT line once more');
   const th = mock.results[nRes2] || '';
   let HJ = null; try { HJ = JSON.parse(th.split('\n')[0]); } catch (_) { HJ = null; }
-  check('a reviewer with no VERDICT line holds the work: station_test_line says it is held for a person, never delivered', runH.status === 200 && !!HJ && HJ.status !== 'delivered' && HJ.outcome === 'blocked' && /no usable VERDICT line/.test((HJ.stop && HJ.stop.why) || '') && /saved for a person to decide/.test(th), th.slice(0, 300));
+  check('a reviewer with no VERDICT line holds the work: station_test_line says it is held for a person, never delivered', runH.status === 200 && !!HJ && HJ.status !== 'delivered' && HJ.outcome === 'blocked' && /did not say yes or no/.test((HJ.stop && HJ.stop.why) || '') && /saved for a person to decide/.test(th), th.slice(0, 300));
   check('and nothing was bought after the gate: the two stages ran once each, no review pass was repeated', (mock.lineSteps || 0) - steps1 === 2, String((mock.lineSteps || 0) - steps1));
   const heldList = await fetch(base + '/api/line-jobs', { headers: { 'X-StarNet-Token': token, Origin: base } }).then(r => r.json()).catch(() => null);
   const heldJob = ((heldList && heldList.jobs) || []).find(j => j.name === 'SHIP IT' && j.status === 'held');

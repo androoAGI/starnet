@@ -63,7 +63,7 @@ test('every connected provider is listed, grouped, and a pick saves its provider
   const sel = r.nodes.get('#tm-balanced');
   assert.deepEqual(sel.groups, ['CLAUDE-CLI', 'OPENROUTER · MORE', 'OPENAI']);
   assert.equal(sel.options[0].value, '');
-  assert.equal(sel.options[0].textContent, '(station default)');
+  assert.equal(sel.options[0].textContent, 'Copy the model of the agent on the line');
   assert.ok(sel.options.some(o => o.value === 'openrouter|openai/gpt-6-astra'), 'a model from a provider that is not the active one is pickable');
   sel.value = 'openrouter|openai/gpt-6-astra'; sel.handlers.change();
   const saved = JSON.parse(r.values.get('starnet.tierModels.v1'));

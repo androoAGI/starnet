@@ -13,6 +13,15 @@
 'use strict';
 
 const StationCommands = (() => {
+  /* DID THE NEWEST SAVE LAND? CloudSave.flush() also answers false when nothing was left to send, because a save of another
+     caller that crossed with this one had already carried the change: a rename that was on disk was then reported as refused.
+     flushForUpdate() waits for every write under way and tells the two apart. It is also not ok while a newer save (a run that
+     ends meanwhile) is still queued: that one goes too, as in workflowpanel.js floorUnsaved(), before the change counts as refused. */
+  async function saveLanded() {
+    if (!CloudSave.flushForUpdate) return (await CloudSave.flush({ force: true })) === true;
+    for (let i = 0, end = Date.now() + 3000; i < 3 && (!i || Date.now() < end); i++) if (((await CloudSave.flushForUpdate()) || {}).ok === true) return true;
+    return false;
+  }
   /* ONE resolution law for every name-addressed verb (and the same one team.dispatch applies sidecar-side):
      exact id → exact title → UNIQUE substring; anything else throws with the real names, because a
      plausible-but-wrong session is worse than a refusal the agent can read and correct. */
@@ -76,7 +85,7 @@ const StationCommands = (() => {
       throw new Error('durable task storage is unavailable - no change can be reported as complete');
     }
     App.persist();
-    const landed = await CloudSave.flush({ force: true });
+    const landed = await saveLanded();
     if (!landed) throw new Error('durable task save was refused or unreachable - do not report this change as complete');
     const saved = await CloudSave.pull();
     if (!saved || !proof(saved)) throw new Error('durable task read-back did not confirm the change - do not report it as complete');
@@ -121,7 +130,7 @@ const StationCommands = (() => {
     if (typeof CloudSave === 'undefined' || !CloudSave.flush || !CloudSave.pull) throw new Error('durable agent storage is unavailable; do not report ' + what + ' as done');
     if (App.configSynced && await App.configSynced() === false) throw new Error('the crew roster did not reach the station; ' + what + ' may be local only — do not report it as done');
     App.persist();
-    if (!await CloudSave.flush({ force: true })) throw new Error('the agent save was refused; do not report ' + what + ' as done');
+    if (!await saveLanded()) throw new Error('the agent save was refused; do not report ' + what + ' as done');
     const saved = await CloudSave.pull();
     const row = saved && (((saved.agents || []).find(x => x && x.id === id)) || (saved.agent && saved.agent.id === id ? saved.agent : null));
     if (!check(row || null)) throw new Error('the saved station does not show ' + what + '; do not report it as done');
@@ -761,7 +770,7 @@ const StationCommands = (() => {
       const want = StationBuilder.sigOf(JSON.parse(JSON.stringify(st.serialize())));
       App.persist();
       const proof = (async () => {
-        if (await CloudSave.flush({ force: true }) !== true) return false;
+        if (!await saveLanded()) return false;
         const saved = await CloudSave.pull();
         return !!(saved && saved.station && StationBuilder.sigOf(saved.station) === want);
       })().catch(() => false);
@@ -958,7 +967,7 @@ const StationCommands = (() => {
       if (current !== a.previousText && current !== a.text) throw new Error('the document changed; read team.config again before editing');
       App.applyConfig({ [a.field]: a.text }, target.id);
       if (await App.configSynced() !== true) throw new Error('agent roster sync failed; the edit may be local only, do not report completion');
-      if (!await CloudSave.flush({ force: true })) throw new Error('agent save failed; do not report completion');
+      if (!await saveLanded()) throw new Error('agent save failed; do not report completion');
       const saved = await CloudSave.pull();
       const row = saved && ((saved.agents || []).find(x => x.id === target.id) || (saved.agent && saved.agent.id === target.id ? saved.agent : null));
       if (!row || !row.docs || row.docs[a.field] !== a.text) throw new Error('saved agent read-back did not confirm the edit; do not report completion');

@@ -174,7 +174,7 @@ A.eq(taint.postTaintBoundary(FS_WRITE, { taintedBy: 'web_fetch', surface: 'auton
   A.ok(sidecarTopLevelFunction('runOnceCore').indexOf('messages = await attachments.expandForRun(messages, agentId') >= 0, 'the run host expands the files, inside runOnceCore');
   A.ok(/\n\s*learningInput,/.test(attachmentEntry) && !/body\.learningInput/.test(attachmentEntry), 'run receives host-captured input rather than request metadata');
   A.ok(/\n\s*quotedOwnerInput,/.test(attachmentEntry) && !/body\.quotedOwnerInput/.test(attachmentEntry), 'the quoted-material learning flag is host-computed, never request metadata');
-  A.ok(/const quotedLearning = o\.quotedOwnerInput === true \|\| replayedQuoted;/.test(src) &&
+  A.ok(/const quotedLearning = o\.quotedOwnerInput === true \|\| replayedQuoted \|\| TurnKinds\.optedOut\(runDirective\);/.test(src) &&
     /const learningTaint = execution\.taintedBy\(\) \|\| \(quotedLearning \? 'quoted user material' : null\);/.test(src) &&
     /\n  if \(learningTaint\) \{\n    const noTrustedEvidence/.test(src),
     'quoted owner material still skips the durable learning passes (reflection, failure review, study, thread mining)');

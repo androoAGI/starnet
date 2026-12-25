@@ -127,6 +127,21 @@ async function armAndStatus(B) {
     }
   }
 
+  // ===== 2c. saved limits that no copy can give back (12-24): the away shift waits for new ones, and names that =====
+  {
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-nsbudget-lost-'));
+    seedActiveStation(ws);
+    fs.writeFileSync(path.join(ws, 'budget.json'), '{"version":1,"ca');
+    let { child, port } = await boot(await allocatePort(), { SKYNET_WORKSPACES: ws, SKYNET_DEV: '1', SKYNET_NIGHTSHIFT_AWAY_MS: '1' }, 20);
+    try {
+      const s = await armAndStatus('http://' + HOST + ':' + port);
+      A.eq([s.binding, s.beatsUsedToday], ['limits-unread', 0], 'limits that could not be read: binding limits-unread, and no leash spent');
+    } finally {
+      await kill(child);
+      try { fs.rmSync(ws, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
+
   // ===== 3. PRECHECK INSPECTION FAILURE -> fail closed, spend nothing, and leave a truthful durable decision =====
   {
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-nsbudget-precheck-fault-'));

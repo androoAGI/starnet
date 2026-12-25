@@ -59,6 +59,7 @@
     // lift it (the verdict, an owner run, the goal, the steered priority and the rung are all in sidecar futileBeatFingerprint);
     // never "anything new": a change the fingerprint does not read (a learned interest, a job-limit change) lifts nothing
     'awaiting-verdict': 'it is waiting on your verdict — its last job only proposed a build already waiting on your desk, so it won’t spend another job until you keep or discard that one, message it, or change your goal, priority or autonomy rung',
+    'limits-unread': 'your saved spending limits could not be read, so jobs wait until you set them again in SETTINGS › USAGE',
     // the unattended hold (cost fix W3.1): held before the job limit is spent, on the provider's own window reading or on the
     // 24-hour rail of unattended tokens (status.hold names the reading or the count: unattendedHoldPhrase)
     'window-reserve': 'your plan’s usage window is nearly used — the rest is kept for you, so jobs wait until it resets',
@@ -99,7 +100,7 @@
   // a stable, HONEST label for a binding we don't recognise (forward-compat: a new gate name renders as itself,
   // never a fabricated reason). Used by both the report's idle sentence and the panel's decision trail.
   // gates no wall clock clears: until their cause is fixed, NEXT JOB EARLIEST has no honest time to show
-  const NO_CLOCK_BINDINGS = new Set(['budget', 'spend-unknown', 'no-provider', 'readiness', 'precheck-error', 'routing-held', 'persist-failed', 'awaiting-verdict']);
+  const NO_CLOCK_BINDINGS = new Set(['budget', 'spend-unknown', 'limits-unread', 'no-provider', 'readiness', 'precheck-error', 'routing-held', 'persist-failed', 'awaiting-verdict']);
   function bindingPhrase(binding) {
     if (binding == null || binding === '') return 'nothing is blocking the next job right now';
     return BINDING_PHRASE[binding] || ('held back by the ' + String(binding) + ' gate');

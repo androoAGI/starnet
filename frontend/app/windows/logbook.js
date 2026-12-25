@@ -15,6 +15,19 @@
      logbook (GET /api/runs — every finished run's outcome/reason), and SLAG renders World.slagLog() — the
      unproductive-run post-mortems (cause + fix) that used to live only as a fading toast. (WIRING_AUDIT P7.) */
   const LB_REASON = { done: '✓ done', max_iters: '⟳ looped out', budget: 'over budget', cancelled: '⏹ cancelled', error: '✕ error', refusal: '⊘ refused', cut_short: '✂ cut short', clarifying: '? asked' };
+  // A run's words as its chat shows them (TurnMerge.shownRows, the one rule): who spoke by name, every message whole, what the tools gave back
+  // as one short line. The machine's own text in full, under the names of its roles, is no answer to "what happened here" (12-24).
+  function transcriptHtml(turns, name) {
+    const rows = [];
+    for (const m of typeof TurnMerge !== 'undefined' ? TurnMerge.shownRows(turns) : turns) {
+      if (m.role === 'tool') { const last = rows[rows.length - 1]; if (last && last.tools) last.tools++; else rows.push({ tools: 1 }); continue; }
+      let text = String(m.typed != null ? m.typed : m.content || '');
+      if (typeof TaskIntent !== 'undefined' && TaskIntent.strip) text = TaskIntent.strip(text);
+      if (typeof Fork !== 'undefined' && Fork.stripMarkers) text = Fork.stripMarkers(text);
+      if (text.trim()) rows.push({ who: m.station || m.role === 'system' ? 'STATION' : m.role === 'user' ? 'YOU' : name, text: text.trim() });
+    }
+    return rows.map(r => '<div class="mc-detail' + (r.tools ? ' dim">used ' + r.tools + ' tool' + (r.tools === 1 ? '' : 's') : '"><b>' + esc(r.who) + ':</b> <span class="lb-tx-say' + (r.who === name ? ' lb-tx-own' : '') + '">' + esc(r.text) + '</span>') + '</div>').join('');
+  }
   function logbookLane(body) {
     const a = H.present[H.sel] || {};   // live core state via the h getters
     const agentId = a.id || 'agent';
@@ -44,6 +57,9 @@
       // (typed-outcomes) the row's OUTCOME-aware reason: a provider-cut 'done' reads cut short, a row with no reason never "✓ done"
       const rk = typeof RunOutcome !== 'undefined' ? RunOutcome.reasonOf(r) : String(r.reason || 'error');
       const rl = LB_REASON[rk] || esc(rk);
+      // why it failed stands in the row itself: the reason the station recorded, as the away card in COMMS says it
+      const code = rk === 'error' && typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).failureCode : '';
+      const how = rk !== 'error' ? rl : '✕ failed' + (code && !/^(run_failure|no_terminal_outcome|unknown)$/.test(code) ? ': ' + esc(code.replace(/_/g, ' ')) : '');
       const title = esc(TurnKinds.runName(r));
       const model = esc(r.model || '(unknown)');
       // H3.2: a run with a streamId can OPEN its transcript inline (the join the audit found was missing).
@@ -52,11 +68,11 @@
       const attr = sid ? ' data-stream="' + sid + '" data-run="' + esc(String(r.runId || '')) + '"' : '';
       // explicit ▸ toggle button for the transcript (keyboard-reachable), plus the whole row stays clickable —
       // but the row handler ignores clicks made while selecting text (so you can copy a title without collapsing).
-      const txBtn = sid ? ' <button type="button" class="lb-tx-btn" aria-expanded="false" title="show / hide this run\'s transcript">▸ transcript</button>' : '';
+      const txBtn = sid ? ' <button type="button" class="bb xs lb-tx-btn" aria-expanded="false" title="show / hide this run\'s transcript">▸ transcript</button>' : '';
       // a delegated run names its lead and runId, so it can be matched to the runId the lead's team.dispatch reported.
       const delegated = r.delegatedBy ? ' · ↳ delegated by ' + esc(r.delegatedBy) + ' · run ' + esc(String(r.runId || '').slice(0, 8)) : '';
       return '<div class="' + cls + '"' + attr + '><div class="mc-top"><b>' + title + '</b> <span class="dim">' + when + '</span>' + txBtn + '</div>' +
-        '<div class="mc-url dim">' + rl + ' · ' + model + ' · ' + (r.turns || 0) + ' turn' + (r.turns === 1 ? '' : 's') + delegated + '</div>' +
+        '<div class="mc-url dim">' + how + ' · ' + model + ' · ' + (r.turns || 0) + ' turn' + (r.turns === 1 ? '' : 's') + delegated + '</div>' +
         (sid ? '<div class="lb-tx" hidden></div>' : '') + '</div>';
     }
     function insightsHtml(j) {
@@ -134,7 +150,8 @@
         if (fold && unfolded) setFold(true);
         if (atFold && fold) fold.focus({ preventScroll: true });
         else if (atRun) Array.from(h.querySelectorAll('.lb-run-open')).find(r => r.dataset.run === atRun)?.querySelector('.lb-tx-btn')?.focus({ preventScroll: true });
-        // H3.2: a run opens its durable transcript (GET /api/transcript?stream=) inline — toggle + lazy-load.
+        // H3.2: a run opens its durable transcript (GET /api/transcript?stream=&runId=) inline — toggle + lazy-load. Its own words: without
+        // the runId every run of a chat opened the chat's last 50 messages (12-24).
         const toggleTx = async (row) => {
           const tx = row.querySelector('.lb-tx'); if (!tx) return;
           const btn = row.querySelector('.lb-tx-btn');
@@ -143,9 +160,11 @@
           if (tx.dataset.loaded) return;
           tx.innerHTML = '<div class="mc-detail"><span class="loading">loading transcript…</span></div>';
           try {
-            const t = await Harness.api.get('/api/transcript?stream=' + encodeURIComponent(row.dataset.stream) + '&agent=' + encodeURIComponent(agentId) + '&limit=50');
+            const t = await Harness.api.get('/api/transcript?stream=' + encodeURIComponent(row.dataset.stream) + '&agent=' + encodeURIComponent(agentId) + '&runId=' + encodeURIComponent(row.dataset.run) + '&limit=500');
             const turns = (t && t.turns) || [];
-            tx.innerHTML = turns.length ? turns.map(m => '<div class="mc-detail"><b>' + esc(m.role) + ':</b> ' + esc(String(m.content || '').slice(0, 400)) + '</div>').join('') : '<div class="mc-detail">no transcript recorded for this chat.</div>';
+            tx.innerHTML = transcriptHtml(turns, nm) || '<div class="mc-detail">no transcript recorded for this run.</div>';
+            // an agent's answer reads as in COMMS: its one renderer (escape-first) draws it, as TO REVIEW and the job view do
+            if (typeof Chat !== 'undefined' && Chat.renderProse) tx.querySelectorAll('.lb-tx-own').forEach(n => { n.classList.add('wf-md'); Chat.renderProse(n, n.textContent, { files: false }); });
             tx.dataset.loaded = '1';
           } catch (_) { tx.innerHTML = '<div class="mc-detail">could not load transcript.</div>'; }
         };

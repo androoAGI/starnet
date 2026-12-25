@@ -133,6 +133,16 @@ const EasyUsage = (() => {
     const newest = fn => v => (host._readSeq === seq ? fn(v) : null);
     return Harness.api.get('/api/usage/days?days=' + (WEEKS * 7)).then(newest(p => draw(host, p))).catch(newest(() => (quiet && host._usage ? null : draw(host, null))));
   }
-  return { model, mount, draw, levelOf, tipOf, unknownWords, WEEKS };
+  /* SAVED LIMITS THAT COULD NOT BE READ (12-24; /api/budget/status capsLost): the page says it, and NEEDS YOU holds it until limits are saved
+     again. Asked when the page starts and at every read of USAGE. -> whether they are lost. */
+  const LOST = 'Your saved spending limits could not be read';
+  const LOST_PAGE = LOST + '. The limits below are the built-in ones, and a chat goes on with them. Paid workflows, and all paid work that starts by itself (schedules, goals, away work, triggers), wait until you set your limits again, or press RESET TO DEFAULTS to keep these.';
+  function limitsLost(st) {
+    const lost = !!(st && st.capsLost === true), ui = typeof StationUI !== 'undefined' ? StationUI : null;
+    if (lost && ui && ui.notify && !(ui.waitingNotifKeys && ui.waitingNotifKeys('limits-lost').length)) ui.notify(LOST + '. Set them again in SETTINGS › USAGE. Until then, paid workflows and all paid work that starts by itself wait. A chat goes on.', 'warn', undefined, { kind: 'needs', key: 'limits-lost', go: { term: 'settings', section: 'budget' } });
+    else if (st && !lost && ui && ui.settleNotifs) ui.settleNotifs('limits-lost');
+    return lost;
+  }
+  return { limitsLost, LOST_PAGE, model, mount, draw, levelOf, tipOf, unknownWords, WEEKS };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = EasyUsage;

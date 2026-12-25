@@ -26,7 +26,7 @@ function againAt(state, job) {
 const AGAIN = Object.freeze({ halted: 'once the E-STOP is lifted', off: 'once scheduling is on again', degraded: 'once the scheduler storage is recovered',
   steps: 'after the review it waits for in WORK', gone: 'once its workflow is back', agent: 'once the schedule names the right agent',
   desk: 'once every agent of its workflow has a desk or computer', lineDesk: 'once every agent of its line has a desk', crew: 'once every step has an agent', circle: 'once no belts go round in a circle',
-  charge: 'once the charge of an earlier call is settled', record: 'once its spending can be checked', limit: 'once its spending limit has room' });
+  charge: 'once the charge of an earlier call is settled', record: 'once its spending can be checked', limit: 'once its spending limit has room', limits: 'once your spending limits are set again' });
 function whenOwed(state, job) { const w = waitOf(state, job); return AGAIN[holdOf(state)] || (w && AGAIN[w.kind]) || 'by itself'; }
 function runsAgain(state, job) { return againAt(state, job) == null ? '' : whenOwed(state, job); }
 
@@ -44,6 +44,7 @@ const WAITS = Object.freeze({
   circle: () => ({ say: 'the belts go round in a circle', why: 'the belts on the station send work round in a circle, so no workflow can run: open Build Mode and cut the circle it marks', at: 'SCHEDULES' }),
   charge: w => ({ say: 'waits for a charge to be settled', why: (UNCHECKED[w.cause] || 'an earlier call has no settled charge') + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
   record: w => ({ say: 'waits for its spending check', why: (UNCHECKED[w.cause] || UNCHECKED.check) + ', so this schedule does not run: ' + w.exit, at: 'USAGE' }),
+  limits: w => ({ say: 'waits for your spending limits', why: 'your saved spending limits could not be read, so this schedule does not run: ' + w.exit, at: 'USAGE' }),
   limit: w => { const it = 'the ' + w.limit + ' limit ' + (w.who ? 'of ' + w.who + ' ' : '') + 'is reached'; return { say: it, why: it + ', so this schedule does not run until there is room: ' + w.exit, at: 'USAGE' }; }
 });
 const whyOf = w => { const why = w && WAITS[w.kind] ? WAITS[w.kind](w).why : ''; return why && why.charAt(0).toUpperCase() + why.slice(1) + '.'; };   // a wait as a sentence of its own, for a RUN NOW that is refused
@@ -54,7 +55,7 @@ function waitOf(state, job) {
 // …as it rides a schedule's row (GET /api/cron), with the run it still owes: nothing on a schedule that waits for nobody and owes none.
 // waitsAt: the window its way out is in
 function waitRow(state, job) {
-  const w = waitOf(state, job), flag = w && { gone: 'workflowGone', steps: 'stepsChanged' }[w.kind], again = runsAgain(state, job);
+  const w = waitOf(state, job), flag = w && { gone: 'workflowGone', steps: 'stepsChanged', limits: 'limitsUnread' }[w.kind], again = runsAgain(state, job);
   return Object.assign(again ? { runsAgain: again } : {}, w ? Object.assign({ waits: w.say, waitsWhy: w.why, waitsAt: w.at, nextFireAt: null }, flag ? { [flag]: true } : {}) : null);
 }
 

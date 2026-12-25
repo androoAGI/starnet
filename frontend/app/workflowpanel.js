@@ -361,11 +361,22 @@ const WorkflowPanel = (() => {
     S.revealUntil = Date.now() + 1500;
     return scrollToStarts();
   }
+  // The station checks a scheduled workflow in its own file, so what this window changed (brought it back, made it) goes there first.
+  // '' once it is there, else what to say: without it the station would answer that this workflow is not on it any more.
+  async function floorUnsaved() {
+    const held = 'The station could not save your latest changes yet, so nothing was scheduled. Try again in a moment.';
+    if (typeof CloudSave === 'undefined' || !CloudSave.flushForUpdate) return '';
+    // on a busy station a run that starts or ends queues a newer save while this one is out: that one goes too, before it counts as not saved
+    try { for (let i = 0, end = Date.now() + 3000; i < 3 && (!i || Date.now() < end); i++) if ((await CloudSave.flushForUpdate())?.ok) return ''; } catch (_) { return held; }
+    return held;
+  }
   // The physical Inbox and Build use one scheduler contract. The caller owns its
   // UI state so opening a schedule never mounts, freezes or edits the floor.
   async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
+      const held = await floorUnsaved();
+      if (held) return { error: held };
       const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A schedule with this name was deleted. Change its name before trying again.' };
@@ -541,8 +552,8 @@ const WorkflowPanel = (() => {
     const head = $('#wf-head'); if (!head) return;
     const W = WL(), c = comp(), intake = f && f.trigger.propId ? prop(f.trigger.propId) : null;
     const tr = triggers(f);
-    const r = f && c ? W.readiness(f, c, { stepWord: 'STEP ', hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
-      briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null;
+    const r = folderCheck(intake, f && c ? W.readiness(f, c, { stepWord: 'STEP ', hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
+      briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null);
     const est = f ? W.costEstimate(f, testsMap()) : null;
     const loneStep = prop(S.lone)?.t === 'bay';
     const nSteps = f ? f.order.length : loneStep ? 1 : 0;
@@ -551,7 +562,7 @@ const WorkflowPanel = (() => {
       head.dataset.line = headKey;
       head.innerHTML = '<div class="wf-head-row"><span class="wf-kick" id="wf-kick"></span><button type="button" class="bb sm" id="wf-studio">Edit &amp; coach</button><button type="button" class="bb sm" id="wf-overview-key" aria-expanded="false" aria-controls="wf-map">Overview</button><button type="button" class="bb sm wf-x" id="wf-close" aria-label="Close workflow panel">✕</button></div>'
         + '<div class="wf-name">' + (intake
-          ? '<input id="wf-name" data-name-for="' + esc(intake.id) + '" class="wf-name-in" type="text" maxlength="48" aria-label="Workflow name" placeholder="' + esc(H.stampName(intake.id) || 'Name this workflow') + '" value="' + esc(intake.label || '') + '" />'
+          ? '<input id="wf-name" data-name-for="' + esc(intake.id) + '" class="wf-name-in" type="text" maxlength="48" aria-label="Workflow name" placeholder="Name this workflow" value="' + esc(intake.label || '') + '" />'
           : '<span class="wf-name-none">' + (c ? 'Unnamed line' : loneStep ? 'Standalone step' : 'Unconnected machine') + '</span>') + '</div>'
         + '<div class="wf-ready"><button type="button" class="wf-pill" id="wf-pill"></button><button type="button" class="bb sm refit-primary" id="wf-sendnow" hidden>▶ SEND A JOB</button><span class="wf-est" id="wf-est"></span></div>'
         + '<div class="wf-warnline wf-toolong" id="wf-toolong" role="status" hidden></div>';
@@ -593,7 +604,7 @@ const WorkflowPanel = (() => {
     if (r) { pill.textContent = W.pillText(r); pill.className = 'wf-pill' + (r.ready ? ' ok' : ''); pill.dataset.go = r.ready ? sendTo : (r.blocking[0].propId || ''); }
     else { pill.textContent = 'CONNECT IT TO A LINE'; pill.className = 'wf-pill'; pill.dataset.go = ''; }
     const toSend = () => { select(sendTo); setTimeout(() => { const t = $('#wf-send-in'); if (t) t.focus(); }, 0); };
-    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else select(pill.dataset.go); };
+    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else { select(pill.dataset.go); $('.wf-compute:has(.wf-warnline)')?.scrollIntoView({ block: 'nearest' }); } };   // (a step that needs a desk: its keys may stand below the crew)
     pill.disabled = !pill.dataset.go;
     const sendNow = $('#wf-sendnow');
     if (sendNow) { sendNow.hidden = !sendTo || S.sel === sendTo; sendNow.onclick = toSend; }
@@ -648,7 +659,7 @@ const WorkflowPanel = (() => {
       const endId = lastCol ? (lastCol.gate ? lastCol.gate.propId : lastCol.docks.length === 1 ? lastCol.docks[0].propId : null) : null;
       const sendsTo = sendTarget(f.outbox.propId);   // SEND TO: where this line's finished work rides on to (one short thing) — or OFF
       nodes.push({ kind: 'outbox', propId: f.outbox.propId, mach: 'outbox', addAfter: !f.outbox.propId && endId && H.lineEdit ? endId : null, cls: 'wf-term', ok: f.outbox.reached, name: 'OUTBOX',
-        meta: f.outbox.reached ? (sendsTo ? 'sends to ' + sendsTo.name + (sendsTo.off ? ' · OFF' : '') : 'the result') : f.outbox.reachedOnceCrewed ? 'needs crew' : 'not connected',
+        meta: f.outbox.reached ? (sendsTo ? 'sends to ' + sendsTo.name + (sendsTo.off ? ' · OFF' : '') : 'the result') : f.outbox.reachedOnceCrewed ? 'a step needs an agent' : 'not connected',
         warn: (!f.outbox.reached && !f.outbox.reachedOnceCrewed) || !!(sendsTo && sendsTo.off),
         tip: 'OUTBOX\n' + (f.outbox.reached ? (sendsTo ? (sendsTo.off ? 'the line ends here — its SEND TO ' + sendsTo.name + ' is off: nothing is sent on' : 'the line ends here — every job that finishes cleanly is sent on to ' + sendsTo.name) : 'the line ends here') : f.outbox.propId ? (f.outbox.reachedOnceCrewed ? 'connected · waiting on agents' : 'not connected yet') : 'no OUTBOX') });
     } else if (S.lone && prop(S.lone)?.t === 'bay') {
@@ -687,7 +698,7 @@ const WorkflowPanel = (() => {
       const label = p.t.toUpperCase() + (same.length > 1 ? ' ' + (same.indexOf(p) + 1) : '');
       const action = { splitter: 'Split work', filter: 'Route jobs', merger: 'Merge lanes', joiner: 'Combine', loop: 'Review', intake: 'Start', outbox: 'Deliver' }[p.t];
       return tileHTML({ cls: 'junction', sel: p.id === S.sel, attrs: ' data-node="' + esc(p.id) + '"',
-        mach: p.t, name: label, meta: p.label || action, label, tip: label + ' · ' + action });
+        mach: p.t, name: label, meta: p.label || action, label, tip: p.label ? label + ' · ' + action : '' });   // (the card itself says both, unless it was named)
     }).join('') : '';
     for (const b of routing.querySelectorAll('[data-node]')) b.onclick = () => { H.sfx('click'); select(b.dataset.node); };
     for (const b of $('#wf-map').querySelectorAll('.wf-node[data-node]')) b.setAttribute('aria-pressed', String(b.dataset.node === S.sel));
@@ -767,7 +778,7 @@ const WorkflowPanel = (() => {
       const txt = loop ? '⟲ back to ' + who + ' · up to ' + (g.max || 5) + '×' : 'waits for every part';
       return tileHTML({ cls: 'gate ' + g.kind, sel: isSel(g.propId), attrs: ' data-node="' + esc(g.propId || '') + '" data-gate="' + esc(g.key) + '"',
         mach: loop ? 'loop' : 'joiner', lamp: null, name: loop ? 'LOOP' : 'JOINER', meta: loop ? 'back to ' + who : 'waits for all',   // (how many times: the way back's label and the tip)
-        tip: (loop ? 'LOOP GATE' : 'JOINER') + '\n' + txt, label: (loop ? 'LOOP, ' : 'JOINER, ') + txt });
+        tip: (loop ? 'LOOP' : 'JOINER') + '\n' + txt, label: (loop ? 'LOOP, ' : 'JOINER, ') + txt });
     }
     const col = n.col;
     const inner = col.docks.map(d => {
@@ -1051,15 +1062,15 @@ const WorkflowPanel = (() => {
     if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
     const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(H.station(),p);
     if (home?.here) return '<span class="wf-ok">' + esc(home.note) + '</span>';
+    const needs = '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>';   // (org D9) one word, desk, for the line and its ⊕ key
     if (home) {
       const use = '<span class="wf-help">' + esc(home.note) + '</span><button type="button" class="bb sm" id="wf-home" data-owner="' +
         esc(p.agentId) + '" data-prop="' + esc(p.id) + '">' + esc(home.label) + '</button>';
       if (H.hasCompute(p.agentId,p.id)) return use;
-      return use + '<button type="button" class="bb sm" id="wf-pc">Give a separate desk</button>';
+      return needs + use + '<button type="button" class="bb sm" id="wf-pc">Give a separate desk</button>';
     }
     if (H.hasCompute(p.agentId, p.id)) return '<span class="wf-ok">✓ ' + esc(nameOf(p.agentId)) + ' has a workstation for this step.</span>';
-    return '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>'   // (org D9) one word, desk, for the line and its ⊕ key
-      + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
+    return needs + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
   }
   function addWorkstation(b) {
     b.disabled = true;
@@ -1315,7 +1326,8 @@ const WorkflowPanel = (() => {
         return '<div class="trg-row"><span class="trg-state' + (r.enabled && armed ? ' on' : '') + '">' + (r.enabled ? (armed ? '●' : '◍') : '○') + '</span> <b>' + esc(r.name) + '</b>'
           + '<div class="trg-row-meta"><span' + (said !== r.display ? ' data-tip="' + esc(r.display) + '"' : '') + '>' + esc(said) + '</span> · fires at ' + thumb(r.agentId, 16, 20, 'wf-ithumb') + esc(nameOf(r.agentId))
           + (r.startsLine ? (armed ? ' · <b class="wf-okc">runs the whole line</b>' : ' · <span class="trg-warn">saved — scheduler OFF</span>')
-            : r.runsLine ? ' · <span class="trg-warn">runs from a mid-line step</span>' : ' · <span class="dim">runs only that agent</span>')
+            : r.waits ? ' · <span class="trg-warn">' + esc(r.waits) + '</span>'   // enabled, but no run starts until a person acts: said as SCHEDULES says it
+            : r.runsLine && !r.atEntry ? ' · <span class="trg-warn">runs from a mid-line step</span>' : r.runsLine ? '' : ' · <span class="dim">runs only that agent</span>')
           + (r.enabled ? '' : ' · paused') + '</div>'
           + (r.runsLine && quoted(r.prompt) && !r.name.includes(r.prompt.trim()) ? '<div class="trg-row-meta">Asks for: ' + quoted(r.prompt) + '</div>' : '') + '</div>';
       }).join('');
@@ -1339,7 +1351,7 @@ const WorkflowPanel = (() => {
     const limVal = k => (typeof lim0[k] === 'number' && isFinite(lim0[k]) && lim0[k] > 0) ? String(lim0[k]) : '';
     const lbDefaultNote = 'blank = station default · ceilings ' + LC.maxHops + ' stages / $' + LC.maxUsdPerMessage + ' / $' + LC.maxUsdPerDay + ' a day, never above the global pool — saved on Enter / blur';
     const limField = (id, k, label, ph, step) => '<label class="refit-field lb-field" for="' + id + '">' + label
-      + '<input id="' + id + '" class="refit-num lb-num" type="number" min="0" step="' + step + '" data-k="' + k + '" placeholder="' + esc(ph) + '" value="' + esc(limVal(k)) + '" /></label>';
+      + '<input id="' + id + '" class="refit-num lb-num" ' + (step === '1' ? 'type="number" min="0" step="1"' : 'type="decimal" inputmode="decimal" autocomplete="off"') + ' data-k="' + k + '" placeholder="' + esc(ph) + '" value="' + esc(limVal(k)) + '" /></label>';
     /* SEND IT A JOB (2026-09-30, issue #28: "I still haven't figured out how to add a new work item to an INBOX"): the INBOX card
        opens on the one thing a Commander came to do — type the job, send it down the line. It is the same real job the TEST view's
        RUN ONE REAL JOB sends (H.runSample → POST /api/routing/sample: real agents, real cost, delivered to the OUTBOX), its verdict
@@ -1367,7 +1379,7 @@ const WorkflowPanel = (() => {
         + '<button type="button" class="bb sm" id="wf-use-inbox">Use Inbox text</button>'
         + '<textarea id="trg-prompt" data-keep="trgprompt:' + esc(p.id) + '" class="refit-input refit-brief" maxlength="2000" rows="3" placeholder="e.g. Find this week’s AI news and summarize the three biggest stories."></textarea>'
         + '<div class="rt-when trg-when" id="trg-when"><div class="trg-form-k">WHEN SHOULD IT RUN?</div>'
-        + (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ inputId: 'trg-sched' }) : '<input id="trg-sched" class="refit-input" type="text" maxlength="80" placeholder="schedule — every 30m · 0 9 * * * · in 2h" />')
+        + (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ inputId: 'trg-sched', compact: true }) : '<input id="trg-sched" class="refit-input" type="text" maxlength="80" placeholder="schedule — every 30m · 0 9 * * * · in 2h" />')
         + '</div><div class="trg-preview" id="trg-preview"></div>'
         + (docks.length > 1 ? '<details class="wf-more"><summary>Run by · ' + esc(nameOf(trgAgent())) + '</summary><p class="wf-help">Usually, start with the first step. Choosing a later step skips the steps before it.</p><div class="wf-chips" id="trg-docks">' + docks.map(dockChip).join('') + '</div><div class="wf-help trg-dock-hint" id="trg-dock-hint">' + esc(dockHint(S.trgDock)) + '</div></details>'
           : docks.length === 1 ? '<div class="wf-help">fires at ' + thumb(docks[0].agentId, 16, 20, 'wf-ithumb') + '<b>' + esc((firstName ? firstName + ' · ' : '') + nameOf(docks[0].agentId)) + '</b> — this line’s first step</div>'
@@ -1402,7 +1414,12 @@ const WorkflowPanel = (() => {
     const saveLimits = () => {
       if (!lbNums.length || typeof H.station().setPropLimits !== 'function') return;
       const raw = {};
-      for (const n of lbNums) { const v = String(n.value || '').trim(); if (v !== '' && isFinite(+v) && +v > 0) raw[n.dataset.k] = +v; }
+      let wrong = '';   // what cannot be read clears nothing: the saved limits stay, and the field keeps its text
+      for (const n of lbNums) {
+        const v = U.money(n); n.classList.toggle('is-error', !!v.why);
+        if (v.why) wrong = wrong || lbName(n.dataset.k) + ': ' + v.why + '. Nothing was saved.'; else if (v.n > 0) raw[n.dataset.k] = v.n;
+      }
+      if (wrong) { H.sfx('bad'); if (lbNote) lbNote.textContent = wrong; return; }
       const res = H.station().setPropLimits(p.id, Object.keys(raw).length ? raw : null);
       if (!res || !res.ok) { H.sfx('bad'); return; }
       const next = JSON.stringify(res.limits || null);
@@ -1434,6 +1451,12 @@ const WorkflowPanel = (() => {
     const plan = H.plan(), line = plan && (plan.lines || []).find(l => (l.intakes || []).indexOf(p.id) >= 0);
     return (line && line.projectRoot) || '';
   }
+  const folderGone = root => !!root && !!(S.projects && (S.projects.rows || []).find(r => r.root === root && r.missing === true));
+  // a line whose working folder was deleted or moved cannot run, however well it is built (every stage is refused there)
+  function folderCheck(intake, r) {
+    const root = r && intake ? projectOf(intake) : '';
+    return !folderGone(root) ? r : Object.assign({}, r, { ready: false, blocking: r.blocking.concat({ what: 'its working folder "' + root.split(/[\\/]/).pop() + '" is not there any more', propId: intake.id }) });
+  }
   function projectSectionHtml(p) {
     const cur = projectOf(p), P = S.projects;
     const chip = (root, label, on, off) => '<button type="button" class="bb sm wf-proj' + (on ? ' active' : '') + '" data-root="' + esc(root) + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + '>' + esc(label) + '</button>';
@@ -1446,7 +1469,7 @@ const WorkflowPanel = (() => {
       if (cur && !P.rows.some(r => r.root === cur)) {
         chips += chip(cur, cur + ' (unavailable)', true, true);
         note = 'This project is no longer trusted. Restore access in Projects or choose another folder.';
-      }
+      } else if (folderGone(cur)) note = 'This folder is not there any more, so nothing can run. Put it back, or choose another one here.';
     }
     if (S.projectMsg && S.projectMsg.id === p.id) note = S.projectMsg.t;
     return '<section class="wf-sec"><h3>Working folder</h3><div class="trg-form-k">Trusted project</div>'
@@ -1930,7 +1953,10 @@ const WorkflowPanel = (() => {
     const isJoiner = p.t === 'joiner', isLoop = p.t === 'loop';
     const jnField = (id, label, min, max, step, val, ph) => '<label class="refit-field lb-field" for="' + id + '">' + label
       + '<input id="' + id + '" class="refit-num lb-num" type="number" min="' + min + '" max="' + max + '" step="' + step + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" /></label>';
-    const loopExits = isLoop ? H.loopExits(p.id) : [];
+    // each way out by the name the list beside it uses; one that leads nowhere yet keeps its direction (two of them must not read alike)
+    const loopExits = isLoop ? H.loopExits(p.id).map(x => Object.assign({}, x, { label: x.kind === 'none' ? x.label : laneName(f, Object.assign({}, x, { label: '→ ' + String(x.to).replace(/^to /, '') }), true) })) : [];
+    const backTxt = done => { const b = loopExits.find(x => x.dir !== done); return b && b.kind === 'bay' ? 'Another pass goes back to ' + laneName(f, b, false) + '.' : H.loopBackTxt(loopExits, done); };
+    const exitTo = d => (loopExits.find(x => x.dir === d) || { label: d }).label;
     const loopMaxDef = (typeof Pipeline !== 'undefined' && Pipeline.LOOP_MAX_DEFAULT) || 5;
     const loopMaxCeil = (typeof Pipeline !== 'undefined' && Pipeline.LOOP_MAX_CEILING) || 20;
     const loopDoneCur = (p.done && loopExits.some(x => x.dir === p.done)) ? p.done : (loopExits[0] ? loopExits[0].dir : null);
@@ -1943,7 +1969,7 @@ const WorkflowPanel = (() => {
       ? '<section class="wf-sec"><h3><span class="n">LOOP</span>Where should finished work go?</h3><div class="wf-mode">' + (H.machineDiagram ? H.machineDiagram('loop') : '') + '<p>The loop sends work <b>back</b> to an earlier step for another pass, until the reviewer approves it or the passes run out, then sends it <b>on</b>.</p></div>'
         + (loopExits.length
             ? '<div class="wf-chips loop-exits" id="loop-exits">' + loopExits.map(x => '<button type="button" class="bb sm loop-exit' + (x.dir === loopDoneCur ? ' active' : '') + '" data-dir="' + x.dir + '">' + esc(x.label) + '</button>').join('') + '</div>'
-              + '<div class="wf-help" id="loop-back">' + esc(H.loopBackTxt(loopExits, loopDoneCur)) + '</div>'
+              + '<div class="wf-help" id="loop-back">' + esc(backTxt(loopDoneCur)) + '</div>'
             : '<div class="wf-warnline">Add two outgoing belts first: one to the next step and one back to an earlier step.</div>')
         + '</section><section class="wf-sec"><h3>Limit the number of attempts</h3>'
         + jnField('loop-max', 'MAX PASSES', 1, loopMaxCeil, 1, p.maxIter ? String(p.maxIter) : '', String(loopMaxDef))
@@ -1954,7 +1980,7 @@ const WorkflowPanel = (() => {
         + '<p class="wf-help">Repeat while the result matches this type. Other results move on.</p><div class="wf-chips loop-when-row">'
         + [['code', 'CODE'], ['research', 'RESEARCH'], ['general', 'GENERAL']].map(([tag, lbl]) => '<button type="button" class="bb sm loop-when' + (p.when === tag ? ' sel' : '') + '" data-tag="' + tag + '">' + lbl + '</button>').join('')
         + '</div></details>'
-        + '<div class="wf-help" id="loop-note">' + esc(H.loopRuleTxt(p.when, p.maxIter || loopMaxDef)) + ' Blank max = ' + loopMaxDef + '.</div></section>'
+        + '<div class="wf-help" id="loop-note">' + esc(H.loopRuleTxt(p.when, p.maxIter || loopMaxDef)) + ' MAX PASSES left blank is ' + loopMaxDef + '.</div></section>'
         + (H.lineEdit ? '<section class="wf-sec wf-shape"><h3>Shape the line</h3><div class="wf-chips">'
           + editBtn('removeLoop', p.id, { id: p.id }, '✕ REMOVE THE REVIEW', 'the LOOP gate and the REVIEWER it came with go; the step they reviewed hands straight on')
           + '</div></section>' : '')
@@ -1964,7 +1990,9 @@ const WorkflowPanel = (() => {
     const jnTimeout = $('#jn-timeout'), jnNote = $('#jn-note');
     const loopMax = $('#loop-max'), loopNote = $('#loop-note'), loopBackEl = $('#loop-back');
     const gate = { done: loopDoneCur, when: p.when || null };
-    let gateSaved = JSON.stringify(isJoiner ? { timeoutMin: p.timeoutMin || null } : { maxIter: p.maxIter || null, done: p.done || null, when: p.when || null });
+    const asSaved = c => JSON.stringify(isJoiner ? { timeoutMin: c.timeoutMin || null } : { maxIter: c.maxIter || null, done: c.done || null, when: c.when || null });
+    const showSaved = c => { if (jnTimeout) jnTimeout.value = c.timeoutMin ? String(c.timeoutMin) : ''; if (loopMax) loopMax.value = c.maxIter ? String(c.maxIter) : ''; };
+    let gateSaved = asSaved(isLoop ? Object.assign({}, p, { done: loopDoneCur }) : p);   // (a LOOP with no exit picked leaves on the one lit here)
     const saveGate = () => {
       if (!prop(p.id) || typeof H.station().configureJunction !== 'function') return;
       const cfg = {};
@@ -1975,22 +2003,20 @@ const WorkflowPanel = (() => {
         if (gate.when) cfg.when = gate.when;
         if (p.onSpent) cfg.onSpent = p.onSpent;   // the gate's policy when its passes run out is not edited here, but a save replaces the settings wholesale: it names what the gate already says
       }
+      // left as it was (DONE, a click past the field): nothing is written, so UNDO gets no empty step and REDO keeps what it held
+      if (asSaved(cfg) === gateSaved) { showSaved(cfg); return; }
       const res = H.station().configureJunction(p.id, Object.keys(cfg).length ? cfg : null);
       if (!res || !res.ok) { H.sfx('bad'); return; }
-      if (jnTimeout) jnTimeout.value = res.timeoutMin ? String(res.timeoutMin) : '';
-      if (loopMax) loopMax.value = res.maxIter ? String(res.maxIter) : '';
-      const next = JSON.stringify(isJoiner ? { timeoutMin: res.timeoutMin || null } : { maxIter: res.maxIter || null, done: res.done || null, when: res.when || null });
-      if (next === gateSaved) return;
-      gateSaved = next; H.sfx('click');
+      showSaved(res); gateSaved = asSaved(res); H.sfx('click');
       const said = isJoiner
         ? (res.timeoutMin ? '✓ saved — waits ' + res.timeoutMin + ' min, then releases partial' : '✓ saved — station default (10 min), then releases partial')
-        : '✓ saved — ' + H.loopRuleTxt(res.when, res.maxIter || loopMaxDef) + (res.done ? ' DONE on ' + res.done + '.' : '');
+        : '✓ saved — ' + H.loopRuleTxt(res.when, res.maxIter || loopMaxDef) + (res.done ? ' Finished work goes ' + exitTo(res.done) + '.' : '');
       if (isJoiner && jnNote) jnNote.textContent = said;
       if (isLoop && loopNote) loopNote.textContent = said;
       // THE WRONG DONE LANE IS A CYCLE: said HERE, on the field that caused it, with the lane that fixes it
       if (isLoop && loopNote && H.lineCycles()) {
         const onward = loopExits.find(x => x.dir !== (res.done || gate.done));
-        loopNote.textContent = '⚠ with DONE on ' + (res.done || gate.done) + ' the line goes round with no way out — it is refused until DONE points onward' + (onward ? ' (' + onward.label + ')' : '');
+        loopNote.textContent = '⚠ with finished work going ' + exitTo(res.done || gate.done) + ' the line goes round with no way out — it is refused until DONE points onward' + (onward ? ' (' + onward.label + ')' : '');
       }
       H.flashTip(isJoiner ? 'joiner timeout saved' : 'loop gate saved', true);
     };
@@ -2003,7 +2029,8 @@ const WorkflowPanel = (() => {
     $$('.loop-exit').forEach(b => b.onclick = () => {
       gate.done = b.dataset.dir;
       $$('.loop-exit').forEach(x => x.classList.toggle('active', x.dataset.dir === gate.done));
-      if (loopBackEl) loopBackEl.textContent = H.loopBackTxt(loopExits, gate.done);
+      if (loopBackEl) loopBackEl.textContent = backTxt(gate.done);
+      if ((prop(p.id) || {}).done !== gate.done) gateSaved = '';   // (a pick is written, even of the one that was lit by itself)
       saveGate();
     });
     $$('.loop-when').forEach(b => b.onclick = () => {
@@ -2089,7 +2116,7 @@ const WorkflowPanel = (() => {
     const why = [...whyBy].map(([m, names]) => '<p class="wf-help dim wf-sendwhy">' + esc(names.join(', ')) + ' — ' + esc(m) + '</p>').join('');
     const blocked = ss && !ss.off && on ? sendBlocked(p.id, onName) : '';
     body.innerHTML = '<section class="wf-sec"><h3><span class="n">OUTBOX</span>Collect the finished work</h3>'
-      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : 'Drag the last workstation onto this OUTBOX, or pick BELT and click them in that order.') + '</p>'
+      + '<p class="wf-help">' + (f && f.outbox.reached ? 'This line’s finished work lands here — leave build mode and click it to read what came back.' : f && f.outbox.reachedOnceCrewed ? 'Connected. Give every step an agent and this line’s finished work lands here.' : 'Drag the last workstation onto this OUTBOX, or pick BELT and click them in that order.') + '</p>'
       + '<h4 class="wf-sub">SEND TO ›</h4>'
       + (oldBelts.length ? '<p class="wf-warnline">An old belt joins these lines into one.</p><button type="button" class="bb sm" id="wf-convert-sendto">MAKE IT A SEND TO</button>' : '')
       + (choices.length && endsNoLine
@@ -2424,6 +2451,7 @@ const WorkflowPanel = (() => {
     // a stopped step is no problem: never the warn tone (review r8)
     const stepStopped = r => (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(r).outcome === 'stopped' : r.reason === 'cancelled');
     const noDesk = r => r.failureCode === 'capability_denied';   // the station's own gate: no desk, so the step never started and a resend changes nothing
+    const limitsLost = r => r.failureCode === 'spend_limits_unread';   // the saved spending limits: a resend is refused the same way
     const stepEnd = r => (noDesk(r) ? 'has no desk in this room' : r.reason !== 'done' ? runEnd(r.reason) : (typeof RunOutcome !== 'undefined' ? 'ended: ' + RunOutcome.line(RunOutcome.ofRow(r)) : 'did not finish'));
     const v = mine && mine.view; if (!v) return '';
     const runs = (mine.runs || []).slice().reverse();   // line order (the server lists the newest first)
@@ -2445,7 +2473,7 @@ const WorkflowPanel = (() => {
        complete cleanly"). It is said as FINISHED WITH A PROBLEM: which step, what happened, in words; what came out, and every step. */
     const bad = v.ok ? null : runs.find(r => r.reason && !stepOk(r));
     const badLine = v.ok ? '' : bad
-      ? (() => { const pr = bad.dockId ? prop(bad.dockId) : null, nm = pr && (pr.label || pr.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + String(nameOf(bad.agentId)).toUpperCase() + ') ' + stepEnd(bad) + ', so this job did not finish cleanly and was not put in the OUTBOX. ' + (noDesk(bad) ? 'Add the desk, then send it again.' : 'Sending it again often works.'); })()
+      ? (() => { const pr = bad.dockId ? prop(bad.dockId) : null, nm = pr && (pr.label || pr.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + String(nameOf(bad.agentId)).toUpperCase() + ') ' + stepEnd(bad) + ', so this job did not finish cleanly and was not put in the OUTBOX. ' + (noDesk(bad) ? 'Add the desk, then send it again.' : limitsLost(bad) ? 'Set your spending limits again in SETTINGS › USAGE, then send it again.' : 'Sending it again often works.'); })()
       : String(v.reason || 'the job did not finish cleanly');
     /* WHERE IT WENT ON TO (conveyor-ui-01): the job's own record (sample answer `sentTo`) says SENT ON / NOT SENT ON, in the words
        WORKFLOWS uses; a record the hand-off runner has not written yet (it links the two jobs on its own) says only what is proven
@@ -2493,7 +2521,7 @@ const WorkflowPanel = (() => {
      liking"): under a delivered job, the Commander says in plain words what is wrong; the station's own model reads each step's
      instructions and what it actually produced (POST /api/routing/fix-suggest — one billed call, its cost shown) and suggests the
      exact changes: which step's DOES or HANDS OFF to rewrite, and why. Each is a card to USE (the ordinary brief edit: saved, one
-     UNDO) or ignore; nothing changes on its own. ↻ SEND IT AGAIN is the proof: the new result comes back in this same card.
+     UNDO) or ignore; nothing changes on its own. ↻ RUN AGAIN is the proof: the new result comes back in this same card.
      S.fix = { stamp (the job it is for), state 'asking'|'done'|'error', complaint, diagnosis, fixes:[{dockId, does?, hands?, why,
      was, applied?}], usd, model, error }. */
   function notRightHTML(mine, f) {
@@ -2504,7 +2532,7 @@ const WorkflowPanel = (() => {
     if (fx && fx.state === 'error') h += '<div class="wf-warnline">✕ ' + esc(fx.error) + '</div>';
     if (fx && fx.state === 'done') {
       h += (fx.diagnosis ? '<p class="wf-help">' + esc(fx.diagnosis) + '</p>' : '') + fx.fixes.map((x, i) => fixCardHTML(x, i, f)).join('')
-        + '<div class="wf-row"><button type="button" class="bb sm' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" id="wf-nr-again">↻ SEND IT AGAIN</button></div>'
+        + '<div class="wf-row"><button type="button" class="bb sm' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" id="wf-nr-again">↻ RUN AGAIN</button></div>'
         + '<p class="wf-help dim">Suggested by ' + esc(fx.model || 'the station’s model') + (fx.usd ? ' · $' + (+fx.usd).toFixed(4) : '') + '. Nothing changes until you use a fix, and UNDO takes it back.</p>';
     }
     return h + '</div>';
@@ -2525,12 +2553,12 @@ const WorkflowPanel = (() => {
     if (!complaint) { H.sfx('bad'); H.flashTip('say what’s wrong with the result first', false); const n = $('#wf-nr-in'); if (n) n.focus(); return; }
     // one entry per BAY, with its LAST reply (a line that loops runs a BAY more than once)
     const byDock = new Map();
-    for (const r of (mine.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output : ''); }
-    const steps = [...byDock.entries()].map(([dockId, output]) => { const p = prop(dockId) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
+    for (const r of (mine.runs || []).slice().reverse()) { if (!r.dockId) continue; const got = stepOut[r.runId]; byDock.set(r.dockId, got && got.output ? got.output.slice(0, 2600) : ''); }   // (as much as the question holds of each: LineFix.MAX, 12 steps; and a little more, so that it says "cut")
+    const steps = [...byDock.entries()].slice(0, 12).map(([dockId, output]) => { const p = prop(dockId) || {}; return { dockId, role: p.role || '', name: p.label || '', agent: p.agentId ? nameOf(p.agentId) : '', does: p.brief || '', hands: p.hands || '', output }; });
     S.fix = { stamp: mine.stamp, state: 'asking', complaint, fixes: [] };
     const nrIn = $('#wf-nr-in'); if (nrIn) nrIn.blur();   // the cursor leaves the box: the card can show THINKING… and the fixes
     paint(false);
-    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: mine.output || '', steps }).then(({ status, j }) => {
+    api('/api/routing/fix-suggest', 'POST', { complaint, job: mine.text || '', result: (mine.output || '').slice(0, 6100), steps, jobId: mine.jobId || '' }).then(({ status, j }) => {
       if (!S.fix || S.fix.stamp !== mine.stamp) return;
       if (status === 200 && j && j.ok) {
         S.fix = Object.assign(S.fix, { state: 'done', diagnosis: j.diagnosis || '', usd: j.usd || 0, model: j.model || '',
@@ -2550,7 +2578,7 @@ const WorkflowPanel = (() => {
     paint(false);
   }
   /* ★ KEEP THIS STYLE (was KEEP AS THE EXAMPLE) (2026-09-30 — "if the output is … not consistent"): a result the Commander likes becomes the model the
-     line's LAST step (the one whose reply ships — the delivered run, runs[0]) matches every time. It is written INTO that step's
+     step whose reply shipped (writerOf) matches every time. It is written INTO that step's
      DOES as one marked block — visible and editable on the BAY card, one UNDO, replacing any earlier example — so it rides the
      step's standing brief like every other instruction (router.stageBrief): no hidden state. */
   const EX_HEAD = 'MATCH THIS EXAMPLE of a good result — its format, length and tone, not its facts:';
@@ -2561,9 +2589,10 @@ const WorkflowPanel = (() => {
     return (base ? base + '\n\n' : '') + EX_HEAD + '\n"""\n' + String(example).trim().slice(0, Math.min(1200, room)) + '\n"""';
   }
   // is this job's result still the example? — read from the delivered step's CURRENT instructions (an UNDO takes the tag away)
-  function exampleKept(mine) { const last = (mine.runs || [])[0], p = last && last.dockId ? prop(last.dockId) : null; return !!(p && String(p.brief || '').indexOf(EX_HEAD) >= 0); }
+  const writerOf = mine => mine.writer || (mine.runs || [])[0];   // whose reply the result is: the station says when it was not the last step's
+  function exampleKept(mine) { const last = writerOf(mine), p = last && last.dockId ? prop(last.dockId) : null; return !!(p && String(p.brief || '').indexOf(EX_HEAD) >= 0); }
   function keepExample(mine) {
-    const last = (mine.runs || [])[0], dockId = last && last.dockId, p = dockId ? prop(dockId) : null;
+    const last = writerOf(mine), dockId = last && last.dockId, p = dockId ? prop(dockId) : null;
     if (!p || p.t !== 'bay') { H.sfx('bad'); H.flashTip('the step that made this result is not on the floor any more', false); return; }
     const P = typeof Pipeline !== 'undefined' ? Pipeline : null, text = loopNotes(String((P && P.stripVerdictLine ? P.stripVerdictLine(mine.output || '') : mine.output) || '')).rest.trim();
     if (!text) { H.sfx('bad'); H.flashTip('this result is empty — there is nothing to keep', false); return; }
@@ -2572,7 +2601,7 @@ const WorkflowPanel = (() => {
     const r = H.station().setPropBrief(dockId, next);
     if (!r || !r.ok) { H.sfx('bad'); H.flashTip('the example could not be saved', false); return; }
     // only the step's own fact is said now: whether the CREW learned the style is the keep-style answer's to say (keepTaste)
-    S.exampleStamp = mine.stamp; H.sfx('chime'); H.flashTip((p.label || p.role || 'the last step') + ' will match this example · UNDO takes it back', true);
+    S.exampleStamp = mine.stamp; H.sfx('chime'); H.flashTip((p.label || p.role || 'the step that wrote it') + ' will match this example · UNDO takes it back', true);
     keepTaste(mine, last.runId);
     paint(false);
   }
@@ -2647,7 +2676,7 @@ const WorkflowPanel = (() => {
         + '><b>' + label + '</b><small>' + esc(sub) + '</small></button>';
     }).join('');
     const input='<button type="button" class="bb sm" id="wf-test-inbox">Edit Inbox</button>'+
-      '<div class="wf-io out">'+esc(S.testJob[S.lineKey]||'Add the job in the Inbox first.')+'</div>';
+      ((S.testJob[S.lineKey]||'').trim()?'<div class="wf-io out">'+esc(S.testJob[S.lineKey])+'</div>':'<p class="wf-help">Add the job in the Inbox first.</p>');
     let body;
     if (mode === 'watch') {
       body = '<p class="wf-help">A crate rides the belts and every machine says what it <b>would</b> do: who works it, where it splits, where it waits, where it ships. No agent runs and nothing is spent.</p>'
@@ -2736,7 +2765,7 @@ const WorkflowPanel = (() => {
     };
     $$('[data-hop]').forEach(b => b.onclick = () => { S.hop = S.hop === +b.dataset.hop ? null : +b.dataset.hop; paint(true); });
     $$('[data-pause]').forEach(b => b.onclick = () => { S.pauseMode = b.dataset.pause; $$('[data-pause]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
-    const go = $('#wf-st-go'); if (go) go.onclick = () => { const t = (S.testJob[S.lineKey]||'').trim(); if (!t) { refuse('give the test an input first', go); return; } H.sfx('click'); startSession(t, S.pauseMode === 'none' ? 'none' : 'every'); };
+    const go = $('#wf-st-go'); if (go) go.onclick = () => { const t = (S.testJob[S.lineKey]||'').trim(); if (!t) { refuse('Add the job in the Inbox first.', go); return; } H.sfx('click'); startSession(t, S.pauseMode === 'none' ? 'none' : 'every'); };
     const stp = $('#wf-st-stop'); if (stp) stp.onclick = () => sessionCall('stop');
     wirePaused(s, f);
     const back = $('#wf-hop-back'); if (back) back.onclick = () => { S.hop = null; paint(true); };
@@ -2829,7 +2858,7 @@ const WorkflowPanel = (() => {
     });
   }
 
-  return { open, close, isOpen, inboxFor, currentLine: comp, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule };
+  return { open, close, isOpen, inboxFor, currentLine: comp, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule, floorUnsaved };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowPanel;

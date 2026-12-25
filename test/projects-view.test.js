@@ -142,6 +142,23 @@ A.ok(/const submit = \(\) =>[\s\S]{0,500}\/api\/projects\/bless/.test(addProject
 A.ok(/filter\(x => x && x\.root && !x\.blessed\)/.test(addProject),
   'discovery suggestions omit already-granted roots');
 
+/* ---------- a folder that was not added says why (0.17.0: every refusal read "could not add that folder") ---------- */
+async function refusedFolder() {
+  const p = require('./helpers/page-dom.js').page('<ul id="projects"></ul>'), document = p.document || p, sounds = [];
+  let answer = null;
+  const box = require('vm').createContext({ document, railView: 'projects', el: id => document.querySelector('#' + id), fetch: async () => ({ ok: answer.ok, status: answer.status, deskDeclined: answer.declined, json: async () => answer.j }),
+    Harness: { api: { post: async () => answer, why: r => r.j.error } }, SFX: { open() {}, bad: () => sounds.push('bad'), click() {} }, renderProjects() {}, setTimeout, clearTimeout });
+  require('vm').runInContext(addProject.slice(0, addProject.lastIndexOf('\n  }') + 4) + '\nbeginAddProject();', box);
+  const ask = async a => {
+    answer = a; document.querySelector('.proj-add input').value = 'C:/work/site'; document.querySelector('.proj-add-go').click();
+    for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0));
+    const hint = document.querySelector('.proj-add-hint'); return [hint.textContent, hint.classList.contains('err'), sounds.splice(0).length];
+  };
+  A.eq(await ask({ ok: false, status: 403, declined: true, j: { error: 'Confirm this change first: trust a folder' } }), ['The folder was not confirmed. Press ADD to try again.', false, 0], 'their own No: what happened and what to do, not an error');
+  A.eq(await ask({ ok: false, status: 403, j: { error: 'That confirmation ran out' } }), ['could not add that folder: That confirmation ran out', true, 1], 'the station\'s own refusal is said');
+  A.eq(await ask({ ok: false, status: 400, j: { ok: false, reason: 'that folder does not exist' } }), ['that folder does not exist', true, 1], 'and the reason about the folder as before');
+}
+
 /* ---------- project rail accessibility: every clickable row is keyboard + AT reachable ---------- */
 const overview = P.overviewRow(rows[0], { selected: true, activeId: 'chat', icon: '', esc: String,
   sess: ['chat', 'two', 'three', 'four'].map(id => ({ id, title: id, rel: '1m' })) });
@@ -235,5 +252,5 @@ async function renderingRegression() {
   // the empty state reads in plain words since the old-UI review (10-26 #11): "No projects yet", not "NO TRUSTED PROJECTS"
   A.ok(list.innerHTML.includes('No projects yet'), 'genuinely empty server ledger still renders its empty state');
 }
-renderingRegression().then(() => A.report('projects-view.test')).catch(e => { console.error(e); process.exitCode = 1; });
+refusedFolder().then(renderingRegression).then(() => A.report('projects-view.test')).catch(e => { console.error(e); process.exitCode = 1; });
 

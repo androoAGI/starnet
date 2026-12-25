@@ -71,6 +71,10 @@ const SAMPLES = [
   ['The promise to remember above is unverified: this run wrote nothing to memory, so a later run will not know it.', 'memory_unverified', /will not remember this next time/],
   ["The reply hit the model's output limit while writing a large fs_write call: it was cut off 3 times in a row and never ran, so nothing from it was saved.", 'output_limit', /output limit while writing a large fs_write call/],
   ['run checkpoint failed: ENOSPC: no space left on device', 'checkpoint_failed', /free disk space/],
+  // a folder that takes no writes has room enough (r6bad-6, 12-24): "Check free disk space" sent the person the wrong way
+  ["run checkpoint failed: EPERM: operation not permitted, open 'C:\\x\\run.jsonl'", 'checkpoint_failed', /Its folder refused the write\. Check its permissions, then try again\.$/],
+  ["Run could not start safely because its recovery journal could not be persisted: EROFS: read-only file system, open '/x/run.jsonl'", 'checkpoint_failed', /Its folder refused the write\. Check its permissions, then try again\.$/],
+  ['Run could not start safely because its recovery journal could not be persisted: ENOSPC: no space left on device', 'checkpoint_failed', /Check free disk space, then try again\.$/],
   ['blocked by your hook `deploy-freeze`: deploys are frozen until Friday', 'hook_blocked', /Your hook `deploy-freeze` blocked this run: deploys are frozen until Friday/],
   ["context still too large after compacting: about 210,000 tokens remain against the model's 200,000-token window after 2 folds", 'context_overflow', /even after StarNet compacted it/],
   // the held end (ops-1115 T3, #187) shares failureCode incomplete_work with the continuation guard but has its OWN cause:
@@ -90,6 +94,7 @@ for (const [msg, kind, words] of SAMPLES) {
   A.eq(v.userMessage, s.text, kind + ': COMMS leads with what happened, never "Something went wrong"');
   A.ok(!/Something went wrong/.test(v.userMessage), kind + ': not the generic headline');
   A.eq(v.raw, msg, kind + ': the raw text still rides along for the sub-line / diagnostics');
+  if (kind === 'checkpoint_failed') A.eq(Friendly.friendlyError(msg, null, { engineAlive: true, code: kind }).userMessage, s.text, 'and with the station\'s code beside it, as a run\'s end brings it');
 }
 // the held end keeps its own cause on the CODED path too (Harness.chat hands COMMS failureCode incomplete_work), never the
 // continuation guard's "kept saying what it would do next"; and loop.js still emits the shape the row keys on
@@ -223,7 +228,7 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   A.ok(/^⊙ goal set for this session only: ship the landing page \(budget 8 turns\)\./.test(lines[0]) && !/ {2}|lasting goal loops/.test(lines[0]), 'the /goal set line says session-only, one space before the budget, no dangling door label: ' + lines[0]);
   A.ok(/It works while StarNet is open and stays with this session through a reload\./.test(lines[0]), 'org P19: it says when it runs — while StarNet is open, and that a reload keeps it on this session');
   const doorRow = row.kids.find(k => k && k.className === 'sys-doors');
-  A.ok(doorRow && doorRow.kids[0] && doorRow.kids[0].className === 'sys-doors-lead' && doorRow.kids[0].textContent === 'Lasting goal loops:', 'P29 polish: the door rides a row of its own, labelled Lasting goal loops:');
+  A.ok(doorRow && doorRow.kids[0] && doorRow.kids[0].className === 'sys-doors-lead' && doorRow.kids[0].textContent === 'Lasting goals:', 'P29 polish: the door rides a row of its own, labelled Lasting goal loops:');
   const door = doorRow && doorRow.kids.find(k => k && k.className && /goal-loops-door/.test(k.className));
   A.ok(door && door.type === 'button' && /\bsys-door\b/.test(door.className) && door.textContent === '▸ UNTIL COMPLETE', 'a real door key rides the line (not a menu path)');
   door.onclick(); A.eq(opened, ['automation:loops'], 'the door opens AUTOMATE › GOAL LOOPS');

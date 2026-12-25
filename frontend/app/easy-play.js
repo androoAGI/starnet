@@ -100,7 +100,7 @@ const EasyPlay = (() => {
       ['Where does finished work go?', 'Open WORK › RESULTS › FILES & REVIEWS to check finished work. Choose OPEN to see a file.', { go: 'deliverables', label: 'OPEN FILES & REVIEWS' }],
       ['An agent is waiting on me. Where?', 'Look under each agent in CREW for requests, live work and new replies. Choose ALL ROOMS for the whole crew. The top-right bell lists all requests.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
       ['How do I make a job repeat by itself?', 'Open a workflow in WORK. Choose REPEAT to set a schedule or give one agent a goal. Check or pause it in WORK › AUTOMATIONS.', { go: 'workflows', label: 'OPEN WORK' }],
-      ['How do I make an app?', 'Open APPS and describe what you want. If you already have an app, choose + New app first.', { go: 'apps', label: 'OPEN APPS' }],
+      ['How do I make an app?', 'Open APPS and describe what you want. If you already have an app, choose + NEW APP first.', { go: 'apps', label: 'OPEN APPS' }],
       ['How do I connect my mail, calendar or chat apps?', 'Use CONNECT › ABILITIES › SERVICES for mail and calendars. Use CONNECT › CHANNELS to chat from another platform.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
     ] },
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
@@ -316,7 +316,10 @@ const EasyPlay = (() => {
       const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
       // Deny and Retry need nothing more to be read, so they stand on the row (its ✕ is the Dismiss of the others)
       const key = NY.keyFor?.(it), action = key && key.act !== 'dismiss' ? key : null;
-      return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
+      // a sentence that holds the title already is not headed by it again: the tag says what waits
+      const cut = s => String(s || '').replace(/…$/, '').trim(), place = cut(it.where), title = cut((/"([^"]+)"/.exec(line) || [])[1]);
+      const named = line.includes(place) || (title.length > 11 && place.startsWith(title));   // either one can be cut short
+      return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: named ? NY.kindLabel(it) : 'in ' + it.where, text: line,
         stamp: it.since ? stamp(it.since) : '', door, dismiss: dis, action }, i);
     };
     // Keep your place during a live update. Switching filters starts at the top.

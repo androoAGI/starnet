@@ -467,6 +467,17 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
   & .tro-latest .tro-title { font-size: 28px; color: #fff1ce; }
   & .tro-open { position: absolute; top: 8px; right: 12px; font-size: 21px; color: var(--ph); }
   & .tro-award[open] .tro-open { transform: rotate(90deg); }
+  /* LIVING TOOLS under the medals wear the medal card: its corner, surface and words */
+  & .gx-tros { grid-template-columns: repeat(auto-fill,minmax(min(100%,210px),1fr)); gap: 10px; }
+  & .gx-tro.on {
+    min-width: 0; padding: 14px 16px; border: 1px solid var(--tro-edge) !important; border-radius: 11px !important;
+    background: var(--tro-surface) !important; box-shadow: inset 0 1px #ffffff16,0 1px 2px #000b !important;
+  }
+  & .gx-tro .tro-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  & .gx-tro .gl svg { width: 22px; height: 22px; }
+  & .gx-tro .nm { flex: 1 1 0; min-width: 0; margin: 0; font-size: 21px; line-height: 1.1; letter-spacing: 0; color: var(--ph-bright); overflow-wrap: anywhere; }
+  & .gx-tro .gx-tag { margin: 0; font-size: 15px; color: var(--ph); }
+  & .gx-tro .sub { margin-top: 8px; font-size: 16px; line-height: 1.32; letter-spacing: 0; color: var(--text); opacity: 1; }
   & .tro-reward { border-top: 1px solid var(--tro-edge); padding: 12px 16px; font-size: 16px; line-height: 1.32; overflow-wrap: anywhere; }
   & .tro-medal {
     --enamel: #81e0c1; --bright: #fff3c1; --metal: #efa747; --shade: #7f4b15;
@@ -494,6 +505,7 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
     & .tro-feature { grid-template-columns: 1fr; }
     & .tro-next, & .tro-latest > summary { min-height: 94px; padding: 14px 18px; }
     & .tro-shelf { grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); }
+    & .gx-tros { grid-template-columns: repeat(auto-fill,minmax(min(100%,165px),1fr)); }
     & .tro-latest .tro-medal { width: 74px; height: 80px; }
   }
 }
@@ -606,7 +618,7 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
     border-radius: 8px; border: 1px solid var(--quest-edge); background: rgba(var(--ph-rgb),.04);
   }
   & .bp-box {
-    min-width: 0; height: auto; padding: 0; border: none; background: none; letter-spacing: 1px;
+    min-width: 0; height: auto; padding: 0 6px; border: none; background: none; letter-spacing: 1px;
     color: var(--quest-sub); text-shadow: none; font-size: 18px;
   }
   & :is(.bp-node-title,.bp-node-frame,.bp-here,.bp-need,.bp-got,.bp-claim) {
@@ -625,6 +637,7 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
   & .q-journal-empty { margin-bottom: 10px; padding: 18px 14px; }
   & .q-journal-empty h3 { margin: 0; }
   & .q-journal-empty p { margin: 6px 0 0; }
+  & .q-journal-empty .bb { margin-top: 12px; }
   & .q-star-map { gap: 9px; padding: 12px; }
   & .q-star-empty { padding: 4px 10px; }
   & .q-star-empty p { margin: 6px 0; }
@@ -632,8 +645,9 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
   & .q-plan-feedback:empty { min-height: 0; }
   & .q-card .q-cw { display: block; }
   & .q-card .q-cw .q-objective-mark { display: inline; color: var(--gold); }
-  & .gx-station :is(.agents,.gx-lbl,.gx-mono,.gx-dim) { color: var(--quest-sub) !important; }
+  & .gx-station :is(.agents,.gx-lbl,.gx-mono,.gx-dim) { color: var(--quest-sub) !important; font-size: 15px; }
   & .gx-station .gx-mono > span { color: var(--quest-ink) !important; }
+  & .gx-station + .q-milestones { margin-top: 10px; }
   & .gx-station :is(.gx-row,.hd) { flex-wrap: wrap; gap: 4px 8px; line-height: 1.2; }
   & :is(.q-track,.q-life-manage,.q-refresh-options,.q-progress-section,.q-deferred,.q-other-goals,.q-setup-done) {
     padding: 12px 14px; margin-bottom: 10px; min-width: 0;

@@ -89,7 +89,7 @@ A.ok(/if \(id !== 'select' && !\(o && o\.keepGroup\)\) buildGroup =/.test(build)
 /* ---------- 4. no stuck tooltip ---------- */
 A.ok(/raf = requestAnimationFrame\(frame\);\n[^\n]*\n[^\n]*\n    try \{ document\.dispatchEvent\(new Event\('scroll'\)\); \} catch \(_\) \{\}/.test(build), 'opening REFIT sends the station tooltip its hide signal');
 A.ok(/<link rel="stylesheet" href="css\/refit-easy\.css">/.test(html) && html.indexOf('css/refit-easy.css') > html.indexOf('css/refit-polish.css'), 'the stylesheet loads after the REFIT glass it refines');
-A.ok(/\.refit-library-tabs \.bb:hover::before, \.refit-overlay \.refit-library-tabs \.bb:hover::after/.test(easy), 'the library tabs never wear the old [ ] hover brackets');
+A.ok(/\.refit-overlay \.bb:hover::before, \.refit-overlay \.bb:hover::after \{ content: none; \}/.test(easy), 'no key in Build wears the old [ ] hover brackets (the tabs, 10-01; every key, 12-25)');
 
 /* ---------- 5. the feel ---------- */
 A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(ids, stagger\)/.test(build) && /function landState\(id, now\)/.test(build),
@@ -310,7 +310,7 @@ A.ok(/const res = station\.transact\(/.test(cr) && /landProps\(made, 45\)/.test(
   'the whole row is ONE transact (one UNDO), its copies drop in down the row, and a skipped spot is said');
 A.ok(/'ROW OF ' \+ g\.row\.length/.test(fn('drawRowGhost')) && /RELEASE TO LAY ALL /.test(fn('drawRowGhost')) && /if \(g\.row\) \{ drawRowGhost\(t, now, g\); return; \}/.test(build),
   'the row ghost shows every spot (taken ones red) and how many the release will lay');
-A.ok(/rowable\(propType\) \? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE'/.test(build) && /'click a clear deck tile to place' \+ \(rowable\(propType\) \? ' · drag for a row' : ''\)/.test(build),
+A.ok(/rowable\(propType\) \? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE'/.test(build) && /'click a clear floor tile to place' \+ \(rowable\(propType\) \? ' · drag for a row' : ''\)/.test(build),
   'the hover ghost and the status line teach the row where it exists');
 A.ok(/if \(!ids\.length && !bb\.n\) \{ if \(!d\.add\) setSelection\(\[\]\); return; \}/.test(fn('commitBox')), 'an empty box lets go quietly (a stray drag on bare floor is not buzzed at)');
 
@@ -333,7 +333,7 @@ A.ok(/const hd = selectedRoomId \? roomHandleAt\(ev\) : null;\n      if \(hd\) \
   'a press on the selected room\'s handle starts a resize before anything else is hit');
 A.ok(/r\.x1 = Math\.min\(r0\.x1 \+ dx, r0\.x2 - min \+ 1\)/.test(fn('resizedRect')) && /station\.MIN_ROOM \|\| 3/.test(fn('resizedRect')), 'a grabbed edge follows by whole tiles, never past the room minimum');
 const rk = fn('resizeCheck');
-A.ok(/station\.canPlaceRoom\(\[nr\], rm\.kind, rm\.id\)/.test(rk) && /it would be left off the deck/.test(rk) && /A belt would be left off the deck/.test(rk),
+A.ok(/station\.canPlaceRoom\(\[nr\], rm\.kind, rm\.id\)/.test(rk) && /it would be left off the floor/.test(rk) && /A belt would be left off the floor/.test(rk),
   'the ghost asks resizeRoom\'s own two questions, naming what is in the way');
 A.ok(/const res = pre && pre\.ok \? keepsHalls\(\(\) => station\.resizeRoom\(rm\.id, nr\)\) : pre;/.test(fn('commitRoomResize')), 'the release resizes through WorldModel.resizeRoom (one undo), keeping every hallway joined');
 A.ok(/if \(g\.kind === 'resize'\) return/.test(fn('placementReason')), 'a resize refusal says the room\'s own reason (never "Blocked by" a prop inside it)');
@@ -386,10 +386,47 @@ A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an a
   const link = fn('openLinkCard'), door = fn('openDoorPicker'), cards = link + fn('openConnectorEditor') + fn('openPluginBinder') + door;
   for (const [src, what] of [[link, 'the link card'], [door, 'the airlock card']])
     A.ok(/refit-workflow-editor/.test(src) && /role="dialog" aria-modal="true" aria-labelledby="workflow-title"/.test(src) && /workflowIntroHTML\(/.test(src) && /workflow-footer/.test(src), what + ' is built like FILTER and BELT');
+  A.ok(/data-link-door/.test(link) && /close\(\); StationUI\.openTerm\('connectors', o\.door\[1\]\)/.test(link) && /door: \['OPEN SERVICES', 'catalog'\]/.test(cards) && /door: \['OPEN EXTENSIONS', 'extensions'\]/.test(cards), 'an empty link card has a key to the page its sentence names (12-25)');
   A.ok(cards.length > 3000 && !/unmerged|trunk hub|merge conflict|integration hub|MCP|UNBIND|\bbind an\b|ABILITIES → EXTENSIONS/.test(cards), 'no git or wiring words on them');
   A.ok(/CONNECT › ABILITIES › EXTENSIONS/.test(cards) && /CONNECT › ABILITIES › SERVICES/.test(cards) && !/ABILITIES → EXTENSIONS|LAST JOBS shows/.test(build), 'they name the places the app has now');
   A.ok(!/refit-position[^{}]*\{[^}]*#[0-9a-f]{3,6}/i.test(kit + easy) && (build.match(/class="refit-input" aria-label="Object grid [XY]"/g) || []).length === 2, 'the POSITION fields wear the theme, like every other field of Build');
   A.ok(/\.refit-finline\.is-through \{ pointer-events: none;/.test(refit) && /\.refit-finline\.is-small > :not\(\.fl-head, \[data-act="overview"\]\) \{ display: none; \}/.test(refit), 'the FINISH card can fold small and let the pointer through (refit-flow-polish runs when)');
+}
+
+/* ---------- (12-25) the lit DRAW ROOM key, the way back from WORK, a piece that just went down ---------- */
+{
+  const vm = require('vm');
+  // DRAW ROOM is in hand as soon as Rooms opens: a press on its lit key was the first press, and switched it off without a word
+  const press = tool => { const said = [], btn = {}, ctx = { t: null, tool, btn, convSection: 'machines', selectTool: id => said.push(id) };
+    const src = build.slice(build.indexOf('      btn.onclick = () => {\n        if (t.id === \'line\')'), build.indexOf('      return btn;\n    };\n    const byId'));
+    return id => { ctx.t = { id }; vm.runInNewContext(src + '\nbtn.onclick();', ctx); return [said.pop(), ctx.convSection]; }; };
+  A.eq([press('room')('room')[0], press('hall')('hall')[0], press('belt')('belt')[0], press('select')('room')[0]], ['room', 'select', 'select', 'room'], 'the lit DRAW ROOM key stays on; HALLWAY and BELT still switch off');
+  A.eq(press('select')('line'), ['select', 'lines'], 'the LINES key shows the lines');
+
+  // ‹ Build Mode comes back to the panel and the library as they were, under the same view
+  const back = (folded, card, gone) => {
+    let way = null; const log = [], st = { propById: id => gone ? null : { id } };
+    const ctx = { running: true, WorkflowsWindow: { openFromBuild: o => { way = o.resume; return true; } }, WorkflowPanel: { inboxFor: () => '' }, App: { station: () => st }, station: st, buildGroup: 'workflow', pendingGroup: '',
+      zoom: 1, panX: 2, panY: 3, groupIds: [], selectedPropId: null, wfHighlightId: card, stationKeyOf: () => 's', lineOfProp: () => null, folded,
+      root: { querySelector: () => ctx.folded ? {} : null }, setSelection() {}, toggleKit: v => { ctx.folded = v; },
+      close() { ctx.running = false; ctx.wfHighlightId = null; }, open() { ctx.running = true; ctx.folded = false; ctx.panX = 99; }, openFlowCard: id => { log.push(id); ctx.folded = true; ctx.panX = 77; } };
+    vm.runInNewContext(fn('openStudio') + '\nopenStudio(null, "");', ctx); way();
+    return [log, ctx.folded, ctx.zoom, ctx.panX, ctx.panY];
+  };
+  A.eq(back(true, 'b1'), [['b1'], true, 1, 2, 3], 'the panel is open on the same machine, the library stepped aside, the view the same');
+  A.eq(back(false, 'b1'), [['b1'], false, 1, 2, 3], 'a library opened beside the panel is open again');
+  A.eq([back(true, null), back(false, 'b1', true)], [[[], true, 1, 2, 3], [[], false, 1, 2, 3]], 'no panel, or a machine deleted meanwhile: none opens');
+
+  // the piece that just went down is not refused to the pointer that put it there
+  const at = (tx, ty) => { ctx.hoverTile = { tx, ty }; return vm.runInContext('ghostInfo()', ctx); };
+  const ctx = vm.createContext({ drag: null, tool: 'prop', dupe: null, hoverTile: null, hoverPropId: null, selectedPropId: null, groupIds: [], placingProp: () => true, pressMovesSelection: () => false, propFacing: () => 0, propType: 'couch',
+    geoVer: 1, propHoverMemo: null, placedAt: 'couch|5|5', propBox: () => ({ w: 5, h: 1 }), junctionSnap: () => null, JUNCTION_TAG_TYPES: {}, beltUnderFoot: () => null, isWorkflowType: () => false, linkedFloor: () => false, station: { canPlaceProp: () => ({ ok: ctx.free === true }) } });
+  vm.runInContext(fn('ghostInfo'), ctx);
+  A.eq(at(5, 5), null, 'the pointer still stands where the couch went down: no red refusal beside "placed couch"');
+  A.eq([at(6, 5).v.ok, at(5, 5).v.ok], [false, false], 'the next tile is refused, and so is this one once the pointer comes back to it');
+  ctx.placedAt = 'couch|5|5'; ctx.propHoverMemo = null; ctx.free = true;
+  A.eq(at(5, 5).v.ok, true, 'after UNDO the free spot is offered at once');
+  A.ok(/placedAt = \[propType, d\.cur\.tx, d\.cur\.ty\]\.join\('\|'\);/.test(fn('commitPropStamp')) && /placedAt = \[propType, hoverTile\.tx, hoverTile\.ty\]\.join\('\|'\);/.test(fn('commitRow')), 'a piece and a row both remember where the pointer stood');
 }
 
 A.report('build-mode-easy.test');

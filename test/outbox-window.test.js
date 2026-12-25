@@ -63,6 +63,19 @@ A.ok(/role === 'assistant'/.test(buildFn) && /\[SILENT\]/.test(buildFn), 'the de
 A.ok(/routine \? \(/.test(buildFn) || /rw\.routine \?/.test(buildFn), 'a routine-fired run is titled by the routine name');
 A.ok(/users\[0\]\.content, 64/.test(buildFn), "a non-routine title comes from the transcript's real first ask (never the stored prompt+reply title mush)");
 
+// ...and the name a row starts with is never the station's own frame: neither a step's hand-off nor a job another line sent on
+{
+  const from = buildFn.indexOf('const lineTitle ='), to = buildFn.indexOf('\n', buildFn.indexOf('const provisionalTitle ='));
+  const nameOf = new Function('rw', 'TurnKinds', "const firstLine = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };\n" + buildFn.slice(from, to) + '\nreturn provisionalTitle;');
+  const TK = require('../frontend/app/turnkinds.js'), P = require('../frontend/app/pipeline.js');
+  const sentOn = P.handoffInput({ fromName: 'Research', original: 'Write a fun fact about otters', output: 'Otters hold hands.', files: [] });
+  A.ok(/^\[HAND-OFF —/.test(sentOn), 'control: a job sent on to another line starts with the station frame');
+  A.eq(nameOf({ title: sentOn.slice(0, 90) }, TK), 'Workflow result', 'a job sent on (SEND TO) waits for its real name, as a step does');
+  A.eq(nameOf({ title: 'Weekly numbers for the shop' }, TK), 'Weekly numbers for the shop', 'a run with a name of its own keeps it');
+  A.eq(nameOf({ title: '' }, TK), 'an unnamed run', 'a run without a name says so');
+  A.ok(/\^\(Workflow result\|an unnamed run\)\$/.test(buildFn), 'opening the row then writes what was asked in place of that waiting name');
+}
+
 /* ---- expanded breakdown: ONE GRAMMAR with the DELIVERABLES drawer (2026-08-13) ----
    The drawer speaks the library's exact language — what you asked for, what came back, the files —
    so OUTBOX reads as the "awaiting your verdict" door into the same system, not a second one. */

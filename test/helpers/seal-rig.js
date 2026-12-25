@@ -98,7 +98,7 @@ function page(o) {
   const merge = require('./turnmerge').source('mergeCanonicalHistory') + '\n' + A.fnBody(chat, 'function placeSteerNotes(rows)');
   const start = chat.indexOf('  const historyLoads = new WeakMap();'), seam = chat.slice(start, chat.indexOf('\n  // swap the rendered conversation', start));
   A.ok(start > 0 && seam.length > 1000, 'the chat.js read seam was found');
-  const sealAt = chat.indexOf('  /* THE SEAL PASS (save v7'), sealEnd = chat.indexOf('\n  async function restoreTaskQuestion(ws) {', sealAt);
+  const sealAt = chat.indexOf('  /* THE SEAL PASS (save v7'), sealEnd = chat.indexOf('\n  async function restoreTaskQuestion(ws', sealAt);
   const sealSeam = sealAt > 0 && sealEnd > sealAt ? chat.slice(sealAt, sealEnd) : '';   // (absent in a build that predates the seal pass)
   const commands = ['function afterHydration(ws, run)', 'async function undoCommand()'].map(h => A.fnBody(chat, h)).join('\n');
   vm.runInContext(merge + '\n' + seam + '\n' + sealSeam + '\n' + commands + '\nthis.api={loadServerHistory,ensureHistoryReady,hydrateHistory,continuityDiagnostics,undoCommand'

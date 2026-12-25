@@ -14,6 +14,19 @@ const EARLIER_CHARS = 12000, EARLIER_ONE = 4000;   // the records of the message
 const UPDATE_WAIT = 'Waiting: StarNet is busy with an update or a backup';   // the station's own words for its barrier
 const ACTIVE = new Set(['connecting', 'running', 'waiting for approval', 'waiting for answer', 'stopping']);
 const clone = x => JSON.parse(JSON.stringify(x));
+/* SHARED PHOTOS NEVER HOLD THE STATION UP (12-24). The bytes of every shared file ride in the one store as text, and since a file may be 8 MiB
+   ten photos made it 53 MB: every step of every reply, in any group, copied, read, parsed and wrote it all on the station's only thread
+   (1.2 s each). A copy of a group hands the text of its files on as it is, for a string cannot change; and a store with more than BIG of it
+   is written beside the work, under the same lock, in the same order and as safely (temp file, sync, rename), without reading our own last
+   write back first while the file is still that write (its stat). A smaller store is written exactly as before. */
+const BIG = 4 * 1024 * 1024;   // d.big: a test's own limit (persist.conformance runs every fault over both ways)
+const cloneGroup = g => {
+  if (!g || !Array.isArray(g.artifacts) || !g.artifacts.length) return clone(g);
+  const out = clone({ ...g, artifacts: g.artifacts.map(({ content, ...a }) => a) });
+  g.artifacts.forEach((a, i) => { if (typeof a.content === 'string') out.artifacts[i].content = a.content; });
+  return out;
+};
+const filesOf = s => { let n = 0; for (const g of Object.values(s.groups)) for (const a of g.artifacts || []) n += a.content ? a.content.length : 0; return n; };
 // test seam (d.freezeCommitted): a write to a committed snapshot in place throws instead of silently showing unsaved state
 function deepFreeze(x) { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Object.freeze(x); for (const v of Object.values(x)) deepFreeze(v); } return x; }
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
@@ -30,7 +43,8 @@ function askedBefore(g, t) {
 // one JSON record: whatever a file or a name says, it cannot start a line of the message it rides in
 const record = x => JSON.stringify(x).replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
 function makeGroupSessions(d) {
-  const store = makeDurableJsonStore({ fs: d.fs, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json') });
+  // onCorrupt: the host moves damaged files aside (never deletes them); with both copies damaged the list starts empty, instead of refusing every group for good
+  const store = makeDurableJsonStore({ fs: d.fs, fsp: d.fs.promises, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json'), onCorrupt: d.onCorrupt });
   const workers = new Map();
   const controllers = new Map();
   const drafts = new Map();
@@ -71,20 +85,24 @@ function makeGroupSessions(d) {
   const freeze = d.freezeCommitted ? deepFreeze : x => x;
   function committed() { if (!committedState) fail('Group session storage is unavailable', 503); return committedState; }
   function peek(id) { const g = committed().groups[identifier(id)]; if (!g || g.deleted) fail('Group session not found', 404); return g; }
-  function get(id) { return clone(peek(id)); }
+  function get(id) { return cloneGroup(peek(id)); }
   // fn(next, draft) edits `next`, a shallow copy of the committed state; draft(key) swaps in a private clone of that group
   // to mutate. Every group fn replaced or added is committed as its JSON round trip, so memory holds exactly what disk
   // holds (no undefined/NaN, and nothing a caller still references).
-  function transact(fn) {
+  // now: once it has the lock it is written at once, whatever its size (a stop may be the last thing this process does). A large write under way is
+  // finished first; a stop whose process dies in that moment is still one, for the next start pauses every group with unfinished work.
+  let own = null;   // the main file as this process's last write left it. One that is gone, torn or another's since is read again first, so its bytes are kept and it never becomes the .bak unread
+  function transact(fn, now) {
     return store.mutex.run('all', () => {
       const cur = committed(), next = { groups: Object.assign({}, cur.groups), templates: cur.templates };
-      const out = fn(next, key => (next.groups[key] = clone(cur.groups[key])));
-      for (const k of Object.keys(next.groups)) if (next.groups[k] !== cur.groups[k]) next.groups[k] = clone(next.groups[k]);
+      const out = fn(next, key => (next.groups[key] = cloneGroup(cur.groups[key])));
+      for (const k of Object.keys(next.groups)) if (next.groups[k] !== cur.groups[k]) next.groups[k] = cloneGroup(next.groups[k]);
       if (next.templates !== cur.templates) next.templates = clone(next.templates);
-      store.set('all', next);
-      committedState = freeze(next);
-      syncAsks();
-      return out;
+      const done = () => { own = store.signature('all'); committedState = freeze(next); syncAsks(); return out; };
+      const prior = own && own === store.signature('all') ? { status: 'ok' } : undefined;
+      own = null;
+      if (now || !d.fs.promises || filesOf(next) <= (d.big ?? BIG)) { store.set('all', next); return done(); }
+      return store.setAsync('all', next, prior).then(done);
     });
   }
   function update(id, fn) {
@@ -201,6 +219,8 @@ function makeGroupSessions(d) {
     const scope = projectRoot ? { projectRoot } : {};
     // crew an agent brought in at the Commander's request: the lead gets the next turn, to hand them their parts
     const kickoff = b.kickoff ? text(b.kickoff, 1000).trim() : '';
+    // the chat it was made from is longer than one request: how many of its oldest messages are only there (group-chat.js wholeDialogue)
+    const earlier = b.earlier && Number.isSafeInteger(b.earlier.count) && b.earlier.count > 0 ? { count: b.earlier.count, chatId: identifier(b.earlier.chatId) } : null;
     const conversionFingerprint = conversionKey ? createHash('sha256').update(JSON.stringify({ history: b.history || [], originalAgentId: b.originalAgentId || leadId, members: ids, leadId, title: b.title || 'Group chat', instructions: b.instructions || '', ...scope })).digest('hex') : null;
     const sameConversion = g => conversionKey && g.conversionKey === conversionKey && g.conversionFingerprint === conversionFingerprint && !g.deleted;
     const existing = committed().groups[id];
@@ -236,7 +256,7 @@ function makeGroupSessions(d) {
       }
       const g = { id, title: text(b.title || 'Group chat', 80), members: ids, leadId, ...scope, ...(why ? { projectGone: { root: text(b.projectRoot, 4096), why } } : {}),
         questions: [], instructions: text(b.instructions, 8000), maxTurns: 6, revision: 1, paused: false,
-        messages: [], turns: [], artifacts, ...(conversionKey ? { conversionKey, conversionFingerprint } : {}), createdAt: d.now(), updatedAt: d.now() };
+        messages: [], turns: [], artifacts, ...(conversionKey ? { conversionKey, conversionFingerprint } : {}), ...(earlier ? { earlier } : {}), createdAt: d.now(), updatedAt: d.now() };
       // Explicit direct-session conversion: preserve historical author labels as context only.
       for (const { source: m, artifactIds, missing } of imported) {
         let body = String(m.content || '') + (missing.length ? (m.content ? '\n' : '') + missing.join('\n') : '');
@@ -839,6 +859,7 @@ function makeGroupSessions(d) {
           if (s) { Object.assign(s, { done: true, isError: !!p.isError, summary: String(p.summary || ''), ms: Number.isFinite(p.ms) ? p.ms : null }); setDraft(id, t.id, { text: streamed, steps: steps.slice() }); }
         }
         if (name === 'agent.run.error') { error = String(p.message || 'Run failed'); runErr = p; }
+        if (name === 'capdenied') error = error || ('no ' + (p.need || 'capability') + ' — ' + (p.reason || ''));   // no computer in the room: the reason, as every other run says it (hub.js)
         if (name === 'agent.run.end') runEnd = p;   // this run's own end, as the station stamped it (outcome, finishReason)
         if (name === 'agent.cost' && p.reconciled && Number.isFinite(p.usd)) usd = (usd || 0) + p.usd;
         if (name === 'agent.run.start') chain = chain.then(() => update(id, state => { const turn = state.turns.find(x => x.id === t.id); if (turn.state !== 'stopping') turn.state = 'running'; }));
@@ -993,6 +1014,7 @@ function makeGroupSessions(d) {
       await ready;
       // updatedAt + what is waiting on the Commander, so a group you are NOT looking at can still light its rail row
       const row = g => ({ id: g.id, title: g.title, members: g.members.slice(), leadId: g.leadId, updatedAt: g.updatedAt, paused: !!g.paused,
+        newsAt: Math.max(0, g.messages.at(-1)?.at || 0, ...g.turns.map(t => t.endedAt || 0)),   // the last thing there is to read (updatedAt: any change)
         ...(g.projectRoot ? { projectRoot: g.projectRoot } : {}),
         approvals: g.turns.filter(t => t.state === 'waiting for approval').length,
         questions: (g.questions || []).filter(q => q.state === 'pending').length,
@@ -1035,7 +1057,7 @@ function makeGroupSessions(d) {
       try { for (const g of Object.values(committed().groups)) if (!g.deleted) haltedGroups.add(g.id); }
       catch (e) { failNote('group.halt.read', e); }
       for (const ac of controllers.values()) ac.abort();
-      try { return transact((s, draft) => { for (const key of Object.keys(s.groups)) if (!s.groups[key].deleted) { const g = draft(key); haltedGroups.add(g.id); g.paused = true; cancelQuestions(g, () => true); g.revision++; } }); }
+      try { return transact((s, draft) => { for (const key of Object.keys(s.groups)) if (!s.groups[key].deleted) { const g = draft(key); haltedGroups.add(g.id); g.paused = true; cancelQuestions(g, () => true); g.revision++; } }, true); }
       catch (e) { return Promise.reject(e); }
     },
     dropAgent: async agentId => {

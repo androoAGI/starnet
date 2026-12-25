@@ -26,6 +26,7 @@
 
 const TasteRef = require('./tasteref.js');
 const Retrieval = require('./context.js');
+const { optedOut } = require('../frontend/app/turnkinds.js');
 
 const ORIGIN = 'feedback';
 const DIRECTIVE_CHARS = 120;
@@ -47,7 +48,7 @@ function clean(s, n) {
 // (a bare "close" rating says neither what to keep nor what to change).
 function content(verdict, words, directive) {
   const w = clean(words, WORDS_CHARS);
-  const d = clean(directive, DIRECTIVE_CHARS);
+  const d = optedOut(directive) ? '' : clean(directive, DIRECTIVE_CHARS);   // "do not remember this": rated, never cited
   const on = d ? ' (on: ' + d + ')' : '';
   if (verdict === 'miss') return w ? 'DISLIKED: "' + w + '"' + on : (d ? 'DISLIKED the result of: ' + d + ' (rated missed: that approach fell short, do it differently next time)' : '');
   if (verdict === 'ok') return w ? 'WANTS: "' + w + '"' + on + ' (rated close)' : '';
@@ -112,7 +113,7 @@ function apply(list, input, deps) {
   let add = clean(input.words, WORDS_CHARS);
   if (add && prev && words.indexOf(add) >= 0) { if (!extra) return null; add = ''; }   // a repeated chip/message teaches nothing new
   if (add) { words.push(add); while (words.length > WORDS_KEEP) words.shift(); }
-  const directive = (prev && prev.feedbackDirective) || clean(input.directive, DIRECTIVE_CHARS);
+  const directive = optedOut(input.directive) ? '' : (prev && prev.feedbackDirective) || clean(input.directive, DIRECTIVE_CHARS);   // asked of the whole message, before it is cut
   // THE COMMANDER EDITED IT in the Memory Core (content no longer what this module generated): their wording is the
   // truth now — append the new words to it, never regenerate over it.
   // (sticky: once edited, a record is never regenerated again — feedbackEdited survives our own later appends)

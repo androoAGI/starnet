@@ -179,6 +179,42 @@ const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(
     assert.equal(said(), '', 'a chat opened without telling the project page clears it too');
     assert.equal(group.querySelector('.ph-updates'), undefined, 'nothing of the project page is left in the group');
   }
+  /* 12-24: a crew choice made while an earlier save was still on its way was called saved, or thrown away with the answer;
+     and a look at the station that was sent before a save drew the crew of before it. 12-25: a tick is kept at once (it waited for a
+     SAVE CREW key below the fold, and leaving the page dropped it without a word); a refused one is said and drawn back. */
+  {
+    let stored = ['mira'], hold = null, refuse = false;
+    const answer = () => ({ ...data('crewed'), project: { root: 'crewed', blessed: true, preferredAgents: stored.slice() }, crew: [{ id: 'agent', name: 'Lead' }, { id: 'mira', name: 'Mira' }, { id: 'finn', name: 'Finn' }] });
+    request = async (_url, opts) => {
+      const body = opts && opts.body ? JSON.parse(opts.body) : {}; if (body.preferredAgents && refuse) throw new Error('The station did not answer.'); if (body.preferredAgents) stored = body.preferredAgents;
+      const now = answer(); if (hold) { const wait = hold; hold = null; await wait; } return { ok: true, json: async () => now };
+    };
+    const later = () => { let go; hold = new Promise(r => { go = r; }); return go; };
+    await ctx.controller.open('crewed');
+    const boxes = () => panel.querySelectorAll('.ph-crew-list input'), on = () => boxes().filter(b => b.checked).map(b => b.value).join();
+    const set = (id, v) => { const b = boxes().find(x => x.value === id); b.checked = v; return b.onchange(); };
+    const note = () => panel.querySelector('.ph-crew-note').textContent;
+    const poll = () => [...timers.values()].filter(t => t.ms === 2500).pop().fn();
+    assert.equal(panel.querySelector('.ph-save'), undefined, 'there is no second key to press');
+    let go = later(); const first = set('finn', true), second = set('mira', false); assert.equal(note(), 'Saving…'); go(); await first;
+    assert.equal(note(), 'Saving…', 'the first answer does not speak for the later choice'); assert.equal(on(), 'finn', 'the later choice stays on the screen');
+    await second; assert.equal(note(), 'Saved'); assert.deepEqual(stored, ['finn'], 'each tick is kept, in the order they were made');
+    await poll(); assert.equal(on(), 'finn', 'also after the next look at the station');
+    go = later(); const look = poll(); await settle(); const third = set('mira', true); await third; go(); await look;
+    assert.equal(on(), 'mira,finn', 'a look from before the save does not draw the old crew'); assert.equal(note(), 'Saved');
+    refuse = true; await set('finn', false); refuse = false;
+    assert.equal(note(), 'Not saved. The station did not answer. Choose again to retry.');
+    await poll(); assert.equal(on(), 'mira,finn', 'a refused choice is drawn back to the crew the station kept');
+    // every tick is saved and draws the list again: the keyboard stays on the agent it ticked
+    let at = null; const focus = Element.prototype.focus; Element.prototype.focus = function () { at = this; };
+    Object.defineProperty(ctx.document, 'activeElement', { configurable: true, get: () => at });
+    at = boxes().find(b => b.value === 'finn'); const was = at; await set('finn', false);
+    assert.ok(at !== was && at === boxes().find(b => b.value === 'finn') && at.checked === false, 'the drawn-again box of the same agent has the keyboard');
+    at = null; await set('finn', true); assert.equal(at, null, 'a list the keyboard is not in does not take it'); Element.prototype.focus = focus;
+    go = later(); set('mira', false); const last = set('finn', false); ctx.controller.close(); go(); await last;
+    assert.deepEqual(stored, [], 'a tick made right before leaving is kept too');
+    ctx.controller.close();
+  }
   {
     const css = fs.readFileSync(path.join(__dirname, '../frontend/css/project-home.css'), 'utf8');
     assert.match(css, /#chat-panel\.ph-view #group-chat \{ display:none !important; \}/, 'the open view hides the group section');

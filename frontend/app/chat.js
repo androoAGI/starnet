@@ -297,7 +297,7 @@ const Chat = (() => {
   function positionNewPill(pill) {
     // sit the pill just above the composer: distance from the panel's bottom = the composer stack's height.
     const composer = el('chat-inputrow'), queuedEl = el('chat-queued');
-    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 8;
+    const h = (composer ? composer.offsetHeight : 0) + (queuedEl ? queuedEl.offsetHeight : 0) + 24;   // clear of the transcript's lower frame
     if (pill.style.bottom !== h + 'px') pill.style.bottom = h + 'px';
   }
   /* SCROLL COST (Mac report 11-08, "a 2014 Mac is too slow to scroll"): showNewPill runs on EVERY scroll event while the
@@ -311,6 +311,7 @@ const Chat = (() => {
   }
   function showNewPill(hasNew) {
     const panel = el('chat-panel'); if (!panel || stick) return;
+    if (nearBottom()) { hideNewPill(); return; }   // nothing is below (an answered question took its card along): no key to go there
     // a card held from its top is what you are reading: no "latest" key on top of it (only real new content brings one)
     if (!hasNew && heldCard && log && log.contains(heldCard)) return;
     let pill = el('comms-newpill');
@@ -432,13 +433,12 @@ const Chat = (() => {
     const tool = card.querySelector('.cp-tool');
     if (tool) {
       if (paused) {
-        // e.g. "paused — waiting for your approval to change notes.md" (the card's own words, never a raw tool id like
-        // fs.write — 2026-10-13); a clarify question is an ANSWER, not a grant
-        const t = pend.tool === 'brief.ask' ? 'see the question above' : 'see the card above';   // SAID ONCE: the card names the action
-        if (tool.textContent !== t) tool.textContent = t;
-        tool.classList.add('has'); tool.classList.add('paused-note'); tool.classList.remove('wait-note');
+        // SAID ONCE: the verb says what it waits for (a clarify question is an ANSWER, never a grant) and the card right above
+        // names the action, in its own words and never by a raw tool id like fs.write (2026-10-13). "see the question above" stood
+        // here too: at COMMS' own width it never fitted beside the verb and was always cut, "· see t…" (12-24).
+        if (tool.textContent) tool.textContent = '';
+        tool.classList.remove('has', 'wait-note');
       } else {
-        tool.classList.remove('paused-note');
         // the running tool wins; with none, the sidecar's own word on a slow/retrying model call (LIVE WAIT LINE)
         const t = presenceCurTool ? toolSaid(presenceCurTool, presenceCurArgs, 'live') : waitNoteText(presenceWaitNote());
         if (tool.textContent !== t) paintToolLine(tool, t, presenceCurTool ? null : presenceWaitNote());
@@ -518,9 +518,9 @@ const Chat = (() => {
       const lastRung = Number(r.maxAttempts) > 0 && Number(r.attempt) >= Number(r.maxAttempts);
       const budget = (!lastRung && Number(r.patienceMs) > 0 && r.waitedMs != null) ? Number(r.patienceMs) - (Number(r.waitedMs) || 0) - (Number(r.delayMs) || 0) : 0;
       return 'retry ' + r.attempt + of + (left > 0 ? ' in ' + fmtElapsed(Math.ceil(left / 1000) * 1000) : ' now') + (why ? ' (' + why + ')' : '')
-        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more backoff' : '') + ' — ' + name;
+        + (budget >= 1000 ? ' · up to ' + fmtElapsed(budget) + ' more waiting' : '') + ' — ' + name;
     }
-    if (n.phase === 'retry_backoff') return 'retry backoff' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
+    if (n.phase === 'retry_backoff') return 'waiting to retry' + (since >= 1000 ? ', ' + fmtElapsed(since) + ' so far' : '') + ' — ' + name;
     const dur = since >= 1000 ? ' for ' + fmtElapsed(since) : '';
     // the limit the sidecar said it will wait (a local server): a connect ceiling counts down from the call going out; an idle
     // ceiling is restated, since only the adapter sees the bytes that reset it
@@ -568,7 +568,7 @@ const Chat = (() => {
       broadcast(text, { highlight: p.voiceRoute.wanted.model });
     });
   }
-  let waitWired = false;
+  function retrySaid(rid) { const n = waitNotes.get(rid), since = n && n.retry ? Date.now() - n.at : 0; return n && n.retry && since < n.retry.delayMs ? waitNoteText(Object.assign({}, n, { sinceMs: since })) : ''; }   let waitWired = false;   // retrySaid: the Work page's words for a step whose model is asked again; no beat follows a background run here, so only until its own wait is over
   function wireWaitNotes() {
     if (waitWired || typeof U === 'undefined' || !U.bus) return;
     waitWired = true;
@@ -581,7 +581,7 @@ const Chat = (() => {
         const next = foldWaitNote(prev, name, p);
         if (next === prev) return;
         waitNotes.delete(rid);
-        if (next) { waitNotes.set(rid, next); if (waitNotes.size > 24) waitNotes.delete(waitNotes.keys().next().value); }
+        if (next) { next.at = Date.now(); waitNotes.set(rid, next); if (waitNotes.size > 24) waitNotes.delete(waitNotes.keys().next().value); }
         const shown = (activeWs && typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
         if (shown && shown === rid) renderPresence();   // only the displayed stream's own run draws here
       });
@@ -770,7 +770,7 @@ const Chat = (() => {
       || !Harness.resolveRunRecovery || !Harness.prepareReviewedRecovery) return;
     const continueResolved = async resolved => {
       if (!resolved || !resolved.canContinue) {
-        toolLine('recovery remains paused — the outcome is still unknown. Check it directly, then start a new turn with what you found.', true);
+        const open = calls.filter((c, i) => outcomes[i] && outcomes[i].outcome === 'unknown' && c.on).map(c => c.on).join('; '); toolLine('recovery remains paused — the outcome is still unknown. ' + (open ? 'Check this directly: ' + open + '. Then start' : 'Check it directly, then start') + ' a new turn with what you found.', true);
         return;
       }
       try {
@@ -786,7 +786,7 @@ const Chat = (() => {
     const ask = index => {
       if (!isActiveWs(ws) || index >= calls.length) return;
       const call = calls[index];
-      toolLine('before the restart, did ' + String(call.name || 'this action') + ' actually happen? StarNet will not run it again while the answer is uncertain.', true);
+      toolLine('before the restart, did ' + String(call.name || 'this action') + (call.on ? ' (' + call.on + ')' : '') + ' actually happen? ' + (call.note ? call.note + ' ' : '') + 'StarNet will not run it again while the answer is uncertain.', true);
       choices([
         { label: 'It happened', value: 'happened' },
         { label: 'It did not happen', value: 'did_not_happen' },
@@ -875,7 +875,7 @@ const Chat = (() => {
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
-        const names = (review.uncertain || []).map(x => x.name || 'action').join(', ');
+        const names = (review.uncertain || []).map(x => (x.name || 'action') + (x.on ? ` (${x.on})` : '')).join(', ');
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }
@@ -1428,7 +1428,7 @@ const Chat = (() => {
       window.__chatLinkStatusTimer = setInterval(() => { try { if (!isBusy()) syncStatus(); } catch (_) {} }, 3000);
     }
     attachInput = el('chat-attach-input'); attachStrip = el('chat-attach-strip');
-    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e) })), held: id => heldBack.has(id), note: localLine });   // each chat keeps its own words and files; load() puts its box on screen
+    Composer.connect({ input, agent: attachAgentId, files: () => pendingAtts, set: list => { pendingAtts = list; renderAttachStrip(); }, changed: () => { closeSlash(); autoGrowInput(); if (typeof GroupChat !== 'undefined') GroupChat.refreshRecipients?.(); }, say: sendSpoken, waiting: id => (queued.get(id) || []).map(e => ({ text: qText(e), files: qFiles(e), to: e.to })), held: id => heldBack.has(id), note: sayHere, redraw: () => { if (log) { log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus(); maybeEmptyState(); } } });   // each chat keeps its own words and files; load() puts its box on screen
     if (log) {
       if (typeof ResizeObserver !== 'undefined' && !log.__liveResize) {
         log.__liveResize = new ResizeObserver(followLiveResize);
@@ -1619,7 +1619,6 @@ const Chat = (() => {
   // Enter and Send share the same path, including uploads, slash commands and busy queues.
   async function submitComposer() {
     const heard = typeof Voice !== 'undefined' && Voice.finishTake ? Voice.finishTake() : null;   // the words in the box are still being heard: the rest of them follows
-    const submissionFocusVersion = focusVersion;
     const t = input.value.trim();
     const hasStaged = pendingAtts.length > 0;   // ANY staged file (uploading or ready) makes this a valid send
     if (!t && !hasStaged) return;
@@ -1649,6 +1648,7 @@ const Chat = (() => {
       if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('paste kept — selected model context is too small', 'warn');
       return;
     }
+    if (!heard && pendingAtts.some(e => e && e.status === 'error')) return sayHere(Composer.missing(pendingAtts));   // a file that could not be uploaded: the message waits in the box, it never goes without it
     if (t && !heard) recordSent(t);
     if (heard && interview) {   // the answer to a setup question is all of what you said. The question may be gone by then: the words are back in the box
       const id = activeWs ? activeWs.id : null, asked = setupQuestion(), answered = id ? Composer.asking(id, t, true) : () => {};   // kept until its last words are in: StarNet can close meanwhile
@@ -1662,33 +1662,20 @@ const Chat = (() => {
     }
     // "@finn take a look" from a DIRECT chat reaches FINN: the chat becomes a group with them first (General stays
     // General — a fresh group opens beside it), then the message goes to that group. A refusal (the agent here is
-    // still mid-run, the backend said no) keeps the words in the box and says why.
-    const pulled = activeWs && activeWs.conversationMode !== 'group' && t && typeof GroupChat !== 'undefined' && GroupChat.mentionTargets ? GroupChat.mentionTargets(t, activeWs) : [];
-    if (pulled.length) {
-      const g = await GroupChat.startWith(pulled);
-      const ws = g && Workstreams.get(g.id);
-      if (!ws || activeWs?.id !== ws.id) return;
-      recordSent(t);   // said in the group: ↑ brings it back there
-      if (hasStaged) await settleAttachments();
-      if (activeWs?.id !== ws.id) return;   // you moved on while the files uploaded: the message stays in the box
-      const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
-      stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
-      const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
-      if (sent) typedTaskCompletesHandoff(t, ws);
-      if (sent) Composer.sent(ws.id, t, atts);   // out of ITS box, wherever you are by now
-      return;
-    }
-    if (heard && activeWs && !interview) {   // they leave the box now, with the files, and go when the rest is in
+    // still mid-run, the backend said no) puts the words back in the box and says why.
+    const forGroup = activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined', uploading = pendingAtts.some(e => e && e.status === 'uploading');
+    /* A MESSAGE OWNS ITS WORDS AND FILES FROM ENTER. One that cannot go yet leaves the box with all it was entered with; what is typed, attached or picked after that is the next one's (0.17.0 review, F1 and F9). */
+    const hold = group => {
       const files = pendingAtts;
       pendingAtts = []; renderAttachStrip(); input.value = ''; closeSlash(); autoGrowInput();
-      holdForUploads(activeWs, t, files, heard); stepOfferAside('turn');
-      return;
-    }
-    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
-      const ws = activeWs;
-      if (hasStaged) await settleAttachments();
-      if (activeWs?.id !== ws.id || focusVersion !== submissionFocusVersion) return;
-      const atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
+      holdForUploads(activeWs, t, files, heard, group); stepOfferAside('turn');   // a turn typed here never reaches send(): it steps an offer aside the same way (review 10-27)
+    };
+    const pulled = activeWs && activeWs.conversationMode !== 'group' && t && typeof GroupChat !== 'undefined' && GroupChat.mentionTargets ? GroupChat.mentionTargets(t, activeWs) : [];
+    if (pulled.length) return hold(GroupChat.startWith(pulled).then(g => g && GroupChat.order(t, g)));
+    if (heard && activeWs && !interview) return hold(forGroup ? GroupChat.order(t) : null);   // they leave the box now, with the files, and go when the rest is in
+    if (forGroup) {
+      if (uploading || (queued.get(activeWs.id) || []).length) return hold(GroupChat.order(t));
+      const ws = activeWs, atts = pendingAtts.filter(entry => entry.status === 'ready' && entry.ref).map(entry => entry.ref);
       stepOfferAside('turn');   // a group turn never reaches send(): it steps an offer aside the same way (review 10-27)
       const sent = await GroupChat.sendText(t, { attachments: atts, attachmentAgent: ws.agentId });
       if (sent) typedTaskCompletesHandoff(t, ws);
@@ -1696,7 +1683,7 @@ const Chat = (() => {
       return;
     }
     // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
-    const busy = isBusy(), liveAnswer = busy && t && !hasStaged && pendingAskFor(activeWs);
+    const busy = isBusy(), liveAnswer = t && !hasStaged && pendingAskFor(activeWs, !busy);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
       const issue = TaskIntent.answerIssue(t);
       if (issue) return localLine(issue);
@@ -1707,18 +1694,8 @@ const Chat = (() => {
       if (!(await answerPendingAsk(ws, t))) Composer.back(ws.id, t);
       return;
     }
-    // At Enter this chat owns the words and files together, even if an upload or an earlier queued message is pending.
-    if (pendingAtts.some(e => e && e.status === 'uploading')) {
-      const files = pendingAtts;
-      pendingAtts = [];
-      renderAttachStrip();
-      input.value = ''; closeSlash(); autoGrowInput();
-      holdForUploads(activeWs, t, files);
-      stepOfferAside('turn');
-      return;
-    }
+    if (uploading) return hold();
     const atts = takeAttachments();   // snapshot the READY refs + clear the composer strip
-    if (!t && !atts.length) return;   // everything failed to upload and there's no text → nothing to send
     input.value = ''; closeSlash(); autoGrowInput();   // COMPOSER: collapse back to one line after a send
     if (isBusy() || (queued.get(activeWs.id) || []).length) {
       enqueue(t, atts); stepOfferAside('turn'); if (t) typedTaskCompletesHandoff(t, activeWs);
@@ -1812,11 +1789,6 @@ const Chat = (() => {
     window.addEventListener('blur', reset);
   }
   function handleFiles(files) { Composer.attach(files); }
-  // Wait for pending uploads to settle before sending so an in-flight attachment cannot disappear.
-  async function settleAttachments() {
-    const inflight = pendingAtts.filter(e => e && e.status === 'uploading' && e.p).map(e => e.p);
-    if (inflight.length) { try { await Promise.allSettled(inflight); } catch (_) {} }
-  }
   // render the composer preview strip from pendingAtts (thumbnails for images, a glyph + name for files).
   function renderAttachStrip() {
     if (typeof Composer !== 'undefined') Composer.touched(true);
@@ -2026,6 +1998,7 @@ const Chat = (() => {
   function refreshAgentIdentity() {
     if (activeWs && typeof App !== 'undefined' && App.agentName) {
       const nm = App.agentName(activeWs.agentId || 'agent');
+      if (nm && nm !== name && log) for (const who of log.querySelectorAll('.cmsg.agent > .cmsg-head > .who')) if (who.textContent === name) who.textContent = nm;   // its name over the messages on screen
       if (nm) name = nm;
     }
     renderIdBar(); if (typeof GroupChat !== 'undefined' && GroupChat.crewChanged) GroupChat.crewChanged();   // an open group names its members in its header and on every reply
@@ -2329,7 +2302,7 @@ const Chat = (() => {
       pinLoadedHistoryAfterLayout(loadToken);
     };
     noteContinuity(ws, reachable ? 'history-loaded' : 'history-unavailable');
-    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the station did not answer the read, but the rows it named are back: show them
+    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the rows it named are back: show them
     if (reachable) { stationModes = identity && identity.v === 2 && identity.modes ? identity.modes : { window: 'legacy' }; stationCaps = HistoryFit.capsOf(identity); }
     const out = await TurnMerge.reconcile(ws.history, { stream: ws.id, turns, identity }, {
       getLocal: () => ws.history,
@@ -2340,8 +2313,7 @@ const Chat = (() => {
     const merged = out.rows;
     const next = placeSteerNotes(merged);
     // SEAL what the page now holds of this read (save v7): the station returned these turns, so its next save may name the rows it
-    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Only rows the merged
-    // history holds are kept; a row the cap dropped needs none. Before the early return and the persist below, so that save packs.
+    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Before the early return and the persist below, so that save packs.
     if (reachable && typeof Workstreams !== 'undefined' && Workstreams.sealTurns) {
       const held = new Set(next.filter(m => m && Number.isSafeInteger(m.rowId) && m.rowId > 0).map(m => m.rowId));
       Workstreams.sealTurns(ws.id, turns.filter(t => t && held.has(t.rowId)));
@@ -2356,13 +2328,13 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this chat opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this chat opens'
     });
-    read.ready = reachable;   // The promise outlives the read.
+    read.ready = reachable;
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && !asked() && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
-    ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
-    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
-    if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
+    const own = read.keepView && !readBack && TurnMerge.ownOnly(prevHist, next);   // only runs of this page: they stand as drawn, steps too
+    ws.history = next; read.repaint = !own; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
+    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else if (!own) paint(); if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
   }
 
@@ -2378,21 +2350,8 @@ const Chat = (() => {
      rail's repaint (renames, a first message's auto-title, group membership) call paintTitle. Two owners borrow it and
      hand it back: a PROJECT HOME (project-home.js) while it is shown, and the HUD's ACTIVITY view (hudmode.js titleWas)
      — on exit each calls paintTitle again. A title names WHICH conversation, never run state (comms-header-no-run-state).
-     An untitled group reads like its rail row ('ULTRON, CYPHER +3'); every other name is Workstreams.titleOf. */
-  function sessionTitleText(ws) {
-    if (!ws) return '';
-    // 'Group chat' is the server's placeholder for an untitled group (group-sessions.js create), not a name anyone gave it
-    if ((!ws.title || ws.title === 'Group chat') && ws.conversationMode === 'group' && typeof GroupChat !== 'undefined' && GroupChat.membersOf) {
-      const members = GroupChat.membersOf(ws.id) || [];
-      if (members.length >= 2) {
-        const ids = [ws.agentId].concat(members.filter(id => id !== ws.agentId)).filter(id => members.includes(id));
-        const nm = id => (typeof App !== 'undefined' && App.agentName && App.agentName(id)) || id;
-        const more = ids.length - 2;
-        return ids.slice(0, 2).map(nm).join(', ') + (more > 0 ? ' +' + more : '');
-      }
-    }
-    return shownName(ws);
-  }
+     The name is the rail's (shownName): an untitled group is its members there too ('ULTRON, CYPHER +3': Workstreams.titleOf). */
+  function sessionTitleText(ws) { return ws ? shownName(ws) : ''; }
   // the name the RAIL prints for a session (App.sessionDisplayName: D12's "New session · NOVA" / "… 2" included), else
   // streamLabel — so the COMMS title and the busy row never name a session the rail no longer shows by that name
   function shownName(w) {
@@ -2435,8 +2394,9 @@ const Chat = (() => {
       loadGroupConversation(activeWs);
       return; // Group history/recovery is backend-owned; never auto-resume it through the direct-run path.
     }
-    // SPEAKER IDENTITY: re-resolve `name` (the reply-chip + agent-beat speaker, else stuck at init's hero) from the
-    // displayed stream's agent, so switching agents relabels replies. Guard: an unknown id keeps the current name.
+    // WHOSE CHAT THIS IS: every door that puts a chat on screen ends here, so its own agent is focused here (12-24: a job of the library opened
+    // under the lead and was sent with the instructions and the model of the agent open before). `name` is who speaks; an unknown id keeps it.
+    if (activeWs && typeof App !== 'undefined' && App.focusAgent && App.heroId && App.heroId() !== (activeWs.agentId || 'agent')) App.focusAgent(activeWs.agentId || 'agent');
     if (activeWs && typeof App !== 'undefined' && App.agentName) { const nm = App.agentName(activeWs.agentId || 'agent'); if (nm) name = nm; }
     activeTurnin = null; turninQueue.length = 0; clearNudge(); clearChoices();   // visible review/choice layers belong to the current COMMS DOM
     if (beatCards) beatCards.reset({ seen: false, queues: false });   // every stream switch invalidates stale async results from the outgoing COMMS generation
@@ -2459,7 +2419,7 @@ const Chat = (() => {
     maybeDeskPrompt();   // …and if this stream's agent still has nowhere to sit, the required next step + its door
     // once its history is merged, the conversation's leftover SEND NOW lines (a reload, close, crash or reconnect lost the page
     // that held them) are asked about: shown as read, or back in this message box (reconcileSentNow)
-    { const w = activeWs; Promise.resolve(loadServerHistory(activeWs, historyPin)).catch(() => false).then(read => { if (w && read) Composer.arrived(w); if (w) reconcileSentNow(w); }); }
+    readOpened(activeWs, historyPin, 0);
     if (activeWs) { returnHeld(activeWs.id); flushQueued(activeWs.id); }   // returned: what its confirmed STOP held goes back in the box; an idle stream's queued follow-up sends now
     // An automatic step must never answer a stored question while its read is in flight.
     const returning = activeWs;
@@ -2499,6 +2459,18 @@ const Chat = (() => {
     if (activeWs) { const w = activeWs; setTimeout(() => { if (isActiveWs(w)) recoverSafeRun(w, true); }, 0); }
   }
 
+  /* AN OPEN'S READ IS ASKED AGAIN BY ITSELF: a station that is still starting can take longer than the 8 s it gets, and the chat stood
+     there with what this page had kept until the person sent something. Only the chat on screen, as quietly as another device's reply. */
+  const OPEN_AGAIN_MS = [1000, 3000, 8000, 20000, 45000];
+  function readOpened(w, pin, tries) {
+    Promise.resolve(loadServerHistory(w, pin, 0, tries ? { keepView: true } : null)).catch(() => false).then(read => {
+      if (w && read) { Composer.arrived(w); Composer.unheard(w); if (isActiveWs(w) && typeof RemoteSessions !== 'undefined') RemoteSessions.look(w); }
+      if (w && (read || !tries)) reconcileSentNow(w);
+      const asked = historyLoads.get(w), again = () => { if (!isActiveWs(w) || historyPinSeq !== pin || historyLoads.get(w) !== asked) return;   // left, opened anew, or a send asked for itself
+        if (foreignRefreshBlocked(w)) setTimeout(again, FOREIGN_RETRY_MS); else readOpened(w, pin, tries + 1); };
+      if (!read && asked && asked.retryable && tries < OPEN_AGAIN_MS.length) setTimeout(again, OPEN_AGAIN_MS[tries]);
+    });
+  }
   /* THE SEAL PASS (save v7, history by reference). A save names a row instead of repeating it only for rows this page has PROVED the
      station holds (Workstreams.sealTurns), and the page proves them by reading: the open-time reconcile does, at open. A run that
      ends leaves its own rows — the Commander's directive and the reply — unproven until the conversation is opened again, so a save
@@ -2553,22 +2525,22 @@ const Chat = (() => {
   function foreignRefreshBlocked(ws) {
     if (Channels.isBusy(ws.id)) return 'busy';
     if (historyPinPending) return 'pinning';
-    if (interview || activeTurnin || activeChoiceRows.size || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
+    if (interview || activeTurnin || [...activeChoiceRows].some(r => r.isConnected !== false && !deskChips(r)) || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
     const f = typeof document !== 'undefined' ? document.activeElement : null;
-    if (log && f && f !== log && log.contains(f)) return 'focus';
+    if (log && f && f !== log && log.contains(f) && !(f.dataset && f.dataset.clarifyPrompt)) return 'focus';   // (a question that let go keeps the focus for no one)
     return '';
   }
   function foreignRefreshNow(ws, entry) {
     if (foreignRefresh.get(ws.id) !== entry) return;
     if (!isActiveWs(ws) || (typeof Workstreams !== 'undefined' && Workstreams.get(ws.id) !== ws)) { foreignRefresh.delete(ws.id); return; }   // left it: its open merges
     if (foreignRefreshBlocked(ws)) {
-      if (Date.now() - entry.since > FOREIGN_WAIT_MS) { foreignRefresh.delete(ws.id); return; }
+      if (Date.now() - entry.since > FOREIGN_WAIT_MS) { foreignRefresh.delete(ws.id); return; } if (!entry.asked) { entry.asked = true; restoreTaskQuestion(ws, true); }   // answered elsewhere: nothing to wait for
       entry.timer = setTimeout(() => foreignRefreshNow(ws, entry), FOREIGN_RETRY_MS);
       return;
     }
     foreignRefresh.delete(ws.id);
     noteContinuity(ws, 'history-foreign-refresh');
-    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false); } catch (_) { /* a failed read changes nothing: the next open merges */ }
+    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
   }
   /* THE READER STAYS PUT through a repaint (the clamp rule: hold room BEFORE the shrink). Clearing the transcript makes it shorter, and
      any layout read in that moment clamps the scroll offset; so the transcript's whole height is held as bottom padding first, the
@@ -2617,17 +2589,17 @@ const Chat = (() => {
     return out;
   }
 
-  async function restoreTaskQuestion(ws) {
-    if (!ws || !ws.id) return;
-    const id = String(ws.id), key = 'stream:' + id;
+  async function restoreTaskQuestion(ws, retireOnly) {   // retireOnly: a question on screen that was answered elsewhere leaves, none is put up
+    const id = String(ws && ws.id || ''), key = 'stream:' + id, standing = () => pendingTaskQuestion && pendingTaskQuestion.streamId === id && pendingTaskQuestion.rows.some(r => r.isConnected) ? pendingTaskQuestion : null; if (!id || (retireOnly && !standing())) return;
     try {
       const r = await fetch('/api/task-briefs?key=' + encodeURIComponent(key) + '&status=clarifying&limit=1', { cache: 'no-store', signal: U.timeoutSignal(15000) });
       if (!r.ok) return;
       const j = await r.json();
       if (!activeWs || activeWs.id !== id || isBusy()) return;
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
-      const q = b && Array.isArray(b.questions) && b.questions[b.questions.length - 1];
-      if (q && !q.answer && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation')) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
+      const q = b && Array.isArray(b.questions) && b.questions.find(x => x && !x.answer), open = q && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation'), old = standing();   // the FIRST open one: the station files the answer there
+      if (!open && typeof Composer !== 'undefined') Composer.answering(id, '', ''); if (old && !(open && old.question === q.text)) { for (const r of old.rows) { activeChoiceRows.delete(r); r.remove(); } pendingTaskQuestion = null; }
+      if (open && !retireOnly && !standing() && !(typeof RemoteSessions !== 'undefined' && await RemoteSessions.asking(id)) && activeWs && activeWs.id === id && !isBusy() && !standing()) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
       return !!(j && Array.isArray(j.briefs));
     } catch (_) { return false; }
   }
@@ -3036,6 +3008,7 @@ const Chat = (() => {
     maybeEmptyState();   // the desk prompt can be the empty stream's only content; restore its normal starter state
     return true;
   }
+  function deskChips(r) { return !!r.classList && r.classList.contains('comms-desk-prompt'); }   // no question a redraw would lose: it is derived from the floor, and holdAsked puts it back
   function maybeDeskPrompt() {
     if (!log || interview || !activeWs || isBusy()) return;
     const id = activeWs.agentId || 'agent';
@@ -3048,7 +3021,7 @@ const Chat = (() => {
     // owed, so the next open of this chat says so again (it stops for good the moment the desk exists).
     const chips = choices([{ label: '▤ PLACE ITS DESK', value: 'desk' }, { label: 'later', value: 'later', skip: true }], item => {
       if (item && item.value === 'desk' && App.openDeskPlacement) { prompt.d.dataset.placing = '1'; App.openDeskPlacement(id); }
-    });
+    }, { beside: true });
     if (chips) chips.classList.add('comms-desk-prompt');
   }
 
@@ -3244,13 +3217,17 @@ const Chat = (() => {
   function renderUserAttachments(rowEl, atts) {
     const aid = attachAgentId();
     const view = document.createElement('div'); view.className = 'chat-attach-view';
+    const fileChip = (rel, name) => {
+      const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name; wireFileOpen(chip, rel, aid);
+      chip.append(glyphSpan(SVG_FILE), document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));   // themed file glyph, not 📄
+      return chip;
+    };
     for (const att of atts) {
-      const a = att || {};
-      const name = String(a.name || 'file');
+      const a = att || {}, name = String(a.name || 'file');
       const rel = String(a.path || '');
       if (!rel) continue;
       if (a.kind === 'image') {
-        const link = document.createElement('a'); link.className = 'thumb'; link.title = name;
+        const link = document.createElement('a'); link.className = 'thumb loading'; link.title = name;   // an empty frame until the picture is here
         wireLightbox(link, rel, aid, name);   // click enlarges in-app (Esc / click-out / × to leave)
         const img = document.createElement('img'); img.loading = 'lazy'; img.alt = name;
         link.appendChild(img); view.appendChild(link);
@@ -3260,16 +3237,10 @@ const Chat = (() => {
         fileBlobUrl(rel, aid).then(u => {
           img.src = u;
           const free = () => { try { URL.revokeObjectURL(u); } catch (_) {} };
-          img.addEventListener('load', free, { once: true });
-          img.addEventListener('error', free, { once: true });
-        }).catch(() => {});
-      } else {
-        const chip = document.createElement('a'); chip.className = 'filechip'; chip.title = name;
-        wireFileOpen(chip, rel, aid);
-        chip.appendChild(glyphSpan(SVG_FILE));   // themed file glyph, not 📄
-        chip.appendChild(document.createTextNode(' ' + (name.split(/[\\/]/).pop() || name)));
-        view.appendChild(chip);
-      }
+          img.addEventListener('load', () => { free(); link.classList.remove('loading'); }, { once: true });
+          img.addEventListener('error', () => { free(); link.replaceWith(fileChip(rel, name)); }, { once: true });
+        }).catch(() => link.replaceWith(fileChip(rel, name)));   // it cannot be shown: its file stands there instead
+      } else view.appendChild(fileChip(rel, name));
     }
     if (view.childNodes.length) rowEl.appendChild(view);
   }
@@ -3663,23 +3634,23 @@ const Chat = (() => {
     const text = (c, sel) => { const n = c.querySelector(sel); return n ? n.textContent : ''; };
     const live = chips.filter(c => c.classList.contains('pending')).pop();
     const errs = chips.filter(c => c.classList.contains('err')).length;
-    const missing = chips.filter(c => c.classList.contains('unconfirmed')).length;
-    // a burst where SOME steps failed finished all the same: a plain check, and the stat says how many failed. Only a burst
-    // where every step failed wears the red ✗ (an agent probing for a missing file is ordinary work, not an alarm)
+    const missing = chips.filter(c => c.classList.contains('unconfirmed')).length, all = n => (n === chips.length ? '' : n + ' '), oks = chips.filter(c => c.classList.contains('ok'));   // NEVER A TICK OVER WORK NOT DONE (12-24): a held or denied call did not run. One made again further down is that later call's
+    const held = chips.filter((c, i) => c.classList.contains('held') && !oks.some(o => chips.indexOf(o) > i && o.dataset.tool === c.dataset.tool && text(o, '.tc-args') === text(c, '.tc-args'))).length, denied = chips.filter(c => c.classList.contains('denied')).length;
+    // SOME steps failed: a plain check, and the stat says how many. Only a burst where every step failed wears the red ✗ (probing for a missing file is ordinary work)
     const allFailed = !live && errs === chips.length;
     sum.classList.toggle('pending', !!live); sum.classList.toggle('err', allFailed); sum.classList.toggle('mixed', !live && errs > 0 && !allFailed);
-    sum.classList.toggle('ok', !live && !errs && !missing);
-    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : missing ? '–' : '✓';
+    sum.classList.toggle('ok', !live && !errs && !missing && !held && !denied);
+    sum.querySelector('.tr-glyph').textContent = live ? '▸' : allFailed ? '✗' : missing || !oks.length ? '–' : '✓';
     let names = '', stat = '', count = chips.length + ' steps';
     if (live) {
       names = text(live, '.tc-name') + (text(live, '.tc-args') ? ' ' + text(live, '.tc-args') : '');
       stat = text(live, '.tc-stat');   // a browser call's "Waiting for browser session…" still shows while the rail is folded
     } else {
-      const seen = [], ran = typeof ToolWords !== 'undefined' ? ToolWords.tally(chips.filter(c => c.classList.contains('ok')).map(c => c.dataset.tool || '')) : '';
+      const seen = [], ran = typeof ToolWords !== 'undefined' ? ToolWords.tally(oks.map(c => c.dataset.tool || '')) : '';
       for (const c of chips) { const n = text(c, '.tc-name'); if (n && seen.indexOf(n) < 0) seen.push(n); }
       names = ran || seen.join(', '); if (ran) count = '';   // "Read 2 files, listed 1 folder" says its own count
       const ms = chips.reduce((t, c) => t + (Number(c.dataset && c.dataset.ms) || 0), 0);
-      stat = [errs && errs + ' failed', missing && missing + ' unconfirmed'].filter(Boolean).join(' · ') || (ms ? fmtMs(ms) : '');
+      stat = [errs && errs + ' failed', held && all(held) + 'not run yet', denied && all(denied) + 'denied', missing && missing + ' unconfirmed'].filter(Boolean).join(' · ') || (ms ? fmtMs(ms) : '');
     }
     sum.querySelector('.tr-count').textContent = count;
     sum.querySelector('.tr-names').textContent = names;
@@ -4216,7 +4187,7 @@ const Chat = (() => {
     const head = document.createElement('div'); head.className = 'recap-line recap-head';
     // a 'done' row that did not SUCCEED is worded by its outcome ("◈ ended: the reply was cut short"), never "◈ ended: done"
     const fileNote = done && realArts.length ? (' · ' + realArts.length + (realArts.length === 1 ? ' file' : ' files')) : (entry.title ? ' — ' + brief(entry.title) : '');
-    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason)) + fileNote;
+    head.textContent = (done ? '◈ delivered' : '◈ ended: ' + (oc && entry.reason === 'done' ? RunOutcome.line(oc) : entry.reason === 'cancelled' ? 'stopped' : entry.reason)) + fileNote;
     r.body.appendChild(head);
     for (const a of primary.slice(0, RECAP_MAX_ROWS)) r.body.appendChild(recapArtifactLine(a, agentId, runId));
     if (primary.length > RECAP_MAX_ROWS) { const more = document.createElement('div'); more.className = 'recap-line'; more.textContent = '… +' + (primary.length - RECAP_MAX_ROWS) + ' more'; r.body.appendChild(more); }
@@ -4325,7 +4296,7 @@ const Chat = (() => {
       const oc = typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(entry) : null;
       hydrateRunTelemetry(ws, entry, runId);                            // clean runs still expose persisted lead + worker facts
       const arts = Array.isArray(entry.artifacts) ? entry.artifacts : [];   // a legacy row fails open to []
-      if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked') : entry.reason === 'done')) return;
+      if (!arts.length && (oc ? (oc.ok || oc.outcome === 'asked' || oc.outcome === 'stopped') : entry.reason === 'done')) return;   // a stop with no files: the run's own footer said it, with TRY AGAIN (12-24: said four times)
       if (!isActiveWs(ws)) return;   // the work-log register renders on the on-screen stream only, same as tool lines
       if (oc && oc.ok && arts.length === 1 && arts[0].kind === 'file' && deliverableAlreadyShown(runId, arts[0].path) && savedOnce(arts[0])) return;   // ONE FILE: its row above says it
       // POST-RUN DEDUPE: the recap card is the run's ledger; the line above keeps its label (■ RUN COMPLETE)
@@ -4531,7 +4502,7 @@ const Chat = (() => {
     // A GOAL LOOP (rc walk 10-14: the card read "use loop create: Write and refine…"): what it repeats toward, in words
     if (/^loop[._]create$/.test(t)) {
       const o = requestArgs(ev.argsSummary) || {}, what = [o.objective, o.name].find(v => typeof v === 'string' && v.trim());
-      return 'start a goal loop' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
+      return 'start a goal' + (typeof o.agentId === 'string' && o.agentId.trim() ? ' for ' + ((typeof App !== 'undefined' && App.agentName && App.agentName(o.agentId)) || o.agentId) : '') + (what ? ': ' + glance(what, 90) : '');
     }
     // THE STATION BUILDER (2026-09-29): the card IS the plan — what gets built, where, who works each step. The sidecar
     // sends the plan's own summary (its dry run on a copy of the station), never the model's words.
@@ -4579,10 +4550,10 @@ const Chat = (() => {
   /* While the open conversation waits on exactly ONE question from its lead, a composer send answers it.
      promptId -> { wsId, answer(text) -> Promise<bool> } — registered by clarifyRow, removed once answered. */
   const askAnswerers = new Map();
-  function pendingAskFor(ws) {
+  function pendingAskFor(ws, idle) {   // idle: no run here, so only the question another window's run waits on
     if (!ws) return null;
     const live = [];
-    for (const [id, a] of askAnswerers) { if (a.wsId === ws.id && !(a.isDone && a.isDone())) live.push(id); else if (a.isDone && a.isDone()) askAnswerers.delete(id); }
+    for (const [id, a] of askAnswerers) { if (a.wsId === ws.id && (!idle || a.elsewhere) && !(a.isDone && a.isDone())) live.push(id); else if (a.isDone && a.isDone()) askAnswerers.delete(id); }
     return live.length === 1 ? askAnswerers.get(live[0]) : null;
   }
   async function answerPendingAsk(ws, text) {
@@ -4601,8 +4572,8 @@ const Chat = (() => {
       // the ask's own run id first, like the choice and approval cards: a background worker's question outlives the reply that started it
       const rid=p.runId || (ws && Channels.runIdOf(ws.id));
       let answeredHere=false;
-      const tc=TaskConversation.mount(r.body,Object.assign({},q,{asker:askerName(p,ws)}),async text=>{
-        const result=await Harness.consentAnswer(rid,p.promptId,text,true);
+      const tc=TaskConversation.mount(r.body,Object.assign({},q,{asker:askerName(p,ws),chat:ws&&ws.id}),async text=>{
+        const result=await Harness.consentAnswer(rid,p.promptId,text,true,p.background===true?'window':'');
         if(!result || !result.ok)return false;
         answeredHere=true;
         // the question is answered: say so on the bus like the approval card does, or the CREW card and the world pose stay "needs your OK"
@@ -4616,7 +4587,7 @@ const Chat = (() => {
       });
       // a worker's question is answered on its own row; the lead's is answerable from the composer
       if(ws && p.promptId && !p.workerStreamId && tc && typeof tc.submit==='function')
-        askAnswerers.set(String(p.promptId),{wsId:ws.id,answer:tc.submit,isDone:tc.isDone});
+        askAnswerers.set(String(p.promptId),{wsId:ws.id,elsewhere:p.background===true,answer:tc.submit,isDone:tc.isDone});
       // answered from the phone, timed out, or the run stopped: the card says so, stops taking input, and the follow resumes
       if(typeof U!=='undefined'&&U.bus&&U.bus.on&&U.bus.off){
         const onElsewhere=(resp)=>{
@@ -4626,7 +4597,7 @@ const Chat = (() => {
           if(answeredHere){releaseCard(r.d);return;}
           if(ws&&typeof Channels!=='undefined')Channels.clearPending(ws.id,Date.now(),p.promptId);
           if(isActiveWs(ws))renderPresence();
-          if(tc&&tc.settle)tc.settle(resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp));
+          if(tc&&tc.settle)tc.settle(resp.gone?'No longer waiting on you':resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp),resp.stopped||resp.expired);
           releaseCard(r.d);syncStatus();
         };
         U.bus.on('permission.response',onElsewhere);
@@ -4659,7 +4630,7 @@ const Chat = (() => {
     const isStar = (opt) => starred.indexOf(opt) >= 0;
     // one plain line on how to answer, and what the ★ is (a grounded ★ states its real count); it goes once answered
     const hint = document.createElement('div'); hint.className = 'cq-hint';
-    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer.')
+    const howTo = ((q.multiSelect === true && (q.options || []).length > 1) ? 'Pick all that apply, then confirm.' : 'Tap an answer, or type your own below.')
       + (useGrounded ? (gOpts.length > 1 ? ' ★ are your usual picks (chosen ' + gCount + '+ times before).' : ' ★ is your usual pick (chosen ' + gCount + ' times before).')
         : starred.length ? ' ★ is ' + askedBy + '\'s suggestion.' : '');
     hint.textContent = howTo;
@@ -4682,7 +4653,7 @@ const Chat = (() => {
       if (key) key.classList.add('sel'); hint.textContent = 'Sending your answer…';
       const rid = p.runId || ((ws && typeof Channels !== 'undefined') ? Channels.runIdOf(ws.id) : null);
       try {
-        const result = await Harness.consentAnswer(rid, p.promptId, text, true);
+        const result = await Harness.consentAnswer(rid, p.promptId, text, true, p.background === true ? 'window' : '');
         if (!(result && result.ok)) throw new Error('The station did not confirm your answer. Please try again.');
       } catch (e) {
         submitting = false;
@@ -4707,7 +4678,7 @@ const Chat = (() => {
       syncStatus();
       return true;
     }
-    if (ws && p.promptId && !p.workerStreamId) askAnswerers.set(String(p.promptId), { wsId: ws.id, answer: (text) => answer(text, '✓ ' + glance(text, 60)), isDone: () => decided });
+    if (ws && p.promptId && !p.workerStreamId) askAnswerers.set(String(p.promptId), { wsId: ws.id, elsewhere: p.background === true, answer: (text) => answer(text, '✓ ' + glance(text, 60)), isDone: () => decided });
     const opts = Array.isArray(q.options) ? q.options.slice(0, 6) : [];
     if (q.multiSelect === true && opts.length > 1) {
       // NON-EXCLUSIVE options: chips toggle, a confirm chip fires. The answer is the Commander's picks
@@ -4778,7 +4749,7 @@ const Chat = (() => {
         btns.remove(); hint.remove(); releaseCard(r.d);
         const tag = document.createElement('span');
         tag.className = 'consent-result' + (resp.decision === 'deny' ? ' err' : '');
-        tag.textContent = resp.stopped ? '■ ' + askerName(p, ws) + ' stopped before an answer' : resp.expired ? '✕ no answer in time — the agent used its judgment' : resp.decision === 'deny' ? '✕ declined' + settledWhere(resp) : '✓ answered' + settledWhere(resp);
+        tag.textContent = resp.gone ? '■ no longer waiting on you' : resp.stopped ? '■ ' + askerName(p, ws) + ' stopped before an answer' : resp.expired ? '✕ no answer in time — the agent used its judgment' : resp.decision === 'deny' ? '✕ declined' + settledWhere(resp) : '✓ answered' + settledWhere(resp);
         r.body.appendChild(tag); if (why) r.body.appendChild(why);
         syncStatus();
       };
@@ -5195,17 +5166,17 @@ const Chat = (() => {
      just before that answer landed. */
   const reannounced = new Set();
   function reconcileBackgroundAsks(snap) {
+    if (typeof RemoteSessions !== 'undefined') RemoteSessions.seen(snap);   // (the same snapshot says whether another window's run in this chat is over)
     if (!snap || !Array.isArray(snap.prompts) || typeof Channels === 'undefined' || !Channels.allPending) return;
-    const open = new Set();
-    let filedLate = 0;
+    const open = new Set(); let filedLate = 0;
     for (const row of snap.prompts) {
-      if (!row || row.background !== true || !row.promptId) continue;
+      if (!row || !row.promptId || (row.background !== true && !(typeof RemoteSessions !== 'undefined' && RemoteSessions.asks(row)))) continue;   // …and the question a run of another window waits on
       const id = String(row.promptId);
       open.add(id);
       if (settledPromptNotices.has(id) || Channels.allPending().some(x => x.p && String(x.p.promptId) === id)) continue;
       const ev = { promptId: row.promptId, agentId: row.leadAgentId || 'agent', tool: row.tool, scope: row.scope, argsSummary: row.argsSummary || '',
-        workerAgentId: row.workerAgentId || '', workerRunId: row.workerRunId || '', workerStreamId: row.workerStreamId || '', askedAt: row.askedAt || Date.now(),
-        background: true, runId: row.runId, streamId: row.streamId || '' };
+        workerAgentId: row.workerAgentId || '', workerRunId: row.workerRunId || '', workerStreamId: row.workerStreamId || '', askedAt: row.askedAt || (row.background === true ? Date.now() : Number(snap.ts)),
+        background: true, runId: row.runId, streamId: row.streamId || '' }; if (row.background !== true) announcedPrompt(row.promptId, { id: row.streamId });   // asked in another window: listed here, no second notice
       if (row.exactCommand === true) ev.exactCommand = true;
       if (row.tooLongForSession === true) ev.tooLongForSession = true;
       if (row.outsideContent === true) { ev.outsideContent = true; if (row.outsideSource) ev.outsideSource = row.outsideSource; }
@@ -5218,10 +5189,10 @@ const Chat = (() => {
     const asOf = Number(snap.ts) || 0;
     let withdrawn = 0;
     for (const { wsId, p } of Channels.allPending()) {
-      if (!p || p.background !== true || open.has(String(p.promptId)) || !asOf || !(Number(p.askedAt) < asOf - 5000)) continue;
+      if (!p || p.background !== true || open.has(String(p.promptId)) || !asOf || !(Number(p.askedAt) < asOf - (p.workerAgentId ? 5000 : 0))) continue;   // (another window's question is only known from an earlier list: a later one without it settles it)
       Channels.clearPending(wsId, Date.now(), p.promptId);
       settlePromptNotice(wsId, p.promptId);
-      retireConsentCard(p.promptId, '■ no longer waiting on you');
+      retireConsentCard(p.promptId, '■ no longer waiting on you'); if (p.tool === 'brief.ask' && typeof U !== 'undefined' && U.bus) U.bus.emit('permission.response', { promptId: p.promptId, decision: 'deny', stopped: true, gone: true });   // a question's card too
       withdrawn++;
     }
     if (!withdrawn && !filedLate) return;
@@ -5767,7 +5738,7 @@ const Chat = (() => {
         // (the same SLAG rule the away digest applies).
         const clean = !!(j.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(j.delivered).ok : j.delivered.reason === 'done'));   // SUCCEEDED (typed-outcomes)
         let folded = false;
-        if (clean) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = ReturnStore.foldRow(j.delivered); } catch (_) {} }
+        if (clean) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = ReturnStore.foldRow(j.delivered, j.totalUsd); } catch (_) {} }
         const whoId = (j.delivered && j.delivered.agentId) || j.agentId || 'agent';
         // the agent's NAME, not its internal id (the seeded hero's id is literally "agent")
         const whoRec = (typeof App !== 'undefined' && App.agents) ? (App.agents() || []).find(a => a && a.id === whoId) : null;
@@ -5828,7 +5799,7 @@ const Chat = (() => {
     // SESSION PIN: render only while the card's OWN delivery session is on screen. Switched away → just
     // stop (no retry) — chat.js load() re-fires WorkshopStore.presentFor when the Commander comes back.
     const inOwnSession = () => !opts.sessionId || !!(activeWs && activeWs.id === opts.sessionId);
-    if (!inOwnSession()) return;
+    if (!inOwnSession() || (opts.decided && opts.decided())) return;   // decided meanwhile: no card
     const blocked = isBusy() || interview || activeTurnin || activeNudge || taskQuestionLive()
       || (typeof Onboarding !== 'undefined' && Onboarding.isRunning && Onboarding.isRunning())
       || (typeof Intake !== 'undefined' && Intake.isRunning && Intake.isRunning())
@@ -6100,7 +6071,7 @@ const Chat = (() => {
       noteFold.addEventListener('toggle', () => { if (noteFold.open) { autoscroll(); try { msgInput.focus({ preventScroll: true }); } catch (_) {} } });
     }
 
-    let settled = false;
+    let settled = false; r.d.decided = (label, isDeny, destPath) => settle(label, isDeny, destPath);   // decided elsewhere (Files & reviews, another window): workshopstore.js
     // settle: flash the outcome on the card, then the card leaves and ONE honest line stays in the feed.
     // destPath (when the decision landed files) adds copy-path / reveal-folder chips to that line — the old
     // flow stranded the user with a long un-clickable path (2026-07-15 UX audit).
@@ -6621,11 +6592,11 @@ const Chat = (() => {
     noteAskLanding();   // …and an offer panel over COMMS steps aside, so the question's answer chips are never under it
     clearNudge();   // the question CLAIMS the moment: a live gentle nudge leaves whole (prompt + chips) — its chip
                     // row would be wiped by choices() below anyway, and a stuck activeNudge would mute beats forever
-    pendingTaskQuestion = Object.assign({}, tq, { streamId: activeWs && activeWs.id });
+    const rows = []; pendingTaskQuestion = Object.assign({}, tq, { streamId: activeWs && activeWs.id, rows });   // rows: in no history, so a redraw puts them back (holdAsked)
     if(tq.mode==='conversation' && typeof TaskConversation!=='undefined') {
       clearChoices(); // Retire a stale retry action: the next user input answers this saved question.
-      const ws=activeWs, r=row('agent');r.d.classList.add('nudge');
-      TaskConversation.mount(r.body,tq,async text=>{
+      const ws=activeWs, r=row('agent');r.d.classList.add('nudge');rows.push(r.d);
+      TaskConversation.mount(r.body,Object.assign({chat:ws&&ws.id},tq),async text=>{
         if(!isActiveWs(ws) || isBusy())return false;
         // send() routes this whole answer back into the same durable brief.
         send(text);vanish(r.d);return true;
@@ -6657,7 +6628,7 @@ const Chat = (() => {
     const isMulti = tq.multiSelect === true;
     if (isMulti) items.push({ label: '✔ confirm picks', value: '', confirm: true });
     items.push({ label: 'use your judgment', value: '', skip: true });
-    const q = row('agent'); q.d.classList.add('nudge');
+    const q = row('agent'); q.d.classList.add('nudge'); rows.push(q.d);
     q.body.textContent = '⌖ ' + tq.question;
     const marked = items.some(it => it.suggested);
     const why = marked ? (useGrounded
@@ -6683,7 +6654,7 @@ const Chat = (() => {
     q.body.appendChild(hint);
     taskQuestionDoor(q.body, tq.runId);
     autoscroll();
-    choices(items, item => {
+    const keys = choices(items, item => {
       vanish(q.d);
       const ans = (item && item.confirm) ? (item.values || []).join(', ')
         : (item && !item.skip) ? String(item.value || '').trim() : '';
@@ -6691,7 +6662,7 @@ const Chat = (() => {
         ? TaskIntent.answerMessage(tq.question, ans)
         : (ans || 'Use your judgment and continue the original task.');
       if (!isBusy()) send(msg, { taskAction: 'answer' }); else echoUser(msg);
-    }, { multi: isMulti });
+    }, { multi: isMulti }); if (keys) rows.push(keys);
   }
 
   // TASTE EXTRACTION (announce-and-act): the model settled its Task Brief mid-run — surface its READ
@@ -7643,7 +7614,7 @@ const Chat = (() => {
       followedUp.add(runId);
       clearNudge();
       const r = row('agent'); r.d.classList.add('nudge');
-      r.body.textContent = (verdict === 'miss' ? '▼ what missed?' : '◆ what would have made it a hit?') + ' — feedback for run ' + runId + '. One tap updates the briefing for future runs.';
+      r.body.textContent = (verdict === 'miss' ? '▼ what missed?' : '◆ what would have made it a hit?') + ' One tap and your agents know it next time.';
       autoscroll();
       const meta = runMeta(runId);
       const choiceRow = choices(VerdictFollowup.chips(verdict), item => {
@@ -8009,7 +7980,7 @@ const Chat = (() => {
   let bgExitWired = false;
   function wireBgExit() {
     if (bgExitWired || typeof U === 'undefined' || !U.bus) return;
-    bgExitWired = true;
+    bgExitWired = true;   U.bus.on('station.halted', holdWaiting);
     U.bus.on('shell.bg.exit', p => {
       try {
         if (!p || !p.bgId || !log) return;
@@ -8851,9 +8822,9 @@ const Chat = (() => {
       // TIMESTAMP TRUTH (P0): pass the turn's STORED real time (m.ts), or `false` when a legacy turn carries none —
       // never `true` here (that would re-stamp replayed history with the current clock, the fabrication we're killing).
       const stamp = (m && m.ts != null) ? m.ts : false;
-      // the station's own row for a note the run read (turn identity, commit 10; a reload, a wiped cache, another device): the same
-      // mid-run Commander row the live stream drew, from the row alone. Its text is the note; the wire marker is only ever a prefix.
-      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
+      // the station's own row for a note the run read (a reload, a wiped cache, another device): the same
+      // mid-run Commander row the live stream drew, from the row alone. Its wire holds what was typed.
+      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(SteeringMessage.decode(m.steeringWire) ? m.steeringWire : m.content, stamp); continue; }
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
         const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // sent by the station: never the Commander's words
@@ -9103,7 +9074,7 @@ const Chat = (() => {
   // catch keeps what already streamed instead of logging an error, and take that stream's type-ahead queue off the
   // belt — a deliberate stop means "I'm taking over", not "now run my backlog" — and back into the box (restoreQueued).
   function stopActive(how) {
-    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') return GroupChat.stop();
+    if (activeWs?.conversationMode === 'group' && typeof GroupChat !== 'undefined') { restoreQueued(activeWs.id); return GroupChat.stop(); }
     // /loop: Stop ends the interval watcher too, or the next tick fires a run the user just said they didn't
     // want. Checked BEFORE the isBusy() guard on purpose — a loop is usually WAITING between ticks when you
     // reach for Stop, and an idle-but-armed loop must still be stoppable. Worded "you stopped it" rather than
@@ -9162,9 +9133,8 @@ const Chat = (() => {
      auto-sends behind your back), but the words go back into the message box, ahead of whatever is typed there, unsent,
      and one line says so — the same "give the typed text back" a refused /skill command does. */
   function restoreQueued(id, only) {
-    const all = queued.get(id) || [];
-    const arr = only ? [only] : all;
-    const rest = only ? all.filter(e => e !== only) : [];
+    const all = queued.get(id) || [], arr = (only ? [only] : all).filter(e => !(e && e.going));   // (one already on its way to a group stays)
+    const rest = all.filter(e => !arr.includes(e));
     rest.length ? queued.set(id, rest) : queued.delete(id);
     renderQueued();
     if (!arr.length || !input) return;
@@ -9178,7 +9148,8 @@ const Chat = (() => {
       return qAtts(e).map(ref => ({ name: ref.name, kind: ref.kind, localUrl: null, status: 'ready', ref }));
     });
     if (back.length) { pendingAtts = back.concat(pendingAtts); renderAttachStrip(); }
-    localLine(arr.length === 1 ? 'Your queued message was not sent — it is back in the message box.'
+    const last = arr[arr.length - 1]; if (last && last.to && !typed) GroupChat.reaim(id, last.to, input.value);   // …and whom of the group it was for
+    sayHere(arr.length === 1 ? 'Your queued message was not sent — it is back in the message box.'
       : 'Your ' + arr.length + ' queued messages were not sent — they are back in the message box.');
   }
   /* A STOPPED RUN'S ASKS LEAVE EVERY SURFACE (live walk 2026-10-14). The station denies a killed run's open prompts, but the
@@ -9247,13 +9218,22 @@ const Chat = (() => {
   function qAtts(e) { return (e && typeof e === 'object' && Array.isArray(e.atts)) ? e.atts : []; }
   function qFiles(e) { return (e && e.uploads) || qAtts(e); }
   // heard: the text itself is still being heard too (voice.js finishTake). ask = the question that was waiting when it was entered.
-  function holdForUploads(ws, text, files, heard) {
+  // group: it is for a group. = GroupChat.order, what it was entered with; or the promise of one for the group its words ask for (null: that could not be made)
+  function holdForUploads(ws, text, files, heard, group) {
     const id = ws.id;
     const entry = { text: text || '', atts: [], uploads: files };
+    if (group) Object.assign(entry, { group: true, order: group.then ? null : group, to: group.to });
     if (heard) Object.assign(entry, { heard: true, hearing: true, ask: !files.length && pendingAskFor(ws) });
     const arr = queued.get(id) || []; arr.push(entry); queued.set(id, arr);
     renderQueued();
     if (typeof SFX !== 'undefined' && SFX.press) SFX.press();
+    if (group && group.then) group.then(order => {
+      if (!entry.uploads) return;   // taken back meanwhile
+      if (!order) { backInBox(id, entry); return afterQueueMove(id); }   // the group said why
+      entry.order = order;   // from General it is another chat: the message waits there now, and ↑ brings it back there
+      if (order.id !== id) { recordSent(entry.text, order.id); unqueue(id, entry); queued.set(order.id, (queued.get(order.id) || []).concat([entry])); renderQueued(); afterQueueMove(id); }
+      sendWaiting(order.id);
+    });
     Promise.allSettled(files.map(f => f.p)).then(() => { if (!entry.hearing) uploadsSettled(ws, entry); });
     if (heard) heard.when(words => {
       entry.hearing = false;
@@ -9270,21 +9250,37 @@ const Chat = (() => {
   function uploadsSettled(ws, entry) {
     const files = entry.uploads;
     if (!files) return;   // it already went back to the composer, or was cancelled
-    const id = ws.id;
+    const id = ws.id, arr = queued.get(id) || [], at = arr.indexOf(entry);
+    if (entry.group) return entry.order && sendWaiting(entry.order.id);
+    if (at >= 0 && files.some(f => f.status === 'error')) { backInBox(id, entry); return afterQueueMove(id); }
     entry.uploads = null;
     entry.atts = files.filter(f => f.status === 'ready' && f.ref).map(f => f.ref);
     for (const f of files) { if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } }
-    const arr = queued.get(id) || [], at = arr.indexOf(entry);
     if (at < 0) return;   // the queue was cleared around it (a session re-entry): it is not going, so it spends no hand-off and drains nothing
     if (entry.heard && sendHeard(ws, entry)) return;
-    if (!entry.atts.length) {
-      // no file survived (each failure already said so): words are plain queued words again, send now key and all; no words, nothing to send
-      if (entry.text) arr[at] = entry.text; else arr.splice(at, 1);
-      if (!arr.length) queued.delete(id);
-    }
+    if (!entry.atts.length) arr[at] = entry.text;   // dictated, and no file with it: plain queued words, send now key and all
     // its files are settled, so it counts as typed from here, as a busy Enter does: a typed task completes a pending first-task hand-off. At Enter it could still be taken back, or lost to a reload
     if (entry.text) typedTaskCompletesHandoff(entry.text, ws);
     renderQueued();
+    afterQueueMove(id);
+  }
+  // a waiting message that does not go is back in its chat's box: the words, the files, and whom of a group it was for
+  function backInBox(id, entry, unsure) {
+    const files = entry.uploads, why = Composer.missing(files), alone = Composer.isEmpty(id);
+    entry.uploads = null; unqueue(id, entry); Composer.back(id, entry.text, files, unsure);
+    if (entry.to && alone) GroupChat.reaim(id, entry.to, entry.text);
+    if (why && activeWs && activeWs.id === id) sayHere(why);
+  }
+  /* A GROUP'S WAITING MESSAGES go in the order they were entered, each once the group is there, its files are uploaded and its last words are
+     heard: to the chat and the agents it was entered for, whatever is on screen by then. It stands above the box until the station has it. */
+  async function sendWaiting(id) {
+    const e = (queued.get(id) || []).find(x => x && x.group), files = e && e.uploads;
+    if (!files || e.going || e.hearing || !e.order || files.some(f => f.status === 'uploading')) return;
+    const whole = !files.some(f => f.status === 'error');
+    e.going = whole; renderQueued(); if (e.heard) recordSent(e.text, id);
+    const sent = whole && await GroupChat.sendText(e.text, { order: e.order, attachments: files.map(f => f.ref), attachmentAgent: e.order.agentId });
+    if (!sent) backInBox(id, e, whole && GroupChat.unsure(id));
+    else { unqueue(id, e); for (const f of files) if (f.localUrl) { try { URL.revokeObjectURL(f.localUrl); } catch (_) {} } typedTaskCompletesHandoff(e.text, Workstreams.get(id)); }
     afterQueueMove(id);
   }
   /* A dictated message whose last words are in goes the way the same words typed would: to the group, or as the answer to the
@@ -9302,7 +9298,7 @@ const Chat = (() => {
   }
   // the queue changed with no run ending: it drains, and if that leaves nothing to do, a standing goal the queue was holding up continues
   function afterQueueMove(id) {
-    flushQueued(id);
+    flushQueued(id); sendWaiting(id);
     if (activeWs && activeWs.id === id && !(queued.get(id) || []).length && !isBusy() && typeof GoalLoop !== 'undefined') kickGoal(activeWs);
   }
   function sendOrQueue(text) {
@@ -9313,7 +9309,7 @@ const Chat = (() => {
       Promise.resolve(send(value)).then(sent => { if (sent === false) Composer.back(ws.id, value); });   // the group did not take it (its own line says why)
       return { ok: true, state: 'started', workstreamId: ws.id };
     }
-    const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
+    const busy = isBusy(), liveAnswer = pendingAskFor(activeWs, !busy);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
       const issue = TaskIntent.answerIssue(value);
       if (issue) return { ok: false, state: 'answerTooLong', error: issue };
@@ -9336,6 +9332,8 @@ const Chat = (() => {
     const e = arr[i], files = qFiles(e), n = files.length, photos = files.every(f => f && f.kind === 'image');
     const what = n ? n + (photos ? ' photo' : ' file') + (n === 1 ? '' : 's') : '', back = ' · ✕ takes it back to the message box', its = n ? ' with its ' + what : '';
     if (e && e.hearing) return { next: false, what, tip: 'goes when your last words are worked out' + back };
+    if (e && e.going) return { next: false, what, tip: 'on its way to the group' };
+    if (e && e.group && !files.some(f => f.status === 'uploading')) return { next: false, what, tip: (e.order ? 'goes after the message ahead of it' : 'goes when the group is ready') + back };
     if (e && e.uploads) return { next: false, what, tip: 'goes when its ' + what + (n === 1 ? ' finishes' : ' finish') + ' uploading' + back };
     const busy = isBusy(), full = autoSteerFull.has(id), refused = busy && !full && !!autoSteerWait.get(id) && autoSteerWait.get(id) === Channels.runIdOf(id), later = k => refused || !busy || arr.slice(0, k + 1).some(x => x && x.afterRun);
     if (!later(i)) return { next: false, what, tip: full ? 'waiting for room in the running task' : n ? 'joins the running task' + its : 'waiting for delivery · joins the running task at its next step' };
@@ -9372,7 +9370,7 @@ const Chat = (() => {
         files.appendChild(g); files.appendChild(document.createTextNode((atts.some(f => f.status === 'uploading') ? 'uploading ' : '') + when.what));
         pill.appendChild(files);
       }
-      pill.appendChild(x);
+      if (!(e && e.going)) pill.appendChild(x);
       strip.appendChild(pill);
     });
     /* SENT, NOT READ YET (Andrew 10-26: a SYSTEM line announced every send-now, then the note showed up under the agent's
@@ -9812,22 +9810,22 @@ const Chat = (() => {
       log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus();
     }
   }
-  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the
-  // DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
+  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
   // a run this page did not start (a phone task, a schedule, delegated work) held chat `id` and is over. Of what was typed behind it the station knows what that run read (reconcileSentNow). The rest goes on when the run ended by itself (goOn), and back to the person when it did not.
   function runOver(id, goOn) {
     if (!goOn && (queued.get(id) || []).length) stoppedOutside.add(id);
     if (sentNow.has(id)) { releaseSentNow(id); reconcileSentNow(Workstreams.get(id)); }
     flushQueued(id);
   }
+  function holdWaiting() { for (const [id, all] of [...queued]) { const here = activeWs && activeWs.id === id, groups = all.filter(e => e && e.group); for (const e of groups) if (e.going) e.order.paused = false; else if (!here) backInBox(id, e); if (here && (groups.length || !Channels.isBusy(id))) restoreQueued(id); else if ((queued.get(id) || []).some(e => !(e && e.group))) stoppedOutside.add(id); } }   // E-STOP, from wherever: nothing that waits in any chat goes out after it, not even with no run there to stop (a file still uploading, a paused group a new message would resume). A chat with a run of its own: as that ends
   function flushQueued(id) {   // after a stop from outside the chat the waiting messages go in the message box, once it is on screen
     if (stoppedOutside.has(id)) { if (activeWs && activeWs.id === id) { stoppedOutside.delete(id); restoreQueued(id); } return; }
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
     if (!id || !activeWs || activeWs.id !== id) return;
     if (crewJoining.has(id)) return;   // the chat is becoming a group: a turn sent now would run under the change (the teardown drains when they have joined)
-    // this chat became a group while a message with files waited: nothing here can send it (a kickoff keeps the group busy and its
+    // this chat became a group while a message to its one agent waited: nothing here can send it (a kickoff keeps the group busy and its
     // turns end elsewhere), so its words and files go back to the composer, which sends to the group. Last first, to keep the order.
-    if (activeWs.conversationMode === 'group') (queued.get(id) || []).filter(e => e && !e.uploads && qAtts(e).length).reverse().forEach(e => restoreQueued(id, e));
+    if (activeWs.conversationMode === 'group') (queued.get(id) || []).filter(e => !(e && e.uploads)).reverse().forEach(e => restoreQueued(id, e));
     if (isBusy()) { steerQueued(id); return; }
     if (autoSteerBusy.has(id)) return;
     const arr = queued.get(id); if (!arr || !arr.length) return;
@@ -9908,11 +9906,11 @@ const Chat = (() => {
        current Claude models refuse that outright ("This model does not support assistant message prefill") — every
        Try again failed in ~1.5s with "Provider returned error" (first-hour walk 2026-09-28). */
     const lastUser = h.map(m => m && m.role).lastIndexOf('user');
-    if (lastUser >= 0) h.length = lastUser + 1;
+    if (lastUser >= 0) h.splice(lastUser + 1, h.length, ...h.slice(lastUser + 1).filter(m => m && m.content && (m.stopNote || m.ended)));   // what a Stop cut short stays on screen under its stop line, as the station keeps it (sent no more: TurnMerge.bindStart)
     let text = null;
     for (let i = h.length - 1; i >= 0; i--) { if (h[i].role === 'user') { text = h[i].typedText != null ? h[i].typedText : h[i].content; break; } }
     if (text == null) return localLine('Nothing to retry yet — send a message first.');
-    load(activeWs);                 // re-render the thread cleanly (the popped ⚠ row is gone)
+    load(activeWs); if (typeof retireRetry === 'function') retireRetry();   // re-render the thread cleanly (the popped ⚠ row is gone); the stopped try it still shows offers no second Try again while this one starts
     const userTurn = h.slice().reverse().find(m => m.role === 'user');
     send(text, { retry: true, retryUserRunId: (userTurn && userTurn.sourceRunId) || (userTurn && userTurn.turnId ? undefined : activeWs.runIds[activeWs.runIds.length - 1]) });    // re-run it; the user turn is already present, so don't echo it. A row that names its turn retries by it (send's TurnMerge.sendIds); the last-run guess is only for an older row
   }
@@ -10306,7 +10304,7 @@ const Chat = (() => {
   }
   const FALLBACK_SLASH_COMMANDS = Object.freeze([
     Object.freeze({ name: 'retry', desc: 're-run the last turn', action: 'retry' }),
-    Object.freeze({ name: 'stop', desc: 'interrupt the running turn', action: 'stop' }),
+    Object.freeze({ name: 'stop', desc: 'stop the work in this chat', action: 'stop' }),
     Object.freeze({ name: 'copy', desc: "copy the agent's last reply", action: 'copy' }),
     Object.freeze({ name: 'help', desc: 'list available commands', action: 'help' }),
     Object.freeze({ name: 'new', aliases: ['reset'], desc: 'start a new chat', argsHint: '[title]', action: 'new' }),
@@ -10315,22 +10313,22 @@ const Chat = (() => {
     Object.freeze({ name: 'whoami', desc: 'show the current agent identity', action: 'whoami' }),
     Object.freeze({ name: 'insights', desc: 'usage rollup from the run history', action: 'insights' }),
     Object.freeze({ name: 'branch', aliases: ['fork'], desc: 'fork this conversation into a new chat', argsHint: '[title]', action: 'branch' }),
-    Object.freeze({ name: 'status', desc: 'show current stream and run state', action: 'status' }),
+    Object.freeze({ name: 'status', desc: 'show this chat and what is running in it', action: 'status' }),
     // no local action by design — the sidecar owns the spend ledger (dispatch:'server')
     Object.freeze({ name: 'usage', desc: 'show what you have really spent', action: 'usage' }),
     Object.freeze({ name: 'queue', aliases: ['q'], desc: 'show or add queued follow-up text', argsHint: '[message]', action: 'queue' }),
-    Object.freeze({ name: 'steer', desc: 'steer the running turn (nothing to steer when idle)', argsHint: '<guidance>', action: 'steer' }),
+    Object.freeze({ name: 'steer', desc: 'guide the agent while it works (nothing to guide when idle)', argsHint: '<guidance>', action: 'steer' }),
     Object.freeze({ name: 'undo', desc: 'remove the last local exchange', action: 'undo' }),
     Object.freeze({ name: 'compress', desc: 'show context compaction status', action: 'compress' }),
     Object.freeze({ name: 'title', desc: 'show or rename the current chat', argsHint: '[name]', action: 'title' }),
     Object.freeze({ name: 'resume', aliases: ['sessions', 'switch'], desc: 'list or switch chats', argsHint: '[name|number]', action: 'resume' }),
     Object.freeze({ name: 'save', desc: 'save the current station state', action: 'save' }),
-    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show active agents and running streams', action: 'agents' }),
+    Object.freeze({ name: 'agents', aliases: ['tasks'], desc: 'show your agents and which ones are working', action: 'agents' }),
     Object.freeze({ name: 'background', aliases: ['bg', 'btw'], desc: 'run a prompt in a new background chat', argsHint: '<prompt>', action: 'background' }),
     // /away and /routine are dispatch:'server' commands — the sidecar executes them and returns the text. They
     // are listed here so the palette knows them before the catalog fetch lands; with no sidecar they honestly
     // refuse (runSlash) rather than silently doing nothing.
-    Object.freeze({ name: 'away', aliases: ['build-away', 'buildaway'], desc: 'queue work for this agent to build on its own away shift', argsHint: '[<what to build> | list | on | off | now]', action: 'away' }),
+    Object.freeze({ name: 'away', aliases: ['build-away', 'buildaway'], desc: 'away jobs: what this agent builds on its own while you are away', argsHint: '[<what to build> | list | on | off | now]', action: 'away' }),
     Object.freeze({ name: 'routine', aliases: ['routines'], desc: 'list, create, preview, pause or delete a schedule', argsHint: '[list | add <schedule> | <task> | preview <schedule> | pause N | resume N | rm N]', action: 'routine' }),
     Object.freeze({ name: 'loop', desc: 'repeat a prompt on an interval in this chat', argsHint: '<interval> <prompt> | status | off', action: 'loop' }),
     Object.freeze({ name: 'goal', desc: 'set a goal this session works toward (status/pause/resume/clear)', argsHint: '[text|status|pause|resume|clear]', action: 'goal' }),
@@ -10486,7 +10484,7 @@ const Chat = (() => {
     // This session survives a reload. The door opens the separate, scheduled loops.
     const set = localLine('⊙ goal set for this session only: ' + s.goal + ' (budget ' + s.maxTurns + ' turns). It works while StarNet is open and stays with this session through a reload. Working toward it…');
     if (set && typeof StationUI !== 'undefined' && StationUI.openTerm) {
-      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goal loops:', dest: 'automation:loops' });
+      systemDoor(set, '▸ UNTIL COMPLETE', () => StationUI.openTerm('automation', 'loops'), { cls: 'goal-loops-door', lead: 'Lasting goals:', dest: 'automation:loops' });
     }
     // an untitled session is named from its goal NOW (no-op when it already has a name): the first step may wait on a busy
     // stream or a pending card, and the rail row + COMMS title must never wear the continuation prompt meanwhile
@@ -10781,7 +10779,7 @@ const Chat = (() => {
     if (!activeWs) return localLine('No active chat.');
     const text = String(args || '').trim();
     if (!text) return localLine('Usage: /steer <guidance>');
-    if (text.length > 2000) return localLine('Direction not sent. Shorten it to 2,000 characters.');
+    if (text.length > 2000) { Composer.back(activeWs.id, '/steer ' + text); return localLine('Direction not sent. Shorten it to 2,000 characters.'); }
     const note = 'Steering note for the current task: ' + text, ws = activeWs;
     if (isBusy()) {
       // Address the live run by ID. If unavailable, keep the full instruction in the queue.
@@ -10812,7 +10810,8 @@ const Chat = (() => {
       return steerQueueFallback(note);
     }
     // F3 (2026-07-14 adversarial sweep): with NOTHING running there is nothing to steer: refuse honestly. The old fallthrough send(note) silently minted a FULL model run out of a steering note.
-    localLine('Nothing is running to steer. Start a task first, or /queue <text> to stage it for the next run.');
+    Composer.back(activeWs.id, text);   // …and the words are not lost
+    localLine('Nothing is running to steer, so this was not sent. Your words are back in the message box: send them as a message, or put /queue in front to stage them for the next run.');
   }
   function steerQueueFallback(note, to) {   // to: the chat it was written in, which may not be the one on screen once the station has answered
     const ws = to || activeWs;
@@ -11647,7 +11646,7 @@ const Chat = (() => {
      never a key bigger than the message it belongs to. A run of consecutive system lines never shows the same door twice: the
      key moves down to the newest line that offers it, so it sits under the last thing it answers.
      node = a system row (localLine / systemCard); onOpen = what the key opens; opts.cls = an extra class (automate-door …);
-     opts.lead = a short label in front of the key ("Lasting goal loops:"); opts.dest = where the key goes ('automation:routines').
+     opts.lead = a short label in front of the key ("Lasting goals:"); opts.dest = where the key goes ('automation:routines').
      A door is the SAME door only when it goes to the same place (live walk 10-14: /loop status's key to New schedule and
      /routine's key to Scheduled jobs shared one label, and the label-only match dropped the loop's door): the de-dupe reads
      the destination, never the label alone. */
@@ -11807,7 +11806,7 @@ const Chat = (() => {
     // FIRST-TURN TITLE UPGRADE: is THIS the stream's first user turn (still on its machine-derived placeholder)?
     // Captured BEFORE we push this message, so after the run lands we can replace the truncated first-sentence
     // title with a model-written summary. General is excluded — it stays the untitled chat home.
-    if (pending) pendingTaskQuestion = null;
+    if (pending) { pendingTaskQuestion = null; for (const r of pending.rows || []) { activeChoiceRows.delete(r); r.remove(); } }   // answered, picked or typed: the question and its keys leave
     const firstTurn = (typeof Workstreams !== 'undefined') && ws.id !== Workstreams.generalId()
       && !ws.historyRef && !ws.history.some(m => m && m.role === 'user');   // (a packed history holds earlier turns: this is not the first)
     Channels.begin(ws.id, Date.now());   // stamp the run start so the COMMS elapsed timer counts real wall-clock
@@ -11831,7 +11830,7 @@ const Chat = (() => {
 
     // "YES" TO AN OFFER IS A GO: when the agent's last reply offered to do work ("want me to draft it?") a bare
     // "yes" / "sure" / "do it" is the directive itself — classified as chat it ran tool-less and could only promise.
-    const priorAgentTurn = (() => { for (let i = ws.history.length - 2; i >= 0; i--) { const m = ws.history[i]; if (m && m.role === 'assistant') return typeof m.content === 'string' ? m.content : ''; if (m && m.role === 'user') return ''; } return ''; })();
+    const priorAgentTurn = (() => { for (let i = ws.history.lastIndexOf(retryDirectiveTurn) - 1; i >= 0; i--) { const m = ws.history[i]; if (m && m.role === 'assistant') return typeof m.content === 'string' ? m.content : ''; if (m && m.role === 'user') return ''; } return ''; })();
     const isTask = recoveryResume || !!pending || Classify.isTaskDirective(text, { priorAgentTurn });
     // the WORDS of a "yes" are not the work: the task is the agent's offer it accepted. So an accepted offer runs WITH
     // tools, but never feeds what reads the Commander's own wording (the profile, the recurring-job miner, the intent
@@ -12239,7 +12238,7 @@ const Chat = (() => {
           // other unfinished end "did not finish" (a refusal or an end-only failure read "run stopped"). Review 9.1: the line and the verb read the
           // END word, as the card does — an end-only refusal (reason 'error', stamped 'refused') toasted "run failed: it stopped on an error"
           const endVerb = endReason === 'cancelled' ? 'stopped' : (typeof RunOutcome !== 'undefined' && RunOutcome.ofWord(endWord).outcome === 'failed') ? 'failed' : 'did not finish';
-          if (typeof StationUI !== 'undefined') StationUI.notify(isActiveWs(ws) ? (stoppedBy ? 'stopped by you' : 'run ' + endVerb + ': ' + brief(stopLine || endReason))
+          if (typeof StationUI !== 'undefined' && !(stoppedBy && isActiveWs(ws))) StationUI.notify(isActiveWs(ws) ? 'run ' + endVerb + ': ' + brief(stopLine || endReason)   // your own stop of the chat you read: its card says STOPPED BY YOU
             : whoOf(ws) + ' ' + endVerb + sessionNote(ws) + ' — ' + (endReason === 'budget' ? (unpriced ? 'hit the token ceiling for a model with no price' : subscription ? stopLine : budgetProjected === true ? (budgetCapIsBalance === true ? 'stopped before it would spend the rest of your StarNet balance' : 'stopped before it would pass a spending limit') : budgetCapIsBalance === true ? 'used the rest of your StarNet balance' : 'hit a spending limit') : endReason === 'max_iters' ? 'reached the step limit; say "continue" to keep going' : brief(stopLine || endReason)),
             endReason === 'cancelled' ? '' : 'warn', undefined, isActiveWs(ws) || endReason === 'cancelled' ? undefined : { kind: 'alert', go: { ws: ws.id } });
         // review 9: the run's OUTCOME picks the branch — a question or a limit whose reply the provider also cut says itself (a cut reply is
@@ -12381,7 +12380,7 @@ const Chat = (() => {
       // a THROWN teardown (abort/cancel/disconnect/network drop) means agent.run.end was LOST on the bus, so the
       // crew HUD would stick at WORKING — clear this run's count here. Normal + in-band-error completions deliver
       // run.end (decremented by the bus listener), so we must NOT clear there or a concurrent sibling under-counts.
-      if (typeof StationUI !== 'undefined' && StationUI.clearRunning) StationUI.clearRunning(ws.agentId || 'agent');
+      if (typeof StationUI !== 'undefined' && StationUI.clearRunning) StationUI.clearRunning(ws.agentId || 'agent', thisRunId);
       // ...and its waits on you end with it, exactly as an in-band end settles them: the bell drops this run's asks
       // (a background worker's keeps its entry), so it never reads "NEEDS YOU — 2 waiting" beside a rail that says 1
       settleRunNeeds(ws.id);
@@ -12561,7 +12560,7 @@ const Chat = (() => {
      of the model: typed answers AND tappable suggestion chips both author config docs — no model call. */
   // The message box's hint follows the chat on screen: a group names its own readers (group-chat.js), any other chat has a setup question's hint or index.html's words.
   let ownHint = null, askHint = ''; function boxHint() { if (!input) return; if (ownHint == null) ownHint = input.getAttribute('placeholder'); if (activeWs?.conversationMode !== 'group') input.placeholder = interview ? askHint : ownHint; }
-  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = interview && askRows && log ? [...log.children].filter(r => askRows.has(r)) : []; return own.length ? () => log.append(...own) : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
+  let interviewAt = null; const interviewKey = () => activeWs ? activeWs.id + ' ' + (activeWs.agentId || 'agent') : '', interviewAway = () => { const i = interviewAt; if (i && i.key !== interviewKey()) { interviewAt = null; i.away(); } }; let askRows = null; const asks = row => { if (interview && askRows && row) askRows.add(row); }, holdAsked = () => { const own = log ? [...log.children].filter(r => interview && askRows ? askRows.has(r) : pendingTaskQuestion?.rows.includes(r)) : []; return own.length ? () => { clearEmptyState(); log.append(...own); } : [...activeChoiceRows].some(r => r.isConnected && deskChips(r)) ? maybeDeskPrompt : null; };   // interviewAt: the chat and agent it began with. An interview's own lines are in no history: a history read that lands during it draws the chat again and puts them, and nothing else, back under it
   function beginInterview(onAnswer, opts) {
     interview = onAnswer || null; opts = opts || {}; interviewAt = opts.onAway ? { key: interviewKey(), away: opts.onAway } : null;
     clearChoices(); askRows = opts.keepRows ? new WeakSet() : null;
@@ -12610,7 +12609,7 @@ const Chat = (() => {
     // beat simply goes unanswered, exactly as if the Commander never clicked, which every caller tolerates
     if (liveVoiceCall()) return;
     clearEmptyState();
-    clearChoices();   // chips are a focused prompt, never a background layer behind the next question
+    if (!(opts && opts.beside)) clearChoices();   // chips are a focused prompt, never a background layer behind the next question (beside: the desk line, no question: what stands above it keeps its keys)
     const rowEl = document.createElement('div'); rowEl.className = 'choice-row';
     activeChoiceRows.add(rowEl);
     let done = false;
@@ -12727,7 +12726,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
+  return { init, load, paintTitle, retrySaid, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, restoreTaskQuestion, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();

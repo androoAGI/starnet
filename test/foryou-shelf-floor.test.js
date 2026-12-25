@@ -42,7 +42,7 @@ A.ok(cards(shelf(n => !keepTwo.has(n))) >= 1, 'two survivors still render');
 
 const everything = shelf(() => true);
 A.ok(cards(everything) >= 1, 'every recipe declined: the FOR YOU row still returns something (got ' + cards(everything) + ')');
-A.ok(/passed on every recipe/.test(everything), 'and its header says why the declined library is back: ' + (everything.match(/<h>[^<]*<\/h>/) || [''])[0]);
-A.ok(!/passed on every recipe/.test(none), 'the exhausted header appears only when everything was declined');
+A.ok(/passed on every task/.test(everything), 'and its header says why the declined library is back: ' + (everything.match(/<h>[^<]*<\/h>/) || [''])[0]);
+A.ok(!/passed on every task/.test(none), 'the exhausted header appears only when everything was declined');
 
 A.report('foryou-shelf-floor.test');

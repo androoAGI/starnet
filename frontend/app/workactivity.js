@@ -51,7 +51,7 @@ const WorkActivity = (() => {
     const note = missing.length ? 'Couldn’t read '+missing.join(' or ')+'. Try Refresh.' :
       data.cron.degraded ? 'Check scheduling before relying on the next run.' :
       data.cron.halted || data.goals.halted ? 'Emergency stop is on. Check the controls below.' :
-      rows.length ? 'Checked '+data.at+' · Open a job to review, pause or change it.' : 'No schedules or goals yet. Open a workflow and choose Repeat.';
+      rows.length ? 'Checked '+data.at+' · Open a job to review, pause or change it.' : 'No schedules or goals yet. Press Schedules to run a job at a set time, or Until complete to work toward a goal.';
     return head+'<div role="status">'+esc(note)+'</div><div class="ws-choices">'+rows.map(r=>
       '<button type="button" data-manager="'+r.section+'" data-record="'+esc(r.id)+'"'+(r.rank===0?' class="ws-review"':'')+'>'+
       '<b>'+esc(r.label)+'</b><small>'+esc([r.who,r.section==='loops'?'Until complete':'Schedule',r.status].join(' · '))+'</small></button>').join('')+'</div>'+links;

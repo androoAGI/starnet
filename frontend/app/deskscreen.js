@@ -188,6 +188,8 @@ const DeskScreen = (() => {
   const BRIEF_PROCEED_RE = /^brief[._]proceed$/;
   const baseName = p => { const s = String(p || '').replace(/[\\/]+$/, ''); const parts = s.split(/[\\/]/); return parts[parts.length - 1] || s; };
 
+  // a later workflow step was sent the station's own framing: the desk says which step it is and what was asked, as every other card does
+  const jobWords = t => typeof TurnKinds !== 'undefined' && TurnKinds.jobWords ? TurnKinds.jobWords(t) : String(t);
   // settled brief from an observed brief.proceed call in the transcript, else the known task prompt or ended run title.
   function briefOf(list, v) {
     for (let i = (Array.isArray(list) ? list.length : 0) - 1; i >= 0; i--) {
@@ -198,9 +200,9 @@ const DeskScreen = (() => {
     }
     if (v && v.live) {
       const t = taskOf(v.live);
-      if (t && t.known && t.text) return { text: t.text, source: 'task' };
+      if (t && t.known && t.text) return { text: jobWords(t.text), source: 'task' };
     }
-    if (v && v.last && v.last.title) return { text: String(v.last.title), source: 'last' };
+    if (v && v.last && v.last.title) return { text: jobWords(v.last.title), source: 'last' };
     return { text: '', source: '' };
   }
 

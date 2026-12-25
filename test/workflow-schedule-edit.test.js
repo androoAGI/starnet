@@ -145,10 +145,23 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
   floor = [];
   A.eq(shown(auto), 'Collect three facts.', 'no such workflow on the floor: nothing is made up');
   A.eq(WE.shownNames(() => { throw held; })(auto), 'Collect three facts.', 'nor while the floor is held');
+  /* A WORKFLOW THE PLAN LEAVES OUT IS STILL ON THE STATION (0.17 hold, work3-9). Once the agent of its second step was deleted, its
+     schedule was called by its first step's words again. The floor is compiled here as the station compiles it. */
+  {
+    const P = require('../frontend/app/pipeline.js'), row = { id: ID, room: 'r1', name: 'Shop digest', mode: 'saved', tasks: [{ id: DOCK, aid: 'orion', text: 'Collect three facts.' }, { id: ID + '_d1', aid: 'luna', text: 'Write.' }] };
+    const under = (computerAgents, o) => { const w = { ...row, ...(o && o.row) }, geo = { props: [], belts: [], workflows: [w], computerAgents };
+      return WE.shownNames(() => (o && o.circle) ? null : P.compileRoutingPlan(geo), () => ({ meta: { workflows: [w] } })); };
+    const typed = { ...auto, name: 'Every morning' }, old = { ...auto, meta: undefined }, own = { ...old, prompt: 'Something else today.' };
+    for (const [why, name] of [['both agents at their desks', under(['orion', 'luna'])], ['the agent of step 2 deleted', under(['orion'])], ['the agent of step 1 deleted', under(['luna'])],
+      ['a belt circle: no plan at all', under(['orion', 'luna'], { circle: true })], ['put away in Work', under(['orion', 'luna'], { row: { mode: 'archived' } })]])
+      A.eq([auto, old, own, typed].map(name), ['Shop digest', 'Shop digest', 'Shop digest', 'Every morning'], why + ': the workflow\'s name, and a name you typed stays');
+    A.eq(WE.shownNames(() => null, () => ({ meta: { workflows: [] } }))(auto), 'Collect three facts.', 'taken off the station: nothing is made up');
+    A.eq(WE.shownNames(() => null, () => { throw held; })(auto), 'Collect three facts.', 'the station cannot be read: the stored name');
+  }
 
   // the station's list, its phone messages and its return briefing all ask that one rule
   const host = require('./helpers/source.js').readSidecarSource();
-  A.ok(/const routineName = require\('\.\/workflow-edit\.js'\)\.shownNames\(\(\) => admit\.getPlan\(\)\);/.test(host) && /\{ name: routineName\(j\) \}/.test(host)
+  A.ok(/const routineName = require\('\.\/workflow-edit\.js'\)\.shownNames\(\(\) => admit\.getPlan\(\), \(\) => admit\.getStation\(\)\);/.test(host) && /\{ name: routineName\(j\) \}/.test(host)
     && /jobName: [^\n]*routineName\(j\)/.test(host) && /row\.name = routineName\(cronJobs\[i\]\)/.test(host), 'GET /api/cron, the phone and the briefing name it alike');
 
   // ---- RESCHEDULE on a finished or paused job leaves it paused, and the notice said only "rescheduled" (0.17 hold) ----
@@ -192,7 +205,7 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     const e = open({ ...jobs[0] }, station); jobs[0].prompt = 'Only Boston.';
     e.type('[data-edit-prompt]', 'Something else.'); await e.save(); const sent = e.posts.length; e.type('[data-edit-prompt]', 'Only Boston.'); await e.save();
     A.eq([e.posts.length, jobs[0].prompt], [sent, 'Only Boston.'], 'typed what stands there already: nothing to send'); jobs[0].prompt = was;
-    c.type('[data-edit-name]', 'Mornings'); c.type('[data-edit-context]', ''); await c.save();
+    c.type('[data-edit-name]', 'Mornings'); await c.save();
     A.eq([jobs[0].name, jobs[0].prompt], ['Mornings', 'Include New York and Denver.'], 'a form that changed another field is not held up');
     const gone = { ...jobs[0], contextFrom: ['up1'] };
     A.eq([Store.editBehind(gone, { contextFrom: ['up2'] }, { contextFrom: null })?.fields, Store.editBehind({ ...gone, contextFrom: [] }, { contextFrom: ['up2'] }, { contextFrom: null }), Store.editBehind(gone, { prompt: 'x' }, undefined),
