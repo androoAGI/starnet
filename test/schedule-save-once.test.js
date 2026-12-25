@@ -104,6 +104,23 @@ function station(opt) {
     const said = await saveLineSchedule(async (url, method) => { order.push(method || 'GET'); return { status: 409, j: { error: 'This workflow is archived.' } }; }, { name: 'x', prompt: 'y', schedule: '0 9 * * 1', agentId: 'orion', dockId: 'd' });
     delete global.CloudSave;
     A.eq([order, said.error], [['floor', 'POST'], 'This workflow is archived.'], 'the floor is saved before the schedule, and the station\'s sentence is the one shown');
+    // a save that is refused: the station does not have the workflow yet, and answered that it is not there any more
+    const Panel = require('../frontend/app/workflowpanel'), waits = 'The station could not save your latest changes yet, so nothing was scheduled. Try again in a moment.';
+    for (const flush of [async () => ({ ok: false }), async () => { throw new Error('down'); }]) {
+      let asked = 0; global.CloudSave = { flushForUpdate: flush };
+      const no = await saveLineSchedule(async () => { asked++; return { status: 409, j: { error: 'This workflow is not on the station any more, so no schedule was saved.' } }; }, { name: 'x', prompt: 'y', schedule: '0 9 * * 1', agentId: 'orion', dockId: 'd' });
+      A.eq([no.error, asked], [waits, 0], 'a save that did not land is said, and nothing is asked of the station');
+    }
+    // the form in SCHEDULES, with RUN BY set to a workflow
+    for (const ok of [true, false]) {
+      let flushed = 0; const st = station({}); global.CloudSave = { flushForUpdate: async () => { flushed++; if (st.posts.length) flushed = 'late'; return { ok }; } };
+      Object.assign(st.ctx, { WorkflowPanel: Panel, routineLineKey: 'l1', startLines: () => [{ key: 'l1', name: 'Digest', agentId: 'orion', dockId: 'd1' }], require: () => ({ closedTo: () => '' }), saveStore: { loadState: () => ({ status: 'corrupt' }) } });
+      st.fill({ agent: 'orion' }); await st.press();
+      A.eq([flushed, st.posts.length, st.says().includes(waits), st.q('#rt-prompt').value, st.q('#rt-add').disabled], ok ? [1, 1, false, '', false] : [1, 0, true, 'Summarize incoming mail', false], ok ? 'the form saves the station first too' : 'the form says it, posts nothing and keeps what was typed');
+      st.ctx.routineLineKey = null; flushed = 0; st.fill({ agent: 'nova', prompt: 'Only one agent' }); await st.press();
+      A.eq([flushed, st.posts.at(-1).agentId], [0, 'nova'], 'a schedule of one agent waits for no save');
+    }
+    delete global.CloudSave;
   }
   A.report('schedule-save-once');
 })().catch(e => { console.error(e); process.exit(1); });

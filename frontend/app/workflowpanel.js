@@ -361,13 +361,19 @@ const WorkflowPanel = (() => {
     S.revealUntil = Date.now() + 1500;
     return scrollToStarts();
   }
+  // The station checks a scheduled workflow in its own file, so what this window changed (brought it back, made it) goes there first.
+  // '' once it is there, else what to say: without it the station would answer that this workflow is not on it any more.
+  async function floorUnsaved() {
+    const held = 'The station could not save your latest changes yet, so nothing was scheduled. Try again in a moment.';
+    try { return typeof CloudSave === 'undefined' || !CloudSave.flushForUpdate || (await CloudSave.flushForUpdate())?.ok ? '' : held; } catch (_) { return held; }
+  }
   // The physical Inbox and Build use one scheduler contract. The caller owns its
   // UI state so opening a schedule never mounts, freezes or edits the floor.
   async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
-      // the station checks the workflow in its own file, so what this window changed (brought it back, made it) goes there first
-      if (typeof CloudSave !== 'undefined' && CloudSave.flushForUpdate) await CloudSave.flushForUpdate();
+      const held = await floorUnsaved();
+      if (held) return { error: held };
       const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A schedule with this name was deleted. Change its name before trying again.' };
@@ -2844,7 +2850,7 @@ const WorkflowPanel = (() => {
     });
   }
 
-  return { open, close, isOpen, inboxFor, currentLine: comp, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule };
+  return { open, close, isOpen, inboxFor, currentLine: comp, refresh, select, selectFromFloor, revealStarts, showTest, _state: S, _flow: () => flow(), _startsScrollBy: startsScrollBy, saveLineSchedule, floorUnsaved };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkflowPanel;
