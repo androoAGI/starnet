@@ -79,5 +79,31 @@ function station(opt) {
     st2.fill({}); await st2.press();
     A.eq(st2.q('#rt-prompt').value, 'Summarize incoming mail', 'also when only the time was changed for the next one');
   }
+  {
+    // a window left open still shows a workflow that another one archived or deleted: its schedule failed when it was due, and a one-time one was used up
+    const Edit = require('../sidecar/workflow-edit'), w = require('./helpers/work-window')();
+    const key = w.save('Weekly digest', [{ aid: 'orion', text: 'Summarize the notes.' }]), kept = w.st.serialize();
+    const st = station({}); let doc = { station: kept }, reads = 0;
+    Object.assign(st.ctx, { require: () => Edit, saveStore: { loadState: () => { reads++; return doc ? { status: 'ok', doc } : { status: 'corrupt' }; } } });
+    const save = more => st.ctx.createCronJobFromSpec(Object.assign({ name: 'Mondays', prompt: 'Summarize the notes.', schedule: '0 9 * * 1', agentId: 'orion', dockId: w.line(key).steps[0].id, runsLine: true }, more), { commander: true });
+    const row = kept.meta.workflows.find(r => r.id === key), mode = row.mode;
+    row.mode = 'archived';
+    const shut = await save();
+    A.eq([shut.status, shut.body.error, st.ctx.cronJobs.length], [409, 'This workflow is archived, so no schedule was saved. Reload StarNet, then bring it back in Work.', 0], 'on an archived workflow no schedule is saved, and it says why');
+    kept.meta.workflows = kept.meta.workflows.filter(r => r.id !== key);
+    const lost = await save();
+    A.eq([lost.status, lost.body.error, st.ctx.cronJobs.length], [409, 'This workflow is not on the station any more, so no schedule was saved. Reload StarNet to see the station as it is.', 0], 'nor on one that was deleted');
+    reads = 0; const own = await save({ runsLine: false, dockId: '' });
+    A.eq([own.status, st.ctx.cronJobs.length, reads], [200, 1, 0], 'an agent\'s own schedule is not asked');
+    row.mode = mode; kept.meta.workflows.push(row);
+    A.eq([(await save({ name: 'Mondays 2' })).status, st.ctx.cronJobs.length], [200, 2], 'brought back, it can be scheduled again');
+    doc = null; A.eq((await save({ name: 'Mondays 3', schedule: '0 10 * * 1' })).status, 200, 'a floor that cannot be read refuses nothing here: the run itself asks');
+    // the page sends what it changed first: a workflow just brought back here is not archived for the station
+    const order = [], { saveLineSchedule } = require('../frontend/app/workflowpanel');
+    global.CloudSave = { flushForUpdate: async () => { order.push('floor'); return { ok: true }; } };
+    const said = await saveLineSchedule(async (url, method) => { order.push(method || 'GET'); return { status: 409, j: { error: 'This workflow is archived.' } }; }, { name: 'x', prompt: 'y', schedule: '0 9 * * 1', agentId: 'orion', dockId: 'd' });
+    delete global.CloudSave;
+    A.eq([order, said.error], [['floor', 'POST'], 'This workflow is archived.'], 'the floor is saved before the schedule, and the station\'s sentence is the one shown');
+  }
   A.report('schedule-save-once');
 })().catch(e => { console.error(e); process.exit(1); });

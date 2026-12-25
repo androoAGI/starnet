@@ -366,6 +366,8 @@ const WorkflowPanel = (() => {
   async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
+      // the station checks the workflow in its own file, so what this window changed (brought it back, made it) goes there first
+      if (typeof CloudSave !== 'undefined' && CloudSave.flushForUpdate) await CloudSave.flushForUpdate();
       const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A schedule with this name was deleted. Change its name before trying again.' };
