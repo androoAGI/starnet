@@ -2955,7 +2955,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<span class="dim" style="display:block;margin-top:2px;line-height:1.35;">Works through the list below while StarNet stays open.</span></span>' +
       '</label>' +
       '<div id="ag-workshop-msg" class="msg"></div>' +
-      '<div id="ag-ws-live"><div class="dim" style="font-size:11px;">Reading the list…</div></div>' +
+      '<div id="ag-ws-live"><div class="dim">Reading the list…</div></div>' +
       '<p class="ws-queue-help">Add a job: type <code>/away</code> in COMMS, or use <b>Build while away</b> on a quest.</p>' +
     '</div>';
   }
@@ -3509,8 +3509,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     function loadWsLive() {
       if (!wsLive) return;
       Harness.api.get('/api/workshop/backlog?agent=' + encodeURIComponent(aid))
-        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the away jobs — the station may be unreachable</div>'; })
-        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim" style="font-size:11px;">couldn’t read the away jobs — the station may be unreachable</div>'; });
+        .then(j => { if (j && j.ok) { if (wOn && !wOn.disabled && typeof j.granted === 'boolean') wOn.checked = a.workshop = j.granted; renderWsLive(j); } else if (wsLive) wsLive.innerHTML = '<div class="dim">couldn’t read the away jobs — the station may be unreachable</div>'; })
+        .catch(() => { if (wsLive) wsLive.innerHTML = '<div class="dim">couldn’t read the away jobs — the station may be unreachable</div>'; });
     }
     function renderWsLive(j) {
       const items = Array.isArray(j.items) ? j.items : [];
@@ -3537,7 +3537,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // the station's cadence is minutes ('every 360m'); a whole number of hours reads as hours (UX night 10-25)
       const every = j.granted && j.shiftsPaused ? '' : String(j.shiftEvery || '').replace(/(\d+)m\b/, (m, n) => (+n >= 60 && +n % 60 === 0) ? (+n / 60) + ' hours' : n + ' minutes').replace(/^every 1 hours$/, 'every hour');
       h += '<div class="ws-bl-foot">' +
-        '<span class="dim" style="font-size:11px;">' + esc(next) + (every ? (j.granted ? ', and again ' : ' ') + esc(every) + '.' : j.granted && j.shiftsPaused ? '' : '.') + '</span>' +
+        '<span class="dim">' + esc(next) + (every ? (j.granted ? ', and again ' : ' ') + esc(every) + '.' : j.granted && j.shiftsPaused ? '' : '.') + '</span>' +
         (j.granted && items.some(it => it.state === 'queued') ? '<button class="bb sm" id="ag-ws-now">▸ START NOW</button>' : '') +
         '</div>';
       const ls = lastShiftLine(j.lastShift);
@@ -13164,7 +13164,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // Following work should uncover the destination and preserve the source's scroll/draft.
   // Reuse the window manager's suspension, never destroy a form to follow a link.
-  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATION', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
+  const WORK_LABELS = { workflows: 'WORK', automation: 'AUTOMATIONS', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' };
   let workTrail = [];
   function navigateWork(from, to, section, back, workflowName) {
     const alias = TERM_ALIAS[to];

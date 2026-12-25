@@ -219,5 +219,5 @@
     if (box && p && p.agentId === awayAgent && !box.disabled && box.checked !== p.on) document.querySelector('.automation-win #auto-away-agent').dispatchEvent(new Event('change'));
   });
 
-  StationUI.registerWindow('automation', 'AUTOMATION', buildAutomation, { console: true, className: 'automation-win' });
+  StationUI.registerWindow('automation', 'AUTOMATIONS', buildAutomation, { console: true, className: 'automation-win' });
 })();
