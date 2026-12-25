@@ -33,14 +33,14 @@ const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-rea
 const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
 const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
 const APP = read('frontend/app/app.js');
-const LIFTED = ['yieldCommsToPick', 'switchWorkstream', 'openWorkstream', 'newWorkstream', 'isGroupWs', 'selectAgent', 'archiveSession', 'deleteWorkstream', 'deleteAgent', 'loadActiveStream', 'persist'];
+const LIFTED = ['yieldCommsToPick', 'switchWorkstream', 'openWorkstream', 'newWorkstream', 'isGroupWs', 'selectAgent', 'archiveSession', 'deleteWorkstream', 'deleteAgent', 'loadActiveStream', 'launchRecipe', 'persist'];
 // app.js's own chat functions over plain stand-ins for the parts of the app they also touch (the floor, the rail, the crew)
 const APP_PART = `const App = (() => {
   const crew = __crew, agents = new Map(crew.map(a => [a.id, a])), agent = agents.get('agent'); let railAgentFilter = null, railView = 'sessions', rosterPushFailed = false, saveFailureNotified = false;
-  const station = null, focusAgent = id => { __page.focused = id; }, refreshUsage = () => {}, renderRail = () => {}, renderProjects = () => {}, pushRoster = () => {}, recomposeOrchestrators = () => {}, railHasAgent = (w, id) => Workstreams.hasAgent(w, id);
+  const station = null, focusAgent = id => { __page.focused = id; const a = agents.get(id); if (a && a.systemPrompt) Chat.setSystem(a.systemPrompt); if (a && a.model) Harness.setModel(a.model); }, refreshUsage = () => {}, renderRail = () => {}, renderProjects = () => {}, pushRoster = () => {}, recomposeOrchestrators = () => {}, railHasAgent = (w, id) => Workstreams.hasAgent(w, id);
   const liveAgents = () => [...agents.values()], serializeAgentLite = a => Object.assign({}, a);
   ${LIFTED.map(name => functionSourceIn(APP, name)).join('\n')}
-  return { openWorkstream, newWorkstream, selectAgent, archiveSession, deleteWorkstream, deleteAgent, loadActiveStream, persist: () => { __page.saves++; return persist(); }, refreshRail() {}, refreshUsage() {}, filterRail: id => { railAgentFilter = id; },
+  return { openWorkstream, newWorkstream, selectAgent, archiveSession, deleteWorkstream, deleteAgent, loadActiveStream, launchRecipe, focusAgent, heroId: () => __page.focused || 'agent', persist: () => { __page.saves++; return persist(); }, refreshRail() {}, refreshUsage() {}, filterRail: id => { railAgentFilter = id; },
     agents: liveAgents, agentName: id => (agents.get(id) || {}).name || '', getAgent: id => agents.get(id) || null };
 })();`;
 
