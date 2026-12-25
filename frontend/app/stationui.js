@@ -8100,7 +8100,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // CLASS TIER MODELS (Class Loadouts S3) — the tier->model pins app.resolveTierModel reads, in localStorage under the SAME
   // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
-  // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
+  // bay and dossier pickers do); an empty value = a recruit copies the model of the agent on the line (the words of RECRUIT).
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
   const TM_TIERS = ['reasoning', 'balanced', 'fast'], TM_NAMES = { reasoning: 'DEEP', balanced: 'BALANCED', fast: 'FAST' };   // the names on the screen
   function readTierModels() {
@@ -8128,7 +8128,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const paint = () => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
       const pin = tierPinOf(readTierModels(), tier, active);
-      MP.fillOptions(sel, list || [], '(station default)');
+      MP.fillOptions(sel, list || [], 'Copy the model of the agent on the line');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
@@ -8152,7 +8152,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
         const ok = writeTierModels(map); paint(); sfx(ok ? 'click' : 'bad');
         setMsg(!ok ? 'Could not save: this window’s storage is full or blocked. The lists show what is still saved. Pick again to retry.'
-          : '✓ New ' + TM_NAMES[tier] + ' agents will use ' + (pick.model ? pick.model + ' via ' + (pick.provider || active) : 'the station default'), ok);
+          : '✓ New ' + TM_NAMES[tier] + ' agents will ' + (pick.model ? 'use ' + pick.model + ' via ' + (pick.provider || active) : 'copy the model of the agent on the line'), ok);
       });
     });
   }
@@ -8677,14 +8677,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="fbc-msg" class="msg"></div>' +
       // CLASS TIER MODELS (Class Loadouts S3) — map each class clearance tier to a concrete model. A class's
       // model is a TIER indirection (DEEP / BALANCED / FAST); when summoned it resolves through this map. Left
-      // at "(station default)" a tier inherits the model dock's primary, so this is purely opt-in. Saved per-machine
+      // empty, a recruit copies the model of the agent on the line, so this is purely opt-in. Saved per-machine
       // (localStorage) and read live by the summon path (app.resolveTierModel) — no rerun/rebuild needed.
       '<h4 class="ms-h">New agent defaults <span class="dim">— model choice by class tier</span></h4>' +
       '<p class="set-about">New agents use your COMMS model unless you choose one here.</p>' +
       '<div class="mc-form" id="tm-form">' +
-        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">(station default)</option></select></div>' +
+        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">Copy the model of the agent on the line</option></select></div>' +
         '<div class="mc-hint">A pick here never changes a model you set on one agent.</div>' +
       '</div>' +
       '<div id="tm-msg" class="msg"></div>' +
