@@ -638,7 +638,7 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   eq([press({size:'wide'}),press({typed:'release'}),press({size:'wide',typed:'release'},{own:true}),press({size:'wide',typed:'release',shown:['#terms .term:not(.term-suspended)']})],[yields,yields,yields,yields],'no search, another width, the search box itself (it empties itself) and an open window: not this key');
   {
     const run=(at,visible)=>{
-      const did=[], search={value:'release',dispatchEvent:e=>did.push(e.type),focus:()=>did.push('search')}, body={}, card={checkVisibility:()=>visible,focus:()=>did.push('card'),scrollIntoView:()=>did.push('in view')};
+      const did=[], search={value:'release',dispatchEvent:e=>did.push(e.type),focus:()=>did.push('search')}, body={}, card={getClientRects:()=>visible?[{}]:[],focus:()=>did.push('card'),scrollIntoView:()=>did.push('in view')};
       new Function('$','document','requestAnimationFrame','Event',fnBody(src,'function unsearch(')+'\nunsearch();')(()=>search,{body,activeElement:at?card:body},f=>f(),function(t){this.type=t;});
       return [search.value,...did];
     };

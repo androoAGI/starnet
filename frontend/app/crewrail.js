@@ -338,7 +338,7 @@ const CrewRail = (() => {
     const search=$('ws-search'), at=document.activeElement;
     search.value='';search.dispatchEvent(new Event('input'));
     requestAnimationFrame(()=>{
-      if(at && at!==document.body && at.checkVisibility()) {at.focus({preventScroll:true});at.scrollIntoView({block:'nearest'});}
+      if(at && at!==document.body && at.getClientRects().length) {at.focus({preventScroll:true});at.scrollIntoView({block:'nearest'});}
       else search.focus({preventScroll:true});
     });
   }
