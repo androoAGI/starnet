@@ -62,6 +62,10 @@ const unreadableHead = { name: 'starnet-backup.json', size: 900, slice: () => ({
   r = await imp('hello, not json');
   A.eq(r, { ok: false, error: 'file is not valid JSON' }, 'plain garbage keeps today\'s words');
 
+  // r7page-3 (12-24): each button's file, given to the other button, was "not a StarNet backup file"
+  r = await imp(JSON.stringify({ starnetExport: 1, exportedAt: 1, app: {}, sections: {} }));
+  A.ok(!r.ok && /STATION BACKUP/.test(r.error) && /IMPORT STATION/.test(r.error), 'a station backup is named, with the button that takes it: ' + r.error);
+
   values.clear();
   r = await imp('﻿' + backupText);
   A.ok(r.ok === true, 'a leading byte-order mark is dropped before parsing: ' + JSON.stringify(r));
@@ -104,6 +108,8 @@ const unreadableHead = { name: 'starnet-backup.json', size: 900, slice: () => ({
   A.ok(/recovery bundle/.test(d.last) && !d.posts.length, 'IMPORT STATION: a recovery bundle points at the recovery tool (and is never posted): ' + d.last);
   d = await door(new File(['hello'], 'x.json'));
   A.eq(d.last, 'that is not a valid StarNet backup file', 'IMPORT STATION: plain garbage keeps this door\'s words');
+  d = await door(new File([backupText], 'starnet-backup.json'));
+  A.ok(/EXPORT AGENT/.test(d.last) && /RESTORE BACKUP/.test(d.last) && !d.posts.length, 'IMPORT STATION: an agent backup is named, with the button that takes it: ' + d.last);
   const envelope = { starnetExport: 1, exportedAt: 1, sections: {} };
   d = await door(new File(['﻿' + JSON.stringify(envelope)], 'station.json'));
   A.ok(d.posts.length === 1 && d.posts[0].route === '/api/config/import' && JSON.stringify(d.posts[0].payload.envelope) === JSON.stringify(envelope),

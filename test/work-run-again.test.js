@@ -83,6 +83,14 @@ const tests = {
     assert.match(w.text(), /A sample job is already running\./);
     assert.ok(w.$('[data-strip="run-again"]'), 'still there: ' + w.keys().join(' | '));
   },
+  // r6bad-4 (12-24): the station could not record the run and sent nothing; the page called that an unconfirmed run, for ever
+  async 'a run the station refused before anything was sent says why and keeps the job and its key'() {
+    const w = await start(); w.job('job-1', 'problem'); await w.result();
+    await w.press('Run again');
+    w.waiting.shift().done({ __status: 503, ok: false, unstarted: true, error: 'StarNet could not save this run, so nothing was sent.' }); await w.settle();
+    assert.match(w.text(), /could not save this run, so nothing was sent\./); assert.doesNotMatch(w.text() + w.alert(), /Run unconfirmed/);
+    assert.ok(w.$('[data-strip="run-again"]'), 'still there: ' + w.keys().join(' | '));
+  },
   async 'a run nobody can confirm is never offered again'() {
     const w = await start(); w.job('job-1', 'problem'); await w.result();
     await w.press('Run again');

@@ -6778,7 +6778,7 @@ const App = (() => {
       SFX.click(); dataStatus('exporting…');
       const r = await Backup.exportAll();
       dataStatus(r && r.ok
-        ? r.line + ' — secrets excluded; ' + r.records + ' records' + (r.notes ? ' + ' + r.notes + ' memories' : '')
+        ? r.line + ' — secrets excluded; ' + r.records + ' records' + (r.notes ? ' + ' + r.notes + ' memories' : '') + (r.groupsNote || '')
         : (r && r.line || 'export failed'));
     };
     const fileImport = el('file-import');
@@ -6815,13 +6815,13 @@ const App = (() => {
       const restoredLine = 'restored ' + (r.agentName || 'agent') + ' — ' + (r.records == null ? r.keys : r.records) + ' records'
         + (mem ? ' + ' + mem + ' memories' : '')
         // a memory the Commander forgot is not resurrected by an old backup (Memory Core › declined can restore it)
-        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : '');
+        + (r.memoriesForgotten ? ' · ' + r.memoriesForgotten + ' forgotten ' + (r.memoriesForgotten > 1 ? 'memories' : 'memory') + ' left out' : '') + (r.groupsNote || '');
       dataStatus(restoredLine);
       gateActive = false;
       // resume straight into the restored agent (or its RESUME screen if creds are still missing); WAKE and RETRY stay held
       // until that re-entry has landed, so neither can resume the save this restore just replaced. A second backup refused
       // meanwhile wrote "still being restored": once this restore is done the line says what it restored again.
-      try { await reentry(); } finally { restoring = false; dataStatus(restoredLine); }
+      try { await reentry(); } finally { restoring = false; dataStatus(restoredLine); }   if (r.groupsNote && el('screen-game').classList.contains('active')) StationUI.notify(r.groupsNote.slice(2), 'info', undefined, { kind: 'result' });   // the station opened over that line; the bell keeps it
     };
 
     // FORWARD-VERSION GATE (P0.3), step 1 — the LOCAL cache. Save.load() returns null for a future save (so no

@@ -317,7 +317,7 @@ const { makePathTrust } = require('./pathtrust.js');            // NS-5: convers
 // Tool-result images (browser.screenshot / browser.vision -> real pixels in the prompt). ON by default; set
 // SKYNET_TOOL_IMAGES=0 for a text-only endpoint that rejects image content parts.
 const TOOL_IMAGES_ON = String(process.env.SKYNET_TOOL_IMAGES == null ? '' : process.env.SKYNET_TOOL_IMAGES).trim() !== '0';
-const { makeProjectBless, projectScopeLine, projectLapsedLine, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
+const { makeProjectBless, projectScopeLine, projectLapsedLine, projectMissingLine, folderMissing, workflowNoFolderLine, workflowPrivateFilesNote, lineStageTeam, makeProjectInstructions } = require('./projectbless.js');      // NS-5c: ADD-a-project bless core (second doorway, same grant machinery) + project-scoped run context line + the project's own AGENTS.md/CLAUDE.md house rules
 const { makeFolderPick } = require('./folderpick.js');          // Projects rail "browse": native OS folder chooser (convenience only — bless stays the consent)
 const { makeTelegramAdapter } = require('./channels/telegram.js');
 const { makeTelegramTransport } = require('./channels/telegram.transport.js');   // multi-bot connect: getMe token probe
@@ -3047,7 +3047,7 @@ const widgetsDeleting = new Set();
 const workshopStore = makeWorkshopStore({
   fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable, closedNote: id => { try { return closedRunNote(id); } catch (e) { failNote('workshop.closed', e); return ''; } },
   onRecover: (key, file) => console.warn('[workshop] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
-  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'),
+  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'), onGrant: (agentId, on) => chanEmit('workshop.grant', { agentId, on }),
   warn: (...args) => console.warn.apply(console, args)
 });
 const deliverableStore = makeDeliverableStore({
@@ -7327,12 +7327,12 @@ function cronCanonicalWorkdir(raw) {
 /* A run whose working folder lapsed says WHOSE folder and WHY (run-paths review round 2, F8). A loop used to stop with the
    routine's wording ("routine workdir must be a currently approved project folder"), or with a raw ENOENT that quoted
    the host path, when its folder was revoked or deleted between the precheck and the run. */
-function workdirLapsedError(trigger, e) {
-  const whose = trigger === 'loop' ? "This loop's folder" : (trigger === 'schedule' ? "This schedule's folder" : "This run's working folder");
+function workdirLapsedError(trigger, e, root) {
+  const line = trigger === 'workflow', whose = (trigger === 'loop' ? "This loop's folder" : trigger === 'schedule' ? "This schedule's folder" : line ? "This workflow's working folder" : "This run's working folder") + (root ? ' "' + path.basename(String(root).trim()) + '"' : '');
   const gone = !!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || /existing directory/.test(String(e.message || ''))));
   const err = new Error(whose + (gone ? ' no longer exists' : ' is no longer an approved project folder') + ', so nothing ran: '
-    + (gone ? 'restore it, or pick another folder,' : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
-  err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
+    + (gone ? 'put it back, or ' + (line ? 'choose another one in Build (its INBOX, Working folder),' : trigger === 'schedule' ? 'make the schedule again with another folder,' : 'pick another folder,') : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
+  err.plain = true; err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
   return err;
 }
 function cronScriptSpec(job) {
@@ -9045,6 +9045,7 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
    is written through the SAME durable temp→fsync→rename helper (G4.2), so a crash never leaves a torn flag.
    INERT-WHEN-OFF guarantee: a user who never enables cron has no cron.armed.json (load fails closed to false),
    no SKYNET_CRON_ENABLED, so cronArmed=false at boot, no timer is armed, and the off-path is byte-identical. ---- */
+const lostLists = {};   // runs / groups: when that saved list, damaged in both copies, was started anew by this process. /api/halt carries it and the bell says it once
 const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e) });
 // fail-closed: a saved switch that cannot be read never silently ARMS the scheduler. It is off, .lost tells the SCHEDULES page and NEEDS YOU why
 // (12-24), and it stays so until the switch is set again. No file at all (fresh install) is off too, and says nothing.
@@ -13951,6 +13952,7 @@ const groupFiles = require('./group-run-files.js').makeGroupRunFiles({
 const groupSessions = require('./group-sessions.js').makeGroupSessions({
   fs, path, root: WORKSPACES, now: () => Date.now(), id: () => crypto.randomUUID(),
   log: message => console.warn('[groups]', message),
+  onCorrupt: (_key, file, r) => { const kept = quarantineCorrupt(file, 'groups'); if (r.status === 'corrupt') lostLists.groups = kept ? Date.now() : 0; return kept; },
   isBusy: agentId => runTable.groupBusy(agentId), holding: () => updateHolding(),   // an update waiting: queued replies stay queued
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
   validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, goneLine: groupFiles.goneLine, readFile: groupFiles.readFile,
@@ -14218,7 +14220,7 @@ const remoteHost = require('./remote/host.js').makeRemoteHost({
       system: raw ? personaWithNote(raw, REMOTE_NOTE) : withDossier(CRON_PERSONA + REMOTE_NOTE, dossierWithGoals()) };
   },
   // a project chat's folder, answered as handleRun answers the desk's: approved right now, with its line and house rules, or no folder and the lapsed line
-  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), ok = !!r && isBlessedRoot(r); return { root: ok ? r : '', system: (projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
+  project: async (raw) => { const r = String(raw || '').trim().slice(0, 4096), trusted = !!r && isBlessedRoot(r), gone = trusted && await folderMissing(r, fsp.stat, _sleep), ok = trusted && !gone; return { root: ok ? r : '', system: (gone ? projectMissingLine(r) : projectScopeLine(r, ok) || projectLapsedLine(r, ok)) + ((await projectInstructions.load(r, ok)).text || '') }; },
   // A phone run is a station run: its run-table admission owns its stop like a group-session turn, so E-STOP,
   // /api/cancel, shutdown and the reconnect snapshot all reach it. Its abort goes through the host's own stop, which owns
   // the run's controller (and so ends it on the phone as 'stopped').
@@ -15363,8 +15365,19 @@ function lineJobsStorageRefusal(code) {
     message: 'Line job storage is unconfirmed. Existing work is preserved; no further mutation is accepted until the saved state can be verified.' };
 }
 function lineJobsStorageStatus() { return lineJobsStorageIssue || { ready: true, code: 'verified' }; }
-function lineJobsReadVerified() {
-  const loaded = lineJobStore.load();
+/* A DAMAGED LIST HELD EVERY WORKFLOW FOR GOOD (12-24, r6bad-4): no run could be recorded, so none started, on any later start. The damaged files
+   are moved aside, never deleted, and the list is written anew: what this station holds of it, else its good copy, else an empty one, and that is
+   said (lostLists). A file that cannot be moved keeps the refusal. No run is started from here: what was open is gone or interrupted, never sent again. */
+function lineJobsMend(loaded) {
+  const held = lineJobsBootIds !== null;   // read in this process: the last confirmed state is in memory
+  if (!(loaded.bad || []).every(file => quarantineCorrupt(file, 'line-jobs'))) return loaded;
+  const value = lineJobsWriteVerified(held ? lineJobs : loaded.value);
+  if (!held && loaded.status !== 'recovered') lostLists.runs = Date.now();
+  return { value, status: 'ok' };
+}
+function lineJobsReadVerified(mend) {
+  let loaded = lineJobStore.load();
+  if (mend && (loaded.bad || (loaded.status === 'absent' && loaded.lost))) loaded = lineJobsMend(loaded);   // absent + lost: stopped between the move and the new list
   if ((loaded.status !== 'ok' && loaded.status !== 'absent') || (loaded.status === 'absent' && lineJobsKnownStore)) {
     const error = new Error('line-jobs: canonical storage is ' + loaded.status);
     error.code = 'ELINE_JOBS_READ'; throw error;
@@ -15386,7 +15399,7 @@ function lineJobsWriteVerified(next) {
   return readback.value;
 }
 function lineJobsRefresh() {
-  const loaded = lineJobsReadVerified();
+  const loaded = lineJobsReadVerified(true);
   lineJobs = loaded.value; // fresh canonical state before computing any mutation, including after a lost save acknowledgement
   if (lineJobsBootIds === null) lineJobsBootIds = new Set(lineJobs.jobs.filter(j => j.status === 'running' || LineJobs.entryBootPending(j)).map(j => j.id));
   if (lineJobsBootIds.size) {
@@ -15780,7 +15793,8 @@ async function runSampleJob(readArgs) {
     const t0 = Date.now();
     // the job is out from here: its record exists, as running (a refusal above is not a job — nothing was sent down the line)
     if (line) {
-      sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 });
+      try { sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 }); }
+      catch (e) { failNote('routing.sample.open', e); return json(503, { ok: false, unstarted: true, error: 'StarNet could not save this run, so nothing was sent. Check that the disk is not full, then run it again.' }); }
       sampleInFlight.jobId = sampleInFlight.job.id;
     }
     const streamId = sampleInFlight.streamId;
@@ -15984,7 +15998,8 @@ function makeTriggerHub(hooks) {
   }));
 }
 const triggerRunner = makeTriggerRunner({
-  hasJob: id => !!LineJobs.get(lineJobs, id),
+  // the same message or mail again: its job, or (a list that was damaged and started anew no longer has it) what its run wrote in its own chat
+  hasJob: id => !!LineJobs.get(lineJobs, id) || lineReplyRows('trigger-' + String(id).replace(/^job-/, '')).length > 0,
   mailBlocked: (t, plan) => TriggerEvents.mailBlocked(plan, t.lineId, id => (sampleRunConfigFor(id) || {}).provider),
   lineRunner,
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
@@ -18986,7 +19001,7 @@ async function createCronJobFromSpec(body, opts) {
     if (!scan.ok) return out(400, { error: scan.error, blocked: scan.patternId });
   }
   let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz, !(opts && (opts.commander || opts.person))); } catch (e) { return out(e.code || 400, { error: e.message }); }
-  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); } const closed = body.runsLine === true && require('./workflow-edit.js').closedTo(body, () => saveStore.loadState('agent')); if (closed) return out(409, { error: closed });
   let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return out(e.code || 400, { error: e.message }); }
   try {
     body.skills = cronStringList(body.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);
@@ -19455,7 +19470,7 @@ async function handleCronRun(req, res) {
       initialTaint: !!(job.contextFrom && job.contextFrom.length)
     });
   } catch (e) {
-    state.errMsg = state.errMsg || ('sidecar failure: ' + ((e && e.message) || e));   // runOnce's belt already ended the run on this stream (run-table S2)
+    state.errMsg = state.errMsg || thrownWords(e);   // runOnce's belt already ended the run on this stream (run-table S2)
   } finally {
     // A terminal event is authoritative. Cancellation, refusal, budget exhaustion, and iteration limits can
     // end without agent.run.error; treating "no error event" as success would publish partial output and stamp
@@ -21575,9 +21590,9 @@ async function handleRun(req, res) {
   // the scanner uses). An un-blessed/revoked/garbage root injects NOTHING: the run must never assert folder
   // access the grant layer can't prove. The line rides `system` so it reaches every provider identically.
   const projectRootRaw = (body && typeof body.projectRoot === 'string') ? body.projectRoot.trim().slice(0, 4096) : '';
-  const projectBlessed = !!(projectRootRaw && isBlessedRoot(projectRootRaw));
+  const projectTrusted = !!(projectRootRaw && isBlessedRoot(projectRootRaw)), projectMissing = projectTrusted && await folderMissing(projectRootRaw, fsp.stat, _sleep), projectBlessed = projectTrusted && !projectMissing;   // a trusted folder that was deleted: nobody works there, and the run is told so
   // an anchor the grant layer no longer backs says so (projectLapsedLine) instead of silently writing elsewhere (#60)
-  const projectLine = projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
+  const projectLine = projectMissing ? projectMissingLine(projectRootRaw) : projectScopeLine(projectRootRaw, projectBlessed) || projectLapsedLine(projectRootRaw, projectBlessed);
   // ...and the project's OWN house rules, on the same grant. Read ONCE here, before the run, so the text is
   // byte-stable for the whole run and never shifts the cached system prefix mid-stream (providers/anthropic.js).
   let projectRules = '';
@@ -22287,7 +22302,7 @@ async function runOnceCore(o) {
     const crews = !!line && ((line.agents || []).includes(o.agentId) || admit.docksOf(String(o.agentId)).some(d => admit.lineOfDock(d) === workflowLine));
     if (!crews) throw new Error('The workflow changed before this stage could run.');
     if (line.projectRoot) {
-      const root = cronCanonicalWorkdir(line.projectRoot);
+      let root; try { root = cronCanonicalWorkdir(line.projectRoot); } catch (e) { throw workdirLapsedError('workflow', e, line.projectRoot); }
       o = { ...o, workdir: root, projectRoot: root };
     }
   }
@@ -22338,7 +22353,7 @@ async function runOnceCore(o) {
   if (o.workdir) {
     let cronRoot;
     try { cronRoot = cronCanonicalWorkdir(o.workdir); }   // re-check at every fire; revocation is immediate
-    catch (e) { throw workdirLapsedError(o.trigger, e); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
+    catch (e) { throw workdirLapsedError(o.cronJobId ? 'schedule' : o.trigger, e, o.workdir); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
     let rules = '';
     try { rules = (await projectInstructions.load(cronRoot, true)).text || ''; } catch (_) {}
     system = String(system || '') + '\n' + projectScopeLine(cronRoot, true) + rules;
@@ -24849,7 +24864,7 @@ async function runOnceCore(o) {
       try {
         const mutating = !!(liveTool && liveTool.scope !== 'read');
         runJournal.toolIntent(runId, {
-          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}',
+          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}', folder: executionEnvironment.backendIdFor(agentId) === 'ssh' ? '' : RunPaths.rootOf(ctx) || path.join(WORKSPACES, String(agentId)),   // folder: where its relative path lands
           replayFingerprint: RunRecovery.replayFingerprint(c.name, c.argsRaw || '{}'),
           mutating, boundaryModel: DISPATCH_BOUNDARY_MODEL
         });
@@ -27103,9 +27118,9 @@ async function handlePermissionsRevoke(req, res) {
 // carries the metadata (displayPath, grantedAt, lastTouchedAt, isGitRepo) PLUS a live-joined `blessed` flag:
 // the standing `path:<root>` grant is the authority, so a revoked-but-remembered root truthfully reports
 // blessed:false rather than the store silently implying trust it no longer has. Token-gated like every /api route.
-function handleProjectsList(req, res) {
+async function handleProjectsList(req, res) {
   const snap = projectsStore.snapshot();
-  const projects = snap.projects.map(p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root) }));
+  const projects = await Promise.all(snap.projects.map(async p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root), missing: await folderMissing(p.root, fsp.stat, _sleep) })));   // missing: proven gone; a drive that does not answer in time is not called gone
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify({ projects: projects }));
 }
@@ -28292,7 +28307,7 @@ function haltStatus() {
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved() };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved(), lostLists };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -30919,7 +30934,7 @@ function serveRuns(req, res) {
 }
 
 // GET /api/run-recoveries — authenticated by the shared /api gate, read-only, and intentionally conservative.
-// It exposes safe checkpoint dialogue plus tool names/call ids, never raw tool arguments or results. An uncertain
+// It exposes safe checkpoint dialogue, tool names/call ids and what an uncertain call worked on (RunRecovery.workingOn: one redacted line), never raw tool arguments or results. An uncertain
 // side effect is review-required; the harness does not replay it or claim that it did/didn't happen.
 function runRecoveryToken(r) {
   const uncertainty = (r.uncertain || []).map(x => [String(x.callId || ''), String(x.name || '')]);
@@ -31137,7 +31152,7 @@ function runRecoveryDto(r) {
     // additive: 'none' | 'torn_tail' (only the final record was cut off by a crash; still actionable) | 'corrupt'
     damage: String(r.damage || (r.corrupt ? 'corrupt' : 'none')),
     repairError: r.repairError ? String(r.repairError).slice(0, 500) : '',
-    uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
+    uncertain: (r.uncertain || []).map(x => RunRecovery.workingOn(x, forgotten ? null : { redact, who: stepName(String((r.meta && r.meta.agentId) || 'agent')) || 'the agent', runId: r.runId, jail: path.join(WORKSPACES, String((r.meta && r.meta.agentId) || 'agent')), snapshots: () => checkpointStore.list(String((r.meta && r.meta.agentId) || 'agent')).snapshots })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
     canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,

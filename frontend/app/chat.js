@@ -567,7 +567,7 @@ const Chat = (() => {
       broadcast(text, { highlight: p.voiceRoute.wanted.model });
     });
   }
-  let waitWired = false;
+  function retrySaid(rid) { const n = waitNotes.get(rid), since = n && n.retry ? Date.now() - n.at : 0; return n && n.retry && since < n.retry.delayMs ? waitNoteText(Object.assign({}, n, { sinceMs: since })) : ''; }   let waitWired = false;   // retrySaid: the Work page's words for a step whose model is asked again; no beat follows a background run here, so only until its own wait is over
   function wireWaitNotes() {
     if (waitWired || typeof U === 'undefined' || !U.bus) return;
     waitWired = true;
@@ -580,7 +580,7 @@ const Chat = (() => {
         const next = foldWaitNote(prev, name, p);
         if (next === prev) return;
         waitNotes.delete(rid);
-        if (next) { waitNotes.set(rid, next); if (waitNotes.size > 24) waitNotes.delete(waitNotes.keys().next().value); }
+        if (next) { next.at = Date.now(); waitNotes.set(rid, next); if (waitNotes.size > 24) waitNotes.delete(waitNotes.keys().next().value); }
         const shown = (activeWs && typeof Channels !== 'undefined' && Channels.runIdOf) ? Channels.runIdOf(activeWs.id) : null;
         if (shown && shown === rid) renderPresence();   // only the displayed stream's own run draws here
       });
@@ -769,7 +769,7 @@ const Chat = (() => {
       || !Harness.resolveRunRecovery || !Harness.prepareReviewedRecovery) return;
     const continueResolved = async resolved => {
       if (!resolved || !resolved.canContinue) {
-        toolLine('recovery remains paused — the outcome is still unknown. Check it directly, then start a new turn with what you found.', true);
+        const open = calls.filter((c, i) => outcomes[i] && outcomes[i].outcome === 'unknown' && c.on).map(c => c.on).join('; '); toolLine('recovery remains paused — the outcome is still unknown. ' + (open ? 'Check this directly: ' + open + '. Then start' : 'Check it directly, then start') + ' a new turn with what you found.', true);
         return;
       }
       try {
@@ -785,7 +785,7 @@ const Chat = (() => {
     const ask = index => {
       if (!isActiveWs(ws) || index >= calls.length) return;
       const call = calls[index];
-      toolLine('before the restart, did ' + String(call.name || 'this action') + ' actually happen? StarNet will not run it again while the answer is uncertain.', true);
+      toolLine('before the restart, did ' + String(call.name || 'this action') + (call.on ? ' (' + call.on + ')' : '') + ' actually happen? ' + (call.note ? call.note + ' ' : '') + 'StarNet will not run it again while the answer is uncertain.', true);
       choices([
         { label: 'It happened', value: 'happened' },
         { label: 'It did not happen', value: 'did_not_happen' },
@@ -874,7 +874,7 @@ const Chat = (() => {
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
-        const names = (review.uncertain || []).map(x => x.name || 'action').join(', ');
+        const names = (review.uncertain || []).map(x => (x.name || 'action') + (x.on ? ` (${x.on})` : '')).join(', ');
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }
@@ -12727,7 +12727,7 @@ const Chat = (() => {
 
   // the store asks for a conversation's packed rows through the same reader (Workstreams.sourceIdsOf: a purge must see every run a session holds)
   if (typeof Workstreams !== 'undefined' && Workstreams.setHydrator) Workstreams.setHydrator(ws => hydrateHistory(ws, { windowMs: 20000 }));
-  return { init, load, paintTitle, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, restoreTaskQuestion, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
+  return { init, load, paintTitle, retrySaid, runOver, deliverTurns, forgetSession, send, consentInspect, appendConsentDetails, revealHistory, revealAsk, copyText, continuityDiagnostics, refreshStarters, sendOrQueue, continueConnectorTask, stopActive, status, localLine, broadcast, renderProse, toolRailOf, openFile, answerConsent, consentPhrase: actionPhrase, reconcileBackgroundAsks, setSystem, getHistory, hydrateHistory, sealRows, sealSoon, refreshFromStation, contextRef, restoreTaskQuestion, abort, isBusy, beatBusy: skillBeatBusy, beginInterview, endInterview, echoUser, prefill, rememberSent: recordSent, autoGrowInput, choices, clearChoices, retireDeskPrompt, typeLine, nudge, clearNudge, offerCuriosity, offerFork, planGoalPath, briefingReceipt, isComposerEngaged, canFocusSession, runMeta, runDidWork, awayDigest, awayReview, awayRate, sampleCard, workshopReturn, refreshIdBar: renderIdBar, refreshGroupControls: updateControls, refreshAgentIdentity, setRosterStatus, askBudgetSpent, spendAsk, clockLabel: fmtClock, breakLabel: fmtBreak, workspaceFileRefs, imageBlobUrl, readableUrl, isCommandAsk, openLightbox, fileBlobUrl,
     // the COMMS '▤ saved' row's folder / copy-path keys and their path resolver, shared with MY WORK › DELIVERABLES' FILES rows (org pass 10-14, P24)
     folderButton, copyPathButton, fullSavedPath: absoluteArtifactPath };
 })();

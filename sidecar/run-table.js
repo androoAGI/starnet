@@ -105,7 +105,7 @@
                               stop), the test runOnceTracked used for stop handles. */
 'use strict';
 
-const { holdOf } = require('./routing/saved-hold.js');   // a held floor says its own sentence
+const { holdOf, thrownWords } = require('./routing/saved-hold.js');   // a held floor says its own sentence, and so does a working folder that is gone
 
 const STATES = Object.freeze({ QUEUED: 'queued', RUNNING: 'running' });
 const TRIGGER_SOURCES = Object.freeze({ schedule: 'cron', manual: 'cron', nightshift: 'nightshift', loop: 'loop' });
@@ -165,7 +165,7 @@ function thrownReceipt(emit, ids, err, started, usd) {
   const id = { agentId: ids.agentId, runId: ids.runId };
   if (!started) emit('agent.run.start', Object.assign({}, id, { trigger: text(ids.trigger) || 'directive', model: text(ids.model) }));
   const said = err ? text((err && err.message) || err) : 'the run stopped without reporting how it ended';
-  emit('agent.run.error', Object.assign({}, id, { message: holdOf(err) ? holdOf(err).why : 'sidecar failure: ' + said, transient: false, failureCode: NO_TERMINAL }));
+  emit('agent.run.error', Object.assign({}, id, { message: err && (holdOf(err) || err.plain === true) ? thrownWords(err) : 'sidecar failure: ' + said, transient: false, failureCode: NO_TERMINAL }));
   emit('agent.run.end', Object.assign({}, id, { reason: 'error', turns: 0, usd: amount(usd) }));
 }
 

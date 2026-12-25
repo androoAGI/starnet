@@ -884,7 +884,7 @@ const GroupChat = (() => {
     } catch (e) {
       if (e && e.name === 'TimeoutError') { /* past its deadline: asked again on the next beat, below; nothing on screen */ }
       else if (gen === generation) showError(/not found/i.test(e.message || '') ? new Error('This group no longer exists on this station. Delete it from the session list.') : e);
-      if (/not found/i.test(e.message || '')) { goneGen = gen; return; }   // never poll a gone group every 900 ms forever
+      if (/not found/i.test(e.message || '')) { goneGen = gen; if (gen === generation) $('gc-log').querySelector('.gc-empty')?.remove(); return; }   // never poll a gone group every 900 ms forever
     } finally { if (pollingGen === gen) pollingGen = -1; }
     if (gen === generation && active?.conversationMode === 'group') timer = setTimeout(() => poll(gen), POLL_BEAT_MS);
   }

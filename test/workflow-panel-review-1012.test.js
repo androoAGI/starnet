@@ -35,6 +35,22 @@ const stubEl = () => ({ addEventListener() {}, classList: { add() {}, remove() {
   setAttribute() {}, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] });
 const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll: () => [] });
 
+/* ---------- (r7work-7) a line whose working folder was deleted is not READY TO RUN ---------- */
+{
+  const root = 'C:\\work\\harborproj', S = { projects: null };
+  const own = panel.match(/^  const folderGone = .*;$/m);
+  A.ok(!!own, 'the panel knows when a folder is gone');
+  const { folderCheck } = load(panel, ['function folderCheck(intake, r)'], { S, projectOf: () => root }, own[0]);
+  const good = { ready: true, blocking: [], hints: [] }, inbox = { id: 'p6' };
+  A.ok(folderCheck(inbox, good).ready, 'not asked yet: nothing is claimed');
+  S.projects = { rows: [{ root, blessed: true, missing: false }] };
+  A.ok(folderCheck(inbox, good).ready, 'the folder is there');
+  S.projects = { rows: [{ root, blessed: true, missing: true }] };
+  const bad = folderCheck(inbox, good);
+  A.eq([bad.ready, bad.blocking], [false, [{ what: 'its working folder "harborproj" is not there any more', propId: 'p6' }]], 'the pill names it and leads to the INBOX');
+  A.eq([good.ready, good.blocking.length, folderCheck(inbox, null)], [true, 0, null], 'the given answer is not written to');
+}
+
 /* ---------- conveyor-ui-07 / -08: the SPLITTER card says what each mode does ---------- */
 {
   function splitter(mode) {

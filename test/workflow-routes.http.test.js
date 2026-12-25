@@ -88,7 +88,7 @@ const MODEL='workflows/model';
     assert.equal(fake.seen.length,start);
     const routine=(await api('/api/cron')).j.jobs.find(j=>j.id===result.saved.id);
     assert.equal(routine.lastStatus,'error',JSON.stringify(routine).slice(-460));
-    assert.match(routine.lastError,/workflow.changed/i);
+    assert.match(routine.lastError,/workflow has changed: it was archived, or one of its agents or computers is gone/);
     console.log('workflow-routes.http: scheduled record, cross-room Run Now and stale schedule refusal passed');
     const archived=R.rows(st,Pipeline).find(r=>r.id===id);
     const renewed=R.change(st,env,opened(archived),'saved',id);

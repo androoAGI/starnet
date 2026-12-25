@@ -366,6 +366,8 @@ const WorkflowPanel = (() => {
   async function saveLineSchedule(api, { name, prompt, schedule, agentId, dockId, tz, meta }) {
     const unknown = 'Could not confirm the save. Check Schedules before retrying.';
     try {
+      // the station checks the workflow in its own file, so what this window changed (brought it back, made it) goes there first
+      if (typeof CloudSave !== 'undefined' && CloudSave.flushForUpdate) await CloudSave.flushForUpdate();
       const { status, j: r } = await api('/api/cron', 'POST', { name, prompt, schedule, agentId, dockId, tz, meta, runsLine: true, arm: true });
       if (r?.error) return { error: r.error };
       if (r?.declined) return { error: r.message || 'A schedule with this name was deleted. Change its name before trying again.' };
@@ -541,8 +543,8 @@ const WorkflowPanel = (() => {
     const head = $('#wf-head'); if (!head) return;
     const W = WL(), c = comp(), intake = f && f.trigger.propId ? prop(f.trigger.propId) : null;
     const tr = triggers(f);
-    const r = f && c ? W.readiness(f, c, { stepWord: 'STEP ', hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
-      briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null;
+    const r = folderCheck(intake, f && c ? W.readiness(f, c, { stepWord: 'STEP ', hasCompute: H.hasCompute, errors: (H.plan() || {}).errors || [], labelOf: H.valLabel, isCrew,
+      briefOf: pid => { const p = prop(pid); return p && (p.brief || p.hands); }, stepName: pid => { const p = prop(pid); return p && p.label; }, triggers: tr }) : null);
     const est = f ? W.costEstimate(f, testsMap()) : null;
     const loneStep = prop(S.lone)?.t === 'bay';
     const nSteps = f ? f.order.length : loneStep ? 1 : 0;
@@ -1439,6 +1441,12 @@ const WorkflowPanel = (() => {
     const plan = H.plan(), line = plan && (plan.lines || []).find(l => (l.intakes || []).indexOf(p.id) >= 0);
     return (line && line.projectRoot) || '';
   }
+  const folderGone = root => !!root && !!(S.projects && (S.projects.rows || []).find(r => r.root === root && r.missing === true));
+  // a line whose working folder was deleted or moved cannot run, however well it is built (every stage is refused there)
+  function folderCheck(intake, r) {
+    const root = r && intake ? projectOf(intake) : '';
+    return !folderGone(root) ? r : Object.assign({}, r, { ready: false, blocking: r.blocking.concat({ what: 'its working folder "' + root.split(/[\\/]/).pop() + '" is not there any more', propId: intake.id }) });
+  }
   function projectSectionHtml(p) {
     const cur = projectOf(p), P = S.projects;
     const chip = (root, label, on, off) => '<button type="button" class="bb sm wf-proj' + (on ? ' active' : '') + '" data-root="' + esc(root) + '" aria-pressed="' + on + '"' + (off ? ' disabled' : '') + '>' + esc(label) + '</button>';
@@ -1451,7 +1459,7 @@ const WorkflowPanel = (() => {
       if (cur && !P.rows.some(r => r.root === cur)) {
         chips += chip(cur, cur + ' (unavailable)', true, true);
         note = 'This project is no longer trusted. Restore access in Projects or choose another folder.';
-      }
+      } else if (folderGone(cur)) note = 'This folder is not there any more, so nothing can run. Put it back, or choose another one here.';
     }
     if (S.projectMsg && S.projectMsg.id === p.id) note = S.projectMsg.t;
     return '<section class="wf-sec"><h3>Working folder</h3><div class="trg-form-k">Trusted project</div>'

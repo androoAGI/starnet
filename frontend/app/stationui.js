@@ -2057,8 +2057,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (crewLiveWired || typeof U === 'undefined' || !U.bus) return;
     crewLiveWired = true;
     U.bus.on('agent.run.start', p => { if (p && p.agentId) { if (p.runId && isLineTestStream(p.streamId)) testRunIds.set(p.runId, p.agentId); incRun(p.agentId); crewTick(); } });
-    U.bus.on('agent.run.end', p => { if (p && p.agentId) { if (p.runId) testRunIds.delete(p.runId); decRun(p.agentId); crewTick(); } });
-  }
+    U.bus.on('agent.run.end', p => { if (p && p.agentId) { if (p.runId) testRunIds.delete(p.runId); decRun(p.agentId); crewTick(); } }); U.bus.on('workshop.grant', p => { const key = document.querySelector('.ag-away'); if (p && key && key.dataset.agent === p.agentId) sayAway(key, p.on); });
+  } function sayAway(key, on) { if (key) key.textContent = 'AWAY WORK ' + (on == null ? '' : on ? 'on ' : 'off ') + '›'; }
   // Called from chat.js's run-teardown ONLY on the abort/throw path, where agent.run.end is LOST (E-STOP /
   // cancel / disconnect / network drop) and would otherwise leave the count stuck >0. Normal completions
   // decrement via the agent.run.end listener above — this must NOT also fire for them (double-decrement).
@@ -2147,7 +2147,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<button class="ag-rename" id="ag-rename-btn" title="rename this agent" aria-label="Rename agent">✎</button>' +
             (lv ? '<span class="ag-lv">Lv ' + lv + '</span>' : '') + '</div>') +
       '<div class="ag-role-line"><span class="ag-sdot ' + dotCls + '"></span>' + statusText +
-      '<button type="button" class="bb xs ag-away" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
+      '<button type="button" class="bb xs ag-away" data-agent="' + esc(a.id) + '" data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK ' + (a.workshop ? 'on' : 'off') + ' ›</button></div>' +
       '<div class="ag-tags">' +
       // the agent's deployed SPECIALTY (set by the Recruitment Bay) — its primary "what it's FOR" identity, shown first.
       ((typeof Specialties !== 'undefined' && a.specialtyId) ? (function () { var s = Specialties.get(a.specialtyId); return s ? '<span class="tag">' + esc(s.emoji + ' ' + s.name) + '</span>' : ''; })() : '') +
@@ -3595,7 +3595,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // header wiring (present on EVERY tab, so it lives here rather than in a per-tab wire): the rename affordance
   // and the "model tag → CONFIG" shortcut. access.config.setName renames; a missing setName degrades to a notice.
   function wireHead(body) {
-    const a = present[sel]; if (a && typeof WorkshopStore !== 'undefined') WorkshopStore.grantOf(a.id).then(on => { const key = body.querySelector('.ag-away'); if (key) key.textContent = 'AWAY WORK ' + (on == null ? '' : on ? 'on ' : 'off ') + '›'; });   // what the station has on, not this page's note; not known = not said
+    const a = present[sel]; if (a && typeof WorkshopStore !== 'undefined') WorkshopStore.grantOf(a.id).then(on => sayAway(body.querySelector('.ag-away'), on));   // what the station has on, not this page's note; not known = not said
     /* "jump to CONFIG" = land the rail on the config section, then rerender (mountConsole reads consoleSection).
        Every element carrying data-goconfig opts in: the hero's MODEL tag (value '1' — the section, no anchor) and
        BRIEF's setup rows (value = the target card's id). The anchor scroll runs AFTER the rerender has rebuilt the
@@ -8466,7 +8466,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const f = fileIn.files && fileIn.files[0]; if (!f) return;
         // Backup.readImport names a zip, a macOS "._" file, an empty or cut-off copy, an unreadable pick and a recovery
         // bundle before parsing; only a plain parse failure keeps this door's own words
-        Backup.readImport(f).then(read => {
+        Backup.readImport(f, 'station').then(read => {
           if (!read.ok) { setMsg(read.kind === 'json' ? 'that is not a valid StarNet backup file' : read.error); sfx('bad'); fileIn.value = ''; return; }
           const env = read.doc;
           setMsg('importing…');
@@ -10235,9 +10235,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     store.notifs.forEach(r => { if (r && r.kind === 'needs' && !r.done && r.prompt && r.life !== NOTIF_LIFE) { r.done = true; r.read = true; n++; } });
     if (n) save();
   }
-  // the keys of entries still waiting on you (a watcher settles the ones whose wait it knows is over)
-  function waitingNotifKeys(prefix) {
-    return store.notifs.filter(r => r && r.kind === 'needs' && !r.done && r.key && (!prefix || r.key.indexOf(prefix) === 0)).map(r => r.key);
+  // the keys of entries still waiting on you (a watcher settles the ones whose wait it knows is over); all: every entry the bell holds
+  function waitingNotifKeys(prefix, all) {
+    return store.notifs.filter(r => r && (all || (r.kind === 'needs' && !r.done)) && r.key && (!prefix || r.key.indexOf(prefix) === 0)).map(r => r.key);
   }
   function notify(text, cls, category, opts) {
     const pref = notifyPrefOf(category);

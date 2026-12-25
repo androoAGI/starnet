@@ -13,7 +13,8 @@
                     (open StarNet once: the page migrates the save), writerless (open StarNet once: the page saves the floor under
                     its own name, which the station vouches) and future (update StarNet). The sentence keeps its one grammar;
                     test/routing.saved-seams.test.js section 11 holds every status to it.
-     thrownWords(e) the sentence of a held floor, or 'sidecar failure: <message>' for any other error
+     thrownWords(e) the sentence of a held floor, the message of an error that was written for a person (.plain: a working folder that is
+                    gone), or 'sidecar failure: <message>' for any other error
      holdOf(error)  { status, why } for an error the router or the authority threw for a held floor, else null */
 'use strict';
 
@@ -41,7 +42,7 @@ function holdOf(error) {
 // what a run or a route that threw says: a held floor in its own sentence, any other failure as itself
 function thrownWords(error) {
   const held = holdOf(error);
-  return held ? held.why : 'sidecar failure: ' + ((error && error.message) || error);
+  return held ? held.why : error && error.plain === true ? String(error.message) : 'sidecar failure: ' + ((error && error.message) || error);
 }
 
 module.exports = { HOLD_STATUSES, heldWhy, holdOf, thrownWords };

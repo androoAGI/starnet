@@ -287,7 +287,7 @@ const WorkflowsWindow = (() => {
       if (sent && sent.line === line.key && sent.draft && sent.draft.trim() === sent.text && S.draft[key] === sent.draft) delete S.draft[key];
       try { if (!demoStation() && typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) ReturnStore.foldRow(j.delivered, j.totalUsd); } catch (_) {}
     }
-    if (j?.jobId || !line.route || (status && status<500)) strip?.finish(line.key, j?.jobId);
+    if (j?.jobId || !line.route || (status && status<500) || j?.unstarted===true) strip?.finish(line.key, j?.jobId);   // unstarted: the station says that nothing was sent
     else strip?.lost?.(line.key,request.jobId,request.requestId,!!j?.error);
     if (j && j.jobId) {
       if (receipt) receipt.finish(j.jobId);
@@ -354,7 +354,9 @@ const WorkflowsWindow = (() => {
     const st = line.steps[q.i] || {}, task = agentFirst(st) ? '' : st.label || st.role || 'STEP';
     const who = q.s.agentId || st.agentId;
     const prefix = 'Step ' + (q.i + 1) + ' of ' + order.length + (task ? ' · ' + task : '') + ' · ';
-    const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '')
+    // its model is being asked again: the chat's own words for that (r6bad-9)
+    const again = w && typeof Chat !== 'undefined' && Chat.retrySaid ? Chat.retrySaid(q.s.runId) : '';
+    const label = w ? (who ? NAME(who) + ' is working' : 'Working') + (q.s.forMs != null ? ' · ' + secs(q.s.forMs) : '') + (again ? ' · ' + again : '')
       : who ? 'Waiting for ' + NAME(who) : 'Waiting';
     return { id: w ? w.id : null, text: line.single ? label : prefix + label };
   }

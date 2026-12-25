@@ -145,6 +145,10 @@ const tcm = runTeeView('agent.tool_call', { agentId: 'a1', runId: 'r1', callId: 
 A.ok(tcm && tcm.name === 'mcp__github__search' && !('argsSummary' in tcm), 'mcp__ tool_calls keep pulsing their portal, now also name-only');
 
 // the token stream NEVER tees (that noise decision stands)
+{
+  const retry = { agentId: 'a1', runId: 'r1', attempt: 3, maxAttempts: 6, reason: 'unreachable', delayMs: 5000, waitedMs: 4000, patienceMs: 105000, model: 'm' };
+  A.eq(runTeeView('provider.retry', retry), retry, 'provider.retry is teed whole: the Work page says that a step is asked again (r6bad-9)');
+}
 A.eq(runTeeView('agent.token', { agentId: 'a1', runId: 'r1', delta: 'hello' }), null, 'agent.token is never teed');
 
 // agent.tool_result TEES OUTCOME-ONLY (2026-07-06 audit: was dropped; now the floor can render a FAILED/denied

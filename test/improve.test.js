@@ -21,6 +21,9 @@ const Pipeline=require('../frontend/app/pipeline');
     await assert.rejects(perform({...b,op:'context'},{...deps,readTurns:()=>recorded,
       readRun:()=>({...attempt,...bad})}),/no recorded input and reply/);
   }
+  // An agent of the workflow was deleted. Reopening Work never helped; another agent for the step does.
+  for (const [gone,words] of [['luna',/^This agent is not on the station any more\. Choose another one for the step with Change agent\.$/],['pixel',/^The agent of a later step is not on the station any more\. .* for that step with Change agent\.$/]])
+    await assert.rejects(perform({...b,op:'context'},{...deps,agentOf:id=>id===gone?null:deps.agentOf(id)}),e=>words.test(e.message));
   const c=await fire('context');
   assert.deepEqual(c.files,['graph.svg']);assert.equal(c.received,'5 and 9');
   assert.deepEqual(c.tail.map(t=>t.agentId),['pixel']); assert.equal(calls.length,0);
