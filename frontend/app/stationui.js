@@ -7927,7 +7927,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     };
     let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
     const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st, true); })
-      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'The station did not answer. StarNet asks again by itself.'; readUsage(); }); };   // never paint an error body as $0 spend
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'The station did not answer. StarNet asks again by itself.'; readUsage(); }); }; sectionsOf(body).budget = refresh;   // never paint an error body as $0 spend
     AutonomyStore.keepReading(spendEl, () => loaded || refresh().then(() => loaded), () => !loaded);   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
@@ -13079,8 +13079,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const w = open[key];
     if (w) {
       if (suspended[key]) resumeTerm(key);
-      // another page of SETTINGS: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { const word = w.querySelector('.con-search-in'), tab = key === 'settings' && w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) tab.click(); else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
+      // another page of SETTINGS: what is typed on this one goes along (its pages are all there, each field in its place; USAGE reads its numbers anew)
+      if (section) { const word = w.querySelector('.con-search-in'), tab = key === 'settings' && w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) { tab.click(); w._sections?.[section]?.(); } else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;

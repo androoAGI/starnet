@@ -58,6 +58,9 @@ A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/
     windowDirty: () => dirty, rerender: (k, fresh) => calls.push('drawn ' + fresh), syncFamilyTabs() {}, resumeTerm() {}, sfx() {} };
   const vm = require('node:vm'); vm.createContext(ctx); vm.runInContext(A.fnBody(sui, 'function openTerm(') + '\nthis.go = openTerm;', ctx);
   ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['tab'], 'typed and not saved: the page is shown as it stands');
+  win._sections = { usage: () => calls.push('read anew') };
+  ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['tab', 'read anew'], 'a page that reads its own numbers does so: the limit just reached is why the person was sent there');
+  delete win._sections; A.ok(/readUsage\(\); \}\); \}; sectionsOf\(body\)\.budget = refresh;/.test(sui), 'and USAGE is such a page');
   ctx.go('settings', 'gone'); A.eq(calls.splice(0), ['drawn false'], 'a page this window has no tab for is drawn, and keeps what is typed');
   ctx.go('connectors', 'agent'); A.eq(calls.splice(0), ['drawn false'], 'the other consoles are drawn: a door may have asked for one agent or one service');
   dirty = false; ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['drawn true'], 'nothing typed: drawn new, as before');

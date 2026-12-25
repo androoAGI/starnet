@@ -427,20 +427,11 @@
     return false;
   }
 
-  // An order to forget holds learning back for a long stretch of the chat. In doubt a message is one: only what plainly speaks of a file, of a
-  // program's memory or of the person's own head is taken out ("don't save the file yet", "I don't remember its name"), and only when nothing
-  // else in the message speaks of remembering or of something private.
+  // An order to forget holds learning back for a long stretch of the chat, and in doubt a message is one. Only two things never are, however
+  // the message goes on: what the person's own head has lost ("I don't remember its name") and a program's memory ("no memory leaks").
   const OPT_OUT = /\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i;
-  const NO_ORDER = [/\b(?:i|users|customers)\s+(?:(?:still|really|honestly|just|also|actually)\s+)?(?:do not|don't|never)\s+(?:(?:even|ever|really|quite)\s+)?remember\b/gi,
-    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:the\s+(?:\w+\s+)?)?(?:files?|folders?|drafts?|changes|edits|images?|pages?|versions?)(?=\s*(?:$|[.,;:!?\n)]|(?:yet|until|before|unless|if|when|over|as|with|without)\b))/gi,
-    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:it|this|that|them)\s+yet\b/gi,
-    /\b(?:do not|don't|never)\s+(?:save|store)\s+(?:(?!my\b)\w+\s+){1,3}?in\s+(?:plain|clear|localstorage|the\s+(?:repo|code))\b/gi,
-    /\b(?:no|without)\s+memory\s+(?:left\s+(?:on|errors?)|errors?|limits?|leaks?|available)\b/gi];
-  const FORGET = /\b(?:remember|memor|retain|forget|private|secret|confidential|sensitive)/i;
-  function optedOut(text) {
-    const said = String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'"); if (!OPT_OUT.test(said)) return false;
-    const rest = NO_ORDER.reduce((t, re) => t.replace(re, ' '), said); return OPT_OUT.test(rest) || FORGET.test(rest);
-  }
+  const NO_ORDER = /\bi\s+(?:(?:still|really|honestly|just|also|actually)\s+)?(?:do not|don't|never)\s+(?:(?:even|ever|really|quite)\s+)?remember\b|\b(?:no|without)\s+memory\s+(?:errors?|limits?|leaks?)\b/gi;
+  function optedOut(text) { return OPT_OUT.test(String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'").replace(NO_ORDER, ' ')); }
 
   return {
     TURN_ID_RE, isTurnId, runTurnId, phoneTurnId, ownMint, mintTurnId,

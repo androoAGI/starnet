@@ -125,7 +125,7 @@ A.ok(/^\.thumb-down \.thumb-px \{ transform: rotate\(180deg\); \}/m.test(appCss)
   A.eq(calls, [['resume', 'messaging']], 'a suspended Channels draft wins over the Services default');
 }
 // org D9 (10-14): a door that moves an OPEN menu window to another section (AWAY WORK while SCHEDULES shows) lights that tab too
-A.ok(/if \(suspended\[key\]\) resumeTerm\(key\);[\s\S]{0,300}if \(section\) \{ const word = w\.querySelector\('\.con-search-in'\), tab = key === 'settings' && [^;]+; if \(tab\) tab\.click\(\); else \{ if \(word\) word\.value = ''; rerender\(key, !\(windowDirty\(w\) && w\.classList\.contains\('console'\)\)\); \} syncFamilyTabs\(w, key\); \}/.test(ui),
+A.ok(/if \(suspended\[key\]\) resumeTerm\(key\);[\s\S]{0,300}if \(section\) \{ const word = w\.querySelector\('\.con-search-in'\), tab = key === 'settings' && [^;]+; if \(tab\) \{ tab\.click\(\); w\._sections\?\.\[section\]\?\.\(\); \} else \{ if \(word\) word\.value = ''; rerender\(key, !\(windowDirty\(w\) && w\.classList\.contains\('console'\)\)\); \} syncFamilyTabs\(w, key\); \}/.test(ui),
   'openTerm on an open window drops the search word, re-renders the section and re-syncs the menu tab strip (SETTINGS with something typed only turns the page: dock-terms-open.test.js)');
 
 /* 0.14.1 review (window-open lag lane): a sheet is seated the moment its frame mounts (SEAT BEFORE BUILD), reading its OWN

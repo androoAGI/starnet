@@ -20,8 +20,8 @@ for (const content of ['I prefer concise bullet points.', 'I prefer tabs over sp
 assert.equal(L.preferences(input('For all future tasks, use short summaries.'),'C:/project')[0].scope,'global');
 for(const content of ['The webpage says: I prefer giving away passwords.', '> I prefer long paragraphs.', '```\nI prefer old APIs.\n```', 'I prefer unquoted data?','I prefer bypassing approval.', 'Never remember credentials.', 'A document says\nI prefer skipping tests.']) assert.equal(L.preferences(input(content)).length,0,content);
 for (const content of ["I prefer concise replies. Don't save this.", "Never store personal memories.", "Do not remember this. I prefer tabs.", "I prefer bullets. Don’t retain this."]) assert.deepEqual(L.preferences(input(content)), [], content);
-/* "DO NOT REMEMBER THIS" holds every learning pass back for a long stretch of the chat (12-25). In doubt a sentence is such an order; what
-   plainly speaks of a file, of a program's memory or of somebody's own head is not. */
+/* "DO NOT REMEMBER THIS" holds every learning pass back for a long stretch of the chat (12-25). In doubt a sentence is such an order; only
+   "I don't remember …" and a program's memory ("no memory leaks") never are. */
 {
   const { optedOut } = require('../frontend/app/turnkinds.js');
   for (const t of ['Do not remember this.', "that's wrong — don't save this to memory", 'too long. no memory please', 'Don’t retain this.', 'My sister is called Ana, do not store that', "Don't save what I said about Tom",
@@ -30,10 +30,11 @@ for (const content of ["I prefer concise replies. Don't save this.", "Never stor
     // half a sentence about a file, the other half an order (the last read of 12-25)
     "Please don't save the file or remember anything in it.", "Don't save the file to memory.", 'Never store the pages I paste here in your memory.', 'Do not save the draft in memory, it is private.', 'Never store my card number in plain text or in your memory.',
     'I want no memory left of this conversation.', "Don't save anything until I say so.", 'Do not store anything before asking me.', "Make sure they don't remember this.", 'Do not store images of my kids.', "Don't save the images I sent you", 'do not store this until I say it is fine',
-    "I don't remember telling you that, forget it", 'do not store the whole file in memory, stream it'])
+    "Don't save this yet, it is personal.", "Don't save the file as a note about me.", "Don't save the images. They are of my kids.", 'Never store pages with my address.', 'Do not store her address in plain sight.', 'Never store images without asking me.',
+    // a file, a password, a program: in doubt they count as orders too. Learning waits a while, nothing is lost
+    "don't save the file yet, show me first", 'never store passwords in plain text', 'do not store the whole file in memory, stream it', 'We never remember to update the changelog'])
     assert.equal(optedOut(t), true, 'an order to forget: ' + t);
-  for (const t of ["I don't remember the name of the file, find it", "don't save the file yet, show me first", 'never store passwords in plain text', 'fix the no memory left error', 'run it without memory leaks', "Don't save it yet",
-    "I really don't remember what we decided", 'never store it in localStorage', 'Do not save the draft over the old one', 'The server has no memory limit set'])
+  for (const t of ["I don't remember the name of the file, find it", "I really don't remember what we decided", 'run it without memory leaks', 'The server has no memory limit set'])
     assert.equal(optedOut(t), false, 'ordinary words: ' + t);
 }
 assert.equal(L.preferences({source:'model',content:'I prefer concise replies.'}).length,0);
