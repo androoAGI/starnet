@@ -785,7 +785,7 @@ const CrewRail = (() => {
     if(typeof App==='undefined'||!$('screen-game')?.classList.contains('active')||!$('crew')||!$('ws-wrap')) return;
     if(!left) mount();
     if(menuTrigger && !menuTrigger.isConnected) closeActions();
-    if(document.querySelector('.cf-naming')) return;   // a chat's name is being typed: its row stays put until it is done
+    if(document.querySelector('.ws-rename:not([readonly])')) return;   // a chat's name is being typed: its row stays put until it is done
     const active=Workstreams.active(), aid=current();
     const searching=mode==='find' && !!$('ws-search').value.trim();
     if(!initialized && !rows().length) return;

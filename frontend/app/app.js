@@ -5090,7 +5090,7 @@ const App = (() => {
   }
   function renderRail() {
     const ul = el('workstreams');
-    if (!ul || typeof Workstreams === 'undefined') return;
+    if (!ul || typeof Workstreams === 'undefined' || document.querySelector('.ws-rename:not([readonly])')) return;   // a chat's name is being typed: the list is drawn when that is done (finish, below)
     const activeId = Workstreams.activeId();
     const oldFocus = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.ws-row[data-id]') : null;
     const restoreFocus = !!(oldFocus && ul.contains(oldFocus));
@@ -5614,17 +5614,17 @@ const App = (() => {
     const titleSpan = li.querySelector('.ws-title,.cb-face > strong') || (li.matches('.ws-search-hit') && li.querySelector('b')); if (!titleSpan || li.querySelector('.ws-rename')) return;
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'ws-rename'; input.maxLength = 80;
-    input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
+    const was = input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
     li.classList.add('renaming');
     titleSpan.replaceWith(input);
     input.focus(); input.select();
     let done = false;
     const finish = async (save, byKey) => {   // ended with a key: the keyboard stays on the chat it named
-      if (done) return; done = true;
+      if (done) return; done = input.readOnly = true;   // from here on the list may be drawn again
       if (stand) stand.replaceWith(card);
       let changed = false;
       if (save) {
-        const v = input.value.trim();
+        const v = (input.value === was ? w.title || '' : input.value).trim();   // nothing typed: a name that arrived meanwhile stays
         if (v && w.conversationMode === 'group' && typeof GroupChat !== 'undefined') {
           try { await GroupChat.rename(id, v); } catch (e) { StationUI.notify(e.message, 'bad'); renderRail(); return; }
         }
