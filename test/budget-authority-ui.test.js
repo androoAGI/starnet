@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const text=fs.readFileSync('frontend/app/stationui.js','utf8');
 const {money}=require('../frontend/js/util.js');
 const code=text.slice(text.indexOf('  const BG_KEYS ='),text.indexOf('  // MODELS panel'));
+const AutonomyStore={keepReading:(el,read)=>read(true)};   // the first read; that it asks again: test/settings-asks-again.test.js
 let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  for(const mode of ['healthy','unknown','failed','malformed']){
@@ -12,7 +13,7 @@ let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
   const caps={perRun:1,perAgent:2,perDay:3,global:4};
   const status={caps,saved:caps,envDefaults:caps,spentToday:0.5,lifetime:1,runs:2,accounting:{complete:true,durable:true}};
   if(mode==='unknown'){status.accounting.complete=false;status.spentToday=status.lifetime=null;}
-  vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
+  vm.runInNewContext(code+';wireBudget(body)',{AutonomyStore,U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:()=>ready,post:async()=>{posts++;return {ok:true,j:status};}}},fmtUsd:n=>'$'+n,sfx(){},document:{}});
   assert.equal(node('#bg-save').disabled,true);node('#bg-save').click();assert.equal(posts,0);
   if(mode==='failed')reject(new Error('offline'));else resolve(mode==='malformed'?{}:status);
   await tick();
@@ -22,12 +23,12 @@ let EasyUsage;const tick=()=>new Promise(r=>setImmediate(r));
  console.log('budget display: loading, unavailable totals, preserved caps, failed and malformed reads PASS');
  // ---- a harness with real-ish nodes: rows the panel builds, every POST body captured ----
  const harness=(status,reply,postOk)=>{
-  const mkNode=tag=>{const n={tag,children:[],attrs:{},style:{},classList:{toggle(){}},value:'',_t:'',
+  const mkNode=tag=>{const n={tag,children:[],attrs:{},dataset:{},style:{},classList:{toggle(){}},value:'',_t:'',
    get textContent(){return this._t+this.children.map(c=>c.textContent).join('');},set textContent(v){this._t=String(v);this.children=[];},
    appendChild(c){this.children.push(c);return c;},setAttribute(k,v){this.attrs[k]=String(v);},addEventListener(k,fn){this[k]=fn;},focus(){}};return n;};
   const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,mkNode(id));return nodes.get(id);};
   const posts=[],gets=[];
-  vm.runInNewContext(code+';wireBudget(body)',{U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
+  vm.runInNewContext(code+';wireBudget(body)',{AutonomyStore,U:{money,bus:{on(){},off(){}}},body:{querySelector:node},Harness:{api:{get:async(u)=>{gets.push(u);return typeof status==='function'?status():status;},post:async(u,b)=>{posts.push([u,JSON.parse(JSON.stringify(b))]);return {ok:postOk?postOk(u,b):true,j:reply?reply(u,b):status};}}},
    QuerySpine:{refresh:async k=>{harness.reread.push(k);}},fmtUsd:n=>'$'+n,sfx(){},esc:String,EasyUsage,present:[{id:'nova',name:'NOVA'}],document:{createElement:mkNode,createTextNode:t=>({textContent:String(t)})}});
   return {node,posts,gets};
  };

@@ -53,6 +53,6 @@ A.ok(/AutonomyStore\.setInitiative\(/.test(src), 'the dial writes Initiative via
 A.ok(/AutonomyStore\.setReach\(/.test(src), 'the dial writes Reach via AutonomyStore.setReach');
 A.ok(/AutonomyStore\.setLeash\(Number\(/.test(src), 'the PACE row writes the daily pace via AutonomyStore.setLeash(Number(...))');
 A.ok(/AutonomyStore\.describe\(\)/.test(src), 'the dial repaints the live describe() posture line (stays honest)');
-A.ok(/AutonomyStore\.watch\(host\.querySelector\('#auto-limits-value'\), paintAuto\)/.test(src) && (src.match(/AutonomyStore\.keepReading\(/g) || []).length === 4, 'the dial, the focus, the interests, the away work and the helpers ask again by themselves after a slow answer (12-24)');
+A.ok(/AutonomyStore\.watch\(host\.querySelector\('#auto-limits-value'\), paintAuto\)/.test(src) && (src.match(/AutonomyStore\.keepReading\(/g) || []).length === 7, 'the dial, the focus, the interests, the away work and the helpers, and on the other pages the provider cards, USAGE and RUNTIME LIMITS, ask again by themselves after a slow answer (12-24)');
 
 A.report('autonomy-ui.test');

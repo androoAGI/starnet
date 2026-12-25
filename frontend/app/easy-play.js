@@ -316,7 +316,10 @@ const EasyPlay = (() => {
       const line = (it.who ? it.who + ' ' : '') + NY.lineOf(it);
       // Deny and Retry need nothing more to be read, so they stand on the row (its ✕ is the Dismiss of the others)
       const key = NY.keyFor?.(it), action = key && key.act !== 'dismiss' ? key : null;
-      return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: 'in ' + it.where, text: line,
+      // a sentence that holds the title already is not headed by it again: the tag says what waits
+      const cut = s => String(s || '').replace(/…$/, '').trim(), place = cut(it.where), title = cut((/"([^"]+)"/.exec(line) || [])[1]);
+      const named = line.includes(place) || (title.length > 11 && place.startsWith(title));   // either one can be cut short
+      return notifRow({ key: it.key, kind: 'needs', cls: sev, sev, tag: named ? NY.kindLabel(it) : 'in ' + it.where, text: line,
         stamp: it.since ? stamp(it.since) : '', door, dismiss: dis, action }, i);
     };
     // Keep your place during a live update. Switching filters starts at the top.

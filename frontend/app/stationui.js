@@ -1018,7 +1018,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept]):not([data-held])'))   // data-kept: its owner holds the text, so closing loses nothing; data-held: judged by w._typing below
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
-      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
+      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"], #budget-form input[data-dirty="1"], .adv-in[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
@@ -6292,7 +6292,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : '● SIGNED IN' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
         : isClaude ? claudeStat : (p.id === 'antigravity' && typeof AgyCard !== 'undefined') ? AgyCard.stat(readiness, configured) : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
-      if (readiness.cached) stat += ' · CACHED STATION STATUS';
+      if (readiness.cached) stat += ' · CHECKING AGAIN';
       if (readiness.persistenceError) stat += ' · CHECK NOT SAVED';
       // #62: NOT VERIFIED / CHECK FAILED says WHY (the probe's own reason: "credential probe HTTP 401", a station
       // refusal, a timeout) — a bare verdict left a valid-key user with nothing to act on.
@@ -7605,23 +7605,24 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // Read-only server facts, grouped by the payers the current station routes can use. No client-side admission rule.
   function effectiveLimitsHtml(effective) {
     if (!effective || !Array.isArray(effective.rows) || !Array.isArray(effective.classes)) return '<div class="dim">effective limits unavailable</div>';
-    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' };
+    const names = { metered: 'API KEY', managed: 'STARNET CREDITS', subscription: 'SIGN-IN PLAN', local: 'LOCAL MODEL' }, whose = { saved: 'Set by you', default: 'Default', env: 'Set by an environment variable', unknown: 'Not known' };
     const valueText = row => {
       if (typeof row.value !== 'number' || !Number.isFinite(row.value)) return 'unavailable';
       if (row.value === 0 && row.zero === 'off') return 'off';
-      if (row.value === 0 && row.zero === 'inherit') return 'station policy';
-      if (row.value === 0 && row.zero === 'wallet') return 'reported wallet';
-      return (row.unit === 'USD' || row.unit.indexOf('USD/') === 0 ? '$' : '') + row.value.toLocaleString('en-US') + (row.unit === 'USD' ? '' : ' ' + row.unit.replace('USD/', 'per '));
+      if (row.value === 0 && (row.zero === 'inherit' || row.zero === 'wallet')) return row.zero === 'wallet' ? 'what your credits hold' : 'same as the station';
+      if (/^ms\b/.test(row.unit)) return (row.value % 60000 ? (row.value / 1000).toLocaleString('en-US') + ' seconds' : row.value / 60000 + (row.value === 60000 ? ' minute' : ' minutes')) + row.unit.slice(2).replace('/', ' per ');
+      return (/^USD/.test(row.unit) ? '$' : '') + row.value.toLocaleString('en-US') + (/^(USD|count)$/.test(row.unit) ? '' : ' ' + row.unit.replace('USD/', 'per ').replace(/\//g, ' per '));
     };
     return effective.classes.map(cls => {
-      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0);
-      if (!rows.length) return '';
-      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.map(r => {
-        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(r.nextValue.toLocaleString('en-US')) + '; after restart)</span>' : '';
+      const rows = effective.rows.filter(r => Array.isArray(r.inUse) && r.inUse.indexOf(cls) >= 0), built = rows.filter(r => !r.editable); if (!rows.length) return '';
+      const line = r => {
+        const pending = typeof r.nextValue === 'number' ? ' <span class="dim">(saved: ' + esc(valueText({ ...r, value: r.nextValue })) + '; after restart)</span>' : '';
         const media = r.group === 'spending' && (cls === 'subscription' || cls === 'local') ? ' Paid images only; chat calls spend no dollars.' : '';
         return '<div class="set-row"><span>' + esc(r.label) + '</span><strong>' + esc(valueText(r)) + '</strong>' + pending + '</div>' +
-          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(r.source || 'unknown') + ' · ' + esc(r.where || '') + '<br>' + esc((r.hint || '') + media) + '</div>';
-      }).join('') + '</div>';
+          '<div class="mc-hint"' + (r.env ? ' title="STARNET_' + esc(r.env) + '"' : '') + '>' + esc(whose[r.source] || r.source || whose.unknown) + ' · ' + esc(String(r.where || '').replace(/ > /g, ' › ')) + '<br>' + esc((r.hint || '') + media) + '</div>';
+      };   // the limits a person can change stand first
+      return '<div class="mc-effective-payer"><div class="bg-payer">' + esc(names[cls] || cls) + '</div>' + rows.filter(r => r.editable).map(line).join('') +
+        (built.length ? '<details class="mc-adv set-more"><summary>Limits built into StarNet</summary>' + built.map(line).join('') + '</details>' : '') + '</div>';
     }).join('') || '<div class="dim">No payer is selected yet.</div>';
   }
   function wireBudget(body) {
@@ -7665,7 +7666,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       badge.title = other ? 'the limit before this number still applies' : saved ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
       badge.classList.toggle('src-env', !saved || !!other); badge.classList.toggle('src-saved', saved && !other); badge.hidden = false;
     };
-    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => sayWhose(k, '· not saved')); });
+    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => { sayWhose(k, '· not saved'); el.dataset.dirty = '1'; }); });   // unsaved work: windowDirty
     const paintSpent = (st) => {
       const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
       const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
@@ -7674,7 +7675,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       spendEl.classList.toggle('bg-stats', true);
     };
     // paint the inputs + spend readout + reset visibility from a /api/budget/status payload.
-    const paint = (st) => {
+    const paint = (st, keep) => {   // keep = not an answer to SAVE or RESET: a number being typed stays in its field
       if (!st || !st.caps || !BG_KEYS.every(k => typeof st.caps[k] === 'number' && Number.isFinite(st.caps[k]) && st.caps[k] >= 0)) throw new Error('invalid budget response');
       loaded = true; enable(true);
       const effectiveEl = body.querySelector('#budget-effective');
@@ -7693,14 +7694,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (typeof caps[k] === 'number') ? caps[k]
           : (k === 'perRun' && typeof st.perRun === 'number') ? st.perRun
           : (typeof envd[k] === 'number' ? envd[k] : 0);
-        el.value = String(v);
+        const typed = keep && el.dataset?.dirty === '1'; if (!typed) { el.value = String(v); if (el.dataset) el.dataset.dirty = ''; }
         // annotate whether this value is a saved override or the env default (honest, non-blocking). Visible badge +
         // hover title. Truthful precedence: a saved value WINS here (env is only the fallback default, never an
         // override that silences a saved cap), so the badge says "environment default" — not "ignored".
         const savedHere = Object.prototype.hasOwnProperty.call(saved, k);
         painted[k] = { v: Number(v), saved: savedHere };
         el.title = savedHere ? 'saved on this machine' : 'environment default (not yet saved here)';
-        sayWhose(k);
+        sayWhose(k, typed ? '· not saved' : '');
       });
       // Issue #53: "0 = no cap" is not the whole truth on StarNet credits — a managed run with PER RUN at 0 stops
       // at the default the sidecar reports (null when no managed credits are wired: then say nothing).
@@ -7789,7 +7790,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             refresh();
             return;
           }
-          paint(j); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
+          paint(j, true); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
         })
         .catch(() => { setActMsg('the station did not answer'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
     };
@@ -7920,9 +7921,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       } for (const x of (st && st.agentsAtCap) || []) { const who = present.find(p => p.id === x.agentId), row = who && document.createElement('div'); if (!row) continue; row.className = 'set-row bg-pool-hit'; row.innerHTML = '<span>PER AGENT CAP HIT — ' + esc(who.name || who.id) + ' used <b>' + fmtUsd(x.usd) + '</b> of <b>' + fmtUsd(x.cap) + '</b>. It starts no new paid runs until you raise PER AGENT, or set it to 0 for no limit.</span>'; poolsEl.appendChild(row); }   // one agent's own limit: the field above is the way on
     };
     let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
-    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
-      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); }); };   // never paint an error body as $0 spend
-    refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
+    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st, true); })
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'The station did not answer. StarNet asks again by itself.'; readUsage(); }); };   // never paint an error body as $0 spend
+    AutonomyStore.keepReading(spendEl, () => loaded || refresh().then(() => loaded), () => !loaded);   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
     let quietRead = 0;
@@ -8020,7 +8021,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             '<span class="fbc-id" title="' + esc(id) + '">' + esc(id) + '</span>' +
             '<button class="bb xs" data-act="up" title="try this model earlier"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
             '<button class="bb xs" data-act="dn" title="try this model later"' + (i === chain.length - 1 ? ' disabled' : '') + '>▼</button>' +
-            '<button class="bb xs" data-act="rm" title="remove from the chain">✕</button>' +
+            '<button class="bb xs" data-act="rm" title="remove from the list">✕</button>' +
           '</div>').join('');
       }
       // annotate the source honestly, mirroring the Budget panel's saved-vs-env truthfulness
@@ -8062,8 +8063,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (addSel) addSel.addEventListener('change', () => {
       const id = addSel.value; addSel.value = '';
       if (!id || !ready()) return;
-      if (chain.indexOf(id) >= 0) { setMsg('already in the chain'); sfx('bad'); return; }
-      if (chain.length >= maxEntries) { setMsg('the chain holds at most ' + maxEntries + ' models'); sfx('bad'); return; }
+      if (chain.indexOf(id) >= 0) { setMsg('Already in the list.'); sfx('bad'); return; }
+      if (chain.length >= maxEntries) { setMsg('The list holds at most ' + maxEntries + ' models.'); sfx('bad'); return; }
       chain.push(id); setMsg(''); sfx('click'); paint();
     });
     const post = (models, okText) => {
@@ -8071,7 +8072,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       setMsg('saving…');
       Harness.api.post('/api/fallback/chain', { models: models })
         .then(({ ok, j }) => {
-          if (!ok) { setMsg((j && j.error) || 'could not save the chain'); sfx('bad'); return; }
+          if (!ok) { setMsg((j && j.error) || 'The list could not be saved.'); sfx('bad'); return; }
           const mine = chain, newer = JSON.stringify(chain) !== sent;   // edited again while this was on its way
           applyStatus(j);
           if (newer) { chain = mine; paint(); }
@@ -8095,7 +8096,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   // CLASS TIER MODELS (Class Loadouts S3) — the tier->model pins app.resolveTierModel reads, in localStorage under the SAME
   // key app.js reads (starnet.tierModels.v1). The selects list every connected provider's models (ModelDock.catalog, as the
-  // bay and dossier pickers do); an empty value means "(station default)" — the tier inherits the model dock.
+  // bay and dossier pickers do); an empty value = a recruit copies the model of the agent on the line (the words of RECRUIT).
   const TIER_MODELS_KEY = 'starnet.tierModels.v1';
   const TM_TIERS = ['reasoning', 'balanced', 'fast'], TM_NAMES = { reasoning: 'DEEP', balanced: 'BALANCED', fast: 'FAST' };   // the names on the screen
   function readTierModels() {
@@ -8123,7 +8124,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const paint = () => TM_TIERS.forEach(tier => {
       const sel = selOf(tier); if (!sel || !MP) return;
       const pin = tierPinOf(readTierModels(), tier, active);
-      MP.fillOptions(sel, list || [], '(station default)');
+      MP.fillOptions(sel, list || [], 'Copy the model of the agent on the line');
       const want = pin ? valueOf(pin) : '';
       if (want && !Array.from(sel.options).some(o => o.value === want)) {
         const o = document.createElement('option'); o.value = want;
@@ -8147,7 +8148,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (pick.model) { map[tier] = pick.model; via[tier] = { model: pick.model, provider: pick.provider || active }; } else { delete map[tier]; delete via[tier]; }
         const ok = writeTierModels(map); paint(); sfx(ok ? 'click' : 'bad');
         setMsg(!ok ? 'Could not save: this window’s storage is full or blocked. The lists show what is still saved. Pick again to retry.'
-          : '✓ New ' + TM_NAMES[tier] + ' agents will use ' + (pick.model ? pick.model + ' via ' + (pick.provider || active) : 'the station default'), ok);
+          : '✓ New ' + TM_NAMES[tier] + ' agents will ' + (pick.model ? 'use ' + pick.model + ' via ' + (pick.provider || active) : 'copy the model of the agent on the line'), ok);
       });
     });
   }
@@ -8262,7 +8263,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function wireAdvanced(body) {
     const form = body.querySelector('#adv-form');
     const msgEl = body.querySelector('#adv-msg');
-    if (!form) return;
+    if (!form) return; form.addEventListener('input', ev => { if (ev.target.classList.contains('adv-in')) ev.target.dataset.dirty = '1'; });   // unsaved work: windowDirty
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
     const render = (st) => {
       const fields = (st && st.fields) || {};
@@ -8309,8 +8310,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     };
-    Harness.api.get('/api/runtime/knobs').then(render)
-      .catch(() => { form.innerHTML = '<div class="dim">runtime settings unavailable</div>'; });   // never render an error body as knobs
+    let read = false; AutonomyStore.keepReading(form, () => read || Harness.api.get('/api/runtime/knobs').then(st => { render(st); return (read = true); })
+      .catch(() => { form.innerHTML = '<div class="dim">The station did not answer. StarNet asks again by itself.</div>'; }), () => !read);   // never render an error body as knobs
   }
 
   // P1-7 STATION BACKUP — export/import the whole station config to one JSON file. Export bundles the browser-owned
@@ -8335,7 +8336,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     (function paintSwallowed() {
       const el = body.querySelector('#diag-swallowed');
       if (!el || typeof Diag === 'undefined' || typeof Diag.fetchReport !== 'function') return;
-      el.textContent = 'swallowed errors: reading…';
+      el.textContent = 'Errors since start: reading…';
       Diag.fetchReport().then(rep => { el.textContent = Diag.formatSwallowed(rep); }).catch(() => { el.textContent = Diag.formatSwallowed(null); });
     })();
     if (!btn) return;
@@ -8433,7 +8434,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let rbInfo = null;
     const paintSteps = () => {
       const text = (rbInfo && Backup.recoverySteps(rbInfo)) || '';
-      if (rbSteps) { rbSteps.textContent = text; rbSteps.hidden = !text; }
+      if (rbSteps) { rbSteps.textContent = text; rbSteps.parentElement.hidden = rbSteps.hidden = !text; }
       if (rbCopy) rbCopy.hidden = !text;
     };
     if (rbBtn) {
@@ -8441,7 +8442,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rbBtn.addEventListener('click', () => {
         rbBtn.disabled = true;
         if (rbDetail) { rbDetail.textContent = ''; rbDetail.hidden = true; }
-        if (rbMsg) { rbMsg.textContent = 'writing the bundle… changes are paused until it finishes'; rbMsg.className = 'msg'; }
+        if (rbMsg) { rbMsg.textContent = 'Writing the file. Changes are paused until it is done.'; rbMsg.className = 'msg info'; }
         const drain = () => (typeof Updates !== 'undefined' && Updates.preInstallDrain) ? Updates.preInstallDrain() : null;
         Backup.createRecoveryBundle({ post: Harness.api.post, drain }).then(r => {
           if (rbMsg) { rbMsg.textContent = r.line; rbMsg.className = 'msg' + (r.ok ? ' ok' : ''); }
@@ -8661,25 +8662,25 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p class="set-about">If your model fails mid-run, try these in order.</p>' +
       '<div class="mc-hint">Uses OpenRouter or StarNet credits for outages, sign-in errors, low credit and rate limits.</div>' +
       '<div class="mc-form" id="fbc-form">' +
-        '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading chain…</div></div>' +
+        '<div id="fbc-list" class="mc-list-fb"><div class="dim">reading the list…</div></div>' +
         '<div class="set-row"><select id="fbc-add" class="fbc-sel" aria-label="Add a fallback model"><option value="">＋ Add a model…</option></select></div>' +
         '<div class="mc-hint">Up to <span id="fbc-max">8</span> models.</div>' +
         '<div class="mc-acts">' +
-          '<button class="bb sm" id="fbc-save">SAVE CHAIN</button>' +
-          '<button class="bb xs" id="fbc-reset" title="clear the saved chain so it follows the environment default again" style="display:none">RESET TO DEFAULT</button>' +
+          '<button class="bb sm" id="fbc-save">SAVE</button>' +
+          '<button class="bb xs" id="fbc-reset" title="clear the saved list and use the default again" style="display:none">RESET TO DEFAULT</button>' +
         '</div>' +
       '</div>' +
       '<div id="fbc-msg" class="msg"></div>' +
       // CLASS TIER MODELS (Class Loadouts S3) — map each class clearance tier to a concrete model. A class's
       // model is a TIER indirection (DEEP / BALANCED / FAST); when summoned it resolves through this map. Left
-      // at "(station default)" a tier inherits the model dock's primary, so this is purely opt-in. Saved per-machine
+      // empty, a recruit copies the model of the agent on the line, so this is purely opt-in. Saved per-machine
       // (localStorage) and read live by the summon path (app.resolveTierModel) — no rerun/rebuild needed.
       '<h4 class="ms-h">New agent defaults <span class="dim">— model choice by class tier</span></h4>' +
       '<p class="set-about">New agents use your COMMS model unless you choose one here.</p>' +
       '<div class="mc-form" id="tm-form">' +
-        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">(station default)</option></select></div>' +
-        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">(station default)</option></select></div>' +
+        '<div class="set-row"><label for="tm-reasoning">◆◆◆ DEEP</label><select id="tm-reasoning" class="fbc-sel" data-tier="reasoning"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-balanced">◆◆ BALANCED</label><select id="tm-balanced" class="fbc-sel" data-tier="balanced"><option value="">Copy the model of the agent on the line</option></select></div>' +
+        '<div class="set-row"><label for="tm-fast">◆ FAST</label><select id="tm-fast" class="fbc-sel" data-tier="fast"><option value="">Copy the model of the agent on the line</option></select></div>' +
         '<div class="mc-hint">A pick here never changes a model you set on one agent.</div>' +
       '</div>' +
       '<div id="tm-msg" class="msg"></div>' +
@@ -8719,7 +8720,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p id="set-lv-effect-msg" class="msg" aria-live="polite"></p>';
 
     const secAppearance =
-      '<h4 class="ms-h">PHOSPHOR THEME</h4><div class="set-themes">' +
+      '<h4 class="ms-h">COLOUR</h4><div class="set-themes">' +
       THEMES.map(([t, c]) => '<button type="button" class="set-theme settings-swatch ' + (s.theme === t ? 'sel' : '') + '" aria-pressed="' + (s.theme === t ? 'true' : 'false') + '" data-t="' + t + '" aria-label="' + t + ' theme" title="' + t + '" style="--sw:' + c + '"></button>').join('') +
       '<button type="button" class="set-theme settings-swatch settings-swatch-custom ' + (s.theme === 'custom' ? 'sel' : '') + '" aria-pressed="' + (s.theme === 'custom' ? 'true' : 'false') + '" data-t="custom" id="set-theme-custom" aria-label="Custom color theme" title="Custom color" style="--sw:' + customSw + '"></button>' +
       '</div>' +
@@ -8730,7 +8731,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<p class="set-about">Enhanced highlights the active crew member, tints the glass and frames the message box in silver. Classic keeps the screens dark.</p>' +
       // CUSTOM PHOSPHOR — hue + saturation derive a full palette live (moving either switches to CUSTOM);
       // GLOW is independent and scales the bloom on EVERY theme, presets included. All instant-save.
-      '<h4 class="ms-h">CUSTOM PHOSPHOR <span class="dim">— dial in any colour</span></h4>' +
+      '<h4 class="ms-h">CUSTOM COLOUR</h4>' +
       '<p class="set-about">Hue and saturation create a custom color. Glow controls the light around text; brightness takes the panel glass darker (left) or lighter (right). Changes preview and save immediately.</p>' +
       '<label class="set-slider"><span class="set-slider-name">HUE</span><input type="range" id="set-hue" class="set-hue-track" min="0" max="359" step="1" value="' + clampN(s.themeHue, 0, 359, 35) + '"><span class="set-slider-val" id="set-hue-val">' + clampN(s.themeHue, 0, 359, 35) + '°</span></label>' +
       '<label class="set-slider"><span class="set-slider-name">SATURATION</span><input type="range" id="set-sat" min="0" max="100" step="1" value="' + clampN(s.themeSat, 0, 100, 100) + '"><span class="set-slider-val" id="set-sat-val">' + clampN(s.themeSat, 0, 100, 100) + '%</span></label>' +
@@ -8773,7 +8774,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       EasyPanel.choices('srow', ROW_STEPS, resolveSessionRow(s.sessionRow)) +
       '</div>' +
       // HINTS (hint.js) — the glossary bubble on hover; once the station's words are familiar it can go quiet.
-      '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">— explain station terms when you hover them</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-hints" ' + (s.hints ? 'checked' : '') + '> HINTS <span class="dim">Explain station terms when you hover them</span></label>' +
       // CRT — its own section, and a LEVEL rather than a named mode. Framing this as an
       // accessibility fix ("easy read") tells the people who like the tube that they are enduring
       // something, which is not what most of them report. There is no OFF: the station is a CRT.
@@ -8788,21 +8789,21 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<label class="set-row"><input type="checkbox" id="set-flicker" ' + (s.flicker ? 'checked' : '') + '> SCREEN FLICKER</label>' +
       // TERMINAL AUDIO is a sound control, not a display one — its own header (it also gates notification chimes).
       '<h4 class="ms-h">SOUND</h4>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">— clicks &amp; chimes</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound-hum" ' + (s.soundHum ? 'checked' : '') + '> BACKGROUND HUM <span class="dim">— awakening ambience (needs TERMINAL AUDIO on)</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">— awakening pulse (needs TERMINAL AUDIO on)</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound" ' + (s.sound ? 'checked' : '') + '> TERMINAL AUDIO <span class="dim">Clicks and chimes</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound-hum" ' + (s.soundHum ? 'checked' : '') + '> BACKGROUND HUM <span class="dim">Needs TERMINAL AUDIO on</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-sound-heartbeat" ' + (s.soundHeartbeat ? 'checked' : '') + '> HEARTBEAT <span class="dim">Needs TERMINAL AUDIO on</span></label>' +
       '<div class="dim">Turn off the hum and heartbeat to keep just the clicks and chimes.</div>' +
       '<span class="msg" id="appearance-msg" aria-live="polite"></span>';
     const secSystem =
       // "POWER" — this header held only KEEP COMPUTER AWAKE, so "SCHEDULED TASKS" mislabelled it.
       '<h4 class="ms-h">POWER</h4>' +
-      '<label class="set-row"><input type="checkbox" id="set-awake" ' + (awakeChecked ? 'checked' : '') + (awakeDesktop ? '' : ' disabled') + '> KEEP COMPUTER AWAKE <span class="dim">— ' + (awakeDesktop ? 'prevent idle sleep while StarNet is open' : 'desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-awake" ' + (awakeChecked ? 'checked' : '') + (awakeDesktop ? '' : ' disabled') + '> KEEP COMPUTER AWAKE <span class="dim">' + (awakeDesktop ? 'No idle sleep while StarNet is open' : 'Desktop app only') + '</span></label>' +
       // Lane 4D — native startup/tray choices + the honest background-lifecycle explainer. All controls are
       // desktop-only; they stay disabled and the line names the browser reality otherwise. The explainer
       // is filled live from the tray supervisor's REAL armed state (wireLifecycle) so it never over-claims.
-      '<label class="set-row"><input type="checkbox" id="set-autostart" disabled> LAUNCH AT LOGIN <span class="dim">— ' + (lifecycleDesktop ? 'start StarNet automatically when you sign in' : 'desktop app only') + '</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-start-minimized" disabled> START MINIMIZED TO TRAY <span class="dim">— ' + (lifecycleDesktop ? 'begin each launch hidden; open from the tray icon' : 'desktop app only') + '</span></label>' +
-      '<label class="set-row"><input type="checkbox" id="set-close-to-tray" disabled> CLOSE WINDOW TO TRAY <span class="dim">— ' + (lifecycleDesktop ? 'X hides StarNet; tray Quit stops it' : 'desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-autostart" disabled> LAUNCH AT LOGIN <span class="dim">' + (lifecycleDesktop ? 'Start StarNet when you sign in' : 'Desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-start-minimized" disabled> START MINIMIZED TO TRAY <span class="dim">' + (lifecycleDesktop ? 'Start hidden; open it from the tray icon' : 'Desktop app only') + '</span></label>' +
+      '<label class="set-row"><input type="checkbox" id="set-close-to-tray" disabled> CLOSE WINDOW TO TRAY <span class="dim">' + (lifecycleDesktop ? 'X hides StarNet; Quit in the tray stops it' : 'Desktop app only') + '</span></label>' +
       '<p class="set-about" id="lifecycle-desc">' + (lifecycleDesktop ? 'Checking what runs in the background…' : 'The desktop app can stay supervised in the system tray. This browser tab has no background process.') + '</p>' +
       // ADVANCED — env-only runtime knobs, now editable + persisted server-side (P1-9). PRECEDENCE is spelled out
       // in the card: an explicit environment variable ALWAYS wins over a value saved here (a deploy stays in control).
@@ -8815,11 +8816,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="adv-msg" class="msg"></div>' +
       // #119 RECOVERY BUNDLE — the whole station as one verified file a restore can use. STATION BACKUP below is the configuration.
       '<h4 class="ms-h">RECOVERY BUNDLE <span class="dim">— the whole station, for a restore</span></h4>' +
-      '<p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p>' +
-      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div>' +
-      '<div id="rb-msg" class="msg" aria-live="polite"></div>' +
+      '<p class="set-about">Saves your whole station as one file in your Downloads folder. <b>The file is not encrypted</b>, so keep it private.</p>' +
+      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button></div><div id="rb-msg" class="msg" aria-live="polite"></div>' +
       '<pre id="rb-detail" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
-      '<pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
+      '<details class="mc-adv set-more"><summary>What is in the file, and what a restore changes</summary><p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p></details>' +
+      '<details class="mc-adv set-more" hidden><summary>How to check or restore it</summary><pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre><div class="set-save"><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div></details>' +
       // DATA / STATION BACKUP — export the whole station config to one JSON file, import it back, reset a section.
       // Secrets NEVER leave the machine (configexport.js redacts to a configured-marker); import surfaces re-enter states.
       '<h4 class="ms-h">STATION BACKUP <span class="dim">— export / import your setup</span></h4>' +
@@ -8849,7 +8850,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div class="set-save"><button class="bb sm" id="diag-copy">⧉ COPY DIAGNOSTICS</button></div>' +
       '<div id="diag-msg" class="msg"></div>' +
       // fail-open pressure: per-tag swallowed-error counts since boot, from report.swallowed. Painted in wireDiagnostics().
-      '<div id="diag-swallowed" class="dim" style="margin-top:6px;font-size:11px">swallowed errors: reading…</div>' +
+      '<div id="diag-swallowed" class="dim" style="margin-top:6px;font-size:14px">Errors since start: reading…</div>' +
       '<h4 class="ms-h">LIVE DOCTOR <span class="dim">— opt-in runtime proof</span></h4>' +
       // plain first (UX night 10-26); every probe it runs is still named
       '<p class="set-about">Checks, for real, that StarNet works: one tiny reply from your model, one harmless test command, a hello to each connected service, and a status check of each chat channel. It sends no chat messages and shares no secrets.</p>' +
@@ -8859,7 +8860,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<pre id="diag-live-out" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
       // P1.5 build provenance — the git commit this desktop binary was compiled from. Hidden until resolved (and
       // stays hidden in a plain browser, where there is no binary to prove). Populated in wireDiagnostics().
-      '<div id="diag-build" class="dim" style="margin-top:6px;font-size:11px" hidden></div>' +
+      '<div id="diag-build" class="dim" style="margin-top:6px;font-size:14px" hidden></div>' +
       '<h4 class="ms-h">ABOUT</h4>' +
       '<p class="set-about">STARNET — gamified AI-agent harness.<br>Theme, display & audio preferences are saved locally on this machine. Manage planned tasks under WORK › TASKS and saved conversations under each agent in CREW.</p>';
 
@@ -8990,7 +8991,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       { id: 'budget', label: 'USAGE', search: 'budget, spending limits, costs', glyph: '$', desc: 'What your agents used, and the most they may spend.', build: frag(secBudget) },
       // build, not frag: the pane is created lazily when the section is opened, so wiring at MOUNT time
       // ran before this element existed and left the list stuck on its placeholder. Paint it when it is born.
-      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, brightness, dark mode, light mode, mute, volume, live voice, appearance', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
+      { id: 'appearance', label: 'LOOK & SOUND', search: 'text size, font size, bigger letters, larger text, smaller text, zoom, colour, color, phosphor, theme, brightness, dark mode, light mode, mute, volume, live voice, appearance', glyph: '☀', desc: 'How your station looks and sounds.', build: el => { el.innerHTML = secAppearance + secLiveVoice; arrangeSettingsPane(el); wireLiveVoice(el); }, onShow: () => paintBackdropSwatches() },
       // STARNET REMOTE: pair a phone and drive the station from anywhere (app/remote-devices.js owns the pane)
       { id: 'remote', label: 'REMOTE', glyph: '▯', desc: 'Pair your phone and control this station from anywhere.', build: el => { if (typeof RemoteDevices !== 'undefined') RemoteDevices.mount(el, arrangeSettingsPane); else el.textContent = 'Remote is not available in this build.'; } },
       // BROWSER: where the station browser lives — built-in / a Chrome window (YOUR CHROME is not offered yet; app/outputbrowser.js owns the pane)
@@ -9038,7 +9039,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
     wireProviderActions(host);
     wireKeyActions(host);
-    queueProviderHealthRefresh();
+    queueProviderHealthRefresh(); if (Harness.readiness) AutonomyStore.keepReading(host.querySelector('.prov-list')?.closest('.con-sec-body'), () => !Harness.readiness().cached || Harness.refreshProviderReadiness().then(() => !Harness.readiness().cached && (scheduleSettingsRepaint(), true)), () => Harness.readiness().cached);
     // The STARNET MANAGED card is drawn from a cached credits state, so the FIRST paint of a fresh session
     // has nothing to go on. Re-read, and repaint only if the answer changed the card's existence or its
     // balance — an unconditional rerender here would wipe an open key editor on every settings open.
@@ -9790,7 +9791,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           (cells ? '<p class="pg-floor">Safe Cell blocks commands under Full Access. Local files and screen control are still available.</p>' : '') +
           (projects ? '<p class="pg-floor">Trusted Project access stays inside approved folders.</p>' : '') +
           (bypassOn && !snap.envFullAccess ? '<p class="pg-floor">Turn the station override off in <b>Advanced</b>.</p>' : '') +
-          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions unsealed. Programs running as you could change Full Access.</p>' : '');
+          (snap.loaded && snap.sealed === false ? '<p class="pg-floor pg-unsealed">Permissions are not protected. Programs running as you could change Full Access.</p>' : '');
       };
       const postureWrap = host.querySelector('#perm-postures');
       const activePosture = () => {
@@ -9815,7 +9816,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const summary = !snap.loaded ? 'Waiting for the permissions service.' : override
           ? (snap.envFullAccess ? 'The environment forces Full Access. See Advanced.' : 'Station access overrides individual approvals.')
           : !lastTruth ? (checking ? 'Checking crew access…' : 'Access could not be verified. Full Access may still be active.')
-          : !present.length ? 'Summon an agent to set access.' : !can ? 'Access controls unavailable.'
+          : !present.length ? 'Recruit an agent to set access.' : !can ? 'Access controls unavailable.'
           : (present.length - noPrompt) + ' of ' + present.length + ' ' + (present.length - noPrompt === 1 ? 'asks' : 'ask') +
             ' before risky steps. A preset changes the whole crew.';
         const key = JSON.stringify(present.map(a => [a.id, a.approvalMode, executionProfileId(a)]));
@@ -9909,7 +9910,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
-              '<span class="pc-caret" aria-hidden="true">▸</span>' +
+              '<span class="ez-chev" aria-hidden="true"></span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +

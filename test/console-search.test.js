@@ -63,6 +63,11 @@ const shown = el => { for (let x = el; x && x.classList; x = x.parentElement) if
   doc.querySelectorAll('.con-hit').forEach(e => { e.offsetHeight = 20; });
   A.eq(CS.first(doc.querySelector('#host'), 'instructions').id, 't', 'the card named so comes first');
   A.eq(CS.first(doc.querySelector('#host'), 'rebuild').id, 'm', 'without such a card the first place found');
+  // "backup" went to FALLBACK MODELS (12-24): the word inside another one, and in the second line of a shut card, is no name
+  const set = page('<div id="host"><div><button class="ez-head con-hit" id="fall"><span class="ez-name">FALLBACK MODELS</span><span class="ez-line">A backup if your AI fails</span></button></div><p class="set-about con-hit" id="p">Keep a backup</p>' +
+    '<div><button class="ez-head con-hit" id="back"><span class="ez-name">STATION BACKUP</span><span class="ez-line">Save just your setup</span></button></div></div>').document;
+  set.querySelectorAll('.con-hit').forEach(e => { e.offsetHeight = 20; });
+  A.eq([CS.first(set.querySelector('#host'), 'backup').id, CS.first(set.querySelector('#host'), 'fallback').id], ['back', 'fall'], 'a card with the word in its name comes before one that only holds its letters');
 }
 
 /* ---------- wiring ---------- */

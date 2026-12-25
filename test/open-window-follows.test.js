@@ -156,7 +156,7 @@ const fresh = () => { U.bus._h = {}; U._following = []; };
     const caps = { perRun: 1, perAgent: 2, perDay: 3, global: 4 };
     let status = { caps, saved: caps, envDefaults: caps, spentToday: 0.5, lifetime: 1, runs: 2, accounting: { complete: true, durable: true } }, wait = null;
     const boards = [];
-    vm.runInNewContext(code + ';wireBudget(body)', { ownLive, body: { querySelector: node }, U, EasyUsage: { mount: (h, quiet) => { boards.push(!!quiet); } }, Harness: { api: { get: async () => { const s = status; if (wait) await wait; return s; }, post: async () => ({ ok: true, j: status }) } },
+    vm.runInNewContext(code + ';wireBudget(body)', { AutonomyStore: { keepReading: (el, read) => read(true) }, ownLive, body: { querySelector: node }, U, EasyUsage: { mount: (h, quiet) => { boards.push(!!quiet); } }, Harness: { api: { get: async () => { const s = status; if (wait) await wait; return s; }, post: async () => ({ ok: true, j: status }) } },
       fmtUsd: n => '$' + n, esc: String, sfx() {}, document: {}, setTimeout: global.setTimeout, clearTimeout });
     await later(5);
     A.ok(/\$0\.5/.test(node('#budget-spend').innerHTML) && boards.length === 1, 'opened with the spend of that moment');

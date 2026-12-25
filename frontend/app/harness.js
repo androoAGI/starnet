@@ -1138,6 +1138,7 @@ const Harness = (() => {
     try { kind = (typeof Friendly !== 'undefined' && Friendly.friendlyError) ? Friendly.friendlyError(new Error(why)).kind : ''; } catch (_) {}
     if (kind === 'provider_unreachable') return 'couldn’t reach the AI provider — check your internet connection, VPN or proxy, then try again (' + why + ')';
     if (kind === 'provider_server_error') return 'the AI provider’s servers are having trouble right now — wait a moment and try again (' + why + ')';
+    if (/rejected this key/.test(why)) return 'the provider rejected this key. Check that you copied all of it, or make a new key on the provider’s website (' + why + ')';
     return why;
   }
   async function postKeyCheck(route, body) {

@@ -59,9 +59,9 @@ html body #terms .term .ez-card > button.ez-head:focus-visible { outline: 2px so
 /* ── SETTINGS › USAGE: two spend tiles, then one row per limit (its name, one short line, a dollar box) ── */
 html body .settings-console #budget-spend.bg-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
 .bg-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 12px 9px; border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 10px; background: rgba(0, 0, 0, .3); }
-.bg-stat-k { font-size: 13px; letter-spacing: 1.4px; color: var(--ph-dim); }
+.bg-stat-k { font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim); }
 .bg-stat b { font-size: 24px; line-height: 1; font-weight: normal; color: var(--ph-bright); }
-.bg-stat .dim { font-size: 13px; }
+.bg-stat .dim { font-size: 14px; }
 html body .settings-console #budget-form > .set-row.bg-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 12px;
   margin: 0; padding: 9px 0; border-top: 1px solid rgba(var(--ph-rgb), .16);

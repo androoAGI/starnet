@@ -109,7 +109,7 @@ const { makeLedger } = require('../sidecar/ledger.js');
   // the board is read again with EVERY spend read (a settled run un-hides it at once; it used to stay hidden until SETTINGS was reopened)
   A.ok(/const readUsage = \(open, quiet\) => \{\s*if \(!usageBoard \|\| typeof EasyUsage === 'undefined'\) return;\s*if \(open != null\) usageBoard\._open = open;\s*EasyUsage\.mount\(usageBoard, quiet\);\s*\};/.test(ui), 'one reader for the board');
   A.ok(/paintUnsettled\(st\);\s*paintPools\(st\);\s*readUsage\(Array\.isArray\(st\.unsettled\) \? st\.unsettled\.length : 0\);/.test(ui), 'every paint of the spend read reads the board again, and says how many unknown charges the page lists');
-  A.ok(/spendEl\.textContent = 'spend unavailable'; readUsage\(\); \}\);/.test(ui), 'a failed spend read still asks for the board (and claims no cause)');
+  A.ok(/spendEl\.textContent = 'The station did not answer\. StarNet asks again by itself\.'; readUsage\(\); \}\);/.test(ui), 'a failed spend read still asks for the board (and claims no cause)');
   // SETTLE / COUNT AS / RESUME sit in the open top of the pane; their answer line sits there too, never inside the closed SPENDING LIMITS card
   A.ok(ui.indexOf('id="budget-pools"') < ui.indexOf('id="budget-act-msg" class="msg"') && ui.indexOf('id="budget-act-msg" class="msg"') < ui.indexOf('<h4 class="ms-h">Spending limits <span class="dim">· USD</span></h4>'),
     'the answer line of the top buttons is in the open top group');

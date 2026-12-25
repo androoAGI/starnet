@@ -811,7 +811,7 @@ const Updates = (() => {
     let out = '<div class="up-center">' +
       '<div class="up-head"><div><b>' + esc(phaseLabel().toUpperCase()) + '</b><span>' + esc(versionWords()) + (state.target ? ' - ' + esc(state.target) : '') + '</span></div>' +
       '<button class="bb sm" id="up-check" ' + (busy ? 'disabled' : '') + '>CHECK NOW</button></div>' +
-      '<label class="set-row up-auto"><input type="checkbox" id="up-auto" ' + (auto ? 'checked' : '') + '><span>CHECK AUTOMATICALLY</span></label>';
+      '<div class="set-row up-auto"><span>AUTO-CHECK FOR UPDATES: ' + (auto ? 'ON' : 'OFF') + '</span> <button class="bb xs" id="up-auto-go">CHANGE</button></div>';
     // how it goes, and what went wrong, stand under the state they belong to: below the release notes they were out of view
     if (state.phase === 'preparing' || state.phase === 'downloading' || state.phase === 'installing' || state.phase === 'restarting') {
       out += '<div class="up-progress"><div style="width:' + pct + '%"></div></div>' +
@@ -919,8 +919,12 @@ const Updates = (() => {
   }
 
   function wire(body) {
-    const auto = body.querySelector('#up-auto');
-    if (auto) auto.addEventListener('change', ev => setAutoCheck(ev.target.checked));
+    // ONE switch, where PRIVACY.md names it: SETTINGS › APP & BACKUP
+    const autoGo = body.querySelector('#up-auto-go');
+    if (autoGo && typeof StationUI !== 'undefined' && StationUI.showTerm) autoGo.addEventListener('click', () => {
+      StationUI.showTerm('settings', 'system');
+      if (typeof EasyPanel !== 'undefined') setTimeout(() => EasyPanel.reveal(document.getElementById('set-updates-auto')), 0);
+    });
     const checkBtn = body.querySelector('#up-check');
     if (checkBtn) checkBtn.addEventListener('click', () => check(true, 'manual'));
     const installBtn = body.querySelector('#up-install');
