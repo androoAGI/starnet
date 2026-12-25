@@ -5800,7 +5800,7 @@ const Chat = (() => {
     // SESSION PIN: render only while the card's OWN delivery session is on screen. Switched away → just
     // stop (no retry) — chat.js load() re-fires WorkshopStore.presentFor when the Commander comes back.
     const inOwnSession = () => !opts.sessionId || !!(activeWs && activeWs.id === opts.sessionId);
-    if (!inOwnSession()) return;
+    if (!inOwnSession() || (opts.decided && opts.decided())) return;   // decided meanwhile: no card
     const blocked = isBusy() || interview || activeTurnin || activeNudge || taskQuestionLive()
       || (typeof Onboarding !== 'undefined' && Onboarding.isRunning && Onboarding.isRunning())
       || (typeof Intake !== 'undefined' && Intake.isRunning && Intake.isRunning())
@@ -6072,7 +6072,7 @@ const Chat = (() => {
       noteFold.addEventListener('toggle', () => { if (noteFold.open) { autoscroll(); try { msgInput.focus({ preventScroll: true }); } catch (_) {} } });
     }
 
-    let settled = false;
+    let settled = false; r.d.decided = (label, isDeny, destPath) => settle(label, isDeny, destPath);   // decided elsewhere (Files & reviews, another window): workshopstore.js
     // settle: flash the outcome on the card, then the card leaves and ONE honest line stays in the feed.
     // destPath (when the decision landed files) adds copy-path / reveal-folder chips to that line — the old
     // flow stranded the user with a long un-clickable path (2026-07-15 UX audit).

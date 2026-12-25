@@ -21,6 +21,11 @@ const writeDurable = ({ fs }, file, data) => fs.writeFileSync(file, data);
   const fs = memFs();
   const s = makeDeliverableStore({ fs, path, workspaces: '/ws', writeDurable });
   A.eq(s.list(), [], 'new library starts empty');
+  { // KEEP IT names the folder it copied into, also after a restart; no other status carries one (0.17.0)
+    const kfs = memFs(), store = () => makeDeliverableStore({ fs: kfs, path, workspaces: '/ws', writeDurable }), row = status => ({ id: 'workshop:agent:k', agentId: 'agent', runId: 'k', title: 'Page', status, files: [], keptIn: 'C:\\Desktop\\page-1' });
+    await store().record(row('kept'), 1); A.eq(store().list()[0].keptIn, 'C:\\Desktop\\page-1', 'a kept row remembers its folder');
+    await store().record(row('discarded'), 2); A.eq('keptIn' in store().list()[0], false, 'a discarded row has none');
+  }
 
   await s.record({ id: 'workshop:agent:r1', agentId: 'agent', runId: 'r1', title: 'Report', source: 'nightshift', status: 'kept', files: [{ path: 'report.md', bytes: 12 }] }, 100);
   await s.record({ id: 'workshop:agent:r2', agentId: 'agent', runId: 'r2', title: 'Old draft', source: 'queued', status: 'discarded', files: [{ path: 'draft.csv', bytes: 9 }] }, 200);

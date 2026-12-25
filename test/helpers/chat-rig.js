@@ -12,7 +12,7 @@
 
    A slash command goes through the station's own registry (sidecar/slash.js, with station.skills installed).
    Drivers: chat(title, agent) makes a chat with a past, go(chat) opens it from the rail, type / press / send / attach work
-   the message box, and box() / files() / lines() / toasts read the screen. Drawing is not covered: every size reads 0. */
+   the message box, and box() / files() / lines() / toasts read the screen. open({ also: ['workshopstore'] }) loads that page script too. Drawing is not covered: every size reads 0. */
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
 const Dom = require('./page-dom.js');
@@ -30,7 +30,7 @@ const PAGE = read('frontend/index.html');
 const WANTED = new Set(['util', 'runoutcome', 'provider-registry', 'provider-readiness', 'apiticket', 'harness', 'updatecore', 'fork', 'goalloop', 'classify', 'friendlyerror',
   'inputlimits', 'turnkinds', 'turnmerge', 'historyref', 'historyfit', 'workstreams', 'channels', 'composer', 'group-chat', 'steering-message', 'steadyview', 'toolwords', 'pipeline',
   'starterstore', 'starters', 'needsyou', 'taskconversation', 'awaywords', 'chat', 'remotesessions', 'speech-split', 'voice-state', 'voice', 'save']);
-const SCRIPTS = Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2])).map(m => 'frontend/' + m[1]);
+const SCRIPTS = also => Array.from(PAGE.matchAll(/<script\b[^>]*\bsrc="((?:app|js)\/([\w-]+)\.js)"/g)).filter(m => WANTED.has(m[2]) || (also || []).includes(m[2])).map(m => 'frontend/' + m[1]);
 const PANEL = PAGE.slice(PAGE.indexOf('<aside id="chat-panel"'), PAGE.indexOf('</aside>', PAGE.indexOf('<aside id="chat-panel"')) + 8);
 const APP = read('frontend/app/app.js');
 const LIFTED = ['yieldCommsToPick', 'switchWorkstream', 'openWorkstream', 'newWorkstream', 'isGroupWs', 'selectAgent', 'archiveSession', 'deleteWorkstream', 'deleteAgent', 'loadActiveStream', 'launchRecipe', 'persist'];
@@ -178,7 +178,7 @@ async function open(opts) {
   }));
   vm.runInContext('var window = globalThis, self = globalThis; Date.now = (now => () => now() + __page.station.late)(Date.now);', ctx);
   disk.set('starnet.model', disk.get('starnet.model') || 'm');
-  for (const rel of SCRIPTS) script(rel).runInContext(ctx);
+  for (const rel of SCRIPTS(o.also)) script(rel).runInContext(ctx);
   vm.runInContext(APP_PART, ctx, { filename: 'app.js (lifted)' });
   const get = name => vm.runInContext('typeof ' + name + ' === "undefined" ? undefined : ' + name, ctx);
   const { Workstreams, Chat, GroupChat, Harness, Save, App, Voice, Channels } = Object.fromEntries(['Workstreams', 'Chat', 'GroupChat', 'Harness', 'Save', 'App', 'Voice', 'Channels'].map(n => [n, get(n)]));
