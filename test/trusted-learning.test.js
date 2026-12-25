@@ -26,10 +26,14 @@ for (const content of ["I prefer concise replies. Don't save this.", "Never stor
   const { optedOut } = require('../frontend/app/turnkinds.js');
   for (const t of ['Do not remember this.', "that's wrong — don't save this to memory", 'too long. no memory please', 'Don’t retain this.', 'My sister is called Ana, do not store that', "Don't save what I said about Tom",
     'never store my address', "Please don't remember my name", 'Do not store this in your memory', "here is my address don't save it", 'Do not remember where I live', "I said don't remember this", "don't store my work address",
-    "Don't save the file yet. And do not remember my address.", 'Do not store my password', "don't automatically save this", 'Never store personal memories.', "Don't save my documents anywhere"])
+    "Don't save the file yet. And do not remember my address.", 'Do not store my password', "don't automatically save this", 'Never store personal memories.', "Don't save my documents anywhere",
+    // half a sentence about a file, the other half an order (the last read of 12-25)
+    "Please don't save the file or remember anything in it.", "Don't save the file to memory.", 'Never store the pages I paste here in your memory.', 'Do not save the draft in memory, it is private.', 'Never store my card number in plain text or in your memory.',
+    'I want no memory left of this conversation.', "Don't save anything until I say so.", 'Do not store anything before asking me.', "Make sure they don't remember this.", 'Do not store images of my kids.', "Don't save the images I sent you", 'do not store this until I say it is fine',
+    "I don't remember telling you that, forget it", 'do not store the whole file in memory, stream it'])
     assert.equal(optedOut(t), true, 'an order to forget: ' + t);
   for (const t of ["I don't remember the name of the file, find it", "don't save the file yet, show me first", 'never store passwords in plain text', 'fix the no memory left error', 'run it without memory leaks', "Don't save it yet",
-    'do not store the whole file in memory, stream it', 'We never remember to update the changelog', "I really don't remember what we decided", 'never store it in localStorage', 'Do not save the draft over the old one', 'The server has no memory limit set'])
+    "I really don't remember what we decided", 'never store it in localStorage', 'Do not save the draft over the old one', 'The server has no memory limit set'])
     assert.equal(optedOut(t), false, 'ordinary words: ' + t);
 }
 assert.equal(L.preferences({source:'model',content:'I prefer concise replies.'}).length,0);

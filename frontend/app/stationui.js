@@ -5275,7 +5275,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const titleEl = cardEl.querySelector('.kb-title');
     if (!titleEl || titleEl.querySelector('textarea')) return;
     const editing = !w.hasUserTurn(s), inp = document.createElement('textarea');
-    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; inp.value = (editing && s.taskText) || s.title || '';
+    inp.className = 'kb-rename'; inp.rows = editing ? 4 : 2; if (!editing) inp.maxLength = 80; inp.value = (editing && s.taskText) || s.title || '';
     titleEl.textContent = ''; titleEl.appendChild(inp);
     kbRenaming = id; inp.setAttribute('aria-label', editing ? 'Task instructions' : 'Task name');
     const tip = document.createElement('small'); titleEl.appendChild(tip); tip.setAttribute('role', 'status');
@@ -5286,7 +5286,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       if (settled) return;
       const t = inp.value.trim(), limit = editing ? w.TASK_MAX : 80;
       if (commit && (!t || t.length > limit)) { tip.textContent = 'Enter 1 to ' + limit + ' characters. Nothing changed.'; return; }
-      settled = true; kbRenaming = null;
+      settled = true; kbRenaming = null; inp.readOnly = true; delete inp.dataset.dirty;   // saved: the window has nothing left to warn about
       if (commit && (editing ? w.editTask(id, t) : w.rename(id, t))) persistWS();
       if (left) setTimeout(sync, 400);   // the box stands a moment longer, so nothing moves under the press that left it: START on this card sends what was just written
       else sync();   // re-render restores the title row either way
@@ -5440,7 +5440,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     try { open.tasks._render(false); } finally { kbLive = false; }   // swap=false: no crossfade on a data poke
   }
   function buildTasks(body) {
-    const live = kbLive;
+    const live = kbLive; kbRenaming = null;   // a new draw removes every open box, so none may hold the board
     // capture the volatile bits a rebuild destroys (live refresh only — a user open starts clean)
     const prevInp = live ? body.querySelector('#kb-in') : null;
     const keepVal = prevInp ? prevInp.value : '';
@@ -13079,8 +13079,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const w = open[key];
     if (w) {
       if (suspended[key]) resumeTerm(key);
-      // another page of the same console: what is typed on this one goes along (its pages are all there, each field in its place)
-      if (section) { const word = w.querySelector('.con-search-in'), tab = w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) tab.click(); else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
+      // another page of SETTINGS: what is typed on this one goes along (its pages are all there, each field in its place)
+      if (section) { const word = w.querySelector('.con-search-in'), tab = key === 'settings' && w.classList.contains('console') && windowDirty(w) && w.querySelector('#con-tab-' + key + '-' + section); if (tab) tab.click(); else { if (word) word.value = ''; rerender(key, !(windowDirty(w) && w.classList.contains('console'))); } syncFamilyTabs(w, key); }
       w.style.zIndex = U.zTop();   // it may stand behind another window, and then the door seemed to do nothing
       if (!w.contains(document.activeElement)) { try { w.focus(); } catch (_) {} }
       return;

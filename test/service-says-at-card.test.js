@@ -34,5 +34,7 @@ const CARDS = ['exa', 'notion'].map(id => '<div class="cc-card" data-id="' + id 
   A.ok(/act === 'reload'\) \{\s+if \(!ccPending\.has\(id\)\) \{ rowMsgs\.delete\(id\); ccSaid\.delete\(id\); ccSayPaint\(id\); \}/.test(src) && /if \(startRowSignIn\(id\)\) \{ ccSaid\.delete\(id\); ccSayPaint\(id\);/.test(src), 'RELOAD and RE-SIGN-IN on its row retire what the card said before');
   ctx.rig.said.delete('notion'); ctx.rig.paint('notion'); A.eq(said('notion'), '', 'and a retired line is gone from the card');
   A.ok(/#cc-list \.cc-card > \.cc-said \{[^}]*grid-column: 1 \/ -1/.test(css), 'the line has the whole width of the card');
+  // 12-25: with GitHub's token field open the API KEY filter showed no GitHub at all: the filtered-out first card still hid the second
+  A.ok(css.includes('.cc-service > .cc-card:first-child:not([hidden], .con-miss):has(.cc-key-open) + .cc-card { display: none; }'), 'only a first card that is on screen may hide the one under it');
   A.report('service-says-at-card');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

@@ -54,11 +54,12 @@ A.ok(/function openTerm\(key, section\)[\s\S]{0,300}const def = BUILDERS\[key\]/
   const calls = []; let dirty = true;
   const tab = { click: () => calls.push('tab') }, word = { value: '' };
   const win = { classList: { contains: c => c === 'console' }, style: {}, contains: () => true, focus() {}, querySelector: sel => sel === '#con-tab-settings-usage' ? tab : sel === '.con-search-in' ? word : null };
-  const ctx = { TERM_ALIAS: {}, SECTION_ALIAS: {}, BUILDERS: { settings: ['SETTINGS', () => {}] }, open: { settings: win }, suspended: {}, consoleSection: {}, U: { zTop: () => 5 }, document: { activeElement: null }, familyOf: () => null,
+  const ctx = { TERM_ALIAS: {}, SECTION_ALIAS: {}, BUILDERS: { settings: ['SETTINGS', () => {}], connectors: ['CONNECT', () => {}] }, open: { settings: win, connectors: Object.assign({}, win, { querySelector: () => tab }) }, suspended: {}, consoleSection: {}, U: { zTop: () => 5 }, document: { activeElement: null }, familyOf: () => null,
     windowDirty: () => dirty, rerender: (k, fresh) => calls.push('drawn ' + fresh), syncFamilyTabs() {}, resumeTerm() {}, sfx() {} };
   const vm = require('node:vm'); vm.createContext(ctx); vm.runInContext(A.fnBody(sui, 'function openTerm(') + '\nthis.go = openTerm;', ctx);
   ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['tab'], 'typed and not saved: the page is shown as it stands');
   ctx.go('settings', 'gone'); A.eq(calls.splice(0), ['drawn false'], 'a page this window has no tab for is drawn, and keeps what is typed');
+  ctx.go('connectors', 'agent'); A.eq(calls.splice(0), ['drawn false'], 'the other consoles are drawn: a door may have asked for one agent or one service');
   dirty = false; ctx.go('settings', 'usage'); A.eq(calls.splice(0), ['drawn true'], 'nothing typed: drawn new, as before');
 }
 // Use the real toggle, including the guard, without building an entire station.

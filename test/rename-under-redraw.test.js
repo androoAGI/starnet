@@ -72,7 +72,8 @@ function board() {
   return { task, seen, api, card, box, leave: t => { if (t != null) box().value = t; box().dispatchEvent(Dom.event('blur')); }, press: key => box().dispatchEvent(Dom.event('keydown', { key })) };
 }
 {
-  const b = board(); b.leave('Write the winter menu');
+  const b = board(); b.box().dataset.dirty = '1'; const box = b.box(); b.leave('Write the winter menu');
+  A.eq([box.dataset.dirty, box.readOnly], [undefined, true], 'and is no unsaved work any more: TASKS closes without a warning');
   A.eq([b.task.taskText, b.api.held(), !!b.box(), b.seen.syncs], ['Write the winter menu', false, true, 0], 'leaving the box keeps the text, and nothing moves under the press');
   b.api.assignTask('t1', b.card); A.eq(b.seen.sent, ['Write the winter menu'], 'START sends what was just written');
   b.seen.later.forEach(fn => fn()); A.eq(b.seen.syncs, 1, 'the board is drawn right after');
@@ -82,6 +83,7 @@ function board() {
   A.eq([b.task.taskText, !!b.box(), b.api.held()], ['Write the menu', true, true], 'a text that is too long stays in its box, which says so');
   b.api.assignTask('t1', b.card); A.eq(b.seen.sent, [], 'and START does not send the old one');
 }
+A.ok(/if \(!editing\) inp\.maxLength = 80;/.test(ui) && /const live = kbLive; kbRenaming = null;/.test(ui), 'a name cannot get too long for its box, and a new draw of the board is never held by an old one');
 for (const [what, go] of [['Escape', b => { b.box().value = 'Other'; b.press('Escape'); }], ['an emptied box', b => b.leave('  ')], ['an untouched box', b => b.leave()]]) {
   const b = board(); go(b); b.seen.later.forEach(fn => fn()); A.eq([b.task.taskText, b.api.held(), b.seen.syncs], ['Write the menu', false, 1], what + ' keeps the task as it was');
 }
