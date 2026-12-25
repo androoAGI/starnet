@@ -105,6 +105,7 @@
     // data-attr / wiring stays; the markup just moved into panes (mountConsole appends its host to `body`, so the
     // body.querySelector wiring below resolves unchanged).
     const secActive =
+      '<div id="rt-propose-note" class="msg info" role="status"></div>' +
       '<div id="rt-gate" class="set-about"></div>' +
       // SELF-INITIATION (autonomy Slice 2): let the agent propose standing jobs grounded in what it knows about you.
       '<button class="bb sm" id="rt-propose">✦ SUGGEST SCHEDULES</button>' +
@@ -745,8 +746,10 @@
     if (propBtn) propBtn.addEventListener('click', async () => {
       if (typeof AutoJobStore === 'undefined' || !AutoJobStore.propose) { notify('self-initiation is unavailable', 'warn'); return; }
       propBtn.disabled = true; sfx('click');
+      // the page may have been left and opened again by then: the line goes to the one that is open, else it is a notice
+      const say = line => { const at = document.getElementById('rt-propose-note'); if (at) at.textContent = line; else if (line && !/…$/.test(line)) notify(line); };
       try {
-        const r = await AutoJobStore.propose();
+        const r = await AutoJobStore.propose({ say });
         if (r && r.scheduled) { notify(r.scheduled + ' schedule' + (r.scheduled === 1 ? '' : 's') + ' added', 'good'); refresh(); }
       } catch (_) {} finally { propBtn.disabled = false; }
     });

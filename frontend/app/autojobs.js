@@ -246,10 +246,13 @@
     };
   }
 
-  // SUGGEST SCHEDULES was pressed and nothing came of it: one line says which of the two it was (12-24, it used to just close)
-  function noIdeaLine() { return "i have no schedule worth suggesting right now. tell me more about your work, or add one yourself in WORK › AUTOMATIONS › SCHEDULES."; }
-  function failedLine(why) { return "i couldn't finish thinking that through" + (why ? ': ' + why : '') + '. press SUGGEST SCHEDULES to try again.'; }
-  function pinnedLine() { return "what i would suggest is already on your mission board, waiting for your yes or no."; }
+  // SUGGEST SCHEDULES was pressed: the page it stands on says what is happening and what came of it (12-24, COMMS was covered for both)
+  function thinkingLine(name) { return (name || 'Your agent') + ' is thinking about what is worth repeating for you…'; }
+  function waitingLine() { return 'Suggestions are ready. First answer the question that is open in COMMS.'; }
+  function askingLine() { return 'Suggestions are in COMMS. Say yes or no to each.'; }
+  function noIdeaLine() { return 'No schedule worth suggesting right now. Tell your agent more about your work, or press NEW SCHEDULE to add one yourself.'; }
+  function failedLine(why) { return 'No suggestions came back' + (why ? ': ' + why : '') + '. Press SUGGEST SCHEDULES to try again.'; }
+  function pinnedLine() { return 'The suggestions are on your mission board, waiting for your yes or no.'; }
   /* ONE SWITCH FOR EVERY SCHEDULE. A door that stands beside one app, one workflow or one saved job turns on all of them, and a
      schedule whose time has passed runs at once: said and asked before it happens (two old schedules started, and cost money, from
      an app's own key). jobs: GET /api/cron. mine: how many of them this door speaks of. -> the question, or '' when there are no others. */
@@ -291,7 +294,7 @@
 
   return {
     shouldPropose, buildProposalDirective, parseProposals, toCronBody, cadenceById, cadenceLabel, deviceTz,
-    introLine, proposalLines, approveChoices, doneLine, noIdeaLine, failedLine, pinnedLine, armStateLine, armAllQuestion, armDoor,
+    introLine, proposalLines, approveChoices, doneLine, thinkingLine, waitingLine, askingLine, noIdeaLine, failedLine, pinnedLine, armStateLine, armAllQuestion, armDoor,
     CADENCES, DEFAULT_CADENCE, REQUIRE_DIMS, MIN_KNOWN, MAX_PROPOSALS, MAX_JOBS, NAME_CHARS
   };
 });

@@ -127,9 +127,11 @@ global.Onboarding = undefined;
     clearFakes();
     hn.next = { text: TWO };
     dlg.choices = [{ value: 'yes' }, { value: 'yes' }];
-    const r2 = await AutoJobStore.propose();   // no { proactive } → manual
+    const page = []; const say = line => page.push(line);   // the note on the Schedules page
+    const r2 = await AutoJobStore.propose({ say });   // no { proactive } → manual
     A.eq(scheduled.length, 2, 'manual propose can schedule again even after the proactive offer was spent');
     A.eq(r2.scheduled, 2, 'both approved jobs scheduled');
+    A.ok(dlg.opened === 1 && page.length === 3 && /is thinking/.test(page[0]) && /in COMMS/.test(page[1]) && page[2] === '', 'the page says it is thinking, then where to answer, then nothing: ' + JSON.stringify(page));
 
     /* ---------- graceful: a model error schedules nothing and does NOT burn the flag ---------- */
     clearFakes(); AutoJobStore.reset();
@@ -150,21 +152,29 @@ global.Onboarding = undefined;
     clearFakes(); AutoJobStore.reset();
     await AutoJobStore.propose({ proactive: true });
     A.eq(dlg.said.length, 1, 'the unasked offer says only its first line and closes');
-    clearFakes(); hn.next = { text: '[]' };
-    await AutoJobStore.propose();
-    A.eq(dlg.said.length, 2, 'pressed, and no usable idea: one closing line in the same panel');
-    A.ok(/^i have no schedule worth suggesting right now\./.test(dlg.said[1]) && /WORK › AUTOMATIONS › SCHEDULES/.test(dlg.said[1]), 'it says so and names what to do');
-    A.eq([dlg._open, dlg.noded, scheduled.length], [false, 0, 0], 'then the panel closes and nothing was scheduled');
+    // pressed: the page says it, and COMMS is not covered when there is nothing to answer
+    clearFakes(); hn.next = { text: '[]' }; page.length = 0;
+    await AutoJobStore.propose({ say });
+    A.ok(page.length === 2 && /^No schedule worth suggesting right now\./.test(page[1]) && /NEW SCHEDULE/.test(page[1]), 'pressed, and no usable idea: the page says so and names what to do');
+    A.eq([dlg.opened, dlg.said.length, scheduled.length], [0, 0, 0], 'COMMS stays as it was and nothing was scheduled');
+    clearFakes(); hn.next = { text: '[]' }; dlg._open = true;
+    await AutoJobStore.propose({ say });
+    A.eq([dlg._open, dlg.closed], [true, 0], 'a question someone else has open in COMMS is left alone');
+    clearFakes(); hn.next = { text: TWO }; dlg._open = true; dlg.choices = [{ value: 'yes' }, { value: 'yes' }]; page.length = 0;
+    const behind = AutoJobStore.propose({ say }); await tick(30);
+    A.eq([dlg.opened, /First answer the question/.test(page[page.length - 1])], [0, true], 'and real suggestions wait until it is answered');
+    dlg._open = false; await behind;
+    A.eq([dlg.opened, scheduled.length], [1, 2], 'then they are asked');
     global.Friendly = require('../frontend/app/friendlyerror.js');
     clearFakes(); hn.next = { error: 'HTTP 429 rate limit', text: '' };
-    await AutoJobStore.propose();
-    A.eq(dlg.said[1], "i couldn't finish thinking that through: The model provider is busy (too many requests). press SUGGEST SCHEDULES to try again.", 'a failed call is said as a failure, with its reason');
+    await AutoJobStore.propose({ say });
+    A.eq(page[page.length - 1], 'No suggestions came back: The model provider is busy (too many requests). Press SUGGEST SCHEDULES to try again.', 'a failed call is said as a failure, with its reason');
     clearFakes(); hn.next = { text: TWO, outcome: 'stopped' };
-    await AutoJobStore.propose();
-    A.ok(/^i couldn't finish thinking that through\. press/.test(dlg.said[1]), 'a reply that was cut off is never called "no idea"');
+    await AutoJobStore.propose({ say });
+    A.ok(/^No suggestions came back\. Press/.test(page[page.length - 1]), 'a reply that was cut off is never called "no idea"');
     clearFakes(); const chat = hn.chat; hn.chat = () => Promise.reject(new TypeError('x is undefined'));
-    await AutoJobStore.propose(); hn.chat = chat;
-    A.ok(/^i couldn't finish/.test(dlg.said[1]) && !/undefined/.test(dlg.said[1]) && !dlg._open, 'a thrown call too, without the raw words');
+    await AutoJobStore.propose({ say }); hn.chat = chat;
+    A.ok(/^No suggestions came back/.test(page[page.length - 1]) && !/undefined/.test(page[page.length - 1]) && !dlg._open, 'a thrown call too, without the raw words');
 
     /* ---------- integration: a real agent.run.end emit drives onRunEnd → propose ---------- */
     clearFakes(); AutoJobStore.reset();
@@ -207,9 +217,9 @@ global.Onboarding = undefined;
     AutoJobStore.init(deps);
     A.eq(AutoJobStore.pendingCount(), 2, 'pending proposals persist through localStorage across a reload');
 
-    clearFakes(); const pressedAgain = await AutoJobStore.propose();
-    A.eq([pressedAgain.pinned, dlg.said.length, dlg._open], [0, 2, false], 'pressed again with the same ideas already on the board: one line, then the panel closes');
-    A.ok(/already on your mission board/.test(dlg.said[1]), 'and it says where they wait');
+    clearFakes(); const pressedAgain = await AutoJobStore.propose({ say });
+    A.eq([pressedAgain.pinned, dlg.opened], [0, 0], 'pressed again with the same ideas already on the board: nothing covers COMMS');
+    A.ok(/on your mission board/.test(page[page.length - 1]), 'and the page says where they wait');
 
     /* APPROVE routes the real cron POST (the same scheduleJob path) then clears the card ---- */
     const firstId = AutoJobStore.pendingList()[0].id;
