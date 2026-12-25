@@ -509,7 +509,7 @@
       const cutOff = j.runsAgain ? 'Its last run did not finish.' + (waits ? '' : ' It runs again from the start ' + esc(j.runsAgain) + '.') : '';
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
-          (schedHuman !== sched ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
+          (schedHuman !== sched && !/^once at /.test(sched) ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
         '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
         (cutOff || waits ? '<div class="mc-detail">' + [cutOff, waits].filter(Boolean).join(' ') + '</div>' : '') +

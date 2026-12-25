@@ -52,7 +52,10 @@ function parseVerdict(text) {
    line: none, empty, or a word the channel does not know) and 'spent' (the gate's onSpent: 'hold' policy, its passes ran out). `gate` (its
    place on the floor, "17,8") is kept on the record, never said: it means nothing to a reader (0.17 list). plainGate takes it out of a
    sentence an older version saved. */
-const plainGate = said => String(said == null ? '' : said).replace(/\b(at the gate) \d+,\d+/g, '$1');
+const plainGate = said => String(said == null ? '' : said).replace(/\b(at the gate) \d+,\d+/g, '$1')
+  // the record keeps its exact sentence; a person reads what it means and what to do (missing_verdict already says it so)
+  .replace(/the reviewer at the gate answered VERDICT: blocked, so the work is held there( — not sent on, not shipped)?/g, 'the reviewer did not approve this. Look at the work and decide')
+  .replace(/the review loop at the gate used all its passes and the work never cleared it, so the work is held there( — not sent on, not shipped)?/g, 'every review pass is used up and the work was never approved. Look at the work and decide');
 const HOLD_REASONS = ['blocked', 'missing_verdict', 'spent'];
 function heldWhy(gate, reason) {
   const held = ', so the work is held there — not sent on, not shipped';

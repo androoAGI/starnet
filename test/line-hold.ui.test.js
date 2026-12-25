@@ -68,7 +68,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   {
     const h = WW._resultHTML(line, heldJob()), t = text(h);
     A.ok(/WAITING FOR YOU/.test(h) && !/>BLOCKED</.test(h), 'the header says whose move it is, not BLOCKED');
-    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer at the gate answered VERDICT: blocked, so the work is held there') && !/12,4/.test(t), 'it says why the job is held, without the gate\'s place on the floor');
+    A.ok(t.includes('Waiting for your decision') && t.includes('The reviewer did not approve this. Look at the work and decide') && !/12,4|answered VERDICT/.test(t), 'it says why the job is held in plain words, without the gate\'s place on the floor');
     A.ok(h.includes('data-md-src="THE DRAFT &lt;b&gt;under&lt;/b&gt; review"') && t.includes('The work under review'), 'it shows the work under review (escaped, never markup)');
     A.ok(/What the reviewer said/.test(h) && h.includes('not safe to publish'), 'and what the reviewer said');
     A.ok(h.includes('data-decision="approve"') && h.includes('data-decision="send_back"') && h.includes('data-decision="stop"') && h.includes('id="wfw-decide-note"'), 'APPROVE, SEND BACK, STOP and the note box are in the existing job box');
