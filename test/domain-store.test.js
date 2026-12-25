@@ -65,6 +65,13 @@ try {
   make().save({}); A.eq(read(), [{}, 'ok', false], 'a new save, also of "the defaults", ends it');
   fs.writeFileSync(caps, '{"version":1}'); fs.writeFileSync(bak, '{"version":1}'); A.eq(read(), [{}, 'invalid', true], 'a file that holds no limits is a lost one too');
   A.ok(!said.includes('unbacked'), 'every second copy could be written');
+  // locked for a moment at a start (12-24): waited for, not lost; no file is kept aside as "never read" at the next save
+  make().save({ perRun: 3 });
+  const lockedFor = times => { const waits = [], disk = Object.assign({}, fs, { readFileSync: (f, ...a) => { if (f === caps && times-- > 0) throw Object.assign(new Error('locked'), { code: 'EBUSY' }); return fs.readFileSync(f, ...a); } });
+    const r = makeDomainStore({ fs: disk, path, file: caps, version: 1, twin: true, pause: ms => waits.push(ms), defaults: () => ({}), encode: value => ({ caps: value }), decode: e => (e && e.caps ? e.caps : undefined) }).load(); return [r.value, r.lost === true, waits]; };
+  A.eq([lockedFor(0), lockedFor(1), lockedFor(3)], [[{ perRun: 3 }, false, []], [{ perRun: 3 }, false, [20]], [{ perRun: 3 }, false, [20, 80, 200]]], 'limits that are locked for a moment are read, and a start without a lock waits for nothing');
+  A.eq(require('../sidecar/persist/index.js').isUnread(caps), false, 'and they do not count as never read, so the next save keeps no stray copy');
+  A.eq(lockedFor(9), [{}, true, [20, 80, 200]], 'limits that stay locked are said to be lost, as before');
 
   store.remove();
   A.ok(!fs.existsSync(file) && !fs.existsSync(file + '.bak'), 'remove clears main and recovery copy');

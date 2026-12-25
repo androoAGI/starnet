@@ -13,16 +13,17 @@
      neither, but something was saved    the CAREFUL value (stopped, or off), lost: true. That is written too, with unread: true, so the next
                                          start says the same. The next save by a person ends it.
      nothing was ever saved here         set: false, and the caller's own default
-   A file that is only locked now is not written over: the next start reads it. Damaged bytes are moved aside, never deleted.
+   A file that is only locked now is read again for a moment (persist/read.js readPatient) and is not written over: the next start reads it.
+   Damaged bytes are moved aside, never deleted.
 
-   host({ fs, path, writeDurable, quarantine(file, tag), onIssue(what, error) }) -> { keptFile, keptSwitch }
+   host({ fs, path, writeDurable, quarantine(file, tag), onIssue(what, error), pause(ms) }) -> { keptFile, keptSwitch }
    keptFile({ file, what, valid(value), careful(old|null) }) -> { value, lost, set, save(value) }   save throws when it is not proven on disk
    keptSwitch(file, field, careful, what) -> { on, lost, set, save(on, more) } */
-const { readOne, isBad } = require('./persist/index.js');
+const { readOne, readPatient, isBad } = require('./persist/index.js');
 const { saveJsonVerified } = require('./durable-store.js');
 
 function host(deps) {
-  const { fs, path, writeDurable, quarantine, onIssue } = deps;
+  const { fs, path, writeDurable, quarantine, onIssue, pause } = deps;
   const write = (target, value) => writeDurable({ fs, path }, target, JSON.stringify(value));
 
   function keptFile({ file, what, valid, careful }) {
@@ -41,7 +42,7 @@ function host(deps) {
     const movedAside = () => fs.readdirSync(path.dirname(file)).some(name => name.startsWith(path.basename(file) + '.corrupt-'));
 
     function load() {
-      const main = readOne(fs, file), copy = readOne(fs, bak);
+      const main = readPatient(fs, file, pause), copy = readOne(fs, bak);
       if (usable(main)) {
         const value = plain(main.value);
         if (!marked(copy) || JSON.stringify(plain(copy.value)) !== JSON.stringify(value)) {

@@ -57,5 +57,21 @@ try {
   const locked = name => Object.assign({}, fs, { readFileSync: (f, ...a) => { if (name.includes(f)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return fs.readFileSync(f, ...a); } });
   A.eq(say(open(locked([file]))), [false, false, true], 'the file is locked: its copy is used');
   A.eq([say(open(locked([file, bak]))), fs.readFileSync(file, 'utf8') === before, say(open())], [[true, true, true], true, [false, false, true]], 'both are locked: the careful side for this start only, and the file is left as it is');
+  /* LOCKED FOR A MOMENT at the first start after 0.16.0, whose copy has no mark: one refused read was an E-STOP that nobody pressed */
+  for (const code of ['EBUSY', 'EPERM', 'EACCES']) for (const last of [true, false]) {
+    clear(); fs.writeFileSync(file, JSON.stringify({ version: 1, halted: last })); fs.writeFileSync(bak, JSON.stringify({ version: 1, halted: !last }));
+    const start = times => { const waits = [];
+      const disk = Object.assign({}, fs, { readFileSync: (f, ...a) => { if (f === file && times-- > 0) throw Object.assign(new Error('locked'), { code }); return fs.readFileSync(f, ...a); } });
+      const s = host({ fs: disk, path, writeDurable, quarantine, onIssue: (what, e) => issues.push(what + ' ' + (e.code || e.message)), pause: ms => waits.push(ms) }).keptSwitch(file, 'halted', true, 'E-STOP');
+      return [say(s), waits]; };
+    const label = code + ', last press ' + last;
+    A.eq(start(9), [[true, true, true], [20, 80, 200]], label + ': a file that stays locked is waited for 0.3 s, then the careful side is taken');
+    A.eq(json(file), { version: 1, halted: last }, label + ': and it is left as it is');
+    for (const n of [3, 1]) A.eq(start(n)[0], [last, false, true], label + ', refused ' + n + ' times: what was set');
+    A.eq(start(0), [[last, false, true], []], label + ': a file that reads is not waited for');
+  }
+  clear(); const none = []; host({ fs, path, writeDurable, quarantine, onIssue() {}, pause: ms => none.push(ms) }).keptSwitch(file, 'halted', true, 'E-STOP'); fs.writeFileSync(file, '{');
+  host({ fs, path, writeDurable, quarantine, onIssue() {}, pause: ms => none.push(ms) }).keptSwitch(file, 'halted', true, 'E-STOP');
+  A.eq(none, [], 'neither is one that is not there or is damaged');
 } finally { console.warn = warn; console.error = error; fs.rmSync(dir, { recursive: true, force: true }); }
 A.report('kept-switch.test');
