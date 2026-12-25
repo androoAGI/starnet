@@ -1432,8 +1432,8 @@ async function habitOutsideAgent(me) {
     await me.fill('#tg-token', '333:SCRIPTED');
     me.typesIntoPrompt = (m) => me.deskCode(m);
     await me.click('#tg-connect');
-    const pair = await me.untilThat(async () => ((await me.read('#tg-msg')).match(/\/pair \S+/) || [])[0]);
-    if (!pair) throw new CannotDo('StarNet shows no pairing code: ' + J(await me.read('#tg-msg')));
+    const pair = await me.untilThat(async () => ((await me.read('#tg-owner .ch-pair-code')).match(/\/pair \S+/) || [])[0]);
+    if (!pair) throw new CannotDo('StarNet shows no pairing code: ' + J(await me.read('#tg-owner')));
     const told = me.phone.told;
     const text = async (words, answer) => {
       const from = told.length;
