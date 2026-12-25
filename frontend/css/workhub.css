@@ -2,7 +2,8 @@
 .wh{padding:16px;color:var(--ph)}
 .wh [hidden]{display:none!important}
 .fv-form [hidden]{display:none!important}
-.fv-sources{border:1px solid var(--ph-dim);padding:10px}
+.fv-sources{border:0;margin:0;padding:0}
+.fv-sources legend{padding:0 0 7px}
 .mkt-firstvalue .mkt-lanes,.mkt-firstvalue .mkt-lanes-lbl,.mkt-firstvalue .mkt-import,.mkt-firstvalue .mkt-search{display:none}
 .wh-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
 .wh-header h2{margin:5px 0;font-size:24px}
@@ -38,7 +39,10 @@
 .wh-beacon span{color:var(--gold);font-size:12px;letter-spacing:1px}
 .wh-beacon small{font-size:13px;margin-top:4px}
 .fv-form{display:grid;gap:14px;max-width:760px;margin:auto}
-.fv-lead{font-size:20px;color:var(--gold)}
+.fv-lead{font-size:20px;color:var(--text)}
+.fv-form{color:var(--text)}
+#terms .term .fv-form :is(input,textarea)::placeholder{color:var(--text);opacity:.7}
+#terms .term .fv-form .bb{letter-spacing:0}
 .fv-options{display:flex;gap:8px;flex-wrap:wrap}
 .fv-option[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 .fv-field,.fv-sample-field,.fv-folder-field{display:grid;gap:7px}

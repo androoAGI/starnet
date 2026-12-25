@@ -27,7 +27,7 @@
     P('tasks', 'WORK › TASKS', 'the task board: planned work as cards; assigning a card hands it to an agent', { term: 'tasks' }),
     P('deliverables', 'WORK › RESULTS › FILES & REVIEWS', 'everything the crew finished, with its files', { term: 'deliverables' }),
     P('to-review', 'WORK › RESULTS › FILES & REVIEWS › TO REVIEW', 'away runs and workflow jobs waiting for the Commander\'s rating (chats are rated in COMMS)', { term: 'outbox' }),
-    P('recipes', 'TEMPLATES › TASK LIBRARY', 'ready-made jobs to start in one click', { fn: 'recipes' }),
+    P('recipes', 'WORK › TASK LIBRARY', 'ready-made jobs to start in one click', { fn: 'recipes' }),
     P('workflows', 'WORK', 'conveyor lines of agents on the floor: send a job down a line, see each line\'s output', { term: 'workflows' }),
     P('schedules', 'WORK › AUTOMATIONS › SCHEDULES', 'routines: any job on a schedule (StarNet\'s own scheduler, never OS cron)', { term: 'automation', section: 'routines' }),
     P('new-schedule', 'NEW SCHEDULE', 'the form for a new scheduled routine', { term: 'automation', section: 'routines-create' }),
