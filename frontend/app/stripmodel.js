@@ -234,8 +234,9 @@ const StripModel = (() => {
   // A step that failed because of its model says so in the chat's words (friendlyerror.js), never "NOVA failed: openrouter http 402".
   // Any other reason, and one Friendly cannot name, keeps the words the station gave it.
   // The station's reason names an agent by its inner id (sidecar/routing/line-fire.js STOP_WORDS: 'rhea failed: …'): the page says the name (r6bad-7).
-  const ID_AT=/^\S{1,80}(?= (?:failed|did not finish|was stopped|produced no output|returned nothing)\b)|(?<=^the sidecar restarted while )\S{1,80}(?= was working)|(?<= stopped at )\S{1,80}(?= —)|(?<=^the belt from )\S{1,80}(?= does not reach)/;
-  const byName=t=>t.replace(ID_AT, id=>(typeof App!=='undefined' && typeof App.agentName==='function' && App.agentName(id)) || id);
+  // No lookbehind: a Mac below Safari 16.4 could not read this file at all (macOS 11 is supported, scripts/lib/engine-floor.json).
+  const ID_AT=[/^()(\S{1,80})(?= (?:failed|did not finish|was stopped|produced no output|returned nothing)\b)/, /^(the sidecar restarted while )(\S{1,80})(?= was working)/, /( stopped at )(\S{1,80})(?= —)/, /^(the belt from )(\S{1,80})(?= does not reach)/];
+  const byName=t=>ID_AT.reduce((s,at)=>s.replace(at, (all, before, id)=>before+((typeof App!=='undefined' && typeof App.agentName==='function' && App.agentName(id)) || id)), t);
   function plainWhy(said) {
     const t=byName(typeof LineVerdict!=='undefined' && LineVerdict.plainGate ? LineVerdict.plainGate(said||'') : String(said||'')), m=/^(.{1,80}?) failed: ([\s\S]+)$/.exec(t);
     if (!m || typeof Friendly==='undefined' || typeof Friendly.friendlyError!=='function') return t;
