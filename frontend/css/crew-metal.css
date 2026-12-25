@@ -913,7 +913,7 @@ html body.vx:not(.hud-mode):not(.vx-b) > .ws-menu[role=menu] {
   html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left.cf-browse:not(.cf-projects) #cf-menu {
     display: flex; flex-wrap: wrap; align-items: center;
     & .cf-access { display: contents; }
-    & #ws-rail-search { flex: 0 0 100%; box-sizing: border-box; padding: 4px 1px 0; }
+    & #ws-rail-search { flex: 0 0 calc(100% - 2px); box-sizing: border-box; margin: 4px 1px 0; }
     & [data-cf=back] { flex: 1 1 0; }
     & #cf-rooms { order: 1; flex: 0 0 100%; }
   }
