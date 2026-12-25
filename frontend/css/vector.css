@@ -1645,7 +1645,7 @@ html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row .ws-dot.unseen ~ .ws-meta { color: var(--gold) !important; text-shadow: 0 0 6px rgba(var(--gold-rgb), .45) !important; }
 
 /* ---- the COMMS transcript is the same kind of screen, set into the COMMS body above the composer deck ---- */
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-log {
+html body.vx:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) {
   margin: 2px 16px 10px; border-radius: 12px; corner-shape: round;
   background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
@@ -2517,7 +2517,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head :is(#ws-new, 
 
 /* ---- the finders, the transcript, the composer and the COMMS identity on the gutter ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left :is(.ws-rail-search, .crew-search-wrap) { padding-left: var(--vx-gut); padding-right: var(--vx-gut); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(#chat-log, #chat-inputrow) { margin-left: var(--vx-gut); margin-right: var(--vx-gut); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(#chat-log, #gc-log, #chat-inputrow) { margin-left: var(--vx-gut); margin-right: var(--vx-gut); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel #comms-idbar {
   margin-left: 0; margin-right: 0; padding-left: calc(var(--vx-gut) + 5px); padding-right: calc(var(--vx-gut) + 3px);
 }
