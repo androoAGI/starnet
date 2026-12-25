@@ -9913,7 +9913,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               '<span class="pa-name" data-tip="' + esc(a.name || a.id) + '">' + esc(a.name || a.id) + '</span>' +
               '<span class="pa-mode">' + esc(badge) + '</span>' +
               '<span class="pa-state">' + esc(stateLine) + '</span>' +
-              '<span class="pc-caret" aria-hidden="true">▸</span>' +
+              '<span class="ez-chev" aria-hidden="true"></span>' +
             '</summary>' +
             '<div class="ov-vchips pc-chips pc-posture-chips">' + postureChips + '</div>' +
             '<details class="mc-adv pc-exact"' + (permExactOpen.has(String(a.id)) || id === 'remote-ssh' ? ' open' : '') + ' data-exact-agent="' + esc(String(a.id)) + '"><summary>More options — exact reach, asking, sandbox</summary>' +
