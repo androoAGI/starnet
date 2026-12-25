@@ -1272,6 +1272,8 @@
         };
         // THE SAME PRESS AGAIN AFTER A LOST ANSWER is the same save: it keeps its id, so the station finds the schedule it already made
         // instead of making a second one. Anything changed on the form is another schedule, with an id of its own.
+        const held = line ? await WorkflowPanel.floorUnsaved() : '';   // a workflow just made or changed: the station must have it first
+        if (held) throw new Error(held);
         const asked = JSON.stringify(spec);
         if (!lastTry || lastTry.asked !== asked) lastTry = { asked, id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '' };
         const res = await Harness.api.post('/api/cron', Object.assign({ requestId: lastTry.id }, spec));
