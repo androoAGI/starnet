@@ -140,7 +140,7 @@ const box = html => el => { el.innerHTML = html; };
     Object.assign(S.ctx, { TERM_ALIAS: {}, BUILDERS: { settings: ['', build] }, open: { settings: w }, suspended: {}, U: { zTop: () => 1 }, syncFamilyTabs() {}, revealInTerm() {},
       windowDirty: () => true, rerender: (k, swap) => how.push(swap, S.body.querySelector('.con-search-in').value) });
     S.run(functionSourceIn(ui, 'openTerm'), 'openTerm')('settings', 'permissions');
-    A.eq(how, [false, ''], 'the fields are kept, the search is empty');
+    A.eq([how, S.body.querySelector('.con-search-in').value, S.shown()], [[], '', ['permissions']], 'the fields are kept (nothing is drawn again), the search is empty, the page is the one asked for');
   }
 
   /* ---------- 6. and 8. folds: what the search opens is not the person's, what the person shuts stays shut ---------- */
