@@ -7636,8 +7636,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const saveBtn = body.querySelector('#bg-save');
     const resetBtn = body.querySelector('#bg-reset');
     const inputOf = k => body.querySelector('#bg-' + k);
-    // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing.
-    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
+    // .msg is red by default; the `ok` modifier turns it gold. So a success passes ok=true, an error passes nothing. It stands under SAVE, often
+    // below the window's edge: every answer to a press is brought into view.
+    const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); if (t && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); } };
     // the buttons in the open top of the pane (SETTLE, COUNT AS, RESUME) answer on their own line beside them (#budget-act-msg)
     const actMsgEl = body.querySelector('#budget-act-msg') || msgEl;
     const setActMsg = (t, ok) => {
@@ -7660,6 +7661,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let painted = {}, paintedEnv = {};
     const enable = value => { if (saveBtn) saveBtn.disabled = !value; if (resetBtn) resetBtn.disabled = !value; };
     enable(false);
+    // whose number stands in the field. One that is not the limit in force (typed, or refused by the station) is nobody's yet: word says so.
+    const sayWhose = (k, word) => {
+      const badge = body.querySelector('#bg-src-' + k), was = painted[k]; if (!badge || !was) return;
+      const saved = was.saved, other = word && U.money(inputOf(k)).n !== was.v;
+      badge.textContent = other ? word : saved ? '· set by you' : '· default';
+      badge.title = other ? 'the limit before this number still applies' : saved ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
+      badge.classList.toggle('src-env', !saved || !!other); badge.classList.toggle('src-saved', saved && !other); badge.hidden = false;
+    };
+    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => sayWhose(k, '· not saved')); });
     const paintSpent = (st) => {
       const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
       const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
@@ -7694,14 +7704,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const savedHere = Object.prototype.hasOwnProperty.call(saved, k);
         painted[k] = { v: Number(v), saved: savedHere };
         el.title = savedHere ? 'saved on this machine' : 'environment default (not yet saved here)';
-        const badge = body.querySelector('#bg-src-' + k);
-        if (badge) {
-          badge.textContent = savedHere ? '· set by you' : '· default';
-          badge.title = savedHere ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
-          badge.classList.toggle('src-env', !savedHere);
-          badge.classList.toggle('src-saved', savedHere);
-          badge.hidden = false;
-        }
+        sayWhose(k);
       });
       // Issue #53: "0 = no cap" is not the whole truth on StarNet credits — a managed run with PER RUN at 0 stops
       // at the default the sidecar reports (null when no managed credits are wired: then say nothing).
@@ -7943,7 +7946,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         const el = inputOf(k); if (!el) continue;
         const typed = U.money(el);
         const n = typed.n;   // blank -> "no cap" (0), matching the placeholder semantics
-        if (typed.why) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + ': ' + typed.why + '. Nothing was saved (leave blank or 0 for no cap).'); sfx('bad'); el.focus({ preventScroll: true }); if (msgEl && msgEl.scrollIntoView) msgEl.scrollIntoView({ block: 'nearest' }); return; }   // the sentence stands under SAVE: it is brought into view
+        if (typed.why) { setMsg(k.replace(/[A-Z]/g, ' $&').toUpperCase() + ': ' + typed.why + '. Nothing was saved (leave blank or 0 for no cap).'); sfx('bad'); el.focus({ preventScroll: true }); return; }
         const was = painted[k];
         // Only a value the Commander CHANGED is a choice. Saving an untouched field turned the shipped soft day rail
         // into a strict saved cap (fail-closed whenever spend history is uncertain — DECISIONS.md "Strict vs soft").
