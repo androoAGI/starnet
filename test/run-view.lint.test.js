@@ -63,6 +63,7 @@ const ALLOWED = [
   { file: IDX, anchor: "cleanJob: (k) => !!(k && k.streamId && k.entryRunId) && !!cleanJobRows(runStore.list(", reason: 'clean-job state' },
   { file: IDX, anchor: "runRow: runId => billedRow(runStore.latest(runId)),", reason: 'the step test reads spend (usd, spendUnknown) only' },
   { file: IDX, anchor: "runRow: (runId) => billedRow(runStore.latest(runId))", reason: 'the step test reads spend (usd, spendUnknown) only' },
+  { file: IDX, anchor: "LineJobs.ofFire(lineJobs, r.runId, x => billedRow(runStore.latest(x)))", reason: 'what a workflow\'s fire cost and how many tools and files its steps had (linejobs.js ofFire): numbers and flags, no title' },
   { file: IDX, anchor: "RunOutcome.billOf(ids.map(id => billedRow(runStore.latest(id))))", reason: 'what kind of bill a fire had (sign-in plan, unknown): one word, no title' },
   { file: IDX, anchor: "LineJobs.withBill(LineJobs.whole(job, lineReplyRows), id => billedRow(runStore.latest(id)))", reason: 'what kind of bill a job\'s runs had: one word on the job, no title' },
   { file: IDX, anchor: "const rows = (runStore.list(null, { streamId: streamId, limit: 200 }) || [])   // THIS sample's rows", reason: 'the job\'s own stage rows, read at job end for its receipt, accounting and shipments (the census-matched .map literal stays verbatim)' },

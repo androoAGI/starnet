@@ -4755,7 +4755,7 @@ const Build = (() => {
        row into the OUTBOX's ledger — a job sent from the panel never showed there. Same rule as chat.js: a clean 'done' only. */
     const settle = (view, response) => {
       let folded = false;
-      if (view.ok && response && response.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(response.delivered).ok : response.delivered.reason === 'done')) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = !!ReturnStore.foldRow(response.delivered); } catch (_) {} }
+      if (view.ok && response && response.delivered && (typeof RunOutcome !== 'undefined' ? RunOutcome.ofRow(response.delivered).ok : response.delivered.reason === 'done')) { try { if (typeof ReturnStore !== 'undefined' && ReturnStore.foldRow) folded = !!ReturnStore.foldRow(response.delivered, response.totalUsd); } catch (_) {} }
       finSampleRes = { key, stamp: Date.now(), view, exampleSignature:options.exampleSignature, output: Array.isArray(response?.replies) ? response.replies.join('') : '',
         runs: Array.isArray(response?.runs) ? response.runs : [], streamId: response?.streamId || null, folded, jobId: response?.jobId || null, writer: response?.delivered?.writer || null, text: options.text || '',
         // COUNTED IN SHIPPED? (rc walk #30) the server's own answer from the receipts the line's SHIPPED counts: true / false / null (unknown)

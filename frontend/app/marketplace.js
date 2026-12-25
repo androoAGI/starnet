@@ -472,6 +472,8 @@ const Marketplace = (() => {
   }
   function title() { return '▮ ' + plainTitle(); }
 
+  // Who gets a job started here: app.js launchRecipe opens its session with the lead agent, whichever chat is open.
+  function starterName() { return (typeof App !== 'undefined' && App.agentName && App.agentName('agent')) || 'your agent'; }
   function subtitleHTML() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
@@ -480,7 +482,7 @@ const Marketplace = (() => {
       : 'Choose a class for your agent';
     const who = esc((ctx && ctx.agentName) || 'your agent');
     return tab === 'recipes'
-      ? 'Ready-made jobs. Pick one and ' + who + ' starts it in a new session.'
+      ? 'Ready-made jobs. Pick one and ' + esc(starterName()) + ' starts it in a new session.'
       : 'Re-spec ' + who + ' as a class — or save this one as a template';
   }
 
@@ -1299,7 +1301,7 @@ const Marketplace = (() => {
   function recipeDossierHTML() {
     const r = focusRecipe && Recipes.get(focusRecipe);
     if (!r) return '<div class="mkt-dos-empty">No matching recipe. Try another category or search.</div>';
-    const who = (ctx && ctx.agentName) || 'your agent';
+    const who = starterName();
     const steps = (r.steps && r.steps.length) ? '<div class="mkt-block"><div class="bh">HOW IT WORKS</div><ol class="mkt-starters mkt-sop-steps">' +
       r.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '';
     const accept = (r.acceptance && r.acceptance.length) ? '<div class="mkt-block"><div class="bh">RESULT CHECKS</div><ul class="mkt-starters mkt-sop-accept">' +
@@ -3051,7 +3053,7 @@ const Marketplace = (() => {
   function launchFormHTML() {
     const r = launchId && hasRecipes() ? Recipes.get(launchId) : null;
     if (!r) { view = 'grid'; return '<div class="mkt-roster">' + rosterHTML() + '</div>'; }
-    const who = (ctx && ctx.agentName) || 'your agent';
+    const who = starterName();
     // lane C: prefill each field with the value this recipe launched with LAST time (LaunchMemory, own local key).
     // Confirm-by-sight safety: the values sit visibly in the form and nothing runs until the button — plus the
     // hint below names the mechanism. esc() covers the content (U.esc escapes & < > " ', so </textarea> can't break out).
@@ -3125,7 +3127,7 @@ const Marketplace = (() => {
       '<button type="button" class="mkt-r-pv-head" aria-expanded="' + (launchPreviewOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-r-pv-caret" aria-hidden="true">' + (launchPreviewOpen ? '▾' : '▸') + '</span>' +
         '<span class="mkt-r-pv-ttl">WHAT GETS SENT</span>' +
-        '<span class="mkt-r-pv-sub">the exact directive ' + esc(who) + ' receives</span>' +
+        '<span class="mkt-r-pv-sub">the exact directive ' + (launchMode === 'routine' ? '<span class="mkt-runas-name">' + esc(runAsName()) + '</span>' : esc(who)) + ' receives</span>' +
       '</button>' +
       (launchPreviewOpen ? '<pre class="mkt-r-pv-body" id="mkt-l-preview"></pre>' : '') +
     '</div>';
@@ -3297,7 +3299,7 @@ const Marketplace = (() => {
     const runAsSel = stage.querySelector('#mkt-l-runas');
     if (runAsSel) runAsSel.addEventListener('change', () => {
       launchRunAs = runAsSel.value || null; sfx('click');
-      const nm = stage.querySelector('.mkt-runas-name'); if (nm) nm.textContent = runAsName();
+      stage.querySelectorAll('.mkt-runas-name').forEach(nm => { nm.textContent = runAsName(); });
     });
     if (launchMode === 'routine') paintSchedPreview();
 
