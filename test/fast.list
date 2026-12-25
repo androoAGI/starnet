@@ -2194,3 +2194,10 @@ test/money-field.test.js
 test/needs-changes-long-result.test.js
 test/app-long-results.test.js
 test/feedback-to-writer.e2e.test.js
+test/build-decided-elsewhere.test.js
+test/channels.forget-ends-pairing.test.js
+test/group-head-name-width.test.js
+test/kept-says-where.test.js
+test/question-two-windows.test.js
+test/question-words-kept.test.js
+test/service-says-at-card.test.js
