@@ -6735,7 +6735,7 @@ const App = (() => {
     }
     bootStep('keys', 'reading your provider connections');
     if (Harness.init) await Harness.init();   // desktop: load the keychain "configured?" flag first
-    bootStep('interface', 'setting up the station’s windows');
+    bootStep('scripts', 'loading the rest of the station'); if (document.readyState === 'loading') await new Promise(done => document.addEventListener('DOMContentLoaded', done, { once: true })); bootStep('interface', 'setting up the station’s windows');   // the scripts below this one may still be loading: a module that is not there yet would be skipped without a word (no scheduled runs, return report or phone chats until a reload)
     if (typeof StationUI !== 'undefined') StationUI.init();   // applies saved theme/CRT settings, wires the bottom bar
     if (typeof Updates !== 'undefined' && typeof StationUI !== 'undefined') Updates.init({ notify: StationUI.notify, rerender: key => StationUI.invalidate(key, null, { fresh: true }) });   // the Update Center repaints next frame, its controls showing the new state
 
