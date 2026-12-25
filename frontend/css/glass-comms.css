@@ -123,6 +123,11 @@ body.glass-demo .gd-agent-menu button:focus-visible { outline: 1px solid var(--p
   body.glass-demo #chat-panel .model-dock-toggle { height: 28px; padding-inline: 5px; }
   body.glass-demo #chat-panel .model-dock-effort-chip { display: none; }
 }
+/* Wider than that the keys stay in one row, also when STOP joins them: the model's name gives way (FIT LAW, comms.css), never a key. */
+@container comms-composer (min-width: 240.1px) {
+  html:not(.hud-mode) body.glass-demo #chat-panel .chat-tools { flex-wrap: nowrap; }
+  html:not(.hud-mode) body.glass-demo #chat-panel .model-dock-effort-chip { flex: none; }
+}
 @container comms-composer (max-width: 240px) {
   body.glass-demo #chat-panel .model-dock-toggle { order: -1; flex-basis: 100%; }
   body.glass-demo #chat-panel .chat-tools #voice-toggle { margin-left: auto; }
