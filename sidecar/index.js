@@ -9045,6 +9045,7 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
    is written through the SAME durable temp→fsync→rename helper (G4.2), so a crash never leaves a torn flag.
    INERT-WHEN-OFF guarantee: a user who never enables cron has no cron.armed.json (load fails closed to false),
    no SKYNET_CRON_ENABLED, so cronArmed=false at boot, no timer is armed, and the off-path is byte-identical. ---- */
+const lostLists = {};   // runs / groups: when that saved list, damaged in both copies, was started anew by this process. /api/halt carries it and the bell says it once
 const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e) });
 // fail-closed: a saved switch that cannot be read never silently ARMS the scheduler. It is off, .lost tells the SCHEDULES page and NEEDS YOU why
 // (12-24), and it stays so until the switch is set again. No file at all (fresh install) is off too, and says nothing.
@@ -13951,6 +13952,7 @@ const groupFiles = require('./group-run-files.js').makeGroupRunFiles({
 const groupSessions = require('./group-sessions.js').makeGroupSessions({
   fs, path, root: WORKSPACES, now: () => Date.now(), id: () => crypto.randomUUID(),
   log: message => console.warn('[groups]', message),
+  onCorrupt: (_key, file, r) => { const kept = quarantineCorrupt(file, 'groups'); if (r.status === 'corrupt') lostLists.groups = kept ? Date.now() : 0; return kept; },
   isBusy: agentId => runTable.groupBusy(agentId), holding: () => updateHolding(),   // an update waiting: queued replies stay queued
   roster: () => rosterWireRows(false).map(r => ({ id: r.agentId, name: r.name, model: r.model, provider: r.provider })),   // participants' real pairs (run-wire.js)
   validateProjectRoot: groupFiles.validateProjectRoot, projectGone: groupFiles.projectGone, goneLine: groupFiles.goneLine, readFile: groupFiles.readFile,
@@ -15363,8 +15365,19 @@ function lineJobsStorageRefusal(code) {
     message: 'Line job storage is unconfirmed. Existing work is preserved; no further mutation is accepted until the saved state can be verified.' };
 }
 function lineJobsStorageStatus() { return lineJobsStorageIssue || { ready: true, code: 'verified' }; }
-function lineJobsReadVerified() {
-  const loaded = lineJobStore.load();
+/* A DAMAGED LIST HELD EVERY WORKFLOW FOR GOOD (12-24, r6bad-4): no run could be recorded, so none started, on any later start. The damaged files
+   are moved aside, never deleted, and the list is written anew: what this station holds of it, else its good copy, else an empty one, and that is
+   said (lostLists). A file that cannot be moved keeps the refusal. No run is started from here: what was open is gone or interrupted, never sent again. */
+function lineJobsMend(loaded) {
+  const held = lineJobsBootIds !== null;   // read in this process: the last confirmed state is in memory
+  if (!(loaded.bad || []).every(file => quarantineCorrupt(file, 'line-jobs'))) return loaded;
+  const value = lineJobsWriteVerified(held ? lineJobs : loaded.value);
+  if (!held && loaded.status !== 'recovered') lostLists.runs = Date.now();
+  return { value, status: 'ok' };
+}
+function lineJobsReadVerified(mend) {
+  let loaded = lineJobStore.load();
+  if (mend && (loaded.bad || (loaded.status === 'absent' && loaded.lost))) loaded = lineJobsMend(loaded);   // absent + lost: stopped between the move and the new list
   if ((loaded.status !== 'ok' && loaded.status !== 'absent') || (loaded.status === 'absent' && lineJobsKnownStore)) {
     const error = new Error('line-jobs: canonical storage is ' + loaded.status);
     error.code = 'ELINE_JOBS_READ'; throw error;
@@ -15386,7 +15399,7 @@ function lineJobsWriteVerified(next) {
   return readback.value;
 }
 function lineJobsRefresh() {
-  const loaded = lineJobsReadVerified();
+  const loaded = lineJobsReadVerified(true);
   lineJobs = loaded.value; // fresh canonical state before computing any mutation, including after a lost save acknowledgement
   if (lineJobsBootIds === null) lineJobsBootIds = new Set(lineJobs.jobs.filter(j => j.status === 'running' || LineJobs.entryBootPending(j)).map(j => j.id));
   if (lineJobsBootIds.size) {
@@ -15780,7 +15793,8 @@ async function runSampleJob(readArgs) {
     const t0 = Date.now();
     // the job is out from here: its record exists, as running (a refusal above is not a job — nothing was sent down the line)
     if (line) {
-      sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 });
+      try { sampleInFlight.job = lineRunner.open({ line, entry: 'sample', name: jobName, text, streamId: sampleInFlight.streamId, retryOf, at: t0 }); }
+      catch (e) { failNote('routing.sample.open', e); return json(503, { ok: false, unstarted: true, error: 'StarNet could not save this run, so nothing was sent. Check that the disk is not full, then run it again.' }); }
       sampleInFlight.jobId = sampleInFlight.job.id;
     }
     const streamId = sampleInFlight.streamId;
@@ -15984,7 +15998,8 @@ function makeTriggerHub(hooks) {
   }));
 }
 const triggerRunner = makeTriggerRunner({
-  hasJob: id => !!LineJobs.get(lineJobs, id),
+  // the same message or mail again: its job, or (a list that was damaged and started anew no longer has it) what its run wrote in its own chat
+  hasJob: id => !!LineJobs.get(lineJobs, id) || lineReplyRows('trigger-' + String(id).replace(/^job-/, '')).length > 0,
   mailBlocked: (t, plan) => TriggerEvents.mailBlocked(plan, t.lineId, id => (sampleRunConfigFor(id) || {}).provider),
   lineRunner,
   intakeReceiptFor: facts => observe.intakeReceiptFor(facts),
@@ -28292,7 +28307,7 @@ function haltStatus() {
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved() };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved(), lostLists };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
