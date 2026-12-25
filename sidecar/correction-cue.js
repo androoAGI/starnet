@@ -23,6 +23,7 @@
 
    correctionIn and keepable are PURE (text in, verdict out). capture() is the host step, with its IO injected. */
 'use strict';
+const { optedOut } = require('../frontend/app/turnkinds.js');   // the Commander said not to keep it (the one opt-out rule)
 
 // the adjectives that describe a DELIVERABLE ("this is too long", "the title is too small"). "too late", "too bad",
 // "too busy" and "too much" describe the world as often as the work, so a message saying them is not read as a correction.
@@ -75,8 +76,6 @@ const OPENS_AS_QUESTION = /^\s*(?:can|could|would|will|what'?s?|how|did|do|does|
 const POLITE_ASK = /^(?:(?:and|so|but)\s+)?(?:(?:can|could|would|will)\s+(?:you|u)|please|pls|plz|mind)\b/i;
 // a correction that carries nothing another agent could use: the redo is the whole message
 const BARE = /^(?:(?:no|nope|nah|ugh|hmm+|ok|okay|well|wait|nah|oops|meh)[\s,.!—–-]+)*(?:(?:that|this|it)(?:'s| is| was)\s+(?:all\s+|just\s+|still\s+|completely\s+|totally\s+|so\s+)?(?:wrong|incorrect|not right|not it|not correct|broken)|(?:all\s+)?wrong|not right|nope|try (?:it )?again|redo(?:\s+(?:it|that|this))?|do (?:it|that|this) (?:again|over)|start (?:it\s+)?over|again)(?:[\s,.!—–-]+(?:please|pls|plz))?[\s.!]*$/i;
-// the Commander said not to keep it (the same opt-out trusted-learning.js preferences() honours)
-const OPT_OUT = /\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i;
 const MAX_CHARS = 400;   // a long message is a new brief with context, not a correction (feedbackmemory.looksLikeFeedback's cap)
 
 function norm(text) { return String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim(); }
@@ -106,7 +105,7 @@ function correctionIn(text) {
 // SAVED as a permanent CORRECTED taste line? A correction with something in it, that the Commander did not opt out of.
 function keepable(text) {
   const t = norm(text);
-  return correctionIn(t) && !BARE.test(t) && !OPT_OUT.test(t);
+  return correctionIn(t) && !BARE.test(t) && !optedOut(t);
 }
 
 /* A TYPED CORRECTION IS FEEDBACK (chat-corrections lane, Andrew 2026-11-30: "it's not just the thumbs, it's the feedback

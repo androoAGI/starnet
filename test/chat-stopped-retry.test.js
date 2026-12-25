@@ -2,8 +2,9 @@
 
    chat.js is browser/DOM flow and is not directly require-able. As with chat-runmeta.test.js,
    this locks the exact behavioral seam in source: a deliberate stop must preserve truthful partial
-   output, expose the existing one-turn retry action immediately and after reload, and discard the
-   whole replaced attempt before re-running the already-present user turn. */
+   output, expose the existing one-turn retry action immediately and after reload, and leave the
+   whole replaced attempt out of the retry of the already-present user turn (its words stay on screen under their stop
+   line: retry-replaced-try.test.js). */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('fs');

@@ -87,9 +87,12 @@ function makeStation(opts) {
         drop() { live.delete(id); try { out.error(new TypeError('network error')); } catch (_) {} return settle(); },   // the station vanished: the stream dies with no end
         async end(text, reason) { if (text) { await line('agent.token', { delta: text }); run.messages.push({ role: 'assistant', content: text }); } live.delete(id); if (writer) writer.drain(run.messages); await line('agent.run.end', { reason: reason || 'done' }); try { out.close(); } catch (_) {} return settle(); } };
       if (init.signal) init.signal.addEventListener('abort', () => { live.delete(id); try { out.error(init.signal.reason); } catch (_) {} });
+      // a retry answers the message it names: the station takes the old try back and writes no second message (turn-directive.js reuse)
+      const again = writer && body.retryOf && s.store.view('display', body.streamId, { limit: 500 }).find(r => r.directive && r.turnId === body.retryOf);
+      if (again) s.store.retract({ streamId: body.streamId, agentId: body.agentId, turnId: again.turnId, directiveRowId: again.rowId, runId: id, reason: 'retry' });
       s.runs.push(run); live.add(id);
-      if (writer) { writer.setDirective({ text: last.content, attachments: last.attachments, kind: 'turn' }); s.store.markPersisted(messages); writer.start(messages); }
-      line('agent.run.start', Object.assign({ model: 'm' }, writer && { turnId: body.turnId, directiveRowId: writer.directiveRow().rowId }));
+      if (writer) { if (!again) writer.setDirective({ text: last.content, attachments: last.attachments, kind: 'turn' }); s.store.markPersisted(messages); writer.start(messages); }
+      line('agent.run.start', Object.assign({ model: 'm' }, writer && { turnId: body.turnId, directiveRowId: (again || writer.directiveRow()).rowId }));
       return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (route === '/api/run/steer' && body) return reply({ ok: true, accepted: true });

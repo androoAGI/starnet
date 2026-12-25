@@ -149,7 +149,8 @@ function project(name, input, ctx, opts) {
   if (o.delivery === true) rows = rows.filter(row => c.isFinalDeliveryRow(row));
   if (Number.isSafeInteger(o.limit) && o.limit >= 0) rows = o.limit ? rows.slice(-o.limit) : [];
   if (name === 'model-replay' && o.rows !== true) return messages(rows, c, o);
-  const out = rows.map(row => Object.assign({}, row));
+  // display keeps the replies a retry took back; each says so, and a page never sends it again (TurnMerge.windowRows)
+  const out = rows.map(row => Object.assign({}, row, name === 'display' && targets.has(row.rowId) ? { replaced: true } : null));
   if (name === 'model-replay') Object.defineProperty(out, PROJECTED_ROWS, { value: { context: c, options: o } });
   if (name === 'display') Object.defineProperty(out, FORGOTTEN, { value: forgottenOf(hiddenByQuote), enumerable: false });
   return out;

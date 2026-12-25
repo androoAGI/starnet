@@ -17,8 +17,9 @@
      bindStart(rows, start, runId, sent)     binds the run.start echo { turnId, directiveRowId } to the user row this send
                                              named (sent.turnId): sets its sourceRunId (when missing) and directive rowId
                                              (when missing), and re-keys it to a differing echoed turnId while it has no
-                                             rowId (the station answered it as a new turn). Mutates only that row. A send
-                                             that named no turn (a recovery continuation) binds nothing.
+                                             rowId (the station answered it as a new turn). A retry the station took also marks
+                                             the replies of the try it replaces `replaced` (shown, never sent again: windowRows).
+                                             Mutates only those rows. A send that named no turn (a recovery continuation) binds nothing.
                                              -> { index, rekeyed, turnId }: turnId = the turn the run answers (the echo,
                                              else the sent one)
      ofTurn(row, { turnId, sourceRunId })    a copy of a reply / partial / stopped / hop row naming its turn and run (a
@@ -79,6 +80,7 @@
       if (echoed && echoed !== row.turnId && !isRowId(row.rowId)) { row.turnId = echoed; result.rekeyed = true; }
       if (runId && !row.sourceRunId) row.sourceRunId = String(runId);
       if (start && isRowId(start.directiveRowId) && !isRowId(row.rowId) && row.turnId === echoed) row.rowId = start.directiveRowId;
+      if (sent.retryOf && result.turnId === sent.retryOf) for (const old of list.slice(i + 1)) if (old && old.role === 'assistant') old.replaced = true;
       return result;
     }
     return result;
@@ -234,7 +236,7 @@ function legacyMerge(local, turns) {
     return merged;
   }
 
-  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended', 'legacy']);   // legacy: this merge's own mark on an old row
+  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended', 'replaced', 'legacy']);   // legacy: this merge's own mark on an old row
   const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus', 'ended'];
   const textOf = r => String(r && r.content != null ? r.content : '');
   const objectRow = r => !!r && typeof r === 'object' && !Array.isArray(r);
@@ -757,7 +759,8 @@ function legacyMerge(local, turns) {
   }
 
   function windowRows(input, options) {
-    const rows = Array.isArray(input) ? input : [], o = options || {};
+    // `replaced`: a try the station took back for a retry (turn-view.js). The chat still shows it, the station's own replay leaves it out, so does this
+    const rows = (Array.isArray(input) ? input : []).filter(row => !(row && row.replaced)), o = options || {};
     // a canonical system-kind row (a file row, from commit 10) is display only: the rollback window never carries one either
     if (o.window === 'legacy') return rows.filter(row => !(row && (row.truncated || row.sys || row.error || (row.role === 'system' && TurnKinds.SYSTEM_KINDS.indexOf(row.kind) >= 0))));
     const ctx = { finalRuns: new Set(rows.filter(row => TurnKinds.isFinalDeliveryRow(row)).map(row => String(row.sourceRunId || ''))) };
