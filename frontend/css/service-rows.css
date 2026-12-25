@@ -59,6 +59,10 @@
   overflow-wrap: anywhere; font-size: 16px !important; padding: 6px 8px !important;
 }
 
+/* what the service answered, under its key */
+#terms #cc-list .cc-card > .cc-said { grid-column: 1 / -1; min-height: 0; margin: 0; padding: 0 0 5px; overflow-wrap: anywhere; }
+#terms #cc-list .cc-card > .cc-said:empty { display: none; }
+
 /* The two credential stores have independent search/filter matches. When
    both match, use one disclosure and keep the API action in its footer. */
 #terms #cc-list .cc-api-label { display: none; }
