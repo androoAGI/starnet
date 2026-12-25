@@ -9881,13 +9881,17 @@ const Build = (() => {
   // Build opens the preset guide for unstaffed lines, otherwise the first line or the conveyor library.
   function openStudio(prop,text,jobId,step,runId) {
     if(!running || typeof WorkflowsWindow==='undefined')return;
-    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[];
+    const group=buildGroup, st=station, camera=[zoom,panX,panY], selection=groupIds.length?[...groupIds]:selectedPropId?[selectedPropId]:[], card=wfHighlightId, folded=!!root.querySelector('.refit-dock.is-collapsed');
     text ??= prop && WorkflowPanel.inboxFor(stationKeyOf(st),lineOfProp(prop)?.key);
     close(); // Save the selected bay before reading its workflow.
     const resume=()=>{
       if(running || App.station()!==st)return;
       pendingGroup=group;open();
-      if(running){setSelection(selection);[zoom,panX,panY]=camera;}
+      if(!running)return;
+      setSelection(selection);
+      if(card&&station.propById(card))openFlowCard(card);   // the panel that was open, and the library as it was left: the view was framed for them
+      if(folded!==!!root.querySelector('.refit-dock.is-collapsed'))toggleKit(folded);
+      [zoom,panX,panY]=camera;
     };
     if(!WorkflowsWindow.openFromBuild({prop,text,jobId,step,runId,resume}))resume();
   }
