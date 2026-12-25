@@ -1343,6 +1343,8 @@ const WorkflowStrip = (() => {
       const proof=webRecord && d.read[webRecord.runId];
       const webNote=webRecord && !demo() ? !proof || proof.loading ? 'Checking web activity…' :
         proof.web ? 'Web results recorded.' : 'No web results verified.'+(d.job.status==='delivered'?' Check access before relying on this answer.':'') : '';
+      // what was just done or waits is said first, the missing web results after it: they stood alone here and nobody read that a schedule was saved
+      const withWeb=said=>said && proof && !proof.loading && !proof.web?said.replace(/[.\s]+$/,'')+'. No web results verified.':said;
       const hint=!auto() || timing || live || preview || issue?'':update?'Steps changed':routine && d.dirty?'Review future runs when you save.':
         reusable(l) && !l.ready.ready?needsDesk('Assign each agent a computer or workstation in Build.','Back, then '):
         l?.route?.displaced?'Layout blocked. Using animated handoffs.':'';
@@ -1352,10 +1354,10 @@ const WorkflowStrip = (() => {
         ui.web(t.text+' '+(d.i?'':tested.inbox)) && !d.read[tested.hop.runId]?.web ? !d.read[tested.hop.runId]||d.read[tested.hop.runId].loading?'Checking web activity…':'Web activity unverified. Check the sources.':
         'Live test · No Outbox delivery.' : 'Text only · No tools ran.'));
       const clock=live?ui.live(l).text:'';
-      const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:webNote&&!proof?.web?webNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
+      const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ '+d.setUp.said+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'') || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
+        withWeb(S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ '+d.setUp.said+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'')) || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -1374,7 +1376,7 @@ const WorkflowStrip = (() => {
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():(ui.draftSteps && blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
             (d.mode==='inbox'?runPanel(l):d.mode==='final'?output():editor(t,live||testing(),issue,l))+'</div></div>')+(issue?homeBanner(issue,f.st):l && !l.ready.ready && !live && !testing() && !timing && !d.dirty && !d.pick && !d.expanded && (!l.route || missing(l).at!=null)?missingBanner(l):'')+
-        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
+        (!said && !keys?'':'<footer><span role="status"'+(clock && said===clock?' aria-live="off" data-live':'')+' class="'+(over && said===over?'':ack?.state==='failed' || S.msg?.bad || (webNote && !proof?.web && (said===webNote || /No web results verified\.$/.test(said))) || !d.bad && tested?.cut?'ws-warn':'')+'">'+esc(said)+'</span>'+keys+'</footer>')+'</section>';
     }
     function changed() {
       const other=drafts.get(d.slot);
