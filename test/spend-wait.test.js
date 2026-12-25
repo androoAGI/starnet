@@ -88,6 +88,10 @@ const CHARGE = 'an earlier call has no settled charge, so this schedule does not
   let reserved = 0; const no = s.governor.admit('run', { providerId: 'openrouter', agentId: 'nova', pool: { admit: () => { reserved++; return null; }, withdraw() {} } });
   A.eq([no.code, no.cause, no.why, no.exit, reserved], ['spend_limits_unread', 'limits', 'your saved spending limits could not be read', 'set them again in SETTINGS › USAGE', 0], 'a run nobody watches: refused, named, and nothing reserved');
   A.eq(['aux', 'skill-review', 'skill-curator', 'nightshift', 'media'].map(k => (s.governor.admit(k, { providerId: 'openrouter' }) || {}).cause), Array(5).fill('limits'), 'and so is every other paid call nobody watches');
+  // a workflow a person starts (r7work-5): refused at the press, with the reason and the way out, when one of its steps would be
+  const hand = (...providers) => s.wait.started(providers.map(provider => ({ provider, agentId: 'nova' })));
+  A.eq([await hand('local', 'openrouter'), await hand('local')], ['Your saved spending limits could not be read, so this workflow did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.', ''], 'started by hand: refused whole, unless no step of it is paid');
+  s.lost = false; A.eq(await hand('openrouter'), '', 'limits that can be read refuse nothing here'); s.lost = true;
   s.jobs = s.jobs.filter(j => j.id === 'once'); await s.ticks(30); A.eq([s.runs, s.job().enabled, s.job().lastHold.say], [[], true, 'Your saved spending limits could not be read, so it did not run.'], 'its time has passed: still due, and the record says why');
   s.lost = false; await s.ticks(1); A.eq([s.runs.length, s.job().state, s.row()], [1, 'completed', {}], 'limits are saved again: it runs, once');
   s = station({ lost: true, signins: [''], sign: { '': true }, make: [['once', 'in 5m', { provider: 'claude-cli' }]] }); await s.ticks(8); A.eq([s.runs.length, s.row()], [1, {}], 'on a plan: no dollar limit is about it');

@@ -1330,7 +1330,7 @@ const WorkflowStrip = (() => {
       const keep=readyToKeep?'Save workflow':d.dirty && shapeChanged(l,d.tasks.length)?'Update conveyor':d.dirty && l?'Save changes':reviewWaits(l)?'Review steps':'Save';
       const runLabel=reusable(l) && !demo()?'▶ Run…':l && !once?'▶ Run':'▶ Run once';
       const ack=!d.dirty && !live && !timing && (checking.get(d.key) || (receipt?.key===d.key && receipt));
-      const waits=change && !d.dirty && reviewWaits(l);
+      const waits=change && !d.dirty && reviewWaits(l), stalled=l && !d.dirty && !live && !demo() && ui.waitsWhy?.(l) || '';
       const save=change && !plan && (!d.key || d.dirty || once || waits);
       const needsSave=d.dirty && reusable(l);
       const retry=!trials && improve && !demo() && !d.locked && !timing && !live && d.dirty && t.text.trim() &&
@@ -1366,7 +1366,7 @@ const WorkflowStrip = (() => {
       const note=d.bad?d.note:testing()?d.note||'Wait for the test to finish or stop it to make changes.':tested?testNote:update?'Steps changed':ack && !(waits && ack.state==='confirmed')?ack.message:plan?(checking.has(d.pendingId)?'Save unconfirmed. Return to Workflows to check again.':
         d.space?.rect?'Expand this room by '+d.space.n+' tile'+(d.space.n===1?'':'s')+' or pick another room above.':
         d.space?'A conveyor fits here.':'Choose another room above to place this workflow.'):
-        withWeb(S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ '+d.setUp.said+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':'')) || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
+        withWeb(S.msg?.text || d.note || (d.setUp && d.dirty && !d.key?'✓ '+d.setUp.said+'. Nothing has run.':'') || (waits?'The steps changed after its schedule was set, so the schedule waits. Review the steps to start it again.':stalled)) || testNote || deskNote || webNote || hint || (live ? clock : preview?'Offline demo · Running this task needs a connected model.':
         d.dirty && l && !once ? (routine ? 'Save to review these changes for future runs.' :
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
@@ -1378,7 +1378,7 @@ const WorkflowStrip = (() => {
       const again=over && d.mode!=='inbox' && runsAgain(l)?btn('run-again','Run again'):'';
       const keys=again+(d.setUp && change && d.dirty && !d.key?btn('undo-set-up','Undo'):'')+(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
         (ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'');
-      const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
+      const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !stalled && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
         (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+

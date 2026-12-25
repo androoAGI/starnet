@@ -2803,7 +2803,7 @@
           // GHSA-2hpj #8: the shipped daily limit nobody chose pauses unattended work (budget.js paused) rather than refusing a
           // limit "you set": say that, and keep "can’t be checked." before the way out (friendlyerror.js reads the exit after it)
           const unread = b.cause === 'limits', failureCode = unread ? b.code : 'spend_history_unavailable';   // the saved limits themselves (billing-class.js LIMITS_LOST), not a hole in the history
-          const message = unread ? 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.' : b.paused === true
+          const message = unread ? 'Your saved spending limits could not be read, so this did not start. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + ' and press SAVE LIMITS.' : b.paused === true
             ? what + ', so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.'
             : what + ', so the spending limits you set can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.';
           emit('agent.run.error', { agentId, runId, message, transient: false, failureCode });

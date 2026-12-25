@@ -7991,6 +7991,7 @@ function holdAuthority(q) {
       for (const agent of agents) {
         const cfg = sampleRunConfigFor(agent);
         if (!cfg || cfg.ok === false || (cfg.ok === undefined && cfg.configured !== true)) return { refused: 'the agent ' + agent + ' cannot run now (' + String((cfg && cfg.error) || 'no model provider is connected').slice(0, 160) + ')' };
+        if (spendWait.unread(cfg.provider)) return { refused: 'your saved spending limits could not be read. Set them again in SETTINGS › USAGE and press SAVE LIMITS' };
       }
       const lim = c.accounting.limits, spent = c.accounting.entryUsd + c.accounting.hopUsd;
       if (spent >= lim.maxUsd) return { refused: 'this job has already spent its $' + lim.maxUsd.toFixed(2) + ' limit, so nothing more can be bought for it' };
@@ -15786,6 +15787,8 @@ async function runSampleJob(readArgs) {
       return json(409, { ok: false, error: 'no provider/model is configured for headless runs — connect a provider and set a default model first.' });
     }
 
+    const lostLimits = await spendWait.started(reachedDocks.map(dk => (Pipeline.hasDockLayer(plan) ? Pipeline.dockLayer(plan).agentOfDock[dk] : dk)).filter(Boolean).map(agentId => ({ agentId, provider: runWireFor(agentId).provider || 'openrouter' })));
+    if (lostLimits) return json(409, { ok: false, error: lostLimits });
     const refusal = sampleRuns.claim(sampleInFlight, body, plan, line, reachedDocks);
     if (refusal) return json(409, { ok: false, error: refusal.error });
     // ■ STOP pressed while the line was still being checked (POST /api/routing/sample/stop): nothing runs, nothing is spent

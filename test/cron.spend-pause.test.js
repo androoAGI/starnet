@@ -115,6 +115,11 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.eq(j.nextRunAt, iso(T0 + 9 * HOUR), 're-armed one period after the last fire');
     A.ok(!/consecutive failures/.test(String(j.finalization && j.finalization.error)), 'no auto-pause note on its result');
     A.ok(/COUNT AS \$2\.00/.test(j.lastError), 'the record keeps the fire\'s own way out (lastError)');
+    // the loop's own sentence for saved limits that could not be read is the page's (friendlyerror.js); it names the key that ends it
+    const said = [], lostGovernor = BillingClass.makeGovernor({ budget: { check: () => null }, limitsLost: () => true, classOfProvider: () => 'metered' });
+    await runAgentLoop({ messages: [{ role: 'user', content: 'x' }], provider: { priceOf: () => ({ in: 0, out: 0 }), contextLimit: () => 0, stream: async function* () { throw Error('called'); } }, emit: (n, p) => said.push([n, p]), signal: new AbortController().signal,
+      cost: makeCostEngine({ priceOf: () => ({ in: 0, out: 0 }) }), model: 'm', agentId: 'a', runId: 'r', budget: { check: spent => lostGovernor.admit('run', { providerId: 'openrouter', agentId: 'a', runId: 'r', spentUsd: spent }) } });
+    A.eq(said.filter(([n]) => n === 'agent.run.error').map(([, p]) => [p.failureCode, p.message]), [['spend_limits_unread', 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.']], 'what happened, and the key that ends it');
     // the saved limits themselves could not be read (12-24): the same pause under its own code, never a broken schedule
     let lost = [intervalJob('r2', 'report')];
     for (let k = 1; k <= 8; k++) lost = cronStore.markRun(lost, 'r2', paused('l' + k, { failureCode: 'spend_limits_unread' }), { now: T0 + k * HOUR });

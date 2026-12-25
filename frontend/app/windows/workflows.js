@@ -981,6 +981,8 @@ const WorkflowsWindow = (() => {
       routine: l => ownJobs(l)[0],
       // A schedule of its own waits: the steps changed after they were approved for it (Undo in Build Mode, an older station put back).
       waits: l => { readAgain(l); return ownJobs(l).some(j => j.stepsChanged); },
+      // …or it waits for a person for another reason (its list row says so too): the station's own sentence, '' when none does
+      waitsWhy: l => { const why = ownJobs(l).find(j => j.enabled && j.waitsWhy && !j.stepsChanged)?.waitsWhy || ''; return why && why.charAt(0).toUpperCase() + why.slice(1) + '.'; },
       // false only when the schedules were read and this one is not among them any more
       scheduled: id => { const jobs = typeof World !== 'undefined' && World.startFacts?.()?.cron?.jobs; return !Array.isArray(jobs) || jobs.some(j => j.id === id && j.state !== 'completed'); },
       webNote,
@@ -1929,7 +1931,7 @@ const WorkflowsWindow = (() => {
     // a step goes by its NAME first, then its role — the map's word for it (conveyor-ui-15)
     const why = fault ? 'StarNet couldn’t finish saving the job.' + (work.rest ? ' You can still read the reply below.' : '') + ' Running it again may cost money.'
       : bounded || ok || held || outcome === 'demo' ? '' : outcome === 'paused' ? 'The step-through test is waiting for you to continue.' : outcome === 'running' ? 'This job is still running.'
-      : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly.' + (!canRepeat ? '' : noDesk(bad) ? ' Add the desk, then send it again.' : ' Sending it again often works.'); })()
+      : job.stop && job.stop.why ? sentence(job.stop.why, '') : job.status === 'problem' && bad ? (() => { const p = bad.dockId && st ? st.propById(bad.dockId) : null, nm = p && (p.label || p.role); return 'The ' + (nm ? nm + ' step' : 'step') + ' (' + NAME(bad.agentId) + ') ' + endOf(bad) + ', so this job did not finish cleanly.' + (!canRepeat ? '' : noDesk(bad) ? ' Add the desk, then send it again.' : bad.failureCode === 'spend_limits_unread' ? ' Set your spending limits again in SETTINGS › USAGE, then send it again.' : ' Sending it again often works.'); })()
       // (a stopped record says WHO stopped it — "you stopped this job", E-STOP, or the station's own fault — never "You stopped" for all)
       : job.status === 'stopped' ? sentence(job.error, 'You stopped this job.') + ' What already ran is counted.' : job.status === 'interrupted' ? 'The station stopped while this job was out.' + (canRepeat ? ' Send it again.' : '')
       : (wasRefused ? refusedWhy() : sentence(job.error, 'Nothing ran.')) + (job.repeats > 1 ? ' (' + job.repeats + ' hand-offs from ' + lineWord(job.from) + ' were refused like this — the last ' + ago(job.endedAt) + ')' : '');

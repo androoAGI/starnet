@@ -40,6 +40,17 @@ async function wishes(opts) {
     begin: async () => { w.win.openHome(); await w.settle(); await w.press('[data-strip="new"]'); await w.settle(); } };
 }
 const tests = {
+  // r7work-5 (12-24): the list before this page said that the schedule waits, the workflow's own page did not
+  async 'a schedule that waits says why on the page of its workflow'() {
+    let jobs = [];
+    const w = await start({ globals: { World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null, startFacts: () => ({ cron: { enabled: true, jobs }, lt: null, chans: null }) } } });
+    await w.open();
+    const job = { id: 'j', runsLine: true, enabled: true, state: 'scheduled', dockId: w.line(w.key).steps[0].id, waits: 'waits for your spending limits', waitsWhy: 'your saved spending limits could not be read, so this schedule does not run: set them again in SETTINGS › USAGE' };
+    const foot = async list => { jobs = list; w.win.openHome(); await w.settle(); await w.press('[data-route="' + w.key + '"]'); return w.foot(); };
+    assert.match(await foot([job]), /Your saved spending limits could not be read, so this schedule does not run: set them again in SETTINGS › USAGE\./);
+    assert.doesNotMatch(await foot([{ ...job, enabled: false }]), /limits/, 'one that is switched off waits for nothing');
+    assert.doesNotMatch(await foot([{ ...job, waits: undefined, waitsWhy: undefined }]), /limits/, 'and it goes when the limits are set');
+  },
   // W8: any warning took the whole last line of the page away, with the keys in it
   async 'a warning leaves the keys at the foot of the page'() {
     const undo = { create: () => ({ canUndo: () => true, undo() {}, html: () => '', wire() {}, click: () => false, reset() {}, holds: () => false }) };

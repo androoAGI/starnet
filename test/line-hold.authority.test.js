@@ -68,6 +68,13 @@ async function refused(label, env, h, why, what) {
     A.eq([next.code, /agent publisher cannot run now/.test(next.error), h.rig.calls.length], [409, true, 2], 'an agent the job has not met yet but will run next counts too — refused before the stage is bought');
     h.rig.dispose();
   });
+  /* ---- the saved spending limits could not be read (r7work-5, 12-24): the approved work would die on its first stage ---- */
+  await allocated(async env => {
+    const h = await held(env);
+    h.rig.limitsLost = true;
+    await refused('lost spending limits', env, h, /your saved spending limits could not be read\. Set them again in SETTINGS › USAGE and press SAVE LIMITS/);
+    h.rig.dispose();
+  });
   /* ---- E-STOP: engaged refuses; clearing it never approves; STOP works through it ---- */
   await allocated(async env => {
     const h = await held(env), { rig, id, owner, c } = h;

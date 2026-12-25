@@ -68,6 +68,17 @@ function makeSpendWait(d) {
     const w = lost() ? refusedOn({ provider }) : null;
     return w && w.kind === 'limits' ? { binding: UNREAD, say: 'your saved spending limits could not be read, so unattended work waits: ' + w.exit } : null;
   }
-  return { waits, hold, press, unread };
+  // …and for a workflow a person starts: its steps run without anybody watching each one, so each would be refused. Said at the press, whole, before
+  // anything is sent ('' = it may start; a step on a plan or a local model is not held).
+  async function started(routes) {
+    if (!lost()) return '';
+    for (const route of routes) {
+      let w = refusedOn(route);
+      if (w && w.done) { await w.done; w = refusedOn(route); }
+      if (w && w.kind === 'limits') return 'Your saved spending limits could not be read, so this workflow did not start. ' + w.exit.charAt(0).toUpperCase() + w.exit.slice(1) + ' and press SAVE LIMITS.';
+    }
+    return '';
+  }
+  return { waits, hold, press, unread, started };
 }
 module.exports = { makeSpendWait };

@@ -255,6 +255,20 @@ const MODEL = 'hook-job-fixture';
     A.eq((await job(cutOff.body.jobId)) || null, null, 'nothing is said of it that the list no longer holds');
     await fixture.restart();
     A.eq([(await api('GET', '/api/halt')).lostLists, (await api('GET', '/api/line-jobs')).jobs.map(j => j.id)], [{}, [fresh.body.jobId]], 'the next start has the new list, and nothing more to say');
+    /* SAVED SPENDING LIMITS THAT COULD NOT BE READ (12-24, r7work-5): the steps of a workflow run without anybody watching each one, so one started by
+       hand waits as well. It made a run that failed at its first step; now the press is refused, with the reason and the key that ends it. */
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    await fixture.stop();
+    fs.writeFileSync(path.join(fixture.workspace, 'budget.json'), Buffer.alloc(60)); fs.writeFileSync(path.join(fixture.workspace, 'budget.json.bak'), '{"version":1,"ca');
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const byHand = () => fixture.json('POST', '/api/routing/sample', { line: lineId, text: 'sent by hand without limits' });
+    const waits = await byHand();
+    A.eq([waits.status, waits.body.error, waits.body.jobId], [409, 'Your saved spending limits could not be read, so this workflow did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.', undefined], 'refused at the press');
+    A.eq([(await api('GET', '/api/line-jobs')).jobs.map(j => j.id), count('sent by hand without limits')], [[fresh.body.jobId], 0], 'and no failed run is made of it');
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    const goes = await byHand();
+    A.eq([goes.status, goes.body.delivered && goes.body.delivered.reason], [200, 'done'], 'limits are saved: it runs: ' + goes.text.slice(0, 200));
     // a list that cannot be written right now (here: one of a newer StarNet) refuses before anything is sent, and says that
     await fixture.stop();
     for (const file of files) fs.writeFileSync(file, '{"version":99,"jobs":[]}');
