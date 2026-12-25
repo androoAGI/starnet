@@ -1081,7 +1081,8 @@ const WorkflowStrip = (() => {
       if(!bays.length) {
         const manual=issue.manual, who=(i===d.i?'':'Step '+(i+1)+' · ')+name(aid);
         if(!roomName(d.room)) return '<div class="ws-need ws-home" role="status"><span>'+esc(who+' needs a desk. Choose a room for this workflow first. '+mayRun()).trim()+'</span></div>';
-        const text=manual?'No clear desk space in '+roomName(d.room)+'. Choose a spot for '+name(aid)+' in Build.':
+        const text=manual?(d.deskStatus.apart?'No hallway or door leads to '+roomName(d.room)+'. Add one in Build, or choose a spot for '+name(aid)+' there yourself.':
+          'No clear desk space in '+roomName(d.room)+'. Choose a spot for '+name(aid)+' in Build.'):
           (who+' needs a desk in '+roomName(d.room)+'. '+mayRun()).trim();
         return '<div class="ws-need ws-home" role="status"><span>'+esc(text)+'</span>'+
           '<button type="button" data-strip="'+(manual?'build-desk':'place-desk')+'" data-operator="'+esc(aid)+'" data-room="'+esc(d.room)+
@@ -1128,7 +1129,7 @@ const WorkflowStrip = (() => {
       if(!target) return warn('Choose a room for this desk.');
       const result=R.placeDesk(st,issue.aid,target.memberIds || [target.id]);
       d.bad=false; d.note=''; S.msg=null;
-      d.deskStatus={aid:issue.aid,seq:st.getSeq(),full:result.full};
+      d.deskStatus={aid:issue.aid,seq:st.getSeq(),full:result.full,apart:result.apart};
       if(result.full) return paint();
       if(!result.ok) return warn(result.msg || 'Couldn’t place the desk. Check Build.');
       ui.sync();

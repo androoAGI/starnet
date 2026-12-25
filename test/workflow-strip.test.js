@@ -666,6 +666,18 @@ async function exerciseStrip() {
     assert.deepEqual(model.serialize(),crowded,'a full room never spills into another room or expands');
     assert.match(html(),/Summarize the news/);
     assert.match(html(),/data-pos="1" aria-pressed="true"/);
+    // A room that is empty, but no hallway reaches it (12-24): it said there was no space in it.
+    const far=model.addRoom({kind:'hab',rect:{x1:80,y1:40,x2:91,y2:49}});
+    assert.ok(far.ok,'the far room is there');
+    const id=far.id||far.room?.id||model.roomAt(82,42), named=model.roomById(id).name;
+    context.RoomScope={...scope,rooms:()=>[{id,name:named}]};
+    work.fresh({room:id,name:'Far away',tasks});click(work,{pos:'1'});
+    click(work,action('place-desk'));
+    assert.ok(!desk(),'nobody could walk there, so no desk is placed by itself');
+    assert.ok(html().includes('No hallway or door leads to '+named+'. Add one in Build, or choose a spot for NEWHIRE there yourself.'),html().match(/ws-home" role="status"><span>([^<]*)</)?.[1]);
+    click(work,action('build-desk'));
+    assert.deepEqual(manual,[hire.id,hire.id],'and the key beside it still opens Build');
+    context.RoomScope=scope;
     delete context.Workstation;delete context.App;
   }
   // The desk notice says what may run only when the page has read a schedule or rule of this very workflow.
