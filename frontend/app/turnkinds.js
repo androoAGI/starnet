@@ -342,11 +342,11 @@
     return true;
   }
   // A run is titled with what it was sent. A later workflow step and an older group reply were sent the station's own framing, so a list of
-  // runs names the work instead. The Commander's words stay as they are, but the store keeps only the first 120 characters (runstore.js
+  // runs names the work instead; so does an older run that was named after the picture a tool gave it. The Commander's words stay as they are, but the store keeps only the first 120 characters (runstore.js
   // TITLE_MAX): words that long end at a whole word with a "…". A run without any keeps the start of its id.
   function runName(row) {
     const r = row || {}, t = String(r.title || ''), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line/.exec(t);
-    return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t.length >= 120 ? t.replace(/\s+\S*$/, '') + '…' : t || String(r.runId || 'run').slice(0, 12);
+    return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t.startsWith('[BEGIN EXTERNAL ') ? 'Looked at a picture' : t.length >= 120 ? t.replace(/\s+\S*$/, '') + '…' : t || String(r.runId || 'run').slice(0, 12);
   }
   // The same framing in a card that has room for the work: which step it is and what the workflow was asked. Any other words come back as they are.
   function jobWords(text) {
