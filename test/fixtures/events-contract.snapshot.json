@@ -862,6 +862,16 @@
       "runId"
     ]
   },
+  "workshop.grant": {
+    "required": [
+      "agentId",
+      "on"
+    ],
+    "properties": [
+      "agentId",
+      "on"
+    ]
+  },
   "worldChange": {
     "required": [
       "seq"

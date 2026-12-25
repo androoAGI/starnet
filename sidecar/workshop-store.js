@@ -82,6 +82,7 @@ function makeWorkshopStore(deps) {
     onCorrupt: deps.onCorrupt
   });
   const warn = typeof deps.warn === 'function' ? deps.warn : function () {};
+  const onGrant = typeof deps.onGrant === 'function' ? deps.onGrant : function () {};   // (agentId, on): a grant that was SAVED, by any door
   const closedNote = typeof deps.closedNote === 'function' ? deps.closedNote : function () { return ''; };
   const keyOf = id => 'workshop:' + String(id || 'agent');
 
@@ -120,7 +121,7 @@ function makeWorkshopStore(deps) {
       rec.grantExplicit = true;
       rec.grantAuto = false;
       return rec;
-    });
+    }).then(saved => { onGrant(String(agentId), on === true); return saved; });
   }
 
   // the AUTONOMY-DIAL path: raising the dial to build-capable (initiative≥leash AND reach≥sandbox) IS the
@@ -134,7 +135,7 @@ function makeWorkshopStore(deps) {
       if (!rec.grant && !rec.grantExplicit) { rec.grant = true; rec.grantAuto = true; changed = true; }
       granted = rec.grant === true;
       return rec;
-    }).then(() => ({ granted, changed }));
+    }).then(() => { if (changed) onGrant(String(agentId), true); return { granted, changed }; });
   }
 
   // add a build request to the queue. item: { id, title, detail?, source? }. now = injected ms. Dedup doctrine —

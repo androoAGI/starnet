@@ -285,6 +285,15 @@ async function waitUntil(fn, ms, label) { const deadline = Date.now() + ms; whil
     A.eq(dec.payload.agentId, 'agent', 'workshop.decided carries the agentId');
     A.eq(dec.payload.runId, 'run-coverage', 'workshop.decided carries the runId');
 
+    // ================= workshop.grant =================
+    // the switch "Build while I'm away", moved by one page: every open page is told what was saved (12-24)
+    const off = await fetch(B + '/api/workshop/grant', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StarNet-Token': token, Origin: B }, body: JSON.stringify({ agentId: 'agent', on: false })
+    });
+    A.eq(off.status, 200, 'POST /api/workshop/grant {off} -> 200');
+    await sse.waitFor(ev => ev.some(e => e.name === 'workshop.grant'), 5000, 'workshop.grant on the bus');
+    A.eq(sse.events.filter(e => e.name === 'workshop.grant').map(e => e.payload), [{ agentId: 'agent', on: false }], 'workshop.grant says whose, and off');
+
   } finally {
     try { llm.gate.release(); } catch (_) {}
     try { if (sse) sse.close(); } catch (_) {}
