@@ -294,7 +294,7 @@ const Marketplace = (() => {
     // count the VISIT, not the render — forYouShelfHTML re-runs on every filter and search keystroke, and
     // seeding the rotation from that would reshuffle the shelf under the Commander's cursor as they type.
     if (tab === 'recipes') bumpRecipeVisits();
-    glassOpen = !acked();
+    glassOpen = !acked() && tab !== 'recipes';   // the TASK LIBRARY says it in its own strip (consentStripHTML)
     scoutLogOpen = false;
     pickedSummonSkin = null;
     pickedSummonModel = null;
@@ -523,7 +523,7 @@ const Marketplace = (() => {
       rail += cat('mine', 'MINE');
       html += '<span class="mkt-lanes-lbl">BROWSE</span><div class="mkt-lanes mkt-cats">' + rail + '</div>' +
         '<button class="mkt-from-notes bb sm" title="turn notes or a sample into a useful draft">DRAFT FROM NOTES</button>' +
-        '<button class="mkt-import bb sm" title="import a recipe from a JSON file">⇪ IMPORT</button>' +
+        '<button class="mkt-import bb sm" title="import a task from a JSON file">⇪ IMPORT</button>' +
         '<input type="file" id="mkt-import-file" accept="application/json,.json" hidden>';
     } else {
       // FILTER counts span the WHOLE roster — built-ins AND the Commander's customs (audit item 8) — so a lane
@@ -547,8 +547,8 @@ const Marketplace = (() => {
     bar.innerHTML = html;
     // per-tab search placeholder (audit item 8): name what "search" actually spans on this tab.
     const q = root && root.querySelector('#mkt-q');
-    if (q) { const ph = (tab === 'recipes') ? 'search recipes…' : 'Find a class…';
-      q.placeholder = ph; q.setAttribute('aria-label', tab === 'recipes' ? 'Search recipes' : 'Search classes'); }
+    if (q) { const ph = (tab === 'recipes') ? 'Search tasks…' : 'Find a class…';
+      q.placeholder = ph; q.setAttribute('aria-label', tab === 'recipes' ? 'Search tasks' : 'Search classes'); }
     bar.querySelectorAll('.mkt-tab').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.tab; if (!next || next === tab) return;
       tab = next; view = 'grid'; laneFilter = 'all'; catFilter = 'all'; sfx('click');
@@ -871,25 +871,25 @@ const Marketplace = (() => {
     let html = '';
     const builtins = filtRecipes(Recipes.builtins());
     const customs = filtRecipes(Recipes.customs());
-    const yours = (label, empty) => '<div class="mkt-sect-h">▮ YOUR RECIPES</div>' +
+    const yours = (label, empty) => '<div class="mkt-sect-h">▮ YOUR TASKS</div>' +
       (customs.length ? '<div class="mkt-grid mkt-rows">' + customs.map(recipeCardHTML).join('') + '</div>'
         : '<div class="mkt-empty">' + empty + '</div>');
     // MINE view: a single "YOUR RECIPES" section (the builtins are all filtered out anyway).
     if (catFilter === 'mine') {
-      return html + '<button class="bb sm mkt-recipe-saveas">＋ SAVE A RECIPE</button>' + yours('mine', query ? 'none of your recipes match your search.'
-        : 'no saved recipes yet — hit “＋ save a recipe” above, TWEAK any recipe into your own, or ⇪ IMPORT one from a file.');
+      return html + '<button class="bb sm mkt-recipe-saveas">+ SAVE A TASK</button>' + yours('mine', query ? 'None of your tasks match this search.'
+        : 'Nothing saved yet. Open a task and choose Customize a copy.');
     }
     // YOUR RECIPES leads the library whenever you HAVE any — the Commander's own work is not an appendix to a
     // 50-card catalog. With none saved, the invitation stays below the library where it reads as a next step.
     if (customs.length) html += yours('top', '');
-    const libLabel = catFilter === 'all' ? 'TASK LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' RECIPES');
+    const libLabel = catFilter === 'all' ? 'TASK LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' TASKS');
     html += '<div class="mkt-sect-h">' + libLabel + '</div>';
     html += builtins.length ? '<div class="mkt-grid mkt-rows">' + builtins.map(recipeCardHTML).join('') + '</div>'
-      : '<div class="mkt-empty">no recipes match your ' + (query ? 'search' : 'filter') + '.</div>';
+      : '<div class="mkt-empty">No task matches this ' + (query ? 'search' : 'filter') + '.</div>';
 
 
     html += '<details class="mkt-library-more"><summary>Library options</summary>' +
-      '<button class="bb sm mkt-recipe-saveas">＋ SAVE A RECIPE</button>' +
+      '<button class="bb sm mkt-recipe-saveas">+ SAVE A TASK</button>' +
       ((!filtering && consentFirst) ? consentStripHTML() : '') +
       (!filtering ? (readyShelfHTML() || forYouShelfHTML()) + discoveryShelfHTML() + suggestedShelfHTML() + glassHTML() + scoutLogHTML() : '') + '</details>';
     return html;
@@ -899,8 +899,8 @@ const Marketplace = (() => {
   // second copy of the console. Hidden the moment it's acked; the panel below remains the place to pause or wipe.
   function consentStripHTML() {
     const ps = profileApi(); if (!ps || !ps.summary || !ps.summary()) return '';
-    return '<div class="mkt-consent-strip">◉ STARNET keeps a local preference profile. When Scout drafts a new option, a bounded summary is sent only to your configured model. ' +
-      'Pause or wipe it anytime in STATION FAMILIARITY below. <button class="bb sm mkt-fam-ack">GOT IT</button></div>';
+    return '<div class="mkt-consent-strip">StarNet learns from your work which tasks to suggest. What it learns stays on this computer. Only when it drafts a task for you, a short summary goes to your own AI model. ' +
+      'You can pause or delete it under WHAT STARNET HAS LEARNED. <button class="bb sm mkt-fam-ack">GOT IT</button></div>';
   }
 
   // Keep invalid text in the field, never duplicate a long paste in the pinned recruit button.
@@ -1300,7 +1300,7 @@ const Marketplace = (() => {
   }
   function recipeDossierHTML() {
     const r = focusRecipe && Recipes.get(focusRecipe);
-    if (!r) return '<div class="mkt-dos-empty">No matching recipe. Try another category or search.</div>';
+    if (!r) return catFilter === 'mine' && !query ? '' : '<div class="mkt-dos-empty">No task matches. Try another category or search.</div>';
     const who = starterName();
     const steps = (r.steps && r.steps.length) ? '<div class="mkt-block"><div class="bh">HOW IT WORKS</div><ol class="mkt-starters mkt-sop-steps">' +
       r.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '';
@@ -1317,13 +1317,13 @@ const Marketplace = (() => {
       ? '<div class="mkt-r-cadhint">◷ naturally recurring — suggests <b>' + esc(cadenceLabel(r.cadence)) + '</b></div>' : '';
     // TWEAK + EXPORT are on EVERY dossier (fork/export any recipe); EDIT/DELETE only on your own customs.
     const tweakBtn = '<button class="bb sm mkt-recipe-tweak" data-id="' + esc(r.id) + '">CUSTOMIZE A COPY</button>';
-    const exportBtn = '<button class="bb sm mkt-recipe-export" data-id="' + esc(r.id) + '" title="download this recipe as a portable JSON file">DOWNLOAD RECIPE</button>';
+    const exportBtn = '<button class="bb sm mkt-recipe-export" data-id="' + esc(r.id) + '" title="download this task as a JSON file">DOWNLOAD TASK</button>';
     // your own recipe: ✐ EDIT + ⌫ DELETE sit in the dossier header. They used to live in the third tab of a
     // collapsed details block, behind COPY — users couldn't find delete at all, and a copy saved under the old
     // name looked exactly like an edit that "didn't stick" next to an unchanged twin (user feedback 10-03).
     const ownActs = r.custom
       ? '<div class="mkt-cta-row mkt-own-acts">' +
-        '<button class="bb sm mkt-recipe-edit" data-id="' + esc(r.id) + '" title="change this recipe in place">✐ EDIT</button>' +
+        '<button class="bb sm mkt-recipe-edit" data-id="' + esc(r.id) + '" title="change this task">✐ EDIT</button>' +
         '<button class="bb sm danger mkt-recipe-del" data-id="' + esc(r.id) + '">⌫ DELETE</button></div>'
       : '';
     const custActs = '<div class="mkt-cta-row">' + tweakBtn + exportBtn + '</div>';
@@ -1358,7 +1358,7 @@ const Marketplace = (() => {
       '<details class="mkt-brief mkt-recipe-details"><summary>Options &amp; details</summary>' +
       '<div class="mkt-recipe-detail-tabs" role="tablist" aria-label="Recipe details">' + tabs + '</div>' +
       panel(0, options) + panel(1, workflow) + panel(2, reuse) + '</details>' +
-      '<button class="mkt-cta-main mkt-do-launch">START SESSION</button>' +
+      '<p class="mkt-l-need" role="alert"></p><button class="mkt-cta-main mkt-do-launch">START SESSION</button>' +
       '<div class="mkt-cta-sub">Opens a new session with ' + esc(who) + '.</div></div></div>';
 
   }
@@ -1370,15 +1370,15 @@ const Marketplace = (() => {
     const summ = ps.summary(); if (!summ) return '';
     const on = ps.enabled ? ps.enabled() : true;
     const pct = Math.round((summ.familiarity || 0) * 100);
-    const meter = !on ? 'PAUSED' : (summ.calibrating ? 'CALIBRATING' : pct + '%');
+    const meter = !on ? 'PAUSED' : (summ.calibrating ? 'JUST STARTED' : pct + '%');
     const dom = summ.dominant ? (TAG_LABEL[summ.dominant] || summ.dominant) : '—';
-    const noteTxt = !on ? 'learning paused — nothing new is being folded in'
-      : summ.dominant ? ('leaning ' + dom.toLowerCase() + ' · ' + summ.samples + ' signal' + (summ.samples === 1 ? '' : 's') + ' so far')
-      : 'still getting to know you — set an agent to work and I’ll learn what you focus on';
+    const noteTxt = !on ? 'nothing new is learned while paused'
+      : summ.dominant ? ('mostly ' + dom.toLowerCase())
+      : 'give an agent work and this fills in';
     const head =
       '<button class="mkt-fam-head" aria-expanded="' + (glassOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-fam-ico" aria-hidden="true">◉</span>' +
-        '<span class="mkt-fam-ttl">STATION FAMILIARITY</span>' +
+        '<span class="mkt-fam-ttl">WHAT STARNET HAS LEARNED</span>' +
         '<span class="mkt-fam-meter ' + (on && !summ.calibrating ? 'known' : 'cal') + '">' + meter + '</span>' +
         '<span class="mkt-fam-note">' + esc(noteTxt) + '</span>' +
         '<span class="mkt-fam-caret" aria-hidden="true">' + (glassOpen ? '▾' : '▸') + '</span>' +
@@ -1391,10 +1391,10 @@ const Marketplace = (() => {
         '<span class="mkt-fam-v">' + v + '%</span></div>';
     }).join('');
     const consent = !acked()
-      ? '<div class="mkt-fam-consent">STARNET learns what you work on to tailor these picks. The profile is stored locally; bounded summaries are sent to your configured model only when it drafts a recommendation. ' +
-        'Pause or wipe it anytime, right here. <button class="bb sm mkt-fam-ack">GOT IT</button></div>' : '';
+      ? '<div class="mkt-fam-consent">StarNet learns from your work what to suggest. What it learns stays on this computer. Only when it drafts a suggestion, a short summary goes to your own AI model. ' +
+        'You can pause or delete it here. <button class="bb sm mkt-fam-ack">GOT IT</button></div>' : '';
     const acts = '<div class="mkt-fam-acts">' +
-        '<span class="mkt-fam-priv">◇ stays on this computer · pause stops all learning</span>' +
+        '<span class="mkt-fam-priv">Stays on this computer.</span>' +
         '<button class="bb sm mkt-fam-pause">' + (on ? '❚❚ PAUSE LEARNING' : '▸ RESUME LEARNING') + '</button>' +
         '<button class="bb sm danger mkt-fam-forget">⌫ FORGET</button></div>';
     return '<div class="mkt-fam open' + (on ? '' : ' paused') + '">' + head +
@@ -1755,7 +1755,7 @@ const Marketplace = (() => {
           ? 'one pick from your real work, plus starting points'
           : scored + ' picks from your real work, plus starting points');
     // the declined-everything floor says so instead of any personalized claim (sweep/onboarding 2026-10-20)
-    const shownHead = exhausted ? coldHead('STARTING POINTS — you passed on every recipe, so here is the library again') : head;
+    const shownHead = exhausted ? coldHead('STARTING POINTS — you passed on every task, so here is the library again') : head;
     items.forEach((r, i) => trackRecommendation('recipe', r, reasonFor(r), i + 1));
     return '<div class="mkt-sect-h mkt-foryou-sect">' + shownHead + '</div><div class="mkt-rec-rail">' +
       items.map(r => forYouCardHTML(r, reasonFor(r))).join('') + '</div>';
@@ -1876,8 +1876,8 @@ const Marketplace = (() => {
     const basis = RecipeFit.basis(ctx);
     offers.forEach((o, i) => trackRecommendation('recipe', o.recipe, o.why, i + 1));
     // the basis strip is the audit trail: it names exactly what was looked at to produce the cards below it.
-    const head = '<div class="mkt-sect-h mkt-ready-sect">▲ READY ON THIS STATION' +
-      (basis ? '<span class="mkt-ready-basis">read: ' + esc(basis) + '</span>' : '') + '</div>';
+    const head = '<div class="mkt-sect-h mkt-ready-sect">▲ SUGGESTED FOR YOU' +
+      (basis ? '<span class="mkt-ready-basis">from ' + esc(basis) + '</span>' : '') + '</div>';
     const deep = offers.length > 3 ? ' mkt-rail-deep' : '';
     return head + '<div class="mkt-rec-rail' + deep + '">' + offers.map(readyCardHTML).join('') + '</div>';
   }
@@ -1891,7 +1891,7 @@ const Marketplace = (() => {
     const r = o.recipe;
     const cad = r.cadence ? ' <span class="mkt-badge mkt-ready-cad">↻ ' + esc(cadenceLabelOf(r.cadence)) + '</span>' : '';
     const fill = (o.bound || []).length
-      ? '<div class="mkt-ready-fill">↳ fills in ' + esc((o.bound || []).map(b => b.key + ': ' + b.label).join(' · ')) + '</div>' : '';
+      ? '<div class="mkt-ready-fill">↳ fills in ' + esc((o.bound || []).map(b => (((r.params || []).find(p => p.key === b.key) || {}).label || b.key) + ': ' + b.label).join(' · ')) + '</div>' : '';
     return '<button class="mkt-rec mkt-foryou mkt-ready-card" type="button" data-id="' + esc(r.id) + '">' +
       declineGlyphHTML('recipe', r.id, r.name) +
       '<div class="mkt-rec-top">' + sealHTML(r, false) +
@@ -1983,17 +1983,17 @@ const Marketplace = (() => {
     if (!gate) return '';   // no /api/scout read yet — assert nothing rather than guess
     let line = '';
     if (gate.fire) {
-      line = 'signal locked — the station attempts a new draft after your next run.';
+      line = 'A new suggestion is tried after your next task.';
     } else if (gate.binding === 'cold') {
       line = !warm && nInterests > 0
-        ? 'CALIBRATING — ' + nInterests + ' early signal' + (nInterests === 1 ? '' : 's') + ' held, none strong enough to draft from yet. Keep working; the station is watching what you work on.'
-        : 'CALIBRATING — watching what you work on. Run real tasks and the station learns what to suggest.';
+        ? 'Nothing to suggest yet. StarNet has seen ' + nInterests + ' thing' + (nInterests === 1 ? '' : 's') + ' you work on, none of them often enough.'
+        : 'Nothing to suggest yet. Suggestions come from the work you give your agents.';
     } else if (gate.binding === 'cooldown') {
       const n = Number(gate.runsSinceMint), N = Number(gate.mintEveryRuns);
-      line = 'no draft staged yet — the next attempt earns itself with more runs' +
+      line = 'Nothing to suggest yet. The next try comes after a few more tasks' +
         (Number.isFinite(n) && Number.isFinite(N) && N > 0 ? ' (' + Math.min(n, N) + '/' + N + ')' : '') + '.';
     } else if (gate.binding === 'gap') {
-      line = 'the station attempted a draft recently — cooling down before the next try.';
+      line = 'StarNet tried a suggestion a short while ago. It tries again later.';
     } else {
       return '';   // 'full' (or an unknown binding) can't co-occur with an empty shelf — stay silent, stay honest
     }
@@ -2038,8 +2038,8 @@ const Marketplace = (() => {
     const head =
       '<button type="button" class="mkt-scoutlog-head" aria-expanded="' + (scoutLogOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-scoutlog-caret" aria-hidden="true">' + (scoutLogOpen ? '▾' : '▸') + '</span>' +
-        '<span class="mkt-scoutlog-ttl">SCOUT LOG</span>' +
-        '<span class="mkt-scoutlog-sum">' + n + ' attempt' + (n === 1 ? '' : 's') + ' the station recorded</span>' +
+        '<span class="mkt-scoutlog-ttl">DRAFT HISTORY</span>' +
+        '<span class="mkt-scoutlog-sum">' + n + ' suggestion' + (n === 1 ? '' : 's') + ' tried</span>' +
       '</button>';
     if (!scoutLogOpen) return '<div class="mkt-scoutlog">' + head + '</div>';
     return '<div class="mkt-scoutlog open">' + head +
@@ -2088,7 +2088,7 @@ const Marketplace = (() => {
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(f.title) + '</div>' +
           '<div class="mkt-rec-tag">' + esc(base) + '</div></div></div>' +
       '<div class="mkt-rec-why"><span class="mkt-rec-why-k">FOUND</span> ' + esc(f.quote) + '</div>' +
-      '<div class="mkt-prospect-prov">◇ read from your blessed project — nothing runs without your word</div>' +
+      '<div class="mkt-prospect-prov">Found in a project you approved. Nothing runs until you say so.</div>' +
       '<div class="mkt-prospect-acts"><button class="bb sm mkt-disc-take" data-disc="' + esc(f.id) + '">▸ HAND IT TO THE CREW</button>' +
         '<button class="bb sm mkt-disc-dismiss" data-disc="' + esc(f.id) + '" aria-label="dismiss this finding forever" title="dismiss forever — this exact finding won’t come back">✕</button></div>' +
     '</div>';
@@ -2100,12 +2100,12 @@ const Marketplace = (() => {
     const d = (p && p.draft) || {};
     return '<div class="mkt-rec mkt-prospect mkt-scout-recipe" data-scout="' + esc(p.id) + '">' +
       '<div class="mkt-rec-top"><span class="mkt-prospect-glyph" aria-hidden="true">' + esc(d.emoji || '✦') + '</span>' +
-        '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(d.name || 'New recipe') + '</div>' +
+        '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(d.name || 'New task') + '</div>' +
           '<div class="mkt-rec-tag">' + esc(d.tagline || '') + '</div></div></div>' +
       (p.why ? '<div class="mkt-rec-why"><span class="mkt-rec-why-k">WHY</span> ' + esc(p.why) + '</div>' : '') +
-      '<div class="mkt-prospect-prov">◇ drafted by the station from your work — review &amp; save to add it</div>' +
+      '<div class="mkt-prospect-prov">StarNet drafted this from your work. It is added only when you save it.</div>' +
       '<div class="mkt-prospect-acts"><button class="bb sm mkt-scout-recipe-open" data-scout="' + esc(p.id) + '">▸ REVIEW &amp; SAVE</button>' +
-        '<button class="bb sm mkt-scout-recipe-dismiss" data-scout="' + esc(p.id) + '" aria-label="dismiss this drafted recipe forever" title="dismiss forever — the station won\'t draft this recipe again">✕</button></div>' +
+        '<button class="bb sm mkt-scout-recipe-dismiss" data-scout="' + esc(p.id) + '" aria-label="dismiss this suggestion for good" title="dismiss for good: it is not suggested again">✕</button></div>' +
     '</div>';
   }
   function suggestCardHTML(c) {
@@ -2114,7 +2114,7 @@ const Marketplace = (() => {
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(c.template) + '</div>' +
           '<div class="mkt-rec-tag">you’ve asked this ' + c.count + ' times</div></div></div>' +
       '<div class="mkt-suggest-acts"><button class="bb sm mkt-suggest-review" data-key="' + esc(c.key) + '">▸ REVIEW &amp; SAVE</button>' +
-        '<button class="bb sm mkt-suggest-dismiss" data-key="' + esc(c.key) + '" aria-label="dismiss this suggestion" title="not a recipe">✕</button></div>' +
+        '<button class="bb sm mkt-suggest-dismiss" data-key="' + esc(c.key) + '" aria-label="dismiss this suggestion" title="dismiss">✕</button></div>' +
     '</div>';
   }
 
@@ -2472,7 +2472,7 @@ const Marketplace = (() => {
       if (!hasRecipes()) return;
       pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; sfx('click');
       const forkDraft = Recipes.forkFrom(rTweak.dataset.id);
-      if (!forkDraft) { note('could not tweak that recipe', 'bad'); return; }
+      if (!forkDraft) { note('could not copy that task', 'bad'); return; }
       enterRecipeEditor(forkDraft, 'fork');
     });
     // EXPORT — download the focused recipe as a portable JSON file (R6). On EVERY dossier (builtins are seeds too).
@@ -2480,7 +2480,7 @@ const Marketplace = (() => {
     if (rExport) rExport.addEventListener('click', () => {
       if (!hasRecipes()) return;
       const obj = Recipes.exportRecipe(rExport.dataset.id);
-      if (!obj) { sfx('bad'); note('could not export that recipe', 'bad'); return; }
+      if (!obj) { sfx('bad'); note('could not download that task', 'bad'); return; }
       sfx('click'); downloadRecipeFile(obj);
     });
     const del = sc.querySelector('.mkt-del');
@@ -2495,7 +2495,7 @@ const Marketplace = (() => {
       const r = hasRecipes() ? Recipes.get(rDel.dataset.id) : null;
       if (hasRecipes()) Recipes.removeCustom(rDel.dataset.id);
       if (focusRecipe === rDel.dataset.id) focusRecipe = ((hasRecipes() && Recipes.builtins()[0]) || {}).id || null;
-      note('removed recipe: ' + ((r && r.name) || rDel.dataset.id), 'good'); renderStage();
+      note('removed task: ' + ((r && r.name) || rDel.dataset.id), 'good'); renderStage();
     }));
   }
   // arm/confirm a CTA (re-spec) in place: prefer the ONE shared ArmConfirm primitive (label swap + .armed +
@@ -2645,7 +2645,7 @@ const Marketplace = (() => {
       const json = JSON.stringify(obj, null, 2);
       const receipt = await U.saveFile({ name: safeFilename(obj && obj.name), ext: 'json', text: json });
       note(receipt.line, receipt.ok ? 'good' : 'bad');
-    } catch (_) { sfx('bad'); note('could not export the recipe file', 'bad'); }
+    } catch (_) { sfx('bad'); note('could not download the task file', 'bad'); }
   }
   // IMPORT: the file-picker button (in the bar) fires a hidden <input type=file>; this reads + parses + imports it.
   function wireImport(scope) {
@@ -2662,12 +2662,12 @@ const Marketplace = (() => {
         catch (_) { sfx('bad'); note('that file isn’t valid JSON — nothing imported', 'bad'); return; }
         if (!hasRecipes()) return;
         const res = Recipes.importRecipe(parsed);
-        if (!res.ok) { sfx('bad'); note('could not import: ' + (res.error || 'malformed recipe file'), 'bad'); return; }
+        if (!res.ok) { sfx('bad'); note('could not import: ' + (res.error || 'this is not a task file'), 'bad'); return; }
         // land the Commander on their freshly imported recipe (MINE view, dossier focused on it).
         focusRecipe = res.recipe.id; catFilter = 'mine'; view = 'grid';
         if (res.renamedFrom) {
           sfx('click'); note('imported as “' + res.recipe.name + '” — “' + res.renamedFrom + '” already exists. to replace it, delete the old one and rename this', 'warn');
-        } else { sfx('click'); note('imported recipe: ' + res.recipe.name + ' — it’s in YOUR RECIPES', 'good'); }
+        } else { sfx('click'); note('imported task: ' + res.recipe.name + '. It is under MINE.', 'good'); }
         renderBar(); renderStage();
       };
       reader.onerror = () => { sfx('bad'); note('could not read that file', 'bad'); };
@@ -3114,7 +3114,7 @@ const Marketplace = (() => {
           '<button class="bb sm mkt-do-routine">◷ SCHEDULE IT</button></div>'
       : '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
           '<button class="bb sm mkt-do-launch">START SESSION</button>' +
-          '<button class="bb sm mkt-do-makeroutine" title="Runs this recipe on a schedule. You find it in WORK › AUTOMATIONS › SCHEDULES.">◷ MAKE SCHEDULE</button></div>';
+          '<button class="bb sm mkt-do-makeroutine" title="Runs this task on a schedule. You find it in WORK › AUTOMATIONS › SCHEDULES.">◷ MAKE SCHEDULE</button></div>';
     const modeNote = (launchMode === 'routine')
       ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b>. Change or stop it any time in WORK › AUTOMATIONS › SCHEDULES.'
       : '▸ opens a new session and starts this workflow with <b>' + esc(who) + '</b>.';
@@ -3134,13 +3134,13 @@ const Marketplace = (() => {
     return '<div class="mkt-save mkt-launch-form">' +
       '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE SCHEDULE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
       '<p class="mkt-hint">' + esc(r.blurb || r.tagline) + '</p>' +
-      (fields || '<p class="mkt-hint">this recipe needs no setup — just launch it.</p>') +
+      (fields || '<p class="mkt-hint">This task needs no setup.</p>') +
       intakeRows +
       prefillHint +
       preview +
       routinePanel +
       '<p class="mkt-launch-note">' + modeNote + '</p>' +
-      acts + '</div>';
+      '<p class="mkt-l-need" role="alert"></p>' + acts + '</div>';
   }
   // gather + validate the param values from the launch form; returns { values } or null (with UI feedback) if a
   // required field is blank. Shared by RUN NOW and MAKE ROUTINE (both fill the same params, once).
@@ -3169,7 +3169,9 @@ const Marketplace = (() => {
       const focusable = stage.querySelector('textarea.mkt-p-in[data-key="' + missing[0] + '"], input[type="text"].mkt-p-in[data-key="' + missing[0] + '"], select.mkt-p-in[data-key="' + missing[0] + '"]') ||
         stage.querySelector('.mkt-p-chips[data-key="' + missing[0] + '"] .mkt-p-chip');
       if (focusable) focusable.focus();
-      note('fill in: ' + missing.join(', '), 'bad'); return null;
+      const need = stage.querySelector('.mkt-l-need'), words = 'Fill in: ' + missing.map(k => ((r.params || []).find(p => p.key === k) || {}).label || k).join(', ');
+      if (need) need.textContent = words; else note(words, 'bad');
+      return null;
     }
     return values;
   }
@@ -3182,6 +3184,7 @@ const Marketplace = (() => {
        literally what RUN NOW would send — an empty required field just leaves its {token} visible. */
     const previewEl = () => stage.querySelector('#mkt-l-preview');
     const paintPreview = () => {
+      const need = stage.querySelector('.mkt-l-need'); if (need) need.textContent = '';   // an edit answers it
       const el = previewEl(); if (!el) return;
       const r = inlineRecipe || (launchId && hasRecipes() ? Recipes.get(launchId) : null); if (!r) return;
       const values = {};
@@ -3407,7 +3410,7 @@ const Marketplace = (() => {
   function recipeTokenHint(task) {
     if (!hasRecipes()) return '';
     const ps = Recipes.paramsFromTemplate(task);
-    if (!ps.length) return '<span class="mkt-r-tok-none">◷ one-tap recipe — no fill-ins</span>';
+    if (!ps.length) return '<span class="mkt-r-tok-none">◷ one-tap task — no fill-ins</span>';
     return '<span class="mkt-r-tok-lbl">asks for</span> ' + ps.map(p => '<span class="mkt-r-tok">' + esc(p.label) + '</span>').join(' ');
   }
   function gearPickHTML() {
@@ -3512,11 +3515,11 @@ const Marketplace = (() => {
     const forking = !editing && !!editForkedFrom;
     const parent = forking && hasRecipes() ? Recipes.get(editForkedFrom) : null;
     const d = editing || (scouting ? scoutSeedDraft : null) || { emoji: '✦', name: '', tagline: '', task: '' };
-    const title = editing ? 'EDIT RECIPE' : forking ? 'TWEAK RECIPE' : minting ? 'SAVE THIS AS A RECIPE' : scouting ? 'REVIEW THE STATION’S DRAFT' : 'SAVE A RECIPE';
+    const title = editing ? 'EDIT TASK' : forking ? 'CUSTOMIZE A COPY' : minting ? 'SAVE THIS AS A TASK' : scouting ? 'REVIEW THE STATION’S DRAFT' : 'SAVE A TASK';
     const intro = forking
-      ? 'a copy of <b>' + esc((parent && parent.name) || 'the recipe') + '</b> — yours to change. adjust the wording, the fill-ins, the gear or cadence, then save it as your own. the original stays put.'
+      ? 'a copy of <b>' + esc((parent && parent.name) || 'the task') + '</b> — yours to change. adjust the wording, the fill-ins, the gear or cadence, then save it as your own. the original stays put.'
       : minting
-      ? 'you’ve done this a few times — saving it makes it a one-tap recipe you own. Tweak the wording, wrap any blanks in <b>{braces}</b>, then save.'
+      ? 'you’ve done this a few times — saving it makes it a one-tap task you own. Change the wording, wrap any blanks in <b>{braces}</b>, then save.'
       : scouting
       ? 'the station drafted this from your observed work — review it, change anything, and save to make it yours. Nothing is added without this save.'
       : 'write the directive your agent should run. Wrap each blank in <b>{braces}</b> — “Brief me on <b>{topic}</b>” — and it becomes a fill-in at launch.';
@@ -3553,7 +3556,7 @@ const Marketplace = (() => {
         '<label class="mkt-lbl mkt-grow">SUGGESTED CADENCE<select class="mkt-in" id="mkt-r-cad">' + cadSelectHTML() + '</select></label>' +
       '</div>' +
       '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
-        '<button class="bb sm mkt-do-recipe-save">' + (editing ? '✓ SAVE CHANGES' : forking ? '✓ SAVE MY VERSION' : '✓ SAVE RECIPE') + '</button></div></div>';
+        '<button class="bb sm mkt-do-recipe-save">' + (editing ? '✓ SAVE CHANGES' : forking ? '✓ SAVE MY VERSION' : '✓ SAVE TASK') + '</button></div></div>';
   }
   function wireRecipeSaveForm(stage) {
     const back = stage.querySelector('.mkt-cancel');
@@ -3679,13 +3682,13 @@ const Marketplace = (() => {
       const editing = editingRecipeId && hasRecipes() ? Recipes.get(editingRecipeId) : null;
       const name = (stage.querySelector('#mkt-r-name').value || '').trim();
       const task = (stage.querySelector('#mkt-r-task').value || '').trim();
-      if (!name) { sfx('bad'); note('give your recipe a name', 'bad'); stage.querySelector('#mkt-r-name').focus(); return; }
+      if (!name) { sfx('bad'); note('give your task a name', 'bad'); stage.querySelector('#mkt-r-name').focus(); return; }
       if (!task) { sfx('bad'); note('write the directive your agent should run', 'bad'); stage.querySelector('#mkt-r-task').focus(); return; }
       // two recipes with one name can't be told apart in the list — warn once; a second SAVE keeps both on purpose.
       const clash = Recipes.findByName ? Recipes.findByName(name, editing ? editing.id : null) : null;
       if (clash && dupArmedFor !== name.toLowerCase()) {
         dupArmedFor = name.toLowerCase(); sfx('bad');
-        note('a recipe named “' + clash.name + '” already exists — rename this one, or SAVE again to keep both', 'warn');
+        note('a task named “' + clash.name + '” already exists — rename this one, or SAVE again to keep both', 'warn');
         stage.querySelector('#mkt-r-name').focus(); return;
       }
       syncParamsFromDOM(); syncStepsFromDOM(); syncAcceptFromDOM();
@@ -3715,7 +3718,7 @@ const Marketplace = (() => {
         if (pendingScoutRecipeId && typeof ProspectStore !== 'undefined' && ProspectStore.accept) ProspectStore.accept(pendingScoutRecipeId);
         pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; editForkedFrom = null; editSourceRunId = null;
         focusRecipe = saved.id;
-        sfx('click'); note((editing ? 'updated' : 'saved') + ' recipe: ' + saved.name, 'good');
+        sfx('click'); note((editing ? 'updated' : 'saved') + ' task: ' + saved.name, 'good');
         editingRecipeId = null; view = 'grid'; renderStage();
       } catch (e) { sfx('bad'); note((e && e.message) || 'could not save', 'bad'); }
     });

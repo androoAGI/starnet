@@ -1080,7 +1080,17 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-inline-launch .mkt-p-lbl-t { margin-bottom: 6px; }
 .mkt-inline-launch > .mkt-brief { margin: 20px 0; border: 0; background: none; }
 .mkt-inline-launch > .mkt-cta-main { width: 100%; margin-top: 8px; }
-.mkt-library-more { margin: 22px 6px 0; color: var(--ph-dim); }
+.mkt-library-more { margin: 22px 6px 0; color: var(--text); }
+/* its suggestions stand one under the other, whole: the list column has no room for a rail that runs out of it */
+.mkt-recipes .mkt-library-more .mkt-rec-rail { grid-template-columns: minmax(0,1fr); grid-auto-flow: row; gap: 8px; overflow: visible; padding-bottom: 0; }
+.mkt-recipes .mkt-library-more :is(.mkt-rec, .mkt-rec-why) { text-align: left; }
+.mkt-recipes .mkt-library-more .mkt-rec-top { flex-direction: row; align-items: center; gap: 8px; text-align: left; }
+.mkt-recipes .mkt-library-more :is(.mkt-ready-fill, .mkt-ready-basis, .mkt-prospect-prov, .mkt-consent-strip, .mkt-fam-note, .mkt-fam-k, .mkt-fam-v, .mkt-fam-priv, .mkt-scoutlog-sum) { color: var(--text); opacity: 1; white-space: normal; }
+.mkt-recipes .mkt-library-more .mkt-consent-strip { font-size: 16px; }
+.mkt-recipes :is(.mkt-empty, .mkt-dos-empty) { font-style: normal; font-size: 16px; color: var(--text); opacity: 1; }
+.mkt-l-need { margin: 14px 0 6px; font-size: 16px; line-height: 1.4; color: var(--gold); }
+.mkt-l-need:empty { display: none; }
+#terms .mkt-window .mkt-recipes .mkt-in.mkt-bad { outline: 1px solid var(--bad); outline-offset: 0; }   /* as .mkt-p-chips.mkt-bad: the look gives a field no edge to redden */
 .mkt-library-more > summary { cursor: pointer; padding: 10px 0; }
 
 /* The expanded recipe area is a small editor, with one purpose visible at a time. */
