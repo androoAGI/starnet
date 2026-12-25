@@ -185,6 +185,8 @@
        refusal until the cause is fixed. The copy is REBUILT per cause in friendlyError() (spendUnknownMessage); this is
        the fallback. The door is SETTINGS › USAGE, where the cause and its fix are listed. */
     spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › USAGE to fix it." },
+    // the saved limits themselves could not be read (loop.js, code spend_limits_unread): work nobody watches waits until they are set again
+    limits_unread: { retryable: false, action: 'budget',   msg: 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. Set them again in SETTINGS › USAGE.' },
     /* HARNESS STOPS (2026-10-11 — "they start a task and then stop repeatedly with no explanation"). The loop's own
        stop messages (loop guard, loop breaker, unkept promises, output-limit cuts, hooks, checkpoints) fell through to
        `unknown` and led with "Something went wrong on that turn". Each now leads with what happened + what to do;
@@ -262,7 +264,7 @@
   const CODE_TO_KIND = Object.assign({}, REASON_TO_KIND, {
     format_error: null, unknown: null, output_cap: null, local_error: null, local_timeout: 'local_timeout', provider_stalled: 'timeout',
     oneshot_unusable: null,   // a session title's small-model reply was unusable: the run model took the turn over (W3.5) — never a run's end
-    spend_history_unavailable: 'spend_unknown', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
+    spend_history_unavailable: 'spend_unknown', spend_limits_unread: 'limits_unread', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
     memory_write_unverified: 'memory_unverified', incomplete_work: 'incomplete_work', repeated_identical_failure: 'loop_stuck',
     unknown_tools: 'unknown_tools', repeated_tool_failure: 'tool_keeps_failing', no_progress: 'no_progress',
     checkpoint_failed: 'checkpoint_failed', hook_blocked: 'hook_blocked',
@@ -1053,6 +1055,8 @@
       // would offer "🔑 Add a key", the wrong door (EL-11 FIX 2). The only fix is the fresh boot token → reload.
       // Only for a station that names no refusal: one that does said which 403 this was (the gate's code is read above).
       kind = 'stale_session';
+    } else if (/^your saved spending limits could not be read/.test(raw.toLowerCase())) {
+      kind = 'limits_unread';   // the station's own sentence, where no code rides with it (a schedule's record)
     } else if (SPEND_UNKNOWN_RE.test(raw.toLowerCase())) {
       // StarNet's own spend ledger refused the run (UI-level: the provider classifier would call it `unknown` and
       // offer a doomed RETRY) — caught before delegating so both paths open USAGE.

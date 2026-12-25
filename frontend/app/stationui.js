@@ -7717,8 +7717,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : '';
         managedHint.hidden = !showManaged;
       }
-      const anySaved = BG_KEYS.some(k => Object.prototype.hasOwnProperty.call(saved, k));
-      if (resetBtn) resetBtn.style.display = anySaved ? '' : 'none';
+      const anySaved = BG_KEYS.some(k => Object.prototype.hasOwnProperty.call(saved, k)), lost = typeof EasyUsage !== 'undefined' && !!EasyUsage.limitsLost && EasyUsage.limitsLost(st);
+      if (resetBtn) resetBtn.style.display = anySaved || lost ? '' : 'none';   // lost: limits were saved and cannot be read, and the built-in ones may be kept on purpose
       const acc = st.accounting;
       if (spendEl && acc && (!acc.complete || !acc.durable)) {
         spendEl.classList.toggle('bg-stats', false);
@@ -7892,7 +7892,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const poolsEl = body.querySelector('#budget-pools');
     const paintPools = (st) => {
       if (!poolsEl) return;
-      poolsEl.textContent = '';
+      poolsEl.textContent = ''; if (st && st.capsLost === true) { const row = document.createElement('div'); row.className = 'set-row bg-pool-hit'; row.appendChild(document.createElement('span')).textContent = EasyUsage.LOST_PAGE; poolsEl.appendChild(row); }
       for (const scope of ['day', 'global']) {
         const p = st && st[scope];
         if (!p || typeof p.usd !== 'number' || typeof p.cap !== 'number' || !(p.cap > 0)) continue;   // ungoverned — nothing to claim

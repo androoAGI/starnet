@@ -536,6 +536,9 @@ for (const raw of [
   A.eq(friendlyError(new Error('sidecar HTTP 409 — spend history is unavailable, so a pool cannot be resumed — see SETTINGS › USAGE')).kind, 'spend_unknown',
     'the resume refusal reads the same way');
   A.eq(friendlyError('spend_history_unavailable').kind, 'spend_unknown', 'the bare failure code reads the same way');
+  // the saved limits themselves could not be read (12-24): its own words, with the code or without it (a schedule's record)
+  const lostLimits = 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. Set them again in SETTINGS › USAGE.';
+  for (const v of [friendlyError(lostLimits), friendlyError(new Error('run failed'), 0, { code: 'spend_limits_unread' })]) A.eq([v.kind, v.action, v.userMessage], ['limits_unread', 'budget', lostLimits], 'lost limits: what happened and where to set them, never "spend history"');
   // the door opens SETTINGS straight on USAGE (the same openTerm(key, section) the other doors use)
   const btn = actionButton(interrupted);
   A.ok(btn && /USAGE/.test(btn.label), 'the door names USAGE (got: ' + (btn && btn.label) + ')');

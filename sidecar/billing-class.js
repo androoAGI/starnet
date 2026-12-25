@@ -236,6 +236,7 @@
     const n = v => (Number(v) || 0).toLocaleString('en-US'), usd = v => '$' + (Number(v) || 0).toFixed(2);
     if (r.gate === 'tokens') return { why: 'the 24-hour background token ceiling is reached on this route (' + n(r.used) + ' of ' + n(r.ceiling) + ' tokens)',
       exit: 'it lifts as the 24 hours roll on, or raise BACKGROUND TOKEN CEILING in an agent’s MEMORY tab (0 = off)' };
+    if (r.cause === 'limits') return { why: 'your saved spending limits could not be read', exit: 'set them again in ' + LIMITS };
     if (r.gate === 'check') return { why: 'the spending check failed (' + r.error + ')', exit: 'restart StarNet; ' + LIMITS + ' shows what the spend record holds' };
     // budget.js names the way out of every refusal over unknown spend (unknownExit): COUNT AS or the charge, a restart, the files
     if (r.unknown) return { why: 'spend history is unavailable (' + (r.cause || 'unknown') + ')', exit: r.exit ? String(r.exit) : 'see ' + LIMITS };
@@ -243,14 +244,18 @@
     return { why: 'the ' + (r.scope || 'spending') + ' spending cap is reached' + (typeof r.cap === 'number' ? ' (' + usd(r.usd) + ' of ' + usd(r.cap) + ')' : ''),
       exit: r.exit ? String(r.exit) : 'RESUME it or raise it in ' + LIMITS };
   }
+  /* LIMITS THAT WERE SAVED AND CANNOT BE READ (12-24): the built-in ones stand in for them, and may be looser (none per run or per agent).
+     Nobody watches unattended work, so it waits until limits are saved again; what a person watches goes on under the built-in ones. */
+  const LIMITS_LOST = Object.freeze({ unknown: true, paused: true, code: 'spend_limits_unread', cause: 'limits' });
   /* makeGovernor({ budget, auxTokenGate(providerId) -> { blocked, used, ceiling }, classOfProvider(providerId, o) -> class,
-     onError(kind, e)? }). onError notes what a refused check threw; it must not throw (the host's failNote never does).
+     limitsLost() -> true while the saved limits could not be read?, onError(kind, e)? }). onError notes what a refused check threw; it must not throw (the host's failNote never does).
      classOfProvider also hears the admission itself (o): a route whose payer differs by sign-in (Claude Code, cli-payer.js) is
      classed for the account the caller names (o.account), never for another account's answer. */
   function makeGovernor(deps) {
     deps = deps || {};
     const budget = deps.budget, auxTokenGate = deps.auxTokenGate, classOfProvider = deps.classOfProvider;
     const onError = typeof deps.onError === 'function' ? deps.onError : function () {};
+    const limitsLost = typeof deps.limitsLost === 'function' ? deps.limitsLost : function () { return false; };
     function refuse(kind, cls, gate, verdict) {
       const r = Object.assign({}, verdict, { gate, kind, cls });
       return Object.assign(r, refusalWords(r));
@@ -279,8 +284,9 @@
       if (k.dollars || POLICY[cls].dollarCaps) {
         let reserved = false;
         try {
-          if (o.pool) { const pooled = o.pool.admit(); if (pooled) return pooled; reserved = true; }
           const attended = k.background ? o.trigger === 'commander' : o.attended === true;
+          if (!attended && limitsLost() === true) return refuse(kind, cls, 'dollars', LIMITS_LOST);
+          if (o.pool) { const pooled = o.pool.admit(); if (pooled) return pooled; reserved = true; }
           const b = budget.check(o.runId == null ? null : o.runId, o.agentId, Number(o.spentUsd) || 0, o.now, o.emit || null, o.receiptMeta, { attended });
           if (b) { if (reserved) { reserved = false; o.pool.withdraw(); } return refuse(kind, cls, 'dollars', b); }
         } catch (e) { return failed(kind, cls, e, reserved ? o.pool : null); }

@@ -2802,11 +2802,12 @@
           const exit = String(b.exit || 'see SETTINGS › USAGE');
           // GHSA-2hpj #8: the shipped daily limit nobody chose pauses unattended work (budget.js paused) rather than refusing a
           // limit "you set": say that, and keep "can’t be checked." before the way out (friendlyerror.js reads the exit after it)
-          const message = b.paused === true
+          const unread = b.cause === 'limits', failureCode = unread ? b.code : 'spend_history_unavailable';   // the saved limits themselves (billing-class.js LIMITS_LOST), not a hole in the history
+          const message = unread ? 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.' : b.paused === true
             ? what + ', so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.'
             : what + ', so the spending limits you set can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.';
-          emit('agent.run.error', { agentId, runId, message, transient: false, failureCode: 'spend_history_unavailable' });
-          return end('error', { failureStage: 'budget', failureCode: 'spend_history_unavailable' });
+          emit('agent.run.error', { agentId, runId, message, transient: false, failureCode });
+          return end('error', { failureStage: 'budget', failureCode });
         }
         // projected: a check that stops a call BEFORE its cap was reached says so, and the stop line must not say the cap
         // was hit (bug d3a76db3 review). The run's spend pool (run-spend-pool.js) never does: it HOLDS such a call instead

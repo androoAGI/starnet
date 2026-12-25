@@ -48,6 +48,7 @@ const say = async a => { answer = a; await QuerySpine.invalidate('cron', { refre
   A.eq(opened, [['WORK', LINE], ['WORK', LINE], ['SCHEDULES', 'routines', 'c'], ['SCHEDULES', 'routines', 'd']], 'WORK on its workflow, or SCHEDULES on its row');
   opened.length = 0; const [charge] = await say({ enabled: true, jobs: [job('g', 'Once', { kind: 'charge', exit: 'press COUNT AS $2.00' }, { runsLine: false, dockId: null })] });
   A.eq([charge.what, charge.where, NY.openKey('schedule:g'), opened], ['has a schedule waiting for you: "Once" (waits for a charge to be settled)', 'USAGE', { conversation: false }, [['settings', 'budget']]], 'one that waits for a charge opens SETTINGS › USAGE');
+  A.eq(await say({ enabled: true, jobs: [job('h', 'One', { kind: 'limits', exit: 'x' }), job('i', 'Two', { kind: 'limits', exit: 'x' })] }), [], 'lost spending limits hold every schedule at once: one line in NOTIFICATIONS says it (easy-usage.js), not a row for each');
   // CREW lists it under its agent too
   const ctx = vm.createContext({ Workstreams: { homeOf: () => null, get: () => null }, NeedsYou: NY, App: global.App, RoomScope: { showsAgent: () => true }, String, Map, Set });
   vm.runInContext(read('frontend/app/crewactivity.js') + '\nthis.CrewActivity = CrewActivity;', ctx);

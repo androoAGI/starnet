@@ -6761,6 +6761,7 @@ const App = (() => {
         );
       } catch (_) { /* a station that cannot answer is a station with nothing to approve yet */ }
     })();
+    Harness.api.get('/api/budget/status').then(st => EasyUsage.limitsLost(st)).catch(() => {});   // saved spending limits that could not be read: NEEDS YOU holds it until they are set again
     // (the title screen — RESUME / NEW STATION / the destructive NEW AGENT wipe — is gone; boot auto-resumes,
     //  see the three-way at the foot of init(). Re-entry is handled by reentry()/startCreation().)
 
