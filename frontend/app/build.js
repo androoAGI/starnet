@@ -490,7 +490,12 @@ const Build = (() => {
       btn.title = t.hint + (kbd ? '  (' + kbd + ')' : '');
       // clicking the ARMED tool's own button again DESELECTS it (back to select) — a tool must
       // always have an obvious off switch, not just eight other on switches.
-      btn.onclick = () => selectTool(t.id === 'line' || (t.id === tool && !stampRoom) ? 'select' : t.id);
+      // (DRAW ROOM only turns on: Rooms puts it in hand by itself, so a press on the lit key was the first press. CANCEL, Esc and
+      // right-click put it down. The LINES key has no tool of its own: it shows the page it is named after.)
+      btn.onclick = () => {
+        if (t.id === 'line') convSection = 'lines';
+        selectTool(t.id === 'line' || (t.id === tool && t.id !== 'room') ? 'select' : t.id);
+      };
       return btn;
     };
     const byId = id => TOOLS.find(x => x.id === id);
