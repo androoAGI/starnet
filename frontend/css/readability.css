@@ -171,3 +171,14 @@ body #stage-wrap :is(.cam-label,.cam-rec,.cam-feed,.cam-mode,.cam-cine) {
   body #left .ws-tab { padding-inline: 3px; letter-spacing: .3px; }
   body #model-dock .model-dock-efforts { flex-wrap: wrap; }
 }
+/* One tone for help text in every window: the one SETTINGS, QUESTS and an agent's RECORD use. In --ph-dim it reached a contrast of 2.5 to 3.7
+   on a dark panel. Words that carry a state (gold, green, red) and words on a lit key keep their own colour. */
+body #terms .term:not(.settings-console) :is(.dim,.con-sec-desc,.set-about,.set-sub-k,.ky-empty,.con-sec-body summary,.fb-empty > span,.empty-state > span:not(.es-glyph),.fm-cover > p,.ez-line:not(.is-value),
+ .sk-lib-intro,.sk-lib-sum,.sk-tag:not(.on,.want,.held,.stale),.sk-stat,.sk-attr,.mc-url,.mc-note,.mc-prov,.mc-scope,.mc-used,.mc-trust,
+ .cf-group-summary,.ag-del-why,.ag-setup-lbl,.stat-lbl,.ag-foot-row,.ag-can-do,.ag-item-nm,.ag-item-st:not(.working,.asks),
+ .q-journal-eyebrow,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
+  color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
+}
+body #terms .term .ag-item-st:not(.working,.asks) { opacity: .75; }
+body #terms .term .mc-note b { color: var(--text); }
+body #terms .ob .ob-addr > .ob-url::placeholder { color: var(--text); opacity: .7; }

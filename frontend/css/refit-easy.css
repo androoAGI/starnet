@@ -142,7 +142,7 @@
 
 /* CONVEYORS keep their sentence on the floor (the coach bar) while a tool is in hand: the library's foot shows its key alone */
 @media (min-width: 901px) {
-  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-help > span { display: none; }
+  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-say { display: none; }
   .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-help { justify-content: flex-end; }
 }
 

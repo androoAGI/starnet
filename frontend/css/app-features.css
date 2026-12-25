@@ -1347,7 +1347,7 @@ body:not(.rows-inbox) #workstreams .ws-row.attn:not(.renaming):has(> .ws-agent-g
 .gx-ref { font-family:inherit; font-size:11px; letter-spacing:.1em; color:var(--ink); background:var(--ph); padding:1px 6px; border-radius:2px; }
 .gx-ref.gold { background:var(--gold); }
 .gx-title { font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.16em; color:var(--ph); text-transform:uppercase; }
-.gx-tag { margin-left:auto; font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.1em; color:var(--ph-dim); }
+.gx-tag { margin-left:auto; font-family:inherit; font-size:var(--sn-type-meta, 14px); letter-spacing:.1em; color:color-mix(in srgb, var(--ph) 33%, #ddd4c9); }
 
 .gx-lbl { font-family:inherit; font-size:10px; letter-spacing:.12em; color:var(--ph-dim); text-transform:uppercase; }
 .gx-val { font-family:inherit; color:var(--ph-bright); }
