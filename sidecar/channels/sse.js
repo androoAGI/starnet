@@ -27,7 +27,8 @@
        payload-bearing `summary` (a stringified tool result — may carry fetched content / file text)
        is stripped STRUCTURALLY. Lets the floor render a FAILED/denied tool call as a red/dim surge
        for autonomous runs without the result body ever leaving the sidecar.
-     • deliverable / agent.run.error / memory.write / memory.recall / capdenied — teed whole. Their
+     • deliverable / agent.run.error / memory.write / memory.recall / capdenied / provider.retry (12-24: the Work page
+       said only "is working" for two minutes without internet; it carries counts, a reason word and the model) — teed whole. Their
        frozen schemas carry only metadata (ids, kinds, counts, a short error MESSAGE that context.js's
        redact() scrubs as a second backstop) — no tool args or result payloads — so an unattended run
        ships crates, pulses memory, and strobes errors on the floor exactly like a browser-watched one.
@@ -59,7 +60,7 @@ function runTeeView(name, payload) {
   // metadata-only lifecycle events: no args/result payloads in their frozen schemas -> teed whole so an
   // autonomous run is as observable as a browser one (crates, memory pulses, error strobes, cap denials).
   if (name === 'deliverable' || name === 'agent.run.error' || name === 'memory.write'
-      || name === 'memory.recall' || name === 'capdenied') return p;
+      || name === 'memory.recall' || name === 'capdenied' || name === 'provider.retry') return p;
   return null;
 }
 
