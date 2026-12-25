@@ -38,7 +38,7 @@ const Marketplace = (() => {
   let editSteps = [], editAcceptance = [];
   // R3 launch/routine state: the live cron jobs (fetched once when the recipes dossier renders) so a recipe can
   // show a "● live — every morning" indicator, and whether the launch pane is in RUN-NOW or MAKE-ROUTINE mode.
-  let cronJobs = null, cronHeld = '', launchMode = 'run', launchCadence = null;
+  let cronJobs = null, cronHeld = '', launchMode = 'run', launchWhen = null;
   let launchRunAs = null;   // MAKE ROUTINE's RUN AS pick (an agent id); null = the host's ctx.agentId
   let launchPreviewOpen = false;                  // "WHAT GETS SENT" — open by default: seeing the real directive before you commit IS the point
   let tab = 'agents';                            // 'agents' | 'recipes'
@@ -394,7 +394,7 @@ const Marketplace = (() => {
     launchId = r.id;
     launchMode = (seed.mode === 'routine') ? 'routine' : 'run';
     if (launchMode === 'routine') {
-      launchCadence = (r.cadence && cadenceOpt(r.cadence)) ? r.cadence : 'morning';
+      launchWhen = cadenceSchedule(r.cadence);
       loadCronJobs().then(() => { if (view === 'launch') renderStage(); });   // refresh the armed-state note
     }
     view = 'launch';
@@ -2436,7 +2436,7 @@ const Marketplace = (() => {
       if (!Recipes.requiredMissing(r, defaults).length && !(r.intake || []).length) {
         launchRecipeNow(r, defaults); return;
       }
-      launchId = r.id; launchMode = 'run'; launchCadence = null; view = 'launch';
+      launchId = r.id; launchMode = 'run'; launchWhen = null; view = 'launch';
       loadCronJobs();   // warm the armed-state note for the MAKE ROUTINE panel
       renderStage();
     });
@@ -2444,7 +2444,7 @@ const Marketplace = (() => {
     if (optionsBtn) optionsBtn.addEventListener('click', () => {
       launchId = optionsBtn.dataset.id; launchMode = 'routine';
       const r = Recipes.get(launchId);
-      launchCadence = r && r.cadence && cadenceOpt(r.cadence) ? r.cadence : 'morning'; view = 'launch';
+      launchWhen = cadenceSchedule(r && r.cadence); view = 'launch';
       loadCronJobs(); renderStage();
     });
     const edit = sc.querySelector('.mkt-edit');
@@ -2949,17 +2949,8 @@ const Marketplace = (() => {
     if (ok) { note('session opened: ' + r.name, 'good'); close(); }
     else { sfx('bad'); note('could not launch ' + r.name + ' — the agent is mid-run (or there was nothing to send). try again when it settles.', 'bad'); }
   }
-  // the schedule string a launchCadence id maps to, plus a 'custom' free-text entry the user types (every Nh or
-  // a 5-field cron). The sidecar re-validates via cron.parseSchedule, so a bad custom string is caught server-side.
-  function scheduleForLaunchCadence(customStr) {
-    if (launchCadence === 'custom') return String(customStr || '').trim();
-    const c = cadenceOpt(launchCadence); return c ? c.schedule : '';
-  }
-  function launchCadenceOptionsHTML() {
-    let html = CADENCE_OPTS.map(c => '<option value="' + esc(c.id) + '"' + (launchCadence === c.id ? ' selected' : '') + '>' + esc(c.label) + '</option>').join('');
-    html += '<option value="custom"' + (launchCadence === 'custom' ? ' selected' : '') + '>custom…</option>';
-    return html;
-  }
+  // the schedule string a task's own rhythm stands for (none = every morning): what the time picker opens on
+  function cadenceSchedule(id) { return (cadenceOpt(id) || cadenceOpt('morning')).schedule; }
   // RUN AS — which crew member a scheduled recipe fires as. Before this, MAKE ROUTINE always posted the active
   // workstream's agent (usually the Overseer) and the only way to move it was asking the lead in COMMS (user
   // feedback 10-03). The roster is the live crew (StationUI.h.present); the host's ctx.agentId stays the default
@@ -3101,10 +3092,8 @@ const Marketplace = (() => {
           '<label class="mkt-lbl">RUN AS<select class="mkt-in" id="mkt-l-runas">' +
             runAsRoster().map(a => '<option value="' + esc(a.id) + '"' + (a.id === runAsId() ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') +
           '</select></label>' +
-          '<label class="mkt-lbl">CADENCE<select class="mkt-in" id="mkt-l-cad">' + launchCadenceOptionsHTML() + '</select></label>' +
-          '<label class="mkt-lbl mkt-l-custom" id="mkt-l-custom-wrap"' + (launchCadence === 'custom' ? '' : ' hidden') + '>CUSTOM SCHEDULE ' +
-            '<span class="mkt-lbl-hint">— “every 6h”, “in 2h”, or a 5-field cron “0 9 * * 1”</span>' +
-            '<input class="mkt-in" id="mkt-l-custom" placeholder="every 6h"></label>' +
+          '<div class="mkt-lbl">When should it run?</div>' +   // the one time picker of the station (schedpicker.js), as in SCHEDULES, Work and Build
+          '<div class="rt-when" id="mkt-l-when">' + (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ inputId: 'mkt-l-custom', compact: true }) : '<input class="mkt-in" id="mkt-l-custom" placeholder="every 6h">') + '</div>' +
           '<div class="mkt-r-pv" id="mkt-l-pv"></div>' +
           warnLine + armNote +
         '</div>' : '';
@@ -3117,7 +3106,7 @@ const Marketplace = (() => {
           '<button class="bb sm mkt-do-launch">START SESSION</button>' +
           '<button class="bb sm mkt-do-makeroutine" title="Runs this task on a schedule. You find it in WORK › AUTOMATIONS › SCHEDULES.">◷ MAKE SCHEDULE</button></div>';
     const modeNote = (launchMode === 'routine')
-      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b>. Change or stop it any time in WORK › AUTOMATIONS › SCHEDULES.'
+      ? '◷ <b class="mkt-runas-name">' + esc(runAsName()) + '</b> does this each time, with the answers above. Change or stop it any time in WORK › AUTOMATIONS › SCHEDULES.'
       : '▸ opens a new session and starts this workflow with <b>' + esc(who) + '</b>.';
     /* WHAT GETS SENT — the filled directive, live. The dossier shows the raw template with its {tokens}; the last
        thing the Commander saw before committing used to be a form full of blanks, so the actual instruction the
@@ -3128,7 +3117,7 @@ const Marketplace = (() => {
       '<button type="button" class="mkt-r-pv-head" aria-expanded="' + (launchPreviewOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-r-pv-caret" aria-hidden="true">' + (launchPreviewOpen ? '▾' : '▸') + '</span>' +
         '<span class="mkt-r-pv-ttl">WHAT GETS SENT</span>' +
-        '<span class="mkt-r-pv-sub">the exact directive ' + (launchMode === 'routine' ? '<span class="mkt-runas-name">' + esc(runAsName()) + '</span>' : esc(who)) + ' receives</span>' +
+        '<span class="mkt-r-pv-sub">word for word what ' + (launchMode === 'routine' ? '<span class="mkt-runas-name">' + esc(runAsName()) + '</span>' : esc(who)) + ' receives</span>' +
       '</button>' +
       (launchPreviewOpen ? '<pre class="mkt-r-pv-body" id="mkt-l-preview"></pre>' : '') +
     '</div>';
@@ -3263,7 +3252,7 @@ const Marketplace = (() => {
       // validate the params up front so scheduling can't proceed with a blank required fill-in.
       if (!collectLaunchValues(stage, r)) return;
       launchMode = 'routine';
-      launchCadence = (r.cadence && cadenceOpt(r.cadence)) ? r.cadence : 'morning';
+      launchWhen = cadenceSchedule(r.cadence);
       loadCronJobs().then(() => { if (view === 'launch') renderStage(); });   // refresh armed-state note
       sfx('click'); renderStage();
     });
@@ -3276,46 +3265,44 @@ const Marketplace = (() => {
       launchId = null; launchMode = 'run'; launchRecipeNow(r, values);
     });
 
-    // cadence picker + custom-schedule reveal + a live preview of the next fires (via /api/cron/preview).
-    const cadSel = stage.querySelector('#mkt-l-cad');
-    const customWrap = stage.querySelector('#mkt-l-custom-wrap'), customIn = stage.querySelector('#mkt-l-custom'), pv = stage.querySelector('#mkt-l-pv');
+    // the time picker types into #mkt-l-custom; the station answers with the next run (via /api/cron/preview).
+    const whenEl = stage.querySelector('#mkt-l-when'), customIn = stage.querySelector('#mkt-l-custom'), pv = stage.querySelector('#mkt-l-pv');
+    const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch (_) { return undefined; } })();
     let pvTimer = null;
     const paintSchedPreview = () => {
       if (!pv) return;
-      const sched = scheduleForLaunchCadence(customIn && customIn.value);
-      if (!sched) { pv.textContent = ''; return; }
+      const sched = launchWhen;
       clearTimeout(pvTimer);
+      if (!sched) { pv.textContent = ''; return; }
       pvTimer = setTimeout(() => {
-        fetch('/api/cron/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedule: sched }) })
+        fetch('/api/cron/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedule: sched, tz: zone }) })
           .then(r => r.ok ? r.json() : null).then(d => {
-            if (!pv) return;
-            if (d && d.ok) pv.textContent = '✓ ' + (d.display || sched);
+            if (!pv.isConnected || launchWhen !== sched) return;   // the time was changed meanwhile
+            if (d && d.ok) pv.textContent = 'Next run · ' + ((d.next && d.next[0]) ? new Date(d.next[0]).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'none');
             else pv.innerHTML = '<span class="mkt-r-warn-inline">' + esc((d && d.error) || 'unrecognized schedule') + '</span>';
           }).catch(() => {});
       }, 250);
     };
-    if (cadSel) cadSel.addEventListener('change', () => {
-      launchCadence = cadSel.value || 'morning';
-      if (customWrap) customWrap.hidden = (launchCadence !== 'custom');
-      sfx('click'); paintSchedPreview();
-    });
-    if (customIn) customIn.addEventListener('input', paintSchedPreview);
+    if (customIn) {
+      const when = launchWhen || cadenceSchedule('');
+      customIn.addEventListener('input', () => { launchWhen = customIn.value.trim(); paintSchedPreview(); });
+      const picker = typeof SchedPicker !== 'undefined' ? SchedPicker.mount(whenEl, { onChange: () => sfx('click') }) : null;
+      if (picker) picker.set(when); else { customIn.value = when; launchWhen = when; paintSchedPreview(); }
+    }
     const runAsSel = stage.querySelector('#mkt-l-runas');
     if (runAsSel) runAsSel.addEventListener('change', () => {
       launchRunAs = runAsSel.value || null; sfx('click');
       stage.querySelectorAll('.mkt-runas-name').forEach(nm => { nm.textContent = runAsName(); });
     });
-    if (launchMode === 'routine') paintSchedPreview();
 
-    // SCHEDULE IT — fill the params ONCE, convert cadence → schedule, POST /api/cron with meta.recipeId.
+    // SCHEDULE IT — fill the params ONCE, POST /api/cron with the picked time and meta.recipeId.
     const doRoutine = stage.querySelector('.mkt-do-routine');
     if (doRoutine) doRoutine.addEventListener('click', () => {
       const r = inlineRecipe || (launchId && hasRecipes() ? Recipes.get(launchId) : null); if (!r) return;
       const values = collectLaunchValues(stage, r); if (!values) return;
       try { if (typeof LaunchMemory !== 'undefined' && LaunchMemory.save) LaunchMemory.save(r.id, values); } catch (_) {}   // lane C: remember what scheduled
-      const schedule = scheduleForLaunchCadence(customIn && customIn.value);
-      if (!schedule) { sfx('bad'); note('pick a cadence (or type a custom schedule)', 'bad'); if (customIn) customIn.focus(); return; }
-      makeRoutine(r, values, schedule);
+      if (!launchWhen) { sfx('bad'); note('Choose a time first.', 'bad'); if (customIn) customIn.focus(); return; }
+      makeRoutine(r, values, launchWhen, zone);
     });
 
     // focus the first control the Commander can actually type in — a choice row's carrier input is hidden, so
@@ -3327,12 +3314,12 @@ const Marketplace = (() => {
   // POST /api/cron for MAKE ROUTINE. The filled directive is the routine's prompt (params filled ONCE, now); the
   // meta.recipeId stamps provenance so the ROUTINES console + the recipe dossier can both show the link. The agentId
   // targets the RUN AS pick (runAsId: the chosen crew member, else the host's ctx.agentId, else 'agent').
-  function makeRoutine(r, values, schedule) {
+  function makeRoutine(r, values, schedule, tz) {
     const prompt = Recipes.fillTask(r, values);
     if (!prompt) { sfx('bad'); note('nothing to schedule — the directive is empty', 'bad'); return; }
     const agentId = runAsId();
     const body = {
-      name: r.name, prompt, schedule, agentId,
+      name: r.name, prompt, schedule, tz, agentId,
       enabled: true, deliver: 'local', repeat: { times: null },
       meta: { recipeId: r.id },
       // ONE ARM RULE (org wire AUTO-P16-1): SCHEDULE IT is a save like the SCHEDULES form's — a scheduling switch nobody ever set is
@@ -3356,7 +3343,7 @@ const Marketplace = (() => {
         cronJobs = null;   // invalidate the cache so the dossier's live-routine badge refreshes
         sfx('click');
         // said as it happened (the server's verdict, never assumed): a routine that cannot fire never reads as scheduled
-        const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + cadenceLabel(launchCadence === 'custom' ? null : launchCadence).replace('one-shot', 'on your schedule');
+        const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + ((d && d.job && typeof CronHuman !== 'undefined' && CronHuman.describeDisplay(d.job.scheduleDisplay)) || 'on your schedule');
         if (sch && sch.halted) note('schedule saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
         else if (sch && !sch.armed) note('schedule saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
         else note('scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in WORK › AUTOMATIONS › SCHEDULES.', 'good');

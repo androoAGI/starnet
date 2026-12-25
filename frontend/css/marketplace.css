@@ -321,7 +321,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   color: var(--ph); border: 1px solid var(--ph-dim); }
 .mkt .bb.sm:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt .bb.sm.danger:hover { color: var(--bad); border-color: var(--bad); }
-.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch, .mkt-do-routine { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
 /* .mkt-del/.mkt-recipe-del/.mkt-fam-forget armed skin = the canonical danger-armed rule in app.css */
 
 /* ---- forms (save specialty / save mission / launch) reuse the .mkt-save shell ---- */
@@ -339,7 +339,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-in:focus { outline: none; border-color: var(--ph); box-shadow: inset 0 2px 5px rgba(0,0,0,.55), 0 0 9px var(--ph-glow2); }
 .mkt-emoji-in { width: 56px; text-align: center; font-size: 20px; }
 .mkt-save-acts { display: flex; gap: 8px; margin-top: 4px; }
-.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch { margin-left: auto; }
+.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch, .mkt-save-acts .mkt-do-routine { margin-left: auto; }
 .mkt-save-acts .mkt-do-save.caution { background: transparent !important; color: var(--gold) !important; border-color: var(--gold) !important; }
 .mkt-launch-form textarea.mkt-in { resize: vertical; min-height: 2.6em; line-height: 1.45; font-size: 14px; }
 .mkt-recipe-form textarea.mkt-r-task { resize: vertical; min-height: 4.2em; line-height: 1.5; font-size: 14px; }
@@ -454,7 +454,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 
 /* ---- launch pane R3: MAKE ROUTINE cadence panel + unattended-run warning ---- */
 .mkt-r-routine { border: 1px solid var(--ph-line, rgba(120,200,170,.22)); border-radius: 6px; padding: 10px 12px; margin: 6px 0; background: rgba(0,0,0,.14); }
-.mkt-r-routine .mkt-l-custom[hidden] { display: none; }
+.mkt-r-routine .rt-when { padding: 12px; margin: 4px 0; border: 1px solid var(--ph-faint); border-radius: 8px; }
 .mkt-r-pv { font-size: 14px; color: var(--ph-dim); min-height: 16px; margin-top: 4px; }
 .mkt-r-warn { font-size: 14px; line-height: 1.5; color: var(--gold); background: rgba(217,168,90,.08);
   border-left: 3px solid var(--gold); border-radius: 3px; padding: 7px 10px; margin: 6px 0 0; }
