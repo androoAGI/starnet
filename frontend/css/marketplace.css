@@ -454,6 +454,8 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 
 /* ---- launch pane R3: MAKE ROUTINE cadence panel + unattended-run warning ---- */
 .mkt-r-routine { border: 1px solid var(--ph-line, rgba(120,200,170,.22)); border-radius: 6px; padding: 10px 12px; margin: 6px 0; background: rgba(0,0,0,.14); }
+.mkt-r-routine .mkt-lbl + .mkt-lbl { margin-top: 12px; }
+.mkt-launch-form .mkt-intake-opt:not(.sel):not(.mkt-intake-skip) { color: var(--ph-bright); }
 .mkt-r-routine .rt-when { padding: 12px; margin: 4px 0; border: 1px solid var(--ph-faint); border-radius: 8px; }
 .mkt-r-pv { font-size: 14px; color: var(--ph-dim); min-height: 16px; margin-top: 4px; }
 .mkt-r-warn { font-size: 14px; line-height: 1.5; color: var(--gold); background: rgba(217,168,90,.08);

@@ -179,7 +179,7 @@ body #terms .term:not(.settings-console) :is(.dim,.con-sec-desc,.set-about,.set-
  .q-journal-eyebrow,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
 }
-body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
+body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.sp-lbl,.sp-colon,.mkt-launch-note,.mkt-launch-form .mkt-lbl,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
 }
 body #terms .term .ag-item-st:not(.working,.asks) { opacity: .75; }

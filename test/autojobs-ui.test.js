@@ -196,8 +196,9 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 6, 'handleCronCreate, startLineFor, routine.create, /routine add and away builds all use the one rule (definition + 5 callers)');
   A.ok(/if \(enabled === true\) \{ armOnSaveIfUnset\(\); return cronArmed; \}/.test(idx), 'routine.create\'s default arm never overrides an explicit OFF');
   const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
-  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule) {'), mkt.indexOf('function makeRoutine(r, values, schedule) {') + 4200);
+  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule, tz) {'), mkt.indexOf('function makeRoutine(r, values, schedule, tz) {') + 4200);
   A.ok(/\n\s*arm: true\n\s*\};/.test(mr) && /const sch = \(d && d\.scheduler\) \|\| null/.test(mr), 'RECIPES › SCHEDULE IT saves with arm:true and reads the server\'s scheduler verdict');
+  A.ok(/name: r\.name, prompt, schedule, tz, agentId,/.test(mr) && /SchedPicker\.html\(\{ inputId: 'mkt-l-custom', compact: true \}\)/.test(mkt) && !/>CADENCE</.test(mkt), 'its time comes from the one picker, in this computer\'s time zone');
   A.ok(/else if \(sch && !sch\.armed\) note\('schedule saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "scheduled" about one that cannot fire');
   A.ok(/armSet: !!cronArmSet/.test(idx) && /armedNow: armedNow, offByChoice: !cronArmed && !!cronArmSet/.test(idx), 'GET /api/cron and the create reply carry armSet / armedNow / offByChoice');
 }

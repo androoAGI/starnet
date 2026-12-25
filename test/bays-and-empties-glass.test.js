@@ -30,8 +30,8 @@ A.ok(/<button class="mkt-cta-main mkt-do-launch">START SESSION<\/button>/.test(m
 A.ok(/'">' \+ ctaLabel \+ '<\/button>'/.test(mkt), 'the recruit key ends on its words (no trailing ▸)');
 const key = rule(pip, 'body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-main)');
 A.ok(/background: rgba\(var\(--ph-rgb\), \.16\)/.test(key) && /border: 1px solid var\(--ph\)/.test(key) && /border-radius: var\(--sn-r-key\)/.test(key) && /box-shadow: none/.test(key), 'both bays share the Workflow panel\'s lit glass key');
-A.ok(/:is\(\.mkt-do-launch, \.mkt-do-save, \.mkt-do-recipe-save\):not\(\.armed\) \{[^}]*background: rgba\(var\(--ph-rgb\), \.16\) !important/.test(pip), 'and answers marketplace.css\'s solid !important fill, armed state untouched');
-A.ok(pip.indexOf(':is(.mkt-do-launch, .mkt-do-save, .mkt-do-recipe-save)') < pip.indexOf('THE DASHBOARD PASS') || pip.indexOf('THE DASHBOARD PASS') < 0, 'that !important sits ahead of the dashboard pass (curved-dashboard law)');
+A.ok(/:is\(\.mkt-do-launch, \.mkt-do-routine, \.mkt-do-save, \.mkt-do-recipe-save\):not\(\.armed\) \{[^}]*background: rgba\(var\(--ph-rgb\), \.16\) !important/.test(pip), 'and answers marketplace.css\'s solid !important fill, armed state untouched');
+A.ok(pip.indexOf(':is(.mkt-do-launch, .mkt-do-routine, .mkt-do-save, .mkt-do-recipe-save)') < pip.indexOf('THE DASHBOARD PASS') || pip.indexOf('THE DASHBOARD PASS') < 0, 'that !important sits ahead of the dashboard pass (curved-dashboard law)');
 A.ok(/-webkit-line-clamp: 2;/.test(rule(pip, 'body.glass-demo:not(.hud-mode) .term .mkt-tag')), 'a recipe or class line keeps two lines');
 A.ok(/font-size: 14px/.test(rule(pip, 'body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-sub, .mkt-recruit .mkt-cta-sub)')), 'the line under the key is 14px');
 
