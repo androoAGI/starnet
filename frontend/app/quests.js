@@ -118,7 +118,7 @@
         // completes on a LIVE ROUTE (intake → belt → agent-bound bay, the same energized set the floor
         // draws) — never on bare belts-laid, which rewarded a cold dead line and taught the wrong model.
         { id: 'st:belt', done: (st.liveRoute || 0) >= 1, title: 'Connect an agent to a conveyor', doing: 'In Work, choose New workflow, pick an agent, describe the task and press Save.\nBuilding by hand? In Build, drag from the INBOX onto the WORKSTATION to lay a belt and choose an agent.', reward: 'a connected conveyor' },
-        { id: 'st:connector', done: (st.connectors || 0) >= 1, title: 'Place your first service portal', doing: 'in BUILD MODE, place a connector portal, then connect a service to it in ABILITIES — its tools land in real hands.', reward: 'new real capabilities' }
+        { id: 'st:connector', done: (st.connectors || 0) >= 1, title: 'Connect your first service', doing: 'Connect it in CONNECT › SERVICES, then place its portal in BUILD MODE.', reward: 'its tools for your agents' }
       ];
       for (const a of arc) {
         const q = { id: a.id, kind: 'station', title: a.title, desc: a.done ? 'done — it’s live on your floor.' : a.doing, reward: a.reward, status: a.done ? 'done' : 'open' };
