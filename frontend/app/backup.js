@@ -469,6 +469,8 @@ const Backup = (() => {
     blank: bytes => 'the file holds only blank space (' + bytes + ' bytes). Export the backup again, or copy it over again',
     truncated: bytes => 'the file is cut off (' + bytes + ' bytes, it ends partway through). Copy it over again, or export the backup again',
     recovery: () => 'this is a recovery bundle (the whole station), not a backup this button restores. Restore it with the station recovery tool: quit StarNet, then run the restore command shown in SETTINGS › APP & BACKUP › RECOVERY BUNDLE',
+    station: () => 'this is a STATION BACKUP (settings, crew and connections, no chats), and this button restores the file that EXPORT AGENT makes. Set up StarNet first, then bring it in with SETTINGS › APP & BACKUP › STATION BACKUP › IMPORT STATION',
+    agent: () => 'this is the file that EXPORT AGENT makes. Restore it with RESTORE BACKUP on the first page of a new station; this button takes the file that EXPORT STATION makes',
     unreadable: why => 'the file could not be read' + (why ? ' (' + why + ')' : '') + '. If it is on a cloud drive, a USB stick or a network share, copy it to this computer first, then pick it again',
     json: () => 'file is not valid JSON'
   };
@@ -508,7 +510,7 @@ const Backup = (() => {
   }
   /* readImport(file) -> { ok: true, doc, text } | { ok: false, kind, error }. Both import doors use it: Backup.importFile
      (RESTORE BACKUP) and SETTINGS › APP & BACKUP › IMPORT STATION, which words a plain parse failure its own way (kind 'json'). */
-  async function readImport(file) {
+  async function readImport(file, door) {   // door: which file this button takes, 'agent' or 'station': the other one is named, with its own button
     const name = file && typeof file.name === 'string' ? file.name : '';
     const size = file && typeof file.size === 'number' ? file.size : null;
     if (size === 0) return fail('empty', 0);
@@ -540,6 +542,8 @@ const Backup = (() => {
       return fail('json');
     }
     if (doc && typeof doc === 'object' && doc.schema === RECOVERY_SCHEMA) return fail('recovery');
+    if (doc && door === 'agent' && doc.starnetExport) return fail('station');
+    if (doc && door === 'station' && (doc.schema === SCHEMA || doc.schema === LEGACY_SCHEMA)) return fail('agent');
     return { ok: true, doc, text };
   }
 
@@ -558,7 +562,7 @@ const Backup = (() => {
   }
 
   async function importFile(file) {
-    const read = await readImport(file);
+    const read = await readImport(file, 'agent');
     if (!read.ok) return { ok: false, error: read.error };
     const doc = read.doc;
     const res = applyBundle(doc);
