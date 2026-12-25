@@ -703,7 +703,7 @@ const WorkflowStrip = (() => {
       if(!R) draft.space=M.spaceFor(draft,floor().st,env());
       present(draft);
     }
-    const roomName = id => rooms().find(r=>r.id===display(id))?.name || 'Choose room';
+    const roomName = id => rooms().find(r=>r.id===display(id))?.name || '';   // '' : no such room (deleted, or none chosen yet)
     const workflowRoom = id => id ? rooms().find(r=>r.id===display(id))?.name || 'Unavailable' : 'Multiple rooms';
     function directory(f) {
       const roomId=allRooms?'':scope();
@@ -1072,22 +1072,24 @@ const WorkflowStrip = (() => {
     // Nothing runs while an agent has no computer. Say who, and name the button on this page that fixes it.
     function needsDesk(otherwise,first='') {
       const issue=homeIssue(floor().st);
+      if(issue && !issue.bays.length && !roomName(d.room)) return name(issue.aid)+' needs a desk. Choose a room for this workflow first.';
       return issue?name(issue.aid)+' needs a '+(issue.bays.length?'computer':'desk')+'. Press '+first+deskKey(issue)+'.':otherwise;
     }
     function homeBanner(issue,st) {
       if(!issue) return '';
       const {i,aid,bays}=issue;
       if(!bays.length) {
-        const manual=issue.manual;
+        const manual=issue.manual, who=(i===d.i?'':'Step '+(i+1)+' · ')+name(aid);
+        if(!roomName(d.room)) return '<div class="ws-need ws-home" role="status"><span>'+esc(who+' needs a desk. Choose a room for this workflow first. '+mayRun()).trim()+'</span></div>';
         const text=manual?'No clear desk space in '+roomName(d.room)+'. Choose a spot for '+name(aid)+' in Build.':
-          ((i===d.i?'':'Step '+(i+1)+' · ')+name(aid)+' needs a desk in '+roomName(d.room)+'. '+mayRun()).trim();
+          (who+' needs a desk in '+roomName(d.room)+'. '+mayRun()).trim();
         return '<div class="ws-need ws-home" role="status"><span>'+esc(text)+'</span>'+
           '<button type="button" data-strip="'+(manual?'build-desk':'place-desk')+'" data-operator="'+esc(aid)+'" data-room="'+esc(d.room)+
           '" data-step="'+i+'" data-seq="'+st.getSeq()+'">'+deskKey(issue)+'</button></div>';
       }
       const selected=bays.find(b=>b.p.id===d.homePick) || bays[0];
       const {p,choice}=selected;
-      const place=b=>roomName(st.roomAt(b.p.x,b.p.y));
+      const place=b=>roomName(st.roomAt(b.p.x,b.p.y)) || 'Another room';
       const picker=bays.length<2?'':'<select id="ws-home" aria-label="Choose a workstation for '+esc(name(aid))+'">'+
         bays.map((b,k)=>'<option value="'+esc(b.p.id)+'"'+(p.id===b.p.id?' selected':'')+'>'+esc(place(b))+' · '+(k+1)+'</option>').join('')+'</select>';
       return '<div class="ws-need ws-home" role="status"><span>'+esc(name(aid))+' needs a computer. '+
@@ -1149,11 +1151,13 @@ const WorkflowStrip = (() => {
     }
     function roomBox(l,readOnly=false) {
       // The workflow, the selected station room and the current step can all differ.
-      const id=l ? l.displayRoom || l.roomId : d.room;
+      // A saved workflow whose room was deleted chooses another one here, as a new one does; Save keeps it.
+      const gone=!!l?.route && d.key===l.key && !readOnly && !d.locked && !running() && workflowRoom(l.displayRoom || l.roomId)==='Unavailable';
+      const id=l && !gone ? l.displayRoom || l.roomId : d.room;
       const selected=display(id), active=room();
       const other=active && active.id!==selected?'<span>Selected room · '+esc(active.name)+'</span>':'';
       let field='<span>Workflow room · '+esc(workflowRoom(id))+'</span>';
-      if (!d.key && !readOnly) {
+      if (gone || !d.key && !readOnly) {
         const list=rooms(), missing=!list.some(r=>r.id===selected);
         field='<label>Workflow room <select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+
           list.map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>';
@@ -1404,7 +1408,7 @@ const WorkflowStrip = (() => {
       info.state=ok?'confirmed':'failed';
       info.message=!ok?'Save unconfirmed. Keep this window open.':
         info.record.message || (info.record.row?'✓ Saved in Work. Choose space for the conveyor.':
-        '✓ Saved in '+roomName(info.room)+'. Nothing was run.');
+        '✓ Saved'+(roomName(info.room)?' in '+roomName(info.room):'')+'. Nothing was run.');
       if (current()) schedule();
       if (ok && !info.record.grow && !info.record.row && typeof setTimeout==='function') {
         setTimeout(()=>{
@@ -1807,7 +1811,7 @@ const WorkflowStrip = (() => {
           page=''; park(); paint();
           if (!step.text.trim()) return warn('Describe the goal in the step first.');
           return ui.goal({...step,workflow:d.name.trim() || M.description(d.tasks),index:d.i,
-            previous:d.i?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
+            previous:d.i && d.tasks[d.i-1].aid!==step.aid?name(d.tasks[d.i-1].aid):'',count:d.tasks.length});
         }
         if (a==='advanced' && d.locked && line()) return ui.advanced(line());
         if (a==='set-up' && ui.draftSteps && blank()) return setUp();

@@ -72,7 +72,7 @@
       '<div class="lp-wiz' + (source ? ' lp-from-step' : '') + '">' +
         (source?.count>1 ? '<div class="lp-scope">Step ' + (source.index+1) + ' only. ' + (source.previous ?
           esc(source.previous) + ' won’t run. Paste any needed input below.' :
-          'The other steps won’t run.') + '</div>' : '') +
+          source.index ? 'The other steps won’t run. Paste any needed input below.' : 'The other steps won’t run.') + '</div>' : '') +
         (source ? '<details class="lp-method"><summary id="lp-method-title">How to stop</summary>' :
           '<div class="lp-step-h">How will you know it’s done?</div>') +
         '<div id="lp-shapes" class="lp-shapes"></div>' + (source ? '</details>' : '') +
