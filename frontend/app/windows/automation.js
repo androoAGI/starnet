@@ -214,5 +214,11 @@
     }
   }
 
+  // another window, COMMS or a phone moved the switch this page shows: the page is read again from the station
+  if (typeof U !== 'undefined' && U.bus) U.bus.on('workshop.grant', p => {
+    const box = document.querySelector('.automation-win #ag-workshop-on');
+    if (box && p && p.agentId === awayAgent && !box.disabled && box.checked !== p.on) document.querySelector('.automation-win #auto-away-agent').dispatchEvent(new Event('change'));
+  });
+
   StationUI.registerWindow('automation', 'AUTOMATION', buildAutomation, { console: true, className: 'automation-win' });
 })();

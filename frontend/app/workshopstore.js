@@ -614,6 +614,7 @@ const WorkshopStore = (() => {
     if (!wired && typeof U !== 'undefined' && U.bus) {
       wired = true;
       U.bus.on('workshop.built', p => { try { onBuilt(p); } catch (_) {} });
+      U.bus.on('workshop.grant', p => { if (p) follow(p.agentId, p.on); });   // the station's own word for a change made anywhere
     }
     if (opts.enabled !== false) setTimeout(() => { if (deps.agents) agentIds().forEach(awayOf); maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
   }

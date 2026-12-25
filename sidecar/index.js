@@ -3047,7 +3047,7 @@ const widgetsDeleting = new Set();
 const workshopStore = makeWorkshopStore({
   fs: fs, path: path, workspaces: WORKSPACES, writeDurable: writeFileDurable, closedNote: id => { try { return closedRunNote(id); } catch (e) { failNote('workshop.closed', e); return ''; } },
   onRecover: (key, file) => console.warn('[workshop] recovered ' + file + ' from .bak last-known-good after a torn/corrupt main.'),
-  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'),
+  onCorrupt: (key, file) => quarantineCorrupt(file, 'workshop'), onGrant: (agentId, on) => chanEmit('workshop.grant', { agentId, on }),
   warn: (...args) => console.warn.apply(console, args)
 });
 const deliverableStore = makeDeliverableStore({
@@ -18986,7 +18986,7 @@ async function createCronJobFromSpec(body, opts) {
     if (!scan.ok) return out(400, { error: scan.error, blocked: scan.patternId });
   }
   let schedule; try { schedule = parseCronScheduleOr400(body.schedule, Date.now(), body.tz, !(opts && (opts.commander || opts.person))); } catch (e) { return out(e.code || 400, { error: e.message }); }
-  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); }
+  let agentId; try { agentId = parseCronAgentIdOr400(body.agentId); } catch (e) { return out(e.code || 400, { error: e.message }); } const closed = body.runsLine === true && require('./workflow-edit.js').closedTo(body, () => saveStore.loadState('agent')); if (closed) return out(409, { error: closed });
   let provider; try { provider = parseCronProviderOr400(body.provider); } catch (e) { return out(e.code || 400, { error: e.message }); }
   try {
     body.skills = cronStringList(body.skills, 8, /^[A-Za-z0-9_. -]{1,120}$/);

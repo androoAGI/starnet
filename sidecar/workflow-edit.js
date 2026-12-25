@@ -127,6 +127,16 @@ const REFUSED={
 };
 // No workflow of that name in the saved station: an Undo went past its making. One that was put away, or whose computer is gone, is still there.
 const isGone=(station,id)=>!!station && !(Array.isArray(station.meta?.workflows)?station.meta.workflows:[]).some(w=>w?.id===id);
+/* A window that was open before can still show a workflow that another one archived or deleted. A schedule saved on it failed when it was due,
+   and a one-time one was used up (12-24). The sentence that refuses the save, or ''. */
+function closedTo(job,read) {
+  const id=lineOf(job);
+  if(job?.runsLine!==true || !key.test(id)) return '';
+  const state=read(), station=state?.status==='ok'?state.doc?.station:null;
+  if(!station) return '';
+  if(isGone(station,id)) return 'This workflow is not on the station any more, so no schedule was saved. Reload StarNet to see the station as it is.';
+  return rowOf(station,id)?.mode==='archived'?'This workflow is archived, so no schedule was saved. Reload StarNet, then bring it back in Work.':'';
+}
 // Manual submissions and schedule saves share one per-line exclusion boundary.
 // A legacy unaddressed sample could pick any intake. A named sample only
 // conflicts with a hold on its own line. Compare every submitted step against
@@ -410,4 +420,4 @@ function restHeld(getPlan,getStation,nameOf) {
   };
 }
 const stepsChanged=getPlan=>{ const waits=waitsFor(getPlan,()=>null); return job=>waits(job)?.kind==='steps'; };
-module.exports={handle,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};
+module.exports={handle,closedTo,assertReady,manualConflict,shownNames,waitsFor,restHeld,stepsChanged,stepWords,bind,keepTied,crewOf};
