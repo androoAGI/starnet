@@ -3,7 +3,8 @@
 
    USAGE and RUNTIME LIMITS read the station once: a read that failed left "spend unavailable" on the page until all of
    SETTINGS was closed. They now keep asking the way AUTONOMY does (AutonomyStore.keepReading), and a limit being typed stays
-   in its field when the answer comes. The provider cards do the same while their status is only a remembered one. The real
+   in its field when the answer comes. The provider cards do the same while their status is only a remembered one, and
+   PERMISSIONS (the second round, 12-25) while it could not check the crew's access. The real
    functions run here; the clock is the test's own. */
 const vm = require('node:vm');
 const A = require('./_assert.js');
@@ -58,6 +59,30 @@ const settle = () => new Promise(r => setImmediate(() => setImmediate(r)));
         Harness: { readiness: () => ({ cached }), refreshProviderReadiness: async () => { reads++; if (reads > 2) cached = false; } } });
       await settle(); await seconds(12);
       A.eq([reads, drawn], [3, 1], 'until the station answered, and the cards are drawn once with the answer');
+    }
+    // PERMISSIONS: the reading only. It asked once and stood on "Failed to fetch" until its key was pressed
+    {
+      const PermissionsStore = require('../frontend/app/permissionsstore.js').PermissionsStore || require('../frontend/app/permissionsstore.js');
+      const node = nodeMap(), draws = []; let down = 'Failed to fetch', reads = 0;
+      PermissionsStore.init({ load: false, api: { load: async () => { reads++; if (down) throw new TypeError(down); return { ok: true, grants: [], grantable: [], masterBypass: false }; } } });
+      const ask = /      AutonomyStore\.keepReading\(postureWrap[^\n]*/.exec(ui);
+      A.ok(ask, 'PERMISSIONS keeps asking');
+      const page = vm.runInNewContext('let lastTruth = null, checking = true, readVersion = 0, flipping = false;\nconst repaintPerm = () => { draws.push(checking ? "checking" : lastTruth ? "known" : "unknown"); words(); };\n' +
+        'const words = () => { const snap = PermissionsStore.snapshot(); ' + (/          if \(snap\.error\) permStatus[^\n]*\n[^\n]*/.exec(ui) || [''])[0] + ' };\n' +
+        functionSourceIn(ui, 'refreshExecutionProfiles') + '\n' + (ask ? ask[0] : 'refreshExecutionProfiles();') + '\n({ press: () => refreshExecutionProfiles({ type: "click" }), flip: on => { flipping = on; }, lose: () => { lastTruth = null; } })', {
+        AutonomyStore, PermissionsStore, draws, permStatus: node('status'), postureWrap: { isConnected: true, closest: () => node('pane') }, present: [], paintPolicy() {}, document: { getElementById: () => null },
+        access: { config: { readCrewAccess: async () => { if (down) throw new TypeError(down); return { ok: true }; } } }, CrewAccess: require('../frontend/app/accessslider.js') });
+      await settle();
+      const said = () => node('status').textContent;
+      A.ok(/The station did not answer\./.test(said()) && /asks again by itself/.test(said()) && !/Failed to fetch|not confirmed/.test(said()), 'an outage is said in plain words, and no change is spoken of: ' + said());
+      const before = draws.length; await seconds(9);
+      A.ok(reads >= 3 && draws.length === before, 'while the station is away it asks on, and the page (its CHECK AGAIN key too) stands still');
+      await page.press(); await settle();
+      A.eq(draws.slice(before), ['checking', 'unknown'], 'CHECK AGAIN still asks at once');
+      page.flip(true); const held = reads; await seconds(6); A.eq(reads, held, 'nothing is read into a switch that is being changed'); page.flip(false);
+      down = ''; await seconds(4);
+      A.eq([draws[draws.length - 1], said()], ['known', ''], 'the station is back: the page knows by itself');
+      const done = reads; await seconds(8); A.eq(reads, done, 'and stops asking');
     }
     A.ok(!/CACHED STATION STATUS/.test(ui), 'no card speaks of a cached status');
   } finally { global.setInterval = realEvery; }

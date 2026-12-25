@@ -38,7 +38,7 @@
     const $ = (id) => el.querySelector('#' + id);
     let snap = null, pairTimer = null, poll = null, pairing = null;
 
-    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); }
+    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); m.classList.toggle('info', !bad); }
 
     function paint(poll) {
       if (!snap) return;
