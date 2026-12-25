@@ -386,6 +386,7 @@ A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an a
   const link = fn('openLinkCard'), door = fn('openDoorPicker'), cards = link + fn('openConnectorEditor') + fn('openPluginBinder') + door;
   for (const [src, what] of [[link, 'the link card'], [door, 'the airlock card']])
     A.ok(/refit-workflow-editor/.test(src) && /role="dialog" aria-modal="true" aria-labelledby="workflow-title"/.test(src) && /workflowIntroHTML\(/.test(src) && /workflow-footer/.test(src), what + ' is built like FILTER and BELT');
+  A.ok(/data-link-door/.test(link) && /close\(\); StationUI\.openTerm\('connectors', o\.door\[1\]\)/.test(link) && /door: \['OPEN SERVICES', 'catalog'\]/.test(cards) && /door: \['OPEN EXTENSIONS', 'extensions'\]/.test(cards), 'an empty link card has a key to the page its sentence names (12-25)');
   A.ok(cards.length > 3000 && !/unmerged|trunk hub|merge conflict|integration hub|MCP|UNBIND|\bbind an\b|ABILITIES → EXTENSIONS/.test(cards), 'no git or wiring words on them');
   A.ok(/CONNECT › ABILITIES › EXTENSIONS/.test(cards) && /CONNECT › ABILITIES › SERVICES/.test(cards) && !/ABILITIES → EXTENSIONS|LAST JOBS shows/.test(build), 'they name the places the app has now');
   A.ok(!/refit-position[^{}]*\{[^}]*#[0-9a-f]{3,6}/i.test(kit + easy) && (build.match(/class="refit-input" aria-label="Object grid [XY]"/g) || []).length === 2, 'the POSITION fields wear the theme, like every other field of Build');
