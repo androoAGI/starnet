@@ -228,7 +228,8 @@ const NeedsYou = (() => {
     if (JSON.stringify(next.map(b => [b.id, b.updatedAt])) === JSON.stringify(unanswered.map(b => [b.id, b.updatedAt]))) return;
     const here = Workstreams.activeId && Workstreams.activeId(), on = list => JSON.stringify(list.filter(b => b.streamId === here).map(b => [b.id, b.updatedAt])), moved = on(next) !== on(unanswered);
     unanswered = next; lastShape = ''; render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
-    if (moved && typeof Chat !== 'undefined' && Chat.refreshFromStation) Chat.refreshFromStation(Workstreams.get(here));   // asked or answered in another window: the chat on screen follows
+    const own = typeof Channels !== 'undefined' && Channels.runIdOf && Channels.runIdOf(here);   // this page's own run is going there: it asked, or took the answer along
+    if (moved && !own && typeof Chat !== 'undefined' && Chat.refreshFromStation) Chat.refreshFromStation(Workstreams.get(here));   // asked or answered in another window: the chat on screen follows
   }).catch(() => null);
   const settleStored = i => !!(i && i.kind === 'asked' && typeof StationUI !== 'undefined' && StationUI.settleStoredWait && StationUI.settleStoredWait(i.storedId));
   // re-read the sidecar-backed waits (builds, extensions) when a minute has passed, or now (force). A failed read keeps the

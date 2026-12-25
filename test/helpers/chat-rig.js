@@ -185,7 +185,7 @@ async function open(opts) {
   Harness.setProv('ollama'); Harness.setModel('m');
   // what app.js does with a save on the way in: the chats, then the open one on screen, then the first save
   const saved = Save.load(); Workstreams.init(saved || {});
-  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active(), onTurn: App.persist }); App.persist(); get('RemoteSessions').init();
+  Voice.init({ name: 'NOVA' }); Chat.init({ system: 'S', name: 'NOVA', ws: Workstreams.active(), onTurn: App.persist }); App.persist(); if (!o.uninit) get('RemoteSessions').init();   // uninit: a slow first load, whose station started before remotesessions.js was there (app.js skips it)
   const input = document.getElementById('chat-input'), fire = (target, type, fields) => target.dispatchEvent(Dom.event(type, fields));
   Object.assign(page, {
     ctx, get, errors, Workstreams, Chat, GroupChat, Harness, App, Voice, Channels, input, settle, sleep,

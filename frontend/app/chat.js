@@ -2033,7 +2033,7 @@ const Chat = (() => {
   function continuityDiagnostics() { return continuityEvents.map(e => ({ ...e })); }
   function loadServerHistory(ws, loadToken, timeoutMs, opts) {
     if (!ws || !ws.id) return Promise.resolve(false);
-    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false, keepView: !!(opts && opts.keepView) };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
+    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false, keepView: !!(opts && opts.keepView), foreign: !!(opts && opts.foreign) };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
     historyLoads.set(ws, read);
     noteContinuity(ws, 'history-loading');
     read.promise = reconcileServerHistory(ws, loadToken, read);
@@ -2331,9 +2331,9 @@ const Chat = (() => {
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && !asked() && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
-    ws.history = next; read.repaint = true; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
-    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else paint();
-    if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
+    const drawn = new Set(read.foreign ? prevHist.filter(m => m && m.role === 'assistant' && m.sourceRunId && !m.rowId && next.some(n => n && n.role === 'assistant' && n.sourceRunId === m.sourceRunId && String(n.content || '').trim() && String(m.content).trim().endsWith(String(n.content).trim()))).map(m => m.sourceRunId) : []), others = rows => JSON.stringify(rows.filter(m => m && (m.role === 'user' || !drawn.has(m.sourceRunId))).map(m => [m.role, m.content])), own = drawn.size > 0 && !readBack && others(next) === others(prevHist);   // a quiet refresh that found only this page's own finished runs: they stand on screen, steps and answered question included, and are not drawn again
+    ws.history = next; read.repaint = !own; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
+    if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else if (!own) paint(); if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
   }
 
@@ -2539,7 +2539,7 @@ const Chat = (() => {
     }
     foreignRefresh.delete(ws.id);
     noteContinuity(ws, 'history-foreign-refresh');
-    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
+    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true, foreign: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
   }
   /* THE READER STAYS PUT through a repaint (the clamp rule: hold room BEFORE the shrink). Clearing the transcript makes it shorter, and
      any layout read in that moment clamps the scroll offset; so the transcript's whole height is held as bottom padding first, the

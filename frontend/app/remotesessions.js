@@ -105,11 +105,13 @@ const RemoteSessions = (() => {
      only: a second window stood at the question and never showed the reply. The station's live runs tell (GET /api/state/snapshot, which
      the station link reads every 30 s and an opened chat asks for at once): a run in this chat whose start this page never heard is looked
      at every 4 s, and once the station lists it no more its reply is read in quietly, as a phone's is. */
-  const heard = new Set();        // runIds whose start reached this page: it follows those itself
+  const heard = new Set();        // runIds whose start reached this page: it follows those itself. Kept from the moment this script is there, not from init(): a slow first load can miss that
+  if (hasU()) U.bus.on('agent.run.start', p => { if (p && p.runId) heard.add(p.runId); });
   let abroad = null, looking = null, opened = '';
   function seen(snap) {
     const id = hasWS() && Workstreams.activeId ? Workstreams.activeId() : null, ws = id && Workstreams.get(id);
     if (!ws || ws.conversationMode === 'group' || !snap || !Array.isArray(snap.runs) || !hasChat() || !Chat.refreshFromStation) return;
+    if (hasCh() && Channels.runIdOf && Channels.runIdOf(id)) heard.add(Channels.runIdOf(id));   // the run this page is showing now
     const was = abroad && abroad.id === id ? abroad.runs.filter(r => !heard.has(r)) : [], last = (ws.history || [])[(ws.history || []).length - 1];
     const runs = snap.runs.filter(r => r && r.runId && r.streamId === id && !r.internal && !heard.has(r.runId)).map(r => r.runId);
     // (a chat opened on a question without a reply, and no run: it ended between the two reads)
@@ -174,7 +176,7 @@ const RemoteSessions = (() => {
   function init() {
     if (!wired && hasU()) {
       wired = true;
-      U.bus.on('agent.run.start', p => { if (p && p.runId) heard.add(p.runId); schedule(250); });
+      U.bus.on('agent.run.start', () => schedule(250));
       U.bus.on('agent.run.end', () => schedule(250));
     }
     setTimeout(() => { sync(true); }, 1800);   // after the save load + rail settle (autosessions runs at 1400)
