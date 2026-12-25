@@ -2393,8 +2393,9 @@ const Chat = (() => {
       loadGroupConversation(activeWs);
       return; // Group history/recovery is backend-owned; never auto-resume it through the direct-run path.
     }
-    // SPEAKER IDENTITY: re-resolve `name` (the reply-chip + agent-beat speaker, else stuck at init's hero) from the
-    // displayed stream's agent, so switching agents relabels replies. Guard: an unknown id keeps the current name.
+    // WHOSE CHAT THIS IS: every door that puts a chat on screen ends here, so its own agent is focused here (12-24: a job of the library opened
+    // under the lead and was sent with the instructions and the model of the agent open before). `name` is who speaks; an unknown id keeps it.
+    if (activeWs && typeof App !== 'undefined' && App.focusAgent && App.heroId && App.heroId() !== (activeWs.agentId || 'agent')) App.focusAgent(activeWs.agentId || 'agent');
     if (activeWs && typeof App !== 'undefined' && App.agentName) { const nm = App.agentName(activeWs.agentId || 'agent'); if (nm) name = nm; }
     activeTurnin = null; turninQueue.length = 0; clearNudge(); clearChoices();   // visible review/choice layers belong to the current COMMS DOM
     if (beatCards) beatCards.reset({ seen: false, queues: false });   // every stream switch invalidates stale async results from the outgoing COMMS generation

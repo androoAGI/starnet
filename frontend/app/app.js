@@ -6947,7 +6947,7 @@ const App = (() => {
   // (never an id in the UI) and keys its standing candidates against the focused hero.
   // currentAgent/agents/applyConfig (slash-plan): the slash-command suite reads/writes the live roster
   // and per-agent config (/agents, /model, /personality, …).
-  return { show, refreshUsage, persist, pushRoster, refreshRail: renderRail, sessionDisplayName, openWorkstream, waitingSessionOf, launchRecipe, summonAgent, summonForRequest, crewCount: () => agents.size,
+  return { show, refreshUsage, persist, pushRoster, refreshRail: renderRail, sessionDisplayName, openWorkstream, focusAgent, waitingSessionOf, launchRecipe, summonAgent, summonForRequest, crewCount: () => agents.size,
     resumeReask,   // gh#203: a key the terminal saved (stationcommands provider.key) re-paints the RESUME banner from the station's answer
     tierModelFor,   // org P22 fix: the bay's MODEL helper names a SETTINGS tier pin instead of promising a copy
     leanTierModelFor,   // W3.4: the summon card names the tier model a lean summon preselects (null while the switch is off)
