@@ -357,6 +357,14 @@
       // is real transport health, but it is not an operational channel; ordinary messages are refused by design.
       const pairingBlocked = conn && !(st && st.acceptingDms === true);
       configuredById[c.id] = configured;
+      // nothing saved and nothing running: there is no bot to pair with, whatever code is still open. Its instruction goes, the answer to
+      // FORGET or REMOVE CONFIGURATION stays
+      const gone = !!st && !configured && !conn && !inFlight;
+      if (gone && pairingInstruction[c.id]) {
+        const said = body.querySelector('#' + c.pre + '-msg');
+        if (said && said.textContent === pairingInstruction[c.id]) setMsg(said, '', 'info');
+        delete pairingInstruction[c.id];
+      }
       el.className = 'ch-state ' + (pairingBlocked ? 'st-wait' : stateClass(conn, inFlight, state, configured));
       el.textContent = !st ? '○ status unavailable' : pairingBlocked ? (c.id === 'telegram' ? '◐ POLLING — DMs BLOCKED: PAIR OWNER' : '◐ ' + c.verb.toUpperCase() + ' — DMs BLOCKED: PAIR OWNER')
         : conn ? ('● CONNECTED — ' + c.verb + (state && state !== 'up' ? ' (' + state + ')' : ''))
@@ -449,7 +457,7 @@
         const pairBtn = body.querySelector('#tg-owner-pair');
         const revokeBtn = body.querySelector('#tg-owner-revoke');
         const ownerLocked = !!(st && st.ownerLocked);
-        const pairingActive = !!(st && st.ownerPairingActive);
+        const pairingActive = !gone && !!(st && st.ownerPairingActive);
         if (ownerState) ownerState.textContent = ownerLocked ? 'owner paired'
           : pairingActive ? 'pairing code active - awaiting /pair' : 'not paired';
         if (pairBtn) { pairBtn.style.display = configured && !ownerLocked ? '' : 'none'; pairBtn.disabled = !configured; }
@@ -468,7 +476,7 @@
         const ownerState = body.querySelector('#' + c.pre + '-owner-state');
         const pairBtn = body.querySelector('#' + c.pre + '-owner-pair');
         const ownerLocked = !!(st && st.ownerLocked);
-        const pairingActive = !!(st && st.ownerPairingActive);
+        const pairingActive = !gone && !!(st && st.ownerPairingActive);
         if (ownerState) ownerState.textContent = ownerLocked ? 'owner paired' : pairingActive ? 'pairing code active - awaiting pair message' : 'not paired';
         if (pairBtn) { pairBtn.style.display = configured && !ownerLocked ? '' : 'none'; pairBtn.disabled = !configured; }
         const oMsg = body.querySelector('#' + c.pre + '-msg');
