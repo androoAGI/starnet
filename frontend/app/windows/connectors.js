@@ -14,6 +14,22 @@
   // Commander still presses the card's OWN ▸ SIGN IN, so the existing OAuth path stays the only door. The id
   // parks here until ccRefresh has rendered the cards (the window builds async).
   let ccJumpPending = null;
+  // WHY a service did not connect, in words that say what to do. What the service itself answered stays as it is; only a failure on
+  // the way there is put plainly (the raw line stays under "Error & connection details").
+  function connectWhy(name, detail, next) {
+    const raw = String(detail || '');
+    if (!raw) return name + ' did not connect. To try again, ' + next + '.';
+    return /fetch failed|did not resolve|DNS lookup failed|connection was reset|connection timed out|timed out or was cancelled|connection to the mail server failed/.test(raw)
+      ? name + ' could not be reached. Check your internet connection, then ' + next + '.' : raw;
+  }
+  // COPIED only when the copy happened; else the code beside the key is selected for a manual copy
+  function copyCode(btn, text) {
+    U.copyText(text).then(ok => {
+      btn.textContent = ok ? 'COPIED' : 'SELECT';
+      if (ok) sfx('tick'); else try { getSelection().selectAllChildren(btn.previousElementSibling); } catch (__) {}
+      setTimeout(() => { btn.textContent = 'COPY'; }, 1500);
+    });
+  }
   function ccFlash(target) {
     // An API result can live under the same service as a sign-in connector.
     const parent = target.closest('.cc-service');
@@ -1027,8 +1043,8 @@
         if (adv) adv.open = hKeys.length > 0 || !!(c.timeoutMs && c.timeoutMs !== 30000);
       }
       const addFold = body.querySelector('#mc-add-fold'); if (addFold) addFold.open = true;   // the form is folded by default
-      formH.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      idInput.focus();
+      if (host && addFold) host.scrollTop = Math.max(0, addFold.offsetTop - host.offsetTop - 8);   // as the key form does
+      (idInput.disabled ? body.querySelector('#mc-label') : idInput).focus({ preventScroll: true });
       sfx('click');
     }
 
@@ -1043,12 +1059,12 @@
       const b = c.releaseDeferred ? ['var(--gold)', '○ deferred'] : badge(c.state);
       const said = msg && msg.text ? '<div class="msg mc-row-msg' + (msg.ok ? ' ok' : '') + '" role="status" aria-live="polite">' + esc(msg.text) + '</div>' : '';
       const tools = (c.tools && c.tools.length) ? '<div class="mc-tools">' + c.tools.map(t => '<code>' + esc(t) + '</code>').join('') + '</div>' : '';
-      const detail = (c.state === 'error' && c.detail) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const next = c.releaseDeferred ? (c.credentialSaved ? 'Saved connection retained.' : 'Unavailable in this release.') : !c.enabled ? 'Turn on the switch above to let agents use this service.'
         : c.oauth && (c.authRequired || !c.oauthAuthorized) ? 'Sign in below to restore access to this account.'
         : c.catalogSignIn ? 'This service now connects by browser sign-in. SIGN IN below replaces the saved token only after you approve.'
-        : c.state === 'error' ? 'Open the error details below, then reload to retry.'
+        : c.state === 'error' ? connectWhy(c.label || c.id, c.detail, 'press RELOAD')
         : '';
+      const detail = (c.state === 'error' && c.detail && c.detail !== next) ? '<div class="mc-detail">' + esc(c.detail) + '</div>' : '';
       const where = c.transport === 'stdio'
         ? ('<span class="mc-tag">stdio</span> <code>' + esc([c.command].concat(c.args || []).join(' ')) + '</code>' + (c.hasEnv ? ' · env set' : '') +
            '<div class="mc-hint">isolated owner: ' + esc(c.agentId || 'unbound') + ' · persistent Safe Cell</div>')
@@ -1060,7 +1076,7 @@
       const timeout = (c.timeoutMs && c.timeoutMs !== 30000) ? '<span class="dim"> · ' + Math.round(c.timeoutMs / 1000) + 's</span>' : '';
       return '<div class="mc-row" data-service data-id="' + esc(c.id) + '" data-enabled="' + (c.enabled ? '1' : '0') + '" style="--ci:' + (ri || 0) + '">' +
         '<div class="mc-top">' +
-          '<span class="set-row mc-enable"><input type="checkbox" data-act="toggle"' + (c.enabled ? ' checked' : '') + (c.releaseDeferred ? ' disabled' : '') + ' aria-label="Enable connector ' + esc(c.id) + '"></span>' +
+          '<span class="set-row mc-enable"><input type="checkbox" data-act="toggle"' + (c.enabled ? ' checked' : '') + (c.releaseDeferred ? ' disabled' : '') + ' aria-label="Use ' + esc(c.label || c.id) + '"></span>' +
           '<b>' + esc(c.label || c.id) + '</b>' +
           '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
         (c.account && c.account.email ? '<div class="mc-summary">Account at last sign-in: ' + esc(c.account.email) + '</div>' : '') +
@@ -1224,14 +1240,15 @@
     }
     const nameOf = id => { const c = lastList.find(x => x.id === id); return (c && c.label) || id; };   // what the page calls it, never its inner id
     async function removeConnector(id, btn) {
+      const name = nameOf(id);
       if (btn) btn.disabled = true;
       try {
         const r = await Harness.api.post('/api/connectors/remove', { id });
         if (!r.ok) {
-          notify('Connector "' + id + '" was NOT removed', 'warn');
+          notify(name + ' was NOT removed', 'warn');
           msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad');
         } else {
-          notify('Connector "' + id + '" removed'); sfx('click'); rowMsgs.delete(id); ccSaid.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
+          notify(name + ' removed'); sfx('click'); rowMsgs.delete(id); ccSaid.delete(id); clearDone(); if (editing === id) resetForm(); ccRefresh();
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
       if (btn && btn.isConnected) btn.disabled = false;
@@ -1244,7 +1261,7 @@
         if (!id) return;
         btn.dataset.wired = '1';
         ArmConfirm.wire(btn, {
-          armedLabel: 'SURE? REMOVE CONNECTOR',
+          armedLabel: 'SURE? REMOVE',
           restLabel: '✕ REMOVE',
           timeoutMs: 4000,
           onArm: () => sfx('bad'),
@@ -1267,11 +1284,14 @@
       try {
         if (act === 'reload') {
           if (!ccPending.has(id)) { rowMsgs.delete(id); ccSaid.delete(id); ccSayPaint(id); }   // a fresh look at the row retires its last line, here and on its card
-          msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + id + '…';
+          msgEl.classList.remove('ok'); msgEl.textContent = 'reloading ' + nameOf(id) + '…';
           const r = await Harness.api.post('/api/connectors/refresh', { id }, CONNECT_WAIT);
           const j = r.j || {};
-          if (r.ok && j.status && j.status.state === 'up') { msgEl.classList.add('ok'); msgEl.textContent = '✓ ' + id + ' — ' + (j.status.toolCount || 0) + ' tool(s)'; }
-          else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + id + ' — ' + ((j.status && j.status.detail) || (r.ok ? 'not connected' : Harness.api.why(r))); }
+          if (r.ok && j.status && j.status.state === 'up') { msgEl.classList.add('ok'); msgEl.textContent = '✓ ' + nameOf(id) + ' connected — ' + (j.status.toolCount || 0) + ' tool(s)'; }
+          else {
+            const name = nameOf(id), why = r.ok || (j.status && j.status.detail) ? connectWhy(name, j.status && j.status.detail, 'press RELOAD again') : Harness.api.why(r);
+            msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + (why.startsWith(name) ? '' : name + ' — ') + why;
+          }
           sfx('click');
         }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'request failed'); sfx('bad'); }
@@ -1344,9 +1364,9 @@
         } else if (!r.ok) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
         else if (j.status && j.status.state === 'up') {
           msgEl.classList.add('ok'); msgEl.textContent = '✓ connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
-          notify('Connector "' + id + '" ' + (editing ? 'saved' : 'connected'), 'good');
+          notify((label || id) + (editing ? ' saved' : ' connected'), 'good');
           resetForm();
-        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((j.status && j.status.detail) || ('state: ' + (j.state || 'error'))); sfx('bad'); }
+        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + connectWhy(label || id, j.status && j.status.detail, 'press RELOAD'); sfx('bad'); }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       refresh();
     });
@@ -1708,8 +1728,8 @@
         if (!r.ok) { out.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
         else if (j.status && j.status.state === 'up') {
           out.classList.add('ok'); out.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
-          notify('Connector "' + e.name + '" connected', 'good');
-        } else { out.textContent = '✕ ' + ((j.status && j.status.detail) || ('could not connect (' + (j.state || 'error') + ')')); sfx('bad'); }
+          notify(e.name + ' connected', 'good');
+        } else { out.textContent = '✕ ' + connectWhy(e.name, j.status && j.status.detail, 'press RELOAD in CONNECTED'); sfx('bad'); }
       } catch (err) { out.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
@@ -2064,9 +2084,9 @@
           const cat = byId[c.id];
           const b = c.state === 'up' ? ['var(--ok)', '● connected'] : (c.state === 'cached' ? ['var(--gold)', '◐ idle · starts on use'] : (c.state === 'error' ? ['var(--bad)', '✕ error'] : ['var(--ph-dim)', '○ ' + esc(c.state || 'off')]));
           return '<div class="mc-row" style="--ci:' + i + '">' +
-            '<div class="mc-top"><b>' + esc((cat && cat.name) || c.label || c.id) + '</b> <span class="dim">' + esc(c.id) + '</span>' +
+            '<div class="mc-top"><b>' + esc((cat && cat.name) || c.label || c.id) + '</b>' +
               '<span class="mc-state" style="color:' + b[0] + '">' + b[1] + (c.toolCount ? ' · ' + c.toolCount + ' tool' + (c.toolCount === 1 ? '' : 's') : '') + '</span></div>' +
-            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'SERVICES' : 'CONNECTED › SERVICES') + '</div>' +
+            '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in the list above</div>' +
           '</div>';
         }).join('');
       } catch (_) { kyPlatShown(true); readFailed(kyPlatEl, { offline: true }, 'The station is not answering.', kyPlatformsRefresh); }

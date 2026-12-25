@@ -168,7 +168,7 @@ function fakeStack(tools) {
   A.ok(/async function removeConnector\([\s\S]{0,500}if \(!r\.ok\)/.test(station),
     'connector delete checks HTTP success before claiming removal');
   A.ok(/function wireRemoveButtons\(\)/.test(station) && /ArmConfirm\.wire\(btn/.test(station) &&
-    /armedLabel:\s*'SURE\? REMOVE CONNECTOR'/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
+    /armedLabel:\s*'SURE\? REMOVE',/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
     'connector removal requires the shared two-step armed confirmation');
   A.ok(/Harness\.api\.post\('\/api\/connectors', \{ id, transport: c\.transport, enabled: cb\.checked \}(?:, CONNECT_WAIT)?\)[\s\S]{0,250}if \(!r\.ok\)/.test(station),
     'connector enable toggles reject and visibly revert a refused HTTP write');
@@ -346,7 +346,7 @@ function fakeStack(tools) {
   // detail stays available behind one disclosure. Escaping still applies inside the folded content.
   const renderService = vm.runInNewContext('(' + A.fnBody(station, 'function row(') + ')', {
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-    badge: s => ['var(--ph)', s]
+    badge: s => ['var(--ph)', s], connectWhy: vm.runInNewContext('(' + A.fnBody(station, 'function connectWhy(') + ')')
   });
   const deferredRow = renderService({id:'google-sheets',label:'Google Sheets',releaseDeferred:true,credentialSaved:true,oauth:true,url:'https://example.test',detail:'Shared release explanation'},0);
   const glance = deferredRow.replace(/<details[\s\S]*?<\/details>/g, '');

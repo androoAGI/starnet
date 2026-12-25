@@ -48,8 +48,11 @@
 /* a row's own SIGN IN line: the pane's .msg voice (red refusal, gold .ok), full width under the row's glance */
 .mc-row[data-service] > .mc-row-msg { grid-column: 1 / -1; margin: 0; min-height: 0; overflow-wrap: anywhere; }
 .mc-row[data-service] > .mc-inspect { align-self: start; }
-.mc-row[data-service] > .mc-acts { align-self: start; justify-content: flex-end; max-width: 280px; }
-@media (max-width: 800px) {
+.mc-row[data-service] > .mc-inspect[open] { grid-column: 1 / -1; }
+.mc-row[data-service] > .mc-acts { align-self: start; justify-content: flex-end; max-width: 300px; grid-column: -2; }
+/* a narrow list: the fold and the keys each have a line of their own */
+#mc-list { container: services / inline-size; }
+@container services (max-width: 560px) {
   .mc-row[data-service] { grid-template-columns: minmax(0, 1fr); }
   .mc-row[data-service] > .mc-acts { justify-content: flex-start; max-width: none; }
 }
@@ -212,17 +215,17 @@
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
     details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary {
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
 }
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
     details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary::-webkit-details-marker { display: none; }
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary::-webkit-details-marker { display: none; }
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
     details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold) > summary::before {
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold) > summary::before {
   content: ''; flex: 0 0 auto; width: 6px; height: 6px; margin: 0 3px 0 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
   transition: transform var(--t-fast, .12s) var(--ease-soft, ease);
@@ -230,7 +233,7 @@
 :is(#ag-persona-card details.ag-tune-fold, details.cf-access-more, details.wh-source-settings,
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
     details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
-    #ts-list details, details.ext-details, #sk-agent details, details.prov-fold)[open] > summary::before { transform: rotate(45deg); }
+    #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold)[open] > summary::before { transform: rotate(45deg); }
 .mc-add-fold > summary:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mc-add-fold > summary:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
 .mc-add-fold[open] > .mc-form { margin-top: 10px; }

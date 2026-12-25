@@ -25,7 +25,8 @@ for (const [what, sel] of [
   ['YOU › Sources', 'details.wh-source-settings'], ['QUEST LOG goal and progress folds', '.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor'],
   ['AUTOMATE folds', '.sn-menu-options, .lp-adv, .lp-preview'], ['APPS and SKILL MARKET folds', '.cc-details, .cc-alternatives'],
   ['APPS › Use a personal access token instead', '#cc-list details:not(.cc-group)'], ['TOOLS › Inspect tools', '#ts-list details'],
-  ['EXTENSIONS folds', 'details.ext-details'], ['learned skills (proposal, receipt)', '#sk-agent details']])
+  ['EXTENSIONS folds', 'details.ext-details'], ['learned skills (proposal, receipt)', '#sk-agent details'],
+  ['CONNECTED › Connection details, a skill package\'s files', '.mc-inspect, .sk-package-file']])
   A.ok(list.includes(sel), what + ' is on the one-fold rule');
 
 A.ok(/> summary \{\s*list-style: none;[^}]*display: flex;/.test(block), 'the browser marker is gone (list-style none on a flex summary)');
