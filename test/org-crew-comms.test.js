@@ -17,7 +17,7 @@ const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const SUI = read('frontend/app/stationui.js');
 
 /* ---------- P23: say where each instruction applies ---------- */
-A.ok(/desc: n => 'What ' \+ n \+ ' is for\. It rides only ' \+ n \+ '’s prompt[^']*' \+ n \+ ' does\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
+A.ok(/desc: n => 'What ' \+ n \+ ' is for\. Only ' \+ n \+ ' reads this, before every job\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
 A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › STANDING ORDERS\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
 A.ok(SUI.includes("typeof f.desc === 'function' ? f.desc(esc((a && a.name) || 'this agent'))"), 'P23: fileCard renders the reach with the agent name escaped');
 A.ok(read('frontend/app/easy-home.js').includes("standing_orders: ['shield', 'Rules every agent follows']"), 'P23: ABOUT YOU’s STANDING ORDERS card says every agent follows them (the topic list replaced the PREFERENCES tab, 12-07)');
@@ -47,7 +47,7 @@ A.ok(/if \(anchor === 'ag-voice'\) \{ sfx\('click'\); openVoiceFor\(a\.id\); ret
   'P21: VOICE opens LOOK & SOUND with VOICE FOR preselected on this agent (and refreshes its voice list)');
 A.ok(/if \(anchor === 'ag-skills'\) \{ sfx\('click'\); skillsPick = a\.id; openTerm\('connectors', 'agent'\); return; \}/.test(SUI), 'P21: SKILLS opens ABILITIES › AGENT SKILLS for this agent');
 A.ok(SUI.includes('AWAY WORK ▸</button>') && !SUI.includes('WHILE I’M AWAY → AUTOMATE'), 'P21: CONFIG\'s away door reads AWAY WORK ▸');
-A.ok(SUI.includes('REFLECTION <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION ON <'), 'P21: the MEMORY reflection switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
+A.ok(SUI.includes('LEARN AFTER EACH JOB <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION <'), 'P21: the MEMORY learning switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
 A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — this agent’s Away work settings renders with it');
 A.ok(/'Reusable procedures ' \+ n \+ ' created or learned\./.test(SUI) && SUI.includes('id="sk-agent-pick" class="ab-agent-pick"'), 'P21: AGENT SKILLS names the agent shown and has an agent picker');
 A.ok(/const shownId = skillsAgentId\(\);\n\s+if \(\(p\.agentId \|\| 'agent'\) !== shownId\) return;/.test(SUI), 'P21: the live skills refresh follows the agent the lane shows (one-shot pick behaviour in test/abilities.skills-lane.test.js)');

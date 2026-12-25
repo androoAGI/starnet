@@ -293,7 +293,7 @@ A.ok(rendered.includes('Nothing open in this list'), 'a finished list says so in
 A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain accessible in TROPHIES');
 buttons['[data-quest-view]'][4].click();
 A.ok(/q-setup-done[^]*Station setup done \(1\)[^]*Recruit a specialist/.test(rendered), 'Phase 6: finished setup keeps its own TROPHIES fold, moved not dropped');
-A.ok(rendered.includes('No trophies yet'), 'no goal step done yet reads honestly');
+A.ok(rendered.includes('No finished goal steps yet') && !/No trophies yet/.test(rendered) && /q-journal-empty[^]*?data-open-trophies/.test(rendered), 'no goal step done yet reads honestly: of goal steps, beside the door to the medals already earned');
 // release audit 2026-11-28: a finished ABOUT YOU quest is not station setup. It was filed under "Station setup done";
 // it keeps its own fold, named as the open list names it.
 questRows[1].status = 'done';

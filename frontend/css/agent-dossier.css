@@ -8,6 +8,7 @@
 .agent-dossier .ag-item { border-radius: 8px; padding: 12px 10px; margin: 0 0 5px; border: 1px solid transparent; box-shadow: none; background: transparent; }
 .agent-dossier .ag-item.sel { background: var(--menu-glass); color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.35); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.1); }
 .agent-dossier .ag-item.sel .ag-item-st { color: var(--ph-dim); }
+.agent-dossier .ag-item .ag-item-st.asks { color: var(--gold); opacity: 1; letter-spacing: 0; text-transform: none; }   /* as its crew card says it, beside the name */
 .agent-dossier .ag-item-nm { font-size: 15px; }
 .agent-dossier :is(.ag-hero,.ag-mission,.cf-group,.ag-reflection-panel,.gx-2 > div,.ag-xp-panel,.ag-achievements,.gx-station) { border: 1px solid rgba(var(--ph-rgb),.2); border-radius: 12px; background: var(--menu-glass); box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.08); padding: 18px; margin: 0 0 18px; }
 .agent-dossier .ag-hero { gap: 20px; align-items: center; }
@@ -65,6 +66,7 @@
 .agent-dossier :is(.mc-meta,.mc-url,.mc-prov) { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .agent-dossier .mc-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; line-height: 1.5; }
 .agent-dossier .lb-tx { margin-top: 14px; padding: 14px; border-radius: 8px; background: rgba(0,0,0,.15); font-size: 14px; line-height: 1.55; }
+.agent-dossier .lb-tx-say { white-space: pre-wrap; }   /* a plain message keeps its line breaks, as in COMMS */
 .agent-dossier .fb-empty { padding: 18px; border: 1px solid rgba(var(--ph-rgb),.14); border-radius: 9px; background: rgba(var(--ph-rgb),.025); font-size: 14px; line-height: 1.6; text-align: left; }
 .agent-dossier .ag-reflection-panel .gx-sec { margin-top: 0; }
 .agent-dossier .set-row { gap: 12px; flex-wrap: wrap; margin: 14px 0; font-size: 14px; line-height: 1.5; }
