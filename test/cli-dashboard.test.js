@@ -793,7 +793,7 @@ async function awakenRun(o) {
   A.ok(wt.some(l => / SCHEDULES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
   const held = screen(m, { page: 'work', pageData: { cron: { enabled: true, halted: false, jobs: [{ name: 'sales digest', when: 'every hour', agent: '', enabled: true, waits: 'waits for a review in WORK', next: '' }] } } }, 110, 34, T0).map(tui.toPlain);
   A.ok(held.some(l => /○ sales digest +every hour · waits for a review in WORK/.test(l)), 'WORK: one that waits for a person says so and has no lit lamp');
-  A.ok(wt.some(l => / AWAY SHIFT · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away shift of the agent shown, in the station\'s words');
+  A.ok(wt.some(l => / AWAY JOBS · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away jobs of the agent shown, in the station\'s words');
   A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the schedules could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
 
   const sk = screen(m, { picker: { kind: 'skills', title: 'SKILLS · Astra', filter: '', sel: 0, items: [{ name: 'plan', search: 'plan', cols: [['/plan', 'ph']] }] } }, 110, 34, T0).map(tui.toPlain);

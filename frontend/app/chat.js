@@ -10329,7 +10329,7 @@ const Chat = (() => {
     // /away and /routine are dispatch:'server' commands — the sidecar executes them and returns the text. They
     // are listed here so the palette knows them before the catalog fetch lands; with no sidecar they honestly
     // refuse (runSlash) rather than silently doing nothing.
-    Object.freeze({ name: 'away', aliases: ['build-away', 'buildaway'], desc: 'queue work for this agent to build on its own away shift', argsHint: '[<what to build> | list | on | off | now]', action: 'away' }),
+    Object.freeze({ name: 'away', aliases: ['build-away', 'buildaway'], desc: 'away jobs: what this agent builds on its own while you are away', argsHint: '[<what to build> | list | on | off | now]', action: 'away' }),
     Object.freeze({ name: 'routine', aliases: ['routines'], desc: 'list, create, preview, pause or delete a schedule', argsHint: '[list | add <schedule> | <task> | preview <schedule> | pause N | resume N | rm N]', action: 'routine' }),
     Object.freeze({ name: 'loop', desc: 'repeat a prompt on an interval in this chat', argsHint: '<interval> <prompt> | status | off', action: 'loop' }),
     Object.freeze({ name: 'goal', desc: 'set a goal this session works toward (status/pause/resume/clear)', argsHint: '[text|status|pause|resume|clear]', action: 'goal' }),

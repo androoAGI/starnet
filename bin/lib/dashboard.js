@@ -717,7 +717,7 @@ function runDashboard(station, opts) {
     { name: 'flow', aliases: ['flows'], desc: 'list workflows · /flow run <name> <text> sends one job down one', argsHint: '[run <name> <text>]' },
     { name: 'stat', desc: 'the STAT page: the station\'s level, spend, crew and work' },
     { name: 'crew', desc: 'the CREW page: every agent on one line' },
-    { name: 'work', desc: 'the WORK page: workflows, schedules, the away shift' },
+    { name: 'work', desc: 'the WORK page: workflows, schedules, away jobs' },
     { name: 'floor', desc: 'the FLOOR: the whole crew in one room, handoffs flying desk to desk' },
     { name: 'comms', desc: 'back to the conversation' },
     { name: 'split', desc: 'talk to more agents at once — a pane each, side by side, each scrolling on its own (/split close · /split off)', argsHint: '<agent> …' },
@@ -785,7 +785,7 @@ function runDashboard(station, opts) {
     const d = r.ok && r.status === 200 && r.json && r.json.ok && r.json.directive;
     ui.pageData.away = d && d.type === 'say'
       ? { agent: a.name, title: String(d.title || ''), lines: (Array.isArray(d.lines) ? d.lines : String(d.text || '').split('\n')).map(String).filter(l => l.trim()) }
-      : { agent: a.name, error: 'the away shift could not be read (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ')' };
+      : { agent: a.name, error: 'the away jobs could not be read (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ')' };
   }
   function loadPage() {
     if (ui.page === 'stat') return loadUsage().catch(() => {});

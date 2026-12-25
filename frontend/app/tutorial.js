@@ -221,7 +221,7 @@ const Tutorial = (() => {
       if (res.value === 'value') {
         // A concrete first task owns the handoff: do not overlay the connector pitch or a second coach.
         finishOrientation(true);
-        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › NEW WORKFLOW › TEMPLATES to choose a useful first task. the optional tool tour is still in the field manual.');
+        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › TASK LIBRARY to choose a useful first task. the optional tool tour is still in the field manual.');
         return;
       }
       if (res.skip) return finishOrientation();
@@ -1189,7 +1189,7 @@ const Tutorial = (() => {
         + fmEntry('02', 'Stay on the channel', 'Watch the reply and tool activity in COMMS. If the agent needs context, answer in the conversation. If an approval appears, read the proposed action and choose whether to allow it. Movement around the station accompanies activity; the run details tell you what actually happened.')
         + fmEntry('03', 'Inspect the payoff', 'Read the checklist and ask for a revision if it misses the mark. For jobs that create files or apps, use <b>WORK › RESULTS › FILES &amp; REVIEWS</b> and <b>OPEN</b> the result. A finished run is your cue to inspect the work.')
         + '<div class="fm-actions">' + fmAction('comms', 'GO TO COMMS') + fmAction('deliverables', 'OPEN FILES &amp; REVIEWS') + '</div>'
-        + '<p class="fm-note">Need an idea? <b>WORK › NEW WORKFLOW › TEMPLATES</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
+        + '<p class="fm-note">Need an idea? <b>WORK › TASK LIBRARY</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
         + stagedNote();
     }
     if (tab === 'CONTROLS') {
@@ -1212,7 +1212,7 @@ const Tutorial = (() => {
         + '<div><b>WORK</b><span>Start a workflow, schedule a job or review results.</span></div>'
         + '<div><b>BUILD</b><span>Choose Build beside Cinema to edit rooms and equipment. When the station is tucked away, Build moves to the bottom bar.</span></div>'
         + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
-        + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + New app.</span></div>'
+        + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + NEW APP.</span></div>'
         + '<div><b>SYSTEM</b><span>Change settings, check for updates or open the Field Manual.</span></div></div>'
         + '<h3 class="fm-subhead">ANYWHERE</h3><p class="fm-note">The first four keys work from any screen. <kbd>Esc</kbd> and <kbd>Shift + F10</kbd> act on what has focus, so read their rows before you press them in COMMS.</p>'
         + '<dl class="fm-keys">' + keyRows(anywhere) + '</dl><dl class="fm-keys fm-keys-wide">' + keyRows(onFocus) + '</dl>'

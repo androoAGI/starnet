@@ -133,7 +133,7 @@ const HELP = [
   ['/usage  /tools', 'what is left on each provider · what it can call'],
   ['/routine', 'schedules: list, create, pause'],
   ['/cron  on · off', 'turn schedules on or off, or see which it is'],
-  ['/away', 'work it builds on its own away shift'],
+  ['/away', 'jobs it does on its own while you are away'],
   ['/flow [run name text]', 'list workflows · send one job down one'],
   ['/version', 'the CLI and the station'],
   ['/theme [name]', 'colors: red amber green blue purple white'],
@@ -644,8 +644,8 @@ function drawWorkPage(g, flows, focusRow, ui, top, bot, x0, x1, now, hit) {
   }
   L.push(null);
   const a = D.away;
-  L.push({ strip: 'AWAY SHIFT' + (a && a.agent ? ' · ' + a.agent : focusRow ? ' · ' + focusRow.name : '') });
-  if (!a || a.loading) L.push({ segs: [['reading the away shift…', 'dim']] });
+  L.push({ strip: 'AWAY JOBS' + (a && a.agent ? ' · ' + a.agent : focusRow ? ' · ' + focusRow.name : '') });
+  if (!a || a.loading) L.push({ segs: [['reading the away jobs…', 'dim']] });
   else if (a.error) L.push({ segs: [[a.error, 'am']] });
   else for (const t of (a.title ? [a.title] : []).concat(a.lines || [])) for (const ln of wrap(String(t), w)) L.push({ segs: [[ln, t === a.title ? 'hi b' : 'fg']] });
   drawPageRows(g, L, ui, top, bot, x0, x1, hit);

@@ -254,7 +254,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'away',
     aliases: ['build-away', 'buildaway'],   // both spellings the old client-only /build-away answered to
     category: 'Tools',
-    desc: 'queue work for this agent to build on its own away shift',
+    desc: 'away jobs: what this agent builds on its own while you are away',
     argsHint: '[<what to build> | list | on | off | now]',
     action: 'away',
     dispatch: 'server'
@@ -577,7 +577,7 @@ const CHANNEL_COMMANDS = Object.freeze([
     { command: 'usage', description: 'Real spend from the station ledger', slash: true, owner: 'always' },
     { command: 'tools', description: 'The tools this agent can actually call', slash: true },
     { command: 'routine', description: 'List, create or pause schedules', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
-    { command: 'away', description: 'Queue work to build on the away shift', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
+    { command: 'away', description: 'Add an away job or see them', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
     { command: 'approvals', description: 'Approve/deny buttons for this chat (on or off)', usage: '/approvals [on|off]', owner: 'write' },
     { command: 'mention', description: 'In a group: when I answer, and whether I follow the rest', usage: '/mention [on|observe|off]', owner: 'write' },
     // A group is closed until the paired owner sends /allow IN it (2026-10-19). The adapter lets exactly these two
