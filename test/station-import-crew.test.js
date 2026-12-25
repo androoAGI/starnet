@@ -80,7 +80,7 @@ function station({ crew, desks = true, takes = () => true }) {
 }
 global.FileReader = class { readAsText(t) { this.result = t; Promise.resolve().then(() => this.onload()); } };
 const crew = () => [person('agent', 'NOVA', { purpose: 'Run it.' }), person('rhea', 'RHEA'), person('atlas', 'ATLAS', { purpose: 'Read numbers.' }), person('researcher-3', 'SAGE', { specialtyId: 'researcher', model: 'test/beta', provider: 'anthropic' })];
-const NOT_IN_FILE = 'Chats, memories and what StarNet knows about you do not come back with this file.';
+const NOT_IN_FILE = 'Rooms, workflows, schedules, loops, projects, chats, files, memories and what StarNet knows about you do not come back with this file.';
 
 (async () => {
   // ---- 1. a changed agent is as in the file again, on the page and on the station; the rest of it stays ----
