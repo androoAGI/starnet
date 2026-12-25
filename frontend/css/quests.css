@@ -505,6 +505,7 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
     & .tro-feature { grid-template-columns: 1fr; }
     & .tro-next, & .tro-latest > summary { min-height: 94px; padding: 14px 18px; }
     & .tro-shelf { grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); }
+    & .gx-tros { grid-template-columns: repeat(auto-fill,minmax(min(100%,165px),1fr)); }
     & .tro-latest .tro-medal { width: 74px; height: 80px; }
   }
 }
