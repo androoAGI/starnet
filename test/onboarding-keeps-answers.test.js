@@ -9,7 +9,7 @@
      B4  a model that failed cost the answer: half a minute of "thinking", then setup began again without it.
      B5  a goal typed in quick setup was swapped for "just exploring" when it sounded vague, and the talk dropped vague answers.
      B6  holding or tapping Enter to get through setup accepted a goal that came filled in and was never read.
-     C2  the talk offered again later said "you can review your answers in your dossier" when none of them was there.
+     C2  the talk offered again later said "you can review your answers in CREW › YOU" when none of them was there.
      And closing the app in the middle started setup over, with nothing of what they had said; an Antigravity lead filed every
      further answer ("about forty") as a goal of its own.
 
@@ -366,13 +366,13 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
   /* ---------- C2. the talk offered again later: they have a mission, so each answer is filed as it comes ---------- */
   const IOU = 'starnet.interview.deferred.v1', MINE = 'Run the shop well.', KNOWN = 'I run a yarn shop.';
   const finished = () => ({ local: { [IOU]: '1' }, save: JSON.stringify({ agent: { id: 'agent', name: 'NOVA', role: 'orchestrator', onboarded: true, docs: { purpose: MINE, context: KNOWN } } }) });
-  const REVIEW = 'you can review your answers in your dossier.';
+  const REVIEW = 'you can review your answers in CREW › YOU.';
   {
     let answer = null;
     const t = sit(finished(), { model: (kind, n) => n === 1 ? new Promise(r => { answer = () => r({ outcome: 'succeeded', text: REPLIES.dig }); }) : undefined });
     A.ok(await t.later(), 'C2: the talk is offered again');
     await t.press('A short conversation');
-    A.ok(/they’re saved in your dossier/.test(t.lead()) && !/if you keep a mission/.test(t.lead()), 'C2: it says what it does here: ' + t.lead());
+    A.ok(/they’re saved in CREW › YOU/.test(t.lead()) && !/if you keep a mission/.test(t.lead()), 'C2: it says what it does here: ' + t.lead());
     await t.say(A1);
     A.eq(t.docs().context, KNOWN + '\n\n' + A1, 'C2: an answer is in the dossier the moment it is given, after what was there');
     A.ok(t.disk.save.includes(A1), 'C2: and in the station’s save');
@@ -398,7 +398,7 @@ const A1 = 'I write client updates by hand every Friday.', A2 = 'Three clients, 
     const t = sit(finished());
     vm.runInContext('commit = () => {};', t.s.ctx);   // a write that does not land
     await t.later(); await t.press('A short conversation'); await t.say(A1); await t.say(A2); await t.press('Keep my current setup');
-    A.eq(t.log.notices, ['your answers could not be saved to your dossier.'], 'C2: answers that are not there are never said to be');
+    A.eq(t.log.notices, ['your answers could not be saved to CREW › YOU.'], 'C2: answers that are not there are never said to be');
   }
   {
     // the model fails: their mission is not up for replacement, and a corrected answer replaces the one it corrects

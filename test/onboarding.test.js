@@ -90,7 +90,7 @@ A.ok(/if \(connectionFailed\) \{[\s\S]{0,200}check SETTINGS › AI & MODELS befo
   'a dead wire during the ceremony is owned honestly at the close (the SETTINGS › AI & MODELS repair line)');
 // the stakes beat: extraction earns attention by declaring what the answers become, before asking —
 // and earns GENEROSITY by declaring the trade (sharper picture in → sharper first move out).
-A.ok(/saved in your dossier, where you can review and change them/.test(src),
+A.ok(/saved in CREW › YOU, where you can review and change them/.test(src),
   'the meeting explains storage and how to revise the saved answers');
 A.ok(/your answers help me choose work that matters to you/.test(src),
   'the interview explains how sharing context helps without pressuring the user');
