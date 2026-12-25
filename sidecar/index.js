@@ -25544,7 +25544,7 @@ async function runOnceCore(o) {
   // operator manual / capability summary / skill catalog here buried "reply with ONLY a 3-6 word title" under
   // pages of station doctrine and made models answer as a chatty station agent — the parser then rejected the
   // reply, so e.g. session titles silently stayed on their first-words placeholder.
-  const directDomainBlock = ((hostScope || directDomainTask) ? '\n\n' + DomainTask.prompt(hostScope || directDomainTask) : '') + (internal ? '' : await appRequestNote(apps, recentUserTexts(messages, 200)).catch(e => { failNote('run.appRequest', e); return ''; }));
+  const directDomainBlock = (hostScope || directDomainTask) ? '\n\n' + DomainTask.prompt(hostScope || directDomainTask) : '';
   /* ── THE EVIDENCE PACK FOR RECOMMENDATION GENERATORS (rec perfection W2, 2026-08-05) ───────────────────
      `internal` keeps the caller's prompt verbatim, and the audit found what that cost: the three generators
      that must GUESS what the Commander wants next (the First Pitch, the goal decomposition, the ongoing
@@ -25650,7 +25650,7 @@ async function runOnceCore(o) {
      threads, recent activity and TRACK RECORD it used to carry in its system prompt ride this run's <run_context> note,
      so that prompt (and the Codex cache route hashed from it) is byte-identical from one run to the next. A run with a
      Task Brief already carries the same evidence inside its brief block, so it never gets a second copy. */
-  let stationEvidenceBlock = '';
+  let stationEvidenceBlock = '', appRequestBlock = internal || grantedRun ? '' : await appRequestNote(apps, recentUserTexts(messages, 200)).catch(e => { failNote('run.appRequest', e); return ''; });   // an app asked for in APPS: how it is built
   if (o.stationEvidence === true && !internal && !taskBrief && !grantedRun) {
     try { const t = stationEvidenceNote(); if (t) stationEvidenceBlock = '\n\n' + t; } catch (e) { failNote('run.stationEvidence', e); }
   }
@@ -25670,11 +25670,11 @@ async function runOnceCore(o) {
   const delegatedBlock = (!grantedRun && typeof o.delegatedContext === 'string' && o.delegatedContext.trim()) ? '\n\n' + PromptScrub.scrubStored(o.delegatedContext.trim()) : '';
   // the crew call is NOT a run-context block: it trails the Commander's words as its own <crew_call> note (below)
   // (with STARNET_SLIM_NOTE on, runtimeSkillBlock, runtimeBlock and questsBlock are here without their constant paragraphs: THE SLIM NOTE, above)
-  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + runtimeBlock;
+  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + appRequestBlock + runtimeBlock;
   const taskSystem = stablePrefix
     ? FinishLine.append(cacheSystemPrefix + serviceKeysBlock + taskDoctrine + journeyBlock + deliverableNote, { isTask, internal, tools: resolved.tools, restated: howToWorkLean })
     : FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + handedFilesBlock + stationEvidenceBlock + runtimeSkillBlock
-      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock
+      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + appRequestBlock + journeyBlock
       + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });   // STABLE_PREFIX=0: the per-run blocks get the run_context belt
   const sys = internal
     ? (String(system || '') + evidenceBlock + delegatedBlock)
