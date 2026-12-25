@@ -442,11 +442,12 @@ function fakeStack(tools) {
   A.ok(/>Setup saved<\/span>/.test(savedCard), 'a saved one still says it is saved');
   const lift = (head, ctx) => vm.runInNewContext('(' + A.fnBody(station, head) + ')', ctx);
   for (const read of [async () => { throw new Error('away'); }, async () => ({ connectors: [] })]) {
-    let platforms = 0; const el = {};
+    let platforms = 0, again = null; const el = {};
     await lift('async function refresh() {\n      try {\n        const j = await Harness.api.get(\'/api/connectors\');', {
-      Harness: { api: { get: read } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
+      Harness: { api: { get: read } }, H: { sayUnread: (host, words, f) => { again = f; } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
     })();
     A.eq(platforms, 1, 'every new reading of the connections reads CONNECTED PLATFORMS on the same page again');
+    A.eq(typeof again === 'function', read.toString().includes('away'), 'a reading that failed has the key that reads again');
   }
   {
     const placed = [], cancelled = [], hung = []; let focused = '';

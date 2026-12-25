@@ -102,17 +102,17 @@ async function checkAvailability() {
   const { effectiveToolsets } = require('../sidecar/capability/effective-toolsets.js');
   const loader = source.match(/function loadSkillLibrary\(agentId\) \{[\s\S]*?\n  \}/)[0];
   async function run(view, shared = []) {
-    let requested = '', rendered = null;
+    let requested = '', rendered = null, unread = '', again = null;
     const host = { innerHTML:'', closest:() => null };
     vm.runInNewContext(loader + '\nloadSkillLibrary("agent");', {
-      $: () => host, skillLibLoad: 0, Harness:{api:{get:async () => view}},
+      $: () => host, skillLibLoad: 0, sayUnread:(_host,words,f) => { unread = words; again = f; }, Harness:{api:{get:async () => view}},
       World:{heroCaps:() => [],stationCaps:() => shared.map(objectType => ({objectType}))},
       fetch:async url => { requested = url; return {ok:true,json:async () => ({skills:[]})}; },
       renderSkillLibrary:(_host,_skills,_id,placed) => { rendered = Array.from(placed); },
       requestAnimationFrame:() => {}, encodeURIComponent
     });
     await new Promise(resolve => setImmediate(resolve));
-    return {requested,rendered,host};
+    return {requested,rendered,host,unread,again};
   }
   const full = await run(effectiveToolsets({fullAccess:true}));
   A.ok(full.rendered.includes('cabinet') && full.requested.includes('cabinet'), 'Full Access projects FILES into skill availability without a placed cabinet');
@@ -122,7 +122,7 @@ async function checkAvailability() {
   A.ok(!restricted.rendered.includes('cabinet'), 'restricted station without FILES does not invent that ability');
   const unavailable = await run(null);
   A.eq(unavailable.requested, '', 'unavailable authority never produces a guessed skill query');
-  A.ok(unavailable.host.innerHTML.includes('Could not load'), 'unavailable authority renders recovery instead of missing-prop advice');
+  A.ok(/could not be read/.test(unavailable.unread) && typeof unavailable.again === 'function', 'unavailable authority says so with the key that reads again, instead of missing-prop advice');
   await checkCandidateReview();
   await checkSkillSharing();
 }

@@ -893,8 +893,8 @@
       } catch (_) {
         if (request !== tsRequest) return;
         delete tsAuthorityEl.dataset.tip;
-        tsAuthorityEl.textContent = 'Access unavailable. Reconnect and refresh.';
-        tsListEl.textContent = '';
+        tsAuthorityEl.textContent = 'Access unavailable.';
+        tsListEl.textContent = ''; H.sayUnread(tsListEl, 'The tools could not be read.', tsRefresh);
       }
     }
     tsListEl.addEventListener('change', async ev => {
@@ -1184,10 +1184,9 @@
         }
         wireRemoveButtons();
       } catch (_) {
-        const overview = body.querySelector('#mc-overview');
-        overview.textContent = 'Service status unavailable'; overview.hidden = false;
+        body.querySelector('#mc-overview').hidden = true;
         body.querySelector('#mc-notices').textContent = '';
-        listEl.innerHTML = '<div class="mc-detail">Could not read connections. Retry when the station is available.</div>';
+        listEl.textContent = ''; H.sayUnread(listEl, 'Your services could not be read.', refresh);
       } finally { kyPlatformsRefresh(); }   // CONNECTED PLATFORMS on the same page shows these connections too
     }
     // "✓ connected" from an earlier press is no longer true once a service is removed or switched
@@ -1217,10 +1216,13 @@
       try { return { ok: true, offline: false, status: r.status, json: await r.json() }; }
       catch (_) { return { ok: false, offline: false, status: r.status, json: null }; }
     }
-    // the one honest sentence for a failed read: offline vs the station refusing/erroring.
-    const readFailLine = (res, offlineMsg) => res.offline
-      ? '<div class="mc-detail">' + esc(offlineMsg) + '</div>'
-      : '<div class="mc-detail">The station answered, but could not read this list' + (res.status ? ' (error ' + res.status + ')' : '') + '. Open this tab again to try once more. If it stays, restart StarNet.</div>';
+    // the one honest sentence for a failed read: offline vs the station refusing/erroring, with the key that reads it again.
+    function readFailed(el, res, offlineMsg, again) {
+      const count = el.previousElementSibling.querySelector('.set-sub-d'); if (count) count.textContent = '';   // unread is not 0
+      el.textContent = '';
+      H.sayUnread(el, res.offline ? offlineMsg : 'The station answered, but could not read this list' + (res.status ? ' (error ' + res.status + ')' : '') + '. If it stays, restart StarNet.', again);
+    }
+    const nameOf = id => { const c = lastList.find(x => x.id === id); return (c && c.label) || id; };   // what the page calls it, never its inner id
     async function removeConnector(id, btn) {
       if (btn) btn.disabled = true;
       try {
@@ -1595,7 +1597,10 @@
           if (card) { if (card.hidden) ccSetFilter('all'); ccFlash(card); }
           else { ccMsgEl.classList.remove('ok'); ccMsgEl.textContent = '✕ "' + jid + '" is not in the catalog'; }
         }
-      } catch (_) { ccListEl.innerHTML = '<div class="mc-detail">The station is not answering. The list shows here once it is back.</div>'; }
+      } catch (_) {
+        if (!ccListEl.querySelector('.cc-card')) ccListEl.textContent = '';   // a list that is already there stays, with the line above it
+        H.sayUnread(ccListEl, 'The services could not be read.', ccRefresh);
+      }
     }
     /* Tier filter. Hides cards, then hides any category group left with nothing visible — a category
        heading over an empty grid reads as a broken render. The per-group count re-states what is SHOWN
@@ -2046,7 +2051,7 @@
         if (turn !== kyPlatTurn) return;
         // The CONNECTORS read is what decides "you have none" — if it failed, say so instead of asserting zero.
         // The catalog is only display sugar (names); a failed catalog degrades labels, never the count.
-        if (!cRes.ok) { kyPlatShown(true); kyPlatEl.innerHTML = readFailLine(cRes, 'The station is not answering. Your connections show here once it is back.'); return; }
+        if (!cRes.ok) { kyPlatShown(true); readFailed(kyPlatEl, cRes, 'The station is not answering.', kyPlatformsRefresh); return; }
         const cj = cRes.json, gj = gRes.json;
         const byId = {};
         for (const e of ((gj && gj.connectors) || [])) byId[e.id] = e;
@@ -2064,7 +2069,7 @@
             '<div class="mc-url dim"><span class="mc-tag">' + (c.hasHeaders && !c.hasToken ? 'header saved' : 'token saved') + '</span> managed in ' + (cat ? 'SERVICES' : 'CONNECTED › SERVICES') + '</div>' +
           '</div>';
         }).join('');
-      } catch (_) { kyPlatShown(true); kyPlatEl.innerHTML = '<div class="mc-detail">The station is not answering. Your connections show here once it is back.</div>'; }
+      } catch (_) { kyPlatShown(true); readFailed(kyPlatEl, { offline: true }, 'The station is not answering.', kyPlatformsRefresh); }
     }
     // BOTTOM: the custom store. Checkbox = kill-switch (key stays saved, agents stop seeing it); ✕ deletes.
     // "read 4 min ago" from the sidecar's own read time (refReadAt) — never a client-side guess
@@ -2107,7 +2112,7 @@
       // same law as readJSON's banner above: an errored read must never render as a CONFIRMED
       // empty key list, and a refusal (403 plain-text) is not an offline station.
       const res = await readJSON('/api/servicekeys');
-      if (!res.ok) { kyListEl.innerHTML = readFailLine(res, 'The station is not answering. Your keys show here once it is back.'); return; }
+      if (!res.ok) { readFailed(kyListEl, res, 'Your keys could not be read. The station is not answering.', kyRefresh); return; }
       const list = (res.json && res.json.keys) || [];
       const n = body.querySelector('#ky-mine-n'); if (n) n.textContent = String(list.length);
       kyListEl.innerHTML = list.length ? list.map(kyRow).join('')
@@ -2185,7 +2190,7 @@
     // panes mount once and tab clicks only toggle visibility — re-poll both lists when the Commander
     // lands on KEYS, so a connector keyed on the CATALOG tab moments ago shows up without a window reopen.
     const kyTab = body.querySelector('#con-tab-connectors-mcp');   // CONNECTED shows the API keys too
-    if (kyTab) kyTab.addEventListener('click', () => { kyPlatformsRefresh(); kyRefresh(); });
+    if (kyTab) kyTab.addEventListener('click', () => { refresh(); kyRefresh(); });   // refresh reads the keyed platforms too
     const ccTab = body.querySelector('#con-tab-connectors-catalog');
     if (ccTab) ccTab.addEventListener('click', ccRefresh);
   }

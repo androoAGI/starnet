@@ -4418,7 +4418,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       .catch(() => {
         const h = $('#sk-lib');
         if (h && load === skillLibLoad) {
-          h.innerHTML = '<div class="sk-loading">Could not load the skill library. The station did not answer.</div>';
+          h.textContent = ''; sayUnread(h, 'The skills could not be read.', () => loadSkillLibrary(agentId));
           requestAnimationFrame(() => fitTermInViewport(open.connectors));
         }
       });
@@ -4773,12 +4773,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       host.innerHTML = '<div class="sk-loading">Agent skillbase unavailable.</div>'; return;
     }
     Promise.all([
-      Harness.agentSkills(agentId, { archived: true, body: true }),
+      Harness.agentSkillsRead(agentId, { archived: true, body: true }).then(r => { if (!r.ok) throw Error('unread'); return r.skills; }),   // agentSkills() answers a failed read with "none"
       Harness.api.get('/api/agent-skills/candidates?agent=' + encodeURIComponent(agentId) + '&body=1')
         .catch(e => ({ candidates: [], evaluationSuites: [], error: e.message || 'Could not load proposed revisions.' }))
     ]).then(([skills, review]) => {
-      const h = $('#sk-agent'); if (h && load === skillPanelLoad) renderAgentSkills(h, skills || [], agentId, review);
-    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) h.innerHTML = '<div class="sk-loading">Could not load agent skills.</div>'; });
+      const h = $('#sk-agent'); if (!h || load !== skillPanelLoad) return;
+      renderAgentSkills(h, skills || [], agentId, review); if (review.error) sayUnread(h, 'The proposed changes could not be read.', () => loadAgentSkills(agentId));
+    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) { h.textContent = ''; sayUnread(h, 'The learned skills could not be read.', () => loadAgentSkills(agentId)); } });
   }
 
   function renderSkillCandidates(host, agentId, review) {
@@ -4953,7 +4954,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     skills.forEach(s => { byId[s.id] = s; });
     const sorted = skills.slice().sort((a, b) =>
       (!!b.pinned - !!a.pinned) || ((a.state === 'archived') - (b.state === 'archived')) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
-    let html = (review.error ? '<div class="sk-attr sk-held">Proposed revisions unavailable: ' + esc(review.error) + '</div>' : '') + '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
+    let html = '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
     for (const s of sorted) {
       const state = s.state === 'archived' ? 'off' : (s.state === 'stale' ? 'want' : 'on');
       const when = s.updatedAt ? skillDate(s.updatedAt) : 'unknown';
