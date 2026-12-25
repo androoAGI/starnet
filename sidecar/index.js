@@ -1830,8 +1830,9 @@ function retryCreditsSelfHealIfDue() {
    mutable source the status endpoint + loop read; BUDGET_CAPS stays the frozen env-default fallback. */
 const BUDGET_FILE = path.join(WORKSPACES, 'budget.json');
 const BUDGET_CAP_KEYS = budgetCaps.KEYS;
+const waitSync = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };   // only for a saved switch or limit that is locked at the start (persist/read.js readPatient)
 const budgetStore = makeDomainStore({
-  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable, twin: true,
+  fs, path, file: BUDGET_FILE, version: 1, writeDurable: writeFileDurable, twin: true, pause: waitSync,
   defaults: () => ({}),
   normalize: value => budgetCaps.cleanOverrides(value || {}),
   encode: value => ({ caps: value }),
@@ -9047,7 +9048,7 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
    INERT-WHEN-OFF guarantee: a user who never enables cron has no cron.armed.json (load fails closed to false),
    no SKYNET_CRON_ENABLED, so cronArmed=false at boot, no timer is armed, and the off-path is byte-identical. ---- */
 const lostLists = {};   // runs / groups: when that saved list, damaged in both copies, was started anew by this process. /api/halt carries it and the bell says it once
-const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e) });
+const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e), pause: waitSync });
 // fail-closed: a saved switch that cannot be read never silently ARMS the scheduler. It is off, .lost tells the SCHEDULES page and NEEDS YOU why
 // (12-24), and it stays so until the switch is set again. No file at all (fresh install) is off too, and says nothing.
 const armedSwitch = keptSwitch(path.join(WORKSPACES, 'cron.armed.json'), 'armed', false, 'scheduling switch');

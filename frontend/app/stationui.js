@@ -10235,9 +10235,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     store.notifs.forEach(r => { if (r && r.kind === 'needs' && !r.done && r.prompt && r.life !== NOTIF_LIFE) { r.done = true; r.read = true; n++; } });
     if (n) save();
   }
-  // the keys of entries still waiting on you (a watcher settles the ones whose wait it knows is over); all: every entry the bell holds
-  function waitingNotifKeys(prefix, all) {
-    return store.notifs.filter(r => r && (all || (r.kind === 'needs' && !r.done)) && r.key && (!prefix || r.key.indexOf(prefix) === 0)).map(r => r.key);
+  // the keys of entries still waiting on you (a watcher settles the ones whose wait it knows is over)
+  function waitingNotifKeys(prefix) {
+    return store.notifs.filter(r => r && r.kind === 'needs' && !r.done && r.key && (!prefix || r.key.indexOf(prefix) === 0)).map(r => r.key);
   }
   function notify(text, cls, category, opts) {
     const pref = notifyPrefOf(category);

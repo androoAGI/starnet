@@ -96,19 +96,25 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
     answer = snapshot(false); await look(); await tick();
     assert.deepEqual([bell.length, bell.every(n => n.done)], [2, true], 'and that is gone once scheduling is set again');
   }
-  /* A SAVED LIST DAMAGED IN BOTH COPIES (12-24, r6bad-4): said once, also when the page opens again, in the words of what is lost and what is not */
+  /* A SAVED LIST DAMAGED IN BOTH COPIES (12-24, r6bad-4): said once, also when the page opens again, in the words of what is lost and what is not.
+     The entry in the bell was the only memory: cleared, or pushed out by 60 newer ones, it was said again every five seconds until a restart. */
   {
-    const bell = [], answer = Object.assign(snapshot(false), { lostLists: { runs: 1700, groups: 1701 } });
+    const bell = [], kept = {}, answer = Object.assign(snapshot(false), { lostLists: { runs: 1700, groups: 1701 } });
     const page = () => { let look; const key = element();
-      vm.runInNewContext(source, { document: { getElementById: () => key, addEventListener() {}, hidden: false }, window: { addEventListener(k, fn) { if (k === 'focus') look = fn; } }, setInterval() {},
+      vm.runInNewContext(source, { document: { getElementById: () => key, addEventListener() {}, hidden: false }, window: { addEventListener(k, fn) { if (k === 'focus') look = fn; } }, setInterval() {}, console: { warn() {} },
+        localStorage: { getItem: k => { if (blocked) throw Error('storage blocked'); return kept[k] || null; }, setItem: (k, v) => { if (blocked) throw Error('storage blocked'); kept[k] = String(v); } },
         U: { timeoutSignal: () => undefined }, fetch: async () => ({ ok: true, json: async () => answer }),
-        StationUI: { notify: (text, cls, cat, o) => bell.push({ text, ...o }), waitingNotifKeys: (k, all) => bell.filter(n => n.key === k && (all || n.kind === 'needs')).map(n => n.key), settleNotifs() {} } });
+        StationUI: { notify: (text, cls, cat, o) => bell.push({ text, ...o }), waitingNotifKeys: () => [], settleNotifs() {} } });   // the bell holds nothing of it: cleared
       return () => look(); };
-    const look = page(); await tick(); await look(); await tick(); page(); await tick();
+    let blocked = false; const look = page(); await tick(); await look(); await tick(); page(); await tick();
     assert.deepEqual(bell.map(n => n.kind), ['alert', 'alert'], 'each once: nothing waits on the person');
     assert.match(bell[0].text, /^The list of workflow runs was damaged .* Your workflows are unchanged\. The damaged file is kept\.$/);
     assert.match(bell[1].text, /^The saved group chats were damaged .* messages and shared files .* Your other chats are unchanged\. The damaged file is kept\.$/);
-    answer.lostLists = {}; page(); await tick(); assert.equal(bell.length, 2, 'nothing lost, nothing said');
+    answer.lostLists = { runs: 1700, groups: 2900 }; await look(); await tick(); page(); await tick();
+    assert.deepEqual(bell.map(n => n.key), ['list-lost-runs-1700', 'list-lost-groups-1701', 'list-lost-groups-2900'], 'a second loss is said, once, and the first one is not said again');
+    answer.lostLists = {}; page(); await tick(); assert.equal(bell.length, 3, 'nothing lost, nothing said');
+    blocked = true; answer.lostLists = { runs: 5000 }; const shut = page(); await tick(); await shut(); await tick();
+    assert.equal(bell.length, 4, 'a page that can keep nothing still says it only once');
   }
   /* fix round 5 (2026-10-20): ONE /api/halt READ ON RETURN. GENUINE (executed): the REAL pollgate.js and the REAL
      emergency-control.js in one page, on a fake clock + timer queue, with reads answering after 40 ms. Coming back from

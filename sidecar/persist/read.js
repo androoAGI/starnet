@@ -47,6 +47,18 @@ function readOne(fs, file, keepRaw) {
   return keepRaw ? { kind: 'ok', value: value, raw: raw } : { kind: 'ok', value: value };
 }
 
+/* A FILE LOCKED FOR A MOMENT (12-24): a virus scanner or a sync tool holds it, and one refused read at a start counted as a switch or a limit
+   that is lost. Read again three times, 0.3 s in all, before it does. Any other answer comes at once. pause(ms): the host's own wait. */
+function readPatient(fs, file, pause) {
+  let r = readOne(fs, file);
+  for (const ms of typeof pause === 'function' ? [20, 80, 200] : []) {
+    if (r.kind !== 'unreadable') break;
+    pause(ms);
+    r = readOne(fs, file);
+  }
+  return r;
+}
+
 function readText(fs, file) {
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); }
@@ -93,4 +105,4 @@ function isUnread(file) { return unread.has(String(file)); }
 function clearUnread(file) { unread.delete(String(file)); }
 function _resetForTests() { unread = new Set(); }
 
-module.exports = { readOne, readTagged, badCopies, isBad, isAbsentError, isUnread, clearUnread, _resetForTests };
+module.exports = { readOne, readPatient, readTagged, badCopies, isBad, isAbsentError, isUnread, clearUnread, _resetForTests };

@@ -84,6 +84,7 @@ module.exports = {
   sweep: write.sweep,
   readTagged: read.readTagged,
   readOne: read.readOne,
+  readPatient: read.readPatient,
   badCopies: read.badCopies,
   isBad: read.isBad,
   isUnread: read.isUnread,

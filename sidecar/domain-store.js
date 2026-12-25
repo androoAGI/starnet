@@ -6,7 +6,7 @@
 'use strict';
 
 const { createJsonStore } = require('./persist/json-store.js');
-const { badCopies } = require('./persist/read.js');
+const { badCopies, readPatient } = require('./persist/read.js');
 
 function clone(value) {
   if (value == null || typeof value !== 'object') return value;
@@ -60,6 +60,7 @@ function makeDomainStore(options) {
   }
 
   function load() {
+    if (opts.pause) readPatient(fs, file, opts.pause);   // a file locked for a moment is waited for (spending limits, 12-24), before a read that counts as lost
     const read = store.readTagged();
     // lost: a value was saved here and cannot be read, and nothing was saved since. The defaults stand in for it, and the caller must say so.
     // bad: the damaged files of a corrupt or recovered read, for a caller that moves them aside itself (index.js lineJobsMend)

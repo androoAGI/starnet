@@ -67,6 +67,17 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     await f.json('POST', '/api/loops/control', { action: 'unhalt' });
     const after = await read();
     A.eq([after.on, after.page, after.onUnread, after.stopped[2]], [true, NONE, false, true], 'RESUME GOALS the goals; away work waits for its own');
+    // ---- the first start after 0.16.0 (its copies have no mark), while something holds each file for its first two reads: nothing is lost ----
+    await f.json('POST', '/api/halt/resume', { confirm: true }); await f.json('POST', '/api/budget/caps', { perRun: 2 });
+    await f.stop();
+    const files = [ARMED, ...Object.keys(old).slice(1)], hook = path.join(f.workspace, 'hold-files.cjs');
+    for (const name of files) fs.writeFileSync(at(name + '.bak'), JSON.stringify(old[name]));
+    fs.writeFileSync(hook, 'const fs = require("node:fs"), real = fs.readFileSync, left = ' + JSON.stringify(Object.fromEntries(files.concat('budget.json').map(n => [n, 2]))) + ';\n'
+      + 'fs.readFileSync = function (f, ...a) { const n = String(f).split(/[\\\\/]/).pop(); if (left[n] > 0) { left[n]--; throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); } return real.call(this, f, ...a); };\n');
+    await f.start({ NODE_OPTIONS: '--require "' + hook.replace(/\\/g, '/') + '"' });
+    A.eq(await read(), { ...fresh, on: true }, 'files that are locked for a moment: scheduling stays on, and no E-STOP that nobody pressed');
+    const caps = (await f.json('GET', '/api/budget/status')).body;
+    A.eq([caps.capsLost, caps.saved], [false, { perRun: 2 }], 'and the saved spending limits are not lost');
     A.report('switch-damage.http.test');
   } finally { await f.dispose(); }
 })().catch(e => { console.log('FAIL: switch-damage.http.test threw — ' + (e && e.stack || e)); process.exit(1); });
