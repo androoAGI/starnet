@@ -28381,7 +28381,7 @@ function saveNightshiftHalt(next) {
 function handleHalt(req, res) {
   // a group-store fault must never skip the rest of the E-STOP (killAll, the durable stand-down stamps)
   try { if (typeof groupSessions !== 'undefined') groupSessions.halt().catch(e => console.warn('[groups] halt persistence failed:', e.message)); }
-  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }   chanEmit('station.halted', { ts: Date.now() });   // what a page still holds back goes to the person, not out
+  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }   try { chanEmit('station.halted', { ts: Date.now() }); } catch (e) { failNote('halt.tell', e); }   // what a page still holds back goes to the person, not out
   const tgInflight = (telegram && telegram.hub && telegram.hub._internals) ? telegram.hub._internals.inflight : null;
   const dcInflight = (discord && discord.hub && discord.hub._internals) ? discord.hub._internals.inflight : null;
   // EVERY connected channel's hub, not just the two bespoke slots — a Slack/Matrix/Signal run must die on E-STOP too.
@@ -28413,7 +28413,7 @@ function handleHalt(req, res) {
   // E-STOP pressed in that gap never lets it start (QA 2026-10-02). Counted once — those not already inside `halted`.
   let phoneAborted = 0;
   for (const c of Array.from(stationOneShots)) { try { c.abort(); phoneAborted += 1; } catch (e) { failNote('oneshot.estop', e); } }   // a NEEDS CHANGES / SET IT UP call
-  try { for (const id of Array.from(remoteHost._remoteRuns.keys())) if (!runTable.owned(id)) { remoteHost.stop({ runId: id }).catch(e => failNote('remote.estop', e)); phoneAborted += 1; } } catch (e) { failNote('remote.estop', e); }
+  try { for (const id of Array.from(remoteHost._remoteRuns.keys())) if (!runTable.owned(id)) { remoteHost.stop({ runId: id }).catch(e => failNote('remote.estop', e)); phoneAborted += 1; } remoteHost.halted(); } catch (e) { failNote('remote.estop', e); }
   let cronAborted = 0;
   try { cronAborted = cronDriver.abortAllLeases(); } catch (_) {}   // Phase 0: E-STOP also aborts in-flight cron runs (unattended spend)
   let beatAborted = 0;

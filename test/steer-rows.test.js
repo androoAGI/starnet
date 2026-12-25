@@ -187,7 +187,7 @@ leg('page: a canonical steer row is drawn as the mid-run line and no code moves 
   const code = ['function mediaKindOf(title)', 'function replayableDeliverables(ws)', 'function replayDeliverableRow(d, agentId)', 'function replayFileRow(ws, row, agentId, teachOnly)', 'function steerRow(text, stamp)', 'function renderHistory(onlyTurns)', 'function placeSteerNotes(rows)']
     .map(h => A.fnBody(chat, h)).join('\n');
   const body = {}, classes = [];
-  const c = vm.createContext({ TurnKinds: Kinds, TurnMerge: Merge, Workstreams, activeWs: ws, renderingHistory: false,
+  const c = vm.createContext({ TurnKinds: Kinds, TurnMerge: Merge, SteeringMessage: require('../frontend/app/steering-message.js'), Workstreams, activeWs: ws, renderingHistory: false,
     row: (who, o) => { lines.push(['row', who, o && o.brief]); return { d: { classList: { add: x => classes.push(x) } }, get body() { return body; } }; },
     addUser: text => lines.push(['user', text]), toolLine() {}, trimMarkerLine() {}, goalStepOf: () => null, goalStepLine() {}, turnFileRefs: () => ({}),
     renderProse: (_b, text) => lines.push(['reply', text]), isBusy: () => false, offerTryAgain() {}, offerRetry() {},

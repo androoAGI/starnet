@@ -25,7 +25,9 @@
    PICTURES FROM THE PHONE (attach): a phone sends a picture in parts; the last part saves it with the desk's own
    attachment saver (sidecar/attachments.js, the agent's workspace .attachments/ folder) and the phone gets back the same
    reference the desk's composer gets. A send names those references by path, and the host only accepts paths it saved
-   for THAT phone and agent: a phone never points a turn at any other file. The run expands them exactly as a desk turn. */
+   for THAT phone and agent: a phone never points a turn at any other file. The run expands them exactly as a desk turn.
+   Send was pressed before the first part left, so an E-STOP that comes while a picture is on its way holds the message too: halted()
+   (index.js handleHalt) marks every upload begun before it, and a send that names one is refused. The phone keeps the draft. */
 'use strict';
 const nodePath = require('path');
 const SchedulerState = require('../scheduler-state.js');
@@ -378,6 +380,8 @@ function makeRemoteHost(d) {
   }
   function recentRuns() { return recent.slice().reverse(); }
 
+  let halts = 0;   // how many E-STOPs so far; an upload carries the number it began under
+  function halted() { halts++; }
   async function send(o) {
     const who = agentsList().find(a => a.agentId === o.agentId);
     if (!who) return { ok: false, error: 'there is no agent called ' + o.agentId + ' on this station' };
@@ -388,6 +392,7 @@ function makeRemoteHost(d) {
     for (const p of Array.isArray(o.attachments) ? o.attachments : []) {
       const hit = mine.get(String(p));
       if (!hit || hit.agentId !== o.agentId) return { ok: false, error: 'that picture is no longer on the station — attach it again' };
+      if (hit.halts !== halts) return { ok: false, error: 'the E-STOP was pressed while your picture was on its way, so nothing was sent. Send it again if you still want it' };
       if (!refs.includes(hit.ref)) refs.push(hit.ref);
     }
     const text = String(o.text == null ? '' : o.text);
@@ -502,7 +507,7 @@ function makeRemoteHost(d) {
       let open = 0;
       for (const k of uploads.keys()) if (k.startsWith(deviceId + '|')) open++;
       if (open >= UPLOADS_PER_DEVICE) return { ok: false, error: 'too many pictures are still arriving from this phone — wait for them, then try again' };
-      u = { agentId: o.agentId, mime, name: String(o.name || '').trim() || 'photo', parts: [], bytes: 0, at: now() };
+      u = { agentId: o.agentId, mime, name: String(o.name || '').trim() || 'photo', parts: [], bytes: 0, at: now(), halts };
       uploads.set(key, u);
     }
     if (!u || u.agentId !== o.agentId || u.mime !== mime) return { ok: false, error: 'that picture upload was lost — attach it again' };
@@ -520,7 +525,7 @@ function makeRemoteHost(d) {
     const ref = { id: r.id, name: r.name, path: r.path, mediaType: r.mediaType, kind: r.kind };
     let mine = saved.get(deviceId);
     if (!mine) { mine = new Map(); saved.set(deviceId, mine); }
-    mine.set(ref.path, { agentId: o.agentId, ref });
+    mine.set(ref.path, { agentId: o.agentId, ref, halts: u.halts });
     while (mine.size > SAVED_PER_DEVICE) mine.delete(mine.keys().next().value);
     return Object.assign({ size: Number(r.size) || u.bytes }, ref);
   }
@@ -715,7 +720,7 @@ function makeRemoteHost(d) {
 
   function liveRemoteRuns() { return Array.from(remoteRuns, ([runId, r]) => ({ runId, agentId: r.agentId, startedAt: r.startedAt, source: 'remote' })); }
 
-  return { status, threads, thread, seesStream, send, attach, stop, stopDevice, files, fetchFile, routines, setRoutine, view, portrait, sprite, activity, liveRemoteRuns, recentRuns, _remoteRuns: remoteRuns };
+  return { status, threads, thread, seesStream, send, attach, halted, stop, stopDevice, files, fetchFile, routines, setRoutine, view, portrait, sprite, activity, liveRemoteRuns, recentRuns, _remoteRuns: remoteRuns };
 }
 
 module.exports = { makeRemoteHost };

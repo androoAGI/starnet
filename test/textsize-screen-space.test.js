@@ -214,10 +214,12 @@ const merge = mergeAt >= 0 ? [...lapBody.slice(mergeAt).matchAll(/([^{}]+)\{([^{
 const mHead = merge.find(r => /#chat-panel > h3$/.test(r.sel)), mBar = merge.find(r => /#chat-panel #comms-idbar$/.test(r.sel));
 A.ok(mHead && mBar, 'the merge moves the head and the identity strip');
 if (mHead && mBar) {
-  const padR = /padding-right:\s*(\d+)%/.exec(mHead.decl), mar = /margin:\s*-(\d+)px\s+0\s+(\d+)(?:px)?\s+(\d+)%/.exec(mBar.decl);
+  const padR = /padding-right:\s*(\d+)%/.exec(mHead.decl), mar = /margin:\s*calc\(-(\d+)px \* var\(--sn-unzoom, 1\)\)\s+0\s+(\d+)(?:px)?\s+(\d+)%/.exec(mBar.decl);
   const headMb = /margin-bottom:\s*(\d+)/.exec((lapRules.find(r => r.sel === LAP_OPEN + ':is(#left, #chat-panel) > h3') || { decl: '' }).decl);
   A.ok(padR && mar && +padR[1] + +mar[3] === 100, 'the head and the strip share the row: ' + (padR && padR[1]) + '% + ' + (mar && mar[3]) + '%');
   A.ok(mar && headH && headMb && +mar[1] === +headH[1] + +headMb[1], 'the strip rises by the head\'s height plus its margin, so the two line up');
+  // the head's zoom is taken off, the strip's is not: as page px it grew with the text and pushed the portrait up under the frame (12-24)
+  A.ok(headH && new RegExp('height:\\s*calc\\(' + headH[1] + 'px \\* var\\(--sn-unzoom, 1\\)\\)').test(mBar.decl), 'and it is as tall as the head at every TEXT SIZE');
   A.ok(!/z-index/.test(mBar.decl), 'the merged strip takes no z-index (it would trap the agent menu under the transcript)');
 }
 A.ok(!/container(?:-type|-name)?\s*:/.test(laptopCss), 'laptop.css makes no container of its own');

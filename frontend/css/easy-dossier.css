@@ -51,6 +51,8 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 
 /* ── BRIEF › purpose: one quiet card ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission { padding: 10px 14px 12px !important; }
+/* its head plate goes to the edge of THIS padding (vector.css pulls every head plate out by the 16px 18px of the big cards) */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission > .ag-mission-lbl { margin: -10px -14px 14px !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission :is(.ag-mission-text, .ag-mission-cta) { font-size: 15px !important; line-height: 1.4 !important; }
 
 /* ── BRIEF › SET UP AS: seven tall tiles become ONE card of seven short rows (name · value · the knob that opens it) ── */
