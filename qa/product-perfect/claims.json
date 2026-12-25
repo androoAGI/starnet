@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "1d1080548684208903d60c3d009cbd7d5f10c14b",
+    "sourceCommit": "9d7267d61305123a474a3eb31c4d44dfbd861c28",
     "pathSetSha256": "8bc360f522c320bcf18e86a65992d9ac94b04ea9a14c758003709d379bf521a7",
     "files": [
       {
@@ -3440,8 +3440,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1049976,
-        "sha256": "bf7d4b2b670840e6b2cc2a98a8381e69219940abe9c2e7a371b5423a56573af3"
+        "bytes": 1050203,
+        "sha256": "b8d8bcbbd948a9fca32e46d150e904ef920412ff3e1e38a2c66395f9dbbc350e"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3665,8 +3665,8 @@
       },
       {
         "path": "frontend/app/windows/connectors.js",
-        "bytes": 174885,
-        "sha256": "fea99072f1363e0bfc9f916d719505c4f8df8440cf0ab4dcd4cf2d0e0d3f1b95"
+        "bytes": 174977,
+        "sha256": "f65aa688e9d09016177389bafd03a700244a8cf97177669d0183b80d9ae66f13"
       },
       {
         "path": "frontend/app/windows/logbook.js",
@@ -3735,8 +3735,8 @@
       },
       {
         "path": "frontend/app/workflowpanel.js",
-        "bytes": 249860,
-        "sha256": "b380167d587d03a13d38ef5fa7fb815b438d9b698fb253d6b5f48598c5dd129e"
+        "bytes": 250114,
+        "sha256": "daced91a6aeeb6de7781456890620787333c87ca99ea7ecda5c28d66a1c54f02"
       },
       {
         "path": "frontend/app/workflowrehearsal.js",
