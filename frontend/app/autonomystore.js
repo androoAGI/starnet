@@ -90,7 +90,7 @@ const AutonomyStore = (() => {
     // org P06 (g4 final round): at WAIT / SUGGEST away work waits for the dial, never "resumed" over a STATE card that says it is OFF
     if (!acts) parts.push('away work stays off while ON ITS OWN is ' + rung);
     else if (cleared('nightshift')) parts.push('away work can run again');
-    if (held('loops')) parts.push('goal loops stay paused — RESUME AUTOMATION in the top bar');
+    if (held('loops')) parts.push('goals stay paused — RESUME AUTOMATION in the top bar');
     const head = !whole ? 'E-STOP PARTLY LIFTED' : acts ? 'AUTOMATION RESUMED' : 'E-STOP LIFTED';
     return head + ': ' + parts.join('; ');
   }
