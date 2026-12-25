@@ -80,6 +80,22 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
   await recovery.listeners.click();
   assert.equal(calls.filter(c => c[1].method === 'POST').length, writes, 'unknown-state retry only reads');
   assert.ok(calls.every(c => c[1].method !== 'POST' || c[0] === '/api/halt/resume'), 'recovery never calls global stop');
+  /* A SAVED STOP, OR THE SAVED SCHEDULING SWITCH, THAT COULD NOT BE READ (12-24, r6bad-2/3): one line in NEEDS YOU for each, until it is put right */
+  {
+    const bell = [], key = element(); let answer = snapshot(true), look; answer.switchUnread = true;
+    for (const k of ['cron', 'loops']) answer.subsystems[k].unread = true;
+    vm.runInNewContext(source, { document: { getElementById: () => key, addEventListener() {}, hidden: false }, window: { addEventListener(k, fn) { if (k === 'focus') look = fn; } }, setInterval() {},
+      U: { timeoutSignal: () => undefined }, fetch: async () => ({ ok: true, json: async () => answer }),
+      StationUI: { notify: (text, cls, cat, o) => bell.push({ text, ...o }), waitingNotifKeys: k => bell.filter(n => n.key === k && !n.done).map(n => n.key), settleNotifs: k => bell.forEach(n => { if (n.key === k) n.done = true; }) } });
+    await tick(); await look(); await tick();
+    assert.deepEqual(bell.map(n => [n.text, n.kind, n.go.section]), [
+      ['The saved E-STOP could not be read, so StarNet keeps this stopped: schedules, goals. Press RESUME at the top of the screen to go on.', 'needs', 'routines'],
+      ['The saved scheduling switch could not be read, so scheduling is off. Turn it on again in SCHEDULES, or nothing runs by itself.', 'needs', 'routines']], 'what could not be read, what the station did, and the key; said once');
+    answer = Object.assign(snapshot(false), { switchUnread: true }); await look(); await tick();
+    assert.deepEqual(bell.map(n => !!n.done), [true, false], 'resumed: only the switch is left');
+    answer = snapshot(false); await look(); await tick();
+    assert.deepEqual([bell.length, bell.every(n => n.done)], [2, true], 'and that is gone once scheduling is set again');
+  }
   /* fix round 5 (2026-10-20): ONE /api/halt READ ON RETURN. GENUINE (executed): the REAL pollgate.js and the REAL
      emergency-control.js in one page, on a fake clock + timer queue, with reads answering after 40 ms. Coming back from
      away, PollGate's wake ran the overdue beat, and this file's own visibilitychange and focus listeners each started

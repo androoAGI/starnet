@@ -9045,29 +9045,11 @@ function saveCronJobs() {   // throws on failure (the CRUD routes let it surface
    is written through the SAME durable temp→fsync→rename helper (G4.2), so a crash never leaves a torn flag.
    INERT-WHEN-OFF guarantee: a user who never enables cron has no cron.armed.json (load fails closed to false),
    no SKYNET_CRON_ENABLED, so cronArmed=false at boot, no timer is armed, and the off-path is byte-identical. ---- */
-const CRON_ARMED_FILE = path.join(WORKSPACES, 'cron.armed.json');
-function loadCronArmed() {
-  // fail-closed: missing/corrupt/non-boolean -> false (an unreadable flag must never silently ARM the scheduler).
-  // Route through the resilient loader so a torn main recovers from the .bak last-known-good instead of silently
-  // disarming; a genuinely-absent file returns undefined (fresh install -> false, the inert default). A file that
-  // EXISTS but fails to parse is logged, and .unread tells the SCHEDULES page why scheduling is off (12-24), until the switch is set again.
-  try {
-    loadCronArmed.unread = fs.readdirSync(WORKSPACES).some(n => n.startsWith('cron.armed.json.corrupt-')); if (fs.existsSync(CRON_ARMED_FILE)) {
-      const env = loadResilient(CRON_ARMED_FILE, 'cron-armed');
-      loadCronArmed.unread = env === undefined; if (env === undefined) console.warn('[cron] cron.armed.json exists but could not be parsed/recovered — defaulting to DISARMED (the scheduler will not auto-start; re-enable it in the UI).');
-      return !!(env && env.armed === true);
-    }
-    return false;   // no file -> inert default (byte-identical to a user who never enabled cron)
-  } catch (_) { return false; }
-}
-function saveCronArmed(armed) {   // durable like the jobs file; throws on a real write failure so the route surfaces it
-  // route through the resilient writer (fsync temp→rename + snapshot the prior good value to .bak) so a torn write
-  // can be recovered on the next boot instead of silently disarming the scheduler. Same idiom as connectors/cron.jobs.
-  const intended = { version: 1, armed: armed === true };
-  const r = saveJsonVerified({ save: () => saveResilient(CRON_ARMED_FILE, intended), load: () => loadResilient(CRON_ARMED_FILE, 'cron-armed'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('cron arm durable read-back failed: ' + r.error);
-  cronArmSet = true; loadCronArmed.unread = false;
-}
+const { keptFile, keptSwitch } = require('./kept-switch.js').host({ fs, path, writeDurable: writeFileDurable, quarantine: quarantineCorrupt, onIssue: (what, e) => failNote('kept.' + what, e) });
+// fail-closed: a saved switch that cannot be read never silently ARMS the scheduler. It is off, .lost tells the SCHEDULES page and NEEDS YOU why
+// (12-24), and it stays so until the switch is set again. No file at all (fresh install) is off too, and says nothing.
+const armedSwitch = keptSwitch(path.join(WORKSPACES, 'cron.armed.json'), 'armed', false, 'scheduling switch');
+function saveCronArmed(armed) { armedSwitch.save(armed === true); cronArmSet = true; }   // durable; throws on a real write failure so the route surfaces it
 /* ONE ARM RULE FOR EVERY SAVE (org P16, 2026-10-14): a scheduling switch nobody ever set (no cron.armed.json, no
    SKYNET_CRON_ENABLED) is turned ON by the first saved schedule; a switch the Commander turned OFF (armed:false on disk)
    stays off — a save never overrides an explicit OFF, it says so and offers the switch. An E-STOP is never lifted here:
@@ -9075,7 +9057,7 @@ function saveCronArmed(armed) {   // durable like the jobs file; throws on a rea
    form and the INBOX form) and station.start_line's schedule — and (org wire AUTO-P16-1) by the agent's routine.create
    (armScheduler(true)), chat's /routine add and away builds (armWorkshopShift), so no save path re-arms a scheduler the Commander turned off. Returns true
    when THIS save turned the switch on. */
-let cronArmSet = (() => { try { return CRON_ENABLED || fs.existsSync(CRON_ARMED_FILE); } catch (_) { return false; } })();
+let cronArmSet = CRON_ENABLED || armedSwitch.set;
 function armOnSaveIfUnset() {
   if (cronArmed || cronArmSet) return false;
   saveCronArmed(true); cronArmed = true;
@@ -9089,23 +9071,10 @@ function armOnSaveIfUnset() {
 // the user's arm intent survives: halt freezes the scheduler durably (survives restart); it lifts only on an
 // explicit resume — POST /api/cron/arm (either direction: a deliberate arm write IS the resume signal) or a
 // re-write of the autonomy dial (the same "autonomy back on" signal that lifts the night-shift halt).
-const CRON_HALT_FILE = path.join(WORKSPACES, 'cron.halt.json');
-function loadCronHalted() {
-  // fail-open-to-false ONLY when the file is genuinely absent; an unreadable existing flag logs (loadResilient
-  // quarantines) and defaults false — the arm flag still gates firing, so a lost halt never invents arming.
-  try {
-    if (fs.existsSync(CRON_HALT_FILE)) {
-      const env = loadResilient(CRON_HALT_FILE, 'cron-halt');
-      return !!(env && env.halted === true);
-    }
-    return false;
-  } catch (_) { return false; }
-}
-function saveCronHalted(halted) {
-  const intended = { version: 1, halted: halted === true, at: Date.now() };
-  const r = saveJsonVerified({ save: () => saveResilient(CRON_HALT_FILE, intended), load: () => loadResilient(CRON_HALT_FILE, 'cron-halt'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('cron halt durable read-back failed: ' + r.error);
-}
+// An E-STOP whose saved state cannot be read is still an E-STOP: .lost says so (kept-switch.js), and only a person's resume ends it.
+const cronHaltSwitch = keptSwitch(path.join(WORKSPACES, 'cron.halt.json'), 'halted', true, 'E-STOP of the schedules');
+function loadCronHalted() { return cronHaltSwitch.on; }
+function saveCronHalted(halted) { cronHaltSwitch.save(halted === true, { at: Date.now() }); }
 let cronHalted = loadCronHalted();
 // a station booted while E-STOPped starts its plugins with background jobs paused (their hooks still guard)
 pluginRuntime.setJobsPaused(cronHalted);
@@ -9122,7 +9091,7 @@ function liftCronHalt() {
 }
 // the LIVE armed state: SKYNET_CRON_ENABLED (env, boot-frozen) OR the persisted runtime flag. Mutated only by
 // armCron()/disarmCron() (below) — never via process.env. GET /api/cron reports THIS so the panel is honest.
-let cronArmed = CRON_ENABLED || loadCronArmed();
+let cronArmed = CRON_ENABLED || armedSwitch.on;
 
 /* ---- G4.3: cross-process / reentrancy EXACTLY-ONCE lock. Two sidecars sharing one WORKSPACES dir (or a
    second sidecar's boot-resume reconcile racing the first's timer tick, or a CRUD save racing an advance)
@@ -9637,14 +9606,12 @@ function cronTickHealthy() {
   else LocalDay.configure((ms) => -new Date(ms).getTimezoneOffset() * 60000);
 })();
 const NIGHTSHIFT_STATE_FILE = path.join(WORKSPACES, 'nightshift.state.json');
-function loadNightshiftState() {
-  try { return nightshift.loadEnvelope(loadResilient(NIGHTSHIFT_STATE_FILE, 'nightshift'), Date.now()); }
-  catch (e) { console.warn('[nightshift] load failed:', (e && e.message) || e); return nightshift.fresh(Date.now()); }
-}
-let nightshiftState = loadNightshiftState();
+// it holds the E-STOP of away work: a saved state that cannot be read stays stopped until a person resumes (kept-switch.js)
+const nightshiftKept = keptFile({ file: NIGHTSHIFT_STATE_FILE, what: 'state of away work', valid: v => v.day != null, careful: old => nightshift.toEnvelope(nightshift.engageHalt(nightshift.loadEnvelope(old, Date.now()), Date.now()), Date.now()) });
+let nightshiftState = nightshift.loadEnvelope(nightshiftKept.value, Date.now());
 function saveNightshiftState(next) {
   const candidate = next || nightshiftState;
-  saveResilient(NIGHTSHIFT_STATE_FILE, nightshift.toEnvelope(candidate, Date.now()));
+  nightshiftKept.save(Object.assign(nightshift.toEnvelope(candidate, Date.now()), nightshiftKept.lost && nightshift.isHalted(candidate) ? { unread: true } : {}));
   nightshiftState = candidate;
   return candidate;
 }
@@ -11619,7 +11586,7 @@ function disarmCron() {
    The E-STOP still owns it: `loopsHalted` is a DURABLE stand-down (survives restart) engaged by POST /api/halt
    alongside the cron/night-shift halts, and lifted only by an explicit POST /api/loops/resume. ============= */
 const LOOPS_FILE = path.join(WORKSPACES, 'loops.json');
-const LOOPS_HALT_FILE = path.join(WORKSPACES, 'loops.halt.json');
+const loopsHaltSwitch = keptSwitch(path.join(WORKSPACES, 'loops.halt.json'), 'halted', true, 'E-STOP of the goals');
 // 20s, not cron's 60s: after the Commander rules on a candidate the next iteration should start while they are
 // still looking at the screen. A loop with nothing to do costs one gate evaluation per tick — no model call.
 // ENV() already prefixes STARNET_/SKYNET_ — pass the bare suffix, never the prefixed name.
@@ -11654,15 +11621,8 @@ function commitLoops(next) {
   loopsUnreadable = '';   // read back durably: the store is proven again
   return loopJobs;
 }
-function loadLoopsHalted() {
-  try { const raw = loadResilient(LOOPS_HALT_FILE, 'loops-halt'); return !!(raw && raw.halted); } catch (_) { return false; }
-}
-let loopsHalted = loadLoopsHalted();
-function saveLoopsHalted(v) {
-  const intended = { halted: !!v };
-  const r = saveJsonVerified({ save: () => saveResilient(LOOPS_HALT_FILE, intended), load: () => loadResilient(LOOPS_HALT_FILE, 'loops-halt'), proof: got => JSON.stringify(got) === JSON.stringify(intended) });
-  if (!r.ok) throw new Error('loop halt durable read-back failed: ' + r.error);
-}
+let loopsHalted = loopsHaltSwitch.on;
+function saveLoopsHalted(v) { loopsHaltSwitch.save(!!v); }
 
 /* loopPrecheck — the PURELY-LOCAL readiness gate, evaluated BEFORE any spend (the night shift's NS-2
    cold-leash discipline: a stand-down no model call could have avoided must cost neither money nor an
@@ -12286,7 +12246,7 @@ function loopStateSnapshot() {
       precheck: loopReadiness(l)
     }
   }));
-  const out = { loops: rows, halted: loopsHalted, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
+  const out = { loops: rows, halted: loopsHalted, haltUnread: loopsHalted && loopsHaltSwitch.lost, armed: !!loopTimer, tickMs: LOOP_TICK_MS, inFlight: loopDriver.leases.size };
   if (loopsUnreadable) out.unreadable = loopsUnreadable;   // GH #204: only when the boot read failed (loop.list says unknown)
   return out;
 }
@@ -18592,7 +18552,7 @@ function cronStateSnapshot(now) {
   });
   // `armSet` (additive, org P16): the Commander has set the switch at least once — enabled:false + armSet:true is an explicit
   // OFF (a save keeps it off); armSet:false is a switch never set (the first save turns it on)
-  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, ...(!cronArmed && typeof loadCronArmed === 'function' && loadCronArmed.unread ? { switchUnread: true } : {}), tickMs: CRON_TICK_MS, health: health,
+  return { jobs: jobs, enabled: cronArmed, halted: cronHalted, scheduler, armSet: !!cronArmSet, ...(!cronArmed && typeof armedSwitch !== 'undefined' && armedSwitch.lost ? { switchUnread: true } : {}), ...(cronHalted && typeof cronHaltSwitch !== 'undefined' && cronHaltSwitch.lost ? { haltUnread: true } : {}), tickMs: CRON_TICK_MS, health: health,
     degraded: cronDegraded ? { quarantinePath: cronDegraded.quarantinePath, since: cronDegraded.since,
       ...(cronDegraded.publicationReadOnly ? { readOnly: true, reason: cronDegraded.reason } : {}) } : null,
     maxConsecutiveFailures: CRON_MAX_CONSECUTIVE_FAILURES,
@@ -28323,16 +28283,16 @@ async function handleLiveDoctor(req, res) {
 // A running timer is not proof that a subsystem is allowed to execute work.
 function haltStatus() {
   const subsystems = {
-    cron: { halted: !!cronHalted },
-    nightshift: { halted: nightshift.isHalted(nightshiftState) },
-    loops: { halted: !!loopsHalted },
+    cron: { halted: !!cronHalted, unread: cronHaltSwitch.lost },   // unread: stopped because the saved E-STOP could not be read (kept-switch.js)
+    nightshift: { halted: nightshift.isHalted(nightshiftState), unread: nightshiftKept.lost },
+    loops: { halted: !!loopsHalted, unread: loopsHaltSwitch.lost },
     overseer: { halted: overseer.paused(), error: overseer.error() }
   };
   // Keep the legacy any-pause flag. The three automation controls match station.control
   // and the recovery button. A chat can independently wake overseer reviews.
   const automation = [subsystems.cron, subsystems.nightshift, subsystems.loops];
   const automationHalt = automation.every(s => s.halted) ? 'full' : automation.some(s => s.halted) ? 'partial' : 'none';
-  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, keptStopPersisted: channelStore.ledger.haltSaved() };
+  return { halted: Object.values(subsystems).some(s => s.halted), automationHalt, subsystems, switchUnread: !cronArmed && armedSwitch.lost, keptStopPersisted: channelStore.ledger.haltSaved() };
 }
 function haltJson(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -28370,13 +28330,7 @@ async function handleHaltResume(req, res) {
 
 // Unlike ordinary beat accounting, a stop/resume receipt owes a durable read-back.
 function saveNightshiftHalt(next) {
-  const intended = nightshift.toEnvelope(next, Date.now());
-  const receipt = saveJsonVerified({
-    save: () => saveResilient(NIGHTSHIFT_STATE_FILE, intended),
-    load: () => loadResilient(NIGHTSHIFT_STATE_FILE, 'nightshift'),
-    proof: got => JSON.stringify(got) === JSON.stringify(intended)
-  });
-  if (!receipt.ok) throw new Error('night shift halt durable read-back failed: ' + receipt.error);
+  nightshiftKept.save(nightshift.toEnvelope(next, Date.now()));
   nightshiftState = next;
 }
 function handleHalt(req, res) {

@@ -600,7 +600,7 @@
       if (fullRead || listedJobs.some(j => !j.noAgent && j.unattendedGrants?.length)) refresh(true);
     });
     // the switch line above the list, and what the create form says about it: from one read, whoever asked for it
-    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held), !!(j && j.switchUnread)]);
+    const gateKey = j => JSON.stringify([!!(j && j.enabled), !!(j && j.halted), !!(j && j.degraded), !!(j && j.scheduler && j.scheduler.held), !!(j && j.switchUnread), !!(j && j.haltUnread)]);
     let gateShown = '';
     function paintGate(j) {
       const held = document.activeElement && document.activeElement.id === 'rt-arm';
@@ -650,7 +650,8 @@
       gateEl.innerHTML = degradedBlock + (j && j.halted
         ? '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
             '<div class="brief-k" style="color:var(--bad)">✕ SCHEDULING IS STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your schedules are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.' +
+            '<div class="brief-v">' + (j.haltUnread ? 'The saved E-STOP was damaged and could not be read, so StarNet stays stopped. Your schedules are saved but <b>will not run</b> until you turn scheduling on.'
+              : 'Your schedules are saved but <b>will not run</b> — an emergency stop is on, and it stays on after a restart.') +
             '<div style="margin-top:8px"><button class="bb xs" id="rt-arm" data-arm="1">▶ TURN SCHEDULING ON</button></div>' +
           '</div></div>'
         : degraded ? '<span class="dim">Scheduling is paused until storage recovery.</span>'

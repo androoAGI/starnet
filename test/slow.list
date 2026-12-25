@@ -13,6 +13,8 @@ test/station-recovery-boot-quiet.http.test.js
 test/ledger-damaged-line.http.test.js
 # limits-lost.http: eight real sidecar boots and a schedule's own minute waited out — 95 s standalone on 2026-12-24 (disk busy with other sessions).
 test/limits-lost.http.test.js
+# switch-damage.http: fourteen real sidecar boots, each damaged state read at two starts — 69 s standalone on 2026-12-24 (disk busy with other sessions).
+test/switch-damage.http.test.js
 # stationbake.chunk: station bake chunking — 114.5 s.
 test/stationbake.chunk.test.js
 # cli-dashboard-drive: the real CLI dashboard driven by typed keys against a fake station — 87.7 s.

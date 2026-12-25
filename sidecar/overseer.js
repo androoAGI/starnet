@@ -14,7 +14,7 @@ function isCoordinatorRun(o) {
 }
 
 function makeOverseer(deps) {
-  const store = makeDomainStore({ fs: deps.fs, path: deps.path, file: deps.file, writeDurable: deps.writeDurable,
+  const store = makeDomainStore({ fs: deps.fs, path: deps.path, file: deps.file, writeDurable: deps.writeDurable, twin: true,   // it holds the E-STOP of reviews: a damaged file must not bring back the state before it
     defaults: () => ({ threads: [], reviews: [] }),
     normalize: value => {
       if (!value || !Array.isArray(value.threads) || !Array.isArray(value.reviews)
