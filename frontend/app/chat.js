@@ -2597,7 +2597,7 @@ const Chat = (() => {
       if (!activeWs || activeWs.id !== id || isBusy()) return;
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
       const q = b && Array.isArray(b.questions) && b.questions.find(x => x && !x.answer), open = q && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation'), old = standing();   // the FIRST open one: the station files the answer there
-      if (old && !(open && old.question === q.text)) { for (const r of old.rows) { activeChoiceRows.delete(r); r.remove(); } pendingTaskQuestion = null; }
+      if (!open && typeof Composer !== 'undefined') Composer.answering(id, '', ''); if (old && !(open && old.question === q.text)) { for (const r of old.rows) { activeChoiceRows.delete(r); r.remove(); } pendingTaskQuestion = null; }
       if (open && !retireOnly && !standing() && !(typeof RemoteSessions !== 'undefined' && await RemoteSessions.asking(id)) && activeWs && activeWs.id === id && !isBusy() && !standing()) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
       return !!(j && Array.isArray(j.briefs));
     } catch (_) { return false; }
@@ -4573,7 +4573,7 @@ const Chat = (() => {
       // the ask's own run id first, like the choice and approval cards: a background worker's question outlives the reply that started it
       const rid=p.runId || (ws && Channels.runIdOf(ws.id));
       let answeredHere=false;
-      const tc=TaskConversation.mount(r.body,Object.assign({},q,{asker:askerName(p,ws)}),async text=>{
+      const tc=TaskConversation.mount(r.body,Object.assign({},q,{asker:askerName(p,ws),chat:ws&&ws.id}),async text=>{
         const result=await Harness.consentAnswer(rid,p.promptId,text,true,p.background===true?'window':'');
         if(!result || !result.ok)return false;
         answeredHere=true;
@@ -4598,7 +4598,7 @@ const Chat = (() => {
           if(answeredHere){releaseCard(r.d);return;}
           if(ws&&typeof Channels!=='undefined')Channels.clearPending(ws.id,Date.now(),p.promptId);
           if(isActiveWs(ws))renderPresence();
-          if(tc&&tc.settle)tc.settle(resp.gone?'No longer waiting on you':resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp));
+          if(tc&&tc.settle)tc.settle(resp.gone?'No longer waiting on you':resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp),resp.stopped||resp.expired);
           releaseCard(r.d);syncStatus();
         };
         U.bus.on('permission.response',onElsewhere);
@@ -6597,7 +6597,7 @@ const Chat = (() => {
     if(tq.mode==='conversation' && typeof TaskConversation!=='undefined') {
       clearChoices(); // Retire a stale retry action: the next user input answers this saved question.
       const ws=activeWs, r=row('agent');r.d.classList.add('nudge');rows.push(r.d);
-      TaskConversation.mount(r.body,tq,async text=>{
+      TaskConversation.mount(r.body,Object.assign({chat:ws&&ws.id},tq),async text=>{
         if(!isActiveWs(ws) || isBusy())return false;
         // send() routes this whole answer back into the same durable brief.
         send(text);vanish(r.d);return true;
