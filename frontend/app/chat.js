@@ -9907,11 +9907,11 @@ const Chat = (() => {
        current Claude models refuse that outright ("This model does not support assistant message prefill") — every
        Try again failed in ~1.5s with "Provider returned error" (first-hour walk 2026-09-28). */
     const lastUser = h.map(m => m && m.role).lastIndexOf('user');
-    if (lastUser >= 0) h.length = lastUser + 1;
+    if (lastUser >= 0) h.splice(lastUser + 1, h.length, ...h.slice(lastUser + 1).filter(m => m && m.content && (m.stopNote || m.ended)));   // what a Stop cut short stays on screen under its stop line, as the station keeps it (sent no more: TurnMerge.bindStart)
     let text = null;
     for (let i = h.length - 1; i >= 0; i--) { if (h[i].role === 'user') { text = h[i].typedText != null ? h[i].typedText : h[i].content; break; } }
     if (text == null) return localLine('Nothing to retry yet — send a message first.');
-    load(activeWs);                 // re-render the thread cleanly (the popped ⚠ row is gone)
+    load(activeWs); if (typeof retireRetry === 'function') retireRetry();   // re-render the thread cleanly (the popped ⚠ row is gone); the stopped try it still shows offers no second Try again while this one starts
     const userTurn = h.slice().reverse().find(m => m.role === 'user');
     send(text, { retry: true, retryUserRunId: (userTurn && userTurn.sourceRunId) || (userTurn && userTurn.turnId ? undefined : activeWs.runIds[activeWs.runIds.length - 1]) });    // re-run it; the user turn is already present, so don't echo it. A row that names its turn retries by it (send's TurnMerge.sendIds); the last-run guess is only for an older row
   }

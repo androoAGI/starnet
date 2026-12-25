@@ -657,6 +657,7 @@ test/legacy-kind.equivalence.test.js
 test/transcript-projection.lint.test.js
 test/user-text.census.test.js
 test/turn-directive.null-capture.test.js
+test/retry-replaced-try.test.js
 test/turn-retract.test.js
 test/turn-retract.cache.test.js
 test/turn-retract.disk.test.js
