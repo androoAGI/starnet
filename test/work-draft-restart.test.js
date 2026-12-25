@@ -112,6 +112,17 @@ const save = w => { w.key = w.save('Weekly digest', TASKS); };
   assert.doesNotMatch(said, /http|402|\{/);
   for (const kept of ['NOVA failed: a reason nobody knows', 'the line reached its $2.00 limit', 'not sent on: no desk', '']) assert.equal(SM.plainWhy(kept), kept);
 
+  // r6bad-7 (12-24): the station's own sentences name the agent by its inner id; every one of them says the name here
+  const { lineStop } = require('../sidecar/routing/line-fire.js'), crew = { rhea: 'RHEA', agent: 'NOVA', ag_x1: 'Mail desk' };
+  global.App = { agentName: id => crew[id] || null };
+  assert.match(SM.plainWhy('agent failed: openrouter http 402 — {"error":{"message":"Insufficient credits"}}'), /^NOVA could not finish\. Your OpenRouter account is out of credit/);
+  for (const code of ['stage_failed', 'stage_incomplete', 'stage_empty', 'stopped', 'station_fault', 'restart', 'wrong_line', 'no_outbox']) for (const id of Object.keys(crew)) {
+    const now = SM.plainWhy(lineStop(code, { agent: id, error: 'a reason nobody knows', maxUsd: 1 }).why);
+    assert.ok(now.includes(crew[id]) && !new RegExp('(^|\\s)' + id + '(\\s|$)').test(now), code + ' names ' + crew[id] + ': ' + now);
+  }
+  assert.equal(SM.plainWhy('ghost failed: a reason nobody knows'), 'ghost failed: a reason nobody knows');   // nobody on the crew: as the station said it
+  delete global.App;
+
   console.log('work-draft-restart: unsaved workflows survive a restart, without keys, bounded, per station; Last run is the last run');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
