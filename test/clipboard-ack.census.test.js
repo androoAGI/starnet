@@ -169,6 +169,7 @@ function census() {
     ['app/windows/connectors.js', 'U.copyText(path).then(ok =>', "'Path copied to your clipboard.'"],                  // plugins: where is the folder
     ['app/windows/connectors.js', 'U.copyText(device.userCode).then(ok =>', "'COPIED'"],                               // GitHub device code: COPY CODE
     ['app/windows/connectors.js', 'U.copyText(copyBtn.dataset.ccCopy).then(ok => {', "'COPIED'"],                      // catalog card: COPY
+    ['app/windows/messaging.js', 'U.copyText(cmd).then(ok =>', "'COPIED'"],                                          // CHANNELS: the pairing message of step 3
     ['app/workflowpanel.js', 'U.copyText(v).then(ok => {', "'COPIED'"]                                                   // a line trigger's copy key
   ];
   const PAINTERS = [['app/chat.js', 'function showCopyResult(btn, ok) {', "'Copied'"]];   // the one result painter chat.js hands its boolean to
