@@ -5,6 +5,7 @@
 const {createHmac,randomBytes}=require('node:crypto');
 const Pipeline=require('../../frontend/app/pipeline');
 const RunOutcome=require('../../frontend/app/runoutcome');
+const WorkHome=require('../../frontend/app/workhome');
 const {cutShort}=require('./refine-call');
 const secret=randomBytes(32);
 const stamp=(...values)=>createHmac('sha256',secret).update(JSON.stringify(values)).digest('hex');
@@ -102,7 +103,7 @@ function context(b,deps) {
     job.runs.some(r=>r.runId===id && r.dockId===dock && r.agentId===aid) &&
     new Set(job.runs.map(r=>r.runId)).size===job.runs.length;
   if(!job||job.id!==jobId||job.line!==line||(!tested&&!['delivered','failed','stopped'].includes(job.status))
-     ||job.unapproved||job.continuation||job.from?.unapproved||job.entryIssue||job.continuationIssue)
+     ||job.unapproved||(job.continuation&&WorkHome.checkpointStatus(job,true)!=='delivered')||job.from?.unapproved||job.entryIssue||job.continuationIssue)
     refuse('Choose a finished step from this workflow.');
   const attempt=[...(job.runs||[]),...(job.stages||[])].find(r=>r.runId===id);
   if(!attempt||attempt.agentId!==aid||attempt.dockId!==dock||attempt.state==='running')

@@ -49,7 +49,7 @@ const WorkflowApps = (() => {
         'Also save the final result to an app, including on scheduled runs. Work keeps a copy.';
       const row = (key,name,detail,disabled=false) =>
         button(key,'<b>'+esc(name)+'</b>'+(detail?'<small>'+esc(detail)+'</small>':''),name,disabled || !!p.busy);
-      return '<section class="ws-strip ws-app-picker"><div class="ws-toolbar">'+
+      return '<section class="ws-strip ws-studio ws-app-picker"><div class="ws-toolbar">'+
         button('back','‹ Back','Back to the workflow',p.busy && !!p.items)+'<strong>'+title+'</strong></div>'+
         '<div class="ws-app-hint" role="status">'+esc(p.busy || help)+'</div>'+
         (p.error ? '<div class="ws-save-notice ws-warn" role="alert">'+esc(p.error)+'</div>' : '')+

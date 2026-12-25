@@ -144,6 +144,12 @@ const Pipeline=require('../frontend/app/pipeline');
     await assert.rejects(perform(physical,{...legacy,readJob:()=>({...single,...fault})}));
   const real=await perform(physical,legacy);
   assert.equal(real.instruction,'Old');
+  // A person decided the review and the job was delivered: its steps are finished, so Improve works on them. Not while it waits.
+  const decided={...floorJob,status:'delivered',outcome:'delivered',endedAt:500,continuation:{version:1,revision:6,phase:'complete',publication:{state:'confirmed'}}};
+  assert.equal((await perform(physical,{...legacy,readJob:()=>decided})).instruction,'Old');
+  for(const open of [{status:'held'},{unapproved:true},{continuationIssue:{}},{continuation:{...decided.continuation,phase:'held'}},
+    {continuation:{...decided.continuation,publication:{state:'uncertain'}}}])
+    await assert.rejects(perform(physical,{...legacy,readJob:()=>({...decided,...open})}),/Choose a finished step/);
   assert.ok((await perform({...physical,instruction:'New',op:'try',token:real.token},legacy)).ok);
   // Split tasks carry a different frame. They must never send the old
   // brief, file paths or sibling work into a clean test.

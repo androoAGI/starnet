@@ -58,8 +58,9 @@ async function finished() {
     await w.home();
     assert.match(w.row(), /Unsaved changes ›$/);
     await w.reopen();
-    await w.press('[data-pos="1"]');
-    assert.equal(w.$('#ws-purpose').value, 'Write three bullets.');
+    // the press on "Unsaved changes" lands on the changed step with the words open, not on step 1 and its last output (12-25)
+    assert.equal(w.$('.ws-tile[data-pos="1"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(w.$('#ws-purpose')?.value, 'Write three bullets.');
   }
   // the workflow is removed while words wait in it, with Work on another page or still on this one
   for (const kind of ['place', 'save']) for (const what of ['step', 'inbox', 'both']) for (const away of [true, false]) {

@@ -70,16 +70,16 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
   }
   & :is(textarea,button,summary,select):focus-visible { outline:2px solid var(--ws-accent); outline-offset:-2px; }
   & .ws-page .ws-output { display:flex; flex-direction:column; flex:1 1 auto; gap:8px; min-height:154px; overflow:visible; }
-  & .ws-output .ws-actions { border:none; padding:0; }
+  & :is(.ws-output .ws-actions,.ws-views) { border:none; padding:0; }
   & .ws-actions button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
-  & .ws-actions button[data-strip=improve] { min-height:36px; }
+  & .ws-actions button:is([data-strip=improve],[data-strip=instructions],[data-strip=step]) { min-height:36px; }
   & .ws-tools { display:flex; flex-wrap:wrap; min-width:0; }
   & .ws-pick { flex-wrap:wrap; overflow:auto; max-height:120px; }
   & .ws-received { border-top:1px solid var(--wf-edge); padding-top:7px; }
   & summary { cursor:pointer; padding-block:4px; color:var(--ph-bright); }
   & .ws-received .ws-value { max-height:162px; overflow:auto; padding-block:7px; }
   & .ws-test { justify-content:flex-end; }
-  & .ws-test button:last-child:not(:only-child) {margin-left:0;}
+  & .ws-test button:last-child:not(:only-child), & .ws-current button + button {margin-left:0;}
   & footer { min-height:32px; }
   & footer > span { flex:1 1 160px; min-width:0; overflow-wrap:anywhere; }
   & .wi-stage {display:flex; flex:1; gap:12px; min-height:290px; min-width:0;}
@@ -136,7 +136,8 @@ html body #terms .term.wfw-win.ws-docked .ws-strip:is(.ws-studio,.wi-review) {
 /* Keep the action row in reach on shorter screens. Handoff notes expand
    inside the page, without pushing the navigation away. */
 #terms .ws-strip .wi-host .ic-help { padding:14px 5px; line-height:1.28; }
-#terms .ws-strip .wi-sample textarea { resize:none; }
+#terms .ws-strip .wi-sample textarea { resize:none; --sn-type-control:var(--sn-type-prose,18px); }  /* both texts in the same letters, on the same line */
+#terms .ws-strip .wi-sample > b { line-height:20px; }
 #terms .ws-strip .wi-sample textarea:focus-visible { outline:2px solid var(--ws-accent); }
 #terms .ws-strip .ws-value.wf-md :is(p,ul,ol,h1,h2,h3,h4) { margin:0 0 .6em; font:inherit; white-space:normal; }
 #terms .ws-strip .ws-value.wf-md :is(h1,h2,h3,h4) {font-weight:650;}

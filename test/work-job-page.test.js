@@ -38,17 +38,17 @@ const inWork = w => { assert.equal(w.S.view, 'strip'); assert.equal(w.S.line, w.
 
 // what each button promises, checked after it was pressed
 const DOES = {
-  '‹ ALL WORKFLOWS': w => assert.ok(w.keys('.ws-strip button').some(k => k.includes('New workflow')), 'the list of workflows is open'),
-  'SHOW ON FLOOR'(w, mode) {
+  '‹ Work': w => assert.ok(w.keys('.ws-strip button').some(k => k.includes('New workflow')), 'the list of workflows is open'),
+  'Show in room'(w, mode) {
     assert.equal(mode, 'saved', 'the floor draws saved workflows only');
     assert.deepEqual([w.shown, w.closed], [[w.key], ['workflows']], 'the window steps aside and the floor shows the route');
   },
-  'EDIT WORKFLOW'(w) {
+  'Edit workflow'(w) {
     inWork(w);
     assert.equal(w.$('#ws-purpose').value, TASKS[0].text, 'the step can be edited');
     assert.deepEqual(w.edits, [], 'Build Mode has no machine to edit');
   },
-  '+ NEW JOB'(w) {
+  'Run…'(w) {
     inWork(w);
     assert.equal(w.$('#ws-run-input').value, '', 'an empty Inbox is open');
     assert.equal(w.doc.activeElement?.id, 'ws-run-input', 'ready to type');
@@ -59,21 +59,21 @@ const DOES = {
     assert.match(w.text(), /This saved input may be incomplete\. Review the full request/);
     assert.deepEqual(w.posts, [], 'and nothing was sent');
   },
-  '↻ SEND IT AGAIN'(w, mode) {
+  'Run again'(w, mode) {
     assert.equal(mode, 'saved', 'the station repeats a job of a saved workflow only');
     const sent = w.posts.filter(p => p.url.includes('/api/routing/sample')).map(p => p.body);
     assert.deepEqual(sent.map(b => [b.line, b.text, b.retryOf]), [[w.key, ASKED, 'job1']]);
   },
-  'SCHEDULE THIS JOB'(w, mode) {
+  'Schedule this job'(w, mode) {
     assert.equal(mode, 'saved', 'only a saved workflow runs on a schedule');
     assert.equal(w.$('#wfw-job').value, ASKED);
-    assert.ok(w.$('#wfw-time') && w.find('SAVE SCHEDULE') && w.find('CANCEL'), 'the time can be chosen');
+    assert.ok(w.$('#wfw-time') && w.find('Save schedule') && w.find('Cancel'), 'the time can be chosen');
   },
-  'COPY TEXT': w => assert.deepEqual(w.copied, [ANSWER]),
+  'Copy': w => assert.deepEqual(w.copied, [ANSWER]),
   step(w, mode, n) {
     const box = w.$('.wfw-stepbox');
     assert.ok(box.textContent.includes(TASKS[n].text), 'the step says what it does');
-    assert.deepEqual(box.querySelectorAll('button').map(b => b.textContent), w.find('EDIT WORKFLOW') ? ['EDIT WORKFLOW'] : [], 'its agent and words change in Work');
+    assert.deepEqual(box.querySelectorAll('button').map(b => b.textContent), w.find('Edit workflow') ? ['Edit workflow'] : [], 'its agent and words change in Work');
   }
 };
 
@@ -98,10 +98,10 @@ async function every(mode, steps, kind, expected) {
 }
 
 (async () => {
-  const back = '‹ ALL WORKFLOWS', floor = 'SHOW ON FLOOR', edit = 'EDIT WORKFLOW', job = '+ NEW JOB', again = '↻ SEND IT AGAIN';
-  await every('saved', 1, 'delivered', [back, floor, edit, 'step', 'COPY TEXT', 'SCHEDULE THIS JOB', job, again]);
+  const back = '‹ Work', floor = 'Show in room', edit = 'Edit workflow', job = 'Run…', again = 'Run again';
+  await every('saved', 1, 'delivered', [back, floor, edit, 'step', 'Copy', 'Schedule this job', job, again]);
   await every('saved', 2, 'review', [back, floor, edit, 'step', 'step', 'REVIEW IN INBOX', job]);
-  for (const mode of ['past', 'archived']) await every(mode, 1, 'delivered', [back, edit, 'step', 'COPY TEXT', job]);
+  for (const mode of ['past', 'archived']) await every(mode, 1, 'delivered', [back, edit, 'step', 'Copy', job]);
   await every('past', 2, 'steptest', [back, 'step', 'step']);
   for (const kind of ['delivered', 'problem', 'stopped', 'interrupted']) {
     await shows('saved', 2, kind, [back, floor, edit, 'step', 'step', job, again]);
@@ -131,7 +131,7 @@ async function every(mode, steps, kind, expected) {
     if (!w.$('#wfw-fix-in')) await w.press('[data-act="needs"]');
     assert.equal(w.$('#wfw-fix-in').value, 'Too long.', 'and there again');
     // the time form is not held: it still asks
-    const s = await page('saved', 1, 'delivered'); await s.press('SCHEDULE THIS JOB'); await s.type('#wfw-job', 'Triage these tickets, newest first.');
+    const s = await page('saved', 1, 'delivered'); await s.press('Schedule this job'); await s.type('#wfw-job', 'Triage these tickets, newest first.');
     assert.equal(s.asks(), true, 'a schedule being written would be lost');
   }
 
@@ -221,10 +221,10 @@ async function every(mode, steps, kind, expected) {
     w.jobs.set('job1', record(w.line(w.key)));
     await w.win.openJob('job1');
     await w.settle();
-    await w.press('SCHEDULE THIS JOB');
+    await w.press('Schedule this job');
     await w.type('#wfw-time', '30 8 * * 1-5');
     await wait(260);
-    await w.press('SAVE SCHEDULE');
+    await w.press('Save schedule');
     assert.equal(cron.jobs[0].dockId, w.line(w.key).steps[0].id);
     assert.match(w.text(), /Scheduled · /);
     assert.deepEqual(named(w.keys()).slice(0, 5), [back, floor, edit, 'step', job]);

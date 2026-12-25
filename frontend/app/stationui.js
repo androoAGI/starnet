@@ -13195,12 +13195,12 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     nav.toggleAttribute('data-via-work', workTrail.some(step => step.key === 'workflows'));
     if (workTrail.length > 1) {
       const previous = workTrail[workTrail.length - 2];
-      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : WORK_LABELS[previous.key] || previous.key.toUpperCase();
+      const label = previous.key==='workflows' && workflowName ? 'Back to '+workflowName : (s => s[0].toUpperCase() + s.slice(1).toLowerCase())(WORK_LABELS[previous.key] || previous.key);
       const b = mkEl('button', 'work-back', '‹ ' + label);
       b.type = 'button'; b.onclick = () => { workTrail.pop(); navigateWork(to, previous.key, previous.key === 'workflows' ? undefined : previous.section, true); };
       nav.appendChild(b);
     }
-    if (workTrail[0]?.key !== 'workflows') { const label = mkEl('span', 'work-location', WORK_LABELS[to] || to.toUpperCase()); nav.appendChild(label); }
+    nav.appendChild(mkEl('strong', 'work-location', WORK_LABELS[to] || to.toUpperCase()));   // the bar of Work's own pages: ‹ back, then the page
     syncBB();
     const comms = $('#comms-workpath'); if (comms) comms.hidden = true;
     w.focus();
@@ -13210,7 +13210,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     suspendTerm(from);
     const nav = $('#comms-workpath'); if (!nav) return;
     nav.replaceChildren(); nav.hidden = false;
-    const b = mkEl('button', 'work-back', '‹ BACK TO ' + (WORK_LABELS[from] || from.toUpperCase())); b.type = 'button';
+    const b = mkEl('button', 'work-back', '‹ ' + (s => s[0].toUpperCase() + s.slice(1).toLowerCase())(WORK_LABELS[from] || from)); b.type = 'button';
     b.onclick = () => { openTerm(from); nav.hidden = true; };
     nav.appendChild(b);
     const dismiss = mkEl('button', 'work-dismiss', '×'); dismiss.type = 'button'; dismiss.setAttribute('aria-label', 'Dismiss return shortcut');

@@ -74,7 +74,6 @@
   min-width: 0; max-width: 100%; padding-inline: 5px;
   color: var(--text); font-size: 16px; line-height: 1.15;
 }
-.ws-options > .ws-room-context { padding-inline: 0; }
 .ws-strip .ws-room-context > * { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .ws-strip .ws-room-context > :first-child { color: var(--ph-bright); }
 .ws-strip .ws-room-context label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
@@ -86,8 +85,6 @@
 #terms .ws-strip .ws-toolbar .ws-room-context #ws-room { min-width: 0; max-width: 100%; }
 .ws-toolbar [data-strip="options"] { font-size: 16px; padding-inline: 8px; }
 .ws-strip .ws-options .ws-reference { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ws-strip .ws-options .ws-actions button { min-height: 32px; }
-.ws-strip .ws-options .ws-actions [data-strip="discard"] { margin-left: auto; }
 .ws-toolbar input::placeholder, .ws-strip textarea::placeholder { color: var(--text); opacity: .8; }
 .ws-toolbar :is(select,input) { min-height: 32px; }
 .ws-toolbar .ws-clock { flex-shrink: 1; max-width: 30%; white-space: normal; }
@@ -102,7 +99,9 @@
 .ws-strip .sp .sp-time { margin-block: 6px; }
 .term.ws-docked .ws-strip .sp-time select { flex: 0 0 auto; width: max(62px, 4em); text-align: center; }
 .ws-strip .sp .sp-mode-select { max-width: 100%; }
-.ws-strip .sp .sp-tz { font-size: 16px; color: var(--text); }
+.ws-strip .sp :is(.sp-lbl,.sp-tz,.sp-hint,.sp-note) { font-size: 16px; line-height: 1.2; text-transform: none; letter-spacing: normal; color: var(--text); }
+.ws-strip .sp .sp-time .sp-lbl:first-child { color: inherit; font-size: inherit; }
+.ws-strip .sp .sp-time .sp-lbl:first-child::first-letter { text-transform: uppercase; }
 .ws-strip .sp .sp-days { flex-wrap: wrap; }
 .ws-strip .ws-timer { min-height: 0; flex: 1; overflow-y: auto; }
 .ws-run-review {
@@ -113,12 +112,14 @@
 .ws-run-review textarea { resize: vertical; min-height: 3em; }
 .ws-run-review :is(b,[role=alert]), .ws-run-review:has([aria-invalid=true]) #ws-run-count { color: var(--ws-accent); }
 .ws-strip .ws-timer fieldset { min-inline-size: 0; }
+/* the question is the heading in the box, not a word across its edge */
+.ws-strip .ws-timer legend { float: left; width: 100%; padding: 8px 0 4px !important; }
+.ws-strip .ws-timer legend + * { clear: both; }
 .ws-strip .ws-toolbar, .ws-strip .ws-track, .ws-strip footer { flex: none; }
 .ws-strip :is(input:focus,textarea:focus,select:focus) { border-color: var(--ph-bright); outline: none; }
 .ws-list, .ws-options, .ws-history { display: grid; gap: 6px; align-content: start; grid-auto-rows: max-content; }
 .ws-list, .ws-options { min-height: 0; overflow-y: auto; padding: 2px; }
 .ws-options { gap: 12px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
-.ws-strip .ws-options [data-strip="locate"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ws-strip .ws-history button { justify-content: flex-start; gap: 14px; text-align: left; }
 .ws-history small { flex: 1; min-width: 0; color: var(--text); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-history i { font-style: normal; }
@@ -210,6 +211,8 @@
 .ws-strip .ws-timer [data-next] { color: var(--ph-bright); margin-block: 4px; }
 .ws-strip .ws-timer [data-clock-note] { margin-bottom: 7px; }
 .ws-toolbar strong { text-transform: uppercase; }
+.ws-toolbar strong.ws-own { text-transform: none; }   /* a name the person wrote stays as they wrote it, as in its field on the steps page */
+.wfw-bar { padding-inline: 0; }
 .wh .ws-strip.wh-controls { height: auto; padding-bottom: 2px; }
 .wh .ws-toolbar { flex-wrap: wrap; }
 .wh .ws-toolbar strong { min-width: 95px; flex: 1 0 95px; font-size: 20px; }
@@ -240,14 +243,14 @@
   display: flex; flex-direction: column; min-width: 0; flex: 1 0 100px; min-height: 0;
   border: 1px solid var(--wf-edge); border-radius: 7px; background: var(--wf-well);
 }
-.ws-output .ws-actions { padding: 2px 5px 0; border-bottom: 1px solid var(--wf-edge); }
+:is(.ws-output .ws-actions,.ws-views) { padding: 2px 5px 0; border-bottom: 1px solid var(--wf-edge); }
 .ws-output .ws-tools { display: flex; margin-left: auto; gap: var(--ws-gap); padding-bottom: 2px; }
 .ws-strip .ws-output .ws-value { flex: 1 1 0; min-height: 3.6em; }
-#terms .ws-strip .ws-output .ws-actions > button {
+#terms .ws-strip :is(.ws-output .ws-actions,.ws-views) > button {
   align-self: stretch; background: none; box-shadow: none; border: none;
   border-bottom: 2px solid transparent; border-radius: 0; font-size: 18px; padding-inline: 9px;
 }
-#terms .ws-strip .ws-output .ws-actions > button[aria-pressed=true] {
+#terms .ws-strip :is(.ws-output .ws-actions,.ws-views) > button[aria-pressed=true] {
   color: var(--ws-accent); border-bottom-color: currentColor;
 }
 .ws-strip .ws-pick { width: 100%; overflow-x: auto; padding: 3px; gap: 4px; }
@@ -329,7 +332,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip .ws-list button.ws-recent {
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-link { color: var(--text); }
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-track { padding: 3px 2px; }
 html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-output,.ws-value) { border-color: var(--ws-edge); }
-html body.vx:not(.hud-mode) #terms .ws-strip .ws-output .ws-actions {
+html body.vx:not(.hud-mode) #terms .ws-strip :is(.ws-output .ws-actions,.ws-views) {
   background: var(--ws-steel); border-radius: 6px 6px 0 0; border-color: var(--ws-edge);
 }
 html body.vx:not(.hud-mode) #terms .ws-strip .ws-output .ws-value { color: var(--vx-core); line-height: 1.1; }
@@ -425,7 +428,7 @@ html body.vx:not(.hud-mode) #terms .ws-strip select:not(.comms-agent-select) {
 .automation-win .lp-from-step .lp-method > summary { padding: 2px 0; }
 .automation-win .lp-from-step .lp-method:not([open]) { margin: 0; }
 .automation-win .mc-row:focus { outline: 2px solid var(--ph); outline-offset: -2px; }
-.ws-strip > .ws-list, .ws-strip > .ws-choices { flex: 1; }
+.ws-strip > :is(.ws-list,.ws-choices,.ws-options) { flex: 1; }
 .ws-strip .ws-links { margin-top: auto; }
 .ws-strip .ws-choices :focus-visible { outline: 2px solid var(--ph-bright); outline-offset: -2px; }
 .ws-strip .ws-links [data-strip=activity] { margin-left: auto; }

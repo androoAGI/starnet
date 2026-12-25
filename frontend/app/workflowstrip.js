@@ -399,8 +399,10 @@ const WorkflowStrip = (() => {
       const version=M.sig(l), row=l.route && JSON.stringify(l.route.row), before=v.others;
       if (!v.dirty) {v.others=null;return;}
       if (row?v.routeVersion===row:v.version===version) return;
-      const {out,removed,back}=M.rebase(v,l), quiet=v.version===version;
+      const {out,removed,back}=M.rebase(v,l), quiet=v.version===version, open=v.tasks[v.i]?.id;
       Object.assign(v,out,{version,routeVersion:row||null,bad:false,note:''});
+      const at=v.tasks.findIndex(t=>open && t.id===open);
+      if (at>=0) v.i=at;   // the step that was open stays the open one
       trials?.reset(v);
       if (!v.dirty) {drop(v);return;}
       if (quiet) return;
@@ -425,9 +427,10 @@ const WorkflowStrip = (() => {
         Object.assign(next,{requireInput:row.requireInput===true,routeVersion:JSON.stringify(row),appId:row.appId,appCreatedAt:row.appCreatedAt});
       }
       // A row in Crew names the step that ran. It may no longer be the last one.
-      next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index || 0,next.tasks.length-1));
+      next.i = result && !picked ? next.tasks.length-1 : Math.max(0,Math.min(index ?? (next.dirty?next.i:0),next.tasks.length-1));
       next.pick = false; next.follow = false; next.history = !!id; next.options=false;
-      next.mode = result && !M.simple(l) ? 'final' : !result && !id && next.others?.[next.tasks[next.i].id] ? 'instructions' : 'step';
+      // Words that are not saved open where they stand, not behind the output of the last run.
+      next.mode = result && !M.simple(l) ? 'final' : !result && !id && !picked && (next.dirty || next.others?.[next.tasks[next.i].id]) ? 'instructions' : 'step';
       next.showTest=false;next.received=false;next.testTo=null;
       next.emptyOutput=!!(result||id||picked);next.pin=null;next.requestResult=!!result;
       if(!next.dirty)trials?.reset(next);
@@ -508,7 +511,7 @@ const WorkflowStrip = (() => {
         const last=job.runs?.[0]||job.stages?.at(-1);
         const owner=d.tasks[d.i];
         if (d.mode==='step' && d.i===d.tasks.length-1 && job.status==='delivered' &&
-            (!last?.dockId || last.dockId!==owner.id || (last.agentId&&last.agentId!==owner.aid))) d.mode='final';
+            (job.continuation || !last?.dockId || last.dockId!==owner.id || (last.agentId&&last.agentId!==owner.aid))) d.mode='final';
       }
       if(d.pin?.job===id){
         const pin=d.pin;d.pin=null;
@@ -532,7 +535,7 @@ const WorkflowStrip = (() => {
           const at=endedAt(job);
           if (at>=0) { d.i=at; d.attempt=null; }
         }
-        if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
+        if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked || job.continuation ? 'final' : 'step'; d.attempt=null; }
       }
       // It failed while nobody looked: the page opens on the step it failed at, where the reason stands, as it does for one that watched (r6bad-9).
       if (opened && fell(job) && d.mode!=='inbox' && !d.i && !d.attempt && !d.dirty && !d.pick && endedAt(job)>=0) { d.i=endedAt(job); d.mode='step'; }
@@ -910,18 +913,17 @@ const WorkflowStrip = (() => {
       const edit=d.dirty || !l;
       const stepRoom=l?.route?.rooms?.[d.i];
       const locate=stepRoom?'Show step '+(d.i+1)+' in '+esc(workflowRoom(stepRoom)):l?.route?'Show workflow room':'Show Inbox';
-      const top='<div class="ws-actions">'+btn('options','‹ Steps')+
+      const top='<div class="ws-toolbar">'+btn('editor','‹ Steps')+'<strong class="ws-own">'+esc(d.name.trim() || l && title(l) || 'New workflow')+'</strong>'+
         (edit?btn('discard',d.pendingId || l?'Undo changes':'Discard draft'):
           btn('locate',locate)+(l.route ? (reusable(l)?btn('archive','Archive workflow'):'') : btn('layout','Edit conveyor in Build')))+
-        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>'+(l?'<b class="ws-options-name">'+esc(title(l))+'</b>':'')+roomBox(l,true);
-      if (edit) return '<div class="ws-options">'+top+
+        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>';
+      if (edit) return top+'<div class="ws-options">'+(d.pendingId || l?'<div>Undo changes puts back the last saved version.</div>':'')+
         (!l && !d.pendingId && d.tasks.length===1?btn('templates','Templates'):'')+
         (d.example?'<div class="ws-reference"><b>Original reply · for reference only</b>\n'+esc(d.example)+'</div>':'')+'</div>';
       const history=(S.jobs||[]).filter(j=>j.line===l.key);
-      const steps=l.route?.rooms?.map(id=>id?workflowRoom(id):'Unavailable');
-      return '<div class="ws-options">'+top+
-        (steps?.length?'<b>Step rooms · '+esc(steps.join(' → '))+'</b>':'')+
-        (l.route?'<div>'+esc(reusable(l)?l.route.physical?'Dedicated conveyor. Personal desks stay separate.':'Animated handoffs use existing computers.':'One-time runs leave the floor unchanged.')+'</div>':'')+
+      const steps=l.route?.rooms?.map(id=>id?workflowRoom(id):'Unavailable') || [];
+      return top+'<div class="ws-options">'+
+        (new Set(steps).size>1?'<div>Step rooms · '+esc(steps.join(' → '))+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
@@ -940,9 +942,13 @@ const WorkflowStrip = (() => {
       const s=t.id && l?.steps.find(s=>s.id===t.id), role=s?.role;
       return s?.label || (role && role!=='GENERALIST'?role.charAt(0).toUpperCase()+role.slice(1).toLowerCase():'');
     }
+    // Who a step is called after: its agent, or what it is there for while nobody was chosen.
+    function who(t) {
+      return t.aid?name(t.aid):roleOf(t,floor().lines.find(l=>l.steps.some(s=>s.id===t.id))).toUpperCase() || name(t.aid);
+    }
     function describe(t,i,label,choose,l) {
-      const role=roleOf(t,l || line());
-      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+name(t.aid)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
+      const role=t.aid?roleOf(t,l || line()):'';
+      return 'Step '+(i+1)+(role?' · '+role:'')+' · '+who(t)+(label?' · '+label:'')+(choose?' · Change agent':'')+(t.text?' · '+compact(t.text):'');
     }
     function cards(l) {
       const editable=!running() && !testing() && !d.locked;
@@ -953,10 +959,10 @@ const WorkflowStrip = (() => {
         ((!d.locked||l?.ready?.ready)&&!demo()?box('inbox','intake','Inbox')+arrow:'')+d.tasks.map((t,i)=>{
         const active=i===d.i && !['inbox','final'].includes(d.mode), choose=active && editable;
         const label=status(t,l), state=d.rehearsal?.[i]?'Tested':label.startsWith('✓')?'✓':label==='Waiting'?'…':label;
-        const detail=esc(describe(t,i,label,choose,l)), role=roleOf(t,l);
+        const detail=esc(describe(t,i,label,choose,l)), role=t.aid?roleOf(t,l):'';
         return '<button type="button" class="ws-tile'+(label.includes('Working')?' ws-active':'')+'" data-pos="'+i+'" aria-pressed="'+active+'"'+
-          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role?' title="'+esc(name(t.aid)+' · '+role)+'"':' data-cut="'+esc(name(t.aid))+'"')+crewInk(t.aid)+'>'+
-          '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(name(t.aid))+'</b>'+
+          (choose?' aria-expanded="'+!!d.pick+'"':'')+' aria-label="'+detail+'"'+(role?' title="'+esc(name(t.aid)+' · '+role)+'"':' data-cut="'+esc(who(t))+'"')+crewInk(t.aid)+'>'+
+          '<span class="ws-number">'+(i+1)+'</span>'+face(t.aid,30)+'<b>'+esc(who(t))+'</b>'+
           (state?'<small>'+esc(state)+'</small>':'')+'</button>';
       }).join(arrow)+arrow+box('final','outbox','Outbox')+'</div>'+
         (editable && d.tasks.length<6 ? '<button type="button" class="ws-add" data-strip="add" aria-label="Add step" data-cut="Add step">+<span>Add step</span></button>':'')+
@@ -985,16 +991,18 @@ const WorkflowStrip = (() => {
         (!deliveredBy.agentId||t.aid===deliveredBy.agentId) && (!r||!deliveredBy.runId||deliveredBy.runId===r.runId)) && !j.writerRunId;   // (a reviewer who only approved shows their own reply)
       const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1 && ownsDelivery &&
         (!d.dirty || t.id && t.id===line()?.steps.at(-1)?.id);
-      // Job-level review never releases a step transcript, file or retry control.
-      if (j.continuation) {
+      // Job-level review never releases a step transcript, file or retry control. Once decided and delivered, the job's text
+      // stands in the Outbox and every step shows its own reply, as after a run without a decision.
+      const decided=!!j.continuation && WorkHome.checkpointStatus(j,true)==='delivered';
+      if (decided && separate) return {text:ui.plain(j.output),jobLevel:true,finalResult:true,empty:'Open job details.'};
+      if (j.continuation && !decided) {
         const status=WorkHome.checkpointStatus(j,true);
-        if (status==='delivered') return {text:ui.plain(j.output),jobLevel:true,finalResult:true,empty:'Open job details.'};
         if (status==='running') return {review:true,empty:'Still working…'};
         if (status!=='pending') return {review:true,empty:'No confirmed result. Open job details.'};
       }
-      if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation || j.entryIssue || j.continuationIssue)
+      if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation && !decided || j.entryIssue || j.continuationIssue)
         return {review:true,empty:(j.status==='held'?WorkHome.word(j):'Needs review')+'. Open job details.'};
-      if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
+      if (separate || (last && !decided && j.status==='delivered' && !input && r===all[0])) {
         const raw=j.status==='delivered'?ui.plain(j.output):'';
         const text=raw?.trim()==='[SILENT]'?'':raw;
         // A branch may end at a different tile. Resolve the receipt by run, never by list position.
@@ -1118,7 +1126,7 @@ const WorkflowStrip = (() => {
     }
     function setup(l) {
       const at=missing(l).at;
-      if (d.locked || at==null) return ui.advanced(l);   // its agents, desks and belts are all chosen on that page
+      if (at==null || d.locked && d.dirty) return ui.advanced(l);   // desks and belts are chosen on that page
       select(at,true);
       return ui.focus('.ws-pick button');
     }
@@ -1155,15 +1163,15 @@ const WorkflowStrip = (() => {
       if(!result.ok) return warn(result.msg || 'Choose a workstation again.');
       ui.sync();d.bad=false;d.homePick=null;d.note=name(issue.aid)+' can use this workstation for chats and workflows.';paint();
     }
-    function roomBox(l,readOnly=false) {
+    function roomBox(l) {
       // The workflow, the selected station room and the current step can all differ.
       // A saved workflow whose room was deleted chooses another one here, as a new one does; Save keeps it.
-      const gone=!!l?.route && d.key===l.key && !readOnly && !d.locked && !running() && workflowRoom(l.displayRoom || l.roomId)==='Unavailable';
+      const gone=!!l?.route && d.key===l.key && !d.locked && !running() && workflowRoom(l.displayRoom || l.roomId)==='Unavailable';
       const id=l && !gone ? l.displayRoom || l.roomId : d.room;
       const selected=display(id), active=room();
       const other=active && active.id!==selected?'<span>Selected room · '+esc(active.name)+'</span>':'';
       let field='<span>Workflow room · '+esc(workflowRoom(id))+'</span>';
-      if (gone || !d.key && !readOnly) {
+      if (gone || !d.key) {
         const list=rooms(), missing=!list.some(r=>r.id===selected);
         field='<label>Workflow room <select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+
           list.map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>';
@@ -1172,27 +1180,29 @@ const WorkflowStrip = (() => {
     }
     function editor(t, live, issue, l) {
       const editable=!live && !d.locked, result=d.job && (!d.dirty || attempts(t).length);
-      const choices=d.pick && editable ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
+      // A step of a workflow drawn in Build takes its first agent here too; every other change of it stays in Route settings.
+      const empty=!live && d.locked && !d.dirty && !t.aid;
+      const choices=d.pick && (editable || empty) ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
-        (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
-        (d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
-      const next=d.tasks[d.i+1],who=name(t.aid),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
-      const flow=next?'Passes to '+name(next.aid):d.locked?'See route settings':'Passes to Outbox';
-      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+who)+'</b><span>'+esc([roleOf(t,l),flow].filter(Boolean).join(' · '))+'</span>'+
-        (editable?btn('change-agent',d.pick?'Close picker':'Change agent'):'')+'</div>';
+        (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+'</div>' : '';
+      const next=d.tasks[d.i+1],me=who(t),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
+      const flow=next?'Passes to '+who(next):d.locked?'See route settings':'Passes to Outbox';
+      const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+me)+'</b><span>'+esc([t.aid?roleOf(t,l):'',flow].filter(Boolean).join(' · '))+'</span>'+
+        (editable || empty?btn('change-agent',d.pick?'Close picker':empty?'Choose agent':'Change agent'):'')+
+        (editable && d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>';
       const v=content();
       const receive=received(v);
       const limit=previewLimit(d.tasks.slice(0,d.i+1));
       const test=trials && !d.locked && !demo() && !live && !running() ?
         '<div class="ws-actions ws-test">'+(d.testTo===d.i?
-          '<span>Inbox → '+esc(who)+' · '+(d.i+1)+' step'+(d.i?'s':'')+'. Live tools can change files or send messages and use credits. Stops here without Outbox delivery.</span>'+
+          '<span>Inbox → '+esc(me)+' · '+(d.i+1)+' step'+(d.i?'s':'')+'. Live tools can change files or send messages and use credits. Stops here without Outbox delivery.</span>'+
           btn('skip-test','Cancel')+(limit?'':btn('go-test','Text only · no tools'))+btn('go-live','Run with tools','ws-primary'):
           btn('test-here','Test to here','ws-primary'))+'</div>':'';
       if (d.mode==='step' && (result||v.sample||d.showTest||d.emptyOutput||d.follow))
         return head+choices+output()+(!v.text?test:resumeTest(v.sample))+receive;
       d.mode='instructions';
       return head+choices+'<div class="ws-actions ws-views">'+stepTabs()+'</div>'+
-        '<label class="ws-flow" for="ws-purpose">What should '+esc(who)+' do each time?</label>'+
+        '<label class="ws-flow" for="ws-purpose">What should '+esc(me)+' do each time?</label>'+
         '<textarea aria-label="Step purpose" id="ws-purpose" data-kept rows="2" maxlength="2000" placeholder="Give this agent instructions for every run."'+
         (editable?'':' readonly')+'>'+esc(t.text)+'</textarea>'+
         (web?'<div class="ws-flow">'+esc(web)+'</div>':'')+
@@ -1212,7 +1222,7 @@ const WorkflowStrip = (() => {
       return !!(demo() && text.trim() && !ui.canDemo(text));
     }
     function choices(title, rows) {
-      return '<section class="ws-strip"><div class="ws-toolbar">'+btn('editor','‹ Back')+'<strong>'+esc(title)+'</strong></div>'+
+      return '<section class="ws-strip ws-studio"><div class="ws-toolbar">'+btn('editor','‹ Back')+'<strong>'+esc(title)+'</strong></div>'+
         '<div class="ws-choices">'+rows.map(([id,label,detail,tip])=>'<button type="button" data-strip="'+esc(id)+'"'+(tip?' title="'+esc(tip)+'"':'')+'><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></button>').join('')+'</div></section>';
     }
     const inputLimit=2000; // /api/routing/sample caps text at this length
@@ -1372,7 +1382,7 @@ const WorkflowStrip = (() => {
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
-      if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
+      if (d.options && !live && !timing) return '<section class="ws-strip ws-studio">'+options(l)+'</section>';
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
       // A warning stands above the steps. It takes the words of the last line, never its keys.
       const over=!live && !testing() && !timing && !d.dirty && !d.showTest && !tested?endLine(d.job):'';
@@ -1380,8 +1390,10 @@ const WorkflowStrip = (() => {
       const keys=again+(d.setUp && change && d.dirty && !d.key?btn('undo-set-up','Undo'):'')+(!live&&!testing()&&commit?.canUndo?.(d)?btn('undo-improve','Undo'):'')+floorAction+destination+(ui.fromBuild?.()?btn('build-return','‹ Build Mode'):'')+
         (ack?.state==='failed'?'<button data-recheck="'+esc(ack.key)+'">Check again</button>':ack?.state==='confirmed' && ack.record.grow?btn('undo-grow','Undo expansion'):'');
       const said=over && (d.bad?ack?.state!=='failed':!ack && !update && !S.msg?.text && !d.note && !waits && !stalled && !deskNote)?over:!d.bad?note:ack?.state==='failed'?ack.message:'';
+      // Why a run failed stands in the output box of its step. The same words are not said a second time above the steps.
+      const told=d.bad && !timing && (d.mode==='step' || d.mode==='final') && !content().text && content().empty===note;
       return '<section class="ws-strip ws-studio'+(timing?' ws-scheduling':!d.key && !plan?' ws-writing':!live && !plan && !d.job?' ws-ready':'')+'">'+header+
-        (d.bad?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
+        (d.bad && !told?'<div role="alert" class="ws-save-notice ws-warn">'+esc(note)+'</div>':'')+
         (unkeptHere() || unkept.has(held())?'<div role="alert" class="ws-save-notice ws-warn">'+(unkeptHere()?NOT_KEPT:'Could not keep this Inbox text on this computer. Run it or copy it before you close StarNet.')+'</div>':'')+
         (timing?'<div class="ws-timer">'+ui.clockHTML(S.when)+'</div>':
           d.expanded?output():(ui.draftSteps && blank()?wishHTML():'')+'<div class="ws-workbench">'+cards(l)+'<div class="ws-page">'+
@@ -1905,6 +1917,11 @@ const WorkflowStrip = (() => {
         }
         if (a==='remove' && d.tasks.length>1 && (auto() || !d.tasks[d.i].id)) {
           d.tasks.splice(d.i,1); changed(); return select(Math.max(0,d.i-1));
+        }
+        if (b.hasAttribute('data-assign-strip') && d.pick && d.locked) {
+          if (d.dirty || d.tasks[d.i].aid || !line() || !ui.assign?.(d.tasks[d.i].id,b.dataset.assignStrip)) return paint();
+          loadLine(line(),d.i);
+          return line() && !line().ready.ready && missing(line()).at!=null?setup(line()):ui.focus('.ws-tile[aria-pressed="true"]');
         }
         if (b.hasAttribute('data-assign-strip') && d.pick && !d.locked) {
           const aid=b.dataset.assignStrip;

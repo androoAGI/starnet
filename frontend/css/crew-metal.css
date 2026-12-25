@@ -629,7 +629,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   & #terms .term.wfw-win:not(.pw) .ws-strip {
     --ws-gap: 6px;
     padding: 5px 3px 6px;
-    & button, & .ws-output .ws-actions > button {
+    & button, & :is(.ws-output .ws-actions,.ws-views) > button {
       border: 0; border-radius: 6px; color: var(--vx-core);
       background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
     }
@@ -637,7 +637,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
        Nesting it in the selector list would give every button .ws-output .ws-actions weight. */
     & button:enabled:is(:hover,:focus-visible) { background: var(--vx-cap-hot); filter: none; }
     & button:is(.ws-primary:enabled,.ws-on,[aria-pressed=true]),
-    & .ws-output .ws-actions > button[aria-pressed=true] {
+    & :is(.ws-output .ws-actions,.ws-views) > button[aria-pressed=true] {
       color: var(--vx-ink-hot); text-shadow: var(--deck-print); border: 0;
       background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
       &:enabled:is(:hover,:focus-visible) { filter: brightness(1.06); }
@@ -734,11 +734,11 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
     & :is(#ws-name,#ws-purpose):enabled:not([readonly]):is(:hover,:focus) {
       outline: 1px solid var(--vx-core); outline-offset: -1px;
     }
+    & :is(.ws-output .ws-actions,.ws-views) {   /* Instructions and Output are one switch: the same bar on both sides of it */
+      padding: 3px 4px; gap: 4px; border-radius: 9px 9px 3px 3px;
+      background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); border: none;
+    }
     & .ws-output {
-      & .ws-actions {
-        padding: 3px 4px; gap: 4px; border-radius: 9px 9px 3px 3px;
-        background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); border: none;
-      }
       & .ws-tools { padding-bottom: 0; }
       & .ws-value { color: var(--deck-screen); }
     }
@@ -766,6 +766,24 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
       }
     }
   }
+
+  /* The way back to Work, and from a chat to the page it was opened from: the bar of Work's own pages (.ws-toolbar above). */
+  & #terms .term .work-path, & #comms-workpath {
+    flex-wrap: nowrap; margin: 6px 12px 2px; gap: 4px; padding: 4px; border: 0; border-radius: 16px;
+    background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
+    & button {
+      border: 0; border-radius: 5px; color: var(--vx-core); background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+      &:first-child { border-radius: 13px 5px 5px 13px; }
+      &:last-child { border-radius: 5px 13px 13px 5px; }
+      &:is(:hover,:focus-visible) { background: var(--vx-cap-hot); }
+    }
+    & .work-location {
+      padding: 3px 9px; border-radius: 5px 13px 13px 5px; line-height: 25px; color: var(--deck-screen);
+      background: var(--vx-lcd); box-shadow: var(--vx-well-shadow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+  }
+
+  & #comms-workpath { margin-inline: 19px; }   /* COMMS' glass ends inside its frame */
 
   /* Results shares the same metal selector, portrait lens and inset readout. */
   & #terms .term.wfw-win:not(.pw) .wfw .wh {
