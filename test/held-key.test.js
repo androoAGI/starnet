@@ -49,7 +49,7 @@ function floor({ scheduled = false, card = false } = {}) {
   const none = () => {};
   const ctx = {
     Array, Math, String, Set, Map, Object, JSON, console,
-    station: s, Pipeline: P, Workstation: { schedules: ids => Workstation.schedules(ids, cron) }, performance: { now: () => f.clock },
+    station: s, WorldModel: WM, Pipeline: P, Workstation: { schedules: ids => Workstation.schedules(ids, cron) }, performance: { now: () => f.clock },
     selectedRoomId: null, selectedPropId: null, groupIds: [], selBelts: null, roomDelArmedAt: 0, sendCutArm: null,
     tool: 'select', buildGroup: 'props', drag: null, dragPid: null, lastCopy: null, hand: null, touchArm: null, dropPick: null, connectFrom: null,
     connectTo: null, dupe: null, HAND_PLAN_MODES: {}, hoverPropId: null, hoverHandle: -1, cv: null, spaceHeld: false, altHeld: false,

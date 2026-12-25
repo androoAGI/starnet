@@ -62,8 +62,24 @@ function fresh() {
 
 // Build Mode runs all four room edits through keepsHalls
 const src = readFrontendFile('frontend/app/build.js');
-A.ok(/function keepsHalls\(op\) \{[\s\S]{0,400}StationBuilder\.strandedHalls\(station\)[\s\S]{0,300}error: 'STRANDS_HALL'/.test(src), 'build.js has the hallway guard');
+A.ok(/function keepsHalls\(op, copy\) \{[\s\S]{0,120}const floor = copy \|\| station;[\s\S]{0,400}StationBuilder\.strandedHalls\(floor\)[\s\S]{0,300}error: 'STRANDS_HALL'/.test(src), 'build.js has the hallway guard');
 for (const [what, re] of [['delete', /keepsHalls\(\(\) => station\.removeRoom\(roomId\)\)/], ['drag move', /keepsHalls\(\(\) => station\.moveRoom\(d\.roomId, s\.dx, s\.dy\)\)/],
   ['nudge', /keepsHalls\(\(\) => station\.moveRoom\(rm\.id, dx, dy\)\)/], ['resize', /keepsHalls\(\(\) => station\.resizeRoom\(rm\.id, nr\)\)/]]) A.ok(re.test(src), 'Build Mode ' + what + ' keeps the hallway rule');
+
+// DELETE on a room whose hallway would lead nowhere (12-24): it asked "press Delete again to delete CODE LAB", and only then refused
+{
+  const vm = require('vm'), { s, b, h } = fresh(), said = [], part = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+  const ctx = vm.createContext({ station: s, StationBuilder: SB, WorldModel: WM, performance: { now: () => 1000 }, selectedRoomId: b, roomDelArmedAt: 0, cutArmFor: () => false, warnSendCuts: () => false,
+    pushFlash() {}, vanishProp() {}, flashUndo() {}, sfx() {}, renderSelection() {}, setHint() {}, flashTip: (ev, t) => said.push(String(t)) });
+  vm.runInContext(part('function keepsHalls(', '// the ONE room-removal path') + part('function doDeleteRoom(', '/* What sealing') + part('function deleteSelectedRoom(', 'function nudgeRoom('), ctx);
+  s.addRoom({ kind: 'hab', rect: { x1: 80, y1: 0, x2: 89, y2: 9 } }); s.undo();
+  const before = JSON.stringify(s.serialize()), seq = s.getSeq();
+  ctx.deleteSelectedRoom({});
+  A.eq([said.length, /would lead nowhere/.test(said[0]), ctx.roomDelArmedAt, ctx.selectedRoomId], [1, true, 0, b], 'the first press says why it cannot go; the room stays selected');
+  A.eq([JSON.stringify(s.serialize()) === before, s.getSeq() === seq, s.canRedo ? s.canRedo() : true], [true, true, true], '…and the floor, its undo and its redo were not touched');
+  A.ok(s.removeRoom(h).ok);
+  ctx.deleteSelectedRoom({}); A.ok(/press Delete again to delete/.test(said[1]), 'without the hallway the first press asks');
+  ctx.deleteSelectedRoom({}); A.ok(!s.roomById(b), 'and the second deletes the room');
+}
 
 A.report('buildmode-halls.test');

@@ -4951,14 +4951,15 @@ const Build = (() => {
   /* A HALLWAY JOINS TWO ROOMS (the station builder's rule, now Build Mode's too): a room move, nudge, resize or delete that
      leaves a hallway leading nowhere is refused and nothing changes — Build Mode stranded hallways the builder refuses. A
      hallway already stranded before the edit is not this edit's doing. One edit, one undo (transact). */
-  function keepsHalls(op) {
-    if (typeof StationBuilder === 'undefined' || !StationBuilder.strandedHalls || typeof station.transact !== 'function') return op();
-    const before = new Set(StationBuilder.strandedHalls(station));
-    return station.transact(() => {
+  function keepsHalls(op, copy) {   // copy: ask it of a copy of the floor, the floor itself is not touched
+    const floor = copy || station;
+    if (typeof StationBuilder === 'undefined' || !StationBuilder.strandedHalls || typeof floor.transact !== 'function') return op();
+    const before = new Set(StationBuilder.strandedHalls(floor));
+    return floor.transact(() => {
       const r = op(); if (!r || !r.ok) return r;
-      const now = StationBuilder.strandedHalls(station).filter(id => !before.has(id));
+      const now = StationBuilder.strandedHalls(floor).filter(id => !before.has(id));
       if (!now.length) return r;
-      const h = station.roomById(now[0]);
+      const h = floor.roomById(now[0]);
       return { ok: false, error: 'STRANDS_HALL', msg: ((h && h.name && !/^CORRIDOR-\d+$/i.test(h.name) && h.name) || 'A hallway') + ' would lead nowhere · keep it joined to two rooms, or delete the hallway first' };
     });
   }
@@ -6192,7 +6193,10 @@ const Build = (() => {
     const now = performance.now();
     // (after a SEND TO cut warning FOR THIS ROOM the repeat confirms anywhere in its own 6 s window — reading it took longer than
     // the 2.5 s arm, live 10-12; any other room, or a lapsed warning, keeps the 2.5 s confirm)
-    if (!roomDelArmedAt || now - roomDelArmedAt > (cutArmFor(rm.id) ? 6000 : 2500)) { roomDelArmedAt = now; sfx('tick'); flashTip(ev, 'press Delete again to delete ' + (rm.name || 'this room') + ' — everything on it goes (one Undo brings it back)'); return; }
+    if (!roomDelArmedAt || now - roomDelArmedAt > (cutArmFor(rm.id) ? 6000 : 2500)) {
+      const copy = WorldModel.deserialize(station.serialize()), no = keepsHalls(() => copy.removeRoom(rm.id), copy);   // a room that cannot go says so now, not after the second press
+      if (!no || !no.ok) { roomDelArmedAt = 0; sfx('bad'); flashTip(ev, (no && no.msg) || 'blocked'); return; }
+      roomDelArmedAt = now; sfx('tick'); flashTip(ev, 'press Delete again to delete ' + (rm.name || 'this room') + ' — everything on it goes (one Undo brings it back)'); return; }
     /* deselect only once the room is GONE (final floor lane M15): after a SEND TO cut warning ("DELETE AGAIN TO CONTINUE")
        the room stays selected and armed, so the next Delete goes straight through; a refused delete leaves a room that still stands */
     roomDelArmedAt = 0;
