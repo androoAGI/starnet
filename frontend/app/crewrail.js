@@ -306,15 +306,17 @@ const CrewRail = (() => {
       unfoldInSight(id);
     },true);
     document.addEventListener('keydown',event=>{
+      const found=size==='wide' && !mode && !!search.value;   // the cards of a search are a step of this panel, as its list of hits is
       if(event.key!=='Escape'||event.defaultPrevented||!left.classList.contains('cf-on') ||
         (onTop() && !menu.contains(event.target) && event.target!==$('ws-search')) ||
-        (!mode && !waiting && rooms.hidden) || !$('screen-game').classList.contains('active') ||
+        (!mode && !waiting && !found && rooms.hidden) || !$('screen-game').classList.contains('active') ||
         document.querySelector('#terms .term:not(.term-suspended)') || (event.target.closest('input,textarea,[contenteditable]') && !menu.contains(event.target) && event.target!==$('ws-search'))) return;
       if(event.target===search && !mode && search.value) return;
       event.preventDefault();event.stopPropagation();
       if(!rooms.hidden) {rooms.hidden=true;menu.querySelector('[data-cf=rooms]').focus();sync();}
       else if(mode) back();
-      else {waiting=false;sync();}
+      else if(waiting) {waiting=false;sync();}
+      else unsearch();
     },true);
     new MutationObserver(sync).observe($('crew'),{childList:true});
     rooms.hidden=true;
@@ -330,6 +332,15 @@ const CrewRail = (() => {
       typeof VoiceLive!=='undefined' && VoiceLive.isActive() || typeof Voice!=='undefined' && Voice.inVoiceMode() ||
       !!document.querySelector('#model-dock:not([hidden]),#gd-agent-menu:not([hidden]),.wg-pop,.bb-group.open,.lw-card,.comms-lightbox,' +
         '.ws-menu:not(#cf-tools),#gc-modes:not([hidden]),#gc-mentions:not([hidden])');
+  }
+  // The search among the cards ends: the keyboard stays on its card, or goes to the search when that card is folded away again.
+  function unsearch() {
+    const search=$('ws-search'), at=document.activeElement;
+    search.value='';search.dispatchEvent(new Event('input'));
+    requestAnimationFrame(()=>{
+      if(at && at!==document.body && at.checkVisibility()) {at.focus({preventScroll:true});at.scrollIntoView({block:'nearest'});}
+      else search.focus({preventScroll:true});
+    });
   }
   function choose(aid) {
     if(aid!==current()) App.filterRailByAgent(aid,true);

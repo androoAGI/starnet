@@ -613,14 +613,15 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     const $=id=>({'screen-game':{classList:{contains:c=>c==='active'||on.has(c)}},'ws-search':at.own?field:{}})[id];
     const document={addEventListener:(_t,fn)=>{document.fn=fn;},querySelector:s=>(over.shown||[]).some(x=>s.split(',').some(p=>p.trim()===x))?{}:null};
     const rooms={hidden:!over.rooms}, menu={contains:()=>false,querySelector:()=>({focus(){}})};
-    new Function('document','left','rooms','menu','search','$','sync','back','Build','Voice','VoiceLive','onTop','let mode='+JSON.stringify(over.mode||'')+',waiting='+!!over.waiting+';'+
-      listener+',true);')(document,{classList:{contains:()=>true}},rooms,menu,at.own?field:{},$,()=>did.push('sync'),()=>did.push('back'),undefined,undefined,undefined,
-      new Function('$','document','Build','Voice','VoiceLive','menuTrigger',fnBody(src,'function onTop(')+'\nreturn onTop;')($,document,over.Build,over.Voice,over.VoiceLive,over.menuTrigger));
+    new Function('document','left','rooms','menu','search','$','sync','back','Build','Voice','VoiceLive','onTop','unsearch','let mode='+JSON.stringify(over.mode||'')+',waiting='+!!over.waiting+',size='+JSON.stringify(over.size||'')+';'+
+      listener+',true);')(document,{classList:{contains:()=>true}},rooms,menu,at.own?Object.assign(field,{value:over.typed||''}):{value:over.typed||''},$,()=>did.push('sync'),()=>did.push('back'),undefined,undefined,undefined,
+      new Function('$','document','Build','Voice','VoiceLive','menuTrigger',fnBody(src,'function onTop(')+'\nreturn onTop;')($,document,over.Build,over.Voice,over.VoiceLive,over.menuTrigger),()=>did.push('unsearch'));
     document.fn({key:'Escape',defaultPrevented:false,target,preventDefault:()=>marks.push('used'),stopPropagation:()=>marks.push('stopped')});
+    press.did=did.join();
     return [did.length>0,marks.length>0];
   };
   const crew=[true,true], yields=[false,false];
-  for(const view of [{mode:'projects'},{rooms:true},{waiting:true}]) {
+  for(const view of [{mode:'projects'},{rooms:true},{waiting:true},{size:'wide',typed:'release'}]) {
     const w=JSON.stringify(view);
     eq(press(view),crew,w+': with nothing over it, Escape steps the crew panel back');
     eq(press({...view,classes:['cinema']}),yields,w+': cinema closes first');
@@ -631,6 +632,17 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
       eq(press({...view,shown:[s]}),yields,w+': '+s+' closes first');
     eq(press({...view,menuTrigger:{}}),yields,w+': an agent’s own menu closes first');
     eq(press({...view,Build:{isOpen:()=>false},Voice:{inVoiceMode:()=>false},VoiceLive:{isActive:()=>false}}),crew,w+': closed ones are not in the way');
+  }
+  eq([press({size:'wide',typed:'release'}),press.did],[crew,'unsearch'],'with the keyboard on a found card, Escape ends the search, as it does on a hit at the other widths');
+  eq([press({size:'wide',typed:'release',waiting:true}),press.did],[crew,'sync'],'what waits for you stands over the search and closes first');
+  eq([press({size:'wide'}),press({typed:'release'}),press({size:'wide',typed:'release'},{own:true}),press({size:'wide',typed:'release',shown:['#terms .term:not(.term-suspended)']})],[yields,yields,yields,yields],'no search, another width, the search box itself (it empties itself) and an open window: not this key');
+  {
+    const run=(at,visible)=>{
+      const did=[], search={value:'release',dispatchEvent:e=>did.push(e.type),focus:()=>did.push('search')}, body={}, card={checkVisibility:()=>visible,focus:()=>did.push('card'),scrollIntoView:()=>did.push('in view')};
+      new Function('$','document','requestAnimationFrame','Event',fnBody(src,'function unsearch(')+'\nunsearch();')(()=>search,{body,activeElement:at?card:body},f=>f(),function(t){this.type=t;});
+      return [search.value,...did];
+    };
+    eq([run(true,true),run(true,false),run(false)],[['','input','card','in view'],['','input','search'],['','input','search']],'the keyboard stays on that card in view, or goes to the search when the card is folded away');
   }
   eq(press({mode:'find',shown:['.ws-menu:not(#cf-tools)']}),yields,'a chat’s options opened from the list: Escape closes them and the list stays');
   eq(press({mode:'find',Voice:{inVoiceMode:()=>true}},{own:true}),crew,'typing in the crew panel’s own search: the key is that field’s');
