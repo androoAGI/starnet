@@ -120,10 +120,12 @@
      The head keeps the left of its capsule (COMMS and the session's name); the identity strip rises into the right
      of it. Under 440px of panel the two stay stacked, each on its own slim row. The panel is already a size
      container (glass-comms.css, vector.css), so the query names none: it reads the nearest one, the panel.
-     No z-index on the strip: it would trap the agent menu (z 90) under the transcript's cards. */
+     No z-index on the strip: it would trap the agent menu (z 90) under the transcript's cards.
+     The head is 32 screen px at every TEXT SIZE (app.css takes the zoom off it), so the strip's 32px are screen px too:
+     as page px they grew with the text and pushed the portrait up under the frame. */
   @container (min-width: 440px) {
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel > h3 { padding-right: 57% !important; }
-    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: -32px 0 0 43% !important; height: 32px !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: calc(-32px * var(--sn-unzoom, 1)) 0 0 43% !important; height: calc(32px * var(--sn-unzoom, 1)) !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
     /* inside the capsule the portrait well is a little smaller than the capsule's own height */
     html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .46 !important; }
   }

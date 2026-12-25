@@ -134,7 +134,7 @@ const VoiceLive = (() => {
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
-    panel.setAttribute('aria-label', 'Starnet local live voice');
+    panel.setAttribute('aria-label', 'StarNet local live voice');
     panel.innerHTML = [
       '<header class="lv-head">',
         '<span class="lv-brand">LOCAL LIVE</span>',
@@ -724,7 +724,7 @@ const VoiceLive = (() => {
       return true;
     }
     if (typeof Chat === 'undefined' || !Chat.sendOrQueue) {
-      setError('The signed-in Starnet agent is not ready yet.');
+      setError('The signed-in StarNet agent is not ready yet.');
       return true;
     }
     const result = Chat.sendOrQueue(value);
@@ -1319,7 +1319,7 @@ const VoiceLive = (() => {
     button.setAttribute('aria-label', on ? 'Stop Local Live hands-free voice' : 'Start Local Live hands-free voice');
     button.title = on
       ? 'Stop Local Live hands-free voice'
-      : 'Local Live hands-free voice — local speech with your active Starnet agent';
+      : 'Local Live hands-free voice — local speech with your active StarNet agent';
   }
 
   async function start(retry) {

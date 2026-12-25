@@ -35,6 +35,7 @@ assert.doesNotMatch(source, /durationMs\s*>=\s*20000/, 'the former 20-second har
 assert.match(source, /scheduleReconnect\(/, 'lost microphones enter the reconnect state machine');
 assert.match(source, /approvalCommand\(lower\)/, 'run-scoped approvals can be answered by an explicit voice command');
 assert.match(source, /agentCommand\(value,\s*lower\)/, 'voice can select the active Starnet agent without provider coupling');
+assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') + index, /\bStarnet\b/, 'the product is spelled StarNet wherever it is read');
 assert.match(source, /Harness\.getProv/, 'the controller reports the active Starnet provider');
 assert.doesNotMatch(source, /CODEX OAUTH/, 'provider-agnostic voice UI does not claim Codex is required');
 // one hook factory for every leg (its key set against voice.js's hooks: test/voice-live-turns.table.test.js I6)
