@@ -8438,7 +8438,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let rbInfo = null;
     const paintSteps = () => {
       const text = (rbInfo && Backup.recoverySteps(rbInfo)) || '';
-      if (rbSteps) { rbSteps.textContent = text; rbSteps.hidden = !text; }
+      if (rbSteps) { rbSteps.textContent = text; rbSteps.parentElement.hidden = rbSteps.hidden = !text; }
       if (rbCopy) rbCopy.hidden = !text;
     };
     if (rbBtn) {
@@ -8446,7 +8446,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       rbBtn.addEventListener('click', () => {
         rbBtn.disabled = true;
         if (rbDetail) { rbDetail.textContent = ''; rbDetail.hidden = true; }
-        if (rbMsg) { rbMsg.textContent = 'writing the bundle… changes are paused until it finishes'; rbMsg.className = 'msg'; }
+        if (rbMsg) { rbMsg.textContent = 'Writing the file. Changes are paused until it is done.'; rbMsg.className = 'msg info'; }
         const drain = () => (typeof Updates !== 'undefined' && Updates.preInstallDrain) ? Updates.preInstallDrain() : null;
         Backup.createRecoveryBundle({ post: Harness.api.post, drain }).then(r => {
           if (rbMsg) { rbMsg.textContent = r.line; rbMsg.className = 'msg' + (r.ok ? ' ok' : ''); }
@@ -8820,11 +8820,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<div id="adv-msg" class="msg"></div>' +
       // #119 RECOVERY BUNDLE — the whole station as one verified file a restore can use. STATION BACKUP below is the configuration.
       '<h4 class="ms-h">RECOVERY BUNDLE <span class="dim">— the whole station, for a restore</span></h4>' +
-      '<p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p>' +
-      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div>' +
-      '<div id="rb-msg" class="msg" aria-live="polite"></div>' +
+      '<p class="set-about">Saves your whole station as one file in your Downloads folder. <b>The file is not encrypted</b>, so keep it private.</p>' +
+      '<div class="set-save"><button class="bb sm" id="rb-create">CREATE RECOVERY BUNDLE</button></div><div id="rb-msg" class="msg" aria-live="polite"></div>' +
       '<pre id="rb-detail" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
-      '<pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre>' +
+      '<details class="mc-adv set-more"><summary>What is in the file, and what a restore changes</summary><p class="set-about">Saves your agents, rooms, conversations, memories, schedules, loops, tasks, projects and deliverables as one file in your Downloads folder, and reads it back to check it. Saved keys, sign-ins and folder permissions are left out, and after a restore schedules, loops, line triggers, connectors and channel bots are off, every "always allow" and approval asks again, and agents\' independence is back at its default. Interrupted work can still continue once a provider is signed in. <b>The file is not encrypted.</b> Conversations, agents\' files, plugin and app data and hook commands are in it as readable text, including anything pasted into them, so keep it private and do not send it to anyone. Changes pause while it writes, and it waits for no agent: if one is working, it says so and writes nothing.</p></details>' +
+      '<details class="mc-adv set-more" hidden><summary>How to check or restore it</summary><pre id="rb-steps" class="diag-pre" tabindex="0" hidden style="white-space:pre-wrap;overflow:auto;max-height:40vh"></pre><div class="set-save"><button class="bb sm" id="rb-copy" hidden>⧉ COPY CHECK COMMAND</button></div></details>' +
       // DATA / STATION BACKUP — export the whole station config to one JSON file, import it back, reset a section.
       // Secrets NEVER leave the machine (configexport.js redacts to a configured-marker); import surfaces re-enter states.
       '<h4 class="ms-h">STATION BACKUP <span class="dim">— export / import your setup</span></h4>' +
