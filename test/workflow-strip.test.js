@@ -860,6 +860,16 @@ async function exerciseStrip() {
   await new Promise(setImmediate);
   assert.match(view(),/Verified result/);
   assert.doesNotMatch(view(),/Needs review|Correct step|Handed over|data-file-index|data-strip="input"/);
+  // The job's text stands in the Outbox alone: after a decision each step shows the reply of its own agent, never another one's (12-25).
+  for (const [pos,own,not] of [['1',/Correct step/,/Verified result|Handed over<|Open job details/],['0',/Handed over/,/Verified result|Correct step|Open job details/]]) {
+    click(strip,{pos});click(strip,{strip:'step'});
+    await new Promise(setImmediate);
+    assert.match(view(),own,'step '+(+pos+1)+' shows what its own agent answered');
+    assert.doesNotMatch(view().match(/id="ws-output"[\s\S]*?<\/div>/)[0],not);
+    assert.match(view(),/data-strip="copy"/);
+  }
+  click(strip,{strip:'final'});
+  assert.match(view(),/<b>Outbox · Final result<\/b>[\s\S]*Verified result/,'the Outbox keeps the result of the job');
   for (const flag of [{unapproved:true},{continuation:true},{status:'held'},{from:{unapproved:'review'}},
     {...confirmed,continuationIssue:{}},{...confirmed,continuation:{...confirmed.continuation,publication:{state:'uncertain'}}}]) {
     ui.loadJob=async()=>({...final,...flag});

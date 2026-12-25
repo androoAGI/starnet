@@ -508,7 +508,7 @@ const WorkflowStrip = (() => {
         const last=job.runs?.[0]||job.stages?.at(-1);
         const owner=d.tasks[d.i];
         if (d.mode==='step' && d.i===d.tasks.length-1 && job.status==='delivered' &&
-            (!last?.dockId || last.dockId!==owner.id || (last.agentId&&last.agentId!==owner.aid))) d.mode='final';
+            (job.continuation || !last?.dockId || last.dockId!==owner.id || (last.agentId&&last.agentId!==owner.aid))) d.mode='final';
       }
       if(d.pin?.job===id){
         const pin=d.pin;d.pin=null;
@@ -532,7 +532,7 @@ const WorkflowStrip = (() => {
           const at=endedAt(job);
           if (at>=0) { d.i=at; d.attempt=null; }
         }
-        if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked ? 'final' : 'step'; d.attempt=null; }
+        if (job.status === 'delivered') { d.i = d.tasks.length-1; d.mode = d.locked || job.continuation ? 'final' : 'step'; d.attempt=null; }
       }
       // It failed while nobody looked: the page opens on the step it failed at, where the reason stands, as it does for one that watched (r6bad-9).
       if (opened && fell(job) && d.mode!=='inbox' && !d.i && !d.attempt && !d.dirty && !d.pick && endedAt(job)>=0) { d.i=endedAt(job); d.mode='step'; }
@@ -985,16 +985,18 @@ const WorkflowStrip = (() => {
         (!deliveredBy.agentId||t.aid===deliveredBy.agentId) && (!r||!deliveredBy.runId||deliveredBy.runId===r.runId)) && !j.writerRunId;   // (a reviewer who only approved shows their own reply)
       const separate=d.mode==='final', last=!d.locked && d.i===d.tasks.length-1 && ownsDelivery &&
         (!d.dirty || t.id && t.id===line()?.steps.at(-1)?.id);
-      // Job-level review never releases a step transcript, file or retry control.
-      if (j.continuation) {
+      // Job-level review never releases a step transcript, file or retry control. Once decided and delivered, the job's text
+      // stands in the Outbox and every step shows its own reply, as after a run without a decision.
+      const decided=!!j.continuation && WorkHome.checkpointStatus(j,true)==='delivered';
+      if (decided && separate) return {text:ui.plain(j.output),jobLevel:true,finalResult:true,empty:'Open job details.'};
+      if (j.continuation && !decided) {
         const status=WorkHome.checkpointStatus(j,true);
-        if (status==='delivered') return {text:ui.plain(j.output),jobLevel:true,finalResult:true,empty:'Open job details.'};
         if (status==='running') return {review:true,empty:'Still working…'};
         if (status!=='pending') return {review:true,empty:'No confirmed result. Open job details.'};
       }
-      if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation || j.entryIssue || j.continuationIssue)
+      if (j.status==='held' || j.unapproved || j.from?.unapproved || j.continuation && !decided || j.entryIssue || j.continuationIssue)
         return {review:true,empty:(j.status==='held'?WorkHome.word(j):'Needs review')+'. Open job details.'};
-      if (separate || (last && j.status==='delivered' && !input && r===all[0])) {
+      if (separate || (last && !decided && j.status==='delivered' && !input && r===all[0])) {
         const raw=j.status==='delivered'?ui.plain(j.output):'';
         const text=raw?.trim()==='[SILENT]'?'':raw;
         // A branch may end at a different tile. Resolve the receipt by run, never by list position.
