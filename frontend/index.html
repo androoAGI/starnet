@@ -89,6 +89,7 @@
 <link rel="stylesheet" href="css/phone.css"><!-- PHONE: the station in one hand — upright one column (≤600px wide), on its side two (≤500px tall), CREW as a drawer; places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/laptop.css"><!-- LAPTOP: the insides of the panels at a laptop-sized window (the CREW rail, COMMS, every window's title bar and console rail sit tighter); places only, a desk-sized window never matches it -->
 <link rel="stylesheet" href="css/crew-metal.css">
+<link rel="stylesheet" href="css/crew-wide.css">
 <link rel="stylesheet" href="css/station-navigation.css">
 <link rel="stylesheet" href="css/build-workspace.css">
 <link rel="stylesheet" href="css/service-rows.css">
@@ -681,11 +682,11 @@
        child of #stage-wrap — the tube clips (overflow:hidden), so anything hung in the gap from
        inside it is cut away. Placed in the centre area and pulled left, it sits ON the seam the
        eye sees, exactly like #comms-resizer does. See .crew-resizer in app.css. -->
-  <div id="crew-resizer" class="crew-resizer" title="drag to resize the CREW rail (double-click to reset)" role="separator" aria-orientation="vertical" aria-label="Resize crew rail"><span class="col-resizer-grip"></span></div>
+  <div id="crew-resizer" class="crew-resizer" title="Drag wider for last replies, then chat cards · double-click to go back" role="separator" aria-orientation="vertical" aria-label="Resize crew rail"><span class="col-resizer-grip" data-tip-host></span></div>
 
   <aside id="chat-panel">
     <span class="silver-rim" aria-hidden="true"></span>
-    <div id="comms-resizer" class="col-resizer" title="drag to resize COMMS" role="separator" aria-orientation="vertical" aria-label="Resize COMMS panel"><span class="col-resizer-grip"></span></div>
+    <div id="comms-resizer" class="col-resizer" title="drag to resize COMMS" role="separator" aria-orientation="vertical" aria-label="Resize COMMS panel"><span class="col-resizer-grip" data-tip-host></span></div>
     <h3 class="cf-comms-head"><span id="comms-title">COMMS</span><span class="h3-right"><span class="dim" id="chat-status" role="status" aria-live="polite" aria-atomic="true">offline</span><span class="chat-elapsed" id="chat-elapsed" aria-hidden="true"></span><button id="comms-hud" type="button" hidden aria-label="Open the HUD" title="HUD: fold StarNet into a small panel that stays above your game or video (Ctrl+Shift+H)">HUD</button></span></h3>
     <!-- AGENT LINE (chat.js): pick which roster agent you're talking to + a truthful readout of that agent's
          current model. The <select> options + the model text are filled from the LIVE roster (App.agents),
@@ -1172,7 +1173,6 @@
 <script src="app/crewjobs.js"></script>
 <script src="app/crewactivity.js"></script>
 <script src="app/crewrail.js"></script>
-<script src="app/crewbench.js"></script>
 <script src="app/needsyou.js"></script><!-- NEEDS YOU: every ask and failure waiting on the Commander, pinned atop SESSIONS -->
 <script src="app/delegated.js"></script><!-- DELEGATED WORK: one live card per dispatch in the conversation that asked; each worker's answer + receipt unfolds on it -->
 <script src="app/remoteview.js"></script><!-- StarNet Remote: the phone's STATION view. While a paired phone is looking, this page draws a still of the whole station with the real renderer (World.renderStill) and hands it to the sidecar (POST /api/remote/view) -->

@@ -41,7 +41,7 @@ function station({ innerWidth, saved = null, shown = false, crew = 232, railOff 
   const handle = { addEventListener: (t, fn) => { on.handle[t] = fn; }, setPointerCapture() {}, releasePointerCapture() {} };
   const els = { 'comms-resizer': handle, 'screen-game': game, 'stage-wrap': stageWrap, left: {} };
   const sandbox = {
-    document: { getElementById: id => els[id] || null, body: { classList: { add() {}, remove() {} } } },
+    document: { getElementById: id => els[id] || null, body: { classList: { add() {}, remove() {}, contains: () => false } } },
     localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
     getComputedStyle: el => ({ getPropertyValue: k => (el === game ? (style.get(k) || '') : '') }),
     ResizeObserver: class { constructor(cb) { this.cb = cb; } observe() { observers.push(this.cb); } },

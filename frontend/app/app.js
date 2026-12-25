@@ -5030,21 +5030,21 @@ const App = (() => {
     railExcerpts.set(latest, { content: latest.content, role: latest.role, out });
     return out;
   }
-  function railExcerpt(latest) {
+  function railExcerpt(latest, whole) {   // whole = how a card of the wide crew panel tells all of it (contextstrip.js); the names have one sentence
     // a goal-loop step is the station's line, never "You:" + the internal continuation prompt (org P29-sys wiring)
     const step = (typeof GoalLoop !== 'undefined' && GoalLoop.stepOfTurn) ? GoalLoop.stepOfTurn(latest) : null;
     if (step != null) {
       const g = step.replace(/\s+/g, ' ').trim();
       return '↻ Goal step: ' + (g.length > 147 ? g.slice(0, 146).trimEnd() + '…' : g);
     }
-    const text = (typeof Fork !== 'undefined' && Fork.readable ? Fork.readable(latest.content) : latest.content)   // a question's machine line reads as the question
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    const words = typeof ContextStrip !== 'undefined' && ContextStrip.words ? ContextStrip.words(latest) : latest.content.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    const text = whole ? whole(words) : words
       .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s*)/g, ' ')
       .replace(/[*_\x60]/g, '')
       .replace(/\s+/g, ' ').trim();
     const sentence = text.match(/^.*?[.!?](?:\s|$)/);
-    const excerpt = sentence ? sentence[0].trim() : text;
-    const short = excerpt.length > 160 ? excerpt.slice(0, 157).trimEnd() + '…' : excerpt;
+    const excerpt = sentence && !whole ? sentence[0].trim() : text, cap = whole ? 320 : 160;
+    const short = excerpt.length > cap ? excerpt.slice(0, cap - 3).trimEnd() + '…' : excerpt;
     return (latest.role === 'user' ? 'You: ' : '') + short;
   }
   function railModelFull(w) { return (w.lastModel || '').trim(); }
@@ -5182,7 +5182,7 @@ const App = (() => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchWorkstream(id); return; }
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
           e.preventDefault();
-          const items = Array.from(ul.querySelectorAll('.ws-row[data-id]'));
+          const items = Array.from(ul.querySelectorAll('.ws-row[data-id]:not(.cf-away)'));   // not the ones the wide panel keeps on its shelf
           const at = items.indexOf(li);
           let next = at;
           if (e.key === 'Home') next = 0;
@@ -5242,7 +5242,7 @@ const App = (() => {
       // Refresh the latest visible message without rebuilding the row or disturbing focus/scroll.
       const rec = li.querySelector('.ws-receipt');
       if (rec) { const next = railReceipt(w); if (rec.textContent !== next) rec.textContent = next; }
-      const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : '') + (li.classList.contains('cf-older') ? ' cf-older' : ''); if (li.className !== cls) li.className = cls;   // CrewRail folds: this beat never unfolds a long list
+      const cls = rowClass(w, st, activeId) + (project ? ' proj-sess-full' : '') + ['cf-away', 'cf-has', 'cf-asks'].filter(c => li.classList.contains(c)).map(c => ' ' + c).join('') + (li.classList.contains('cf-older') ? ' cf-older' : ''); if (li.className !== cls) li.className = cls;   // CrewRail folds and shapes its rows: this beat never undoes either
       const label = railRowLabel(w, st, project); if (li.getAttribute('aria-label') !== label) li.setAttribute('aria-label', label);
       // CrewRail.sync owns the nested preview, including the open tooltip. Keep updating project and browse rows here.
       if (!project && typeof CrewRail !== 'undefined' && CrewRail.nested()) return;
@@ -5418,7 +5418,7 @@ const App = (() => {
     window.removeEventListener('blur', closeWsMenu);
     window.removeEventListener('resize', closeWsMenu);
     const rail = el('left'); if (rail) rail.removeEventListener('scroll', closeWsMenu, true);
-    if (restoreFocus === true && returnEl) { const row = returnEl(), key = (row.querySelector && row.querySelector('.cb-face')) || row; if (key.isConnected) key.focus(); }
+    if (restoreFocus === true && returnEl) { const row = returnEl(); if (row.isConnected) row.focus(); }
   }
   function onWsMenuOutside(e) { if (wsMenuEl && !wsMenuEl.contains(e.target)) closeWsMenu(); }
   function onWsMenuKey(e) { rowMenuKey(e, wsMenuEl, closeWsMenu); }
@@ -5591,9 +5591,9 @@ const App = (() => {
     const a = Workstreams.active(); if (!a) return;
     focusAgent(a.agentId || 'agent'); Chat.load(a); refreshUsage();
   }
-  // the row a chat's menu was opened on, also when it was drawn again meanwhile: a search result, a tile of Session Overview, a row under a card
+  // the row a chat's menu was opened on, also when it was drawn again meanwhile: a search result, or a chat under its agent
   const chatRow = (id, from) => from && from.matches && from.matches('[data-session],.ws-search-hit') && ((from.isConnected && from) || document.querySelector(
-    (from.matches('.ws-search-hit') ? '.ws-search-hit[data-id="' : (from.matches('.cb-tile') ? '.cb-tile' : '#cf-stack .cf-page > button.ws-row') + '[data-session="') + ((window.CSS && CSS.escape) ? CSS.escape(id) : id) + '"]'));
+    (from.matches('.ws-search-hit') ? '.ws-search-hit[data-id="' : '#cf-stack .cf-page > button.ws-row[data-session="') + ((window.CSS && CSS.escape) ? CSS.escape(id) : id) + '"]'));
   // RENAME in place: the row title becomes an input. Enter / blur commits, Esc cancels. An empty commit
   // on a normal stream is treated as cancel (so it can never collapse into a stray second "General"); the
   // real General stays title=null. rename() locks titleAuto so the one-shot auto-title can't later stomp it.
@@ -5601,13 +5601,13 @@ const App = (() => {
     const ul = el('workstreams'), w = Workstreams.get(id); if (!ul || !w) return;
     const sel = (window.CSS && CSS.escape) ? CSS.escape(id) : id;
     // under another agent's card the chat is one button, which cannot hold a text field: a stand-in keeps its place while the name is typed
-    // (a search result and a tile of Session Overview are named where they stand too)
+    // (a search result is named where it stands too)
     const card = chatRow(id, from);
     const stand = card && Object.assign(document.createElement('div'), { className: card.className + ' cf-naming', innerHTML: card.innerHTML.replace(/<(\/?)button\b/g, '<$1div') });
     if (stand) stand.style.cssText = card.style.cssText;
     if (stand) card.replaceWith(stand);
     const li = stand || ul.querySelector('.ws-row[data-id="' + sel + '"]'); if (!li) return;
-    const titleSpan = li.querySelector('.ws-title,.cb-face > strong') || (li.matches('.ws-search-hit') && li.querySelector('b')); if (!titleSpan || li.querySelector('.ws-rename')) return;
+    const titleSpan = li.querySelector('.ws-title') || (li.matches('.ws-search-hit') && li.querySelector('b')); if (!titleSpan || li.querySelector('.ws-rename')) return;
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'ws-rename'; input.maxLength = 80;
     const was = input.value = w.title || ''; input.placeholder = Workstreams.titleOf(w);
@@ -5630,7 +5630,7 @@ const App = (() => {
         SFX.click(); persist();
         if (id === Workstreams.activeId() && typeof Chat !== 'undefined' && Chat.load) { const a = Workstreams.active(); if (a) Chat.load(a); }   // refresh the COMMS header title
       }
-      renderRail(); if (byKey) { const at = card ? chatRow(id, card) || card : ul.querySelector('.ws-row[data-id="' + sel + '"]'); (at?.querySelector('.cb-face') || at)?.focus({ preventScroll: true }); }
+      renderRail(); if (byKey) { const at = card ? chatRow(id, card) || card : ul.querySelector('.ws-row[data-id="' + sel + '"]'); at?.focus({ preventScroll: true }); }
     };
     input.addEventListener('click', e => e.stopPropagation());   // don't switch the stream while editing its name
     input.addEventListener('keydown', e => {
@@ -6959,7 +6959,7 @@ const App = (() => {
     agents: () => liveAgents().map(serializeAgentLite),
     selectAgent: selectAgent,   // COMMS top-bar agent selector: switch to (or mint) a workstream bound to agentId
     // PER-AGENT THREADS: the CREW roster narrows the SESSIONS rail to one agent (same id again / null = all); CREW ORDER: the rows' drag reorders it
-    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railRunRows, railPendingIds, railReceipt, railRelTime, setRailView,
+    filterRailByAgent: setRailAgentFilter, reorderCrew, railRowState, sessionMenu: openWsMenu, railHasAgent, railRunRows, railPendingIds, railReceipt, railExcerpt, railRelTime, setRailView,
     showNeedsYou: showNeedsYou,   // station.show 'needs-you' (app/places.js)
     // NEEDS YOU lives in the SESSIONS view only: needsyou.js reads this before it shows its block (a build landing, a STEP-IN,
     // a dismiss from NOTIFICATIONS re-render it from any view, and must never un-hide it above PROJECTS)

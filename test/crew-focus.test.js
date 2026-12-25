@@ -33,7 +33,7 @@ const env={
   Channels:{runIdOf:()=>live,peek:()=>({toolEvents:events})},
   ToolWords:require('../frontend/app/toolwords.js')
 };
-const C=load('contextstrip','ContextStrip',env), B=load('crewbench','CrewBench',env);
+const C=load('contextstrip','ContextStrip',env);
 let live=null, events=[];
 const prompt={role:'user',content:'Design three posters.'}, reply={role:'assistant',sourceRunId:'now',content:'Prints are ready.',projectRoot:'E:/original'};
 const w={id:'etsy',title:'Posters',agentId:'luna',projectRoot:'D:/changed',runIds:['old','now'],
@@ -51,7 +51,7 @@ eq(model().reply,reply.content,'no internal trace');
 eq(model().files.map(f=>[f.path,f.aid,f.root]),[['current.svg','luna','E:/original'],['standalone.txt','kai','C:/exact'],['report.md','sage','']],'writer and run own path resolution');
 eq(C.detail(w,[]),'current.svg · 4m','most recent file in the correct run');
 model().files.forEach(C.open);
-eq(calls,[['current.svg','luna','E:/original'],['standalone.txt','kai','C:/exact'],['report.md','sage',undefined]],'same target opens from Bench or context');
+eq(calls,[['current.svg','luna','E:/original'],['standalone.txt','kai','C:/exact'],['report.md','sage',undefined]],'the same target opens from the header');
 ok(!C.visual('poster.html'),'HTML is never inserted as a live thumbnail');
 const casual={...w,history:[{role:'user',content:'Hello'},reply],deliverables:[]};
 ok(!C.model(casual,[]).visible,'no permanent header on casual chats');
@@ -190,14 +190,6 @@ eq([model().check,model().goal],[undefined,prompt.content],'deletion clears cont
   put('one','I will check the folder first.');put('one','Writing it now.');put('one','The note is saved.');put('two','Another job.');
   eq([...log.children].filter(d=>d.querySelector('.cmsg-repeat')).map(d=>d.firstChild.textContent),['The note is saved.','Another job.'],'an answer handed back in pieces has one key, under the last');
 }
-const sessions=ids=>ids.split('').map(id=>({id}));
-const first=B.arrange([],sessions('abcdefg'));
-eq(B.arrange(first,sessions('gfedcba')),first,'new activity leaves the order unchanged');
-eq(B.arrange(first,sessions('agcfde')),['a',null,'c','d','e','f','g'],'shelving preserves later positions');
-eq(B.arrange(first,sessions('gfedcxa')),['a','x','c','d','e','f','g'],'new work fills the vacant spot');
-const pool=B.split([{id:'a',lane:'shipped'},{id:'b',archived:true},{id:'c',busy:true,archived:true},{id:'d',lane:'shipped'},w],[{wsId:'d'}]);
-eq(pool.stored.map(w=>w.id),['a','b'],'only shipped and archived');
-eq(pool.active.map(w=>w.id),['c','d','etsy'],'waiting and busy remain easy to reach');
 // Exercise the real disclosure helpers. Pixel positions are checked live.
 const {functionSourceIn,readFrontendFile}=require('./helpers/frontend-source');
 const railSource=readFrontendFile('app/crewrail.js');
@@ -232,7 +224,7 @@ const railSource=readFrontendFile('app/crewrail.js');
 const railFns=['setText','fold','reserveEnd','holdRow'].map(n=>functionSourceIn(railSource,n)).join('\n');
 const stack={scrollTop:309,clientHeight:465,scrollHeight:774,style:{setProperty(k,v){this[k]=v;}}};
 const rail=vm.runInNewContext(railFns+'\n({fold,holdRow,reserveEnd})',{
-  stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
+  size:'',cols:3,shelf:false,flat:()=>false,dress(){},stack,tail:0,held:null,focused:null,expanded:new Set(['sage']),drawers:new Map([['sage',{root:{offsetHeight:70}}]])
 });
 // A press on the actions button must never arm the row drag.
 {
@@ -271,15 +263,12 @@ const overviewIcon=icons.svg('sessions');
 ok(overviewIcon.includes('<rect ') && !overviewIcon.includes('undefined') &&
   ['grid','chat','monitor'].every(key=>overviewIcon!==icons.svg(key)),'session windows are distinct from rooms, chat and computer');
 ok(railSource.includes("bench.innerHTML=RailIcons.svg('sessions');") && railSource.includes("['bench','sessions']"),'icon-only drawer key matches the agent menu');
-const overviewSource=readFrontendFile('app/crewbench.js');
-ok(railSource.includes("button('bench','Session Overview')") && railSource.includes("'Session Overview for '+name(id)") &&
-  overviewSource.includes("registerWindow(key,'SESSION OVERVIEW',build"),'one name in the menu, accessible shortcut and window');
-ok(overviewSource.includes('data-cb="focus"') && !overviewSource.includes("action('focus',"),'each preview has one open-chat action');
+ok(railSource.includes("button('bench','Session Overview')") && railSource.includes("'Session Overview for '+name(id)"),'one name in the menu and on the drawer key');
 // An open drawer can belong to someone other than the selected agent.
 {
   const opened=[], tools={contains:b=>b.menu};
   const click=vm.runInNewContext(functionSourceIn(railSource,'click')+'\nclick',{
-    historyDecision:()=>false,tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},CrewBench:{open:id=>opened.push(id)}
+    historyDecision:()=>false,tools,menuAgent:'kai',current:()=>'luna',closeActions(){},sync(){},overview:id=>opened.push(id)
   });
   for(const menu of [false,true]) {
     const target={menu,dataset:{cf:'bench'},closest:s=>s==='.cf-drawer'&&!menu?{dataset:{owner:'nova'}}:null};
@@ -331,10 +320,10 @@ stack.scrollHeight-=30;stack.scrollTop=0;
 rail.reserveEnd();
 eq(stack.style['--cf-tail'],'0px','no permanent empty space');
 const rows=['','','','','.sel','.working','.needsyou','.ws-pin','.unseen','.failed',':focus-within','.ws-runs'].map(kind=>({
-  matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
+  dataset:{},matches:q=>!!kind && q.includes(kind),querySelector:q=>!!kind && q.includes(kind),
   classList:{toggle(k,flag){if(k==='cf-older')this.folded=flag;}}
 }));
-const group={page:{querySelectorAll:()=>rows},more:{setAttribute(k,v){this[k]=v;}}};
+const group={page:{querySelectorAll:()=>rows},feed:{childElementCount:0},plus:{},more:{setAttribute(k,v){this[k]=v;}}};
 rail.fold(group);
 eq(rows.map((r,i)=>r.classList.folded?i:-1).filter(i=>i>=0),[3],'only older quiet chats fold away');
 eq(group.more.textContent,'Show 1 more','older count excludes live, unread, selected, focused and pinned chats');
@@ -356,8 +345,8 @@ ok(rows.every(r=>!r.classList.folded),'older chats open in place');
   const make=i=>({tabIndex:i===8?0:-1,dataset:{id:'k'+i},matches:()=>false,querySelector:()=>null,closest:()=>({dataset:{owner:'sage'}}),
     classList:{toggle(k,flag){this[k]=flag;},contains(k){return !!this[k];}}});
   const long=Array.from({length:10},(_,i)=>make(i));
-  const d={page:{querySelectorAll:()=>long},more:{setAttribute(){}}};
-  const walk=vm.runInNewContext(['setText','fold','reach'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\n({fold,reach})',{drawers:new Map([['sage',d]])});
+  const d={page:{querySelectorAll:()=>long},feed:{childElementCount:0},plus:{},more:{setAttribute(){}}};
+  const walk=vm.runInNewContext(['setText','fold','reach'].map(n=>functionSourceIn(railSource,n)).join('\n')+'\n({fold,reach})',{size:'',cols:3,shelf:false,flat:()=>false,dress(){},drawers:new Map([['sage',d]])});
   walk.fold(d);
   eq([long.findIndex(r=>r.tabIndex===0),long.filter(r=>r.classList['cf-older']).length],[0,7],'the one row Tab enters by is a row on the screen');
   walk.reach(long[1]);eq(!!d.full,false,'a row on the screen unfolds nothing');
@@ -468,7 +457,7 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     ok(run(false)==='','and without the crew list nothing is touched');
     // another room was chosen: going to every room folds the cards, and that has to happen before this one opens, not after
     const room={id:'lab'}, open=new Set(['old','keep']);
-    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;const keepShut=()=>{};'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
+    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;const keepShut=()=>{},uncover=()=>{};'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
       ({activeRoomId:()=>room.id,showsAgent:()=>!room.id,belongsToRoom:()=>true,setRoom(id){room.id=id;}},open,new Set(['keep']),new Map(),{style:{removeProperty(){}}},'',()=>{},()=>{},id=>open.add(id));
     eq([reveal({id:'w9'},'zed'),[...open]],['',['keep','zed']],'and its card is still open when the list is drawn');
     ok(/if\(!mode\) rescope\(\);/.test(railSource),'the drawing uses the same step');
@@ -660,9 +649,9 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
       ok(fnBody(app,'function '+close+'(').includes("rail.removeEventListener('scroll', "+close+", true)"),close+': and stops listening');
     }
     ok(/onWsMenuKey\(e\) \{ rowMenuKey\(e, wsMenuEl, closeWsMenu\); \}/.test(app)&&/onProjMenuKey\(e\) \{ rowMenuKey\(e, projMenuEl, closeProjectMenu\); \}/.test(app),'both menus use it');
-    // Escape in Session Overview left the keyboard nowhere: a tile takes no focus itself, and a row drawn again meanwhile is another element
+    // Escape left the keyboard nowhere: a row that was drawn again meanwhile is another element
     const back=(was,now)=>{
-      const got=[], node=(name,cls,here,inner)=>({name,isConnected:here,matches:q=>q.split(',').some(x=>x===cls||(x==='[data-session]'&&cls!=='.ws-search-hit')),querySelector:q=>q==='.cb-face'&&inner?node(inner,'.cb-face',here):null,focus(){got.push(name);}});
+      const got=[], node=(name,cls,here)=>({name,isConnected:here,matches:q=>q.split(',').some(x=>x===cls||(x==='[data-session]'&&cls!=='.ws-search-hit')),focus(){got.push(name);}});
       const asked=[], doc={removeEventListener(){},querySelector:q=>{asked.push(q);return now?node(...now):null;}};
       const chatRow=app.slice(app.indexOf('  const chatRow = '),app.indexOf('  // RENAME in place'));
       new Function('document','window','el','row',`let wsMenuEl={remove(){}}, onWsMenuOutside, onWsMenuKey, wsMenuReturnEl;${chatRow}
@@ -670,9 +659,8 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
         ${fnBody(app,'function closeWsMenu(')}\ncloseWsMenu(true);`)(doc,{removeEventListener(){}},()=>null,node(...was));
       return [got,asked];
     };
-    eq(back(['tile','.cb-tile',true,'its key']),[['its key'],[]],'a tile of Session Overview: its own key takes the keyboard back');
-    eq(back(['old tile','.cb-tile',false,'old key'],['tile','.cb-tile',true,'its key']),[['its key'],['.cb-tile[data-session="w1"]']],'a tile that was drawn again: the new one');
     eq(back(['old hit','.ws-search-hit',false],['hit','.ws-search-hit',true]),[['hit'],['.ws-search-hit[data-id="w1"]']],'a search result that was drawn again: the new one');
+    eq(back(['old card','.ws-row',false],['card','.ws-row',true]),[['card'],['#cf-stack .cf-page > button.ws-row[data-session="w1"]']],'a chat card that was drawn again: the new one');
     eq(back(['row','.ws-row',true]),[['row'],[]],'a row under its agent: itself');
     eq(back(['old row','.ws-row',false]),[[],['#cf-stack .cf-page > button.ws-row[data-session="w1"]']],'a chat that is gone: nothing is focused');
     ok(/closeWsMenu\(true\); wsMenuAction\(act, id, returnEl\)/.test(app),'after Pin or Archive the keyboard is on the chat too, not at the start of the page');
@@ -684,24 +672,25 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     const auto={kind:'routine',id:'job',name:'Morning mail'};
     const chat=(id,more)=>({id,title:id,agentId:'luna',lastActiveAt:1,...more});
     const mine=[chat('Rent'),...[1,2,3,4,5,6].map(n=>chat('run'+n,{automation:auto,lastActiveAt:n,lastRunOk:true}))];
-    const d={page:{contains:()=>false}}, shown=(busy='')=>{
-      new Function('ContextStrip','App','Workstreams','setChatTip','button','esc','chatTip','RailIcons','document',fnBody(railSource,'function preview(')+'return preview;')(
+    const cell={hidden:false,classList:{toggle(){}}}, line={children:[cell],classList:{toggle(){}},querySelector:()=>cell};
+    const d={page:{contains:()=>false,children:Array(9).fill(line)}}, shown=(busy='')=>{
+      new Function('ContextStrip','App','Workstreams','setChatTip','button','esc','chatTip','RailIcons','document','size','shelf','flat','setText',fnBody(railSource,'function preview(')+'return preview;')(
         {detail:()=>''},{railRowState:w=>({busy:w.id===busy,dot:'ws-dot',meta:''}),sessionDisplayName:w=>w.title,railRunRows:v=>[...v].sort((a,b)=>b.lastActiveAt-a.lastActiveAt)},
-        {railGroups,activeId:()=>'x'},()=>{},()=>'',s=>s,t=>t,{svg:()=>''},{activeElement:null})(d,mine,[]);
+        {railGroups,activeId:()=>'x'},()=>{},()=>'',s=>s,t=>t,{svg:()=>''},{activeElement:null},'',false,()=>false,()=>{})(d,mine,[]);
       return [...d.html.matchAll(/data-session="([^"]+)"/g)].map(m=>m[1]).concat((/>(\d+ runs)</.exec(d.html) || [])[1]);
     };
     eq([shown(),shown('run2')],[['Rent','run6','6 runs'],['Rent','run6','run2','6 runs']],'one row with its run count, and a run still at work keeps its own');
     ok(/action==='pinned' && e\.target\.closest\('\.ws-runs'\)\) \{showRuns\(b\);return;\}/.test(railSource),'its count leads to every run');
   }
-  // A search result and a tile of Session Overview are chats too: their options open there, by the other button and by the keyboard
+  // A search result is a chat too: its options open there, by the other button and by the keyboard
   {
     const block=/const ELSEWHERE=[^]*?\n  \}\);\n[^]*?\n  \}\);\n/.exec(railSource)[0], on={}, asked=[];
     new Function('document','chatMenu',block)({addEventListener:(t,f)=>{on[t]=f;}},(b,at)=>asked.push([b.id,!!at]));
-    const hit={id:'hit'}, target={closest:s=>s.includes('.ws-search-hit[data-id]')&&s.includes('.cb-tile[data-session]')?hit:null};
+    const hit={id:'hit'}, target={closest:s=>s.includes('.ws-search-hit[data-id]')?hit:null};
     let held=0;const ev=more=>({target,preventDefault(){held++;},...more});
     on.contextmenu(ev({clientX:5,clientY:9}));on.contextmenu(ev({clientX:0,clientY:0}));
     on.keydown(ev({key:'F10',shiftKey:true}));on.keydown(ev({key:'ContextMenu'}));on.keydown(ev({key:'F10'}));on.contextmenu({target:{closest:()=>null},preventDefault(){held++;}});
-    eq([asked,held],[[['hit',true],['hit',false],['hit',false],['hit',false]],4],'search results and overview tiles open the same options, and nothing else does');
+    eq([asked,held],[[['hit',true],['hit',false],['hit',false],['hit',false]],4],'search results open the same options, and nothing else does');
   }
   // the names the list relies on are the real ones
   const read=f=>fs.readFileSync(path.join(__dirname,'../frontend',f),'utf8');

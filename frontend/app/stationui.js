@@ -5405,7 +5405,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       '<button class="bb sm" data-act="pin">' + (s.pinned ? 'Unpin' : 'Pin to top') + '</button>' +
       (s.lane === 'active' ? '<button class="bb sm" data-act="queue">Back to To do</button>' : '') +
       (s.lane === 'shipped' ? '<button class="bb sm" data-act="repeat" title="Review a schedule; nothing runs until you save and enable it">Repeat on a schedule</button>' : '') +
-      '<button class="bb sm" data-act="arch" title="Find it again in SESSION OVERVIEW, under Shipped & archived">Archive</button></span></details>';
+      '<button class="bb sm" data-act="arch" title="Find it again in the crew panel: the archived line under its agent, or Shipped & archived in SESSION OVERVIEW">Archive</button></span></details>';
     const started = typeof Workstreams !== 'undefined' && Workstreams.hasUserTurn ? Workstreams.hasUserTurn(s) : (s.history || []).some(m => m.role === 'user');
     const acts = s.lane === 'todo'
       ? '<button class="bb sm assign" data-act="assign">' + (started ? 'CONTINUE' : 'START') + '</button>' + (started ? '<button class="bb sm" data-act="open">OPEN</button>' : '') + tail   // not started = no conversation to open yet: START begins it
@@ -10338,11 +10338,11 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       return r && r.width > 0 && r.height > 0 ? r : null;
     };
-    const bar = box('bottombar'), stage = box('stage-wrap');
+    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');   // with the station covered, a card stands on this panel's foot
+    const bar = box('bottombar'), stage = box('stage-wrap') || rail;
     if (!bar || !stage) return;
     const z = uiZoom();
     // Keep clickable notifications off the live Crew rows, including during a rail resize.
-    const rail = document.getElementById('left')?.classList?.contains('cf-on') && box('left');
     const x = rail && stage.right - rail.right >= 230 * z ? Math.max(bar.left, stage.left, rail.right + 8 * z) : bar.left;
     const cap = (stage.right - x) / z;
     if (cap > 0) stack.style.setProperty('--toast-cap', cap + 'px');   // wrapping changes the height

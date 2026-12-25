@@ -9,11 +9,11 @@ const { readFrontendFile } = require('./helpers/frontend-source.js');
 const { functionSourceIn } = require('./helpers/source.js');
 
 (async () => {
-  {
+  for (const size of ['', 'wide']) {   // the names, and the cards of the panel dragged wide
     const row = (cls, id) => '<li class="ws-row ' + cls + '" tabindex="0"' + (id ? ' data-id="' + id + '"' : '') + '></li>';
     const { document } = Dom.page('<div id="page"><ul>' + ['a', 'b', 'c', 'd', 'e'].map(id => row('', id)).join('') + '</ul><ul id="projects">' + row('proj-row').repeat(3) + '</ul></div><button id="more"></button>');
-    const fold = new Function('setText', functionSourceIn(readFrontendFile('app/crewrail.js'), 'fold') + '\nreturn fold;')((n, t) => { n.textContent = t; });
-    const more = document.getElementById('more'), d = { page: document.getElementById('page'), more, full: false };
+    const fold = new Function('setText', 'size', 'const cols = 3, shelf = false, flat = () => false, dress = () => {};' + functionSourceIn(readFrontendFile('app/crewrail.js'), 'fold') + '\nreturn fold;')((n, t) => { n.textContent = t; }, size);
+    const more = document.getElementById('more'), d = { page: document.getElementById('page'), more, full: false, feed: { childElementCount: 0 }, plus: {}, root: { style: { setProperty() {} } } };
     fold(d);
     A.eq(more.textContent, 'Show 2 more', 'the line counts the chats it brings, not the folders of the Projects list');
     A.eq(document.querySelectorAll('.proj-row.cf-older').length, 0, 'and it folds no folder away');

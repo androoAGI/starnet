@@ -70,8 +70,11 @@ const CrewOrder = (() => {
   // the agents another room or a search keeps out of the list
   function offScreen() {
     const ul = typeof document !== 'undefined' && document.getElementById('crew');
-    return new Set(ul ? [...ul.querySelectorAll('.crew-row')].filter(r => r.hidden).map(r => r.dataset.agentId) : []);
+    return new Set(ul ? [...ul.querySelectorAll('.crew-row')].filter(unlisted).map(r => r.dataset.agentId) : []);
   }
+  // among the cards of the wide panel a chat that matches lists its agent, and an agent with nothing to show is left out (crewrail.js)
+  const has = (r, c) => !!r.classList && r.classList.contains(c);
+  const unlisted = r => has(r, 'cf-out') || (r.hidden && !has(r, 'cf-hit'));
   function scroller(ul) {
     for (let el = ul; el && el !== document.body; el = el.parentElement) {
       const oy = getComputedStyle(el).overflowY;
@@ -94,7 +97,7 @@ const CrewOrder = (() => {
       const b = d.scroller.getBoundingClientRect();
       if (y < b.top + 24) d.scroller.scrollTop -= 8; else if (y > b.bottom - 24) d.scroller.scrollTop += 8;
     }
-    const rows = [...d.ul.querySelectorAll('.crew-row')].filter(r => r !== d.li && !r.hidden);
+    const rows = [...d.ul.querySelectorAll('.crew-row')].filter(r => r !== d.li && !unlisted(r));
     let before = null;
     for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
     // below the last one in sight, never behind the agents of other rooms at the very end

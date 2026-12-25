@@ -79,14 +79,14 @@ eq(press(),null,'with nothing open Escape still returns to All rooms');
     document:doc,window:{dispatchEvent(){}},Event:page.Event,World:page.World,U:{esc:String},SFX:{click(){}},el:id,$:id,
     Workstreams:W,GroupChat:{membersOf:()=>[]},agents:new Map(crew.map(a=>[a.id,a])),railAgentFilter:null,railView:'sessions',
     MutationObserver:class {constructor(f){c.crewChanged=f;} observe(){}},present:crew,runningAgents:new Map(),crewQuery:'',activity:()=>'',agentLive:()=>false,
-    requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
+    size:'',flat:()=>false,requestAnimationFrame:f=>f(),sync(){},holdRow(){},unfoldInSight(){},rowFor:row,focusSessions(){},access:element(),
     mode:'',waiting:false,previous:null,rooms:{hidden:true},stack:{scrollTop:0},expanded:new Set(),pins:new Set(),shut:new Set(),anchor:null,CHAT:'.cf-page > button.ws-row[data-session]'
   });
   const rowClick=/left\.addEventListener\('click',(event=>\{\s*const row=event\.target\.closest\('#crew \.crew-row'\);[\s\S]*?\n    \}),true\);/.exec(rail)[1];
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../frontend/app/roomscope.js'),'utf8'),c);
   vm.runInContext([...['railHasAgent','railAgentName','railAgentLine','railAgentColorAttr','setRailAgentFilter','syncRailAgentChip','setRailView','renderSessionSearch'].map(n=>functionSourceIn(app,n)),
     ...['crewTick','filterCrew'].map(n=>functionSourceIn(ui,n)),
-    ...['keepShut','openCard','closeCard','current','choose','pick','back','reveal','found','browse','key','click','historyDecision'].map(n=>functionSourceIn(rail,n)),
+    ...['keepShut','openCard','closeCard','current','choose','pick','back','uncover','reveal','found','browse','key','click','historyDecision'].map(n=>functionSourceIn(rail,n)),
     'function renderRail() { RoomScope.sync(); syncRailAgentChip(Workstreams.list().filter(w=>RoomScope.belongsToRoom(w) && (!railAgentFilter || railHasAgent(w,railAgentFilter))).length); }',
     'const StationUI={filterCrew,refreshCrew:()=>crewTick()}, rowClick='+rowClick+';',
     'const App={setRailView,refreshRail:renderRail,railAgentFilter:()=>railAgentFilter,filterRailByAgent:setRailAgentFilter,waitingSessionOf:id=>waits[id]||null,openWorkstream:id=>opened.push(id)};const waits={},opened=[];let picking=false;',

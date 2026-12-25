@@ -49,7 +49,8 @@
   display: grid;
   grid-template-rows: calc(64px * var(--cz)) 1fr calc(44px * var(--cz));
   /* both side columns are live vars so the user can drag either divider (leftrail.js / chatresize.js) */
-  grid-template-columns: calc(var(--crew-w, 232px) * var(--cz)) 1fr calc(var(--chat-w, 360px) * var(--cz));
+  /* The station may be covered whole: a bare 1fr kept a 2px sliver of it, which pushed COMMS 2px off its place. */
+  grid-template-columns: calc(var(--crew-w, 232px) * var(--cz)) minmax(0,1fr) calc(var(--chat-w, 360px) * var(--cz));
   grid-template-areas: "top top top" "left center chat" "bot bot bot";
   padding: calc(11px * var(--cz)); gap: calc(9px * var(--cz));
 }
