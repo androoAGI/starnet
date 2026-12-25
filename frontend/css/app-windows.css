@@ -234,6 +234,7 @@
     details:is(.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor),
     details:is(.sn-menu-options, .lp-adv, .lp-preview), details:is(.cc-details, .cc-alternatives), #cc-list details:not(.cc-group),
     #ts-list details, details.ext-details, #sk-agent details, details:is(.mc-inspect, .sk-package-file), details.prov-fold)[open] > summary::before { transform: rotate(45deg); }
+.sk-package-file > summary { flex-wrap: wrap; }   /* the file's name stays whole, its long code goes under it */
 .mc-add-fold > summary:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mc-add-fold > summary:focus-visible { outline: 1px solid var(--ph-bright); outline-offset: 2px; }
 .mc-add-fold[open] > .mc-form { margin-top: 10px; }
