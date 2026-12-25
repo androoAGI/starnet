@@ -34,7 +34,7 @@ function load(opts = {}) {
   const timers = [], raf = [];
   const win = {};
   const ctx = {
-    window: win,
+    window: win, NeedsYou: opts.needs,
     ToolWords: require('../frontend/app/toolwords.js'),
     U: { bus },
     Date: { now: () => t },
@@ -295,6 +295,13 @@ function load(opts = {}) {
   A.ok(/const say = detached \? chanEmit : emit;/.test(idx)
     && /onAutoDeny: \(promptId, expired\) => \{ announced = true; try \{ say\('permission\.response', \(detached && !expired\) \? \{ promptId, decision: 'deny', stopped: true \} : \{ promptId, decision: 'deny', expired: true \}\);/.test(idx),
     'a prompt that expired or lost its run is announced where its surfaces listen');
+}
+// a question the station still holds after its run is over: that agent's card says so instead of IDLE, until it is answered
+{
+  let open = 'nova'; const c = load({ needs: { asking: id => id === open } });
+  c.cl.delete('working'); c.advance(1000);
+  A.eq([c.step(), c.asking(), c.clock()], ['needs your OK', true, ''], 'no run is going, and the question waits');
+  open = 'vex'; c.advance(1000); A.eq([c.step(), c.asking()], ['', false], 'answered, or another agent\'s: nothing');
 }
 
 A.report('crew-cards');

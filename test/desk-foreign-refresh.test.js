@@ -84,7 +84,7 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
     const ctx = {
       Date: { now: () => now }, setTimeout: setT, clearTimeout: clearT, Promise,
       log, stick: false, historyPinPending: 0, historyPinSeq: 7, interview: null, activeTurnin: null, activeChoiceRows: new Set(),
-      taskQuestionLive: () => false, steady: { drop() {} }, document: { activeElement: input },
+      taskQuestionLive: () => false, restoreTaskQuestion: async () => {}, steady: { drop() {} }, document: { activeElement: input },
       Channels: { isBusy: () => busy }, Workstreams: { get: (id) => (id === ws.id ? ws : null) }, isActiveWs: (w) => active && w === ws,
       noteContinuity() {}, hideNewPill: () => pills.push('hide'), showNewPill: (n) => pills.push(n ? 'new' : 'latest'), refollow() {},
       // what reconcileServerHistory's paint does with a quiet read: hold, clear (a layout read while short), redraw taller, release
