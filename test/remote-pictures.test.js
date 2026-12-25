@@ -70,6 +70,24 @@ const { makeRemoteHost } = require('../sidecar/remote/host.js');
   A.eq(last && last.attachments, [{ id: 'att1', name: 'beach.jpg', path: '.attachments/att1.jpg', mediaType: 'image/jpeg', kind: 'image' }], 'the turn carries the desk-shaped reference');
   A.eq(host.recentRuns()[0].title, 'a picture', 'a picture-only turn has a title on the desk');
 
+  // Send is pressed before the first part leaves: an E-STOP while a picture is on its way holds the message (r5chat-5's phone half, 12-24)
+  {
+    const part = (upload, n, last) => gw.call({ verb: 'attach', args: { agentId: 'forge', upload, part: n, data: 'aGVsbG8=', last, name: 'late.jpg', mime: 'image/jpeg' } }, phone);
+    const say = paths => gw.call({ verb: 'send', args: { agentId: 'forge', text: 'fix this', attachments: paths } }, phone);
+    const first = (await part('held1', 0, true)).data.path;   // the first of two pictures has already arrived
+    await part('held2', 0, false);
+    ran = null; if (host.halted) host.halted();
+    const second = (await part('held2', 1, true)).data.path, after = (await part('held3', 0, true)).data.path;
+    for (const [paths, what] of [[[second], 'its picture was half way'], [[first, after], 'one of its two pictures came before the stop']]) {
+      const r = await say(paths); for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r));
+      A.ok(!r.ok && /E-STOP was pressed while your picture was on its way, so nothing was sent/.test(r.error) && !ran, 'no agent starts after the stop: ' + what + ' — ' + JSON.stringify(r) + (ran ? ', and it ran' : ''));
+      ran = null;
+    }
+    const again = await say([after]); for (let i = 0; i < 4 && !ran; i++) await new Promise(r => setImmediate(r));
+    A.ok(again.ok && !!ran, 'sent again after the stop (the phone uploads anew) it goes');
+    A.ok(require('./helpers/source.js').sidecarFunctionSource('handleHalt').includes('remoteHost.halted();'), 'the E-STOP tells the phone host');
+  }
+
   // a removed phone forgets its pictures
   host.stopDevice('dev_a');
   A.eq((await gw.call({ verb: 'send', args: { agentId: 'forge', text: 'again', attachments: [ref.path] } }, phone)).ok, false, 'a revoked phone can no longer name its pictures');
