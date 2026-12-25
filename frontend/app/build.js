@@ -6554,12 +6554,12 @@ const Build = (() => {
     });
     if (res && res.ok) {
       pushFlash(laid, false);
+      if (hoverTile) placedAt = [propType, hoverTile.tx, hoverTile.ty].join('|');   // (the ghost waits where the drag began)
       landProps(made, 45);   // they drop in down the row, in the order it was dragged
       if (typeof StationUI !== 'undefined' && StationUI.pokeQuests) { try { StationUI.pokeQuests(); } catch (_) {} }
       if (typeof Tutorial !== 'undefined' && Tutorial.onPropPlaced) Tutorial.onPropPlaced(propType);
       renderEquipmentInfo(propType);
     }
-      if (hoverTile) placedAt = [propType, hoverTile.tx, hoverTile.ty].join('|');   // (the ghost waits where the drag began)
     const skipped = row.length - made.length;
     feedback(res, ev, 'laid a row of ' + made.length + (skipped ? ' · ' + skipped + ' taken spot' + (skipped === 1 ? '' : 's') + ' skipped' : '') + ' · one Undo takes the row back');
   }
