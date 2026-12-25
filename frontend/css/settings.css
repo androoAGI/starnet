@@ -653,7 +653,7 @@
   & #auto-activity.manual-only .ns-grid { grid-template-columns: repeat(auto-fit,minmax(min(132px,100%),1fr)); }
   & .ns-k { color: var(--choice-sub) !important; }
   & .ns-v { color: var(--choice-ink); }
-  & .set-option-body :is(#auto-pace,#auto-reach) .set-theme:not(.sel) { color: var(--choice-sub) !important; }
+  & .set-option-body .set-theme:not(.sel) { color: var(--choice-sub) !important; }
   & .set-option-body :is(#auto-pace,#auto-reach) .set-theme.sel {
     background: rgba(var(--ph-rgb),.17) !important; color: var(--choice-ink) !important;
     box-shadow: inset 0 -3px var(--ph) !important; border: 1px solid var(--ph-bright) !important;

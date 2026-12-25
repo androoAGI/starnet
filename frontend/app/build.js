@@ -2500,7 +2500,7 @@ const Build = (() => {
       if (typeof Tutorial !== 'undefined' && Tutorial.onBeltPlaced) Tutorial.onBeltPlaced();
     } else {
       sfx('bad');
-      flashTip(ev, (res && res.msg) || 'needs clear deck — every tile on a room, nothing in the way', false);
+      flashTip(ev, (res && res.msg) || 'needs clear floor — every tile in a room, nothing in the way', false);
     }
   }
 
@@ -2605,13 +2605,13 @@ const Build = (() => {
          belt under its own tile, and dropping one onto an existing lane is how every ready-made line is built — the old
          'clear deck tile' copy steered people to empty floor and three hand-wired belts. */
       const JUNC = { splitter: 1, joiner: 1, filter: 1, merger: 1, loop: 1 };
-      if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear deck tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
+      if (WORKSTATION_TYPES[propType]) verb = (spec ? spec.label + ' · ' : '') + 'click a clear floor tile to place ' + (deskOwner ? agentLabel(deskOwner) + '’s desk' : 'it, then pick who sits there');
       else if (isDisplay(propType)) verb = spec.label + (spec.mount==='wall' ? ' · place on the back wall, then choose an app' : ' · place on the floor, then choose an app');
-      else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear deck tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
+      else verb = (spec ? spec.label + ' · ' : '') + (JUNC[propType] ? 'drop it ON a belt to put it on that line, or on clear floor' : 'click a clear floor tile to place' + (rowable(propType) ? ' · drag for a row' : ''));
       const bits = [];
       if (canTurn(propType)) bits.push('R turn (facing ' + FACE_WORD[propFacing(propType)] + ')');
       if (canFlip(propType)) bits.push('M flip' + (propFlipOn(propType) ? ' ✓' : ''));
-      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear deck tile', 'tap a clear tile');
+      if (window.matchMedia('(pointer: coarse)').matches) verb = verb.replace('click a clear floor tile', 'tap a clear tile');
       else if (bits.length) verb += ' · ' + bits.join(' · ');
     }
     hintEl.innerHTML = '<span class="refit-hint-verb">' + esc(msg || verb) + '</span>' + '<span class="refit-hint-keys">' + esc(CAMERA_KEYS) + '</span>';
@@ -6256,8 +6256,8 @@ const Build = (() => {
     if (v && v.ok) {
       const inOld = (x, y) => rm.rects.some(r => x >= r.x1 && x <= r.x2 && y >= r.y1 && y <= r.y2), inNew = (x, y) => x >= nr.x1 && x <= nr.x2 && y >= nr.y1 && y <= nr.y2;
       outer: for (const p of station.props()) for (let y = p.y; y < p.y + (p.h || 1); y++) for (let x = p.x; x < p.x + (p.w || 1); x++)
-        if (inOld(x, y) && !inNew(x, y)) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'Move the ' + propLabel(p.t) + ' first · it would be left off the deck' }; break outer; }
-      if (v.ok) for (const k of Object.keys(station.belts() || {})) { const q = k.split(','); if (inOld(+q[0], +q[1]) && !inNew(+q[0], +q[1])) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'A belt would be left off the deck · clear it first' }; break; } }
+        if (inOld(x, y) && !inNew(x, y)) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'Move the ' + propLabel(p.t) + ' first · it would be left off the floor' }; break outer; }
+      if (v.ok) for (const k of Object.keys(station.belts() || {})) { const q = k.split(','); if (inOld(+q[0], +q[1]) && !inNew(+q[0], +q[1])) { v = { ok: false, error: 'CUTS_CONTENTS', msg: 'A belt would be left off the floor · clear it first' }; break; } }
     } else v = { ok: false, error: (v && v.error) || 'BLOCKED', msg: String((v && v.msg) || 'blocked').replace(/^\w/, c => c.toUpperCase()) };
     resizeMemo = { key, v };
     return v;
@@ -7055,6 +7055,7 @@ const Build = (() => {
   function floatAt(tileCenter, text, tone) { floaters.push({ x: tileCenter.x, y: tileCenter.y, text: String(text).toUpperCase(), tone: tone || 'ok', t0: performance.now() }); if (floaters.length > 6) floaters.shift(); }
   function floatHistory(r, word) {
     if (!r || !r.ok) return;
+    if (tool === 'select' && !groupIds.length && !(selectedPropId && station.propById(selectedPropId)) && !(selectedRoomId && station.roomById(selectedRoomId))) setHint();   // what the note spoke about is gone
     const rects = Array.isArray(r.rects) ? r.rects : [];
     let x = null, y = null;
     if (rects.length) {
@@ -9388,7 +9389,7 @@ const Build = (() => {
         ctx.globalAlpha = 1;
         const def = station.FLOOR_MATERIALS && station.FLOOR_MATERIALS[mat];
         const bb = { x1: Math.min(...rm.rects.map(r => r.x1)), y1: Math.min(...rm.rects.map(r => r.y1)), x2: Math.max(...rm.rects.map(r => r.x2)), y2: Math.max(...rm.rects.map(r => r.y2)) };
-        ghostBadge(t, [((def && def.label) || 'NEW') + ' DECK', 'WHOLE ROOM'], true, bb);
+        ghostBadge(t, [((def && def.label) || 'NEW') + ' FLOOR', 'WHOLE ROOM'], true, bb);
         return;
       }
       let n = 0;
@@ -9517,7 +9518,7 @@ const Build = (() => {
     // MOUNT is a placement RULE, so it belongs on the footprint line next to the other placement facts —
     // a player who only meets it as a red ghost has been told "no" without being told "why".
     const mount = c.mount === 'surface' ? ' · stands on a table'
-      : c.stack ? ' · deck or table'
+      : c.stack ? ' · floor or table'
       : (c.surface ? ' · things can stand on it' : '');
     const foot = c.w + '×' + c.h + (c.blocks === false ? ' · walkable' : ' · solid') + mount;
     const desc = c.desc || (fn ? '' : 'Decor — looks only. Sets the mood; no effect on how the station runs.');
@@ -9873,6 +9874,10 @@ const Build = (() => {
       for (const c of root.querySelectorAll('#refit-palette canvas')) waitingChips.get(c)?.();
       if (!waitingBake) return;
       waitingBake = false; bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false;
+    });
+    // the first pack of room art sends no event of its own: a Build opened before it arrived drew the plain floors, and is drawn again with it
+    if (typeof IndustrialTextures !== 'undefined') IndustrialTextures.ready?.then(() => {
+      if (root && IndustrialTextures.enabled()) { bakeDirty = true; bakeDirtyRects = null; bakeDirtyRectsGlobal = true; bakeVisibleOnly = false; }
     });
     window.addEventListener('starnet:prop-art-ready', () => {
       mountOrder = null; // Loaded support geometry can change host-relative sorting without an edit.

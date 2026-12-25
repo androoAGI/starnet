@@ -71,7 +71,7 @@ html body .settings-console #budget-form .bg-row > label { display: flex; flex-d
 .bg-name { font-size: 16px; line-height: 1.15; letter-spacing: 1.6px; color: var(--ph-bright); }
 .bg-what { font-size: 14px; line-height: 1.25; letter-spacing: .2px; color: var(--ph-dim); }
 .bg-money { position: relative; display: block; min-width: 0; }
-.bg-money::before { content: "$"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--ph-dim); pointer-events: none; }
+.bg-money::before { content: "$"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 16px; color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); pointer-events: none; }
 html body .settings-console #budget-form .bg-money > input.bg-cap { width: 100%; padding-left: 22px; text-align: right; }
 html body .settings-console #budget-form > .mc-acts { margin-top: 10px; }
 #budget-effective .bg-payer { margin: 12px 0 2px; font-size: 15px; letter-spacing: 1.4px; color: var(--ph-bright); }

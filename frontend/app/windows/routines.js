@@ -452,7 +452,7 @@
       let fromRecipe = '';
       if (recipeId) {
         const rec = (typeof Recipes !== 'undefined' && Recipes.get) ? Recipes.get(recipeId) : null;
-        fromRecipe = ' <span class="mc-from-recipe" title="scheduled from a recipe">❒ from recipe: ' + esc(rec ? rec.name : recipeId) + '</span>';
+        fromRecipe = ' <span class="mc-from-recipe" title="made from a task in the Task library">❒ from Task library: ' + esc(rec ? rec.name : recipeId) + '</span>';
       }
       // UNATTENDED TERMINAL GRANT — a standing permission to run commands with nobody watching must be VISIBLE
       // on the row that holds it, not buried in the record. Absent/empty on every ungranted routine -> no badge.

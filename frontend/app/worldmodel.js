@@ -1432,9 +1432,9 @@ const WorldModel = (() => {
       for (const p of doc.props) {
         const fp = propFootprint(p);
         for (let y = fp.y1; y <= fp.y2; y++) for (let x = fp.x1; x <= fp.x2; x++)
-          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', aPiece(p.t) + ' would be left off the deck');
+          if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', aPiece(p.t) + ' would be left off the floor');
       }
-      for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the deck'); }
+      for (const k of Object.keys(doc.belts)) { const q = k.split(','), x = +q[0], y = +q[1]; if (inOld(x, y) && !inNew(x, y)) return fail('CUTS_CONTENTS', 'a belt would be left off the floor'); }
       // Retain the resize-only rule for other wall art.
       for (const p of doc.props) if (!screenWidth(p.t) && ruleOf(p.t).mount === 'wall') {
         for (let x = p.x; x < p.x + (p.w || 1); x++) if (!roomAt(x, p.y - 1) && inNew(x, p.y - 1))

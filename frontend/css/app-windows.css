@@ -277,6 +277,7 @@ input[type=number].key-input:disabled { opacity: .55; cursor: not-allowed; }
 #budget-unsettled .bg-unsettled { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border: 1px solid var(--warn); background: rgba(0,0,0,.32); padding: 6px 9px; margin: 2px 0 8px; font-size: 12.5px; color: var(--warn); }
 #budget-unsettled .bg-un-what { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #budget-unsettled .bg-un-what b { color: var(--ph-bright); }
+#budget-unsettled .bg-un-usd::placeholder { color: var(--text); opacity: .7; }
 #budget-unsettled .bg-un-usd { flex: 0 0 104px; width: 104px; font-size: 15px; padding: 4px 8px; text-align: right; }
 #budget-unsettled .bb { flex: 0 0 auto; }
 /* MODELS panel — the ordered fallback chain (P0-3). Additive: new selectors only, on-theme via the same vars. */

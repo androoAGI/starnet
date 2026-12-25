@@ -17833,7 +17833,7 @@ function deskWords(action, d) {
     case 'consent-always': return { title: 'StarNet — always allow', verb: 'Always allow',
       summary: 'Always allow ' + who + ' to ' + (o.tool ? 'use "' + o.tool + '"' : 'do this') + (o.scope ? ' (' + o.scope + ')' : '') + ' without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'servicekey-unattended': return { title: 'StarNet — let agents use a key unattended', verb: 'Allow unattended',
-      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in schedules, Night Shift and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
+      summary: 'Let agents spend the key "' + o.name + '" (' + o.envVar + ') with nobody watching, in schedules, away jobs and messaged runs, without asking?\n\nIt stays on until you switch it off in CONNECT › ABILITIES › CONNECTED › API KEYS.' };
     // review2 #9: the away workshop is a standing unattended write grant, asked like the station-wide one below
     case 'toolset-on': return { title: 'StarNet — turn a toolset back on', verb: 'Turn it on',
       summary: 'Turn the ' + (o.label || 'toolset') + ' toolset back on?\n\nEvery agent can use its tools again'
@@ -17844,19 +17844,19 @@ function deskWords(action, d) {
     case 'budget-raise': return { title: 'StarNet — raise ' + (o.count === 1 ? 'a spending limit' : 'spending limits'),
       verb: o.via === 'import' ? 'Restore the backup' : o.via === 'reset' ? 'Reset the limits' : o.count === 1 ? 'Raise the limit' : 'Raise the limits',
       summary: (o.via === 'import' ? 'This backup raises your spending limits:' : o.via === 'reset' ? 'Resetting your spending limits to their defaults raises them:' : 'Raise your spending limits?')
-        + '\n' + o.lines + '\n\nYour agents, schedules and the night shift can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
+        + '\n' + o.lines + '\n\nYour agents, schedules and away jobs can spend up to ' + (o.count === 1 ? 'it' : 'them') + ', with nobody watching.' };
     case 'budget-resume': return { title: 'StarNet — keep spending', verb: 'Resume spending',
-      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, schedules and the night shift can spend it, with nobody watching.' };
+      summary: 'Give the ' + o.pool + ' pool another ' + o.more + ' for the rest of this session?\n\nIts limit goes from ' + o.from + ' to ' + o.to + '. Your agents, schedules and away jobs can spend it, with nobody watching.' };
     case 'budget-settle': return { title: 'StarNet — settle an unknown charge', verb: 'Settle it',
       summary: 'Book ' + o.what + ' at ' + o.usd + '?'
         + (o.below ? '\n\nThat is less than the ' + o.floor + ' StarNet counts it at until it is settled, so your spending limits get ' + o.room + ' more room.' : '')
         + (o.last ? '\n\nIt is the last charge StarNet does not know: limits you chose stop refusing paid calls, and schedules and other work nobody watches start again.' : '')
         + '\n\nBook only what was really charged (your provider dashboard, or Recent Activity in the StarNet store).' };
     case 'grant': if (o.workshop) return o.dial
-      ? { title: 'StarNet — let the night shift build', verb: 'Raise the dial',
-        summary: 'Raise the autonomy dial to building?\n\nThat also lets ' + who + ' build from its away queue while you are away: it writes files in its own workspace with nobody watching, within the dial\'s daily leash. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD.' }
-      : { title: 'StarNet — build while you are away', verb: 'Turn on',
-        summary: 'Let ' + who + ' build from its away queue while you are away?\n\nIt writes files in its own workspace with nobody watching, and its build shift runs on a schedule and spends from your budget. Each build waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD. Turn it off any time.' };
+      ? { title: 'StarNet — small jobs while you are away', verb: 'Allow it',
+        summary: 'Let ' + who + ' do small jobs while you are away?\n\nIt writes files in its own workspace with nobody watching, up to the number of jobs a day you set in SETTINGS › AUTONOMY. Each one waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD.' }
+      : { title: 'StarNet — away jobs', verb: 'Turn on',
+        summary: 'Let ' + who + ' work on its away jobs while you are away?\n\nIt writes files in its own workspace with nobody watching. The jobs run on a schedule and spend from your budget. Each one waits in WORK › RESULTS › FILES & REVIEWS for your KEEP IT or DISCARD. Turn it off any time.' };
       return { title: 'StarNet — pre-approve a permission', verb: 'Pre-approve',
       summary: 'Let every agent use "' + o.key + '" without asking?\n\nThe permission stays until you remove it in Settings › Permissions.' };
     case 'grant-import': if (o.spend) return { title: 'StarNet — restore permissions and limits', verb: 'Restore the backup',

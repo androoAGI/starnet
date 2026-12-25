@@ -678,7 +678,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.m
   border: 0; background: none; color: var(--ph-dim); vertical-align: baseline; white-space: nowrap;
 }
 .src-badge[hidden] { display: none; }
-.src-badge.src-env { color: var(--ph-dim); }
+.src-badge.src-env { color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); }
 .src-badge.src-saved { color: var(--ph); }
 
 /* ---------- WORKSTREAMS rail (left) ---------- */
