@@ -37,7 +37,7 @@ A.ok(/station\.roomSpots\(W, H, 'hab'\)/.test(mr) && /station\.addRoom\(\{ kind:
 }
 A.ok(/lineType = bp\.id; selectTool\('line'\)/.test(mr) && /UNDO removes the room/.test(mr), 'then arms the line over it and says how to take it back');
 // (phase E: a red ghost of a line that fits LAID OUT invites that click instead — never CLICK TO STAMP)
-A.ok(/\(ok \? ' — CLICK TO PLACE' : g\.laid \? ' — CLICK TO LAY IT OUT HERE' : ''\)/.test(build), 'a red line ghost never says CLICK TO PLACE');
+A.ok(/\(ok \? ' — CLICK TO PLACE' : g\.laid \? \(hoverPropId \? ' — CLICK CLEAR FLOOR TO LAY IT OUT' : ' — CLICK TO LAY IT OUT'\) : ''\)/.test(build), 'a red line ghost never says CLICK TO PLACE');
 // the real model agrees: a room that touches the starter room is accepted and the blueprint then fits
 {
   const s = WM.create(), z = s.rooms()[0].rects[0];
