@@ -42,7 +42,8 @@ const rows = [   // NEWEST-FIRST, like runStore.list
   { runId: 'r5', agentId: 'quill', reason: 'done', toolsOk: 4, durationMs: 5000, ts: 5000 },                   // no line: a direct order
   { runId: 'r4', agentId: 'old', lineId: 'GONE', dockId: 'bX', reason: 'done', toolsOk: 1, ts: 4000 },       // a line no longer on the floor
   { runId: 'r3', agentId: 'ada', lineId: 'L1', dockId: 'bC', reason: 'done', toolsOk: 1, durationMs: 2000, ts: 900 },   // BEFORE since
-  { runId: 'r2', agentId: 'quill', lineId: 'L1', dockId: 'bQ', besideLine: true, cronJobId: 'own', reason: 'error', durationMs: 90000, ts: 9500 },   // the agent's own schedule, run at a bay of L1
+  { runId: 'r2', agentId: 'quill', lineId: 'L1', dockId: 'bQ', cronJobId: 'own', reason: 'error', durationMs: 90000, ts: 9500 },   // the agent's own schedule, run at a bay of L1
+  { runId: 'r1', agentId: 'zed', lineId: 'L2', dockId: 'bZ', cronJobId: 'line', runsLine: true, reason: 'done', toolsOk: 1, ts: 9400 },   // a schedule OF L2
   null, 'garbage', { lineId: 'L1' }                                                                          // unreadable rows are skipped
 ];
 const spend = { L1: 0.0125, L2: 0 };

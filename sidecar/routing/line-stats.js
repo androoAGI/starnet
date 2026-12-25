@@ -76,7 +76,8 @@ function lineStats(o) {
       docks[r.dockId] = { runId: String(r.runId), agentId: r.agentId || null, reason: RunOutcome.reasonOf(r), outcome: RunOutcome.ofRow(r).outcome, failed: failedRow(r), ts: fin(r.ts) };
     }
     const ts = fin(r.ts);
-    if (!r.lineId || r.besideLine === true || ts == null || ts <= since) continue;   // besideLine: the agent's own schedule, not a run of this line
+    if (!r.lineId || ts == null || ts <= since) continue;
+    if (r.cronJobId && r.runsLine !== true) continue;   // a schedule of the agent itself, or an old row that does not say: not counted, never guessed
     const L = byLine.get(String(r.lineId));
     if (!L) continue;   // a line that is no longer on the floor has no plate to feed
     if (r.stepTest === true) { L.tests++; continue; }   // a test hop is not a job the line ran, shipped or failed
