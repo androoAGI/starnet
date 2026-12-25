@@ -494,7 +494,7 @@ const WorkflowStrip = (() => {
       if (job?.id && job.line === draft.key) readJob(job.id, unasked);
     }
     const fell = job => ['failed','problem','interrupted'].includes(job.status);
-    const sentence = t => t && t[0].toUpperCase()+t.slice(1)+(/[.!?…]$/.test(t)?'':'.');
+    const reasonOf = error => { const t = M.plainWhy(error); return t && t[0].toUpperCase()+t.slice(1)+(/[.!?…]$/.test(t)?'':'.'); };   // one wording for the line above and the output box: the same reason stands once
     const endedAt = job => d.tasks.findIndex(t=>t.id===(job.stop?.dockId || (job.runs?.[0] || job.stages?.at(-1))?.dockId));
     async function readJob(id, opened) {
       const draft = d, token = ++seq;
@@ -532,7 +532,7 @@ const WorkflowStrip = (() => {
         if (job.status!=='delivered') {
           // The person's own Stop is no fault: the line at the foot says where it stopped.
           const halted=job.status==='stopped' && !RunOutcome.saveInterrupted?.(job) && job.stop?.code!=='station_fault';
-          d.bad=!halted; d.note=halted?'':sentence(M.plainWhy(job.error))||'No delivery. Check Job details.'; d.mode='step';
+          d.bad=!halted; d.note=halted?'':reasonOf(job.error)||'No delivery. Check Job details.'; d.mode='step';
           const at=endedAt(job);
           if (at>=0) { d.i=at; d.attempt=null; }
         }
@@ -1010,13 +1010,13 @@ const WorkflowStrip = (() => {
         const source=separate?(j.status==='delivered' && deliveredBy?.runId && deliveredBy.agentId && deliveredBy.dockId?deliveredBy:null):r;
         const info=source && d.read[source.runId];
         return {text,finalResult:true,jobLevel:separate || !r,r:source,all:separate?[]:all,data:info,
-          empty:j.status==='running'?'Still working…':M.plainWhy(j.error) || (info?.files?.length?'Files recorded without a text reply.':'No confirmed result. Open job details.')};
+          empty:j.status==='running'?'Still working…':reasonOf(j.error) || (info?.files?.length?'Files recorded without a text reply.':'No confirmed result. Open job details.')};
       }
-      if (!r) return {empty:j.status==='running'?'Waiting for this step.':M.plainWhy(j.error) || 'No recorded attempt for this step.'};
+      if (!r) return {empty:j.status==='running'?'Waiting for this step.':reasonOf(j.error) || 'No recorded attempt for this step.'};
       const text=(input?data?.input:data?.output)||'';
       return {r,all,data,text,empty:r.state==='running'?'Working…':j.streamId && (!data || data.loading)?'Reading this step…':
         data?.unread?'Couldn’t read this step.':
-        !input && fell(j) && j.error && r===all[0] && endedAt(j)===d.i && !data?.files?.length?M.plainWhy(j.error):   // the run ended here: why
+        !input && fell(j) && j.error && r===all[0] && endedAt(j)===d.i && !data?.files?.length?reasonOf(j.error):   // the run ended here: why
         !input && data?.empty?'This step ended without a final reply.':
         !input && data?.files?.length?'Files recorded without a text reply.':
         !input && [r.state,r.reason,r.outcome].includes('cancelled')?'This step was stopped. No reply to show.':
