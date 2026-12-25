@@ -102,7 +102,7 @@
 .sn-menu .cc-seal { --coin: 42px; flex-shrink: 0; border-radius: 10px; background: rgba(var(--ph-rgb), .07); padding: 6px; }
 .sn-menu .cc-identity { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .sn-menu .cc-head b { font-size: 21px; line-height: 1.1; letter-spacing: .2px; overflow-wrap: anywhere; }
-.sn-menu .cc-chip { align-self: flex-start; border: 0; background: none; padding: 0; font-size: 14px; }
+.sn-menu .cc-chip { align-self: flex-start; margin-left: 0; border: 0; background: none; padding: 0; font-size: 14px; }
 .sn-menu .cc-blurb { font-size: 16px; line-height: 1.45; color: var(--text); }
 .sn-menu .cc-details { border-top: 1px solid rgba(var(--ph-rgb), .13); padding-top: 10px; font-size: 14px; }
 .sn-menu .cc-details summary { cursor: pointer; color: var(--ph-dim); padding: 3px 0; }
@@ -229,8 +229,9 @@
     flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; cursor: pointer; text-align: left;
     padding: 9px 6px 9px 12px; min-height: 52px; border: 0; border-radius: 8px; color: var(--ph-bright);
   }
-  & #sk-lib .sk-expand::after { flex: 0 0 24px; text-align: center; content: '›'; font-size: 24px; line-height: 1; color: var(--ph); }
-  & #sk-lib .sk-expand[aria-expanded=true]::after { transform: rotate(90deg); }
+  /* the drawn arrow of the settings rows (.ez-chev) */
+  & #sk-lib .sk-expand::after { content: ''; flex: none; box-sizing: border-box; width: 8px; height: 8px; margin: 0 8px; border-right: 2px solid var(--ph); border-bottom: 2px solid var(--ph); transform: rotate(-45deg); }
+  & #sk-lib .sk-expand[aria-expanded=true]::after { transform: rotate(45deg); }
   & #sk-lib .sk-emblem { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: none; color: var(--ph); background: rgba(var(--ph-rgb),.08); border: 1px solid rgba(var(--ph-rgb),.23); }
   & #sk-lib .sk-emblem svg { width: 18px; height: 18px; }
   & #sk-lib .sk-name { font-size: 18px; line-height: 1.1; min-width: 0; flex: 1; overflow-wrap: anywhere; }

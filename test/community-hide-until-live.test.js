@@ -231,7 +231,7 @@ async function skillCards(live) {
   const P = page(live, {
     renderSkillCandidates() {}, editAgentSkill() {}, toggleSkillSharing() {}, skillReviewPost: async () => ({}),
   });
-  P.ctx.Harness.agentSkills = async () => [OWN, INSTALLED];
+  P.ctx.Harness.agentSkills = async () => [OWN, INSTALLED]; P.ctx.Harness.agentSkillsRead = async () => ({ ok: true, skills: [OWN, INSTALLED] });
   P.ctx.Harness.api = { get: async () => ({ candidates: [], evaluationSuites: [] }) };
   const host = P.document.body.appendChild(P.document.createElement('div')); host.setAttribute('id', 'sk-agent');
   vm.runInContext(UI_CODE + '\nloadAgentSkills("agent");', P.ctx, { filename: 'stationui.js' });

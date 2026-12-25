@@ -4088,14 +4088,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         '<button id="sk-exchange-inspect" class="consent-btn" type="button">INSPECT</button></div>' +
         '<p id="sk-link-help">Review the full package first. StarNet blocks unsafe or broken skills.</p></div>' +
       '<div id="sk-exchange-preview" class="sk-exchange-preview" role="status" aria-live="polite"></div>' +
-      '<details class="mc-add-fold sk-more-ways"><summary>Files &amp; registries</summary>' +
+      '<details class="mc-add-fold sk-more-ways"><summary>Files &amp; skill lists</summary>' +
         '<div class="sk-exchange-form"><label class="consent-btn" for="sk-exchange-import">IMPORT EXPORTED PACKAGE</label><input id="sk-exchange-import" type="file" accept=".json,.starnet-skill.json,application/json" hidden></div>' +
-        '<div class="sk-exchange-form"><label for="sk-registry-url">REGISTRY / TEAM TAP</label>' +
-          '<div class="sk-exchange-row"><input id="sk-registry-url" type="url" autocomplete="off" spellcheck="false" placeholder="Registry URL">' +
-          '<input id="sk-registry-query" aria-label="Search registry" type="search" autocomplete="off" placeholder="Search or browse all">' +
+        '<div class="sk-exchange-form"><label for="sk-registry-url">A SHARED SKILL LIST</label>' +
+          '<div class="sk-exchange-row"><input id="sk-registry-url" type="url" autocomplete="off" spellcheck="false" placeholder="Link to the list">' +
+          '<input id="sk-registry-query" aria-label="Search this list" type="search" autocomplete="off" placeholder="Search or browse all">' +
           '<button id="sk-registry-search" class="consent-btn" type="button">BROWSE</button>' +
-          '<button id="sk-registry-discover" class="consent-btn" type="button">DISCOVER SITE</button>' +
-          '<button id="sk-registry-save" class="consent-btn" type="button">SAVE TAP</button></div><div id="sk-registry-sources"></div><div id="sk-registry-results"></div></div>' +
+          '<button id="sk-registry-discover" class="consent-btn" type="button">FIND LIST ON SITE</button>' +
+          '<button id="sk-registry-save" class="consent-btn" type="button">SAVE THIS LIST</button></div><div id="sk-registry-sources"></div><div id="sk-registry-results"></div></div>' +
       '</details>';
     /* Fill the LIVE VOICE section from the sidecar's real voice list and persist the pick.
        Truthful by construction: if the provider has no native voice endpoint we say so rather than
@@ -4417,7 +4417,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       .catch(() => {
         const h = $('#sk-lib');
         if (h && load === skillLibLoad) {
-          h.innerHTML = '<div class="sk-loading">Could not load the skill library. The station did not answer.</div>';
+          h.textContent = ''; sayUnread(h, 'The skills could not be read.', () => loadSkillLibrary(agentId));
           requestAnimationFrame(() => fitTermInViewport(open.connectors));
         }
       });
@@ -4576,7 +4576,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
   function scanFindingText(preview) {
     const findings = preview && preview.scan && Array.isArray(preview.scan.findings) ? preview.scan.findings : [];
-    if (!findings.length) return 'No guard findings.';
+    if (!findings.length) return 'Checked: nothing dangerous found.';
     const shown = findings.slice(0, 6).map(f => (f.category || 'finding') + (f.line ? ' at line ' + f.line : '') + ': ' + (f.description || f.severity || 'review needed'));
     if (findings.length > shown.length) shown.push('+' + (findings.length - shown.length) + ' more findings in the reviewed body');
     return shown.join(' · ');
@@ -4618,9 +4618,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
               'This skill is pinned. Unpin it before applying an upstream update.' : unchanged ?
               'The installed package already matches these exact upstream bytes.' :
               (asks ? 'After install, this skill stays off until you approve these exact files in Skills › Learned skills.' :
-                'This document passed the static guard. Install will preserve this source and digest.')) +
+                'This skill passed the check.')) +
             (preview.packageDiverged ? ' Local changes are present; applying the reviewed update will replace that fork after preserving its sealed predecessor.' : '') +
-            (canInstall ? ' Installation uses this exact package without downloading it again.' : '') + '</div>' +
+            (canInstall ? ' What you see here is what gets installed.' : '') + '</div>' +
           '<div class="consent-btns mc-acts">' +
             (canInstall ? '<button class="consent-btn" data-exchange-install type="button">' + (opts.update ? 'INSTALL UPDATE' : 'INSTALL SKILL') + '</button>' : '') +
           '</div>' +
@@ -4657,7 +4657,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await Harness.skillExchangeInspect(url);
       button.classList.remove('busy'); button.textContent = 'INSPECT';
       if (r && r.ok && r.preview) renderSkillExchangePreview(host, r.preview, shownAgent());
-      else host.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'That source could not be inspected.') + '</div>';
+      else host.innerHTML = '<div class="sk-exchange-note bad">' + esc(/^SKILL\.md frontmatter must include name/.test((r && r.error) || '') ? 'This link is not a skill. Paste the link of a SKILL.md file.' : (r && r.error) || 'That source could not be inspected.') + '</div>';
     };
     button.addEventListener('click', inspect);
     input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); inspect(); } });
@@ -4683,15 +4683,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (Harness.skillExchangeRegistries) Harness.skillExchangeRegistries().then(r => { if (r && r.ok) renderSources(r.sources); });
     if (registrySave && Harness.skillExchangeRegistries) registrySave.addEventListener('click', async () => {
       const r = await Harness.skillExchangeRegistries({ action: 'add', url: registryUrl.value });
-      if (r && r.ok) { renderSources(r.sources); notify('Saved community registry tap.', 'good'); }
-      else notify((r && r.error) || 'Registry tap could not be saved.', 'warn');
+      if (r && r.ok) { renderSources(r.sources); notify('Skill list saved.', 'good'); }
+      else notify((r && r.error) || 'This list could not be saved.', 'warn');
     });
     if (registryUrl && registryButton && registryResults && Harness.skillExchangeRegistry) registryButton.addEventListener('click', async () => {
-      registryButton.classList.add('busy'); registryResults.innerHTML = '<div class="sk-loading">searching registry…</div>';
+      registryButton.classList.add('busy'); registryResults.innerHTML = '<div class="sk-loading">reading the list…</div>';
       const r = await Harness.skillExchangeRegistry({ url: registryUrl.value, query: registryQuery && registryQuery.value });
       registryButton.classList.remove('busy');
-      if (!(r && r.ok)) { registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'Registry search failed.') + '</div>'; return; }
-      registryResults.innerHTML = '<div class="sk-attr">' + esc(r.name || 'Registry') + ' · ' + (r.entries || []).length + ' result(s)</div>' +
+      if (!(r && r.ok)) { registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'This list could not be read.') + '</div>'; return; }
+      registryResults.innerHTML = '<div class="sk-attr">' + esc(r.name || 'Skill list') + ' · ' + (r.entries || []).length + ' result(s)</div>' +
         (r.entries || []).map((entry, i) => '<button class="consent-btn" data-registry-entry="' + i + '">' + esc(entry.name) + (entry.version ? ' · v' + esc(entry.version) : '') + '</button><span class="sk-attr">' + esc(entry.description || '') + '</span>').join('');
       registryResults.querySelectorAll('[data-registry-entry]').forEach(entryButton => entryButton.addEventListener('click', () => {
         const entry = r.entries[Number(entryButton.dataset.registryEntry)]; if (!entry) return;
@@ -4703,7 +4703,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const r = await Harness.skillExchangeDiscover({ site: registryUrl.value, query: registryQuery && registryQuery.value });
       registryDiscover.classList.remove('busy');
       if (r && r.ok) { registryUrl.value = r.registryUrl; registryButton.click(); }
-      else registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'Well-known discovery failed.') + '</div>';
+      else registryResults.innerHTML = '<div class="sk-exchange-note bad">' + esc((r && r.error) || 'No skill list could be read from this site.') + '</div>';
     });
   }
 
@@ -4772,12 +4772,13 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       host.innerHTML = '<div class="sk-loading">Agent skillbase unavailable.</div>'; return;
     }
     Promise.all([
-      Harness.agentSkills(agentId, { archived: true, body: true }),
+      Harness.agentSkillsRead(agentId, { archived: true, body: true }).then(r => { if (!r.ok) throw Error('unread'); return r.skills; }),   // agentSkills() answers a failed read with "none"
       Harness.api.get('/api/agent-skills/candidates?agent=' + encodeURIComponent(agentId) + '&body=1')
         .catch(e => ({ candidates: [], evaluationSuites: [], error: e.message || 'Could not load proposed revisions.' }))
     ]).then(([skills, review]) => {
-      const h = $('#sk-agent'); if (h && load === skillPanelLoad) renderAgentSkills(h, skills || [], agentId, review);
-    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) h.innerHTML = '<div class="sk-loading">Could not load agent skills.</div>'; });
+      const h = $('#sk-agent'); if (!h || load !== skillPanelLoad) return;
+      renderAgentSkills(h, skills || [], agentId, review); if (review.error) sayUnread(h, 'The proposed changes could not be read.', () => loadAgentSkills(agentId));
+    }).catch(() => { const h = $('#sk-agent'); if (h && load === skillPanelLoad) { h.textContent = ''; sayUnread(h, 'The learned skills could not be read.', () => loadAgentSkills(agentId)); } });
   }
 
   function renderSkillCandidates(host, agentId, review) {
@@ -4952,7 +4953,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     skills.forEach(s => { byId[s.id] = s; });
     const sorted = skills.slice().sort((a, b) =>
       (!!b.pinned - !!a.pinned) || ((a.state === 'archived') - (b.state === 'archived')) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
-    let html = (review.error ? '<div class="sk-attr sk-held">Proposed revisions unavailable: ' + esc(review.error) + '</div>' : '') + '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
+    let html = '<div class="sk-lib-sum">' + active + ' active' + (archived ? ' · ' + archived + ' archived' : '') + '</div>';
     for (const s of sorted) {
       const state = s.state === 'archived' ? 'off' : (s.state === 'stale' ? 'want' : 'on');
       const when = s.updatedAt ? skillDate(s.updatedAt) : 'unknown';
@@ -4966,8 +4967,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       const held = !!s.withheld;
       const cats = (s.guardCategories || []).length ? ' (' + esc((s.guardCategories || []).join(', ')) + ')' : '';
       const heldBlock = held
-        ? '<div class="sk-attr sk-held">WITHHELD FROM THE AGENT: ' + esc(s.withheldReason || 'held by the skill guard') + cats +
-            '. This skill is saved, but its steps are not given to ' + esc(crewName(agentId)) + '.</div>'
+        ? '<div class="sk-attr sk-held">' + (s.guardApprovable ? 'Waits for your OK' + cats + ': ' + esc(crewName(agentId)) + ' does not get its steps until you approve it below.'
+            : 'Not given to ' + esc(crewName(agentId)) + ': ' + esc(s.withheldReason || 'held by the skill guard') + cats + '. The skill stays saved.') + '</div>'
         : (s.guardDecision === 'ask' ? '<div class="sk-attr">Approved by you for this exact content — an edit will ask again.</div>' : '');
       const heldBtn = held && s.guardApprovable
         ? '<button class="consent-btn" data-ag-act="allow" title="Give this skill to the agent — the approval covers this exact content">Approve</button>'
@@ -12939,7 +12940,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function registerWindow(key, title, buildFn, opts) { BUILDERS[key] = [title, buildFn, opts || {}]; }
   const h = {
     // dom + format primitives
-    esc, mkEl, sayUnread, sfx, clock, ts, fmtRel,
+    esc, mkEl, sayUnread, gearNames: SK_OBJ_NAME, sfx, clock, ts, fmtRel,
     // hud + window plumbing
     notify, settleNotifs, waitingNotifKeys, seenSession, toast, mountConsole, rerender, invalidate, scopeOf, ownLive, sectionsOf, openTerm, openSignIn, navigateWork, workConversation,
     // deep-link a missing capability object into the REAL placement surface (clear this console,
