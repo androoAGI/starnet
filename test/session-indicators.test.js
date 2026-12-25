@@ -156,7 +156,11 @@ A.ok(!context.railRowTip(savedA, row(savedA), true).includes('right-click'), 'pr
     A.eq(context.railAgentFaces({ ...pair, id: 'unknown' }), '', 'unknown membership shows no faces (never an invented crew)');
     delete context.AgentPortraits;
     A.eq(context.railAgentFaces(crew), '', 'no portrait painter: no faces, the names line still says who is in it');
-    A.ok(/railAgentColorAttr\(w\) \+ '>' \+ railAgentFaces\(w\) \+ railAgentLine\(w\) \+ '<\/span>'/.test(A.fnBody(app, 'function renderRail()')), 'the rail draws the faces ahead of the names, inside the crew line');
+    const line = /railAgentColorAttr\(w\) \+ '>' \+ (railAgentFaces\(w\) \+ .+?) \+ '<\/span>' \+/.exec(A.fnBody(app, 'function renderRail()'));
+    A.ok(line, 'the rail draws the faces ahead of the names, inside the crew line');
+    // a group nobody named has its members for a title: the line under it said the same names again (12-24)
+    const drawnLine = title => vm.runInContext('((w, title, railAgentFaces, GroupChat) => ' + line[1] + ')', context)(pair, title, () => '<faces>', { namesOf: () => 'ULTRON, CYPHER' });
+    A.eq([drawnLine('Launch plan'), drawnLine('ULTRON, CYPHER')], ['<faces><span class="ws-agent-names">ULTRON, CYPHER</span>', '<faces>'], 'a named group says who is in it; an unnamed one says it once');
   }
   members.crew = ['ultron', 'vex']; delete groupState.crew;
   A.eq(context.railAgentLine(crew), '<span class="ws-agent-names">ULTRON, VEX</span>', 'membership shrink removes the stale overflow count');
