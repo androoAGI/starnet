@@ -262,7 +262,8 @@ async function exerciseStrip() {
     assert.ok(visible().includes(owner) && visible().includes('Selected room · '+first.name));
     assert.deepEqual(moves,[]);
     click(work,{strip:'options'});
-    assert.ok(visible().includes(owner) && visible().includes('Show step 2 in '+second.name));
+    assert.match(work.html(view()),/^<section class="ws-strip ws-studio"><div class="ws-toolbar"><button[^>]*>‹ Steps<\/button><strong class="ws-own">/,'the bar of every page of Work, on a page as big as the workflow it belongs to');
+    assert.ok(visible().includes('Show step 2 in '+second.name));
     assert.ok(visible().includes('Step rooms · '+first.name+' → '+second.name));
     click(work,{strip:'locate'});
     assert.deepEqual(moves,[[id,1]]);

@@ -913,18 +913,17 @@ const WorkflowStrip = (() => {
       const edit=d.dirty || !l;
       const stepRoom=l?.route?.rooms?.[d.i];
       const locate=stepRoom?'Show step '+(d.i+1)+' in '+esc(workflowRoom(stepRoom)):l?.route?'Show workflow room':'Show Inbox';
-      const top='<div class="ws-actions">'+btn('options','‹ Steps')+
+      const top='<div class="ws-toolbar">'+btn('editor','‹ Steps')+'<strong class="ws-own">'+esc(d.name.trim() || l && title(l) || 'New workflow')+'</strong>'+
         (edit?btn('discard',d.pendingId || l?'Undo changes':'Discard draft'):
           btn('locate',locate)+(l.route ? (reusable(l)?btn('archive','Archive workflow'):'') : btn('layout','Edit conveyor in Build')))+
-        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>'+(l?'<b class="ws-options-name">'+esc(title(l))+'</b>':'')+roomBox(l,true);
-      if (edit) return '<div class="ws-options">'+top+
+        floorButton(l)+(d.job && !edit?btn('details','Job details ›'):'')+'</div>';
+      if (edit) return top+'<div class="ws-options">'+(d.pendingId || l?'<div>Undo changes puts back the last saved version.</div>':'')+
         (!l && !d.pendingId && d.tasks.length===1?btn('templates','Templates'):'')+
         (d.example?'<div class="ws-reference"><b>Original reply · for reference only</b>\n'+esc(d.example)+'</div>':'')+'</div>';
       const history=(S.jobs||[]).filter(j=>j.line===l.key);
-      const steps=l.route?.rooms?.map(id=>id?workflowRoom(id):'Unavailable');
-      return '<div class="ws-options">'+top+
-        (steps?.length?'<b>Step rooms · '+esc(steps.join(' → '))+'</b>':'')+
-        (l.route?'<div>'+esc(reusable(l)?l.route.physical?'Dedicated conveyor. Personal desks stay separate.':'Animated handoffs use existing computers.':'One-time runs leave the floor unchanged.')+'</div>':'')+
+      const steps=l.route?.rooms?.map(id=>id?workflowRoom(id):'Unavailable') || [];
+      return top+'<div class="ws-options">'+
+        (new Set(steps).size>1?'<div>Step rooms · '+esc(steps.join(' → '))+'</div>':'')+
         '<b>Run history</b><div class="ws-history">'+history.map(j=>{
           const date=j.startedAt?new Date(j.startedAt).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
           if(j.entry==='steptest')return '<button data-details="'+esc(j.id)+'">'+esc(date)+' · Step test ›</button>';
@@ -1164,15 +1163,15 @@ const WorkflowStrip = (() => {
       if(!result.ok) return warn(result.msg || 'Choose a workstation again.');
       ui.sync();d.bad=false;d.homePick=null;d.note=name(issue.aid)+' can use this workstation for chats and workflows.';paint();
     }
-    function roomBox(l,readOnly=false) {
+    function roomBox(l) {
       // The workflow, the selected station room and the current step can all differ.
       // A saved workflow whose room was deleted chooses another one here, as a new one does; Save keeps it.
-      const gone=!!l?.route && d.key===l.key && !readOnly && !d.locked && !running() && workflowRoom(l.displayRoom || l.roomId)==='Unavailable';
+      const gone=!!l?.route && d.key===l.key && !d.locked && !running() && workflowRoom(l.displayRoom || l.roomId)==='Unavailable';
       const id=l && !gone ? l.displayRoom || l.roomId : d.room;
       const selected=display(id), active=room();
       const other=active && active.id!==selected?'<span>Selected room · '+esc(active.name)+'</span>':'';
       let field='<span>Workflow room · '+esc(workflowRoom(id))+'</span>';
-      if (gone || !d.key && !readOnly) {
+      if (gone || !d.key) {
         const list=rooms(), missing=!list.some(r=>r.id===selected);
         field='<label>Workflow room <select aria-label="Workflow room" id="ws-room">'+(missing?'<option value="">Choose room</option>':'')+
           list.map(r=>'<option value="'+esc(r.id===selected?d.room:r.id)+'"'+(r.id===selected?' selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>';
@@ -1185,12 +1184,12 @@ const WorkflowStrip = (() => {
       const empty=!live && d.locked && !d.dirty && !t.aid;
       const choices=d.pick && (editable || empty) ? '<div class="ws-pick" role="group" aria-label="Who should do step '+(d.i+1)+'?">'+ui.crew().map(a=>
         '<button type="button" data-assign-strip="'+esc(a.id)+'" aria-pressed="'+(t.aid===a.id)+'"'+crewInk(a.id)+'>'+face(a.id,22)+esc(name(a.id))+'</button>').join('')+
-        (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+
-        (editable && d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>' : '';
+        (d.i>0 && ui.crew().length===1?'<span class="dim">Add another agent in Crew → Recruit</span>':'')+'</div>' : '';
       const next=d.tasks[d.i+1],me=who(t),web=t.id && l && ui.webNote?.(l,{id:t.id,agentId:t.aid});
       const flow=next?'Passes to '+who(next):d.locked?'See route settings':'Passes to Outbox';
       const head='<div class="ws-current">'+face(t.aid,28)+'<b>'+esc((d.i+1)+' · '+me)+'</b><span>'+esc([t.aid?roleOf(t,l):'',flow].filter(Boolean).join(' · '))+'</span>'+
-        (editable || empty?btn('change-agent',d.pick?'Close picker':empty?'Choose agent':'Change agent'):'')+'</div>';
+        (editable || empty?btn('change-agent',d.pick?'Close picker':empty?'Choose agent':'Change agent'):'')+
+        (editable && d.tasks.length>1 && (!t.id || auto())?btn('remove','Remove step'):'')+'</div>';
       const v=content();
       const receive=received(v);
       const limit=previewLimit(d.tasks.slice(0,d.i+1));
@@ -1223,7 +1222,7 @@ const WorkflowStrip = (() => {
       return !!(demo() && text.trim() && !ui.canDemo(text));
     }
     function choices(title, rows) {
-      return '<section class="ws-strip"><div class="ws-toolbar">'+btn('editor','‹ Back')+'<strong>'+esc(title)+'</strong></div>'+
+      return '<section class="ws-strip ws-studio"><div class="ws-toolbar">'+btn('editor','‹ Back')+'<strong>'+esc(title)+'</strong></div>'+
         '<div class="ws-choices">'+rows.map(([id,label,detail,tip])=>'<button type="button" data-strip="'+esc(id)+'"'+(tip?' title="'+esc(tip)+'"':'')+'><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></button>').join('')+'</div></section>';
     }
     const inputLimit=2000; // /api/routing/sample caps text at this length
@@ -1383,7 +1382,7 @@ const WorkflowStrip = (() => {
         'Saving changes affects future runs.') : !demo() && !timing && (!d.key || d.dirty)?'Runs may use model credits.':'');
       const floorAction=!timing && !testing() && !d.bad && !issue && !(update && needsSave) && (!ack || update) && !d.pick && !d.expanded && (!d.job || update) &&
         d.tasks.every(t=>t.text.trim()) ? floorButton(l):'';
-      if (d.options && !live && !timing) return '<section class="ws-strip">'+options(l)+'</section>';
+      if (d.options && !live && !timing) return '<section class="ws-strip ws-studio">'+options(l)+'</section>';
       const destination=apps && change && auto() && !(d.dirty && l && ui.routine(l)) ? apps.target(d) : '';
       // A warning stands above the steps. It takes the words of the last line, never its keys.
       const over=!live && !testing() && !timing && !d.dirty && !d.showTest && !tested?endLine(d.job):'';

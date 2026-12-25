@@ -67,9 +67,8 @@ const vector = css('vector.css');
 
 { // the page behind a workflow's three dots names it, on one left edge, and a run's date has no seconds
   const strip = read('frontend/app/workflowstrip.js'), page = strip.slice(strip.indexOf('    function options(l) {'), strip.indexOf('    function crewInk('));
-  A.ok(/<b class="ws-options-name">'\+esc\(title\(l\)\)/.test(page), 'the name of the workflow is on the page');
+  A.ok(/<div class="ws-toolbar">'\+btn\('editor','‹ Steps'\)\+'<strong class="ws-own">'\+esc\([^)]*\) \|\| l && title\(l\)/.test(page), 'the name of the workflow stands in the bar of the page');
   A.ok(!/toLocaleString\(\)/.test(page) && /minute:'2-digit'/.test(page) && !/second/.test(page), 'no seconds in the run history');
-  A.match(css('workflow-strip.css'), /\.ws-options > \.ws-room-context \{ padding-inline: 0; \}/, 'the room line starts where the others do');
 }
 
 { // the ring of the browser's address lies on its field, the ring of a build's note inside its card, the actions menu over the notices
