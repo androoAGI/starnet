@@ -604,7 +604,7 @@ const WorkflowPanel = (() => {
     if (r) { pill.textContent = W.pillText(r); pill.className = 'wf-pill' + (r.ready ? ' ok' : ''); pill.dataset.go = r.ready ? sendTo : (r.blocking[0].propId || ''); }
     else { pill.textContent = 'CONNECT IT TO A LINE'; pill.className = 'wf-pill'; pill.dataset.go = ''; }
     const toSend = () => { select(sendTo); setTimeout(() => { const t = $('#wf-send-in'); if (t) t.focus(); }, 0); };
-    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else select(pill.dataset.go); };
+    pill.onclick = () => { if (!pill.dataset.go) return; if (pill.dataset.go === sendTo) toSend(); else { select(pill.dataset.go); $('.wf-compute .wf-warnline')?.scrollIntoView({ block: 'nearest' }); } };   // (a step that needs a desk: its keys may stand below the crew)
     pill.disabled = !pill.dataset.go;
     const sendNow = $('#wf-sendnow');
     if (sendNow) { sendNow.hidden = !sendTo || S.sel === sendTo; sendNow.onclick = toSend; }
@@ -1062,15 +1062,15 @@ const WorkflowPanel = (() => {
     if (p.deskId && H.station().deskMate?.(p) && H.hasCompute(p.agentId, p.id)) return '';
     const home = typeof Workstation !== 'undefined' && Workstation.homeChoice?.(H.station(),p);
     if (home?.here) return '<span class="wf-ok">' + esc(home.note) + '</span>';
+    const needs = '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>';   // (org D9) one word, desk, for the line and its ⊕ key
     if (home) {
       const use = '<span class="wf-help">' + esc(home.note) + '</span><button type="button" class="bb sm" id="wf-home" data-owner="' +
         esc(p.agentId) + '" data-prop="' + esc(p.id) + '">' + esc(home.label) + '</button>';
       if (H.hasCompute(p.agentId,p.id)) return use;
-      return use + '<button type="button" class="bb sm" id="wf-pc">Give a separate desk</button>';
+      return needs + use + '<button type="button" class="bb sm" id="wf-pc">Give a separate desk</button>';
     }
     if (H.hasCompute(p.agentId, p.id)) return '<span class="wf-ok">✓ ' + esc(nameOf(p.agentId)) + ' has a workstation for this step.</span>';
-    return '<span class="wf-warnline">' + esc(nameOf(p.agentId)) + ' needs a desk in this room before this step can run.</span>'   // (org D9) one word, desk, for the line and its ⊕ key
-      + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
+    return needs + '<button type="button" class="bb sm refit-primary" id="wf-pc">⊕ GIVE ' + esc(String(nameOf(p.agentId)).toUpperCase()) + ' A DESK</button>';
   }
   function addWorkstation(b) {
     b.disabled = true;
