@@ -30,6 +30,9 @@ A.ok(!/time zone/.test(preview('15.01.2027 09:00').error), 'which is said only w
 A.eq([preview('today at 11:59pm').localNext[0], preview('today at 11:59pm').tz], ['Thu, Dec 24, 11:59 PM EST', TZ], 'a one-time run is told in the clock of the person');
 A.ok(/GMT\+1$/.test(preview('tomorrow at 9am', 'Europe/Berlin').localNext[0]), 'who may sit in another zone: ' + preview('tomorrow at 9am', 'Europe/Berlin').localNext[0]);
 A.ok(/2028/.test(preview('in 600d').localNext[0]) && !/2026/.test(preview('in 2h').localNext[0]), 'a far date names its year, a near one does not');
+const agent = s => { try { ctx.parseCronScheduleOr400(s, NOW, undefined, true); return ''; } catch (e) { return e.message; } };
+A.ok(/one weekday \("mondays at 10am"\)/.test(preview('every 2 weeks on monday').error) && !/Commander/.test(preview('every 2 weeks on monday').error), 'the person who types every other week is told what to type, not to tell the Commander');
+A.ok(/tell the Commander which you chose$/.test(agent('every 2 weeks on monday')), 'the agent is still asked to say what it chose');
 const past = preview('2026-12-24T09:00-05:00').error;
 A.ok(/already passed\. Pick a later one/.test(past) && !/\d{4}-\d{2}-\d{2}T/.test(past), 'a time that passed is said once, without a machine date');
 
