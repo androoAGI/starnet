@@ -6305,7 +6305,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       // a probe with no failure reason (the provider answered, the key was just not confirmed) reads in the amber of
       // the NOT VERIFIED line it explains; only a real failure (HTTP 401, a refusal, no answer) keeps the error red
       const statWhy = p.live && !codexDead && credentialSaved && !isClaude && p.id !== 'antigravity' && !keyless && health && !health.credentialVerified
-        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(h.keyCheckLine ? h.keyCheckLine(health.error) : health.error).slice(0, 260)
+        ? '<span class="prov-stat-why' + (!health.error && health.reachable ? ' soft' : '') + '">' + esc(health.error ? String(h.keyCheckLine && !health.refused ? h.keyCheckLine(health.error) : health.error).slice(0, 260)
           : health.reachable ? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider') + '</span>' : '';
       const n = ks.length;
       // NO-KEY cards that accept a key get an inline, collapsible paste-and-save row so the user never has to hunt

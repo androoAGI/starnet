@@ -15,9 +15,12 @@
 const StationCommands = (() => {
   /* DID THE NEWEST SAVE LAND? CloudSave.flush() also answers false when nothing was left to send, because a save of another
      caller that crossed with this one had already carried the change: a rename that was on disk was then reported as refused.
-     flushForUpdate() waits for every write under way and tells the two apart. */
+     flushForUpdate() waits for every write under way and tells the two apart. It is also not ok while a newer save (a run that
+     ends meanwhile) is still queued: that one goes too, as in workflowpanel.js floorUnsaved(), before the change counts as refused. */
   async function saveLanded() {
-    return CloudSave.flushForUpdate ? ((await CloudSave.flushForUpdate()) || {}).ok === true : (await CloudSave.flush({ force: true })) === true;
+    if (!CloudSave.flushForUpdate) return (await CloudSave.flush({ force: true })) === true;
+    for (let i = 0, end = Date.now() + 3000; i < 3 && (!i || Date.now() < end); i++) if (((await CloudSave.flushForUpdate()) || {}).ok === true) return true;
+    return false;
   }
   /* ONE resolution law for every name-addressed verb (and the same one team.dispatch applies sidecar-side):
      exact id → exact title → UNIQUE substring; anything else throws with the real names, because a

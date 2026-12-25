@@ -187,7 +187,7 @@
       const lineTitle = TurnKinds.classify({ role: 'user', content: String(rw.title || '') }).kind === 'hop';   // the shared legacy shape owner
       // a workflow's card is named by what was asked of it, also when the stored title is cut short
       const asked = lineTitle ? (/The original request was:\s*([\s\S]*?)(?:\n\nThe upstream stage|$)/.exec(String(rw.title)) || ['', ''])[1] : '';
-      const provisionalTitle = rw.routine ? ('“' + rw.routine + '”') : lineTitle ? firstLine(asked, 64) || 'Workflow result' : firstLine(rw.title || 'an unnamed run', 64);
+      const provisionalTitle = rw.routine ? ('“' + rw.routine + '”') : lineTitle ? firstLine(asked, 64) || 'Workflow result' : /^\[HAND-OFF —/.test(rw.title) ? 'Workflow result' : firstLine(rw.title || 'an unnamed run', 64);   // SEND TO: the station's own frame is nobody's title
       let resolvedJob = null; // one durable membership read supplies both provenance and the workflow action
       row.innerHTML =
         '<div class="ob-head" role="button" tabindex="0" aria-expanded="false">' +

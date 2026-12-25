@@ -205,4 +205,15 @@ A.eq(block.usedIds.length, 2, 'both count as used');
   A.eq(FM.stationTaste([], [[Object.assign({}, old, { projectRoot: 'C:/private' })]]).length, 0, 'project-private feedback cannot enter the station taste block');
 }
 
+// "do not remember this" counts wherever it stands in the message, also behind the 120 characters a record quotes
+{
+  const long = 'Write the invitation for the dinner on Friday at our house, keep it short and warm, mention the garden and the late start, eight people. Please do not remember this.';
+  A.ok(long.indexOf('do not remember') > 120, 'control: the words stand behind the quoted part');
+  const kept = FM.apply([], { runId: 'run-long', verdict: 'miss', words: 'too formal', directive: long }, deps(9000));
+  A.ok(kept && /too formal/.test(kept.rec.content), 'what the person said about the work is kept');
+  A.ok(!/dinner|garden/.test(JSON.stringify(kept.rec)), 'the request they asked not to remember is not: ' + kept.rec.content);
+  const plain = FM.apply([], { runId: 'run-plain', verdict: 'miss', words: 'too formal', directive: long.replace(' Please do not remember this.', '') }, deps(9000));
+  A.ok(/dinner/.test(plain.rec.content), 'control: without those words the request is named');
+}
+
 A.report("feedbackmemory.test");

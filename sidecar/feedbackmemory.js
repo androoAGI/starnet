@@ -113,7 +113,7 @@ function apply(list, input, deps) {
   let add = clean(input.words, WORDS_CHARS);
   if (add && prev && words.indexOf(add) >= 0) { if (!extra) return null; add = ''; }   // a repeated chip/message teaches nothing new
   if (add) { words.push(add); while (words.length > WORDS_KEEP) words.shift(); }
-  const directive = (prev && prev.feedbackDirective) || clean(input.directive, DIRECTIVE_CHARS);
+  const directive = optedOut(input.directive) ? '' : (prev && prev.feedbackDirective) || clean(input.directive, DIRECTIVE_CHARS);   // asked of the whole message, before it is cut
   // THE COMMANDER EDITED IT in the Memory Core (content no longer what this module generated): their wording is the
   // truth now — append the new words to it, never regenerate over it.
   // (sticky: once edited, a record is never regenerated again — feedbackEdited survives our own later appends)

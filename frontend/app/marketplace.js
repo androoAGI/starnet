@@ -3044,12 +3044,15 @@ const Marketplace = (() => {
   }
 
   /* What is typed and picked on the page right now, for this same task: going from the task's page to its schedule and back, or drawing
-     the form again, starts from it and never from an empty field. A list of services that is still loading is not an answer. */
+     the form again, starts from it and never from an empty field. A list of services that is still loading is not an answer, and a field
+     of the task's page that still says what the page wrote there (nothing, or the task's own default) leaves room for the last inputs. */
   function typedNow(id) {
     const stage = root && root.querySelector('#mkt-stage'), vals = {}, picks = {};
     const at = stage && (stage.querySelector('.mkt-launch-form') || stage.querySelector('.mkt-launch-options'));
     if (!at || at.dataset.id !== id) return { vals, picks };
-    stage.querySelectorAll('.mkt-p-in').forEach(el => { if (el.dataset.key && (el.value || !el.matches('.mkt-p-conn'))) vals[el.dataset.key] = el.value; });
+    const page = at.matches('.mkt-launch-options'), own = {};
+    if (page) for (const p of (Recipes.get(id) || {}).params || []) own[p.key] = p.default || '';
+    stage.querySelectorAll('.mkt-p-in').forEach(el => { const key = el.dataset.key; if (key && (el.value || !el.matches('.mkt-p-conn')) && !(page && el.value === own[key])) vals[key] = el.value; });
     stage.querySelectorAll('.mkt-intake').forEach(row => { const sel = row.querySelector('.mkt-intake-opt.sel'); if (row.dataset.dim && sel) picks[row.dataset.dim] = sel.dataset.val || ''; });
     return { vals, picks };
   }

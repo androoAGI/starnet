@@ -54,6 +54,13 @@ function client({ beforePost = async () => {}, onReload = () => {}, cache = new 
     assert.deepEqual(await Promise.all([a.flush({ force: true }), saveLanded(), saveLanded()]), [true, true, true], 'every caller hears that the save landed');
     assert.equal(store.load('agent').workstreams.at(-1).id, 'renamed-again');
     assert.equal(await vm.runInNewContext('(' + landedSrc + ')', { CloudSave: b })(), false, 'a save that stands refused is still reported as refused');
+    // a run that ends while an agent's change is being written queues a newer save: that one goes too, and the change is not called refused
+    { let newer = null, posts = 0; const e = client({ beforePost: async () => { posts++; const next = newer; newer = null; if (next) next(); } });
+      const de = await e.reconcile(null); de.updatedAt = 8; de._saveDirty = true; de.workstreams.push({ id: 'renamed-while-busy' }); e.push(de);
+      newer = () => { de.updatedAt = 9; de.workstreams.push({ id: 'run-ended' }); e.push(de); };
+      assert.equal(await vm.runInNewContext('(' + landedSrc + ')', { CloudSave: e })(), true, 'a newer save queued meanwhile does not make the change "refused"');
+      assert.deepEqual([posts, store.load('agent').workstreams.slice(-2).map(w => w.id)], [2, ['renamed-while-busy', 'run-ended']]);
+      await a.reconcile(null); da.workstreams = structuredClone(store.load('agent').workstreams); }
     let release, reloads = 0, hold = true;
     const c = client({ beforePost: () => hold ? new Promise(resolve => { release = resolve; }) : undefined, onReload: () => reloads++ });
     const dc = await c.reconcile(null); dc.updatedAt = 8; dc._saveDirty = true; c.push(dc);

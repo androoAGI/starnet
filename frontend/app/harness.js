@@ -1457,6 +1457,7 @@ const Harness = (() => {
         readiness: readiness(p), cached: readiness(p).cached,
         reachable: !!(r.ok && j.reachable), catalogAvailable: !!(j && j.catalogAvailable),
         credentialVerified: !!(j && j.credentialVerified), selected,
+        refused: !r.ok,   // by the station itself: its words are never put down to the provider
         // a refused probe (403 origin/host/token) names the refusal, never a blank "check failed" (#62)
         error: r.ok ? String((j && j.error) || '') : keyCheckFailure(r.status, j, text, stationCodeOf(r)).replace('key check', 'provider check')
       };

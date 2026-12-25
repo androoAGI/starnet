@@ -30765,7 +30765,7 @@ async function handleGrowthRatings(req, res) {
   let feedbackMemory = null;
   if (!result.duplicate) {
     const fbPacket = verdictReview.peek(runId);
-    const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (fbPacket && fbPacket.directive && fbPacket.directive.text) || '', lead.title], fbPacket && fbPacket.messages);
+    const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (fbPacket && fbPacket.directive && fbPacket.directive.text) || '', lead.wordless ? '' : lead.title], fbPacket && fbPacket.messages);
     // run: the DESIGN ANCHOR — the record also carries what this run really made (files, palette, fonts, image args, tools)
     feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: canonical.verdict, words: String(body.correction || ''), directive, run: lead });
   }
@@ -30808,7 +30808,7 @@ async function handleGrowthRatingCorrection(req, res) {
     const typed = String(body.source || '') === 'message';
     if (rating && lead && !lead.internal && typed && !FeedbackMemory.looksLikeFeedback(body.text)) feedbackMemory = { stored: false, reason: 'not feedback on the work' };
     else if (rating && lead && !lead.internal) {
-      feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: rating.verdict, words: String(body.text || ''), directive: lead.deliveryPrompt || lead.title || '' });
+      feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: rating.verdict, words: String(body.text || ''), directive: lead.deliveryPrompt || (!lead.wordless && lead.title) || '' });
     }
   } catch (e) { failNote('feedback.correction', e); }
   if (!r.ok) return json(200, { ok: true, held: false, fired: false, reason: r.reason, feedbackMemory });
@@ -30840,7 +30840,7 @@ async function handleTasteKeepStyle(req, res) {
     return json(200, { ok: true, undone: !!out, removed: !!(out && out.removed) });
   }
   const packet = verdictReview.peek(runId);
-  const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (packet && packet.directive && packet.directive.text) || '', lead.title], packet && packet.messages);
+  const directive = FeedbackMemory.directiveFor([lead.deliveryPrompt, (packet && packet.directive && packet.directive.text) || '', lead.wordless ? '' : lead.title], packet && packet.messages);
   const feedbackMemory = await recordFeedbackMemory({ agentId: lead.agentId || 'agent', runId, verdict: 'great', kept: true, directive, run: lead });
   // the crew learned nothing when the store refused the write: never answer ok (both callers then said "the crew
   // learns its style"). Paused learning and an idempotent re-keep stay ok:true; their reason is already shown.

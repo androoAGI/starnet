@@ -144,7 +144,7 @@ A.ok(sidecar.includes("return refuseAtGate(req, res, 'forbidden token');"), 'a s
 A.ok(/if \(apiRefusalsSeen\.has\(sig\) \|\| apiRefusalsSeen\.size >= 64\) return;/.test(sidecar), 'refusal notes are once per cause and bounded');
 
 // ---- Settings shows the reason ----
-A.ok(/const statWhy = [^\n]*health && !health\.credentialVerified\n[^\n]*health\.error \? String\(h\.keyCheckLine \? h\.keyCheckLine\(health\.error\) : health\.error\)/.test(stationui), 'the provider card derives a reason line from the probe');
+A.ok(/const statWhy = [^\n]*health && !health\.credentialVerified\n[^\n]*health\.error \? String\(h\.keyCheckLine && !health\.refused \? h\.keyCheckLine\(health\.error\) : health\.error\)/.test(stationui), 'the provider card derives a reason line from the probe; a refusal by the station itself keeps its own words');
 // org P03: an empty probe error still prints what the probe saw — never a bare NOT VERIFIED / CHECK FAILED
 A.ok(/health\.reachable \? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider'/.test(stationui), 'an empty probe error prints a fallback reason');
 A.ok(/<span class="prov-stat-t">' \+ stat \+ statWhy \+ [^\n]*'<\/span><\/span>'/.test(stationui), 'the reason renders inside the card status, right under the verdict it explains');

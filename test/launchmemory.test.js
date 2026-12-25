@@ -82,4 +82,20 @@ A.ok(/app\/launchmemory\.js/.test(idx), 'launchmemory.js is loaded by index.html
 const appSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
 A.ok(/LaunchMemory\.reset\(\)/.test(appSrc), 'the new-hero reset clears LaunchMemory (no inherited inputs)');
 
+/* ---------- from a task's page to its schedule form: what the page only drew is not what the person typed ---------- */
+{
+  const src = mkt.match(/function typedNow\(id\) \{[\s\S]*?\n  \}/)[0];
+  const el = (key, value, conn) => ({ dataset: { key }, value, matches: s => !!conn && s === '.mkt-p-conn' });
+  const read = (page, fields) => {
+    const at = { dataset: { id: 'trip' }, matches: s => s === (page ? '.mkt-launch-options' : '.mkt-launch-form') };
+    const stage = { querySelector: s => (at.matches(s) ? at : null), querySelectorAll: s => (s === '.mkt-p-in' ? fields : []) };
+    return new Function('root', 'Recipes', src + '\nreturn typedNow("trip").vals;')({ querySelector: () => stage },
+      { get: () => ({ params: [{ key: 'where' }, { key: 'pace', default: 'a good balance' }, { key: 'mail', type: 'connector' }] }) });
+  };
+  A.eq(read(true, [el('where', ''), el('pace', 'a good balance'), el('mail', '', true)]), {}, 'an untouched page: the last inputs and a suggestion\'s values still fill the form');
+  A.eq(read(true, [el('where', 'Lisbon'), el('pace', 'slow')]), { where: 'Lisbon', pace: 'slow' }, 'what was typed on the page goes along');
+  A.eq(read(true, [el('where', ''), el('pace', '')]), { pace: '' }, 'a default the person took out stays out');
+  A.eq(read(false, [el('where', ''), el('pace', 'a good balance')]), { where: '', pace: 'a good balance' }, 'the form itself showed the last inputs already: there an emptied field stays empty');
+}
+
 A.report('launchmemory');
