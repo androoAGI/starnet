@@ -2192,7 +2192,7 @@ const WorkflowsWindow = (() => {
     }
     else if (l.route) main = recordsHTML(l);
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
-    return workBar(l.name, (riding || !repeats(l) ? '' : '<span' + (l.ready.ready ? '' : ' class="ws-warn"') + '>' + (l.ready.ready ? 'Ready to run' : 'Needs setup') + '</span>')
+    return workBar(l.name, (riding || !repeats(l) || l.ready.ready ? '' : '<span class="ws-warn">Needs setup</span>')
       + (riding ? '' : locate) + edit)
       + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '') + main;
   }
