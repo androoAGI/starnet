@@ -457,6 +457,7 @@ test/routine-access.http.test.js
 test/routine-refused.http.test.js
 test/once-cut-short.http.test.js
 test/limits-lost.http.test.js
+test/switch-damage.http.test.js
 test/once-cut-chat.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js

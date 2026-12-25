@@ -325,7 +325,8 @@
         if (j && j.halted) {
           gateEl.innerHTML = '<div class="brief-block" style="border-left-color:var(--bad);margin-bottom:8px">' +
             '<div class="brief-k" style="color:var(--bad)">✕ GOALS ARE STOPPED (E-STOP)</div>' +
-            '<div class="brief-v">Your goals are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.' +
+            '<div class="brief-v">' + (j.haltUnread ? 'The saved E-STOP was damaged and could not be read, so StarNet stays stopped. Your goals are saved but <b>will not run</b> until you resume them.'
+              : 'Your goals are saved but <b>will not run</b> — an emergency stop is engaged and it survives a restart.') +
             '<div style="margin-top:8px"><button class="bb xs" id="lp-unhalt">▶ RESUME GOALS</button></div></div></div>';
           const ub = gateEl.querySelector('#lp-unhalt');
           if (ub) ub.addEventListener('click', async () => {
