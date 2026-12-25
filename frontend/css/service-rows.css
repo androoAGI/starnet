@@ -114,13 +114,16 @@
 @container services (max-width: 560px) {
   #terms #cc-list .cc-head { flex: 1 1 auto; min-width: min-content; }
   #terms #cc-list .cc-head + .cc-brief:not(.cc-warning) { display: none; }
-  #terms #cc-list .cc-warning { flex: 0 1 100px; min-width: 52px; }
+  #terms #cc-list .cc-warning { flex: 0 1 100px; }
 }
-@container services (max-width: 390px) {
-  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+@container services (max-width: 435px) {
   #terms #cc-list .cc-details > summary { flex-wrap: wrap; row-gap: 3px; }
   #terms #cc-list .cc-head { flex-basis: 75%; }
   #terms #cc-list .cc-warning { flex-basis: 100%; }
+}
+/* the key goes under the name only where it has no room beside it */
+@container services (max-width: 390px) {
+  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
   #terms #cc-list .cc-acts > button { flex-grow: 1; }
 }
 
