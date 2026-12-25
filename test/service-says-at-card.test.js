@@ -18,10 +18,15 @@ const CARDS = ['exa', 'notion'].map(id => '<div class="cc-card" data-id="' + id 
   vm.runInContext(A.fnBody(src, 'function connectWhy(') + '\n' + between('const ccSaid = new Map();', '    let ccCache = [];') + A.fnBody(src, 'async function ccInstall(') + '\n' + A.fnBody(src, 'async function ccSignIn(') + '\n' + A.fnBody(src, 'function ccCancelSignIn(')
     + '\nthis.rig = { said: ccSaid, paint: ccSayPaint, add: ccInstall, sign: ccSignIn, cancel: ccCancelSignIn };', ctx);
 
-  answer = { ok: true, status: 200, j: { status: { state: 'error', detail: 'saved, but not connected - fetch failed' } } }; await ctx.rig.add('exa');
+  // the station's own answer for a saved service that does not connect (routes/connectors-spotify.js): 200 {ok:false, saved:true}
+  const saved = why => ({ ok: false, status: 200, j: { ok: false, saved: true, connected: false, status: { state: 'error', detail: why }, error: 'saved, but not connected — ' + why } });
+  answer = saved('the key was refused'); await ctx.rig.add('exa'); A.eq(said('exa'), '✕ saved, but not connected — the key was refused', 'what the service itself answered stays as it is');
+  answer = saved('connector request failed: fetch failed [ENETUNREACH]'); await ctx.rig.add('exa');
   A.eq([said('exa'), said('notion'), foot.textContent], ['✕ Exa could not be reached. Check your internet connection, then press RELOAD in CONNECTED.', '', ''], 'a failed + ADD is said on its card, after the list was read again too');
   answer = { ok: false, status: 502, j: { error: 'no internet' } }; await ctx.rig.sign('notion');
   A.eq([said('notion'), foot.textContent], ['✕ no internet', ''], 'a failed sign-in as well'); A.ok(/could not be reached/.test(said('exa')), 'and each card keeps its own words');
+  answer = { ok: false, status: 502, j: { error: 'protected-resource metadata failed: fetch failed' } }; await ctx.rig.sign('notion');
+  A.eq(said('notion'), '✕ Notion could not be reached. Check your internet connection, then try the sign-in again.', 'and says it plainly when nothing was reached');
   ctx.rig.cancel('notion'); A.ok(/^sign-in for Notion cancelled/.test(said('notion')), 'a cancelled one says so there');
   answer = { ok: true, status: 200, j: { status: { state: 'up', toolCount: 3 } } }; await ctx.rig.add('exa');
   A.ok(/^✓ Exa connected/.test(said('exa')) && document.querySelector('.cc-card[data-id="exa"] .cc-said').classList.contains('ok'), 'the next press replaces them, in the colour of a success');

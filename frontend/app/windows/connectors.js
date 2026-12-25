@@ -1362,12 +1362,12 @@
           // browser flow as catalog connectors; the poll waits for oauthAuthorized before treating that 401 as final.
           await ccSignIn(id, msgEl, label || id);
           if (ccPending.has(id)) resetForm();
-        } else if (!r.ok) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
+        } else if (!r.ok && !j.saved) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
         else if (j.status && j.status.state === 'up') {
           msgEl.classList.add('ok'); msgEl.textContent = '✓ connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
           notify((label || id) + (editing ? ' saved' : ' connected'), 'good');
           resetForm();
-        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + connectWhy(label || id, j.status && j.status.detail, 'press RELOAD'); sfx('bad'); }
+        } else { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + connectWhy(label || id, j.error || (j.status && j.status.detail), 'check its address and press RELOAD'); sfx('bad'); }
       } catch (e) { msgEl.classList.remove('ok'); msgEl.textContent = '✕ ' + ((e && e.message) || 'the station did not answer'); sfx('bad'); }
       refresh();
     });
@@ -1730,11 +1730,11 @@
       try {
         const r = await Harness.api.post('/api/connectors', payload, CONNECT_WAIT);
         const j = r.j || {};
-        if (!r.ok) { out.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }
+        if (!r.ok && !j.saved) { out.textContent = '✕ ' + Harness.api.why(r); sfx('bad'); }   // saved but not connected = 200 {ok:false, saved:true}
         else if (j.status && j.status.state === 'up') {
           out.classList.add('ok'); out.textContent = '✓ ' + e.name + ' connected — ' + (j.status.toolCount || 0) + ' tool(s) available'; sfx('click');
           notify(e.name + ' connected', 'good');
-        } else { out.textContent = '✕ ' + connectWhy(e.name, j.status && j.status.detail, 'press RELOAD in CONNECTED'); sfx('bad'); }
+        } else { out.textContent = '✕ ' + connectWhy(e.name, j.error || (j.status && j.status.detail), 'press RELOAD in CONNECTED'); sfx('bad'); }
       } catch (err) { out.textContent = '✕ ' + ((err && err.message) || 'the station did not answer'); sfx('bad'); }
       ccRefresh();   // reflect the new installed state on the cards
       refresh();     // and repaint the MCP CONNECTORS list (same underlying connector set)
@@ -1797,7 +1797,7 @@
         // the CANCEL key's abort rides the request (Harness.api honours the signal); a refusal is said in the station's words
         const startRes = await Harness.api.post('/api/connectors/oauth/start', { id: id, attemptId: attemptId }, { signal: controller.signal, timeoutMs: 120000 });
         const j = startRes.j || {};
-        if (!startRes.ok || !j.url) { out.textContent = '✕ ' + (startRes.ok ? 'could not start sign-in' : Harness.api.why(startRes)); sfx('bad'); ccPending.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); return; }
+        if (!startRes.ok || !j.url) { out.textContent = '✕ ' + (startRes.ok ? 'could not start sign-in' : connectWhy(label, Harness.api.why(startRes), 'try the sign-in again')); sfx('bad'); ccPending.delete(id); ccAttempts.delete(id); ccResetSignBtn(id); return; }
         url = j.url;
         if (j.deviceFlow) device = j;
       } catch (err) {

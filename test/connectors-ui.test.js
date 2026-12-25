@@ -406,7 +406,7 @@ function fakeStack(tools) {
         Harness: { api: { post: (p, b) => { posts.push(p + ' ' + b.id); return answer(); }, why: r => String(r.j.error).trim().replace(/\.\s*$/, '') } }
       };
       vm.runInNewContext('const rowMsgs = new Map();\n' + A.fnBody(station, 'function rowSay(') + '\n' + A.fnBody(station, 'function startRowSignIn(') + '\n' +
-        A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
+        A.fnBody(station, 'function connectWhy(') + '\n' + A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
       return Object.assign(ctx.rig, { posts, ctx });
     };
     const tick = () => new Promise(r => setImmediate(r));
