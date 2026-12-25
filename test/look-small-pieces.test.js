@@ -31,6 +31,13 @@ const vector = css('vector.css');
   A.match(read('frontend/index.html'), /<button id="crew-show"[^>]*aria-label="Show the crew rail"/, 'the same words for a screen reader');
 }
 
+{ // PURPOSE on BRIEF: its head plate reaches the edges of its card, no further; the tier badges keep air inside their ring
+  const easy = css('easy-dossier.css'), pad = /padding: (\d+)px (\d+)px/.exec(one(easy, /\.ag-mission\s*$/, 'the PURPOSE card')), out = /margin: -(\d+)px -(\d+)px/.exec(one(easy, /\.ag-mission > \.ag-mission-lbl\s*$/, 'its head plate'));
+  A.deepEqual([out[1], out[2]], [pad[1], pad[2]], 'the plate is pulled out by the card\'s own padding');
+  const badge = /& \.bp-box \{([^}]*)\}/.exec(css('quests.css'))[1];
+  A.ok(+/padding: 0 (\d+)px/.exec(badge)[1] >= 4, 'T 01 does not touch the ring around it');
+}
+
 { // the pinned foot of the custom class form covers what scrolls under it, and the field with the keyboard is never there
   const market = css('marketplace.css'), foot = one(market, /\.mkt-class-editor \.mkt-save-acts\s*$/, 'the foot of the class form');
   A.ok(/position: sticky/.test(foot) && /background: linear-gradient\(var\(--panel\), var\(--panel\)\), var\(--bg\);/.test(foot), 'the theme\'s see-through panel colour lies on its solid ground');

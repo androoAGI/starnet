@@ -606,7 +606,7 @@ body #screen-game #chat-panel :is(#chat-log, #gc-log) .qd-comms-next button:disa
     border-radius: 8px; border: 1px solid var(--quest-edge); background: rgba(var(--ph-rgb),.04);
   }
   & .bp-box {
-    min-width: 0; height: auto; padding: 0; border: none; background: none; letter-spacing: 1px;
+    min-width: 0; height: auto; padding: 0 6px; border: none; background: none; letter-spacing: 1px;
     color: var(--quest-sub); text-shadow: none; font-size: 18px;
   }
   & :is(.bp-node-title,.bp-node-frame,.bp-here,.bp-need,.bp-got,.bp-claim) {
