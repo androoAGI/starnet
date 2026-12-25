@@ -164,6 +164,8 @@ function makeApps(deps) {
     try { return new Set((await fsp.readFile(usedFile, 'utf8')).split('\n').filter(Boolean)); }
     catch (e) { if (e && e.code === 'ENOENT') return new Set(); throw e; }
   }
+  // two apps deleted at once: one after the other, or the later list would miss the earlier id (no app can have this key as its id)
+  const markUsed = (id) => appWrites.run('.deleted-ids', async () => writeAtomicAsync({ fsp, path: P }, usedFile, [...(await usedIds()).add(id)].join('\n') + '\n'));
   async function create(spec) {
     const name = plain(spec && spec.name, 60);
     if (!name) throw new Error('give the app a name');
@@ -197,7 +199,7 @@ function makeApps(deps) {
     const { meta } = await need(id);
     const { left } = await stopAll(id, meta);
     if (left) throw new Error('The app was not deleted. ' + left);
-    await fsp.appendFile(usedFile, id + '\n');   // first: a delete cut short here leaves the app, and at worst an id that is not used again
+    await markUsed(id);   // first: a delete cut short here leaves the app, and at worst an id that is not used again
     await fsp.rm(appDir(id), { recursive: true, force: true });
     try { await store.op(id, 'clear'); } catch (e) { note('apps.remove-data', e); }
     dirty(id);

@@ -80,6 +80,10 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
       await one.remove(next.id);
       A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-3', 'and so on, for every deleted one');
       A.eq((await one.list()).map(x => x.id), ['lime-list-3'], 'the list shows only what exists');
+      const pair = await Promise.all(['Red', 'Blue', 'Green'].map(name => one.create({ name })));
+      await Promise.all(pair.map(x => one.remove(x.id)));
+      const remembered = (await fsp.readFile(path.join(own, '.deleted-ids'), 'utf8')).split('\n');
+      A.eq(['red', 'blue', 'green'].filter(id => !remembered.includes(id)), [], 'apps deleted at the same moment are all remembered');
       await fsp.appendFile(path.join(own, '.deleted-ids'), Array.from({ length: 400 }, (_, i) => 'lime-list-' + (i + 4)).join('\n') + '\n');
       A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-404', 'a name deleted hundreds of times can still be used');
     }
