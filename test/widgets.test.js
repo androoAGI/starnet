@@ -180,4 +180,32 @@ A.eq(emptyConfigured.updatedAt, 0, 'a definition does not invent a report timest
 A.eq(emptyConfigured.sourceUrl, null, 'unsafe source links never reach the UI');
 A.eq(emptyConfigured.sourceState, 'disabled', 'disconnected app state survives the read boundary');
 A.eq(emptyConfigured.error, 'Could not read app', 'source errors stay available to the detail view');
-A.report('widgets.test');
+/* ============================ a widget made here, on the rail, before and without a reading (12-24, st-custom-7 and 8) ============================ */
+(async () => {
+  const { page } = require('./helpers/page-dom.js');
+  const doc = global.document = page('<div id="screen-game" class="active"><div id="host"></div></div>').document, slug = 'w-11f7c388be2f4524a5ef';
+  const saved = { id: slug, label: 'Tasks due', value: null, updatedAt: 0, config: { source: { kind: 'station', id: 'starnet', label: 'StarNet' }, request: 'x', display: 'metric', version: 1 } };
+  const words = id => { const el = Widgets._makeWidget('feed:' + id); doc.querySelector('#host').appendChild(el); return ['.wg-lbl', '.wg-srctext', '.wg-sub'].map(q => el.querySelector(q).textContent); };
+  Widgets._setFeed([]); Widgets._pollFail.feed = false;
+  A.eq(words(slug), ['Loading…', 'reading…', ''], 'before the station answered it says Loading, never the number it is filed under');
+  A.eq(words('btc-price')[0], 'BTC-PRICE', 'a name an agent chose is still its name');
+  Widgets._setFeed([saved]);
+  A.eq(words(slug), ['Tasks due', 'StarNet · no reading yet', ''], 'no reading yet stands once');
+  // the library: a key that goes away with its list hands the keyboard to the search box, so Escape still closes it (st-system-4)
+  global.window = { innerWidth: 1440, innerHeight: 900, addEventListener() {}, removeEventListener() {} };
+  const pinned = Widgets._makeWidget('feed:' + slug); doc.querySelector('#host').appendChild(pinned); pinned.querySelector('.wg-open').click();
+  const back = [...doc.querySelectorAll('.wg-library button')].find(b => /Your widgets/.test(b.textContent) && /←/.test(b.textContent));
+  back.focus(); back.click();
+  A.ok(doc.activeElement === doc.querySelector('.wg-library-search'), 'back in the list the keyboard is in the search box');
+  doc.querySelector('.wg-library-close').click();
+  A.ok(!doc.querySelector('.wg-library'), 'and the library shuts');
+  delete global.window;
+  Widgets._pollFail.feed = true;
+  A.eq(words(slug)[1], 'offline · StarNet · no reading yet', 'offline comes first, so a long line cannot cut it off');
+  Widgets._setFeed([]);
+  global.U = { timeoutSignal: () => undefined }; global.fetch = async () => ({ ok: true, json: async () => ({ widgets: [] }) });
+  await Widgets._pollFeed();
+  A.eq(words(slug), ['Widget not found', 'no signal', ''], 'and only after the station answered without it is it not found');
+  delete global.document; delete global.fetch; delete global.U;
+  A.report('widgets.test');
+})().catch(e => { console.error(e); process.exit(1); });
