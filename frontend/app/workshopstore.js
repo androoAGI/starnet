@@ -200,6 +200,7 @@ const WorkshopStore = (() => {
     if (state.seen.indexOf(runId) === -1) { state.seen.push(runId); if (state.seen.length > 200) state.seen = state.seen.slice(-200); }
     save();
     const body = { agentId: agentId || 'agent', runId: runId, decision: decision };
+    deciding.add(String(runId));   // its own card says the outcome, from the station's answer
     if (decision === 'keep' && destPath) body.destPath = destPath;   // absent → the sidecar lands it in the default deliverables folder (or applies a patch deliverable to a branch)
     try {
       const r = await fetch('/api/workshop/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -218,6 +219,21 @@ const WorkshopStore = (() => {
       }
       return { ok: false, error: (j && j.error) || 'could not save your decision' };
     } catch (_) { return { ok: false, error: 'decision failed to reach the station' }; }
+    finally { deciding.delete(String(runId)); }
+  }
+
+  /* DECIDED ANYWHERE, DECIDED HERE (0.17.0, by hand): kept in Files & reviews, the build's card in the chat beside it still offered DISCARD,
+     and that wrote off files that were there. The open card follows the station's word, whoever pressed. */
+  const deciding = new Set(), decidedRuns = new Set();
+  function onDecided(p) {
+    const runId = String((p && p.runId) || '');
+    if (!runId || (p.decision !== 'keep' && p.decision !== 'discard')) return;
+    decidedRuns.add(runId);
+    if (deciding.has(runId) || typeof document === 'undefined') return;
+    const card = Array.from(document.querySelectorAll('.workshop-return')).find(c => c.getAttribute('data-wsrun') === runId);
+    if (!card || !card.decided) return;
+    if (p.decision === 'discard') card.decided('Discarded — this idea won’t be rebuilt or re-proposed.', true);
+    else card.decided(p.branch ? 'Applied — committed on branch ' + p.branch + (p.root ? ' in ' + p.root : '') + '.' : 'Kept — files saved to ' + (p.destPath || 'your StarNet deliverables folder') + '.', false, p.destPath || '');
   }
 
   /* IMPLEMENT-AS-BUILD (2026-08-14) — POST /api/workshop/implement and run what a PLAN deliverable describes.
@@ -405,7 +421,9 @@ const WorkshopStore = (() => {
     const runId = String(m.runId);
     if (state.seen.indexOf(runId) === -1) { state.seen.push(runId); if (state.seen.length > 200) state.seen = state.seen.slice(-200); save(); }
     const aid = m.agentId || 'agent';
+    decidedRuns.delete(runId);   // the station lists it as waiting (again, after an undone keep)
     Chat.workshopReturn(m, {
+      decided: () => decidedRuns.has(runId),                     // a card that had to wait for its turn is not drawn after the decision
       sessionId: sessionIdOf(runId),                             // the card belongs to THIS session only
       readFile: readFile,
       desktopDefault: desktopDefault(),
@@ -614,6 +632,7 @@ const WorkshopStore = (() => {
     if (!wired && typeof U !== 'undefined' && U.bus) {
       wired = true;
       U.bus.on('workshop.built', p => { try { onBuilt(p); } catch (_) {} });
+      U.bus.on('workshop.decided', p => { try { onDecided(p); } catch (_) {} });
     }
     if (opts.enabled !== false) setTimeout(() => { if (deps.agents) agentIds().forEach(awayOf); maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
   }

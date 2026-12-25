@@ -286,6 +286,8 @@ function makeWorkshopDeliverablesRoutes(deps) {
       return json(200, { ok: true, decision: 'later' });
     }
     if (decision === 'discard') {
+      // kept already (a keep retires the item; an undone keep brings it back): its copied files are the Commander's, so nothing is written off
+      if (!item && deliverableStore.list().some(r => r.id === 'workshop:' + agentId + ':' + runId && r.status === 'kept')) return json(409, { ok: false, error: 'it was kept, so its files stay in the folder they were put in' });
       const discardMan = await validateWorkshopManifest(agentId, runId);
       try { await deliverableStore.record(lifecycleRow('discarded', agentId, runId, item, discardMan), now()); }
       catch (_) { return json(500, { ok: false, error: 'could not record the discard, so no files were removed' }); }
