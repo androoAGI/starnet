@@ -2033,7 +2033,7 @@ const Chat = (() => {
   function continuityDiagnostics() { return continuityEvents.map(e => ({ ...e })); }
   function loadServerHistory(ws, loadToken, timeoutMs, opts) {
     if (!ws || !ws.id) return Promise.resolve(false);
-    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false, keepView: !!(opts && opts.keepView), foreign: !!(opts && opts.foreign) };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
+    const read = { history: ws.history, ref: ws.historyRef || null, promise: null, timeoutMs: timeoutMs > 0 ? timeoutMs : 0, retryable: false, serverFailed: false, keepView: !!(opts && opts.keepView) };   // 0 = the open-time 8 s window; ref: the packed form this read starts from (a clear or an undo changes it)
     historyLoads.set(ws, read);
     noteContinuity(ws, 'history-loading');
     read.promise = reconcileServerHistory(ws, loadToken, read);
@@ -2300,7 +2300,7 @@ const Chat = (() => {
       pinLoadedHistoryAfterLayout(loadToken);
     };
     noteContinuity(ws, reachable ? 'history-loaded' : 'history-unavailable');
-    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the station did not answer the read, but the rows it named are back: show them
+    if (!reachable && !cronSession) { if (readBack) { read.repaint = true; paint(); } return false; }   // the rows it named are back: show them
     if (reachable) { stationModes = identity && identity.v === 2 && identity.modes ? identity.modes : { window: 'legacy' }; stationCaps = HistoryFit.capsOf(identity); }
     const out = await TurnMerge.reconcile(ws.history, { stream: ws.id, turns, identity }, {
       getLocal: () => ws.history,
@@ -2311,8 +2311,7 @@ const Chat = (() => {
     const merged = out.rows;
     const next = placeSteerNotes(merged);
     // SEAL what the page now holds of this read (save v7): the station returned these turns, so its next save may name the rows it
-    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Only rows the merged
-    // history holds are kept; a row the cap dropped needs none. Before the early return and the persist below, so that save packs.
+    // still has exactly as returned instead of repeating them (Workstreams.serialize packs against the seals). Before the early return and the persist below, so that save packs.
     if (reachable && typeof Workstreams !== 'undefined' && Workstreams.sealTurns) {
       const held = new Set(next.filter(m => m && Number.isSafeInteger(m.rowId) && m.rowId > 0).map(m => m.rowId));
       Workstreams.sealTurns(ws.id, turns.filter(t => t && held.has(t.rowId)));
@@ -2327,11 +2326,11 @@ const Chat = (() => {
         ? '⚠ output has not arrived yet — StarNet will retry automatically when this chat opens'
         : '⚠ couldn\'t load the output yet — StarNet will retry automatically when this chat opens'
     });
-    read.ready = reachable;   // The promise outlives the read.
+    read.ready = reachable;
     const prevHist = ws.history || [];
     if (!readBack && JSON.stringify(next) === JSON.stringify(prevHist)) { if (setAside) noteSetAside(ws, loadToken, setAside); return reachable; }
     const appendOnly = !readBack && !asked() && (typeof revealKey === 'undefined' || !revealKey) && !read.keepView && prevHist.length > 0 && next.length > prevHist.length && log && log.children && log.children.length > 0 && activeWs && activeWs.id === ws.id && typeof historyPinSeq !== 'undefined' && historyPinSeq === loadToken && typeof Channels !== 'undefined' && !Channels.isBusy(ws.id) && typeof renderHistory === 'function' && typeof syncStatus === 'function' && typeof pinLoadedHistoryAfterLayout === 'function' && JSON.stringify(next.slice(0, prevHist.length)) === JSON.stringify(prevHist);
-    const drawn = new Set(read.foreign ? prevHist.filter(m => m && m.role === 'assistant' && m.sourceRunId && !m.rowId && next.some(n => n && n.role === 'assistant' && n.sourceRunId === m.sourceRunId && String(n.content || '').trim() && String(m.content).trim().endsWith(String(n.content).trim()))).map(m => m.sourceRunId) : []), others = rows => JSON.stringify(rows.filter(m => m && (m.role === 'user' || !drawn.has(m.sourceRunId))).map(m => [m.role, m.content])), own = drawn.size > 0 && !readBack && others(next) === others(prevHist);   // a quiet refresh that found only this page's own finished runs: they stand on screen, steps and answered question included, and are not drawn again
+    const own = read.keepView && !readBack && TurnMerge.ownOnly(prevHist, next);   // only runs of this page: they stand as drawn, steps too
     ws.history = next; read.repaint = !own; try { if (typeof App !== 'undefined' && App.persist) App.persist(); } catch (_) {}
     if (appendOnly) { renderHistory(next.slice(prevHist.length)); syncStatus(); read.repaint = false; pinLoadedHistoryAfterLayout(loadToken); } else if (!own) paint(); if (setAside) noteSetAside(ws, loadToken, setAside);   // after the repaint
     return reachable;
@@ -2539,7 +2538,7 @@ const Chat = (() => {
     }
     foreignRefresh.delete(ws.id);
     noteContinuity(ws, 'history-foreign-refresh');
-    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true, foreign: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
+    try { Promise.resolve(loadServerHistory(ws, historyPinSeq, 0, { keepView: true })).catch(() => false).then(() => { if (isActiveWs(ws)) restoreTaskQuestion(ws); }); } catch (_) { /* a failed read changes nothing: the next open merges */ }
   }
   /* THE READER STAYS PUT through a repaint (the clamp rule: hold room BEFORE the shrink). Clearing the transcript makes it shorter, and
      any layout read in that moment clamps the scroll offset; so the transcript's whole height is held as bottom padding first, the

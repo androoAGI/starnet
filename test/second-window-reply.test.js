@@ -116,6 +116,11 @@ const { open } = require('./helpers/chat-rig.js');
     A.eq(p.log().split('Fresh every morning').length - 1, 1, 'what another window did in this chat is still shown here, once');
     A.ok(p.log().indexOf('The flyer is planned.') < p.log().indexOf('and a title'), 'under the finished job');
   }
+  { // what counts as nothing new: a run of this page whose words the station holds, and nothing else
+    const T = p => p.get('TurnMerge').ownOnly, p = await open(), u = (content, rowId, run) => ({ role: 'user', content, rowId, sourceRunId: run }), a = (content, rowId, run) => ({ role: 'assistant', content, rowId, sourceRunId: run });
+    const shown = [u('one', 1, 'r0'), a('first', 2, 'r0'), u('two', 3, 'r1'), a('done', undefined, 'r1')], read = [u('one', 1, 'r0'), a('first', 2, 'r0'), u('two', 3, 'r1'), a('I look', 4, 'r1'), a('done', 5, 'r1')];
+    A.eq([T(p)(shown, read), T(p)(shown, read.slice(2)), T(p)(shown, read.concat(a('from elsewhere', 6, 'r2'))), T(p)(shown, read.slice(0, 4).concat(a('other words', 5, 'r1')))], [true, false, false, false], 'an undo elsewhere, a reply from elsewhere and a reply that ended in other words are all drawn');
+  }
   { // the page opened slowly and the module that follows other windows was never started
     const p = await worked({ uninit: true }, async w => { await tick(w); }), n = reads(p); await tick(p); await p.quiet();
     A.eq([p.stands(), reads(p) - n], [true, 0], 'a run of this window is its own even when StarNet opened slowly');
