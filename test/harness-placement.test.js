@@ -10,7 +10,7 @@ const source = harness.slice(start, harness.indexOf('\n  }\n', start) + 4);
   let captured;
   // chat() runs alone here, so every Harness-scope name it reads is supplied: DESKTOP is true, so it reads the endpoint
   // hand-over slot too (null = no hand-over in flight, so the run must not wait on one). chat() turns ANY throw before the
-  // POST into "cannot reach", so a missing name would look like the expected refusal: the capture is checked every round.
+  // POST into "Cannot reach", so a missing name would look like the expected refusal: the capture is checked every round.
   const chat = vm.runInNewContext('(' + source + ')', {
     getModel: () => 'qwen3:14b', getProv: () => 'ollama', getKey: () => '', getReasoningEffort: () => '',
     providerNeedsKey: () => false, getBaseUrl: () => '', DESKTOP: true, DEVMODE: false,
@@ -20,7 +20,7 @@ const source = harness.slice(start, harness.indexOf('\n  }\n', start) + 4);
   });
   for (const input of [{ placed: [] }, { placed: ['cabinet'] }, {}, { workbench: true }]) {
     captured = undefined;
-    await assert.rejects(chat({ agentId: 'agent', isTask: true, messages: [], ...input }), /cannot reach/);
+    await assert.rejects(chat({ agentId: 'agent', isTask: true, messages: [], ...input }), /Cannot reach/);
     assert.ok(captured && typeof captured === 'object', 'the run reached its /api/run POST (' + JSON.stringify(input) + ')');
     assert.equal(Object.hasOwn(captured, 'placed'), Object.hasOwn(input, 'placed'));
     if (input.placed) assert.deepEqual(captured.placed, input.placed);
@@ -35,7 +35,7 @@ const source = harness.slice(start, harness.indexOf('\n  }\n', start) + 4);
       endpointHandOver: null, endpointHandOverSettled: async () => {}, readScoped: () => '', LS: {},
       fetch: async (url, opts) => { captured = JSON.parse(opts.body); throw new Error('stop after capture'); }
     });
-    await assert.rejects(page({ agentId: 'agent', messages: [] }), has ? /cannot reach/ : /no API key set/, has ? 'the station holds the key: the run is sent' : 'nobody holds a key: said before anything is sent');
+    await assert.rejects(page({ agentId: 'agent', messages: [] }), has ? /Cannot reach/ : /no API key set/, has ? 'the station holds the key: the run is sent' : 'nobody holds a key: said before anything is sent');
     assert.equal(!!captured, has); if (has) assert.ok(!captured.key, 'no key is made up');
   }
   console.log('harness-placement: OK (explicit empty, populated, omitted and legacy workbench requests)');
