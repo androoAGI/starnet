@@ -57,6 +57,16 @@ A.ok(/\['active', 'IN PROGRESS'\]/.test(ui) && /running \+ ' RUNNING'/.test(ui) 
   go(); go();
   A.eq(set, [null], 'a view of the whole station from before is left alone');
 }
+{
+  // (12-25) one Esc in the full view left it AND stepped back to ALL ROOMS; it does one thing now, as the EXIT key does
+  const vm = require('vm'), rooms = [], here = new Set(['#screen-game.cinema']); let press;
+  const ctx = vm.createContext({ activeRoom: 'r1', setRoom: id => rooms.push(id), document: { addEventListener: (t, f) => { press = f; }, querySelector: s => here.has(s) ? {} : null, activeElement: null } });
+  vm.runInContext(A.fnBody(read('frontend/app/roomscope.js'), 'function wireEscapeReset()') + '\nwireEscapeReset();', ctx);
+  const esc = () => { press({ key: 'Escape' }); return rooms.length; };
+  A.eq(esc(), 0, 'Esc in the full view keeps the room');
+  here.clear();
+  A.eq([esc(), rooms[0]], [1, null], 'the next Esc steps back to ALL ROOMS');
+}
 A.ok(/e\.key === 'Escape'[\s\S]{0,180}cinema/.test(warroom),
   'PL-16: Escape exits Cinema without toggling it on');
 
