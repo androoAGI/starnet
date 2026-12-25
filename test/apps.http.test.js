@@ -9,12 +9,30 @@
      - POST /api/apps/schedule makes the app's own routine; a second SAVE edits that same routine in place;
        "off" removes it; already off changes nothing;
      - a busy store of schedules (its real lock, held by this test): Off, a change and Delete say what holds, and work later;
-     - rename and delete; a deleted app's routine is gone too. */
+     - rename and delete; a deleted app's routine is gone too;
+     - BUILD and CHANGE: the chat shows the person's own words, and the model is still sent how an app is built (0.17.0: fifteen
+       lines of instructions stood in COMMS under their name). The words are the ones the real apps.js sends. */
 'use strict';
 const A = require('./_assert.js');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
+const { appsPage } = require('./helpers/apps-page.js');
+const { runContextOf, lastUserWords } = require('./helpers/host-notes.js');
+
+/* a model on this computer that answers "ok" and keeps what it was sent */
+async function model() {
+  const seen = [], server = http.createServer(async (req, res) => {
+    let raw = ''; for await (const c of req) raw += c;
+    if (req.method === 'GET' || !raw) return res.end(JSON.stringify({ data: [{ id: 'fixture-model', context_length: 200000 }] }));
+    seen.push(JSON.parse(raw));
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end('data: ' + JSON.stringify({ choices: [{ delta: { content: 'ok' } }] }) + '\n\ndata: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 9, completion_tokens: 1, total_tokens: 10 } }) + '\n\ndata: [DONE]\n\n');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { seen, server, base: 'http://127.0.0.1:' + server.address().port + '/v1' };
+}
 
 (async () => {
   const fx = SidecarFixture.create({ prefix: 'sk-apps-http-' });
@@ -111,6 +129,39 @@ const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
     const run = await fx.json('POST', '/api/cron/run', { id: lostJob, detach: true });
     A.ok(run.status === 409 && /app was deleted/.test(run.body.error), 'the refresh of a deleted app is refused before a run exists: ' + JSON.stringify(run.body));
     A.eq((await fx.json('POST', '/api/apps', { name: 'Lost' })).body.app.schedule, null, 'and a new app of that name does not inherit it');
+    // BUILD and CHANGE, from the words of the real page to the request the model gets
+    const m = await model();
+    try {
+      const ask = async (messages) => {
+        const from = m.seen.length;
+        const r = await fx.request('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'custom', baseUrl: m.base, key: 'k', model: 'fixture-model', agentId: 'agent', isTask: true, system: 'You are ULTRON.', messages }) });
+        await r.text();
+        const req = m.seen.slice(from).find((b) => (b.tools || []).length && lastUserWords(b.messages).trim() === messages[messages.length - 1].content);
+        return { words: req ? lastUserWords(req.messages).trim() : 'NOT SENT', note: req ? runContextOf(req.messages) : '' };
+      };
+      const user = (content) => ({ role: 'user', content }), HOW = [/tool\.search "app"/, /app\.read/, /write index\.html with app\.write/, /app\.check/, /EXACTLY|exactly what/, /match the station/,
+        /app\.schedule it FIRST \(before any web research\)/, /REAL content now with app\.publish/, /keep what they enter/, /keep what already works/, /in a sentence what it does/, /Today is /];
+      const misses = (note, id) => HOW.concat(new RegExp('app id: ' + id + '\\)')).filter((x) => !x.test(note)).map(String);
+      await fx.json('POST', '/api/apps', { name: 'Tide "Board"', description: 'show the tides' });
+      const page = appsPage({ apps: (await fx.json('GET', '/api/apps')).body.apps }); await page.ui.load();
+      const app = page.ui.list().find((a) => a.name === 'Tide "Board"');
+      A.ok(page.ui.change(app.id, 'show the tides').ok, 'BUILD is sent');
+      A.eq(page.sent[0], 'Build my new StarNet app "Tide "Board"".\n\nshow the tides', 'the chat gets what the person asked for, and nothing else');
+      const built = await ask([user(page.sent[0])]);
+      A.eq([built.words, misses(built.note, app.id)], [page.sent[0], []], 'the model is sent every instruction, the id and the date in the note of the run');
+      app.builtAt = 1; page.ui.change(app.id, 'make it blue');
+      const later = [user(page.sent[0]), { role: 'assistant', content: 'It shows the tides.' }, user(page.sent[1])];
+      A.eq(page.sent[1], 'Change my StarNet app "Tide "Board"": make it blue', 'CHANGE says what the person typed');
+      A.eq(misses((await ask(later)).note, app.id), [], 'a change is sent the instructions too');
+      A.eq(misses((await ask(later.concat({ role: 'assistant', content: 'Done.' }, user('make the letters bigger')))).note, app.id), [], 'and so is a later message of the same chat, as when they stood in the first one');
+      await fx.json('POST', '/api/apps/rename', { id: app.id, name: 'Sea' });
+      A.eq(misses((await ask(later)).note, app.id), [], 'and after a rename');
+      const twin = (await fx.json('POST', '/api/apps', { name: 'Sea' })).body.app;
+      const two = appsPage({ apps: (await fx.json('GET', '/api/apps')).body.apps }); await two.ui.load(); two.ui.change(twin.id, 'show ships');
+      A.ok(two.sent[0].startsWith('Build my new StarNet app "Sea" (app id: ' + twin.id + ').'), 'two apps of one name: the words say which: ' + two.sent[0]);
+      A.eq(misses((await ask([user(two.sent[0])])).note, twin.id), [], 'and so does the note');
+      A.eq([/STARNET APP "/.test((await ask([user('Build my new StarNet app "Nowhere".\n\nx')])).note), /STARNET APP "/.test((await ask([user('Write a short list of tides')])).note)], [false, false], 'an app the station does not have, or any other request, gets no such note');
+    } finally { m.server.closeAllConnections(); m.server.close(); }
     const bad = await fx.json('POST', '/api/apps/schedule', { id: '../x', every: 'every 1h', task: 't' });
     A.eq(bad.status, 400, 'a bad app id is refused');
   } finally { await fx.dispose(); }

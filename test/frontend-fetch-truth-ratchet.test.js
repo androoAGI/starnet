@@ -60,7 +60,7 @@ const FAMILIES = {
     // frozen at the truthful-ack lane (157 raw /api fetches and 10 local helpers outside harness.js at its base): streams
     // (NDJSON/SSE), audio and blobs cannot use a JSON client, and the rest migrate as their controls are touched
     baseline: {
-      'app/app.js': 23, 'app/apps.js': 2, 'app/autonomystore.js': 1, 'app/autopilotstore.js': 2, 'app/autosessions.js': 4,
+      'app/app.js': 22, 'app/apps.js': 2, 'app/autonomystore.js': 1, 'app/autopilotstore.js': 2, 'app/autosessions.js': 4,
       'app/briefing.js': 3, 'app/build.js': 2, 'app/chat.js': 25, 'app/cloudsave.js': 1,
       'app/delegated.js': 1, 'app/deliverables.js': 1, 'app/diagnostics.js': 3, 'app/firstvalue.js': 2,
       'app/goalstore.js': 1, 'app/group-chat.js': 4, 'app/journeystore.js': 1, 'app/marketplace.js': 5,

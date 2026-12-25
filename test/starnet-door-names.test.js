@@ -140,9 +140,9 @@ A.ok(!/label: 'PROVIDERS'/.test(station), 'no SETTINGS section is labelled PROVI
     A.ok(!/SETTINGS \\u2192 PROVIDERS|SETTINGS → PROVIDERS/.test(read('sidecar/userprops.js')), 'userprops.js names no SETTINGS → PROVIDERS door anywhere');
     // the starnet credential error (index.js providerCredentialError) points at the real page
     const idx = readSidecarSource();
-    A.ok(/if \(id === 'starnet'\) return 'link this station to a StarNet account \(SETTINGS -> AI & MODELS -> STARNET MANAGED\) to run on credits';/.test(idx),
-      'a StarNet credential error names SETTINGS -> AI & MODELS -> STARNET MANAGED');
-    A.ok(!/SETTINGS -> PROVIDERS -> STARNET MANAGED/.test(idx), 'the old PROVIDERS door is gone from index.js');
+    A.ok(/if \(id === 'starnet'\) return 'link this station to a StarNet account \(SETTINGS -> AI & MODELS -> STARNET CREDITS\) to run on credits';/.test(idx),
+      'a StarNet credential error names SETTINGS -> AI & MODELS -> STARNET CREDITS');
+    A.ok(!/SETTINGS -> PROVIDERS -> STARNET/.test(idx), 'the old PROVIDERS door is gone from index.js');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   A.report('starnet-door-names');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -107,7 +107,7 @@
         ' to finish, lower PER RUN in SETTINGS › USAGE so runs can share the balance, or top up under SETTINGS → AI & MODELS.' };
     }
     if (o.exhausted) return { transient: false, code: 'managed_credit', message: 'Out of managed credit — add credits in the STORE to keep running (or connect your own provider key).' };
-    if (o.linkRefused) return { transient: false, code: 'managed_credit_link', message: 'Managed credits are unavailable — your StarNet account refused this station\'s link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET MANAGED (or use your own provider key).' };
+    if (o.linkRefused) return { transient: false, code: 'managed_credit_link', message: 'Managed credits are unavailable — your StarNet account refused this station\'s link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET CREDITS (or use your own provider key).' };
     return { transient: true, code: 'managed_credit_unavailable', message: 'Managed credits are unavailable right now — the credits service did not answer (try again, or use your own provider key).' };
   }
 

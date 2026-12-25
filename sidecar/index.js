@@ -104,7 +104,7 @@ const { makePluginRuntime } = require('./plugin-runtime.js');   // each plugin's
 const { makePluginToolDefs } = require('./plugin-tools.js');      // a plugin's api.tool()s as crew tools (connector trust)
 const { makePluginAuthorTools } = require('./tools/builtin/plugin-author.js');   // the crew drafts plugins; inert until approved
 const { makeApps, refreshBlock } = require('./apps.js');                        // APPS: describe it -> a real app window, refreshed on a schedule
-const { makeAppTools } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
+const { makeAppTools, requestNote: appRequestNote } = require('./tools/builtin/apps.js');       // the crew builds / changes / fills apps
 const { makeFsTools } = require('./tools/builtin/fs.js');
 // fs.read extracts .docx / .xlsx / .ipynb to readable text. inflateRawSync is injected so the extractor stays
 // pure + headless-testable, and so the OOXML path needs no dependency beyond what Node already ships.
@@ -3753,7 +3753,7 @@ function providerCredentialError(provider) {
   if (registryProviderUsesDeviceOAuth(id)) return 'sign in to ' + label + ' first - a signed-in subscription + model are required';
   // starnet's baseUrl+bearer both come from the device link, so "configure the base URL" / "connect a key"
   // are remedies that do not exist for it — the one real remedy is (re)linking the station.
-  if (id === 'starnet') return 'link this station to a StarNet account (SETTINGS -> AI & MODELS -> STARNET MANAGED) to run on credits';
+  if (id === 'starnet') return 'link this station to a StarNet account (SETTINGS -> AI & MODELS -> STARNET CREDITS) to run on credits';
   if (providerRequiresBaseUrl(id)) {
     const base = 'configure the ' + label + ' base URL';
     if (credStore.resolve(id).missing !== 'unpaired') return base;
@@ -25650,7 +25650,7 @@ async function runOnceCore(o) {
      threads, recent activity and TRACK RECORD it used to carry in its system prompt ride this run's <run_context> note,
      so that prompt (and the Codex cache route hashed from it) is byte-identical from one run to the next. A run with a
      Task Brief already carries the same evidence inside its brief block, so it never gets a second copy. */
-  let stationEvidenceBlock = '';
+  let stationEvidenceBlock = '', appRequestBlock = internal || grantedRun ? '' : await appRequestNote(apps, recentUserTexts(messages, 200)).catch(e => { failNote('run.appRequest', e); return ''; });   // an app asked for in APPS: how it is built
   if (o.stationEvidence === true && !internal && !taskBrief && !grantedRun) {
     try { const t = stationEvidenceNote(); if (t) stationEvidenceBlock = '\n\n' + t; } catch (e) { failNote('run.stationEvidence', e); }
   }
@@ -25670,11 +25670,11 @@ async function runOnceCore(o) {
   const delegatedBlock = (!grantedRun && typeof o.delegatedContext === 'string' && o.delegatedContext.trim()) ? '\n\n' + PromptScrub.scrubStored(o.delegatedContext.trim()) : '';
   // the crew call is NOT a run-context block: it trails the Commander's words as its own <crew_call> note (below)
   // (with STARNET_SLIM_NOTE on, runtimeSkillBlock, runtimeBlock and questsBlock are here without their constant paragraphs: THE SLIM NOTE, above)
-  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + runtimeBlock;
+  const perRunBlocks = LearnedTail.tail(persona.learned) + delegatedBlock + handedFilesBlock + runtimeSkillBlock + preloadedSkillBlock + taskBriefContext + stationEvidenceBlock + awayBriefingNote + directDomainBlock + appRequestBlock + runtimeBlock;
   const taskSystem = stablePrefix
     ? FinishLine.append(cacheSystemPrefix + serviceKeysBlock + taskDoctrine + journeyBlock + deliverableNote, { isTask, internal, tools: resolved.tools, restated: howToWorkLean })
     : FinishLine.append(cacheSystemPrefix + PromptScrub.scrubStored(delegatedBlock + handedFilesBlock + stationEvidenceBlock + runtimeSkillBlock
-      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + journeyBlock
+      + preloadedSkillBlock + serviceKeysBlock + taskIntentNote + awayBriefingNote + directDomainBlock + appRequestBlock + journeyBlock
       + deliverableNote + crewCallNote + runtimeBlock), { isTask, internal, tools: resolved.tools });   // STABLE_PREFIX=0: the per-run blocks get the run_context belt
   const sys = internal
     ? (String(system || '') + evidenceBlock + delegatedBlock)

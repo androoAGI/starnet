@@ -5578,7 +5578,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // runs on the credits balance a linked station already has. It is also the one provider that must be able
     // to DISAPPEAR — see creditsProviderState() — because offering it on a station with no cloud configured
     // would advertise an account the user cannot create.
-    { id: 'starnet',       name: 'STARNET MANAGED',   endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance', live: true, credits: true },
+    { id: 'starnet',       name: 'STARNET CREDITS',   endpoint: 'managed inference · credits', blurb: 'no API key — runs on your balance', live: true, credits: true },
     { id: 'openrouter',    name: 'OPENROUTER',        endpoint: 'openrouter.ai/api/v1',      blurb: 'one key · 300+ models',  live: true },
     { id: 'codex',         name: 'CHATGPT (CODEX)',   endpoint: 'OAuth · ChatGPT subscription', blurb: 'sign-in, no API key',  live: true },
     { id: 'grok',          name: 'GROK (XAI)',        endpoint: 'OAuth · SuperGrok / X Premium+', blurb: 'sign-in, no API key', live: true },
@@ -7248,7 +7248,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     const current = () => generation === _creditsStoreGeneration && host.isConnected !== false;
     stopLinkPoll();        // any in-flight link poll from a prior render is stale now
     if (_creditsUnlinkPending) {
-      host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
         '<p class="set-about" role="status">Unlinking this station…</p>';
       return Promise.resolve();
     }
@@ -7305,7 +7305,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
      answer keeps UNLINK here: it forgets the link on this machine only (no cloud call; handleCreditsUnlink), the credits
      stay on the account, and relinking is one pairing code. */
   function renderCreditsUnavailable(body, host, linkMayBeSaved) {
-    host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+    host.innerHTML = '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about" role="alert">Could not check your account connection. Retry to load your balance or linking options.</p>' +
       '<button class="bb sm" id="credits-retry">↻ RETRY</button>' +
@@ -7371,9 +7371,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     // operator tops up" is just wrong on the surface that is supposed to be the truthful one.
     const about = j.linkSaved
       ? 'This station runs on <b>your StarNet credits</b> — agents work without you bringing a provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.'
-      : 'This station runs on <b>managed credits</b> — a prepaid balance the operator tops up, so your agents can work without you bringing your own provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.';
+      : 'This station runs on <b>StarNet credits</b> — a prepaid balance the operator tops up, so your agents can work without you bringing your own provider key. Each run reserves up to your <b>PER RUN</b> budget and refunds whatever it doesn’t spend. You can always switch to your own key: add it on a provider card above, then select that card.';
     host.innerHTML =
-      '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">' + about + '</p>' +
       (j.linkSaved && j.accountId ? '<div class="set-row"><span class="dim">ACCOUNT</span><span class="dim" style="margin-left:auto">' + esc(String(j.accountId)) + '</span></div>' : '') +
@@ -7495,7 +7495,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   // The UNLINKED-but-linkable state: a LINK STATION card. Clicking begins the pairing dance.
   function renderCreditsLinkCard(body, host, note) {
     host.innerHTML =
-      '<h4 class="ms-h">STORE <span class="dim">— managed credits</span></h4>' +
+      '<h4 class="ms-h">STORE <span class="dim">— StarNet credits</span></h4>' +
       creditsUnlinkErrorMarkup() +
       '<p class="set-about">Confirm a code in your browser to use StarNet credits.</p>' +
       (note ? '<div class="set-row" style="color:var(--gold,#e8c15a)">' + esc(note) + '</div>' : '') +

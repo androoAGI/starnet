@@ -15,9 +15,9 @@ const root = path.join(__dirname, '..');
 const ui = fs.readFileSync(path.join(root, 'frontend', 'app', 'windows', 'messaging.js'), 'utf8');
 const sidecar = readSidecarSource();
 
-A.ok(ui.includes('POLLING — DMs BLOCKED: PAIR OWNER'),
-  'an up Telegram poller without an owner is rendered as blocked, never CONNECTED');
-A.ok(/j\.pairingCode/.test(ui) && /\/pair /.test(ui),
+A.ok(/pairingBlocked \? '◐ Almost ready: pair your account \(step 3\)'\s+: conn \? \('● CONNECTED'/.test(ui),
+  'an up Telegram poller without an owner is rendered as one step short, never CONNECTED');
+A.ok(/pairCommand\(c, j\.pairingCode\)/.test(ui) && /c\.id === 'telegram' \? '\/pair ' : 'pair '/.test(ui),
   'the connect response pairing code is turned into the exact Telegram command the Commander must send');
 A.ok(/pairingInstruction/.test(ui),
   'the one-time pairing command is retained across the asynchronous status repaint');

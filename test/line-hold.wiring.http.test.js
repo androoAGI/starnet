@@ -146,7 +146,7 @@ const isDelivery = e => !!e && e.name === 'workitem.delivered' && !!e.payload &&
       return published.plan.lineOfProp.p1;
     };
     const libraryRows = async () => (await api('GET', '/api/deliverables')).body.items || [];
-    const holdWord = { blocked: /answered VERDICT: blocked/, missing_verdict: /gave no usable VERDICT line/ };
+    const holdWord = { blocked: /answered VERDICT: blocked/, missing_verdict: /did not say yes or no/ };
     const heldJobs = [];   // every job the matrix parked: { id, label, reason, saved }
 
     /* ONE JOB, down one wiring: the reviewer's words per turn (`k` revises, then `reply`), and everything it must and must not have done */

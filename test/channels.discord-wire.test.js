@@ -96,8 +96,8 @@ function fakeFetch() { return async () => ({ ok: true, status: 200, async json()
   A.ok(!/Send-only for now/.test(station), 'the "Send-only for now" disclaimer was removed (Discord now receives)');
   A.ok(!/don\\?'t reach the agent yet/.test(station), 'the "replies don\'t reach the agent yet" line was removed');
   A.ok(/DM your Discord bot to talk to your agent/.test(station), 'the Discord card now advertises two-way chat (truthful full-duplex)');
-  // the status line reflects that receive works when connected (generic '● CONNECTED — <verb>' + discord's verb).
-  A.ok(/CONNECTED — ' \+ c\.verb/.test(station) && /verb: 'receiving'/.test(station), 'the connected status says it is receiving (not just sending)');
+  // CONNECTED is said only of a channel that takes the owner's messages in (status.acceptingDms), not of one that only sends.
+  A.ok(/const pairingBlocked = conn && !\(st && st\.acceptingDms === true\);/.test(station) && /pairingBlocked \? '[^']*'\s+: conn \? \('● CONNECTED'/.test(station), 'the connected status means it is receiving (not just sending)');
 
   // keep-saved-when-blank contract (reconnect without re-pasting), same as Telegram
   A.ok(/paste your Discord bot token first/.test(station), 'first-time setup requires a token; a saved token allows blank reconnect');
