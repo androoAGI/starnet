@@ -2590,7 +2590,7 @@ const Build = (() => {
     if (tool === 'dupe' && dupe && dupe.type === 'lines') verb = 'Holding ' + dupe.label + ' · click to place a copy (it stays in hand) · R turns it · right-click or Esc puts it down';   // THE HAND part 2
     if (tool === 'select' && touchArm === 'remove') verb = 'REMOVE · tap a conveyor piece or a belt to remove it · tap REMOVE again to stop';
     if (tool === 'select' && touchArm === 'pipette') verb = 'PICK UP · tap a piece to hold one like it · tap PICK UP again to stop';
-    if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
+    if (tool === 'select' && buildGroup === 'edit') verb = 'Click an object to select it · Drag it to move it';
     if (tool === 'select' && buildGroup === 'rooms') verb = 'Select a room to move, resize or furnish it';
     if (tool === 'room' && stampRoom) verb = 'Place a ' + stampW + ' × ' + stampH + ' room on the grid';
     if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · FLOOR, WALLS or EXTERIOR';
@@ -5515,7 +5515,7 @@ const Build = (() => {
   // (they acted on the floor's older pick, so Delete removed another machine). A group already holding it stays a group.
   function pickFromPanel(id) {
     if (!id || !running || tool !== 'select' || selectedPropId === id || groupIds.indexOf(id) >= 0 || !station.propById(id)) return;
-    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection();
+    selBelts = null; groupIds = []; selectedRoomId = null; selectedPropId = id; renderSelection(); setHint();
   }
   function onInspect(p,ev) {
     if(!p)return;

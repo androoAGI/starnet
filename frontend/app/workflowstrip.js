@@ -1254,6 +1254,7 @@ const WorkflowStrip = (() => {
     }
     // Typed in this Inbox in another window at the same time. The two may ask for opposite things, so nothing runs until one is chosen.
     const CHOOSE='Choose which Inbox text to use first.';
+    const ADD_TEXT='Add Inbox text, then select the step to test.';
     function otherTexts(others,text,waiting) {
       return !others.length?'':'<div class="ws-received"><b>Also typed in another window</b>'+others.map((s,i)=>
         '<div class="ws-value" tabindex="0">'+esc(s)+'</div><div class="ws-own-choice">'+btn('inbox-use:'+i,'Use this text','',waiting)+'</div>').join('')+
@@ -1685,6 +1686,7 @@ const WorkflowStrip = (() => {
           const input=held();
           if (!valid() || !input || input.sent) return;
           input.text=n.value;input.typed=true;soon();trials?.reset(d);
+          if(d.bad&&d.note===ADD_TEXT&&n.value.trim()) {d.bad=false;d.note='';strip.querySelector('.ws-save-notice.ws-warn')?.remove();}
           const {over,count}=reviewedInput(n.value);
           n.setAttribute('aria-invalid',String(over));
           strip.querySelector('#ws-run-count').textContent=count;
@@ -1871,7 +1873,7 @@ const WorkflowStrip = (() => {
           if(versions(held()).length){inbox();return warn(CHOOSE);}
           const input=reviewedInput(inboxText());
           if(input.over||!input.text||(d.requireInput&&!inboxText().trim())){
-            inbox();return warn(input.over?'Shorten the Inbox text.':'Add Inbox text, then select the step to test.');
+            inbox();return warn(input.over?'Shorten the Inbox text.':ADD_TEXT);
           }
           if(a==='go-live'&&d.testTo===d.i)return testLive(input.text);
           if(a==='go-test'&&d.testTo===d.i)return trials.run(d,input.text,d.i);

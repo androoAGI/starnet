@@ -2088,7 +2088,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       desc: 'Who this agent is and how it works. It reads this before every job.',
       ph: 'You are …' },
     { key: 'purpose', file: 'purpose.md', badge: 'YOU WRITE THIS',
-      // P23 REACH: the purpose and house rules are THIS agent's only; rules for every agent are YOU › STANDING ORDERS'
+      // P23 REACH: the purpose and house rules are THIS agent's only; rules for every agent are YOU › RULES'
       // standing orders (DossierStore.composeBlock rides every agent's prompt + cron's withDossier). Name the reach.
       desc: n => 'What ' + n + ' is for. Only ' + n + ' reads this, before every job. In a workflow, a step’s DOES adds to it for that step only.',
       ph: 'e.g. Track AI-policy news and brief me each morning.' },
@@ -6756,7 +6756,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       }).catch(err => {
         notify('✕ ' + ((err && err.message) || ('could not verify and store the ' + provName(provider) + ' key')), 'bad');
         sfx('bad');
-        rerender('settings');
+        if (inp && inp.isConnected) { inp.focus(); inp.select(); } else rerender('settings');   // the row stays open with the key in it, to correct
       });
     };
     const toServiceKeys = body.querySelector('[data-act="to-service-keys"]');

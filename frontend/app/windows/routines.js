@@ -362,12 +362,12 @@
       const relOf = t => fmtRel(typeof t === 'number' ? new Date(t).toISOString() : t);
       if (hh.healthy) {
         const age = hh.lastSuccessAt != null ? relOf(hh.lastSuccessAt) : 'just now';
-        return ' <span class="dim">· last looked for due work ' + esc(/^(now|in .*)$/.test(age) ? 'just now' : age) + '</span>';   // "in 366d": the clock was set back since, less than one look ago
+        return ' <span class="dim">Last looked for due work ' + esc(/^(now|in .*)$/.test(age) ? 'just now' : age) + '</span>';   // "in 366d": the clock was set back since, less than one look ago
       }
       // Armed but not proven healthy: surface WHY, never a fake-green. A real tick error wins; otherwise we honestly
       // say we're still waiting for the first successful tick (no success timestamp yet).
-      if (hh.lastTickError) return ' <span style="color:var(--bad)">· the last look for due work failed: ' + esc(hh.lastTickError) + '. If this stays, restart StarNet.</span>';
-      return ' <span class="dim">· about to look for due work for the first time…</span>';
+      if (hh.lastTickError) return ' <span style="color:var(--bad)">The last look for due work failed: ' + esc(hh.lastTickError) + '. If this stays, restart StarNet.</span>';
+      return ' <span class="dim">About to look for due work for the first time…</span>';
     }
     // Per-job DELIVERY OUTCOME (scheduler-audit): a routine can succeed while its channel notification fails — that
     // failure is durable (cron-store markDelivery) and must be visible, never swallowed. Show ONLY a failure (the
@@ -510,7 +510,7 @@
       return '<div class="mc-row" data-id="' + esc(j.id) + '" data-agent="' + esc(j.agentId || 'agent') + '" data-name="' + esc(j.name || '') + '" data-on="' + (on ? '1' : '0') + '" data-sched="' + esc(sched) + '" data-tz="' + esc(schedTz) + '">' +
         '<div class="mc-top"><b>' + esc(j.name || '(unnamed)') + '</b> <span class="dim"' +
           (schedHuman !== sched && !/^once at /.test(sched) ? ' title="' + esc(sched) + '"' : '') + '>' + esc((detail || schedHuman) + tzLabel) + '</span> ' + stateBadge + '<span class="rt-grants">' + termBadge + '</span>' + runtimeBadge + fromRecipe + '</div>' +
-        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · last ' + lastResult(j) + spendLine(j) + ownModel + '</div>' +
+        '<div class="mc-url dim">' + (summary ? '' : runsLine(j) + ' · ') + 'next ' + next + ' · ' + (/>never run</.test(lastResult(j)) ? 'has not run yet' : 'last ' + lastResult(j)) + spendLine(j) + ownModel + '</div>' +
         (j.runsLine === true ? askedLine(j) : '') +
         (cutOff || waits ? '<div class="mc-detail">' + [cutOff, waits].filter(Boolean).join(' ') + '</div>' : '') +
         (j.lastError && !(waits && /review the steps|not on the station any more|no desk or computer on the station|names another agent/.test(j.lastError) && !/the rest was not started/.test(j.lastError)) ? '<div class="mc-detail">' + esc(failureWords(j.lastError)) + '</div>' : '') +

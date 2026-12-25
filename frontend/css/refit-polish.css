@@ -128,6 +128,7 @@
 .example-role > b { font-weight: 400; font-size: 19px; color: var(--ph-bright); }
 .example-role > span { flex: 1; font-size: 15px; line-height: 1.4; }
 .refit-overlay .example-role select { width: 100%; appearance: none; padding-right: 25px; background: linear-gradient(45deg,transparent 50%,var(--ph) 50%) calc(100% - 14px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--ph) 50%,transparent 50%) calc(100% - 9px) 50%/5px 5px no-repeat,rgba(0,0,0,.18); }
+.refit-overlay .refit-access-head select.refit-input { appearance: none; padding-right: 25px; background: linear-gradient(45deg,transparent 50%,var(--ph) 50%) calc(100% - 14px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--ph) 50%,transparent 50%) calc(100% - 9px) 50%/5px 5px no-repeat,rgba(0,0,0,.18); }
 .refit-overlay .example-note { margin-top: 10px; font-size: 13px; color: var(--ph-dim); line-height: 1.4; }
 .example-sample { margin-top: 18px; padding-top: 1px; border-top: 1px solid var(--refit-edge); }
 .example-sample > p { font-size: 16px; }

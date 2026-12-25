@@ -2489,11 +2489,13 @@
     return 'LINE ' + bare.toUpperCase();
   }
   /* lineLetterOf(intakeId) -> 'N' — an unnamed line's LETTER, from its INBOX's persistent id (p14 -> N), never its index among
-     surviving lines (worldmodel.lineLetter is this, for an INBOX). Pure. */
+     surviving lines (worldmodel.lineLetter is this, for an INBOX). A window starts its new numbers far up (worldmodel idStart): such a
+     number is folded to two letters, or a line built by hand was called LINE BAMHL. Pure. */
   function lineLetterOf(id) {
     const digits = /^p([1-9][0-9]*)$/.exec(String(id));
     let n = digits ? Number(digits[1]) : 0;
     if (!Number.isSafeInteger(n) || n <= 0) { n = 0; for (const c of String(id)) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0; n++; }
+    if (n > 18278) n = n % 702 + 1;
     let name = ''; do { n--; name = String.fromCharCode(65 + n % 26) + name; n = Math.floor(n / 26); } while (n > 0);
     return name;
   }

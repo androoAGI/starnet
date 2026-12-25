@@ -137,6 +137,11 @@ body .refit-dock :is(.refit-tool,.refit-propcat,.refit-input,.bb,.refit-ability-
  .refit-equipment-info,.refit-details-toggle,.refit-access-chip b), body #refit-kit-toggle {
   font-size: var(--sn-type-compact) !important;
 }
+/* The Conveyors page in the two tones of the Props page beside it: a name bright, a count or a key cap in the help tone. */
+body .refit-dock :is(.refit-hotname,.refit-handkey > span,.refit-lineshelf-tog):not(.active *,[aria-pressed="true"] *) { color: var(--ph-bright); }
+body .refit-dock :is(.refit-hotkey,.refit-handkey > kbd,.refit-linegroup:not(.refit-lineshelf-tog),.refit-lineshelf-tog small,.refit-floor-item small,.refit-linetile:not(.nofit,.laidfit) .refit-linetile-stat,.refit-keyrow > span):not(.active *,[aria-pressed="true"] *) {
+  color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); opacity: 1;
+}
 body .refit-dock :is(.refit-access-head label,.refit-searchnote,.refit-ability-intro,.refit-placement-note) {
   font-size: var(--sn-type-meta) !important; color: var(--text); opacity: .9;
 }
@@ -176,7 +181,7 @@ body #stage-wrap :is(.cam-label,.cam-rec,.cam-feed,.cam-mode,.cam-cine) {
 body #terms .term:not(.settings-console) :is(.dim,.con-sec-desc,.set-about,.set-sub-k,.ky-empty,.con-sec-body summary,.fb-empty > span,.empty-state > span:not(.es-glyph),.fm-cover > p,.ez-line:not(.is-value),
  .mkt-lbl-hint,.mkt-opt,.mkt-intake-skip:not(.sel),.mkt-r-pv,.mkt-r-pv-sub,.sp-frequency,.sp-lbl,.sp-tz,.sp-hint,.sk-lib-intro,.sk-lib-sum,.sk-tag:not(.on,.want,.held,.stale),.sk-stat,.sk-attr,.mc-url,.mc-note,.mc-prov,.mc-scope,.mc-used,.mc-trust,
  .cf-group-summary,.ag-del-why,.ag-setup-lbl,.stat-lbl,.ag-foot-row,.ag-can-do,.ag-item-nm,.ag-item-st:not(.working,.asks),
- .q-journal-eyebrow,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
+ .q-journal-eyebrow,.qd-next-goal,.qd-next-why,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
   color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
 }
 body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.sp-lbl,.sp-colon,.mkt-detail-note,.mkt-name-count,.lp-pend-b,.ds-off span,.ds-off small,.mkt-launch-note,.mkt-launch-form .mkt-lbl,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
