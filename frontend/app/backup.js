@@ -214,7 +214,7 @@ const Backup = (() => {
      the host still builds/redacts the station envelope. `post` is Harness.api.post ({ ok, status, j }). */
   const SECRETS_NOTE = 'secrets excluded, re-enter keys after importing';
   function stationFileName(now) {
-    return 'starnet-station-' + new Date(now == null ? Date.now() : Number(now)).toISOString().slice(0, 10) + '.json';
+    return 'starnet-station-' + stamp(new Date(now == null ? Date.now() : Number(now))) + '.json';   // the person's own day: in the evening the day in Greenwich is tomorrow
   }
   async function exportStation(opts) {
     const o = opts || {};
