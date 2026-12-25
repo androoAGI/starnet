@@ -1952,8 +1952,8 @@ const WorkflowPanel = (() => {
     const isJoiner = p.t === 'joiner', isLoop = p.t === 'loop';
     const jnField = (id, label, min, max, step, val, ph) => '<label class="refit-field lb-field" for="' + id + '">' + label
       + '<input id="' + id + '" class="refit-num lb-num" type="number" min="' + min + '" max="' + max + '" step="' + step + '" placeholder="' + esc(ph) + '" value="' + esc(val) + '" /></label>';
-    // each way out by the name the list beside it uses; one that ends at no step keeps its direction
-    const loopExits = isLoop ? H.loopExits(p.id).map(x => Object.assign({}, x, { label: laneName(f, x, true) })) : [];
+    // each way out by the name the list beside it uses; one that leads nowhere yet keeps its direction (two of them must not read alike)
+    const loopExits = isLoop ? H.loopExits(p.id).map(x => Object.assign({}, x, { label: x.kind === 'none' ? x.label : laneName(f, Object.assign({}, x, { label: '→ ' + String(x.to).replace(/^to /, '') }), true) })) : [];
     const backTxt = done => { const b = loopExits.find(x => x.dir !== done); return b && b.kind === 'bay' ? 'Another pass goes back to ' + laneName(f, b, false) + '.' : H.loopBackTxt(loopExits, done); };
     const exitTo = d => (loopExits.find(x => x.dir === d) || { label: d }).label;
     const loopMaxDef = (typeof Pipeline !== 'undefined' && Pipeline.LOOP_MAX_DEFAULT) || 5;

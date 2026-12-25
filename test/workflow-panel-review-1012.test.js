@@ -66,10 +66,12 @@ const body = () => ({ innerHTML: '', querySelector: () => null, querySelectorAll
     }).paintGate(b, f, p);
     return b.innerHTML;
   };
-  const exits = [{ dir: 'E', kind: 'bay', dock: 's', label: 'E → to a workstation with no agent yet' }, { dir: 'N', kind: 'bay', dock: 'w', label: 'N → to a workstation with no agent yet' }];
+  const exits = [{ dir: 'E', kind: 'bay', dock: 's', to: 'to a workstation with no agent yet', label: 'E → to a workstation with no agent yet' }, { dir: 'N', kind: 'bay', dock: 'w', to: 'to a workstation with no agent yet', label: 'N → to a workstation with no agent yet' }];
   const html = gate({ id: 'g', t: 'loop' }, exits);
   A.ok(html.includes('>→ SHIPPER (no agent yet)<') && html.includes('>→ WRITER (no agent yet)<') && html.includes('Another pass goes back to WRITER (no agent yet).') && !/a workstation with no agent|BACK lane/.test(html), 'the LOOP names both steps');
-  el._saveGate();
+  const ends = gate({ id: 'g', t: 'loop' }, [{ dir: 'E', kind: 'outbox', to: 'OUTBOX', label: 'E → OUTBOX' }, { dir: 'S', kind: 'none', to: 'nowhere yet', label: 'S → nowhere yet' }, { dir: 'N', kind: 'none', to: 'nowhere yet', label: 'N → nowhere yet' }]);
+  A.ok(ends.includes('>→ OUTBOX<') && ends.includes('>S → nowhere yet<') && ends.includes('>N → nowhere yet<'), 'an OUTBOX needs no compass letter; two belts that end nowhere keep theirs');
+  gate({ id: 'g', t: 'loop' }, exits); el._saveGate();
   A.eq(wrote, [], 'a LOOP page left as it was writes nothing: no empty UNDO step, and REDO is kept');
   nodes['#loop-max'].value = '3'; el._saveGate(); el._saveGate();
   A.eq(wrote, [{ maxIter: 3, done: 'E' }], 'a changed number is written once');
