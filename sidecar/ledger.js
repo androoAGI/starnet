@@ -252,6 +252,17 @@
        payer (billingClass) is read by that payer's POLICY row; makeEntry keeps its unmetered flag in step with it. */
     function metered(r) { return (r && knownClass(r.billingClass)) ? BillingClass.POLICY[r.billingClass].ledgerMetered : !(r && r.unmetered); }
     function sum(pred) { let t = 0; for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (!metered(r)) continue; if (!pred || pred(r)) t += num(r.usd); } return t; }
+    /* The rows of the trailing day, oldest first. One dated past now was written while the clock stood ahead: counted by its date it stood in
+       EVERY day until that date came. It was written before the row that follows it, so it counts with that one, and leaves the day with it. */
+    function inDay(n) {
+      const out = []; let after = n;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const r = rows[i], t = num(r && r.ts), at = t > n + 300000 ? after : t;
+        if (r && at > n - dayMs) out.push({ r, at });
+        if (r && t > 0 && t <= n && !r.attested) after = t;
+      }
+      return out.reverse();
+    }
     // the same folds WITHOUT the metered filter, for a surface that wants "what the provider reported".
     function sumAll(pred) { let t = 0; for (let i = 0; i < rows.length; i++) if (!pred || pred(rows[i])) t += num(rows[i].usd); return t; }
     // the assumption for a charge nobody can read: the largest single charge this ledger records, never under the floor
@@ -310,7 +321,7 @@
       runCount() { let n = 0; for (let i = 0; i < rows.length; i++) if (!(rows[i] && rows[i].aux)) n++; return n; },
       totalUsd() { return sum(null); },
       usdSince(ts) { ts = num(ts); return sum(r => num(r.ts) >= ts); },
-      usdForDay(now) { const n = num(now) || clock.now(); return sum(r => num(r.ts) > n - dayMs); },
+      usdForDay(now) { const n = num(now) || clock.now(); let t = 0; for (const x of inDay(n)) if (metered(x.r)) t += num(x.r.usd); return t; },
       usdForRun(runId) { runId = str(runId); return sum(r => r.runId === runId); },
       /* USAGE (SETTINGS, 2026-12-07): what happened on each day since `ts`, for the usage calendar. dayKeyOf(ts) names the day
          (the caller owns the clock and the time zone: this unit stays pure). Per day: usd by the same metered rule every cap
@@ -365,7 +376,7 @@
         const h = health();
         const n = num(now) || clock.now();
         if ((h.readError && (h.readError !== 'UNSETTLED_SPEND' || h.damagedLines > 0)) || !h.durable) return { ok: false, times: [], now: n, dayMs };
-        const times = rows.filter(r => r && r.aux === UNKNOWN_IMAGE_AUX && num(r.ts) > n - dayMs).map(r => num(r.ts)).sort((a, b) => a - b);
+        const times = inDay(n).filter(x => x.r.aux === UNKNOWN_IMAGE_AUX).map(x => x.at).sort((a, b) => a - b);
         return { ok: true, times, now: n, dayMs };
       }
     };

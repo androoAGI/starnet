@@ -30,7 +30,7 @@
    A CronJob (see cron.js for schedule shapes):
      { id, name, prompt, schedule, scheduleDisplay, agentId, model, provider, deliver, enabled,
        state:'scheduled'|'paused'|'completed'|'error'|'stopped' (a one-shot someone stopped), repeat:{times,completed},
-       createdAt, nextRunAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
+       createdAt, nextRunAt, plannedAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
        lastOutcome, lastFailureCode,                                  // TYPED OUTCOMES: the last run's outcome code (markRun)
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
@@ -403,7 +403,7 @@
           if (once !== was || (used && !once)) next.repeat = { times: once ? 1 : chosen || !(was || (used && Number(old.times) === 1)) ? had.times : null, completed: 0 };
           if (used && !once && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // it can be switched on again
         }
-        if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
+        if (next.enabled) { next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz); next.plannedAt = iso(now); }   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
         next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
         next.occurrenceScope = null;
@@ -420,6 +420,22 @@
     return mapJob(jobs, id, (job) => Object.assign({}, job, { enabled: false, state: 'paused', disabledReason: 'paused', disabledAt: null }));
   }
 
+  /* setNext — the scheduler's look (cron.planTick's `next`) writes a repeating job's next time, and when it did: plannedAt, by which a later
+     look sees that this one was made under a clock that stood ahead. When that is so (nx.clock) the rest of what the wrong clock wrote goes
+     with it: the retry anchor, and the times of the last run and the last success. Nobody knows when that run really was, only that it was
+     before now; lastRunClock says so and the page names no time. 'moved': the retry it stood in is over, so its count and scope are too. */
+  function setNext(jobs, nx, now) {
+    return mapJob(jobs, nx.jobId, (job) => {
+      const next = Object.assign({}, job, { nextRunAt: iso(nx.nextAt), plannedAt: iso(now) });
+      if (!nx.clock) return next;
+      next.retryAnchorAt = null;
+      if (nx.clock === 'moved') { next.retryCount = 0; next.occurrenceScope = null; }
+      if (Date.parse(job.lastRunAt || '') > now) { next.lastRunAt = iso(now); next.lastRunClock = 'wrong'; }
+      if (Date.parse(job.lastOkAt || '') > now) next.lastOkAt = iso(now);
+      return next;
+    });
+  }
+
   function resumeJob(jobs, id, ctx) {
     const now = (ctx && ctx.now) || 0;
     return mapJob(jobs, id, (job) => {
@@ -428,7 +444,7 @@
       // about a fire that can never happen — the exact claim the harness may never make.
       if (job.schedule && job.schedule.kind === 'once' && job.lastRunAt) return job;
       return Object.assign({}, job, {
-        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz),
+        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz), plannedAt: iso(now),
         // a deliberate re-enable forgives the failure streak: the counter restarts from zero and the
         // auto-disable reason is cleared (otherwise one more failure would re-pause it instantly).
         // The pre-pause retry anchor goes with it — a resumed job advances from ITS re-anchored
@@ -1034,7 +1050,7 @@
       // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
-      next.lastRunAt = iso(now);
+      next.lastRunAt = iso(now); delete next.lastRunClock;
       if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
       next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual || moved ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
@@ -1208,6 +1224,7 @@
     UNFIREABLE_ERROR: UNFIREABLE_ERROR,
     DEFAULT_MAX_CONSECUTIVE_FAILURES: DEFAULT_MAX_CONSECUTIVE_FAILURES,
     removeJob: removeJob,
+    setNext: setNext,
     getJob: getJob,
     loadEnvelope: loadEnvelope,
     toEnvelope: toEnvelope,
