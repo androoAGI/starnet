@@ -769,7 +769,7 @@ const Chat = (() => {
       || !Harness.resolveRunRecovery || !Harness.prepareReviewedRecovery) return;
     const continueResolved = async resolved => {
       if (!resolved || !resolved.canContinue) {
-        toolLine('recovery remains paused — the outcome is still unknown. Check it directly, then start a new turn with what you found.', true);
+        const open = calls.filter((c, i) => outcomes[i] && outcomes[i].outcome === 'unknown' && c.on).map(c => c.on).join('; '); toolLine('recovery remains paused — the outcome is still unknown. ' + (open ? 'Check this directly: ' + open + '. Then start' : 'Check it directly, then start') + ' a new turn with what you found.', true);
         return;
       }
       try {
@@ -785,7 +785,7 @@ const Chat = (() => {
     const ask = index => {
       if (!isActiveWs(ws) || index >= calls.length) return;
       const call = calls[index];
-      toolLine('before the restart, did ' + String(call.name || 'this action') + ' actually happen? StarNet will not run it again while the answer is uncertain.', true);
+      toolLine('before the restart, did ' + String(call.name || 'this action') + (call.on ? ' (' + call.on + ')' : '') + ' actually happen? ' + (call.note ? call.note + ' ' : '') + 'StarNet will not run it again while the answer is uncertain.', true);
       choices([
         { label: 'It happened', value: 'happened' },
         { label: 'It did not happen', value: 'did_not_happen' },
@@ -874,7 +874,7 @@ const Chat = (() => {
       const review = owned.find(r => r.operationalState === 'needs_review');
       if (review && announce && isActiveWs(ws) && !recoveryNotices.has(review.runId)) {
         recoveryNotices.add(review.runId);
-        const names = (review.uncertain || []).map(x => x.name || 'action').join(', ');
+        const names = (review.uncertain || []).map(x => (x.name || 'action') + (x.on ? ` (${x.on})` : '')).join(', ');
         toolLine('recovery paused — ' + (names || 'an action') + ' may already have happened. StarNet will not repeat it; verify the outcome before continuing.', true);
         offerRecoveryReview(review, ws);
       }

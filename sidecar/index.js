@@ -24889,7 +24889,7 @@ async function runOnceCore(o) {
       try {
         const mutating = !!(liveTool && liveTool.scope !== 'read');
         runJournal.toolIntent(runId, {
-          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}',
+          callId: c.id, name: c.name, argsRaw: c.argsRaw || '{}', folder: executionEnvironment.backendIdFor(agentId) === 'ssh' ? '' : RunPaths.rootOf(ctx) || path.join(WORKSPACES, String(agentId)),   // folder: where its relative path lands
           replayFingerprint: RunRecovery.replayFingerprint(c.name, c.argsRaw || '{}'),
           mutating, boundaryModel: DISPATCH_BOUNDARY_MODEL
         });
@@ -30965,7 +30965,7 @@ function serveRuns(req, res) {
 }
 
 // GET /api/run-recoveries — authenticated by the shared /api gate, read-only, and intentionally conservative.
-// It exposes safe checkpoint dialogue plus tool names/call ids, never raw tool arguments or results. An uncertain
+// It exposes safe checkpoint dialogue, tool names/call ids and what an uncertain call worked on (RunRecovery.workingOn: one redacted line), never raw tool arguments or results. An uncertain
 // side effect is review-required; the harness does not replay it or claim that it did/didn't happen.
 function runRecoveryToken(r) {
   const uncertainty = (r.uncertain || []).map(x => [String(x.callId || ''), String(x.name || '')]);
@@ -31183,7 +31183,7 @@ function runRecoveryDto(r) {
     // additive: 'none' | 'torn_tail' (only the final record was cut off by a crash; still actionable) | 'corrupt'
     damage: String(r.damage || (r.corrupt ? 'corrupt' : 'none')),
     repairError: r.repairError ? String(r.repairError).slice(0, 500) : '',
-    uncertain: (r.uncertain || []).map(x => ({ callId: String(x.callId || ''), name: String(x.name || '') })),
+    uncertain: (r.uncertain || []).map(x => RunRecovery.workingOn(x, forgotten ? null : { redact, who: stepName(String((r.meta && r.meta.agentId) || 'agent')) || 'the agent', runId: r.runId, jail: path.join(WORKSPACES, String((r.meta && r.meta.agentId) || 'agent')), snapshots: () => checkpointStore.list(String((r.meta && r.meta.agentId) || 'agent')).snapshots })),
     recoveryToken: runRecoveryToken(r),
     forensicOnly: !!r.forensicOnly,
     canResolve: !redone && r.status === 'needs_review' && !r.forensic && !r.repairError && !r.forensicOnly,
