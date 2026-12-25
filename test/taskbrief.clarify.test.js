@@ -104,6 +104,19 @@ const material = () => ({
     A.eq(r.content, 'Waiting for the Commander\'s decision.', 'same content');
   }
 
+  // ---- D2. an open question with ONE suggested answer: the marker's own reader refuses a single option, so the run ended with no question
+  // at all and it was not offered again after a restart (12-24). It rides as an open question; the suggestion stays on the brief.
+  for (const [options, mode] of [[['The last three weeks'], 'conversation'], [[], 'conversation'], [['Weekly', 'Daily'], 'choice']]) {
+    const store = makeStore();
+    const brief = await store.prepare({ id: 'tb_d2_' + options.length, key: 'stream:d2' + options.length, text: 'Build it' }, 100);
+    const registry = makeRegistry();
+    registerTaskBriefTools(registry, store, { brief }, { now: () => 110 });
+    const r = await registry.dispatch({ name: 'brief.ask', args: Object.assign(material(), mode === 'conversation' ? { mode, options, recommended: '' } : { options, recommended: options[0] }), argsRaw: '{}' }, {});
+    const read = r.control && require('../frontend/app/fork.js').TaskIntent.parse(r.control.text);
+    A.ok(read && read.question, options.length + ' option(s): the ended run still carries a question its reader takes, got ' + JSON.stringify(r.control ? r.control.text : r));
+    A.eq(read && read.options.length, options.length > 1 ? options.length : 0, options.length + ' option(s): offered as ' + (options.length > 1 ? 'a choice' : 'an open question'));
+  }
+
   // ---- E. the tool's own timeout covers the wait (the default 30s ctx budget would kill it) ----
   {
     const registry = makeRegistry();

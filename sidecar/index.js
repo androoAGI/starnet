@@ -26193,7 +26193,7 @@ async function runOnceCore(o) {
     if (recoveryQuestion) {
       // Recovery must never answer its own pending question with the original directive.
       const text = 'TASK_QUESTION: ' + recoveryQuestion.text + ' || '
-        + (recoveryQuestion.options.length ? recoveryQuestion.options.join(' | ') : '[free text]');
+        + (recoveryQuestion.options.length > 1 ? recoveryQuestion.options.join(' | ') : '[free text]');
       loopEmit('agent.run.start', {agentId, runId, model, trigger});
       loopEmit('agent.token', {agentId, runId, delta:text});
       loopEmit('agent.run.end', {agentId, runId, reason:'done', turns:0, usd:0});

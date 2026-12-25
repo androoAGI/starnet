@@ -198,7 +198,7 @@ function registerTaskBriefTools(registry, store, state, deps) {
         await Promise.resolve().then(() => store.noteHeld(state.brief.id, heldNow)).catch(swallow('taskbrief.held.persist'));
       }
       return { content: 'Waiting for the Commander\'s decision.', summary: 'task question ready', control: {
-        final: true, reason: 'done', text: 'TASK_QUESTION: ' + open.text + ' || ' + (open.options.length ? open.options.join(' | ') : '[free text]')
+        final: true, reason: 'done', text: 'TASK_QUESTION: ' + open.text + ' || ' + (open.options.length > 1 ? open.options.join(' | ') : '[free text]')   // one option is no choice: the marker's reader refused it, and the question was gone (its suggestion stays on the brief)
       } };
     }
   });
