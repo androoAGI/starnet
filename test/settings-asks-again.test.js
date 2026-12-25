@@ -28,7 +28,7 @@ const settle = () => new Promise(r => setImmediate(() => setImmediate(r)));
       const status = { caps, saved: caps, envDefaults: caps, spentToday: 0.5, lifetime: 1, runs: 2, accounting: { complete: true, durable: true } };
       let down = true, reads = 0;
       const code = ui.slice(ui.indexOf('  const BG_KEYS ='), ui.indexOf('  // MODELS panel'));
-      vm.runInNewContext(code + ';wireBudget(body)', { AutonomyStore, U: { money, bus: { on() {}, off() {} } }, body: { querySelector: node }, fmtUsd: n => '$' + n, esc: String, sfx() {}, document: {},
+      vm.runInNewContext(code + ';wireBudget(body)', { sectionsOf: () => ({}), AutonomyStore, U: { money, bus: { on() {}, off() {} } }, body: { querySelector: node }, fmtUsd: n => '$' + n, esc: String, sfx() {}, document: {},
         Harness: { api: { get: async () => { reads++; if (down) throw new Error('offline'); return status; }, post: async () => ({ ok: true, j: status }) } } });
       await settle();
       A.ok(/did not answer/.test(node('#budget-spend').textContent) && node('#bg-save').disabled, 'USAGE without an answer says so, and SAVE is locked');
