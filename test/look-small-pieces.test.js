@@ -31,6 +31,11 @@ const vector = css('vector.css');
   A.match(read('frontend/index.html'), /<button id="crew-show"[^>]*aria-label="Show the crew rail"/, 'the same words for a screen reader');
 }
 
+{ // the plus of New chat: drawn, not typed, so it must take the ink of the keys beside it, which turns light when BRIGHTNESS makes them dark
+  const plus = /& \.cf-access #ws-new \{[^{}]*&::before \{([^}]*)\}/.exec(css('crew-metal.css'))[1].replace(/\s+/g, ' ');
+  A.ok(/ color: var\(--vx-ink\);/.test(plus) && !/#[0-9a-f]{3,8}/i.test(plus), 'no colour of its own: ' + plus);
+}
+
 { // PURPOSE on BRIEF: its head plate reaches the edges of its card, no further; the tier badges keep air inside their ring
   const easy = css('easy-dossier.css'), pad = /padding: (\d+)px (\d+)px/.exec(one(easy, /\.ag-mission\s*$/, 'the PURPOSE card')), out = /margin: -(\d+)px -(\d+)px/.exec(one(easy, /\.ag-mission > \.ag-mission-lbl\s*$/, 'its head plate'));
   A.deepEqual([out[1], out[2]], [pad[1], pad[2]], 'the plate is pulled out by the card\'s own padding');
