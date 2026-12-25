@@ -188,7 +188,9 @@ const WorkflowsWindow = (() => {
     return (known ? Promise.resolve(known) : loadJob(id)).then(job => {
       if (accept && !accept(job)) return false;
       if (!job) { notify('that job’s record could not be read', 'warn'); return false; }
-      S.view = 'line'; S.line = job.line; S.job = job; S.fix = null; S.msg = null; S.scrollTo = '.wfw-port-result, .wfw-result';
+      // a page that opens starts at its top, with its name and the way back; a result that comes back to it, or a decision it waits for, is brought into view
+      const here = S.view === 'line' && S.line === job.line || isHeld(job);
+      S.view = 'line'; S.line = job.line; S.job = job; S.fix = null; S.msg = null; S.scrollTo = here ? '.wfw-port-result, .wfw-result' : '.wfw';
       if (job.retryOf && !S.prev[job.id]) loadJob(job.retryOf).then(p => { if (p) { S.prev[job.id] = p; schedule(); } });
       (job.runs || []).forEach(r => readStep(r, job.streamId));
       readEvidence(job);
@@ -708,12 +710,12 @@ const WorkflowsWindow = (() => {
     const name = S.view === 'strip' ? 'WORK' : S.view === 'home' || (S.view === 'repeat' && S.repeat?.fromHome) ? 'WORK' :
       S.view === 'repeat' && S.repeat?.fromDesk ? 'AUTOMATE A TASK' :
       port && (body.querySelector('.wfw-inbox') ? 'INBOX' :
-      body.querySelector('.wfw-ride') ? 'WORKING' : body.querySelector('.wfw-result') ? 'OUTBOX' : '');
+      body.querySelector('.wfw-ride') ? 'WORKING' : body.querySelector('.wfw-result') ? 'OUTBOX' : '') || (S.view === 'line' && strip ? 'WORK' : '');   // a workflow's own page is a page of Work
     if (!name && !win.classList.contains('wfw-port')) return;
     const label = name || tabs?.getAttribute('aria-label') || 'WORKFLOWS';
     win.classList.toggle('wfw-port', !!name);
     for (const n of win.querySelectorAll('.term-title,.term-foot-k')) n.textContent = label;
-    win.querySelector('.term-x')?.setAttribute('aria-label', 'Close ' + label);
+    const x = win.querySelector('.term-x'); if (x) { x.setAttribute('aria-label', 'Close ' + label); if (x.dataset.tip) x.dataset.tip = 'Close ' + label; }
   }
   /* The boxes that scroll on their own in this window. Every refresh builds them again. On the same page each one goes back to
      where the reader left it, as long as it still shows the same text (data-of names a reply by its run). */
@@ -1180,8 +1182,8 @@ const WorkflowsWindow = (() => {
       if (work.rest && !work.notes.length) return '<section class="wh wh-reader wfw-result wfw-port-result">' + bar + face
         + '<h2>' + (demoStation() ? 'Offline example' : 'Team reply') + '</h2>'
         + '<div class="wh-answer" data-md data-md-src="' + esc(work.rest) + '">' + esc(work.rest) + '</div>'
-        + '<div class="wf-row"><button class="bb sm" data-act="copy-result">COPY TEXT</button>'
-        + '<button class="bb sm" data-act="newjob">NEW JOB</button></div></section>';
+        + '<div class="wf-row"><button class="bb sm" data-act="copy-result">Copy</button>'
+        + '<button class="bb sm" data-act="newjob">Run…</button></div></section>';
     }
     if (S.job && !S.when) return '';
     const text = S.when ? S.when.text : S.draft['job:' + l.key] || '';
@@ -1294,12 +1296,14 @@ const WorkflowsWindow = (() => {
   }
   // A recorded result still belongs to its own run even when its old line is gone, unready or busy.
   // Offer no step controls against a different floor.
+  // The bar of Work's own pages (workhome.js toolbar), for the pages of one workflow and one job.
+  const workBar = (name, more = '') => '<div class="ws-strip wh-controls wfw-bar"><div class="ws-toolbar"><button type="button" data-act="back">‹ Work</button><strong class="ws-own">'
+    + esc(name) + '</strong>' + more + '</div></div>';
   function savedResult(job, line) {
     const work = workOf(job.output);
     const why = !line ? 'This workflow is no longer on the floor.' : !line.ready.ready
       ? 'The workflow now needs setup.' : 'Another job is using this workflow.';
-    return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button>'
-      + '<h2 class="wfw-title">' + esc(job.name || 'Saved job') + '</h2></header>'
+    return workBar(job.name || 'Saved job')
       + '<section class="wfw-sec wfw-result"><div class="wfw-note">' + esc(why) + ' Showing the recorded job.</div>'
       + '<h3>' + esc(jobOutcome(job).replace(/_/g, ' ').toUpperCase()) + '</h3>'
       + (job.inputStatus === 'preview' ? '<p class="wfw-note">Only a preview of the input was saved.</p>' : job.inputStatus === 'review' ? '<p class="wfw-note">The saved input may be incomplete.</p>' : '')
@@ -1474,7 +1478,7 @@ const WorkflowsWindow = (() => {
     // a workflow made in Work keeps its steps there: this box reads them, and EDIT WORKFLOW opens the step in Work
     if (l.route) return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(s.agentId ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
       + '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief) + '</div>' + webHTML(l, s)
-      + (testCopy(l) ? '' : '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + '</section>';
+      + (testCopy(l) ? '' : '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">Edit workflow</button></div>') + '</section>';
     return '<section class="wfw-sec wfw-stepbox"><h3>Step ' + s.n + ' · ' + esc(agentFirst(s) ? NAME(s.agentId) : s.label || s.role || 'Workstation') + '</h3>'
       + '<div class="wfw-k">Who does it?</div><div class="wfw-agents">' + crew.map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') + '" data-assign="' + esc(s.id) + '" data-aid="' + esc(a.id) + '" aria-pressed="' + (a.id === s.agentId) + '">'
         + thumb(a.id, 26, 32, 'wfw-av') + '<span>' + esc(String(a.name || a.id).toUpperCase()) + '</span></button>').join('') + '</div>'
@@ -1483,7 +1487,7 @@ const WorkflowsWindow = (() => {
         + '<textarea class="wfw-field" id="wfw-task" rows="4" maxlength="2000">' + esc(s.brief) + '</textarea>'
         + '<div class="wf-row"><button class="bb refit-primary" data-act="save-task">SAVE INSTRUCTIONS</button><button class="bb" data-act="operator">BACK TO INBOX</button></div>'
         : '<div class="wfw-k">What it does</div><div class="wf-io wfw-does">' + esc(s.brief || '(no instructions — it does what the job asks)') + '</div>'
-        + '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">EDIT WORKFLOW</button></div>') + webHTML(l, s) + '</section>';
+        + '<div class="wf-row"><button type="button" class="wf-link" data-act="edit">Edit workflow</button></div>') + webHTML(l, s) + '</section>';
   }
   function setupHTML(l) {
     const crew = roster(), items = [];
@@ -1728,13 +1732,13 @@ const WorkflowsWindow = (() => {
   }
   function clockHTML(w) {
     const action = w.setup ? 'data-repeat-action="place" data-timed="yes"' : '';
-    const label = w.setup ? webRequest(w.text) ? 'ADD &amp; CHECK WEB ACCESS' : 'ADD &amp; SCHEDULE' : w.saving ? 'SAVING…' : 'SAVE SCHEDULE';
+    const label = w.setup ? webRequest(w.text) ? 'ADD &amp; CHECK WEB ACCESS' : 'ADD &amp; SCHEDULE' : w.saving ? 'Saving…' : 'Save schedule';
     const cancel = w.setup ? 'data-repeat-action="cancel"' : 'data-act="cancel-time"';
     return '<div data-clock><fieldset' + (w.saving ? ' disabled' : '') + '><legend>When should it run?</legend>'
       + '<div class="rt-when">' + SchedPicker.html({ inputId: 'wfw-time', compact: true, inbox: true }) + '</div>'
       + '<div data-next role="status"></div><div data-clock-note role="status"></div>'
       + '<div class="wf-row"><button class="bb refit-primary" type="button" data-act="save-time" ' + action + ' disabled>' + label + '</button>'
-      + '<button class="bb" type="button" ' + cancel + '>CANCEL</button></div></fieldset></div>';
+      + '<button class="bb" type="button" ' + cancel + '>' + (w.setup ? 'CANCEL' : 'Cancel') + '</button></div></fieldset></div>';
   }
   function operatorHTML(s, task) {
     const options = roster().map(a => '<button type="button" class="wfw-agent' + (a.id === s.agentId ? ' on' : '') +
@@ -1795,7 +1799,7 @@ const WorkflowsWindow = (() => {
   const saidHTML = () => S.msg ? '<p class="' + (S.msg.bad ? 'wfw-bad' : 'wfw-okline') + '">' + (S.msg.bad ? '✕ ' : '') + esc(S.msg.text) + '</p>' : '';
   // A workflow made in Work takes its jobs in Work. With no job to show, this page keeps its records and the way there.
   function recordsHTML(l) {
-    return '<section class="wfw-sec wfw-send">' + saidHTML() + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="newjob">+ NEW JOB</button></div></section>'
+    return '<section class="wfw-sec wfw-send">' + saidHTML() + '<div class="wf-row"><button type="button" class="bb refit-primary" data-act="newjob">Run…</button></div></section>'
       + '<section class="wfw-sec"><h3>Last jobs</h3>' + jobRows(l) + '</section>';
   }
   // a step test of unsaved changes runs on a copy: the copy is no workflow to edit or send jobs to
@@ -1962,7 +1966,7 @@ const WorkflowsWindow = (() => {
       + (ok && !made ? (kept ? '<button type="button" class="bb" data-act="unkeep" data-tip="The step that wrote this result stops copying its format, length and tone, and the crew forgets its style.">★ STYLE KEPT · PUT IT BACK</button>'
         : '<button type="button" class="bb" data-act="keep" data-tip="The step that wrote this result will match its format, length and tone every time, and the whole crew matches its style in similar work.">★ KEEP THIS STYLE</button>') : '')
       // a handed-on job is never re-sent from here: its input is what the sending line delivered, and only that line sends it on
-      + (webMiss || fault || !canRepeat ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">↻ SEND IT AGAIN</button>'))
+      + (webMiss || fault || !canRepeat ? '' : (!canResend(job) ? '' : '<button type="button" class="bb refit-primary" data-act="again"' + (runningJob() || held ? ' disabled' : '') + ' data-tip="Runs the same input again now. This can cost money.">Run again</button>'))
       + (waits ? '<div class="wfw-rate" data-rate-for="' + esc(waitRow.runId) + '"></div>' : '');
     /* (org P14, final round) a delivered job still waiting for its verdict is rated RIGHT HERE: the same rate control TO REVIEW mounts
        sits under the result, so rating it here clears it there too (Chat.awayRate + ReturnStore.resolve, exactly as windows/outbox.js
@@ -1989,9 +1993,9 @@ const WorkflowsWindow = (() => {
         : '<div class="wfw-you"><span class="wfw-k">You asked</span><div class="wfw-quote">' + esc(job.text) + '</div></div>')
       + (ok || work.rest ? '<div class="wfw-k">' + (fault || webMiss || plain ? 'Reply' : ok ? 'The result' : 'What came out') + '</div><div class="wf-io out wfw-out" data-md data-md-src="' + esc(work.rest || '(the line delivered an empty reply)') + '">' + esc(work.rest || '(the line delivered an empty reply)') + '</div>' : '')
       + '<div class="wf-row wfw-acts">'
-      + (l.single && work.rest ? '<button type="button" class="bb" data-act="copy-result">COPY TEXT</button>' : '')
-      + (ok && !webMiss && l.single && scheduleSource(l, job) ? '<button type="button" class="bb refit-primary" data-act="schedule-job" data-tip="Choose when to repeat this exact request. Review before saving.">SCHEDULE THIS JOB</button>' : '')
-      + (made && testCopy(l) ? '' : '<button type="button" class="bb" data-act="newjob">+ NEW JOB</button>')
+      + (l.single && work.rest ? '<button type="button" class="bb" data-act="copy-result">Copy</button>' : '')
+      + (ok && !webMiss && l.single && scheduleSource(l, job) ? '<button type="button" class="bb refit-primary" data-act="schedule-job" data-tip="Choose when to repeat this exact request. Review before saving.">Schedule this job</button>' : '')
+      + (made && testCopy(l) ? '' : '<button type="button" class="bb" data-act="newjob">Run…</button>')
       + (job.from ? '<span class="wfw-note">To run it again, send ' + esc(lineWord(job.from)) + '’s job again — it hands its result on to this line.</span>' : '') + '</div>'
       + (fault || !acts ? acts : l.single ? '<details class="wf-more"><summary>More actions</summary><div class="wf-row">' + acts + '</div></details>' : '<div class="wf-row">' + acts + '</div>')
       + (S.fix && S.fix.jobId === job.id && S.fix.open ? fixHTML(job, l) : '')
@@ -2066,7 +2070,7 @@ const WorkflowsWindow = (() => {
   /* A HOLD WHOSE WORKFLOW IS GONE (line-hold lane): the station keeps it until somebody decides, but the line it was bound to is no longer on the
      floor, so the walk can no longer be vouched for — the card offers STOP alone, on a page of its own with a way back to the list */
   function strayHTML(job) {
-    return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(job.name || 'A workflow that is gone') + '</h2></header>'
+    return workBar(job.name || 'A workflow that is gone')
       + '<section class="wfw-sec wfw-result"><div class="wfw-rhead"><b class="warn">⏸ WAITING FOR YOU</b></div>'
       + '<p class="wfw-why">This workflow is no longer on your floor, so its job can only be stopped.</p>'
       + heldHTML(job, ['stop'])
@@ -2153,7 +2157,7 @@ const WorkflowsWindow = (() => {
           + (x.hands != null ? '<div class="wfw-k">New hand-off</div><div class="wf-io edited">' + esc(x.hands) + '</div>' : '')
           + '<div class="wf-row">' + (inUse ? '<button type="button" class="bb sm" data-fix-back="' + i + '">PUT IT BACK</button>' : '<button type="button" class="bb sm refit-primary" data-fix-use="' + i + '">✓ USE THIS</button>') + '</div></div>';
       }).join('')
-        + '<div class="wf-row">' + (!canResend(job) ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>↻ SEND IT AGAIN</button>')
+        + '<div class="wf-row">' + (!canResend(job) ? '' : '<button type="button" class="bb' + (fx.fixes.some(fixInUse) ? ' refit-primary' : '') + '" data-act="rerun"' + (runningJob() ? ' disabled' : '') + '>Run again</button>')
         + '<span class="wfw-note">Suggested by ' + esc(fx.model || 'the station’s model') + (fx.usd ? ' · ' + usd(fx.usd) : '') + '.</span></div></div>';
     }
     return h + '</div>';
@@ -2172,9 +2176,9 @@ const WorkflowsWindow = (() => {
     if (l.single && l.ready.ready && (!S.job && !l.route || S.when?.target.key === l.key) && !runningHandoff(l.key))
       return inboxHTML(l);
     const step = S.step ? l.steps.find(s => s.id === S.step) : null;
-    const locate = repeats(l) ? '<button type="button" class="bb sm" data-act="locate">SHOW ON FLOOR</button>' : '';
+    const locate = repeats(l) ? '<button type="button" class="bb sm" data-act="locate">Show in room</button>' : '';
     const edit = testCopy(l) ? '' : '<button type="button" class="bb sm" data-act="edit" data-tip="' + (l.route ? 'Change its steps in Work.'
-      : 'The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.') + '">EDIT WORKFLOW</button>';
+      : 'The full editor: the line on the floor, each step’s instructions, what starts it automatically, its budget.') + '">Edit workflow</button>';
     let main;
     if (!l.ready.ready && !riding && !l.route) main = setupHTML(l);
     else if (riding) main = runningHTML(l, rec);
@@ -2188,9 +2192,8 @@ const WorkflowsWindow = (() => {
     }
     else if (l.route) main = recordsHTML(l);
     else main = (runningHandoff(l.key) ? handoffRunningHTML(l, runningHandoff(l.key)) : '') + composeHTML(l);
-    return '<header class="wfw-head"><button type="button" class="bb sm" data-act="back">‹ ALL WORKFLOWS</button><h2 class="wfw-title">' + esc(l.name) + '</h2>'
-      + (riding || !repeats(l) ? '' : '<span class="wf-pill' + (l.ready.ready ? ' ok' : '') + '">' + esc(l.ready.ready ? 'READY TO RUN' : 'NEEDS SETUP') + '</span>') + '<span class="wfw-grow"></span>'
-      + (riding ? '' : locate) + edit + '</header>'
+    return workBar(l.name, (riding || !repeats(l) ? '' : '<span' + (l.ready.ready ? '' : ' class="ws-warn"') + '>' + (l.ready.ready ? 'Ready to run' : 'Needs setup') + '</span>')
+      + (riding ? '' : locate) + edit)
       + mapHTML(l, workingId) + (step ? stepHTML(l, step) : '') + main;
   }
 
