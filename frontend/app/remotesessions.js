@@ -115,7 +115,8 @@ const RemoteSessions = (() => {
     // (a chat opened on a question without a reply, and no run: it ended between the two reads)
     const over = was.some(r => !runs.includes(r)) || (opened === id && !runs.length && !!last && last.role === 'user' && !(hasCh() && Channels.isBusy(id)));
     abroad = runs.length ? { id: id, runs: runs } : null; opened = '';
-    if (over) Chat.refreshFromStation(ws);
+    if (over) { Chat.refreshFromStation(ws); if (typeof NeedsYou !== 'undefined' && NeedsYou.readQuestions) NeedsYou.readQuestions(); }
+    if (runs.length && Chat.restoreTaskQuestion) Chat.restoreTaskQuestion(ws, true);   // its question may be answered there: the keys here leave
     if (runs.length && !looking) looking = setTimeout(() => { looking = null; look(); }, 4000);
   }
   async function look(ws) {

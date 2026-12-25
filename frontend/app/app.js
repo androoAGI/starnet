@@ -724,7 +724,7 @@ const App = (() => {
         } catch (_) {}
         // retire workstreams bound to the gone agent so the rail can't reopen a stream with no agent behind it.
         try {
-          if (typeof Workstreams !== 'undefined' && Workstreams.removeByAgent) Workstreams.removeByAgent(id);
+          const open = Workstreams.activeId?.(), chats = (Workstreams.all?.() || []).filter(w => w.agentId === id).map(w => w.id); if (Workstreams.removeByAgent) Workstreams.removeByAgent(id); for (const c of chats) if (!Workstreams.get(c)) Chat.forgetSession(c); if (open !== Workstreams.activeId?.()) loadActiveStream();   // what still waited in them goes too, as it does with a deleted chat
         } catch (_) {}
         recomposeOrchestrators();   // the lead's YOUR CREW clause must drop the removed specialist
         if (typeof StationUI !== 'undefined' && StationUI.setRoster) StationUI.setRoster(liveAgents());
@@ -5042,7 +5042,7 @@ const App = (() => {
       const g = step.replace(/\s+/g, ' ').trim();
       return '↻ Goal step: ' + (g.length > 147 ? g.slice(0, 146).trimEnd() + '…' : g);
     }
-    const text = latest.content
+    const text = (typeof Fork !== 'undefined' && Fork.readable ? Fork.readable(latest.content) : latest.content)   // a question's machine line reads as the question
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s*)/g, ' ')
       .replace(/[*_\x60]/g, '')

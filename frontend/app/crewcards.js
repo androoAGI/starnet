@@ -7,7 +7,8 @@
      · step   = the tool that run is in right now (agent.tool_call → agent.tool_result clears it).
      · asking = a permission.prompt for that agent with no permission.response yet. The card says only
                 "needs your OK"; what is being asked stays in the session (the locked crew decision).
-   Everything is gated on the row's own .working class, so a card never claims more than crewTick does. */
+   Everything is gated on the row's own .working class, so a card never claims more than crewTick does. One wait needs no run: a
+   question the station still holds after its run is over (NeedsYou.asking) wears the same words, not IDLE. */
 (() => {
   'use strict';
   const runs = new Map();   // runId → aggregate CREW state + independent exact-run wait accounting
@@ -135,7 +136,7 @@
       if (live) idleSince.delete(id);
       else if (!idleSince.has(id)) idleSince.set(id, now);
       else if (now - idleSince.get(id) >= IDLE_GRACE_MS) dropAgent(id);
-      const st = live ? forAgent(id, now) : { start: 0, elapsed: 0, tool: '', asking: false };
+      const st = live ? forAgent(id, now) : { start: 0, elapsed: 0, tool: '', asking: typeof NeedsYou !== 'undefined' && !!NeedsYou.asking && NeedsYou.asking(id) };
       const clock = row.querySelector('.crew-clock'), step = row.querySelector('.crew-step');
       const ct = st.start ? fmtClock(st.elapsed) : '';
       if (clock && clock.textContent !== ct) clock.textContent = ct;
