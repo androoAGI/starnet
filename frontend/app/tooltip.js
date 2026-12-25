@@ -145,8 +145,9 @@
       const el = ev.target && ev.target.closest ? ev.target.closest('[title],[data-tip]') : null;
       if (!el || el === anchor || el === pending) return;
       const text = adopt(el);
-      // adopt() first (it silences the OS bubble); then no card over an open dock menu
-      if (!text || el.getAttribute('aria-expanded') === 'true') return;
+      // adopt() first (it silences the OS bubble); then no card over an open dock menu. Two picture keys are 'open' for as long as the
+      // crew rail shows or a window is enlarged, with no menu under them: their note is the only word they have, so it still comes.
+      if (!text || (el.getAttribute('aria-expanded') === 'true' && !(el.matches && el.matches('.crew-hide, .gd-window-button')))) return;
       // a control with a glossary hint speaks through hint.js only — no second card stacked on it
       if (el.hasAttribute('data-hint')) return;
       hide();
