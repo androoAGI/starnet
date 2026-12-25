@@ -29,11 +29,14 @@ const PermissionsStore = (() => {
   let sealed = null;
   let loaded = false;     // a successful load/refresh has happened at least once
   let error = '';         // last authority/mutation failure; never replace confirmed grants with guessed emptiness
+  let unread = false;     // that failure was a read (nothing had been changed), not a grant, a revoke or the switch
   let epoch = 0, revision = 0, readId = 0, mutationTail = null;
 
   const ready = () => typeof Permissions !== 'undefined';
   const posture = () => { try { return (deps.getPosture ? deps.getPosture() : null) || {}; } catch (_) { return {}; } };
   const norm = (arr) => ready() ? Permissions.normalizeGrants(arr) : (Array.isArray(arr) ? arr.slice() : []);
+  // a lost connection in the person's words; what the station itself answered stays as it said it
+  const thrown = (e, fallback) => { const m = String((e && e.message) || fallback); return /failed to fetch|load failed|network ?error/i.test(m) ? 'The station did not answer.' : m; };
   const failure = (r, fallback) => String((r && r.reason) || fallback || 'permissions service unavailable');
   // keep only well-formed provenance rows ({ grantedAt:number|null }) so a malformed payload can't poison the cache.
   const normMeta = (m) => {
@@ -57,7 +60,7 @@ const PermissionsStore = (() => {
         const r = await deps.api.load();
         if (!current()) return snapshot();
         if (!r || r.ok === false || r.error || !Array.isArray(r.grants)) {
-          error = failure(r, 'permissions service unavailable');
+          error = failure(r, 'permissions service unavailable'); unread = true;
           return snapshot();
         }
         if (r && Array.isArray(r.grants)) grants = norm(r.grants);
@@ -68,7 +71,7 @@ const PermissionsStore = (() => {
         sealed = r && r.authoritySeal && typeof r.authoritySeal.keyed === 'boolean' ? r.authoritySeal.keyed : null;
         loaded = true;
         error = '';
-      } catch (e) { if (current()) error = String((e && e.message) || 'permissions service unavailable'); }
+      } catch (e) { if (current()) { error = thrown(e, 'permissions service unavailable'); unread = true; } }
     }
     return snapshot();
   }
@@ -80,13 +83,14 @@ const PermissionsStore = (() => {
     revision++;
     const run = async () => {
       if (owner !== epoch) return snapshot();
+      unread = false;
       try {
         if (!api || typeof api[method] !== 'function') throw new Error('permissions service unavailable');
         const r = await api[method](value);
         if (owner !== epoch) return snapshot();
         if (!r || r.ok !== true || r.error || !valid(r)) { error = failure(r, message); return snapshot(); }
         apply(r); error = '';
-      } catch (e) { if (owner === epoch) error = String((e && e.message) || message); }
+      } catch (e) { if (owner === epoch) error = thrown(e, message); }
       return snapshot();
     };
     const task = mutationTail ? mutationTail.then(run) : run();
@@ -109,7 +113,8 @@ const PermissionsStore = (() => {
       sealed,
       level: currentLevel(),
       loaded,
-      error
+      error,
+      unread: !!error && unread
     };
   }
 

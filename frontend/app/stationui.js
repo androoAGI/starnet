@@ -9836,7 +9836,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         paintGlance();
         paintPostures();
         if (!lastTruth) {
-          crewList.innerHTML = checking ? '' : '<p class="set-about">Couldn’t verify this crew. If another window changed the roster, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
+          crewList.innerHTML = checking ? '' : '<p class="set-about">This crew could not be checked. StarNet asks again by itself. If another window changed the crew, reload the station.</p><button class="bb sm" data-retry-crew>CHECK AGAIN</button>';
           crewList.querySelector('[data-retry-crew]')?.addEventListener('click', refreshExecutionProfiles);
           return;
         }
@@ -10066,15 +10066,15 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           else b.addEventListener('click', () => { sfx('click'); apply(); });
         });
       };
-      const refreshExecutionProfiles = async () => {
-        const version = ++readVersion;
+      const refreshExecutionProfiles = async quiet => {   // quiet === true: asked again by itself, so the page stands still until the answer is another one
+        const version = ++readVersion, was = quiet === true && PermissionsStore.snapshot().error;
         const valid = () => readVersion === version && postureWrap?.isConnected !== false;
         if (!valid() || flipping) return;
-        lastTruth = null; checking = true; repaintPerm();
+        if (quiet !== true) { lastTruth = null; checking = true; repaintPerm(); }
         let truth;
         try { truth = await CrewAccess.readSettings(() => access.config.readCrewAccess(present.slice(), valid), PermissionsStore); }
         catch (_) { truth = null; }
-        if (!valid()) return;
+        if (!valid() || (quiet === true && !truth && PermissionsStore.snapshot().error === was)) return;
         lastTruth = truth; checking = false; repaintPerm();
         document.getElementById('ag-access-chips')?.refreshAccess?.(true);
         if (truth) paintPolicy(truth);
@@ -10168,19 +10168,19 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         // switch — a flip that repainted only the card left the rows claiming "ASKS" under an ON override.
         paintCrew();
         if (permStatus) {
-          if (snap.error) permStatus.textContent = '⚠ ' + snap.error + (snap.loaded ? ' — showing the last confirmed approvals; changes were not applied.' : ' — standing approvals could not be verified; no changes are available.');
+          if (snap.error) permStatus.textContent = '⚠ ' + snap.error.replace(/[.\s]*$/, '. ') + (snap.unread ? '' : 'The change is not confirmed. ') + (snap.loaded ? 'These are the approvals the station confirmed last.' : '') + (snap.unread ? ' StarNet asks again by itself.' : '');
           else permStatus.textContent = snap.loaded ? '' : 'checking standing approvals…';
         }
         if (grantsWrap) {
           const offersOpen = grantsWrap.querySelector('.perm-offers')?.open;
-          grantsWrap.innerHTML = snap.loaded ? renderGrants(snap) : '<p class="set-about">Standing approvals are unavailable until the local permission service confirms them.</p>';
+          grantsWrap.innerHTML = snap.loaded ? renderGrants(snap) : '<p class="set-about">Standing approvals show here once the station answers.</p>';
           const offers = grantsWrap.querySelector('.perm-offers');
           if (offers && offersOpen) offers.open = true;
           if (snap.loaded) wireGrants();
         }
       };
       syncPerm = repaintPerm;
-      refreshExecutionProfiles();
+      AutonomyStore.keepReading(postureWrap?.closest('.con-sec'), first => (first || !(lastTruth || checking) ? refreshExecutionProfiles(!first) : Promise.resolve()).then(() => !!lastTruth), () => !lastTruth && !checking);
     }
     if (typeof Updates !== 'undefined' && Updates.wireSettings) Updates.wireSettings(host);
   }
