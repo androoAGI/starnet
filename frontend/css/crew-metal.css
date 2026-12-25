@@ -428,6 +428,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   @container vx-rail (max-width: 280px) {
     & #left.cf-on:not(.cf-browse) #cf-stack {
       & .cf-clip > button[data-cf=older]:not([hidden]) { gap: 4px; letter-spacing: .25px !important; }
+      & .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden]) { letter-spacing: .25px; }
       & :is(#ws-wrap #workstreams,.cf-page) > .ws-row {
         &:has(> .cf-state:not(:empty)):not(:has(> .ws-dot.working)) > .ws-title {
           display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-block: 5px; padding-block: 0;
@@ -469,6 +470,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
   }
 
   @container vx-rail (max-width: 202px) {
+    & #left.cf-projects #cf-menu [data-cf=back] { letter-spacing: 0; }   /* the way back and + share one row */
     & #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack { --cf-key: 26px; }
     & #left.cf-on #cf-menu .cf-access {
       gap: 3px;
@@ -477,6 +479,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game {
         & #ws-search { padding-inline: 6px 2px; }
       }
     }
+    & #left.cf-on:not(.cf-browse) #cf-stack .cf-clip > button[data-cf=older][hidden] ~ [data-cf=bench]:not([hidden])::before { content: 'Overview'; content: 'Overview' / ''; }   /* the whole name has no room beside its picture */
     & #left.cf-on:not(.cf-browse) #cf-stack .cf-stamped { --cf-detail-size: 14px; }
   }
 
