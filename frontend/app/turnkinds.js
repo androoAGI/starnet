@@ -45,6 +45,8 @@
      deliverablePathProblem(p)        why a path cannot be a deliverable's exact path ('' when it can)
      deliverableRootProblem(r)        why a root cannot be a deliverable's project folder ('' = none, or an absolute host folder)
      artifactIdOf(kind, path)         the live deliverable event's id rule ('img_' for an image, else 'file_', + sanitized path)
+     optedOut(text)                   the Commander's "do not remember this", for the whole message: it is saved as no memory and quoted into
+                                      no other run's prompt (its own chat keeps it)
      sameDeliverable(a, b)            two page records ({ title, runId, root? }) are one file: the same run and the same exact path (or an
                                       absolute title that is the other record's root + relative title) */
 'use strict';
@@ -425,11 +427,14 @@
     return false;
   }
 
+  const OPT_OUT = /\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i;
+  function optedOut(text) { return OPT_OUT.test(String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'")); }
+
   return {
     TURN_ID_RE, isTurnId, runTurnId, phoneTurnId, ownMint, mintTurnId,
     QUOTES_MAX, SATURATED, quoteStamp, quotesForgotten, quoteEntriesOf, stationTime, clientTurnTime,
     KINDS, isKind, SYSTEM_KINDS, tag, tagOf, ofRun, messageKind,
     mediaKindOf, DELIVERABLE_MEDIA, DELIVERABLE_PATH_MAX, DELIVERABLE_ROOT_MAX, deliverablePathProblem, deliverableRootProblem, deliverableFields, artifactIdOf, sameDeliverable,
-    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, jobWords, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
+    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, jobWords, classify, replayable, optedOut, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
   };
 });

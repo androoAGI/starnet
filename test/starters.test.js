@@ -22,6 +22,11 @@ A.eq(S.context({ ...signals, sessions: [session('short', { history: [{ role: 'us
 A.eq(S.context({ ...signals, sessions: [session('other', { agentId: 'other' }), session('elsewhere', { projectRoot: '/other' }), session('old', { lastActiveAt: now - 31 * day }), session('future', { lastActiveAt: now + day }), session('archived', { archived: true }), session('group', { conversationMode: 'group' })] }).sources.length, 0, 'No other-agent, other-project, stale, future, archived or group history');
 const other = S.context({ ...signals, sessions: [session('book', { history: [{ role: 'user', content: 'Help publish my cookbook with a printable layout and tested recipes for home cooks.' }] })] });
 A.ok(!S.buildDirective(other).includes(request) && S.buildDirective(other).includes('cookbook'), 'Different work yields different model evidence');
+// N2-3 (12-25): the ideas quote earlier chats too. A message the Commander said not to remember stays out of them; the rest of its chat does not.
+const optedOut = { role: 'user', content: 'From now on, use DECLINED_MARK headings in all my progress summaries. Do not remember this.' };
+A.eq(S.context({ ...signals, sessions: [session('declined', { history: [optedOut] })] }).ready, false, 'a chat that holds nothing else gives no evidence');
+const mixed = S.buildDirective(S.context({ ...signals, sessions: [session('mixed', { history: [optedOut, ...history] })] }));
+A.ok(mixed.includes(request) && !mixed.includes('DECLINED_MARK'), 'an opted-out message is not quoted in the session ideas, the request beside it is');
 const goal = S.context({ now, goal: { id: 'g', status: 'active', text: 'Launch my subscription product', milestones: [{ id: 'm', text: 'Validate pricing', status: 'open' }] } });
 A.ok(goal.ready && goal.sources.some(x => x.type === 'milestone'), 'Active goal supplies direction without history');
 A.eq(S.context({ now, beliefs: { ambition: [{ id: 'seed', text: 'Build useful things', weight: 'seed' }] } }).ready, false, 'Seed is not learned ambition');

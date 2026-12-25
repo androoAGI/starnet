@@ -6,6 +6,7 @@
 // rowTaint: the one rule for a stored transcript row's provenance (transcriptstore.js; docs/DECISIONS.md).
 const { rowTaint } = require('./transcriptstore.js');
 const TurnView = require('./turn-view.js');
+const { optedOut } = require('../frontend/app/turnkinds.js');
 const UserText = require('../frontend/app/usertext.js');   // the one flattener of a message's text parts (LEARNING policy)
 
 function textOf(message) {
@@ -52,7 +53,7 @@ function originsOf(runRecords) {
   return runRecords === undefined ? null : new Map((Array.isArray(runRecords) ? runRecords : []).filter(r => r && r.runId).map(r => [r.runId, r]));
 }
 function cleanOwnerRow(m, origins) {
-  return TurnView.ownerRow(m, { rowTaint, quotedMaterial, runOf: id => origins && origins.get(id) });
+  return TurnView.ownerRow(m, { rowTaint, quotedMaterial, runOf: id => origins && origins.get(id) }) && !optedOut(m.content);   // "do not remember this": quoted into no other run
 }
 // `tail` bounds the window to the newest rows, before filtering (ambient activity: 400); 0 reads every row passed in.
 function cleanOwnerRows(rows, runRecords, tail = 400) {
@@ -151,7 +152,7 @@ function preferences(input, projectRoot) {
   if (!input || !['interactive-owner', 'channel-owner'].includes(input.source)) return [];
   const text = String(input.content || '').replace(/[‘’]/g, "'");
   // An opt-out applies to the whole message, including a preference in an earlier sentence.
-  if (/\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i.test(text)) return [];
+  if (optedOut(text)) return [];
   // Preserve exact words; do not infer polarity or reorder a comparison. Quoted/code material and reports of
   // somebody else's instructions are data even when a user pasted them into a user-role message.
   if (/[`<>“”"]|(?:^|\n)\s*>/.test(text) || /\b(?:examples?|samples?|transcript|following|says?|said|asked|told|quotes?)[^\n]*[:\n]/i.test(text) || /\b(?:quoted?|document|attachment|website|webpage|email|message|article)\s+(?:says?|said|states?|reads?|instructs?)\b/i.test(text)) return [];
