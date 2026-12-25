@@ -456,7 +456,7 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
     ok(run(false)==='','and without the crew list nothing is touched');
     // another room was chosen: going to every room folds the cards, and that has to happen before this one opens, not after
     const room={id:'lab'}, open=new Set(['old','keep']);
-    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
+    const reveal=new Function('RoomScope','expanded','pins','drawers','stack','mode','back','choose','openCard','let scope="lab",anchor=1,tail=2;const keepShut=()=>{};'+fnBody(railSource,'function rescope(')+fnBody(railSource,'function reveal(')+'return (w,a)=>{reveal(w,a);rescope();return scope;};')
       ({activeRoomId:()=>room.id,showsAgent:()=>!room.id,belongsToRoom:()=>true,setRoom(id){room.id=id;}},open,new Set(['keep']),new Map(),{style:{removeProperty(){}}},'',()=>{},()=>{},id=>open.add(id));
     eq([reveal({id:'w9'},'zed'),[...open]],['',['keep','zed']],'and its card is still open when the list is drawn');
     ok(/if\(!mode\) rescope\(\);/.test(railSource),'the drawing uses the same step');
@@ -577,8 +577,13 @@ ok(/@media \(hover: hover\) \{ &:is\(\[data-id\],\[data-cf=pinned\]\) > \.ws-dot
   two.openCard('nova');eq([two.shut.size,start().shut.size],[0,0],'opening it ends that');
   // "Pin chats open" lasts as long as a closed agent does
   two.pins.add('luna');two.keepShut();
-  eq([[...start().pins],[...start().expanded]],[['luna'],['luna']],'an agent whose chats are pinned open stands open after a restart');
-  start().closeCard('luna');eq([start().pins.size,[...start().shut]],[0,['luna']],'and closing it ends the pin for good');
+  eq([[...start().pins],[...start().expanded]],[['luna'],['nova','luna']],'one left open, and one whose chats are pinned open, stand open after a restart; any other is folded as before');
+  start().closeCard('luna');eq([start().pins.size,[...start().shut],[...start().expanded]],[0,['luna'],['nova']],'and closing one ends that for good');
+  // the first drawing after a restart is no change of room; a room chosen later folds what is not pinned, and that is remembered too
+  {const kept2=[], fold=new Function('RoomScope','expanded','pins','drawers','stack','keepShut','let scope,anchor=1,tail=2;'+fnBody(railSource,'function rescope(')+'return rescope;');
+    let room='';const open=new Set(['nova','luna']), go=fold({activeRoomId:()=>room},open,new Set(['luna']),new Map(),{style:{removeProperty(){}}},()=>kept2.push([...open].join()));
+    go();eq([[...open],kept2],[['nova','luna'],[]],'StarNet just opened: what was left open stays open');
+    room='lab';go();eq([[...open],kept2],[['luna'],['luna']],'another room folds it');}
   kept['starnet.crewrail.shut']='{broken';eq(start().shut.size,0,'a damaged note is no reason to stop');
   ok(/shut\.has\(id\)\?\[\]:CrewActivity\.rest\(work/.test(railSource) && /if\(expanded\.has\(id\)\) \{closeCard\(id\);return;\}\s*(?:\/\/[^\n]*\s*)?const asks=[^\n]*\s*pick\(id\);/.test(railSource),'the head opens and closes, and a closed card lists nothing');
   // three ways to a chat's options: its key, the other mouse button, the keyboard

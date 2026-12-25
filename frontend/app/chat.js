@@ -3019,7 +3019,7 @@ const Chat = (() => {
     // owed, so the next open of this chat says so again (it stops for good the moment the desk exists).
     const chips = choices([{ label: '▤ PLACE ITS DESK', value: 'desk' }, { label: 'later', value: 'later', skip: true }], item => {
       if (item && item.value === 'desk' && App.openDeskPlacement) { prompt.d.dataset.placing = '1'; App.openDeskPlacement(id); }
-    });
+    }, { beside: true });
     if (chips) chips.classList.add('comms-desk-prompt');
   }
 
@@ -7980,7 +7980,7 @@ const Chat = (() => {
   let bgExitWired = false;
   function wireBgExit() {
     if (bgExitWired || typeof U === 'undefined' || !U.bus) return;
-    bgExitWired = true;
+    bgExitWired = true;   U.bus.on('station.halted', holdWaiting);
     U.bus.on('shell.bg.exit', p => {
       try {
         if (!p || !p.bgId || !log) return;
@@ -8824,7 +8824,7 @@ const Chat = (() => {
       const stamp = (m && m.ts != null) ? m.ts : false;
       // the station's own row for a note the run read (turn identity, commit 10; a reload, a wiped cache, another device): the same
       // mid-run Commander row the live stream drew, from the row alone. Its text is the note; the wire marker is only ever a prefix.
-      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(m.content, stamp); continue; }
+      if (m && m.role === 'system' && m.kind === 'steer') { if (String(m.content == null ? '' : m.content).trim()) steerRow(SteeringMessage.decode(m.steeringWire) ? m.steeringWire : m.content, stamp); continue; }   // (the wire holds what was typed and its files; content is what the agent was given)
       if (m.role === 'user') {
         const shownUser = m.typed != null ? m.typed : m.content;
         const sent = typeof TurnMerge !== 'undefined' && TurnMerge.stationSent ? TurnMerge.stationSent(m) : null;   // sent by the station: never the Commander's words
@@ -9810,14 +9810,14 @@ const Chat = (() => {
       log.innerHTML = ''; renderHistory(); replayChannel(); syncStatus();
     }
   }
-  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the
-  // DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
+  // a stream just freed (or was switched back to while idle) — send its next queued follow-up. Guarded to the DISPLAYED stream so send()'s DOM writes always target the visible log; a backgrounded queue waits for return.
   // a run this page did not start (a phone task, a schedule, delegated work) held chat `id` and is over. Of what was typed behind it the station knows what that run read (reconcileSentNow). The rest goes on when the run ended by itself (goOn), and back to the person when it did not.
   function runOver(id, goOn) {
     if (!goOn && (queued.get(id) || []).length) stoppedOutside.add(id);
     if (sentNow.has(id)) { releaseSentNow(id); reconcileSentNow(Workstreams.get(id)); }
     flushQueued(id);
   }
+  function holdWaiting() { for (const [id, all] of [...queued]) { const here = activeWs && activeWs.id === id, groups = all.filter(e => e && e.group); for (const e of groups) if (e.going) e.order.paused = false; else if (!here) backInBox(id, e); if (here && (groups.length || !Channels.isBusy(id))) restoreQueued(id); else if ((queued.get(id) || []).some(e => !(e && e.group))) stoppedOutside.add(id); } }   // E-STOP, from wherever: nothing that waits in any chat goes out after it, not even with no run there to stop (a file still uploading, a paused group a new message would resume). A chat with a run of its own: as that ends
   function flushQueued(id) {   // after a stop from outside the chat the waiting messages go in the message box, once it is on screen
     if (stoppedOutside.has(id)) { if (activeWs && activeWs.id === id) { stoppedOutside.delete(id); restoreQueued(id); } return; }
     if (id && typeof Channels !== 'undefined' && Channels.isBusy(id)) { steerQueued(id); return; }
@@ -12609,7 +12609,7 @@ const Chat = (() => {
     // beat simply goes unanswered, exactly as if the Commander never clicked, which every caller tolerates
     if (liveVoiceCall()) return;
     clearEmptyState();
-    clearChoices();   // chips are a focused prompt, never a background layer behind the next question
+    if (!(opts && opts.beside)) clearChoices();   // chips are a focused prompt, never a background layer behind the next question (beside: the desk line, no question: what stands above it keeps its keys)
     const rowEl = document.createElement('div'); rowEl.className = 'choice-row';
     activeChoiceRows.add(rowEl);
     let done = false;

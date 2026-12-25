@@ -28381,7 +28381,7 @@ function saveNightshiftHalt(next) {
 function handleHalt(req, res) {
   // a group-store fault must never skip the rest of the E-STOP (killAll, the durable stand-down stamps)
   try { if (typeof groupSessions !== 'undefined') groupSessions.halt().catch(e => console.warn('[groups] halt persistence failed:', e.message)); }
-  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }
+  catch (e) { console.warn('[groups] halt failed:', (e && e.message) || e); }   chanEmit('station.halted', { ts: Date.now() });   // what a page still holds back goes to the person, not out
   const tgInflight = (telegram && telegram.hub && telegram.hub._internals) ? telegram.hub._internals.inflight : null;
   const dcInflight = (discord && discord.hub && discord.hub._internals) ? discord.hub._internals.inflight : null;
   // EVERY connected channel's hub, not just the two bespoke slots — a Slack/Matrix/Signal run must die on E-STOP too.

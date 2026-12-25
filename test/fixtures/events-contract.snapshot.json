@@ -723,6 +723,14 @@
       "verb"
     ]
   },
+  "station.halted": {
+    "required": [
+      "ts"
+    ],
+    "properties": [
+      "ts"
+    ]
+  },
   "stats": {
     "required": [],
     "properties": []

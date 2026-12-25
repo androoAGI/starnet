@@ -1917,7 +1917,7 @@ const GroupChat = (() => {
     try { return await going; } finally { if (sending.get(entered.id) === going) sending.delete(entered.id); }
   }
   async function dispatch(entered, value, options, waited) {
-    const { id, paused, projectRoot, mode, selected: originalTarget } = entered, agentId = options.attachmentAgent || entered.agentId;
+    const { id, projectRoot, mode, selected: originalTarget } = entered, agentId = options.attachmentAgent || entered.agentId;
     const text = String(value || '').trim(), picked = text === entered.text ? entered.picked : [];
     const { addressed, everyone, recipients, reply } = addresses(value, entered);
     const round = !addressed && !reply && !recipients.length && mode !== 'lead';
@@ -1958,7 +1958,7 @@ const GroupChat = (() => {
       // a paused group (E-STOP, a restart, PAUSE) resumes INSIDE the send, only once the message is valid
       unconfirmed.set(id, attempt);
       const result = await api({ op: 'send', id, key: attempt.key, text: text || 'Please review the attached files.', replyTo: reply,
-        recipients, ...(picked.length ? { picked } : {}), artifactIds, ...(paused ? { resume: true } : {}),
+        recipients, ...(picked.length ? { picked } : {}), artifactIds, ...(entered.paused ? { resume: true } : {}),
         ...(projectRoot ? { projectRoot } : {}), ...(round ? { all: true } : {}),
         ...(independent ? { independent: true, summarize: true } : {}) });
       for (const file of options.attachments || []) sharedAttachments.delete(id + ':' + file.id);

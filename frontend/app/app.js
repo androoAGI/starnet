@@ -5150,7 +5150,7 @@ const App = (() => {
       return '<li class="' + rowClass(w, st, activeId) + '" data-id="' + U.esc(w.id) + '"' + runAttr + ' tabindex="' + (w.id === railFocusId ? '0' : '-1') + '" role="option" aria-selected="' + (w.id === activeId ? 'true' : 'false') + '" aria-posinset="' + (i + 1) + '" aria-setsize="' + rows.length + '" aria-label="' + U.esc(railRowLabel(w, st)) + '" aria-keyshortcuts="Shift+F10" title="' + U.esc(tip) + '">' +
         '<span class="' + st.dot + '" aria-hidden="true"></span>' +
         (w.pinned ? '<span class="ws-pin" aria-hidden="true">' + rowMenuIcon('pin') + '</span>' : '') +
-        '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + railAgentLine(w) + '</span>' +
+        '<span class="ws-agent' + (w.conversationMode === 'group' ? ' ws-agent-group' : '') + '" aria-hidden="true"' + railAgentColorAttr(w) + '>' + railAgentFaces(w) + (w.conversationMode === 'group' && typeof GroupChat !== 'undefined' && title === GroupChat.namesOf(w) ? '' : railAgentLine(w)) + '</span>' +   // (a group nobody named: its members are its title, one line up)
         '<span class="ws-title">' + U.esc(title) + '</span>' + runsKey +
         '<span class="ws-meta">' + U.esc(st.meta) + '</span>' +
         '<span class="ws-receipt" aria-hidden="true">' + U.esc(railReceipt(w)) + '</span>' +
@@ -5657,7 +5657,7 @@ const App = (() => {
     li.className = 'ws-arch-row' + (railShowArchived ? ' on' : '');
     li.textContent = railShowArchived ? 'hide archived' : n + ' archived';   // the arrow is drawn, as on "4 runs"
     li.title = railShowArchived ? 'hide archived chats' : 'show ' + n + ' archived chat' + (n === 1 ? '' : 's');
-    li.onclick = toggleArchived;
+    li.tabIndex = 0; li.setAttribute('role', 'button'); li.onclick = toggleArchived; li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleArchived(); el('workstreams').querySelector('.ws-arch-row')?.focus(); } };
     ul.appendChild(li);
   }
   function toggleArchived() { railShowArchived = !railShowArchived; SFX.click(); renderRail(); }

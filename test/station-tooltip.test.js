@@ -206,6 +206,16 @@ A.ok(T.adopt(null) === '', 'adopt() tolerates a null element');
     A.ok(!openDock.getAttribute('aria-describedby'), 'no card opens over an open dock menu (aria-expanded="true"), even on hover');
     A.ok(!openDock.hasAttribute('title'), 'its title is still adopted, so the OS bubble stays silenced');
 
+    fire('pointerdown', {});
+    // the key that hides the crew rail, and a window's "Restore window size": open means the rail shows, or the window is large (12-24)
+    for (const [cls, title] of [['crew-hide', 'Hide the crew rail'], ['gd-window-button', 'Restore window size']]) {
+      A.ok(cls === 'crew-hide' ? /<button id="crew-hide" class="crew-hide"[^>]*aria-expanded="true"/.test(fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8')) : /gd-window-button/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/glass-demo.js'), 'utf8')), cls + ' is the key on the page');
+      const key = mkEl({ title, 'aria-expanded': 'true' }, ''); key.matches = q => q.split(', ').includes('.' + cls);
+      fire('pointerover', { target: key }); await sleep(420);
+      A.eq(key.getAttribute('aria-describedby'), 'station-tip', '"' + title + '" is said when you rest on the key');
+      fire('pointerout', { target: key, relatedTarget: body });
+    }
+
     A.report('station-tooltip.test');
   })().catch(e => { console.log('FAIL: tooltip rig threw — ' + (e && e.stack || e)); process.exit(1); });
 }
