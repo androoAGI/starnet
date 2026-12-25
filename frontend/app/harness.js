@@ -2134,10 +2134,10 @@ const Harness = (() => {
   // resumes the SAME paused turn — deliberately a separate route from consent, whose decisions are a closed
   // enum with grant semantics. Fire-and-forget; a stale id is a harmless no-op (the run fell back to the
   // durable end-run question).
-  async function consentAnswer(runId, promptId, answer, receipt) {
+  async function consentAnswer(runId, promptId, answer, receipt, via) {   // via 'window': not the page whose run asked, which is then told
     if (!runId || !promptId || !answer) return;
     try {
-      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true }) });
+      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true, ...(via ? { via } : {}) }) });
       if(receipt) return r.ok ? await r.json() : {ok:false};
     } catch (_) { if(receipt) return {ok:false}; }
   }

@@ -1682,7 +1682,7 @@ const Chat = (() => {
       return;
     }
     // An idle restored question uses the same answer limit. Keep the draft and staged files on refusal.
-    const busy = isBusy(), liveAnswer = busy && t && !hasStaged && pendingAskFor(activeWs);
+    const busy = isBusy(), liveAnswer = t && !hasStaged && pendingAskFor(activeWs, !busy);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
       const issue = TaskIntent.answerIssue(t);
       if (issue) return localLine(issue);
@@ -2526,7 +2526,7 @@ const Chat = (() => {
     if (historyPinPending) return 'pinning';
     if (interview || activeTurnin || [...activeChoiceRows].some(r => r.isConnected !== false && !deskChips(r)) || taskQuestionLive() || (log && log.querySelector('[data-live-ask]'))) return 'live';
     const f = typeof document !== 'undefined' ? document.activeElement : null;
-    if (log && f && f !== log && log.contains(f)) return 'focus';
+    if (log && f && f !== log && log.contains(f) && !(f.dataset && f.dataset.clarifyPrompt)) return 'focus';   // (a question that let go keeps the focus for no one)
     return '';
   }
   function foreignRefreshNow(ws, entry) {
@@ -2598,7 +2598,7 @@ const Chat = (() => {
       const b = j && Array.isArray(j.briefs) && j.briefs[0];
       const q = b && Array.isArray(b.questions) && b.questions.find(x => x && !x.answer), open = q && Array.isArray(q.options) && (q.options.length >= 2 || q.mode==='conversation'), old = standing();   // the FIRST open one: the station files the answer there
       if (old && !(open && old.question === q.text)) { for (const r of old.rows) { activeChoiceRows.delete(r); r.remove(); } pendingTaskQuestion = null; }
-      if (open && !retireOnly && !standing()) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
+      if (open && !retireOnly && !standing() && !(typeof RemoteSessions !== 'undefined' && await RemoteSessions.asking(id)) && activeWs && activeWs.id === id && !isBusy() && !standing()) offerTaskQuestion({ question: q.text, options: q.options, mode:q.mode, sample:q.sample, context:b.context, recommended: q.recommended || '', reason: q.reason || '', grounded: (j && j.grounded) || null });
       return !!(j && Array.isArray(j.briefs));
     } catch (_) { return false; }
   }
@@ -4551,10 +4551,10 @@ const Chat = (() => {
   /* While the open conversation waits on exactly ONE question from its lead, a composer send answers it.
      promptId -> { wsId, answer(text) -> Promise<bool> } — registered by clarifyRow, removed once answered. */
   const askAnswerers = new Map();
-  function pendingAskFor(ws) {
+  function pendingAskFor(ws, idle) {   // idle: no run here, so only the question another window's run waits on
     if (!ws) return null;
     const live = [];
-    for (const [id, a] of askAnswerers) { if (a.wsId === ws.id && !(a.isDone && a.isDone())) live.push(id); else if (a.isDone && a.isDone()) askAnswerers.delete(id); }
+    for (const [id, a] of askAnswerers) { if (a.wsId === ws.id && (!idle || a.elsewhere) && !(a.isDone && a.isDone())) live.push(id); else if (a.isDone && a.isDone()) askAnswerers.delete(id); }
     return live.length === 1 ? askAnswerers.get(live[0]) : null;
   }
   async function answerPendingAsk(ws, text) {
@@ -4574,7 +4574,7 @@ const Chat = (() => {
       const rid=p.runId || (ws && Channels.runIdOf(ws.id));
       let answeredHere=false;
       const tc=TaskConversation.mount(r.body,Object.assign({},q,{asker:askerName(p,ws)}),async text=>{
-        const result=await Harness.consentAnswer(rid,p.promptId,text,true);
+        const result=await Harness.consentAnswer(rid,p.promptId,text,true,p.background===true?'window':'');
         if(!result || !result.ok)return false;
         answeredHere=true;
         // the question is answered: say so on the bus like the approval card does, or the CREW card and the world pose stay "needs your OK"
@@ -4588,7 +4588,7 @@ const Chat = (() => {
       });
       // a worker's question is answered on its own row; the lead's is answerable from the composer
       if(ws && p.promptId && !p.workerStreamId && tc && typeof tc.submit==='function')
-        askAnswerers.set(String(p.promptId),{wsId:ws.id,answer:tc.submit,isDone:tc.isDone});
+        askAnswerers.set(String(p.promptId),{wsId:ws.id,elsewhere:p.background===true,answer:tc.submit,isDone:tc.isDone});
       // answered from the phone, timed out, or the run stopped: the card says so, stops taking input, and the follow resumes
       if(typeof U!=='undefined'&&U.bus&&U.bus.on&&U.bus.off){
         const onElsewhere=(resp)=>{
@@ -4598,7 +4598,7 @@ const Chat = (() => {
           if(answeredHere){releaseCard(r.d);return;}
           if(ws&&typeof Channels!=='undefined')Channels.clearPending(ws.id,Date.now(),p.promptId);
           if(isActiveWs(ws))renderPresence();
-          if(tc&&tc.settle)tc.settle(resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp));
+          if(tc&&tc.settle)tc.settle(resp.gone?'No longer waiting on you':resp.stopped?askerName(p,ws)+' stopped before an answer':resp.expired?'No answer in time — '+askerName(p,ws)+' used its judgment':resp.decision==='deny'?'Declined'+settledWhere(resp):'Answered'+settledWhere(resp));
           releaseCard(r.d);syncStatus();
         };
         U.bus.on('permission.response',onElsewhere);
@@ -4654,7 +4654,7 @@ const Chat = (() => {
       if (key) key.classList.add('sel'); hint.textContent = 'Sending your answer…';
       const rid = p.runId || ((ws && typeof Channels !== 'undefined') ? Channels.runIdOf(ws.id) : null);
       try {
-        const result = await Harness.consentAnswer(rid, p.promptId, text, true);
+        const result = await Harness.consentAnswer(rid, p.promptId, text, true, p.background === true ? 'window' : '');
         if (!(result && result.ok)) throw new Error('The station did not confirm your answer. Please try again.');
       } catch (e) {
         submitting = false;
@@ -4679,7 +4679,7 @@ const Chat = (() => {
       syncStatus();
       return true;
     }
-    if (ws && p.promptId && !p.workerStreamId) askAnswerers.set(String(p.promptId), { wsId: ws.id, answer: (text) => answer(text, '✓ ' + glance(text, 60)), isDone: () => decided });
+    if (ws && p.promptId && !p.workerStreamId) askAnswerers.set(String(p.promptId), { wsId: ws.id, elsewhere: p.background === true, answer: (text) => answer(text, '✓ ' + glance(text, 60)), isDone: () => decided });
     const opts = Array.isArray(q.options) ? q.options.slice(0, 6) : [];
     if (q.multiSelect === true && opts.length > 1) {
       // NON-EXCLUSIVE options: chips toggle, a confirm chip fires. The answer is the Commander's picks
@@ -4750,7 +4750,7 @@ const Chat = (() => {
         btns.remove(); hint.remove(); releaseCard(r.d);
         const tag = document.createElement('span');
         tag.className = 'consent-result' + (resp.decision === 'deny' ? ' err' : '');
-        tag.textContent = resp.stopped ? '■ ' + askerName(p, ws) + ' stopped before an answer' : resp.expired ? '✕ no answer in time — the agent used its judgment' : resp.decision === 'deny' ? '✕ declined' + settledWhere(resp) : '✓ answered' + settledWhere(resp);
+        tag.textContent = resp.gone ? '■ no longer waiting on you' : resp.stopped ? '■ ' + askerName(p, ws) + ' stopped before an answer' : resp.expired ? '✕ no answer in time — the agent used its judgment' : resp.decision === 'deny' ? '✕ declined' + settledWhere(resp) : '✓ answered' + settledWhere(resp);
         r.body.appendChild(tag); if (why) r.body.appendChild(why);
         syncStatus();
       };
@@ -5171,13 +5171,13 @@ const Chat = (() => {
     if (!snap || !Array.isArray(snap.prompts) || typeof Channels === 'undefined' || !Channels.allPending) return;
     const open = new Set(); let filedLate = 0;
     for (const row of snap.prompts) {
-      if (!row || row.background !== true || !row.promptId) continue;
+      if (!row || !row.promptId || (row.background !== true && !(typeof RemoteSessions !== 'undefined' && RemoteSessions.asks(row)))) continue;   // …and the question a run of another window waits on
       const id = String(row.promptId);
       open.add(id);
       if (settledPromptNotices.has(id) || Channels.allPending().some(x => x.p && String(x.p.promptId) === id)) continue;
       const ev = { promptId: row.promptId, agentId: row.leadAgentId || 'agent', tool: row.tool, scope: row.scope, argsSummary: row.argsSummary || '',
-        workerAgentId: row.workerAgentId || '', workerRunId: row.workerRunId || '', workerStreamId: row.workerStreamId || '', askedAt: row.askedAt || Date.now(),
-        background: true, runId: row.runId, streamId: row.streamId || '' };
+        workerAgentId: row.workerAgentId || '', workerRunId: row.workerRunId || '', workerStreamId: row.workerStreamId || '', askedAt: row.askedAt || (row.background === true ? Date.now() : Number(snap.ts)),
+        background: true, runId: row.runId, streamId: row.streamId || '' }; if (row.background !== true) announcedPrompt(row.promptId, { id: row.streamId });   // asked in another window: listed here, no second notice
       if (row.exactCommand === true) ev.exactCommand = true;
       if (row.tooLongForSession === true) ev.tooLongForSession = true;
       if (row.outsideContent === true) { ev.outsideContent = true; if (row.outsideSource) ev.outsideSource = row.outsideSource; }
@@ -5190,10 +5190,10 @@ const Chat = (() => {
     const asOf = Number(snap.ts) || 0;
     let withdrawn = 0;
     for (const { wsId, p } of Channels.allPending()) {
-      if (!p || p.background !== true || open.has(String(p.promptId)) || !asOf || !(Number(p.askedAt) < asOf - 5000)) continue;
+      if (!p || p.background !== true || open.has(String(p.promptId)) || !asOf || !(Number(p.askedAt) < asOf - (p.workerAgentId ? 5000 : 0))) continue;   // (another window's question is only known from an earlier list: a later one without it settles it)
       Channels.clearPending(wsId, Date.now(), p.promptId);
       settlePromptNotice(wsId, p.promptId);
-      retireConsentCard(p.promptId, '■ no longer waiting on you');
+      retireConsentCard(p.promptId, '■ no longer waiting on you'); if (p.tool === 'brief.ask' && typeof U !== 'undefined' && U.bus) U.bus.emit('permission.response', { promptId: p.promptId, decision: 'deny', stopped: true, gone: true });   // a question's card too
       withdrawn++;
     }
     if (!withdrawn && !filedLate) return;
@@ -9310,7 +9310,7 @@ const Chat = (() => {
       Promise.resolve(send(value)).then(sent => { if (sent === false) Composer.back(ws.id, value); });   // the group did not take it (its own line says why)
       return { ok: true, state: 'started', workstreamId: ws.id };
     }
-    const busy = isBusy(), liveAnswer = busy && pendingAskFor(activeWs);
+    const busy = isBusy(), liveAnswer = pendingAskFor(activeWs, !busy);
     if (liveAnswer || (!busy && activeWs && typeof pendingTaskQuestion !== 'undefined' && pendingTaskQuestion?.streamId === activeWs.id)) {
       const issue = TaskIntent.answerIssue(value);
       if (issue) return { ok: false, state: 'answerTooLong', error: issue };

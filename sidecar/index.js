@@ -18736,7 +18736,7 @@ function handleStateSnapshot(req, res, storageReady) {
         // worker's ask also outlives its lead's turn: it carries what a reloaded page needs to file and answer it
         // (the conversation, what it asks for) — the same fields its permission.prompt carried (askHuman)
         const row = { runId: runId, agentId: (ask && ask.workerAgentId) || agentId, promptId: promptId };
-        if (ask && ask.tool) row.tool = ask.tool;   // additive: a reloaded floor words a question (brief.ask) as one, not an approval
+        if (ask && ask.tool) row.tool = ask.tool; if (ask && ask.tool === 'brief.ask' && meta && meta.streamId) Object.assign(row, { argsSummary: ask.argsSummary, streamId: meta.streamId, leadAgentId: agentId, workerAgentId: ask.workerAgentId, workerRunId: ask.workerRunId, workerStreamId: ask.workerStreamId });   // a question: another window of the station shows and answers it. additive: a reloaded floor words a question (brief.ask) as one, not an approval
         // additive (2026-11-28): when the fail-closed timer denies it unanswered — the waiter's own deadline (consentwait.js),
         // an ack's one extension included — on this snapshot's clock (ts): the HUD counts down to it, never to a default
         if (f && Number.isFinite(f.deadlineAt)) row.deadlineAt = f.deadlineAt;
@@ -27013,7 +27013,7 @@ async function handleConsentAnswer(req, res) {
   const issue = finish && TaskIntent.answerIssue(text);
   if (issue) return respondJson(res, 400, { ok: false, error: issue });
   if (finish && text) finish({ __clarify: true, text });
-  if (finish && text && body.via === 'terminal' && typeof finish.announce === 'function') finish.announce('once');   // the desk's question card lets go
+  if (finish && text && (body.via === 'terminal' || body.via === 'window') && typeof finish.announce === 'function') finish.announce('once');   // the desk's question card lets go
   if(body.receipt === true) return respondJson(res,200,{ok:!!(finish && text)});
   res.writeHead(200); res.end('ok');
 }

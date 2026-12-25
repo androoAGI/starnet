@@ -214,7 +214,7 @@ const NeedsYou = (() => {
      opening it answers nothing. (A group and a delegated worker have rows of their own.) A run going in that chat has taken the answer along (or asks live), so its row leaves at once. */
   let unanswered = [];
   function openQuestions(out) {
-    unanswered = unanswered.filter(b => !(typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(b.streamId)));
+    unanswered = unanswered.filter(b => !(typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(b.streamId)) && !(typeof RemoteSessions !== 'undefined' && RemoteSessions.live(b.streamId)));   // its run lives (here, or in another window): a question it waits on is a live ask, above
     for (const b of unanswered) {
       const ws = Workstreams.get(b.streamId), q = b.questions.find(x => x && !x.answer);
       if (!ws || ws.archived || ws.worker || ws.conversationMode === 'group' || out.some(i => i.wsId === ws.id && SESSION_ASKS.has(i.kind))) continue;
