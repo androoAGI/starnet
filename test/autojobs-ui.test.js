@@ -59,6 +59,9 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   ctx.fmtRel = String;
   const last = new Function('fmtRel', 'esc', A.fnBody(src, 'function lastResult(j) {') + '\nreturn lastResult;')(String, String);
   A.eq([last({ inFlight: true }), last({})].map(h => h.replace(/<[^>]+>/g, '')), ['—', 'never run'], '"never run" only while it does not run');
+  // 12-24: a run made while the computer's clock stood a year ahead read "✓ ok in 366d"
+  const ran = lastRunAt => ({ lastStatus: 'ok', lastRunAt }), plain = h => h.replace(/<[^>]+>/g, ''), early = '2026-01-01T09:00:00Z';
+  A.eq([last(ran(new Date(Date.now() + 366 * 864e5).toISOString())), last({ ...ran(early), lastRunClock: 'wrong' }), last(ran(early))].map(plain), ['✓ ok while the computer’s clock was wrong', '✓ ok while the computer’s clock was wrong', '✓ ok ' + early], 'a time that cannot be is not shown as if it were one');
   // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
   const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
   A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));

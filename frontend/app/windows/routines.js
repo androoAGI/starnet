@@ -323,10 +323,12 @@
        unattended hold refused (job.lastHold) and a fire whose work line stopped mid-way (lastStatus stays 'ok' by the line law, lastLine says
        where) are no green ✓; every other record is drawn exactly as before. */
     function lastResult(j) {
+      // when a run was: nobody knows for one made while the computer's clock stood ahead (cron-store setNext marks it, the next run clears it)
+      const ranWhen = at => j.lastRunClock || Date.parse(at) > Date.now() + 300000 ? 'while the computer’s clock was wrong' : fmtRel(at);
       const RO = typeof RunOutcome !== 'undefined' ? RunOutcome : null;
       const fl = RO && typeof RO.fireLook === 'function' ? RO.fireLook(j) : null;
       if (fl && (fl.tone === 'held' || fl.tone === 'problem')) {
-        return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(fmtRel(fl.at)) +
+        return '<span style="color:var(--warn)">' + (fl.tone === 'held' ? '⏸ ' : '⚠ ') + esc(fl.word) + '</span> <span class="dim">' + esc(ranWhen(fl.at)) +
           (fl.why && !(j.waits && ['workflow-review', 'spend', 'limits-unread'].includes(j.lastHold?.binding)) ? ' — ' + esc(fl.why) : '') + '</span>';   // what it waits for has its own line below
       }
       if (!j.lastRunAt) return j.runsAgain || j.cutOffAt ? '<span style="color:var(--warn)">⚠ did not finish</span> <span class="dim">' + esc(fmtRel(j.cutOffAt || j.lastFireAttemptAt)) + '</span>' : '<span class="dim">' + (j.inFlight === true ? '—' : 'never run') + '</span>';
@@ -337,7 +339,7 @@
       const stoppedRun = !ok && (j.lastStatus === 'stopped' || oc === 'stopped');
       return (ok ? '<span class="pos">✓ ok</span>'
         : stoppedRun ? endMark('stopped', '', j.lastReason)
-        : endMark(oc, j.lastFailureCode, j.lastReason)) + ' <span class="dim">' + esc(fmtRel(j.lastRunAt)) + '</span>';
+        : endMark(oc, j.lastFailureCode, j.lastReason)) + ' <span class="dim">' + esc(ranWhen(j.lastRunAt)) + '</span>';
     }
     // TICKER HEALTH (scheduler-audit GA-9): armed alone can't prove ticks are completing. GET /api/cron carries a
     // real observed `health` block; render it beside the armed banner. Only meaningful when armed (a disarmed
@@ -350,7 +352,7 @@
       const relOf = t => fmtRel(typeof t === 'number' ? new Date(t).toISOString() : t);
       if (hh.healthy) {
         const age = hh.lastSuccessAt != null ? relOf(hh.lastSuccessAt) : 'just now';
-        return ' <span class="dim">· last looked for due work ' + esc(age === 'now' ? 'just now' : age) + '</span>';
+        return ' <span class="dim">· last looked for due work ' + esc(/^(now|in .*)$/.test(age) ? 'just now' : age) + '</span>';   // "in 366d": the clock was set back since, less than one look ago
       }
       // Armed but not proven healthy: surface WHY, never a fake-green. A real tick error wins; otherwise we honestly
       // say we're still waiting for the first successful tick (no success timestamp yet).

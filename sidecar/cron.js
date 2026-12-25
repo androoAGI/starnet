@@ -82,7 +82,7 @@
   'use strict';
 
   const MIN = 60000, HOUR = 3600000, DAY = 86400000;
-  const REWIND_SLACK_MS = 5 * MIN;                 // lastRunAt this far past now = the wall clock went backwards
+  const REWIND_SLACK_MS = 5 * MIN;                 // a time already written down this far past now = the wall clock went backwards
   const CRON_SEARCH_LIMIT_MS = 5 * 366 * DAY;       // enough to cover leap-day schedules
   const UNIT_MS = { s: 1000, m: MIN, h: HOUR, d: DAY };
 
@@ -895,7 +895,8 @@
      ENABLED job it decides: fire now / skip-as-caught-up / leave alone, and what next-fire to persist.
        fire    : [{ jobId, scheduledFor }]               the jobs to launch this tick
        skipped : [{ jobId, reason, scheduledFor }]       stale recurring jobs fast-forwarded (no backlog)
-       next    : [{ jobId, nextAt, prevAt }]             the advanced next-fire to persist (advance-before-run)
+       next    : [{ jobId, nextAt, prevAt, clock? }]     the advanced next-fire to persist (advance-before-run); clock: this job was
+                                                         written under a wrong clock ('moved' | 'kept', cron-store setNext puts it right)
        cut     : [{ jobId, runId, claimedAt }]           one-shots whose holder died after handing the work to an outside agent: the
                                                          host settles each (cron-store markInterrupted), never fires it again
      The host (index.js) applies this: persist `next`, then launch `fire`, emitting cron.* events.
@@ -913,6 +914,12 @@
     // genuinely-running one-shot across a restart.
     if (job.heartbeatAt != null && now - job.heartbeatAt < limits.heartbeatStaleMs) return true;   // fresh (or future-stamped) heartbeat → in-flight → not due
     return now - job.fireClaim < limits.maxRunMs;   // heartbeat stale (holder crashed — beats stopped): a fresh (or future-stamped) claim → in-flight → not due
+  }
+  /* Was this repeating job written while the clock stood AHEAD? The proof is a time the station itself wrote down that lies past now: when its
+     last run ended, or when its next time was set (plannedAt; when it was created, if nobody set one since). A next time that is merely far
+     away proves nothing: monthly and yearly schedules, a back-off, one the person moved. */
+  function aheadOfClock(job, now) {
+    return [job.lastRunAt, job.plannedAt || job.createdAt].some(function (t) { return !!t && Date.parse(t) > now + REWIND_SLACK_MS; });
   }
   function planTick(jobs, now, opts) {
     now = now || 0;
@@ -951,17 +958,17 @@
       }
 
       const dueAt = dueAtOf(job, now, defaultTz);
-      /* CLOCK REWOUND (sweep/autonomy 2026-10-20): a recurring job that last ran in the FUTURE was advanced by a wall
+      /* CLOCK REWOUND (sweep/autonomy 2026-10-20): a recurring job written in the FUTURE was advanced by a wall
          clock that jumped ahead and was then corrected back — its nextRunAt is a period past a time that never
-         happened, and waiting for it silenced the routine for the whole jump. Re-anchor from the real now (no fire). */
-      if (isRecurring(sched) && job.lastRunAt && dueAt != null && dueAt > now) {
-        const lr = Date.parse(job.lastRunAt);
-        if (isFinite(lr) && lr > now + REWIND_SLACK_MS) {
-          const re = sched.kind === 'interval' ? now + periodMs(sched) : nextRecurringAt(sched, now, defaultTz);
-          if (re != null && isFinite(re) && re < dueAt) next.push({ jobId: job.id, nextAt: re, prevAt: dueAt });
-          continue;
-        }
+         happened, and waiting for it silenced the routine for the whole jump. Re-anchor from the real now (no fire).
+         The last run's end alone missed a run that ended after the correction, and a job moved on without a run (12-24). */
+      const rewound = isRecurring(sched) && aheadOfClock(job, now);
+      if (rewound && dueAt != null && dueAt > now) {
+        const re = sched.kind === 'interval' ? now + periodMs(sched) : nextRecurringAt(sched, now, defaultTz);
+        if (re != null && isFinite(re)) next.push(re < dueAt ? { jobId: job.id, nextAt: re, prevAt: dueAt, clock: 'moved' } : { jobId: job.id, nextAt: dueAt, prevAt: dueAt, clock: 'kept' });
+        continue;
       }
+      const planned = function (nextAt) { return rewound ? { jobId: job.id, nextAt: nextAt, prevAt: dueAt, clock: 'kept' } : { jobId: job.id, nextAt: nextAt, prevAt: dueAt }; };
       if (dueAt == null || isNaN(dueAt) || dueAt > now) continue;   // not due yet (or no computable fire)
 
       if (sched.kind === 'once') {
@@ -987,7 +994,7 @@
              PERMANENTLY (+backoff per transient failure, compounding forever; the header's own no-walk
              promise). retryAnchorAt (stamped by the backoff, cleared on terminal settlement) preserves
              the occurrence the schedule had already advanced to; the interval advances from IT. */
-          const ra = job.retryAnchorAt ? Date.parse(job.retryAnchorAt) : NaN;
+          const ra = job.retryAnchorAt && !rewound ? Date.parse(job.retryAnchorAt) : NaN;
           const anchor = isFinite(ra) ? ra : dueAt;
           nextAt = anchor > now ? anchor : anchor + (Math.floor((now - anchor) / p) + 1) * p;
         } else {
@@ -995,7 +1002,7 @@
         }
         if (nextAt == null || !isFinite(nextAt)) continue;   // a NaN advance would throw iso(NaN) out of the whole tick
         fire.push({ jobId: job.id, scheduledFor: dueAt });
-        next.push({ jobId: job.id, nextAt: nextAt, prevAt: dueAt });
+        next.push(planned(nextAt));
       } else {
         // stale missed run: fast-forward to the next FUTURE occurrence (at-most-one catch-up, never a
         // backlog burst) — then the job's MISFIRE POLICY decides whether the missed occurrence still runs
@@ -1005,14 +1012,14 @@
           const p = periodMs(sched);
           if (!(p > 0)) continue;                    // NaN-safe (see the on-time branch)
           // same retry re-anchor as the on-time branch above — a stale backoff instant is not the schedule
-          const ra = job.retryAnchorAt ? Date.parse(job.retryAnchorAt) : NaN;
+          const ra = job.retryAnchorAt && !rewound ? Date.parse(job.retryAnchorAt) : NaN;
           const anchor = isFinite(ra) ? ra : dueAt;
           nextAt = anchor > now ? anchor : anchor + (Math.floor((now - anchor) / p) + 1) * p;   // smallest k with anchor + k*p > now
         } else if (isRecurring(sched)) {
           nextAt = nextRecurringAt(sched, now, defaultTz);
         }
         if (nextAt == null || !isFinite(nextAt)) continue;   // NaN-safe (see the on-time branch)
-        next.push({ jobId: job.id, nextAt: nextAt, prevAt: dueAt });
+        next.push(planned(nextAt));
         if (misfirePolicy(job) === 'fire_once') {
           // the backlog collapses to ONE catch-up run: advance-before-run still persists the FUTURE
           // nextRunAt above, so a crash mid-catch-up never re-fires and there is never a burst.
