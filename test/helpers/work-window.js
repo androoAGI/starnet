@@ -74,6 +74,7 @@ class El {
   querySelectorAll(sel) { const out = []; const walk = el => el.children.forEach(c => { if (matches(c, sel)) out.push(c); walk(c); }); walk(this); return out; }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   closest(sel) { for (let n = this; n; n = n.parentNode) if (matches(n, sel)) return n; return null; }
+  scrollIntoView() {}
 }
 function parse(root, html) {
   const re = /<\/([a-z][\w-]*)>|<([a-z][\w-]*)((?:\s+[^\s=/>]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)|(<)/gi;

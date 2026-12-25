@@ -205,7 +205,7 @@ const names = { orion: 'NOVA', luna: 'PIXEL', agent: 'ULTRON' };
     const e = open({ ...jobs[0] }, station); jobs[0].prompt = 'Only Boston.';
     e.type('[data-edit-prompt]', 'Something else.'); await e.save(); const sent = e.posts.length; e.type('[data-edit-prompt]', 'Only Boston.'); await e.save();
     A.eq([e.posts.length, jobs[0].prompt], [sent, 'Only Boston.'], 'typed what stands there already: nothing to send'); jobs[0].prompt = was;
-    c.type('[data-edit-name]', 'Mornings'); c.type('[data-edit-context]', ''); await c.save();
+    c.type('[data-edit-name]', 'Mornings'); await c.save();
     A.eq([jobs[0].name, jobs[0].prompt], ['Mornings', 'Include New York and Denver.'], 'a form that changed another field is not held up');
     const gone = { ...jobs[0], contextFrom: ['up1'] };
     A.eq([Store.editBehind(gone, { contextFrom: ['up2'] }, { contextFrom: null })?.fields, Store.editBehind({ ...gone, contextFrom: [] }, { contextFrom: ['up2'] }, { contextFrom: null }), Store.editBehind(gone, { prompt: 'x' }, undefined),

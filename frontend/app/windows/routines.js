@@ -46,6 +46,15 @@
       return up ? (up.name || id) : '⚠ ' + String(id).slice(0, 8) + '… (deleted)';
     }).join(', ');
   }
+  // one tick per other schedule, by its name (0.17.0: both forms asked for typed IDs that no screen shows). The ones it reads now come
+  // first and in their order, so ticks left alone save what was saved; a deleted one can only be taken out.
+  function contextPicks(ids, jobs, selfId) {
+    const on = (Array.isArray(ids) ? ids : []).map(String), rest = (Array.isArray(jobs) ? jobs : []).filter(j => j && j.id !== selfId && on.indexOf(j.id) < 0).map(j => j.id);
+    return on.concat(rest).map((id, i) => '<label class="set-row rt-term"><input type="checkbox" value="' + esc(id) + '"' + (i < on.length ? ' checked' : '') + '><span>' + esc(contextNames([id], jobs)) + '</span></label>').join('')
+      || '<span class="dim">No other schedules yet.</span>';
+  }
+  const contextTicked = el => Array.from(el.querySelectorAll('input')).filter(x => x.checked).map(x => x.value);
+  const CONTEXT_FULL = 'a schedule can read from at most ' + CONTEXT_MAX + ' others';
   // the delete's toast when other routines still read from the deleted one (POST /api/cron/remove `dependents`)
   function deletedWithReaders(dependents) {
     const names = (Array.isArray(dependents) ? dependents : []).map(d => (d && (d.name || d.id)) || '').filter(Boolean);
@@ -138,9 +147,9 @@
           '<div class="sn-menu-tabs" role="group" aria-label="Advanced schedule options">' +
           ['Context', 'Execution', 'Delivery', 'Access'].map((label, i) => '<button type="button" data-auto-tab="' + i + '" aria-pressed="' + (i === 0) + '">' + label + '</button>').join('') + '</div>' +
           '<div data-auto-panel="0"><p class="sn-menu-note">Give each run the files and background it needs.</p>' +
-            '<label class="sn-menu-field">Project folder<input id="rt-workdir" class="key-input" placeholder="Approved absolute path (optional)"></label>' +
+            '<label class="sn-menu-field">Project folder<div class="lp-dir"><input id="rt-workdir" class="key-input" placeholder="Choose a folder, or leave it empty" autocomplete="off"><button class="bb xs" id="rt-pick" type="button">BROWSE…</button></div></label>' +
             '<label class="sn-menu-field">Saved skills<input id="rt-skills" class="key-input" placeholder="Skill names, separated by commas"></label>' +
-            '<label class="sn-menu-field">Results from other schedules<input id="rt-context" class="key-input" placeholder="Schedule IDs, separated by commas"></label></div>' +
+            '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div id="rt-context" class="rt-from"></div></div></div>' +
           '<div data-auto-panel="1" hidden><p class="sn-menu-note">Optional script and tool restrictions for this job.</p>' +
             '<label class="sn-menu-field">Pre-check script<input id="rt-script" class="key-input" placeholder="Path relative to the project"></label>' +
             '<label class="set-row rt-term"><input type="checkbox" id="rt-no-agent"><span>Run the script only, without a model</span></label>' +
@@ -710,6 +719,7 @@
         listedJobs = jobs;
         if (!asked && working()) { repaintOpen(Object.assign({}, j, { jobs })); return; }
         painted = paintKey(Object.assign({}, j, { jobs }));
+        const from = body.querySelector('#rt-context'); if (from) from.innerHTML = contextPicks(contextTicked(from).filter(x => jobs.some(r => r.id === x)), jobs);
         const at = document.activeElement, atRow = at && listEl.contains(at) && at.closest('.mc-row'), atKey = !atRow ? '' : at.dataset.act ? 'button[data-act="' + at.dataset.act + '"]' : at.localName === 'summary' ? '.rt-manage > summary' : '';
         scheduleLines = jobs.some(job => job?.runsLine) ? startLines() : [];
         paintGate(j);
@@ -871,8 +881,7 @@
         '<label class="sn-menu-field">' + (flow ? 'What should its runs ask for?' : 'What should it do?') + '<textarea class="key-input" data-edit-prompt rows="5" maxlength="' + EDIT_PROMPT_MAX + '" style="resize:vertical"></textarea></label>' +
         (flow && stepText(job) ? '<div class="dim" data-edit-request></div><div class="mc-acts" data-edit-same><button class="bb xs" data-edit="step">USE STEP 1 ONLY</button></div>' : '') +
         // the CREATE form's own field (#rt-context), so a stale upstream can be taken away here (routine-deps)
-        '<label class="sn-menu-field">Results from other schedules<input class="key-input" data-edit-context placeholder="Schedule IDs, separated by commas" autocomplete="off"></label>' +
-        (Array.isArray(job.contextFrom) && job.contextFrom.length ? '<div class="dim" data-edit-context-note>reads from: ' + esc(contextNames(job.contextFrom, listedJobs)) + '</div>' : '') +
+        '<div class="sn-menu-field" role="group" aria-label="Results from other schedules">Results from other schedules<div class="rt-from" data-edit-context>' + contextPicks(job.contextFrom, listedJobs, id) + '</div></div>' +
         '<div class="mc-detail" data-edit-error role="alert" hidden></div>' +
         '<div class="mc-acts"><button class="bb xs" data-edit="save">✓ SAVE CHANGES</button>' +
         // shown only after the desk did not keep a granted routine's permissions through this change (review2 #2)
@@ -896,7 +905,6 @@
       };
       promptEl.addEventListener('input', sayRequest);
       sayRequest();
-      contextEl.value = Array.isArray(job.contextFrom) ? job.contextFrom.join(', ') : '';
       nameEl.focus();
       // What this form showed for each field. The station refuses a change to a field that says something else by now, and the
       // form then says what stands there: another window's or an agent's edit is never replaced unseen (12-23).
@@ -909,9 +917,9 @@
         if (action.dataset.edit === 'cancel') { sfx('click'); closeEdit(); return; }
         if (action.dataset.edit === 'step') { sfx('click'); promptEl.value = stepText(job); sayRequest(); promptEl.focus(); return; }
         const name = nameEl.value.trim(), prompt = plainText(promptEl.value) === plainText(shown.prompt) ? shown.prompt : promptEl.value.trim();
-        const ctx = contextEdit(shown.contextFrom, contextEl.value);
+        const ctx = contextEdit(shown.contextFrom, contextTicked(contextEl).join(','));
         const error = !name ? 'give this schedule a name' : (!prompt && !job.script ? (flow ? 'write what its runs ask for' + (stepText(job) ? ', or use step 1 only' : '') : 'enter instructions for this schedule') : '')
-          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a schedule ID' : ctx.list.length > CONTEXT_MAX ? 'a schedule can read from at most ' + CONTEXT_MAX + ' others' : '')
+          || (ctx.bad.length ? '"' + ctx.bad[0].slice(0, 60) + '" is not a schedule ID' : ctx.list.length > CONTEXT_MAX ? CONTEXT_FULL : '')
           || (utf8Bytes(JSON.stringify({ id, patch: { name, prompt } })) > EDIT_BODY_MAX ? 'these instructions are too long (the station accepts up to 64 KB) — shorten them' : '');
         if (error) { errorEl.textContent = error; errorEl.hidden = false; sfx('bad'); return; }
         // Only send changed fields. An agent may have edited the other field since this form opened;
@@ -1216,6 +1224,15 @@
       }
     });
 
+    const pickBtn = body.querySelector('#rt-pick');
+    if (pickBtn) pickBtn.addEventListener('click', async () => {   // the goal form's PICK, and adding a project's BROWSE…
+      sfx('click');
+      try {
+        const res = await Harness.api.post('/api/projects/pickfolder', {}, { timeoutMs: 6 * 60 * 1000 });   // a human is browsing (5 min)
+        if (res.ok && res.j.path) body.querySelector('#rt-workdir').value = res.j.path;
+        else if (!res.ok) notify('could not open the folder picker: ' + Harness.api.why(res) + ' — type the path instead', 'warn');
+      } catch (_) { notify('could not open the folder picker — type the path instead', 'warn'); }
+    });
     body.querySelector('#rt-add').addEventListener('click', async () => {
       // IN-FLIGHT GUARD (every other async control in this file has one; this was the omission): a
       // double-click created TWO identical routines, both firing on the same schedule forever.
@@ -1237,6 +1254,7 @@
       // Inherit the selected agent's provider; the station's chat selection is not an override.
       const nothingToDo = !prompt && !(body.querySelector('#rt-script').value || '').trim();   // a pre-check script alone is a job too
       if (nothingToDo || !schedule) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = nothingToDo ? 'Fill in Task first: what should it do?' : 'Say when it runs first.'; return; }
+      if (contextTicked(body.querySelector('#rt-context')).length > CONTEXT_MAX) { sfx('bad'); msgEl.className = 'msg'; msgEl.textContent = CONTEXT_FULL + '.'; return; }
       addBtn.disabled = true;
       // a save's own lines read in the success ink (.msg.ok); refusals below paint their own --bad span
       msgEl.className = 'msg ok'; msgEl.textContent = 'saving…';
@@ -1266,7 +1284,7 @@
             : body.querySelector('#rt-prompt').dataset.workflowTakeoverId
               ? { workflowTakeoverId: body.querySelector('#rt-prompt').dataset.workflowTakeoverId } : undefined,
           unattendedGrants: grants.length ? grants : undefined,
-          skills: split('#rt-skills'), contextFrom: split('#rt-context'),
+          skills: split('#rt-skills'), contextFrom: contextTicked(body.querySelector('#rt-context')),
           workdir: workdir || undefined, script: script || undefined,
           noAgent: !!body.querySelector('#rt-no-agent').checked,
           enabledToolsets: toolsetText ? split('#rt-toolsets') : undefined,
@@ -1298,9 +1316,12 @@
           if (r && r.scheduler) schedulerArmed = !!r.scheduler.armed;   // the create reply carries the live arm state
           const arm = (typeof AutoJobs !== 'undefined' && AutoJobs.armStateLine) ? AutoJobs.armStateLine(schedulerArmed) : null;
           const who = line ? 'the ' + String(line.name || 'workflow').toUpperCase() + ' workflow' : agentLabel(agentId || 'agent');
-          if (r && r.scheduler && r.scheduler.halted) notify('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn');
+          // said on the form, beside the key that was pressed; a notice stands over that key, so it is for a page that was left meanwhile
+          const seen = msgEl.getClientRects().length > 0, tell = (line, tone) => { if (!seen) notify(line, tone); };
+          const kept = '✓ saved · “' + (name || 'unnamed') + '” is on the SCHEDULES page now';
+          if (r && r.scheduler && r.scheduler.halted) { msgEl.textContent = kept + ', and scheduling is stopped (E-STOP), so it will not run yet'; tell('schedule "' + (name || 'unnamed') + '" saved — scheduling is stopped (E-STOP), so nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES', 'warn'); }
           // ONE ARM RULE (org P16): said as it happened — this save turned scheduling on, or it kept the Commander's OFF and offers the switch
-          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
+          else if (r && r.scheduler && r.scheduler.armedNow) { msgEl.textContent = '✓ saved · scheduling is now on'; tell('schedule "' + (name || 'unnamed') + '" scheduled for ' + who + ' — scheduling is now on', 'good'); }
           else if (r && r.scheduler && r.scheduler.offByChoice) {
             msgEl.innerHTML = '✓ saved · scheduling is off (you turned it off), so it will not run yet. <button class="bb xs" id="rt-msg-arm" type="button">▶ TURN SCHEDULING ON</button>';
             const mArm = msgEl.querySelector('#rt-msg-arm');
@@ -1313,8 +1334,9 @@
               refresh();
             });
           }
-          else if (arm) notify('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn');
-          else notify('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good');
+          else if (arm) { msgEl.textContent = kept + ', and scheduling is off, so it will not run yet'; tell('schedule "' + (name || 'unnamed') + '" ' + arm.text, 'warn'); }
+          else { msgEl.textContent = kept; tell('schedule "' + (name || 'unnamed') + '" scheduled for ' + who, 'good'); }
+          msgEl.scrollIntoView({ block: 'nearest' });
           sfx('click');
           lastTry = null;
           const box = body.querySelector('#rt-prompt'), sent = spec.meta || {};

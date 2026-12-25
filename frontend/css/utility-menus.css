@@ -218,6 +218,7 @@
   & .rt-simple-create .key-input { min-width: 0; max-width: 100%; padding: 8px 12px; }
   & #rt-when { padding: 12px 14px; margin: 0; }
   & .rt-resched { padding: 12px 14px; margin: 0; gap: 10px; }
+  & .rt-from { max-height: 200px; overflow-y: auto; }
   & .rt-when-k { color: var(--rt-light); font-size: 17px; text-transform: none; opacity: 1; margin: 0; }
   & :is(#rt-when,.rt-resched) .sp { flex-flow: row wrap; align-items: center; gap: 8px 18px; min-width: 0; }
   & :is(#rt-when,.rt-resched) .sp-frequency { flex: 1 1 245px; min-width: 0; gap: 10px; color: var(--rt-light); font-size: 17px !important; }
