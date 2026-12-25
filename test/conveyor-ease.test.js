@@ -123,7 +123,7 @@ A.ok(/; it runs when you send it a job\. /.test(read('frontend/app/workflowline.
 /* ---------- a job whose steps ran but did not all finish clean (a real model: a RESEARCHER answered, then its model sent empty
    turns — "empty" — and the card said only "REFUSED — sample job did not complete cleanly", hiding a good delivered answer) ---------- */
 A.ok(/if \(v\.stopped \|\| \(!v\.ok && !runs\.length\)\) return '<div class="wf-sample-res">' \+ H\.sampleHTML\(v\) \+ '<\/div>';/.test(res), 'STOPPED, or REFUSED before any step ran, keeps the server\'s own verdict card');
-A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. ' \+ \(noDesk\(bad\) \? 'Add the desk, then send it again\.' : 'Sending it again often works\.'\)/.test(res)
+A.ok(/⚠ FINISHED WITH A PROBLEM/.test(res) && /const bad = v\.ok \? null : runs\.find\(r => r\.reason && !stepOk\(r\)\);/.test(res) && /stepEnd\(bad\) \+ ', so this job did not finish cleanly and was not put in the OUTBOX\. ' \+ \(noDesk\(bad\) \? 'Add the desk, then send it again\.' : limitsLost\(bad\) \? 'Set your spending limits again in SETTINGS › USAGE, then send it again\.' : 'Sending it again often works\.'\)/.test(res)
   // (typed-outcomes) a step finished only when its run row's OUTCOME succeeded: a provider-cut 'done' is a problem step too
   && /const stepOk = r => \(typeof RunOutcome !== 'undefined' \? RunOutcome\.ofRow\(r\)\.ok : r\.reason === 'done'\);/.test(res),
   'a job whose steps ran but did not finish clean names the step and what happened, in words — never just REFUSED');

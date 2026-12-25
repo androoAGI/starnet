@@ -185,8 +185,8 @@
        refusal until the cause is fixed. The copy is REBUILT per cause in friendlyError() (spendUnknownMessage); this is
        the fallback. The door is SETTINGS › USAGE, where the cause and its fix are listed. */
     spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › USAGE to fix it." },
-    // the saved limits themselves could not be read (loop.js, code spend_limits_unread): work nobody watches waits until they are set again
-    limits_unread: { retryable: false, action: 'budget',   msg: 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. Set them again in SETTINGS › USAGE.' },
+    // the saved limits themselves could not be read (loop.js, code spend_limits_unread): workflows, and work that starts by itself, wait until they are set again
+    limits_unread: { retryable: false, action: 'budget',   msg: 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.' },
     /* HARNESS STOPS (2026-10-11 — "they start a task and then stop repeatedly with no explanation"). The loop's own
        stop messages (loop guard, loop breaker, unkept promises, output-limit cuts, hooks, checkpoints) fell through to
        `unknown` and led with "Something went wrong on that turn". Each now leads with what happened + what to do;

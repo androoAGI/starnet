@@ -7658,7 +7658,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     let loaded = false;
     // what each input was last painted with (+ whether that value was saved here) and the env defaults: SAVE posts only
     // what the Commander changed — a posted untouched field became a SAVED cap, and a saved PER DAY is strict.
-    let painted = {}, paintedEnv = {};
+    let painted = {}, paintedEnv = {}, limitsGone = false;
     const enable = value => { if (saveBtn) saveBtn.disabled = !value; if (resetBtn) resetBtn.disabled = !value; };
     enable(false);
     // whose number stands in the field. One that is not the limit in force (typed, or refused by the station) is nobody's yet: word says so.
@@ -7718,7 +7718,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         managedHint.hidden = !showManaged;
       }
       const anySaved = BG_KEYS.some(k => Object.prototype.hasOwnProperty.call(saved, k)), lost = typeof EasyUsage !== 'undefined' && !!EasyUsage.limitsLost && EasyUsage.limitsLost(st);
-      if (resetBtn) resetBtn.style.display = anySaved || lost ? '' : 'none';   // lost: limits were saved and cannot be read, and the built-in ones may be kept on purpose
+      limitsGone = lost; if (resetBtn) resetBtn.style.display = anySaved || lost ? '' : 'none';   // lost: limits were saved and cannot be read, and the built-in ones may be kept on purpose
       const acc = st.accounting;
       if (spendEl && acc && (!acc.complete || !acc.durable)) {
         spendEl.classList.toggle('bg-stats', false);
@@ -7956,7 +7956,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         if (was && was.saved && typeof paintedEnv[k] === 'number' && n === paintedEnv[k]) { payload[k] = null; continue; }
         payload[k] = n;
       }
-      if (!Object.keys(payload).length) { setMsg('no changes to save', true); return; }
+      if (!Object.keys(payload).length) { setMsg(limitsGone ? 'Nothing was saved: type your limits first, or press RESET TO DEFAULTS to keep these.' : 'no changes to save', !limitsGone); return; }
       setMsg('saving…');
       Harness.api.post('/api/budget/caps', payload)
         .then((reply) => {

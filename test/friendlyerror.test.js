@@ -537,7 +537,7 @@ for (const raw of [
     'the resume refusal reads the same way');
   A.eq(friendlyError('spend_history_unavailable').kind, 'spend_unknown', 'the bare failure code reads the same way');
   // the saved limits themselves could not be read (12-24): its own words, with the code or without it (a schedule's record)
-  const lostLimits = 'Your saved spending limits could not be read, so StarNet holds paid work that nobody watches. Set them again in SETTINGS › USAGE.';
+  const lostLimits = 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.';
   for (const v of [friendlyError(lostLimits), friendlyError(new Error('run failed'), 0, { code: 'spend_limits_unread' })]) A.eq([v.kind, v.action, v.userMessage], ['limits_unread', 'budget', lostLimits], 'lost limits: what happened and where to set them, never "spend history"');
   // the door opens SETTINGS straight on USAGE (the same openTerm(key, section) the other doors use)
   const btn = actionButton(interrupted);
