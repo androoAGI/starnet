@@ -96,6 +96,20 @@ function snapshot(halted) { return { halted, subsystems: Object.fromEntries(['cr
     answer = snapshot(false); await look(); await tick();
     assert.deepEqual([bell.length, bell.every(n => n.done)], [2, true], 'and that is gone once scheduling is set again');
   }
+  /* A SAVED LIST DAMAGED IN BOTH COPIES (12-24, r6bad-4): said once, also when the page opens again, in the words of what is lost and what is not */
+  {
+    const bell = [], answer = Object.assign(snapshot(false), { lostLists: { runs: 1700, groups: 1701 } });
+    const page = () => { let look; const key = element();
+      vm.runInNewContext(source, { document: { getElementById: () => key, addEventListener() {}, hidden: false }, window: { addEventListener(k, fn) { if (k === 'focus') look = fn; } }, setInterval() {},
+        U: { timeoutSignal: () => undefined }, fetch: async () => ({ ok: true, json: async () => answer }),
+        StationUI: { notify: (text, cls, cat, o) => bell.push({ text, ...o }), waitingNotifKeys: (k, all) => bell.filter(n => n.key === k && (all || n.kind === 'needs')).map(n => n.key), settleNotifs() {} } });
+      return () => look(); };
+    const look = page(); await tick(); await look(); await tick(); page(); await tick();
+    assert.deepEqual(bell.map(n => n.kind), ['alert', 'alert'], 'each once: nothing waits on the person');
+    assert.match(bell[0].text, /^The list of workflow runs was damaged .* Your workflows are unchanged\. The damaged file is kept\.$/);
+    assert.match(bell[1].text, /^The saved group chats were damaged .* messages and shared files .* Your other chats are unchanged\. The damaged file is kept\.$/);
+    answer.lostLists = {}; page(); await tick(); assert.equal(bell.length, 2, 'nothing lost, nothing said');
+  }
   /* fix round 5 (2026-10-20): ONE /api/halt READ ON RETURN. GENUINE (executed): the REAL pollgate.js and the REAL
      emergency-control.js in one page, on a fake clock + timer queue, with reads answering after 40 ms. Coming back from
      away, PollGate's wake ran the overdue beat, and this file's own visibilitychange and focus listeners each started

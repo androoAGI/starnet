@@ -138,6 +138,18 @@ test('an admitted Telegram order starts exactly one two-stage job, an unrelated 
     await until('order acknowledgement', () => replies.length);
     assert.deepEqual(replies.map(r => String(r.chat_id)), ['900']);
     assert.match(replies[0].text, /Job received/i);
+
+    // the list of runs is lost (both copies damaged, 12-24): the same message, delivered again after a crash, is still known by what its run wrote
+    await fixture.crash();
+    for (const name of ['line-jobs.json', 'line-jobs.json.bak']) fs.writeFileSync(path.join(fixture.workspace, name), '');
+    const had = calls.length;
+    await fixture.start({ USERPROFILE: fixture.profile, HOME: fixture.profile, HERMES_HOME: path.join(fixture.profile, 'hermes') });
+    await publishFloor(fixture, lineStation({ agents }));
+    assert.deepEqual(await jobs(), [], 'the list starts empty');
+    await send('New order 42', 12);
+    await send('New order 43', 13);
+    await until('the next order', async () => (await jobs()).some(j => j.status === 'delivered'));
+    assert.deepEqual([(await jobs()).length, calls.slice(had).filter(c => /New order 42/.test(c.words)).length, calls.length - had], [1, 0, 2], 'the same order is not worked on twice, a new one is');
   } finally {
     await fixture.dispose();
     await server.close();

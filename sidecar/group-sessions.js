@@ -43,7 +43,8 @@ function askedBefore(g, t) {
 // one JSON record: whatever a file or a name says, it cannot start a line of the message it rides in
 const record = x => JSON.stringify(x).replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
 function makeGroupSessions(d) {
-  const store = makeDurableJsonStore({ fs: d.fs, fsp: d.fs.promises, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json') });
+  // onCorrupt: the host moves damaged files aside (never deletes them); with both copies damaged the list starts empty, instead of refusing every group for good
+  const store = makeDurableJsonStore({ fs: d.fs, fsp: d.fs.promises, path: d.path, fileFor: () => d.path.join(d.root, 'group-sessions.json'), onCorrupt: d.onCorrupt });
   const workers = new Map();
   const controllers = new Map();
   const drafts = new Map();

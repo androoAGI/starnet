@@ -6,6 +6,7 @@
 'use strict';
 
 const { createJsonStore } = require('./persist/json-store.js');
+const { badCopies } = require('./persist/read.js');
 
 function clone(value) {
   if (value == null || typeof value !== 'object') return value;
@@ -61,16 +62,17 @@ function makeDomainStore(options) {
   function load() {
     const read = store.readTagged();
     // lost: a value was saved here and cannot be read, and nothing was saved since. The defaults stand in for it, and the caller must say so.
+    // bad: the damaged files of a corrupt or recovered read, for a caller that moves them aside itself (index.js lineJobsMend)
     if (read.status === 'absent') return Object.assign({ value: defaultValue(), status: 'absent', version }, movedAside() ? { lost: true } : {});
     if (read.status !== 'ok' && read.status !== 'recovered') {
       onIssue(read.status, { file, read });
-      return { value: defaultValue(), status: read.status, version, error: read.err, lost: true };
+      return Object.assign({ value: defaultValue(), status: read.status, version, error: read.err, lost: true }, read.status === 'corrupt' ? { bad: badCopies(file, read) } : {});
     }
     try {
       const value = decodeEnvelope(read.value);
       if (read.status === 'recovered') onIssue('recovered', { file, read });
       if (opts.twin && (read.status === 'recovered' || textOf(file) !== textOf(file + '.bak'))) twinned(read.value);   // two copies again
-      return { value, status: read.status, version };
+      return Object.assign({ value, status: read.status, version }, read.status === 'recovered' ? { bad: badCopies(file, read) } : {});
     } catch (error) {
       onIssue('invalid', { file, read, error });
       return { value: defaultValue(), status: 'invalid', version, error, lost: true };

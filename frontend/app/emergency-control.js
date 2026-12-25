@@ -26,6 +26,18 @@
     if (!words) StationUI.settleNotifs(key);
     else if (!StationUI.waitingNotifKeys(key).length) StationUI.notify(words, 'warn', undefined, { kind: 'needs', key, go: { term: 'automation', section } });
   }
+  /* A SAVED LIST THAT WAS LOST (12-24): both copies were damaged, so the station moved them aside and began a new one (index.js lostLists: when).
+     Said once: the bell keeps it, and a page that opens again finds it there. */
+  const LOST = {
+    runs: 'The list of workflow runs was damaged and could not be read, so StarNet started a new one. Earlier runs are no longer in Work, and one that waited for your answer must be started again. Your workflows are unchanged. The damaged file is kept.',
+    groups: 'The saved group chats were damaged and could not be read, so their messages and shared files can no longer be opened. Your other chats are unchanged. The damaged file is kept.' };
+  function sayLost(lists) {
+    if (typeof StationUI === 'undefined' || !StationUI.waitingNotifKeys) return;
+    for (const k of Object.keys(LOST)) {
+      const key = 'list-lost-' + k + '-' + lists?.[k];
+      if (lists?.[k] && !StationUI.waitingNotifKeys(key, true).length) StationUI.notify(LOST[k], 'warn', undefined, { kind: 'alert', key });
+    }
+  }
   function unread(data) {
     const stay = Object.keys(held).filter(k => data.subsystems[k].halted && data.subsystems[k].unread === true).map(k => held[k]).join(', ');
     sayUnread('stop-unread', stay ? 'The saved E-STOP could not be read, so StarNet keeps this stopped: ' + stay + '. Press RESUME at the top of the screen to go on.' : '', 'routines');
@@ -40,7 +52,7 @@
     toldUnsaved = unsaved;
     if (unsaved && !known) tell(UNSAVED, 'bad');
     // schedules stopped or resumed, here or from a chat: what the page says of them is read again now, not at the next minute
-    schedulesHeld = stopped; unread(data);
+    schedulesHeld = stopped; unread(data); sayLost(data.lostLists);
     if (was !== null && was !== stopped && typeof QuerySpine !== 'undefined') QuerySpine.invalidate('cron', { refresh: true })?.catch?.(() => {});
   }
   function render() {
