@@ -321,7 +321,7 @@
     let rows = [], projects = [], kinds = [], summary = null, loadSeq = 0, project = '', kind = '', total = 0, clearable = 0;   // clearable null = unknown
     let runFilter = null;   // { runId, label } one step's outputs · { from, label } one source's (the rail's MADE BY group, easy-work.js)
     let fetched = [];       // the rows this view was sent, before a MADE BY pick narrows them: the group's counts
-    let lastUndo = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line
+    let lastUndo = null, lastDone = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line; so does what KEEP IT / DISCARD did
     const openState = { blobUrl: '', previewHost: null };
     const revoke = () => revokePreview(openState);
     // self-driving lane 5: no second DELIVERABLES heading under the MY WORK tab that already says it, and one short line where
@@ -338,7 +338,7 @@
       '<div class="dlv-split"><nav id="dl-rail" class="dlv-rail" aria-label="Projects"></nav><div id="dl-list" class="dlv-main"></div></div></div>';
     const q = body.querySelector('#dl-query'), status = body.querySelector('#dl-status'), list = body.querySelector('#dl-list'), rail = body.querySelector('#dl-rail'), msg = body.querySelector('#dl-msg'), cleanup = body.querySelector('#dl-cleanup'), head = body.querySelector('#dl-head'), kindbar = body.querySelector('#dl-kinds');
     const say = (s, bad) => { msg.textContent = s || ''; msg.className = 'msg ' + (bad ? 'bad' : 'ok'); };
-    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say('');
+    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say(lastDone && lastDone.text);
     const runScope = body.querySelector('#dl-run-scope');
     const filterToggle = body.querySelector('#dl-filter-toggle');
     const expand = v => filterToggle?.setAttribute?.('aria-expanded', String(v));
@@ -424,7 +424,10 @@
         // undecided build is the one row that can't go: it still needs KEEP IT or DISCARD (the backend refuses it too).
         (r.status !== 'pending' ? '<button class="bb sm" data-act="clear" data-tip="Takes it out of this library. The files stay on disk.">✓ DONE · CLEAR</button>' : '');
       const acts = (openSession || decide) ? '<div class="row dlv-acts">' + openSession + decide + '</div>' : '';
-      return ask + back + sec('FILES', fileRows) + acts;
+      // a kept build was copied out: its folder is named, the whole path rides the tip like the file keys' (never printed on the card)
+      const kept = String(r.status === 'kept' && r.keptIn || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
+      const keptIn = kept.length ? '<p class="dlv-none" data-tip-path data-tip="' + esc(r.keptIn.replace(/([\\/])(?=.)/g, '$1\u200b')) + '">Kept in the folder ' + esc(kept[kept.length - 1]) + (kept.length > 2 ? ', in ' + esc(kept[kept.length - 2]) : '') + '.</p>' : '';
+      return ask + back + sec('FILES', fileRows + keptIn) + acts;
     }
 
     function cardHtml(r, i, now) {
@@ -525,7 +528,7 @@
       return b === 'TODAY' ? { after: t } : b === 'THIS WEEK' ? { after: week, before: t } : { before: week };
     }
     function sayUndo(text, token) {
-      if (token) lastUndo = { text, token };   // a clear that took nothing leaves the earlier clear's UNDO standing
+      if (token) { lastUndo = { text, token }; lastDone = null; }   // a clear that took nothing leaves the earlier clear's UNDO standing
       msg.className = 'msg ok';
       msg.innerHTML = esc(text) + (token ? ' <button type="button" class="bb sm" data-undo-clear="' + esc(token) + '">UNDO</button>' : '');
     }
@@ -659,6 +662,7 @@
         lastView = view;
         const place = quiet ? placeOf(document.activeElement) : null;
         rows = j.items || [];
+        if (lastDone && rows.some(r => r.id === lastDone.id && r.status !== lastDone.status)) { const was = lastDone.text; lastDone = null; if (msg.textContent === was) say(''); }   // the keep was undone since: the sentence goes too
         total = Number(j.total) || rows.length;   // the FULL match count — the list itself ships at most 500
         clearable = provableClearable(j, rows, total);   // before the run narrowing below: the server's view, not the run's
         // The backend's text search narrows the request; equality supplies the actual provenance boundary.
@@ -686,7 +690,7 @@
     async function decide(r, act, b) {
       if (b.disabled) return;   // belt to the once-wiring: a second confirm on an in-flight decide is never a second POST
       b.disabled = true;
-      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); say(j.decision === 'keep' ? ('Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '')) : ('Discarded ' + r.title)); await load(); }
+      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); lastDone = j.decision === 'keep' ? { id: r.id, status: 'kept', text: 'Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '') } : { id: r.id, status: 'discarded', text: 'Discarded ' + r.title }; await load(); }
       catch (e) { b.disabled = false; say(e.message, true); }
     }
     /* ONE DRAWER OPEN AT A TIME — the same rule the OUTBOX accordion follows. Two open drawers turn a scannable

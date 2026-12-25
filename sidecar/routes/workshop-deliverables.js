@@ -332,7 +332,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       return json(500, { error: 'could not copy the files: ' + ((e && e.message) || e) });
     }
     if (item) { try { await workshopStore.complete(agentId, item.id); } catch (e) { failNote('workshop.keep.complete', e); } }
-    try { await deliverableStore.record(lifecycleRow('kept', agentId, runId, item, man), now()); }
+    try { await deliverableStore.record(Object.assign(lifecycleRow('kept', agentId, runId, item, man), { keptIn: destPath }), now()); }
     catch (_) { return json(500, { ok: false, error: 'the files were copied, but their library record could not be saved', destPath, copied }); }
     const opened = false;
     nightshiftDecideLearn(agentId, runId, true);
@@ -387,6 +387,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       const r = await workshopStore.restorePending(agentId, runId, { backlogId: (man && man.backlogId) || '', title: (man && man.title) || keptRow.title, source: keptRow.source, builtAt: origBuiltAt }, now());
       restored = !!(r && r.restored);
     } catch (e) { failNote('workshop.undo.restore', e); }
+    if (restored) try { chanEmit('workshop.decided', { agentId, runId, decision: 'later' }); } catch (e) { failNote('workshop.undo.emit', e); }   // undecided again: an open Files & reviews reads its list anew
     json(200, { ok: true, removed, missing, destPath, restored });
   }
 
