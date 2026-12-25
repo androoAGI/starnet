@@ -1505,12 +1505,12 @@ html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs > .fam-tab.on, .q-view-
   color: #020604 !important; text-shadow: none !important;
 }
 /* the windows' call-to-action keys are glossy caps */
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta, .ky-empty > .es-cta) {
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.empty-state > .es-cta, .ky-empty > .es-cta) {
   border: 0 !important; border-radius: 999px !important;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta, .ky-empty > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.empty-state > .es-cta, .ky-empty > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
 
 /* ============ 19 · PLAYLIST + SEATED MARK + DRONE KEYS — the session list is the skins' playlist screen (one dark LCD,
    a lit band on the chosen row, time column on the right); the brand well is centred on the bar's axis and wraps the
