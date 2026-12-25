@@ -42,6 +42,7 @@ StarNet 0.17.0 brings a new first meeting with your Overseer, redesigned station
 - The effort level you pick, OFF included, stays with its agent when you try a model that has no levels and after you reopen StarNet.
 - After **E-STOP**, or a stop from your phone, messages you had waiting go back into the message box instead of running.
 - A chat you open again still says when its last reply failed or was stopped, with **Try again**. That holds for work you started from your phone or a terminal too. One you branch off a group says which agent gave each reply.
+- When you write “do not remember this”, your message and the reply to it stay out of what your agents learn and out of the recent activity other chats are given. The chat itself is kept.
 - Choose **Make lead** in the agent list. Follow each agent’s progress, jump to new replies and retry a failed answer even when someone else finishes later.
 - Group chats can use their approved project folder. Each agent keeps its own permissions. Share files up to 8 MiB each, including screenshots for models that support images.
 
