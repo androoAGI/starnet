@@ -1026,7 +1026,7 @@
         ' <span class="dim">' + esc(r.at ? new Date(r.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '') +
         ' · ' + took + ' · ' + cost + ' · ' + tools + ' tool call' + (tools === 1 ? '' : 's') +
         (files ? ' · ' + files + ' file' + (files === 1 ? '' : 's') : '') + '</span>' +
-        (r.error && !ok && !r.working ? '<div class="dim">' + esc(String(r.error).slice(0, 240)) + '</div>' : '') +
+        (r.error && !ok && !r.working ? '<div class="dim">' + esc(String(failureWords(r.error)).slice(0, 240)) + '</div>' : '') +
         // (2026-10-09) every past run opens the run itself — its session holds what it said and did
         (r.runId ? ' <button class="bb xs" data-act="open-run" data-run="' + esc(r.runId) + '" data-stream="' + esc(r.streamId || ('cron-' + r.runId)) + '">OPEN</button>' : '') + '</div>';
     }
