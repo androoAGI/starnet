@@ -7327,12 +7327,12 @@ function cronCanonicalWorkdir(raw) {
 /* A run whose working folder lapsed says WHOSE folder and WHY (run-paths review round 2, F8). A loop used to stop with the
    routine's wording ("routine workdir must be a currently approved project folder"), or with a raw ENOENT that quoted
    the host path, when its folder was revoked or deleted between the precheck and the run. */
-function workdirLapsedError(trigger, e) {
-  const whose = trigger === 'loop' ? "This loop's folder" : (trigger === 'schedule' ? "This schedule's folder" : "This run's working folder");
+function workdirLapsedError(trigger, e, root) {
+  const line = trigger === 'workflow', whose = (trigger === 'loop' ? "This loop's folder" : trigger === 'schedule' ? "This schedule's folder" : line ? "This workflow's working folder" : "This run's working folder") + (root ? ' "' + path.basename(String(root).trim()) + '"' : '');
   const gone = !!(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || /existing directory/.test(String(e.message || ''))));
   const err = new Error(whose + (gone ? ' no longer exists' : ' is no longer an approved project folder') + ', so nothing ran: '
-    + (gone ? 'restore it, or pick another folder,' : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
-  err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
+    + (gone ? 'put it back, or ' + (line ? 'choose another one in Build (its INBOX, Working folder),' : trigger === 'schedule' ? 'make the schedule again with another folder,' : 'pick another folder,') : 'approve it again') + (trigger === 'loop' ? ' and resume the loop' : ' and run it again'));
+  err.plain = true; err.code = gone ? 'WORKDIR_GONE' : 'WORKDIR_UNAPPROVED';
   return err;
 }
 function cronScriptSpec(job) {
@@ -19495,7 +19495,7 @@ async function handleCronRun(req, res) {
       initialTaint: !!(job.contextFrom && job.contextFrom.length)
     });
   } catch (e) {
-    state.errMsg = state.errMsg || ('sidecar failure: ' + ((e && e.message) || e));   // runOnce's belt already ended the run on this stream (run-table S2)
+    state.errMsg = state.errMsg || thrownWords(e);   // runOnce's belt already ended the run on this stream (run-table S2)
   } finally {
     // A terminal event is authoritative. Cancellation, refusal, budget exhaustion, and iteration limits can
     // end without agent.run.error; treating "no error event" as success would publish partial output and stamp
@@ -22327,7 +22327,7 @@ async function runOnceCore(o) {
     const crews = !!line && ((line.agents || []).includes(o.agentId) || admit.docksOf(String(o.agentId)).some(d => admit.lineOfDock(d) === workflowLine));
     if (!crews) throw new Error('The workflow changed before this stage could run.');
     if (line.projectRoot) {
-      const root = cronCanonicalWorkdir(line.projectRoot);
+      let root; try { root = cronCanonicalWorkdir(line.projectRoot); } catch (e) { throw workdirLapsedError('workflow', e, line.projectRoot); }
       o = { ...o, workdir: root, projectRoot: root };
     }
   }
@@ -22378,7 +22378,7 @@ async function runOnceCore(o) {
   if (o.workdir) {
     let cronRoot;
     try { cronRoot = cronCanonicalWorkdir(o.workdir); }   // re-check at every fire; revocation is immediate
-    catch (e) { throw workdirLapsedError(o.trigger, e); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
+    catch (e) { throw workdirLapsedError(o.cronJobId ? 'schedule' : o.trigger, e, o.workdir); }   // whose folder, and why: never the routine wording for a loop, never a raw ENOENT
     let rules = '';
     try { rules = (await projectInstructions.load(cronRoot, true)).text || ''; } catch (_) {}
     system = String(system || '') + '\n' + projectScopeLine(cronRoot, true) + rules;
@@ -27143,9 +27143,9 @@ async function handlePermissionsRevoke(req, res) {
 // carries the metadata (displayPath, grantedAt, lastTouchedAt, isGitRepo) PLUS a live-joined `blessed` flag:
 // the standing `path:<root>` grant is the authority, so a revoked-but-remembered root truthfully reports
 // blessed:false rather than the store silently implying trust it no longer has. Token-gated like every /api route.
-function handleProjectsList(req, res) {
+async function handleProjectsList(req, res) {
   const snap = projectsStore.snapshot();
-  const projects = snap.projects.map(p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root) }));
+  const projects = await Promise.all(snap.projects.map(async p => Object.assign({}, p, { blessed: grantsPermanent.has('path:' + p.root), missing: await Promise.race([fsp.stat(p.root).then(s => !s.isDirectory(), e => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')), _sleep(1500).then(() => false)]) })));   // missing: proven gone; a drive that does not answer in time is not called gone
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify({ projects: projects }));
 }

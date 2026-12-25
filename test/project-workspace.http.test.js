@@ -26,6 +26,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       const projects = (await fixture.json('GET', '/api/projects')).body.projects;
       roots[0] = projects.find(p => /alpha$/i.test(p.root)).root; roots[1] = projects.find(p => /beta$/i.test(p.root)).root;
     }
+    // (r7work-7) a trusted folder that was deleted is listed as missing: Build must not call a workflow that works there ready
+    const seen = async root => (await fixture.json('GET', '/api/projects')).body.projects.find(p => p.root === root);
+    assert.deepEqual([(await seen(roots[1])).blessed, (await seen(roots[1])).missing], [true, false]);
+    fs.renameSync(roots[1], roots[1] + '-away');
+    assert.deepEqual([(await seen(roots[1])).blessed, (await seen(roots[1])).missing], [true, true], 'still trusted, and not there');
+    fs.renameSync(roots[1] + '-away', roots[1]);
+    assert.equal((await seen(roots[1])).missing, false, 'put back');
     const open = root => fixture.json('POST', '/api/projects/workspace', { root });
     const first = await open(roots[0]); assert.equal(first.status, 200, first.text);
     const home = first.body.session;
