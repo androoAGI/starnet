@@ -153,7 +153,7 @@ function coreOver(tree, blessSink, links) {
     const no = code => Object.assign(new Error(code), { code });
     ok(await folderMissing('x', at(no('ENOENT')), never) === true && await folderMissing('x', at(false), never) === true, 'gone, or a file in its place');
     ok(await folderMissing('x', at(true), never) === false && await folderMissing('x', at(no('EPERM')), never) === false && await folderMissing('x', never, () => Promise.resolve()) === false, 'there, not readable, no answer: not called gone');
-    const run = require('fs').readFileSync(require('path').join(__dirname, '../sidecar/index.js'), 'utf8');
+    const run = require('./helpers/source').sidecarTopLevelFunction('handleRun');
     ok(/const projectLine = projectMissing \? projectMissingLine\(projectRootRaw\) :/.test(run) && /projectBlessed = projectTrusted && !projectMissing;/.test(run), 'and a chat run does not work in it');
   }
 
