@@ -41,11 +41,24 @@ function client({ beforePost = async () => {}, onReload = () => {}, cache = new 
     const second = a.flush({ force: true });
     await first; assert.equal(await second, true, 'queued own writes use the acknowledged revision');
     assert.equal(store.load('agent').workstreams.length, 3);
+    // Two callers ask at once while an older save is still under way. The first one's write carries the change; for the second
+    // nothing is left to send, and flush() alone calls that false. The commands an agent gives (stationcommands.js saveLanded)
+    // ask the drain instead: a rename that is on disk is not reported as refused.
+    da.updatedAt = 5; da.workstreams.push({ id: 'under-way' }); a.push(da); const under = a.flush({ force: true });
+    da.updatedAt = 6; da.workstreams.push({ id: 'renamed' }); a.push(da);
+    const crossed = await Promise.all([a.flush({ force: true }), a.flush({ force: true }), under]);
+    assert.deepEqual(crossed, [true, false, true], 'control: the second of two crossed callers gets false for a save that landed');
+    da.updatedAt = 7; da.workstreams.push({ id: 'renamed-again' }); a.push(da);
+    const landedSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/stationcommands.js'), 'utf8').match(/async function saveLanded\(\) \{[\s\S]*?\n  \}/)[0];
+    const saveLanded = vm.runInNewContext('(' + landedSrc + ')', { CloudSave: a });
+    assert.deepEqual(await Promise.all([a.flush({ force: true }), saveLanded(), saveLanded()]), [true, true, true], 'every caller hears that the save landed');
+    assert.equal(store.load('agent').workstreams.at(-1).id, 'renamed-again');
+    assert.equal(await vm.runInNewContext('(' + landedSrc + ')', { CloudSave: b })(), false, 'a save that stands refused is still reported as refused');
     let release, reloads = 0, hold = true;
     const c = client({ beforePost: () => hold ? new Promise(resolve => { release = resolve; }) : undefined, onReload: () => reloads++ });
-    const dc = await c.reconcile(null); dc.updatedAt = 5; dc._saveDirty = true; c.push(dc);
+    const dc = await c.reconcile(null); dc.updatedAt = 8; dc._saveDirty = true; c.push(dc);
     const reloading = c.reloadCurrent();
-    dc.updatedAt = 6; dc.workstreams.push({ id: 'arrived-during-reload' }); c.push(dc);
+    dc.updatedAt = 9; dc.workstreams.push({ id: 'arrived-during-reload' }); c.push(dc);
     hold = false; release();
     await assert.rejects(reloading, /changed while saving/, 'reload cannot discard a newer queued edit');
     assert.equal(reloads, 0);
