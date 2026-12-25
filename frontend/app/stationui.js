@@ -1018,7 +1018,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
     if (w && w.querySelectorAll) w.querySelectorAll('[data-dirty="1"]').forEach(t => { if (t.value === '' && t._typed) delete t.dataset.dirty; });
     return !!(w && w.querySelector && w.querySelector('textarea[data-dirty="1"]:not([data-kept]):not([data-held])'))   // data-kept: its owner holds the text, so closing loses nothing; data-held: judged by w._typing below
       || !!(w && w.querySelector && w.querySelector('input[type="password"][data-dirty="1"]')?.value)
-      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"]')))
+      || !!(w && w.querySelector && (w.querySelector('.quests-content input[data-dirty="1"]') || w.querySelector('#lp-cap[data-dirty="1"], #budget-form input[data-dirty="1"], .adv-in[data-dirty="1"]')))
       // a one-line composer that holds a draft (TASKS' "What would you like to get done?"): typed text is unsaved work, so a
       // tab click or ✕ arms the guard instead of dropping it (QA 2026-10-02 — 0.12.5 kept TASKS in its own window)
       || !!(w && w.querySelectorAll && Array.from(w.querySelectorAll('input[data-draft]')).some(i => String(i.value || '').trim()))
@@ -6296,7 +6296,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
         : '● SIGNED IN' + claudeCliPlan(claudeCliSt);
       let stat = !p.live ? '○ COMING SOON' : codexDead ? '⚠ SIGN-IN EXPIRED — RECONNECT'
         : isClaude ? claudeStat : (p.id === 'antigravity' && typeof AgyCard !== 'undefined') ? AgyCard.stat(readiness, configured) : keyless ? localStat : credentialSaved ? keyStat : (isOAuthProvider(p.id) ? '○ NOT SIGNED IN' : (p.id === 'custom' ? '○ NO ENDPOINT' : '○ NO KEY'));
-      if (readiness.cached) stat += ' · CACHED STATION STATUS';
+      if (readiness.cached) stat += ' · CHECKING AGAIN';
       if (readiness.persistenceError) stat += ' · CHECK NOT SAVED';
       // #62: NOT VERIFIED / CHECK FAILED says WHY (the probe's own reason: "credential probe HTTP 401", a station
       // refusal, a timeout) — a bare verdict left a valid-key user with nothing to act on.
@@ -7669,7 +7669,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       badge.title = other ? 'the limit before this number still applies' : saved ? 'you saved this limit on this machine' : 'follows the environment default until you save your own value here';
       badge.classList.toggle('src-env', !saved || !!other); badge.classList.toggle('src-saved', saved && !other); badge.hidden = false;
     };
-    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => sayWhose(k, '· not saved')); });
+    BG_KEYS.forEach(k => { const el = inputOf(k); if (el && el.addEventListener) el.addEventListener('input', () => { sayWhose(k, '· not saved'); el.dataset.dirty = '1'; }); });   // unsaved work: windowDirty
     const paintSpent = (st) => {
       const today = fmtUsd(st && st.spentToday), life = fmtUsd(st && st.lifetime);
       const runs = (st && typeof st.runs === 'number') ? st.runs : 0;
@@ -7678,7 +7678,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       spendEl.classList.toggle('bg-stats', true);
     };
     // paint the inputs + spend readout + reset visibility from a /api/budget/status payload.
-    const paint = (st) => {
+    const paint = (st, keep) => {   // keep = not an answer to SAVE or RESET: a number being typed stays in its field
       if (!st || !st.caps || !BG_KEYS.every(k => typeof st.caps[k] === 'number' && Number.isFinite(st.caps[k]) && st.caps[k] >= 0)) throw new Error('invalid budget response');
       loaded = true; enable(true);
       const effectiveEl = body.querySelector('#budget-effective');
@@ -7697,14 +7697,14 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           : (typeof caps[k] === 'number') ? caps[k]
           : (k === 'perRun' && typeof st.perRun === 'number') ? st.perRun
           : (typeof envd[k] === 'number' ? envd[k] : 0);
-        el.value = String(v);
+        const typed = keep && el.dataset?.dirty === '1'; if (!typed) { el.value = String(v); if (el.dataset) el.dataset.dirty = ''; }
         // annotate whether this value is a saved override or the env default (honest, non-blocking). Visible badge +
         // hover title. Truthful precedence: a saved value WINS here (env is only the fallback default, never an
         // override that silences a saved cap), so the badge says "environment default" — not "ignored".
         const savedHere = Object.prototype.hasOwnProperty.call(saved, k);
         painted[k] = { v: Number(v), saved: savedHere };
         el.title = savedHere ? 'saved on this machine' : 'environment default (not yet saved here)';
-        sayWhose(k);
+        sayWhose(k, typed ? '· not saved' : '');
       });
       // Issue #53: "0 = no cap" is not the whole truth on StarNet credits — a managed run with PER RUN at 0 stops
       // at the default the sidecar reports (null when no managed credits are wired: then say nothing).
@@ -7793,7 +7793,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
             refresh();
             return;
           }
-          paint(j); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
+          paint(j, true); setActMsg('✓ ' + (r.kind === 'evaluation' ? 'skill evaluation run' : r.kind === 'damaged' ? 'damaged record line' : 'interrupted run') + ' settled — its spend is in your history', true); sfx('click');
         })
         .catch(() => { setActMsg('the station did not answer'); sfx('bad'); btns.forEach(b => { b.disabled = false; }); });
     };
@@ -7924,9 +7924,9 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
       } for (const x of (st && st.agentsAtCap) || []) { const who = present.find(p => p.id === x.agentId), row = who && document.createElement('div'); if (!row) continue; row.className = 'set-row bg-pool-hit'; row.innerHTML = '<span>PER AGENT CAP HIT — ' + esc(who.name || who.id) + ' used <b>' + fmtUsd(x.usd) + '</b> of <b>' + fmtUsd(x.cap) + '</b>. It starts no new paid runs until you raise PER AGENT, or set it to 0 for no limit.</span>'; poolsEl.appendChild(row); }   // one agent's own limit: the field above is the way on
     };
     let spendRead = 0;   // only the newest read draws: an answer that set out before a settle or a save never lands on top of it
-    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st); })
-      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'spend unavailable'; readUsage(); }); };   // never paint an error body as $0 spend
-    refresh();   // paint() reads the usage calendar too (readUsage), so the two are never out of step
+    const refresh = () => { const n = ++spendRead; return Harness.api.get('/api/budget/status').then(st => { if (n === spendRead) paint(st, true); })
+      .catch(() => { if (n !== spendRead) return; loaded = false; enable(false); if (spendEl) spendEl.textContent = 'The station did not answer. StarNet asks again by itself.'; readUsage(); }); };   // never paint an error body as $0 spend
+    AutonomyStore.keepReading(spendEl, () => loaded || refresh().then(() => loaded), () => !loaded);   // paint() reads the usage calendar too (readUsage), so the two are never out of step
     // USAGE left open follows the work: a run that ends is in SPENT TODAY and the calendar without reopening the page. Only those two:
     // a limit being typed stays, and while a charge is unknown the page keeps what it says until it is settled.
     let quietRead = 0;
@@ -8266,7 +8266,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
   function wireAdvanced(body) {
     const form = body.querySelector('#adv-form');
     const msgEl = body.querySelector('#adv-msg');
-    if (!form) return;
+    if (!form) return; form.addEventListener('input', ev => { if (ev.target.classList.contains('adv-in')) ev.target.dataset.dirty = '1'; });   // unsaved work: windowDirty
     const setMsg = (t, ok) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.className = 'msg' + (ok ? ' ok' : ''); } };
     const render = (st) => {
       const fields = (st && st.fields) || {};
@@ -8313,8 +8313,8 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
           .catch(() => { setMsg('the station did not answer'); sfx('bad'); });
       });
     };
-    Harness.api.get('/api/runtime/knobs').then(render)
-      .catch(() => { form.innerHTML = '<div class="dim">runtime settings unavailable</div>'; });   // never render an error body as knobs
+    let read = false; AutonomyStore.keepReading(form, () => read || Harness.api.get('/api/runtime/knobs').then(st => { render(st); return (read = true); })
+      .catch(() => { form.innerHTML = '<div class="dim">The station did not answer. StarNet asks again by itself.</div>'; }), () => !read);   // never render an error body as knobs
   }
 
   // P1-7 STATION BACKUP — export/import the whole station config to one JSON file. Export bundles the browser-owned
@@ -9042,7 +9042,7 @@ const StationUI = typeof document === 'undefined' ? {} : (() => {
 
     wireProviderActions(host);
     wireKeyActions(host);
-    queueProviderHealthRefresh();
+    queueProviderHealthRefresh(); if (Harness.readiness) AutonomyStore.keepReading(host.querySelector('.prov-list')?.closest('.con-sec-body'), () => !Harness.readiness().cached || Harness.refreshProviderReadiness().then(() => !Harness.readiness().cached && (scheduleSettingsRepaint(), true)), () => Harness.readiness().cached);
     // The STARNET MANAGED card is drawn from a cached credits state, so the FIRST paint of a fresh session
     // has nothing to go on. Re-read, and repaint only if the answer changed the card's existence or its
     // balance — an unconditional rerender here would wipe an open key editor on every settings open.

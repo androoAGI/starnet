@@ -48,6 +48,19 @@ function setTo(el, text) { el.dispatchEvent(event('beforeinput')); el.value = te
     type(p, 'k'); A.ok(dirty(), 'a key half typed is unsaved');
   }
 
+  /* ---------- a limit typed on USAGE or under RUNTIME LIMITS (st-system-11): the page marks its own number fields ---------- */
+  {
+    const { doc, run } = station('<div class="term"><div id="budget-form"><input id="bg-perRun" value="25"></div><div id="adv-form"><input class="adv-in" id="adv-maxIters" value="0"></div><input id="other" value="1"></div>');
+    const cap = doc.querySelector('#bg-perRun'), iter = doc.querySelector('#adv-maxIters');
+    cap.addEventListener('input', () => { cap.dataset.dirty = '1'; });
+    const { dirty } = run(WORDS + 'const w = $(".term"), form = $("#adv-form");\n' + between("form.addEventListener('input', ev => { if (ev.target.classList.contains('adv-in'))", '   // unsaved work: windowDirty') + '\n' + FIELD, '{ dirty: () => windowDirty(w) }');
+    A.ok(!dirty(), 'untouched limits are clean');
+    setTo(cap, '7'); A.ok(dirty(), 'a spending limit typed and not saved is unsaved work');
+    setTo(cap, '25'); A.ok(!dirty(), 'typed back to the limit in force: nothing to lose');
+    setTo(iter, '50'); A.ok(dirty(), 'so is a runtime limit');
+    setTo(iter, '0'); A.ok(!dirty(), 'and typed back it is none');
+  }
+
   /* ---------- an agent deleted elsewhere takes its own editor along, not the one being typed in ---------- */
   {
     const crew = [{ id: 'nova' }, { id: 'vesper' }, { id: 'rhea' }], gone = between('    if (present.length) { const there', '    if (!present.length)');
