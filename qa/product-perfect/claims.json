@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "576df5bf12b8830c03f23bfe728d68440ccc6c3e",
+    "sourceCommit": "e63ef8a084157500018cb28f781a5178373e2258",
     "pathSetSha256": "8bc360f522c320bcf18e86a65992d9ac94b04ea9a14c758003709d379bf521a7",
     "files": [
       {
@@ -3440,8 +3440,8 @@
       },
       {
         "path": "frontend/app/stationui.js",
-        "bytes": 1055871,
-        "sha256": "2491398b382a152ef99f07699a8d9d9fe5c14f330ea4983d20678873b706c42d"
+        "bytes": 1055968,
+        "sha256": "47c8c68305c39918513772a8d8b02443ecacc0eb21be645e0b1449fbdfaca666"
       },
       {
         "path": "frontend/app/steadyview.js",
@@ -3555,8 +3555,8 @@
       },
       {
         "path": "frontend/app/turnkinds.js",
-        "bytes": 33234,
-        "sha256": "bbf8db68ea01ac1101172ad8fc58e5213e69df40bf0a4abb406c6422b5c84a17"
+        "bytes": 32422,
+        "sha256": "4f614edd9dea15ee2942d9790b81059e45a7c07138d3d3b79bf06aea4e501116"
       },
       {
         "path": "frontend/app/turnmerge.js",
