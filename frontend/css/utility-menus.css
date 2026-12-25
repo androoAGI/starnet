@@ -169,7 +169,7 @@
   & #rt-propose { margin-left: auto; }
   & #rt-empty-cta { margin-left: 0; }
   & #rt-gate { max-width: none; margin: 0 0 12px; color: var(--rt-light); }
-  & :is(#rt-gate .rt-switch, #rt-list .mc-row, .rt-when, .sn-menu-options, .rt-save-strip) {
+  & :is(#rt-gate .rt-switch, #rt-list .mc-row, .rt-when, #rt-list .rt-resched, .sn-menu-options, .rt-save-strip) {
     min-width: 0; border: 1px solid var(--rt-line); border-radius: 10px;
     background: var(--rt-face); box-shadow: inset 0 1px rgba(255,255,255,.06);
   }
@@ -215,18 +215,20 @@
   & .rt-simple-create :is(input, select, textarea, button, summary) { scroll-margin-block: 8px 142px; }
   & .rt-simple-create .key-input { min-width: 0; max-width: 100%; padding: 8px 12px; }
   & #rt-when { padding: 12px 14px; margin: 0; }
-  & #rt-when .sp { flex-flow: row wrap; align-items: center; gap: 8px 18px; min-width: 0; }
-  & #rt-when .sp-frequency { flex: 1 1 245px; min-width: 0; gap: 10px; color: var(--rt-light); font-size: 17px !important; }
-  & #rt-when .sp-pane.on { margin: 0; min-width: 0; gap: 7px; }
-  & #rt-when .sp-time { flex: 1 1 290px; }
-  & #rt-when :is(.sp-day,.sp-unit,select,.sp-num) { min-height: 36px; max-width: 100%; border-radius: 7px; }
-  & #rt-when :is(.sp-day,.sp-unit) { color: var(--rt-light); border-color: var(--rt-line); font-size: 16px; }
-  & #rt-when :is(.sp-day,.sp-unit):is(.on,:hover) {
+  & .rt-resched { padding: 12px 14px; margin: 0; gap: 10px; }
+  & .rt-when-k { color: var(--rt-light); font-size: 17px; text-transform: none; opacity: 1; margin: 0; }
+  & :is(#rt-when,.rt-resched) .sp { flex-flow: row wrap; align-items: center; gap: 8px 18px; min-width: 0; }
+  & :is(#rt-when,.rt-resched) .sp-frequency { flex: 1 1 245px; min-width: 0; gap: 10px; color: var(--rt-light); font-size: 17px !important; }
+  & :is(#rt-when,.rt-resched) .sp-pane.on { margin: 0; min-width: 0; gap: 7px; }
+  & :is(#rt-when,.rt-resched) .sp-time { flex: 1 1 290px; }
+  & :is(#rt-when,.rt-resched) :is(.sp-day,.sp-unit,select,.sp-num) { min-height: 36px; max-width: 100%; border-radius: 7px; }
+  & :is(#rt-when,.rt-resched) :is(.sp-day,.sp-unit) { color: var(--rt-light); border-color: var(--rt-line); font-size: 16px; }
+  & :is(#rt-when,.rt-resched) :is(.sp-day,.sp-unit):is(.on,:hover) {
     border-color: var(--ph); background: rgba(var(--ph-rgb), .15); box-shadow: inset 0 -3px var(--ph);
   }
-  & #rt-when :is(.sp-tz,.sp-lbl,.sp-hint,.sp-note) { font-size: 16px; letter-spacing: .3px; line-height: 1.2; overflow-wrap: anywhere; }
-  & #rt-when .sp-tz { flex: 1 1 180px; color: var(--rt-muted); margin: 0; }
-  & #rt-when :is(.sp-adv,.sp-note) { flex-basis: 100%; }
+  & :is(#rt-when,.rt-resched) :is(.sp-tz,.sp-lbl,.sp-hint,.sp-note) { font-size: 16px; letter-spacing: .3px; line-height: 1.2; overflow-wrap: anywhere; }
+  & :is(#rt-when,.rt-resched) .sp-tz { flex: 1 1 180px; color: var(--rt-muted); margin: 0; }
+  & :is(#rt-when,.rt-resched) :is(.sp-adv,.sp-note) { flex-basis: 100%; }
   & .sn-menu-options { padding: 0; margin: 0; }
   & .sn-menu-options > summary { padding: 11px 14px; color: var(--rt-light); font-size: 17px; line-height: 1.25; }
   & .sn-menu-options > summary:hover { color: var(--ph-bright); }
@@ -237,7 +239,7 @@
     position: sticky; bottom: 0; z-index: 2; background: linear-gradient(100deg,rgba(var(--ph-rgb),.09),transparent),#0b0c0e !important; border-color: rgba(var(--ph-rgb),.36);
   }
   & .rt-save-info { min-width: 0; flex: 1 1 315px; overflow-wrap: anywhere; }
-  & #rt-preview { padding: 0; font-size: 18px; line-height: 1.25; color: var(--ph-bright); }
+  & :is(#rt-preview,.rt-resched-pv) { padding: 0; font-size: 18px; line-height: 1.25; color: var(--ph-bright); }
   & .rt-next-label { color: var(--ph); letter-spacing: 1px; text-transform: uppercase; }
   & #rt-create-state { margin: 3px 0 0; font-size: 16px; color: var(--rt-light); line-height: 1.3; }
   & #rt-add { width: auto; min-height: 43px; padding: 9px 18px; }
@@ -258,8 +260,8 @@
   }
   @container (max-width: 410px) {
     & .rt-identity { grid-template-columns: 1fr; }
-    & #rt-when :is(.sp-units,.sp-frequency) { flex-wrap: wrap; }
-    & #rt-when .sp-frequency select { flex-basis: 100%; }
-    & #rt-when .sp-time select { min-width: 50px; padding-inline: 6px 16px; }
+    & :is(#rt-when,.rt-resched) :is(.sp-units,.sp-frequency) { flex-wrap: wrap; }
+    & :is(#rt-when,.rt-resched) .sp-frequency select { flex-basis: 100%; }
+    & :is(#rt-when,.rt-resched) .sp-time select { min-width: 50px; padding-inline: 6px 16px; }
   }
 }

@@ -973,21 +973,22 @@
       const host = document.createElement('div');
       host.className = 'rt-resched';
       host.innerHTML =
-        '<div class="rt-when-k">MOVE THIS SCHEDULE TO…</div>' +
-        (typeof SchedPicker !== 'undefined' ? SchedPicker.html({}) : '<input class="key-input" data-sp-input autocomplete="off">') +
-        '<div class="rt-resched-pv dim"></div>' +
+        '<div class="rt-when-k">When should it run?</div>' +
+        (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ compact: true }) : '<input class="key-input" data-sp-input autocomplete="off">') +
+        '<div class="rt-resched-pv"></div>' +
         '<div class="mc-acts"><button class="bb xs" data-resched="save">✓ SAVE SCHEDULE</button>' +
         '<button class="bb xs" data-resched="cancel">CANCEL</button></div>';
       rowEl.insertAdjacentElement('afterend', host);
       btn.classList.add('on');
       const savedTz = rowEl.dataset.tz || '';
       const zoneLabel = host.querySelector('.sp-tz');
-      if (zoneLabel) zoneLabel.textContent = 'repeating: ' + (savedTz || 'station time') + ' · once: your time';
+      if (zoneLabel && savedTz !== deviceTz()) zoneLabel.textContent = 'repeats in ' + (savedTz || 'the station’s time') + ' · just once is your time';
       const inp = host.querySelector('[data-sp-input]'), pv = host.querySelector('.rt-resched-pv');
       if (inp && pv) wirePreview(inp, pv, savedTz);
       const p = (typeof SchedPicker !== 'undefined') ? SchedPicker.mount(host, {}) : null;
       if (p) p.set(rowEl.dataset.sched || '');
       else if (inp) { inp.value = String(rowEl.dataset.sched || '').replace(/^cron /, ''); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+      host.scrollIntoView({ block: 'nearest' });   // its SAVE key opened under the window's edge
       host.addEventListener('click', async ev2 => {
         const b = ev2.target.closest('button[data-resched]'); if (!b) return;
         if (b.dataset.resched === 'cancel') { sfx('click'); closeResched(); return; }
