@@ -99,8 +99,8 @@
 .refit-purpose-icon { width: 10px; height: 10px; flex-shrink: 0; image-rendering: pixelated; }
 .refit-proptile[data-purpose="decoration"] .refit-proptile-grant { opacity: .8; }
 .refit-core-grid { grid-template-columns: 1fr; gap: 3px; }
-.refit-dock .refit-core-card { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; grid-template-rows: auto; align-items: center; min-height: 0; gap: 5px; padding: 3px 7px; text-align: left; }
-.refit-core-card .refit-proptile-cv { grid-column: 1; grid-row: 1; width: 24px !important; height: 18px !important; }
+.refit-dock .refit-core-card { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; grid-template-rows: auto; align-items: center; justify-items: start; min-height: 0; gap: 5px; padding: 3px 7px; text-align: left; }
+.refit-core-card .refit-proptile-cv { grid-column: 1; grid-row: 1; width: 44px !important; height: 29px !important; }
 .refit-core-card .refit-proptile-grant, .refit-core-card .refit-proptile-size { display: none; }
 .refit-core-card .refit-proptile-lbl { grid-column: 2; grid-row: 1; color: var(--ph-bright); font-size: 12px; }
 .refit-core-status { grid-column: 3; grid-row: 1; font-size: 8px; padding-right: 10px; }

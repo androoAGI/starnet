@@ -17,9 +17,9 @@ const Build = (() => {
     { id: 'room', key: '1', label: 'DRAW ROOM', verb: 'Drag on the empty grid to draw a room', hint: 'Drag from one corner to the opposite corner, then release', cursor: 'crosshair' },
     { id: 'hall', key: '2', label: 'HALLWAY', verb: 'click to run · drag to size', hint: 'click to run a corridor at the last length you drew, or drag along an axis for any length', cursor: 'crosshair' },
     // Preserve the saved tool IDs and shortcut map.
-    { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this deck', hint: 'click a room to lay the selected deck · drag to paint single tiles in the colour', cursor: 'cell' },
+    { id: 'paint', key: '3', label: 'SURFACE', verb: 'click a room to lay this floor', hint: 'click a room to lay the selected floor · drag to paint single tiles in the colour', cursor: 'cell' },
     { id: 'reclaim', key: '5', label: 'DELETE', verb: 'click anything to delete it', hint: 'click a room, prop, or belt to delete it · drag across a belt to clear the whole run (UNDO restores it)', cursor: 'not-allowed' },
-    { id: 'prop', key: '6', label: 'PROPS', verb: 'click the deck to place it', hint: 'browse equipment and decoration, then click the deck to place your selection', cursor: 'crosshair' },
+    { id: 'prop', key: '6', label: 'PROPS', verb: 'click the floor to place it', hint: 'browse equipment and decoration, then click the floor to place your selection', cursor: 'crosshair' },
     { id: 'belt', key: '7', letter: 'B', label: 'BELT', verb: 'drag from one machine to the next · the belt lays itself', hint: 'DRAG from one machine to the next — the belt lays itself · (or click one, then the other)', cursor: 'crosshair' },
     { id: 'dupe', key: '8', label: 'COPY', verb: 'click a room or prop to copy it', hint: 'click a room or prop to copy it · then every click stamps a copy — mirror your build fast', cursor: 'copy' },
     { id: 'line', key: '9', label: 'CONVEYOR LINES', verb: 'choose a conveyor line below, then click clear floor to place it', hint: 'add connected workflow equipment to your existing station — choose a line, then place it on clear floor', cursor: 'copy' },
@@ -1190,12 +1190,11 @@ const Build = (() => {
     if (head) {
       head.setAttribute('role', 'button'); head.tabIndex = 0;
       head.setAttribute('aria-expanded', String(open));
-      head.dataset.tip = open ? 'Close MAKE A PROP' : 'Make your own prop: type any object, StarNet draws it in the station\u2019s style (StarNet credits)';
+      const tip = on => { head.dataset.tip = on ? 'Close MAKE A PROP' : 'Make your own prop: type any object, StarNet draws it in the station\u2019s style (StarNet credits)'; }; tip(open);
       const toggle = () => {
         if (busy) return;   // a running job, a preview or a message keeps it open
         makeOpen = !box.classList.contains('is-compact') ? false : true;
-        box.classList.toggle('is-compact', !makeOpen); head.setAttribute('aria-expanded', String(makeOpen));
-        sfx('click');
+        box.classList.toggle('is-compact', !makeOpen); head.setAttribute('aria-expanded', String(makeOpen)); tip(makeOpen); sfx('click');
         if (makeOpen) setTimeout(() => { const f = box.querySelector('#refit-makeprop-input'); if (f) f.focus(); }, 0);
       };
       head.onclick = toggle;
@@ -1335,7 +1334,7 @@ const Build = (() => {
     } else if (tool === 'paint' || (tool === 'select' && buildGroup === 'surfaces')) {
       if (tool === 'select') pal.addEventListener('click', armPaintFromBrowse, true);   // the same function twice is one listener
       const walls = paintTarget === 'walls', shell = paintTarget === 'hull';
-      paletteLabel = shell ? 'SHELL' : walls ? 'WALLS' : 'DECK';
+      paletteLabel = shell ? 'EXTERIOR' : walls ? 'WALLS' : 'FLOOR';
       const styles = station.FLOOR_STYLES || {};
       const matCatalog = shell ? (station.HULL_MATERIALS || {}) : walls ? (station.WALL_MATERIALS || {}) : (station.FLOOR_MATERIALS || {});
       const order = shell ? (station.HULL_ORDER || Object.keys(matCatalog))
@@ -1357,7 +1356,7 @@ const Build = (() => {
       // The deck and shell both have a second palette for room detailing.
       const tgt = document.createElement('div'); tgt.className = 'refit-tiers';
       tgt.setAttribute('aria-label', 'Surface target');
-      [['floor', '▧ DECK'], ['walls', '▤ WALLS'], ['hull', '▥ SHELL']].forEach(([id, label]) => {
+      [['floor', '▧ FLOOR'], ['walls', '▤ WALLS'], ['hull', '▥ EXTERIOR']].forEach(([id, label]) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'bb sm refit-tier refit-painttarget' + (paintTarget === id ? ' active' : '');
@@ -1372,7 +1371,7 @@ const Build = (() => {
 
       cap('MATERIAL', (matCatalog[curMat] && matCatalog[curMat].label) || '');
       const matGrid = document.createElement('div'); matGrid.className = walls ? 'refit-matgrid refit-wallgrid' : 'refit-matgrid';
-      matGrid.setAttribute('aria-label', shell ? 'Shell materials' : walls ? 'Wall materials' : 'Deck materials');
+      matGrid.setAttribute('aria-label', shell ? 'Exterior materials' : walls ? 'Wall materials' : 'Floor materials');
       order.forEach(mid => {
         const def = matCatalog[mid];
         if (!def) return;
@@ -1394,7 +1393,7 @@ const Build = (() => {
         b.appendChild(nm);
         // the shell catalog carries a one-line blurb — nine exteriors is past the point where a name
         // alone teaches the difference between CLAPBOARD and SHINGLE
-        b.title = shell ? (def.label + ' — ' + (def.blurb || 'shell')) : def.label + (walls ? ' walls' : ' deck');
+        b.title = shell ? (def.label + ' — ' + (def.blurb || 'exterior')) : def.label + (walls ? ' walls' : ' floor');
         // picking a material also moves the hue to the one it was drawn for (wood wants a wood
         // tone) — visibly, in the row below, so the Commander can still override it right after.
         b.onclick = () => {
@@ -1412,7 +1411,7 @@ const Build = (() => {
 
       cap('COLOUR', autoOn ? 'AUTO' : ((styles[curHue] && styles[curHue].label) || ''));
       const hueGrid = document.createElement('div'); hueGrid.className = 'refit-huegrid';
-      hueGrid.setAttribute('aria-label', shell ? 'Shell colours' : walls ? 'Wall colours' : 'Deck colours');
+      hueGrid.setAttribute('aria-label', shell ? 'Exterior colours' : walls ? 'Wall colours' : 'Floor colours');
       if (walls || shell) {
         // AUTO — walls inherit the room's deck hue; a SHELL has no deck to inherit, so its AUTO is
         // the tone its material was drawn for (TIMBER→walnut, BRICK→rust, STATION→the shell grey it
@@ -1427,9 +1426,9 @@ const Build = (() => {
         // preview what AUTO itself yields — the material's own tone, ignoring any hue currently picked
         b.appendChild(shell ? hullSwatchCanvas(hullMat, hullAutoBase(hullMat), 3, 28) : wallSwatchCanvas(wallMat, null, 3, 24));
         const nm = document.createElement('span'); nm.className = 'refit-matname';
-        nm.textContent = shell ? 'AUTO — THE MATERIAL’S OWN TONE' : 'AUTO — MATCH THE DECK';
+        nm.textContent = shell ? 'AUTO — THE MATERIAL’S OWN TONE' : 'AUTO — MATCH THE FLOOR';
         b.appendChild(nm);
-        b.title = shell ? 'the tone this material was drawn for' : 'match the room’s deck colour';
+        b.title = shell ? 'the tone this material was drawn for' : 'match the room’s floor colour';
         b.onclick = () => { if (shell) hullStyle = 'follow'; else wallStyle = 'follow'; renderPalette(); sfx('click'); };
         hueGrid.appendChild(b);
       }
@@ -1853,7 +1852,7 @@ const Build = (() => {
     const density=typeof PropRemaster!=='undefined'&&PropRemaster.isProjection()?4:1;
     const off = document.createElement('canvas'); off.width = nativeW*density; off.height = nativeH*density;
 
-    const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? 'ABILITY · ' + abilityName(capOf(c)) : c.label;
+    const lbl = document.createElement('span'); lbl.className = 'refit-proptile-lbl'; lbl.textContent = core ? abilityName(capOf(c)) : c.label;
     b.appendChild(cvEl); b.appendChild(lbl);
     const size = document.createElement('span'); size.className = 'refit-proptile-size'; size.textContent = core ? c.label : c.w + '×' + c.h; b.appendChild(size);
     // Purpose lives in the tooltip and accessible description. The old hidden
@@ -2593,10 +2592,10 @@ const Build = (() => {
     if (tool === 'select' && buildGroup === 'edit') verb = 'Select an object · Drag a selected object to move it';
     if (tool === 'select' && buildGroup === 'rooms') verb = 'Select a room to move, resize or furnish it';
     if (tool === 'room' && stampRoom) verb = 'Place a ' + stampW + ' × ' + stampH + ' room on the grid';
-    if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · DECK, WALLS or SHELL';
+    if (tool === 'select' && buildGroup === 'surfaces') verb = 'Pick a finish, then click a room to lay it · FLOOR, WALLS or EXTERIOR';
     if (tool === 'paint') verb = paintTarget === 'hull' ? 'click a room to re-clad its outside'
       : paintTarget === 'walls' ? 'click a room to clad its walls'
-      : 'click a room to lay this deck · drag to paint tiles';
+      : 'click a room to lay this floor · drag to paint tiles';
     if (tool === 'paint' && typeof HullPalette !== 'undefined') verb = HullPalette.hint(paintTarget) || verb;
     // the PROP hint carries the orientation the next stamp will use, and only advertises the keys
     // this prop actually honours — a prop with one authored facing never mentions R.
@@ -3063,8 +3062,9 @@ const Build = (() => {
 
   function sharedBuildCopy(name, stats, dropped, lead) {
     const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
-    const left = ['Crew, step instructions, project folders and connections stay with the station that made it.'];
+    const left = ['Crew, step instructions, machine names, project folders, limits, connections, apps and SEND TO links stay with the station that made it.'], lost = [dropped.rooms && n(dropped.rooms, 'room', 'rooms'), dropped.props && n(dropped.props, 'prop', 'props')].filter(Boolean);
     if (dropped.made) left.push(n(dropped.made, 'made prop was', 'made props were') + ' left out: made props belong to the station that paid for them.');
+    if (lost.length) left.push(lost.join(' and ') + ' left out: this StarNet does not know ' + (dropped.rooms + dropped.props === 1 ? 'it.' : 'them.'));
     if (stats.lines) left.push('Its ' + (stats.lines === 1 ? 'line arrives' : 'lines arrive') + ' wired but unstaffed, with no step instructions.');
     return '<span>' + lead + '<b>' + esc(name) + '</b> · ' + n(stats.rooms, 'room', 'rooms') + ' · ' + n(stats.props, 'prop', 'props') + '</span>'
       + '<span class="station-build-need">' + left.map(esc).join(' ') + '</span>';
@@ -3078,7 +3078,7 @@ const Build = (() => {
       if (r.error) { status.textContent = 'This station could not be exported.'; sfx('bad'); return; }
       const receipt = await U.saveFile({ name: r.filename, ext: 'json', text: r.text });
       status.innerHTML = '<span>' + esc(receipt.line) + '</span>' + (receipt.ok ? sharedBuildCopy(r.filename, r.stats, r.dropped, 'Build snapshot: ') : '');
-      sfx(receipt.ok ? 'click' : 'bad');
+      sfx(receipt.ok ? 'click' : 'bad'); if (exp.scrollIntoView) exp.scrollIntoView({ block: 'nearest' });   // the message made the foot taller: the two keys stay in sight
     };
     imp.onclick = () => fileIn.click();
     fileIn.onchange = () => {
@@ -3241,7 +3241,7 @@ const Build = (() => {
             <span>Press <b>BELT</b>, then <b>drag</b> from one machine to the next. <b>INBOX → WORKSTATION → OUTBOX</b> is a whole line.</span>
           </div>
         </div>
-        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> shows the route and runs no AI job.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>Drag any piece to move it: its belts follow. With <b>BELT</b> (or <b>B</b>) a drag from one machine to the next lays the belt, wherever the two stand. Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p><p>To test for real, click any machine on a line and use <b>STEP TEST</b> in its Workflow panel: it runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on.</p></details>
+        <p class="refit-guide-foot">Shortcut: <b>${esc(G.tab)} › ${esc(G.lines)}</b> has ${G.lineCount} ready-made layouts. <b>${esc(G.preview)}</b> asks how: <b>WATCH IT</b> is free, <b>STEP THROUGH</b> and <b>SEND A REAL JOB</b> run your agents.</p><details class="refit-guide-more"><summary>More tricks</summary><p>Use <b>SURFACE</b> to change a room’s floor. Click a workstation to open the <b>Workflow panel</b>. Choose an agent and describe their step. One agent can use several workstations and keep one home desk.</p><p>Drag any piece to move it: its belts follow. With <b>BELT</b> (or <b>B</b>) a drag from one machine to the next lays the belt, wherever the two stand. Drag a belt’s middle to branch it. Drag an <b>OUTBOX onto another line’s INBOX</b> to send its finished work onward with that line’s crew and budget.</p></details>
         <div class="refit-guide-shortcuts"><span><b>Wheel</b> Zoom</span><span><b>Space + drag</b> Pan</span><span><b>Ctrl + Z</b> Undo</span><span><b>Click</b> Select</span><span><b>Drag a piece</b> Move it</span><span><b>Drag a box</b> Select several</span><span><b>Ctrl + C · V</b> Copy · paste</span><span><b>SAVE &amp; EXIT</b> Leave (or Esc twice)</span></div><button class="btn-sm refit-primary" id="refit-guide-go">START BUILDING</button>
       </div>`;
     root.appendChild(g);
@@ -4013,8 +4013,8 @@ const Build = (() => {
     if (typeof fetch === 'undefined') { rowsEl.innerHTML = note('Open the StarNet app to see your ' + o.many + ' here.'); return; }
     o.read().then(r => {
       rowsEl.innerHTML = (r.note ? note(r.note) : '') + (r.list.length ? r.list.map(x => '<button type="button" class="bb sm conn-row' + (x.id === o.now ? ' active' : '') + '" aria-pressed="' + (x.id === o.now) + '" data-id="' + esc(x.id) + '" data-label="' + esc(x.name) + '">'
-        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none));
-      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.';
+        + '<span class="conn-dot' + (x.dot ? ' ' + x.dot : '') + '" aria-hidden="true">●</span> ' + esc(x.name) + ' <span class="conn-meta">' + esc(x.meta) + '</span></button>').join('') : note(o.none) + '<button type="button" class="bb sm" data-link-door>' + o.door[0] + '</button>');
+      if (r.list.length) g.querySelector('.workflow-footer span').textContent = 'Pick one to link it.'; else rowsEl.querySelector('[data-link-door]').onclick = () => { close(); StationUI.openTerm('connectors', o.door[1]); };
       rowsEl.querySelectorAll('.conn-row').forEach(b => b.onclick = () => link(b.dataset.id, b.dataset.label));
     }).catch(() => { rowsEl.innerHTML = note('The station is not answering. Your ' + o.many + ' show here once it is back.'); });
   }
@@ -4024,7 +4024,7 @@ const Build = (() => {
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'connector_portal') return;
     openLinkCard(p, ev, { title: 'Choose a service', about: 'Agents with a desk in this room can use the tools of the service you pick.', many: 'services', now: p.connectorId, link: id => station.bindConnector(propId, id),
-      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.',
+      none: 'Add a service in <b>CONNECT › ABILITIES › SERVICES</b>, or add one by its address in <b>CONNECTED</b>. Then come back here to link it.', door: ['OPEN SERVICES', 'catalog'],
       read: () => fetch('/api/connectors').then(linkRead).then(j => { const all = (j && j.connectors) || [];
         return { note: p.connectorId && !all.some(c => c.id === p.connectorId) ? 'Linked to <b>' + esc(p.connectorId) + '</b>, which was removed.' : '',
           list: all.map(c => { const dot = LINK_DOT[c.state] || ''; return { id: c.id, name: c.label || c.id, dot, meta: (dot === 'ok' && linkCount(c.toolCount, 'tool')) || LINK_WORD[c.state] || 'not connected' }; }) }; }) });
@@ -4035,7 +4035,7 @@ const Build = (() => {
     cardCloseAll();
     const p = station.propById(propId); if (!p || p.t !== 'plugin_terminal') return;
     openLinkCard(p, ev, { title: 'Choose a plugin', about: 'Agents with a desk in this room can use the tools of the plugin you pick. Each use asks you first, unless you choose Always or Full access. Clicking the terminal in the station opens the plugin’s window.',
-      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.',
+      many: 'plugins', now: p.pluginId, link: id => station.bindPlugin(propId, id), none: 'No plugins are on yet. Create or approve one in <b>CONNECT › ABILITIES › EXTENSIONS</b>, then come back here to link it.', door: ['OPEN EXTENSIONS', 'extensions'],
       read: () => fetch('/api/plugins').then(linkRead).then(j => { const all = (j && j.plugins) || [], now = p.pluginId && all.find(x => x.id === p.pluginId);
         return { note: !p.pluginId || (now && now.active) ? '' : !now ? 'Linked to <b>' + esc(p.pluginId) + '</b>, which was removed.'
             : 'Linked to <b>' + esc(now.name || now.id) + '</b>, which is off' + (now.pending ? ' because it changed since you approved it' : '') + '. Turn it on in <b>CONNECT › ABILITIES › EXTENSIONS</b>.',
@@ -4971,7 +4971,7 @@ const Build = (() => {
     if(warnSendCuts(on.map(p=>p.id),ev,roomId)) return false;   // (the room stays selected: "repeat DELETE" means the very next Delete)
     const res = keepsHalls(() => station.removeRoom(roomId));
     if (res && res.ok) { if (rm) pushFlash(rm.rects, true); on.forEach(p => vanishProp(p)); flashUndo(); flashTip(ev, 'deleted — UNDO to restore', true); sfx('click'); }
-    else if (res && res.error === 'SPAWN_ROOM') { flashTip(ev, 'spawn room — can’t delete (select it and drag it to move it)'); sfx('bad'); }
+    else if (res && res.error === 'SPAWN_ROOM') { flashTip(ev, 'the main room can’t be deleted — drag it to move it instead'); sfx('bad'); }
     else { flashTip(ev, (res && res.msg) || 'blocked'); sfx('bad'); }
     return !!(res && res.ok);
   }
@@ -5573,7 +5573,7 @@ const Build = (() => {
     addKey('DUPLICATE','Ctrl+D',()=>duplicateSelected(orientEv()));
     addKey('COPY','Ctrl+C',()=>copySelected(orientEv()));
     // a conveyor piece on a line: its WHOLE LINE in one press (what a double-click / double-tap does) — then COPY LINE / DELETE LINE
-    if(CONNECT_TYPES[p.t]&&typeof station.lineMembers==='function'){const lm=station.lineMembers(p.id);if(lm&&lm.ids.length>1)addKey('WHOLE LINE','dbl-click',()=>selectWholeLine(p.id,orientEv()));}
+    if(CONNECT_TYPES[p.t]&&typeof station.lineMembers==='function'){const lm=station.lineMembers(p.id);if(lm&&lm.ids.length>1)addKey('WHOLE LINE','2×click',()=>selectWholeLine(p.id,orientEv()));}
     // a MADE prop carries its library controls right here: SIZE (free) and its side view, like the MAKE A PROP panel
     const made=(typeof UserProps!=='undefined'&&UserProps.get&&typeof PropSprites!=='undefined'&&PropSprites.isUserProp&&PropSprites.isUserProp(p.t))?UserProps.get(p.t):null;
     if(made){
@@ -6190,7 +6190,7 @@ const Build = (() => {
   }
   function deleteSelectedRoom(ev) {
     const rm = station.roomById(selectedRoomId); if (!rm) return;
-    if (rm.id === station.spawnRoomId()) { sfx('bad'); flashTip(ev, 'the spawn room can’t be deleted — drag it to move it instead'); return; }
+    if (rm.id === station.spawnRoomId()) { sfx('bad'); flashTip(ev, 'the main room can’t be deleted — drag it to move it instead'); return; }
     const now = performance.now();
     // (after a SEND TO cut warning FOR THIS ROOM the repeat confirms anywhere in its own 6 s window — reading it took longer than
     // the 2.5 s arm, live 10-12; any other room, or a lapsed warning, keeps the 2.5 s confirm)
@@ -6295,7 +6295,7 @@ const Build = (() => {
       + '<label>' + (info?.shared ? 'Edit shared room name' : corridor ? 'Edit hallway name' : 'Edit room name')
       + '<input class="refit-room-name" type="text" maxlength="24" placeholder="name this room" value="' + esc(named.name || '') + '"></label>'
       + (info?.shared ? '<small>' + esc(info.shared) + '</small><small>Selected section · ' + esc(rm.name) + '</small>' : '')
-      + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the spawn room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
+      + '<small>' + esc((kd.label || rm.kind) + ' · ' + shape + ' · ' + roomTiles(rm) + ' tiles' + (isSpawn ? ' · the main room' : '') + ' · drag inside to move · arrows nudge') + '</small></span>'
       + '<button class="bb sm refit-sel-x" type="button" aria-label="Deselect" data-tip="Let go of the room · Esc">\u2715</button></div><div class="refit-selection-actions"></div>';
     // the art well: the room's own deck, painted by the bake
     try {
@@ -6323,7 +6323,7 @@ const Build = (() => {
     if (!corridor && plain && furnishReady()) key('FURNISH', '', () => { furnishOpen = !furnishOpen; sfx('click'); renderSelection(); }, 'refit-room-furnish').setAttribute('aria-expanded', String(furnishOpen));
     if (!corridor && furnishReady() && station.props().some(p => station.roomAt(p.x, p.y) === rm.id)) key('CLEAR', '', () => clearRoom(rm, orientEv()));
     const del = key(isSpawn ? 'PROTECTED' : 'DELETE', isSpawn ? '' : 'Del', () => deleteSelectedRoom(orientEv()), 'refit-sel-del');
-    if (isSpawn) { del.disabled = true; del.setAttribute('data-tip', 'the spawn room can’t be deleted — drag it to move it instead'); }
+    if (isSpawn) { del.disabled = true; del.setAttribute('data-tip', 'the main room can’t be deleted — drag it to move it instead'); }
     // the ask: what equipment goes, and the two ways on — never applied until FURNISH ANYWAY / CLEAR ANYWAY
     if (roomAsk) {
       const ask = document.createElement('div'); ask.className = 'refit-room-ask'; ask.setAttribute('role', 'alert');
@@ -6506,7 +6506,7 @@ const Build = (() => {
       setSelection([res.id]); return feedback(res, ev, 'Display placed · Choose app in the selection card');
     }
     if (res && res.ok && WORKSTATION_TYPES[propType]) {
-      if (owner) { deskOwner = null; setHint(); }   // the next desk dropped is nobody's until picked
+      if (owner) deselectTool();   // an agent has ONE desk: its own is down, so no second one hangs on the pointer (the owner goes with the tool)
       selectedPropId = res.id; renderSelection();   // the tool stays armed; the new desk's card asks who sits there
       return feedback(res, ev, owner ? (agentLabel(owner) + '’s desk · they sit here now') : 'desk placed · pick who sits here');
     }
@@ -6616,7 +6616,7 @@ const Build = (() => {
   }
   function commitPaint(d, ev) {
     if (typeof HullPalette !== 'undefined' && HullPalette.active(paintTarget)) {
-      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'deck detailed');
+      feedback(HullPalette.apply(station,cacheGeo,d.roomId,d.cur || d.start), ev, paintTarget === 'hull' ? 'exterior updated' : 'floor detailed');
       return;
     }
     // WALLS are a whole-room surface — there's no per-tile wall, so a drag means the same thing
@@ -6627,7 +6627,7 @@ const Build = (() => {
     }
     // the SHELL is a whole-room surface too — there is no per-tile exterior
     if (paintTarget === 'hull') {
-      feedback(station.setHull(d.roomId, { style: hullStyle, mat: hullMat }), ev, 'shell re-clad');
+      feedback(station.setHull(d.roomId, { style: hullStyle, mat: hullMat }), ev, 'exterior changed');
       return;
     }
     if (!paintLaysDeck(d)) {
@@ -6636,7 +6636,7 @@ const Build = (() => {
     } else {
       // a plain click LAYS THE WHOLE DECK — material and hue together, in one undo slot, so
       // "undo" reverses the deck the Commander just saw laid rather than half of it.
-      feedback(station.setDeck(d.roomId, { style, mat }), ev, 'deck laid');
+      feedback(station.setDeck(d.roomId, { style, mat }), ev, 'floor laid');
     }
   }
   /* THE BRUSH NEVER DROPS A PICKED MATERIAL (2026-10-17, Andrew: "when applying different textures like turf, it would keep the

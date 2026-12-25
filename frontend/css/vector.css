@@ -430,15 +430,6 @@ html body.vx:not(.hud-mode) #bottombar .ctx-gauge .ctx-cells {
 }
 
 /* ============================================================
-   8 · THE COACH CARD — a readout panel, not a bubble
-   ============================================================ */
-html body.vx:not(.hud-mode) #nav-coach {
-  border-radius: 0; background: var(--vx-black);
-  border: 1px solid var(--vx-core);
-  box-shadow: var(--vx-frame);
-}
-
-/* ============================================================
    9 · WINDOWS — every station window is a screen rising from the dock
    ============================================================ */
 /* the base radius scale (style.css: sm 3 · 7 · lg 11) squares with the dashboard's */
@@ -4458,7 +4449,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry:is(:hover, :f
    the enlarged image and two small pop-ups. One shell for all of them, the pop-up lists' own: a black bay in the chrome lip --- */
 html body.vx:not(.hud-mode):not(.vx-b) .lw-card,
 html body.vx:not(.hud-mode):not(.vx-b) .quit-guard-card,
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach,
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach,
 html body.vx:not(.hud-mode):not(.vx-b) .tut-brief,
 html body.vx:not(.hud-mode):not(.vx-b) .model-dock-tip,
 html body.vx:not(.hud-mode):not(.vx-b) .ov-mdl-pop {
@@ -4563,14 +4554,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #token-withheld-bar > button {
 html body.vx:not(.hud-mode):not(.vx-b) #token-withheld-bar > button:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot) !important; }
 
 /* the tutorial: the coach speaks from a bay; "got it" is the lit cap (it was a flat fill), "not now" a plain cap */
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach { padding: 12px 15px 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach { padding: 12px 15px 14px; }
 html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-who { color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach :is(.tut-coach-ok, .tut-coach-bail) {
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach .nav-coach-x, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach :is(.tut-coach-ok, .tut-coach-bail) {
   min-height: 32px; padding: 0 15px; border: 0; border-radius: 8px;
   font-size: 16px; letter-spacing: 1.2px;
 }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-ok { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach #nav-coach-x, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-ok { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach #nav-coach-all, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); }
 html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 /* the checklist: its head on the chrome lip, as a pop-up's head; a finished list wears the done colour as a ring */
 html body.vx:not(.hud-mode):not(.vx-b) .tut-brief .tut-brief-head {

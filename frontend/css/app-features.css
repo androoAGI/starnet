@@ -289,7 +289,7 @@ body:has(#terms > .term:not(.term-suspended)) #nav-coach { visibility: hidden; }
   flex: 0 0 auto; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
   color: var(--ink); background: var(--ph); border: none; border-radius: 3px; padding: 4px 10px;
 }
-.nav-coach-x:hover { background: var(--ph-bright); }
+.nav-coach-x:hover { background: var(--ph-bright); filter: brightness(1.12); }
 .nav-coach-arrow { position: absolute; left: 32px; bottom: -15px; color: var(--ph); font-size: 17px; text-shadow: 0 0 7px var(--ph-glow); }
 @keyframes coach-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 

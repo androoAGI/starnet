@@ -89,7 +89,7 @@ A.ok(/if \(id !== 'select' && !\(o && o\.keepGroup\)\) buildGroup =/.test(build)
 /* ---------- 4. no stuck tooltip ---------- */
 A.ok(/raf = requestAnimationFrame\(frame\);\n[^\n]*\n[^\n]*\n    try \{ document\.dispatchEvent\(new Event\('scroll'\)\); \} catch \(_\) \{\}/.test(build), 'opening REFIT sends the station tooltip its hide signal');
 A.ok(/<link rel="stylesheet" href="css\/refit-easy\.css">/.test(html) && html.indexOf('css/refit-easy.css') > html.indexOf('css/refit-polish.css'), 'the stylesheet loads after the REFIT glass it refines');
-A.ok(/\.refit-library-tabs \.bb:hover::before, \.refit-overlay \.refit-library-tabs \.bb:hover::after/.test(easy), 'the library tabs never wear the old [ ] hover brackets');
+A.ok(/\.refit-overlay \.bb:hover::before, \.refit-overlay \.bb:hover::after \{ content: none; \}/.test(easy), 'no key in Build wears the old [ ] hover brackets (the tabs, 10-01; every key, 12-25)');
 
 /* ---------- 5. the feel ---------- */
 A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(ids, stagger\)/.test(build) && /function landState\(id, now\)/.test(build),
@@ -386,6 +386,7 @@ A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an a
   const link = fn('openLinkCard'), door = fn('openDoorPicker'), cards = link + fn('openConnectorEditor') + fn('openPluginBinder') + door;
   for (const [src, what] of [[link, 'the link card'], [door, 'the airlock card']])
     A.ok(/refit-workflow-editor/.test(src) && /role="dialog" aria-modal="true" aria-labelledby="workflow-title"/.test(src) && /workflowIntroHTML\(/.test(src) && /workflow-footer/.test(src), what + ' is built like FILTER and BELT');
+  A.ok(/data-link-door/.test(link) && /close\(\); StationUI\.openTerm\('connectors', o\.door\[1\]\)/.test(link) && /door: \['OPEN SERVICES', 'catalog'\]/.test(cards) && /door: \['OPEN EXTENSIONS', 'extensions'\]/.test(cards), 'an empty link card has a key to the page its sentence names (12-25)');
   A.ok(cards.length > 3000 && !/unmerged|trunk hub|merge conflict|integration hub|MCP|UNBIND|\bbind an\b|ABILITIES → EXTENSIONS/.test(cards), 'no git or wiring words on them');
   A.ok(/CONNECT › ABILITIES › EXTENSIONS/.test(cards) && /CONNECT › ABILITIES › SERVICES/.test(cards) && !/ABILITIES → EXTENSIONS|LAST JOBS shows/.test(build), 'they name the places the app has now');
   A.ok(!/refit-position[^{}]*\{[^}]*#[0-9a-f]{3,6}/i.test(kit + easy) && (build.match(/class="refit-input" aria-label="Object grid [XY]"/g) || []).length === 2, 'the POSITION fields wear the theme, like every other field of Build');

@@ -1212,7 +1212,7 @@ A.ok(/img\.dataset\.portraitSet = set;/.test(read('frontend/app/agentportraits.j
 // style at all … find ANY other pieces of UI that have not been converted"). Every window had been toured; these are the pieces a
 // script hangs on the page only when it is needed ----
 const selsPop = selsOf(cssPop);
-const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
+const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '#nav-coach', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
 A.ok(selsPop.length >= 80, 'the pop-up pieces are their own section (' + selsPop.length + ' selectors)');
 A.eq(selsPop.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsPop.filter(x => !POPS.some(p => x.slice(TPFX.length + 1).replace(/^#chat-panel /, '').startsWith(p))).join(' | '), '', 'and each is about one of the pop-up pieces, by name: nothing else on the page is restyled from here');
@@ -1236,6 +1236,8 @@ A.eq((stripRules.match(/!important/g) || []).length, 5, 'the strip needs exactly
 A.eq((cssPop.match(/!important/g) || []).length, 10, 'nothing else in the section needs !important (the save banners 5, the withheld-key strip 5)');
 A.ok(/\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && /\.fnv-dialogue \.fnv-custom-send \{ background: var\(--vx-cap-on\);/.test(cssPop),
   'the two keys that were flat fills ("got it", SEND) are the lit glass cap');
+A.ok(/#nav-coach, [^{]*\.tut-coach,/.test(cssPop) && /#nav-coach #nav-coach-x, [^{]*\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && !/#nav-coach \{[^}]*border-radius: 0/.test(css),
+  'the first tip at the dock is the tutorial coach\u2019s own card and key, not a square box of its own (12-25)');
 // the pieces the sources still write, under the names the look styles
 const srcPop = { 'frontend/app/voice-live.js': "'live-voice-panel'", 'frontend/app/cratecard.js': "'lw-card'", 'frontend/app/quitguard.js': 'class="quit-guard-card"', 'frontend/app/tutorial.js': "'tut-brief", 'frontend/app/chat.js': "'comms-lightbox'", 'frontend/app/dialogue.js': "'fnv-floating'", 'frontend/app/stationui.js': "'save-preserved-notice'", 'frontend/app/harness.js': "bar.id = 'token-withheld-bar'" };
 A.eq(Object.keys(srcPop).filter(f => !read(f).includes(srcPop[f])).join(' | '), '', 'each piece is still written by its module under the name the look styles');
