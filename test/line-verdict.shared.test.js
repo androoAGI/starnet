@@ -71,7 +71,7 @@ for (const api of [heldSubject, page.LineVerdict]) {
     A.eq(api.heldWhy(gate, why), page.LineVerdict.heldWhy(gate, why), 'page and sidecar say the ' + why + ' hold alike: ' + gate);
   }
   A.eq(api.heldWhy('g1'), 'the reviewer at the gate answered VERDICT: blocked, so the work is held there — not sent on, not shipped', 'the BLOCKED sentence is what every census pins, byte for byte');
-  A.ok(/gave no usable VERDICT line/.test(api.heldWhy('g1', 'missing_verdict')) && /used all its passes/.test(api.heldWhy('g1', 'spent')), 'the other two reasons say their own thing');
+  A.ok(/did not say yes or no/.test(api.heldWhy('g1', 'missing_verdict')) && /used all its passes/.test(api.heldWhy('g1', 'spent')), 'the other two reasons say their own thing');
   if (api.plainGate) A.eq([...api.HOLD_REASONS.map(why => /\d/.test(api.heldWhy('17,8', why))), api.plainGate('a person stopped this job at the gate 17,8, so the work was not sent on; 3,4 files'), api.plainGate(null)],
     [false, false, false, 'a person stopped this job at the gate, so the work was not sent on; 3,4 files', ''], 'no hold names its gate by where it stands on the floor, and one an older version saved loses that');
   for (const when of ['approved', 'revise']) for (const handsOn of [true, false]) {

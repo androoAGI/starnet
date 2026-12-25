@@ -56,7 +56,7 @@ const plainGate = said => String(said == null ? '' : said).replace(/\b(at the ga
 const HOLD_REASONS = ['blocked', 'missing_verdict', 'spent'];
 function heldWhy(gate, reason) {
   const held = ', so the work is held there — not sent on, not shipped';
-  if (reason === 'missing_verdict') return 'the reviewer at the gate gave no usable VERDICT line' + held;
+  if (reason === 'missing_verdict') return 'the reviewer did not say yes or no. Look at the work and decide';   // no full stop: every place adds its own
   if (reason === 'spent') return 'the review loop at the gate used all its passes and the work never cleared it' + held;
   return 'the reviewer at the gate answered VERDICT: blocked' + held;
 }
