@@ -36,6 +36,8 @@ The report links the rejection to a root combinator in a deferred tool. The adap
 
 Before the change the request exposed the root choice. The registry did not run the tool with wrapped input. After the change the request nests the choice, the registry receives the declared object once, and the next request restores the wire form. These checks use injected responses. Live service acceptance, installation and customer recovery remain unverified.
 
+The branch-only requirements follow the aliases of their enclosing object. A partial argument stream that crosses the loop's size limit stops before dispatch. A completed call at the limit is counted once.
+
 ## Sibling coverage
 
 {

@@ -215,7 +215,11 @@
     return hit;
   }
 
-  function inlineRefs(schema) { return walk(schema, schema, 0, [], true); }
+  const freshNames = new Map();
+  function nestedChoice(schema) {
+    // Inline before renaming so a required-only branch can see the aliases of the object it constrains.
+    return sanitizeNode(walk(schema, schema, 0, [], true), 0, freshNames);
+  }
 
   function prune(node, depth) {
     if (!isPlainObject(node) || depth > MAX_DEPTH) return node;
@@ -333,15 +337,17 @@
     return renames;
   }
 
-  function sanitizeNode(node, depth) {
+  function sanitizeNode(node, depth, parentNames) {
     if (depth > MAX_DEPTH) return node;
     if (Array.isArray(node)) {
       let changed = false;
-      const arr = node.map(n => { const s = sanitizeNode(n, depth + 1); if (s !== n) changed = true; return s; });
+      const arr = node.map(n => { const s = sanitizeNode(n, depth + 1, parentNames); if (s !== n) changed = true; return s; });
       return changed ? arr : node;
     }
     if (!isPlainObject(node)) return node;
     const renames = propertyRenames(node.properties);
+    const names = parentNames && parentNames.size ? new Map([...parentNames, ...renames]) : renames;
+    const childNames = parentNames && freshNames;
     let out = null;   // copy-on-write: untouched nodes keep their identity
     const put = (key, val) => { if (val === node[key]) return; if (!out) out = Object.assign({}, node); setOwn(out, key, val); };
     for (const key of Object.keys(node)) {
@@ -352,18 +358,19 @@
         let changed = false;
         const map = {};
         for (const p of Object.keys(val)) {
-          const sub = sanitizeNode(val[p], depth + 1);
+          const sub = sanitizeNode(val[p], depth + 1, childNames);
           const name = (rn && rn.get(p)) || p;
           if (sub !== val[p] || name !== p) changed = true;
           setOwn(map, name, sub);
         }
         if (changed) put(key, map);
-      } else if ((key === 'required' || key === 'propertyOrdering') && Array.isArray(val) && renames.size) {
-        put(key, val.map(r => (typeof r === 'string' && renames.get(r)) || r));
+      } else if ((key === 'required' || key === 'propertyOrdering') && Array.isArray(val) && names.size) {
+        put(key, val.map(r => (typeof r === 'string' && names.get(r)) || r));
       } else if (KEY_LIST_KEYS.indexOf(key) >= 0 && Array.isArray(val)) {
-        put(key, sanitizeNode(val, depth));
+        put(key, sanitizeNode(val, depth, key === 'prefixItems' ? childNames : parentNames && names));
       } else if (KEY_NODE_KEYS.indexOf(key) >= 0 && (isPlainObject(val) || (key === 'items' && Array.isArray(val)))) {
-        put(key, sanitizeNode(val, depth + 1));
+        const sameObject = key === 'not' || key === 'if' || key === 'then' || key === 'else';
+        put(key, sanitizeNode(val, depth + 1, sameObject ? parentNames && names : childNames));
       }
     }
     return out || node;
@@ -487,7 +494,11 @@
       if (type === 'tool_start' && plan.has(String(ev.name || '').trim())) {
         held.set(ev.index, { name: String(ev.name).trim(), text: '' });
       } else if (type === 'tool_args' && held.has(ev.index)) {
-        held.get(ev.index).text += String(ev.chunk == null ? '' : ev.chunk);
+        const call = held.get(ev.index);
+        call.text += String(ev.chunk == null ? '' : ev.chunk);
+        // A wrapped call may never finish. Keep the loop's size and time limits live while decoding waits.
+        // Send a cumulative count so releasing the decoded arguments cannot count the same characters twice.
+        if (decode) yield { type: 'tool_args_progress', index: ev.index, chars: call.text.length };
         continue;
       } else if (type === 'tool_done' && held.has(ev.index)) {
         const r = release(ev.index);
@@ -630,7 +641,7 @@
     return changed ? out : tools;
   }
 
-  return { normalize, forGemini, isEmptyObjectSchema, inlineRefs, wireArgumentKeys,
+  return { normalize, forGemini, isEmptyObjectSchema, nestedChoice, wireArgumentKeys,
     sanitizeKeys, restoreArgumentKeys, argKeyPlan, restoreToolArgKeys, withRestoredArgKeys,
     forMoonshot, isMoonshotModel, isMoonshotRoute, wireTools, arrayItems,
     _internals: { pointerLookup, collapseNullUnion, prune, GEMINI_FIELDS, propertyRenames, PROP_KEY_RE, restoreArgsText } };

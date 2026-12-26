@@ -456,7 +456,7 @@
     const safe = toolschema.sanitizeKeys(schema);
     const normalized = toolschema.normalize(safe);
     const wrapped = Array.isArray(normalized.anyOf);
-    const input = wrapped ? { type: 'object', properties: { arguments: toolschema.inlineRefs(safe) },
+    const input = wrapped ? { type: 'object', properties: { arguments: toolschema.nestedChoice(schema) },
       required: ['arguments'], additionalProperties: false } : normalized;
     const shape = { input, wrapped, renamed: safe !== schema };
     toolShapes.set(schema, shape);

@@ -249,7 +249,8 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
     const messages = [{ role: 'user', content: 'render' }];
     const res = await runAgentLoop({
       messages, provider: p, emit: makeEmitter(A.makeBus(), () => {}), cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }),
-      model: 'm', agentId: 'a', runId: 'r', tools: reg.wireFormat(), limits: { maxIters: 3, grace: false, verifyOnStop: false },
+      model: 'm', agentId: 'a', runId: 'r', tools: reg.wireFormat(),
+      limits: { maxIters: 3, grace: false, verifyOnStop: false, toolArgsMaxChars: JSON.stringify(wire).length },
       dispatch: (c, ctx) => reg.dispatch(c, ctx), capCtx: { canRun: () => true, canUse: () => ({ ok: true }), agentId: 'a', room: 'office' }
     });
     A.ok(sent.every(body => !body.tools[0].input_schema.anyOf), 'no root anyOf in either Anthropic request');
@@ -283,6 +284,28 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
     A.ok(body.tools[1].defer_loading && !body.tools[1].input_schema.anyOf, 'deferred tool safe even before reveal');
     A.eq(JSON.parse(argsOf(evs, 0).join('')), input.arguments, 'deferred tool unwrapped even without key aliases');
     A.eq(JSON.parse(argsOf(evs, 1).join('')), input, 'ordinary tool passes through');
+  }
+
+  // The wrapper must not hide a runaway argument stream from the loop until the call finishes.
+  {
+    const tools = [{ function: { name: 'render', parameters: { oneOf: [WEB_PARAMS, { required: ['id'] }] } } }];
+    const p = makeAnthropicProvider({ key: 'k', fetch: async (url, init) => {
+      if (!init || !init.body) return new Response('{"data":[]}');
+      return sse([
+        line({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't', name: 'render', input: {} } }),
+        line({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"arguments":{"q":"' + 'x'.repeat(128) } }),
+        line({ type: 'content_block_stop', index: 0 }),
+        line({ type: 'message_stop' })
+      ]);
+    } });
+    let ran = false;
+    const res = await runAgentLoop({
+      messages: [{ role: 'user', content: 'render' }], provider: p, emit: makeEmitter(A.makeBus(), () => {}),
+      cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }), model: 'm', agentId: 'a', runId: 'r', tools,
+      limits: { maxIters: 1, grace: false, toolArgsMaxChars: 64 }, dispatch: async () => { ran = true; }
+    });
+    A.eq(res.failureCode, 'tool_args_runaway', 'the loop sees a partial call cross its limit before decoding');
+    A.eq(ran, false, 'a runaway wrapped call never runs');
   }
 
   A.report('provider.toolschema.keys.test');

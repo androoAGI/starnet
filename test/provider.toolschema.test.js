@@ -154,6 +154,15 @@ function findKeys(node, bad, path, hits) {
       $defs: { numeric: { properties: { x: { type: 'integer' } }, required: ['x'] } },
       oneOf: [simple, { $ref: '#/$defs/numeric' }]
     };
+    const aliases = onWire({ type: 'object', properties: { 'account id': {}, 'image id': {} }, additionalProperties: false,
+      oneOf: [{ required: ['account id'] }, { required: ['image id'] }] });
+    const variants = aliases.properties && aliases.properties.arguments;
+    A.eq(variants && variants.oneOf, [{ required: ['account_id'] }, { required: ['image_id'] }],
+      'required-only alternatives use the parent object aliases');
+    const child = { properties: { 'task name': {} }, anyOf: [{ required: ['task name'] }, { required: ['account id'] }] };
+    const nested = onWire({ properties: { 'account id': {}, child }, oneOf: [simple, child] }).properties.arguments;
+    A.eq(nested.properties.child.anyOf, [{ required: ['task_name'] }, { required: ['account id'] }],
+      'a child object starts a new name scope');
     const before = JSON.stringify(choice);
     const schema = onWire(choice);
     A.ok(schema.type === 'object' && !schema.anyOf && !schema.oneOf && !schema.allOf, 'no forbidden root keyword');
