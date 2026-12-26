@@ -4,11 +4,11 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**58** open (open+claimed) of 525 total — 0 P0 · 4 P1 · 54 P2
+**58** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 54 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **186** · source fixed: **140** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **180**.
+User/owner reports: **187** · source fixed: **141** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **181**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | [Stored OpenAI API key silently outranks a live ChatGPT sign-in at Wake](bugs/f46a1875-stored-openai-api-key-silently-outranks-a-live-c.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
 | [Unlink failures silently hide account recovery controls](bugs/99a1517b-unlink-failures-silently-hide-account-recovery-c.md) | recovery-truth | fixed | unverified | unconfirmed |
 | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
+| [Anthropic rejects a whole turn when one tool declares a root union](bugs/97ba8d0d-anthropic-root-tool-union.md) | tool-schema | fixed | unverified | unconfirmed |
 | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | response-latency | fixed | unverified | unconfirmed |
 | [A ChatGPT sign-in reads SIGNED IN UNVERIFIED, is stored twice, and removing the copy removes both](bugs/93927e95-chatgpt-signin-unverified-and-duplicated.md) | signin-account-state | fixed | unverified | unconfirmed |
@@ -285,6 +286,7 @@ User/owner reports: **186** · source fixed: **140** · installer verified: **7*
 | P1 | fixed | onboarding | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | onboarding-conversation-0912 | 0250793ac |
 | P1 | fixed | providers | [A provider 403 that says Forbidden tells the Commander the station restarted](bugs/38da5ee4-a-provider-403-that-says-forbidden-tells-the-com.md) | sweep/providers | 613beeac9 |
 | P1 | fixed | providers | [An unpriced run is booked and shown as a proven zero-dollar metered run](bugs/237b40d3-an-unpriced-run-is-booked-and-shown-as-a-proven.md) | sweep/providers | 3c53fa524 |
+| P1 | fixed | providers | [Anthropic rejects a whole turn when one tool declares a root union](bugs/97ba8d0d-anthropic-root-tool-union.md) | providers | 9892af24fb60aea0357f059bc1bab38c220349a8 |
 | P1 | fixed | providers | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | reliability-followup | 5b5f50a1d |
 | P1 | fixed | providers | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | agent/response-audit-0915-7c2a | fc4c9e0f415251870778da1405086c421aff0670 |
 | P1 | fixed | providers | [A ChatGPT sign-in reads SIGNED IN UNVERIFIED, is stored twice, and removing the copy removes both](bugs/93927e95-chatgpt-signin-unverified-and-duplicated.md) | op10-register | dcec77886 |
