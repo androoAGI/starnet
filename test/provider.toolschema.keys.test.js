@@ -222,5 +222,68 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
     A.eq(res.reason, 'done', 'loop: the run completes');
   }
 
+  // #236. An Anthropic-only wrapper carries the whole choice. The loop, registry and stored history still
+  // see the original flat arguments, including a real parameter which is itself named "arguments".
+  {
+    const schema = { type: 'object', properties: { 'account id': { type: 'string' }, arguments: {} },
+      required: ['account id'], additionalProperties: false,
+      anyOf: [{ properties: { arguments: { type: 'integer' } } }, { properties: { arguments: { type: 'string' } } }] };
+    const wire = { arguments: { account_id: 'A-1', arguments: 2 } };
+    const declared = { 'account id': 'A-1', arguments: 2 };
+    const reg = makeRegistry(), ran = [], sent = [];
+    reg.register({ impact: 'none', name: 'render', description: 'render', schema,
+      run: async args => { ran.push(args); return 'rendered'; } });
+    const p = makeAnthropicProvider({ key: 'k', fetch: async (url, init) => {
+      if (!init || !init.body) return new Response('{"data":[]}');
+      sent.push(JSON.parse(init.body));
+      if (sent.length === 1) return sse([
+        line({ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'render', input: {} } }),
+        ...[JSON.stringify(wire).slice(0, CUT), JSON.stringify(wire).slice(CUT)].map(partial_json =>
+          line({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json } })),
+        line({ type: 'content_block_stop', index: 1 }),
+        line({ type: 'message_delta', delta: { stop_reason: 'tool_use' } }), line({ type: 'message_stop' })
+      ]);
+      return sse([line({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Done.' } }),
+        line({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }), line({ type: 'message_stop' })]);
+    } });
+    const messages = [{ role: 'user', content: 'render' }];
+    const res = await runAgentLoop({
+      messages, provider: p, emit: makeEmitter(A.makeBus(), () => {}), cost: makeCostEngine({ priceOf: () => ({ in: 1, out: 2 }) }),
+      model: 'm', agentId: 'a', runId: 'r', tools: reg.wireFormat(), limits: { maxIters: 3, grace: false, verifyOnStop: false },
+      dispatch: (c, ctx) => reg.dispatch(c, ctx), capCtx: { canRun: () => true, canUse: () => ({ ok: true }), agentId: 'a', room: 'office' }
+    });
+    A.ok(sent.every(body => !body.tools[0].input_schema.anyOf), 'no root anyOf in either Anthropic request');
+    A.eq(badKeys(sent[0].tools[0].input_schema), [], 'keys are sanitized inside the wrapper');
+    A.eq(ran, [declared], 'the registry validated and ran the original arguments once');
+    const call = messages.find(m => m.role === 'assistant' && m.tool_calls).tool_calls[0];
+    A.eq(JSON.parse(call.function.arguments), declared, 'no wrapper or alias in stored history');
+    const replay = sent[1].messages.find(m => m.role === 'assistant').content.find(b => b.type === 'tool_use');
+    A.eq(replay.input, wire, 'replay restores the wrapper and alias exactly once');
+    A.eq(res.reason, 'done', 'the run completes');
+  }
+
+  // Native deferral can declare a tool before it appears in req.tools. The provider also accepts initial input
+  // on the tool_use block instead of deltas, and must not unwrap an unrelated tool with the same property.
+  {
+    const deferred = [{ function: { name: 'render', parameters: { type: 'object', oneOf: [WEB_PARAMS, { required: ['id'] }] } } }];
+    const tools = [{ function: { name: 'plain', parameters: { type: 'object', properties: { arguments: { type: 'object' } } } } }];
+    const input = { arguments: { q: 'image' } };
+    let body;
+    const p = makeAnthropicProvider({ key: 'k', fetch: async (url, init) => {
+      if (!init || !init.body) return new Response('{"data":[]}');
+      body = JSON.parse(init.body);
+      return sse(['render', 'plain'].flatMap((name, index) => [
+        line({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: 't' + index, name, input } }),
+        line({ type: 'content_block_stop', index })
+      ]).concat(line({ type: 'message_stop' })));
+    } });
+    const evs = [];
+    for await (const e of p.stream({ model: 'claude-opus-5-5', tools, messages: [{ role: 'user', content: 'go' }],
+      nativeDefer: { deferred, reveals: [] } })) evs.push(e);
+    A.ok(body.tools[1].defer_loading && !body.tools[1].input_schema.anyOf, 'deferred tool safe even before reveal');
+    A.eq(JSON.parse(argsOf(evs, 0).join('')), input.arguments, 'deferred tool unwrapped even without key aliases');
+    A.eq(JSON.parse(argsOf(evs, 1).join('')), input, 'ordinary tool passes through');
+  }
+
   A.report('provider.toolschema.keys.test');
 })().catch(e => { console.log('FAIL: provider.toolschema.keys.test threw -- ' + (e && e.stack || e)); process.exit(1); });

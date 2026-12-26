@@ -82,7 +82,7 @@
     return { branches: nonNull, nullable: true };
   }
 
-  function walk(node, rootDoc, depth, refPath) {
+  function walk(node, rootDoc, depth, refPath, keepShape) {
     if (depth > MAX_DEPTH) return Object.assign({}, PERMISSIVE);
     if (!isPlainObject(node)) return Object.assign({}, PERMISSIVE);   // e.g. additionalProperties:"object"
 
@@ -93,7 +93,14 @@
       const target = pointerLookup(rootDoc, ref);
       if (!target) {
         const rest = Object.assign({}, node); delete rest.$ref;
-        return Object.keys(rest).length ? walk(rest, rootDoc, depth + 1, refPath) : Object.assign({}, PERMISSIVE);
+        return Object.keys(rest).length ? walk(rest, rootDoc, depth + 1, refPath, keepShape) : Object.assign({}, PERMISSIVE);
+      }
+      if (keepShape) {
+        const resolved = walk(target, rootDoc, depth + 1, refPath.concat([ref]), true);
+        const rest = { ...node }; delete rest.$ref;
+        // A sibling required/properties list must not overwrite the target's, or vice versa.
+        const siblings = walk(rest, rootDoc, depth + 1, refPath, true);
+        return Object.keys(siblings).length ? { allOf: [resolved, siblings] } : resolved;
       }
       // Sibling keywords next to $ref (the `{"$ref":…, "default":null}` shape strict validators
       // reject) are merged onto the resolved target, with the target's own fields winning.
@@ -102,6 +109,22 @@
     }
 
     const out = {};
+    // When a whole document moves under an object property its local pointers would point at the
+    // wrong root. Inline them there too, but keep the original combinators and branch constraints.
+    if (keepShape) {
+      const visit = v => isPlainObject(v) ? walk(v, rootDoc, depth + 1, refPath, true) : v;
+      for (const key of Object.keys(node)) {
+        if (key === '$defs' || key === 'definitions') continue;
+        const v = node[key];
+        if ((KEY_MAP_KEYS.includes(key) || key === 'dependentSchemas') && isPlainObject(v)) {
+          const map = {};
+          for (const k of Object.keys(v)) setOwn(map, k, visit(v[k]));
+          setOwn(out, key, map);
+        } else if ((KEY_LIST_KEYS.includes(key) || key === 'items') && Array.isArray(v)) setOwn(out, key, v.map(visit));
+        else setOwn(out, key, KEY_NODE_KEYS.includes(key) ? visit(v) : v);
+      }
+      return out;
+    }
     let nullable = node.nullable === true;
 
     for (const key of Object.keys(node)) {
@@ -191,6 +214,8 @@
     _normCache.set(schema, hit);
     return hit;
   }
+
+  function inlineRefs(schema) { return walk(schema, schema, 0, [], true); }
 
   function prune(node, depth) {
     if (!isPlainObject(node) || depth > MAX_DEPTH) return node;
@@ -362,7 +387,7 @@
     }
     return n;
   }
-  function restoreNode(schema, value, rootDoc, depth) {
+  function restoreNode(schema, value, rootDoc, depth, toWire) {
     if (depth > MAX_DEPTH) return value;
     const node = deref(schema, rootDoc);
     if (!isPlainObject(node)) return value;
@@ -372,7 +397,7 @@
       let changed = false;
       const arr = value.map((v, i) => {
         const sub = Array.isArray(items) ? items[i] : items;
-        const r = sub ? restoreNode(sub, v, rootDoc, depth + 1) : v;
+        const r = sub ? restoreNode(sub, v, rootDoc, depth + 1, toWire) : v;
         if (r !== v) changed = true;
         return r;
       });
@@ -393,14 +418,15 @@
     })(node, 0);
     // an alias that is ALSO a declared name in some branch is ambiguous: leave that key alone
     for (const alias of Array.from(reverse.keys())) if (subs.has(alias)) reverse.delete(alias);
+    const names = toWire ? new Map(Array.from(reverse, ([alias, name]) => [name, alias])) : reverse;
     let changed = false;
     const out = {};
     for (const key of Object.keys(value)) {
-      const declared = reverse.get(key);
+      const mapped = names.get(key);
       // never clobber: if the model ALSO sent the declared name itself, the alias stays as it came
-      const name = (declared != null && !Object.prototype.hasOwnProperty.call(value, declared)) ? declared : key;
-      const sub = subs.get(name);
-      const v = sub ? restoreNode(sub, value[key], rootDoc, depth + 1) : value[key];
+      const name = (mapped != null && !Object.prototype.hasOwnProperty.call(value, mapped)) ? mapped : key;
+      const sub = subs.get(toWire ? key : name);
+      const v = sub ? restoreNode(sub, value[key], rootDoc, depth + 1, toWire) : value[key];
       if (name !== key || v !== value[key]) changed = true;
       setOwn(out, name, v);
     }
@@ -412,6 +438,9 @@
   function restoreArgumentKeys(schema, args) {
     if (!isPlainObject(schema)) return args;
     return restoreNode(schema, args, schema, 0);
+  }
+  function wireArgumentKeys(schema, args) {
+    return sanitizeKeys(schema) === schema ? args : restoreNode(schema, args, schema, 0, true);
   }
 
   /* Which tools need their arguments restored: tool name -> ORIGINAL parameters, or null when every advertised
@@ -445,13 +474,13 @@
      are held and released as ONE chunk carrying the declared keys — at that call's tool_done, or before the
      stream's `done` for adapters whose wire has no per-call stop (Chat Completions), or at stream end. Every
      other event, and every other tool's args, passes through in order and unbuffered. */
-  async function* restoreToolArgKeys(events, plan) {
+  async function* restoreToolArgKeys(events, plan, decode) {
     const held = new Map();   // harness tool index -> { name, text }
     function release(index) {
       const h = held.get(index);
       held.delete(index);
-      if (!h || !h.text) return null;
-      return { type: 'tool_args', index: index, chunk: restoreArgsText(plan.get(h.name), h.text) };
+      if (!h || (!h.text && !decode)) return null;
+      return { type: 'tool_args', index: index, chunk: (decode || restoreArgsText)(plan.get(h.name), h.text) };
     }
     for await (const ev of events) {
       const type = ev && ev.type;
@@ -601,7 +630,7 @@
     return changed ? out : tools;
   }
 
-  return { normalize, forGemini, isEmptyObjectSchema,
+  return { normalize, forGemini, isEmptyObjectSchema, inlineRefs, wireArgumentKeys,
     sanitizeKeys, restoreArgumentKeys, argKeyPlan, restoreToolArgKeys, withRestoredArgKeys,
     forMoonshot, isMoonshotModel, isMoonshotRoute, wireTools, arrayItems,
     _internals: { pointerLookup, collapseNullUnion, prune, GEMINI_FIELDS, propertyRenames, PROP_KEY_RE, restoreArgsText } };
