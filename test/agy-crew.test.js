@@ -214,6 +214,21 @@ const argvLog = path.join(tmp, 'argv.log');
     A.eq(r.res.failureCode, 'agy_model_unavailable', 'a model agy does not offer is refused honestly');
   }
   {
+    // No internet: agy opens a session with no model list (agy 1.6.1, 2026-12-26). That session is not kept, or the chat would go on failing for
+    // 20 minutes after the internet is back; and its reason is never the model or the sign-in, whatever agy printed.
+    const state = path.join(tmp, 'agy-state-offline');
+    const q = makeAgyRunner({ host: makeAgyHost({ env: Object.assign({}, env, { FAKE_AGY_STATE_FILE: state }) }), now: () => (t += 5), idleMs: 60000 });
+    const send = text => q.run({ agentId: 'a1', runId: 'r' + (++t), model: 'gemini-4-carbon-high', messages: [{ role: 'user', content: text }], cwd: tmp, fence: { mode: 'ask' }, sessionKey: 'a1|net', emit: () => {} });
+    fs.writeFileSync(state, 'offline');
+    const off = await send('hello');
+    A.eq([off.reason, off.failureCode, off.error], ['error', 'agy_failed', 'Antigravity stopped: it could not load its models. Check your internet connection, then send this again. It had not started on this, so nothing ran.'], 'no model list is a connection problem');
+    A.eq(q.sessions(), 0, 'the session without models is ended');
+    fs.writeFileSync(state, 'in');
+    const on = await send('hello again');
+    A.eq([on.reason, on.model], ['done', 'gemini-4-carbon-high'], 'the same chat works as soon as the internet is back');
+    q.closeAll();
+  }
+  {
     const r = await go('think about it');
     const on = r.events.filter(e => e.n === 'agent.reasoning').map(e => e.p.on);
     A.eq(on, [true, false], 'reasoning flips on then off, with no thought text');
@@ -288,8 +303,9 @@ const argvLog = path.join(tmp, 'argv.log');
     const signedOut = makeAgyRunner({ host: makeAgyHost({ env: Object.assign({}, env, { FAKE_AGY_SIGNED_OUT: '1' }) }) });
     const events = [];
     const res = await signedOut.run({ agentId: 'a2', runId: 'rs', messages: [{ role: 'user', content: 'hi' }], cwd: tmp, sessionKey: 'k', emit: (n, p) => events.push({ n, p }) });
-    A.eq(res.failureCode, 'auth', 'signed out reads as a sign-in problem');
-    A.ok(/SIGN IN/.test(res.error), 'and says where to sign in');
+    // the real agy (1.6.1, 2026-12-26) gives this same answer with no internet, so the words name both and never claim a sign-out
+    A.eq([res.failureCode, res.error, res.rowError], ['agy_failed'].concat(Array(2).fill('Antigravity stopped: it has no internet or is signed out. Check your connection and send this again, or press SIGN IN on its Settings card. It had not started on this, so nothing ran.')), 'agy without a usable sign-in: the connection or the sign-in, whole in its history row too');
+    A.eq(events.find(e => e.n === 'agent.run.error').p.transient, true, 'a schedule may try again: nothing was handed over');
     signedOut.closeAll();
     const missing = makeAgyRunner({ host: makeAgyHost({ env: { PATH: '', STARNET_AGY_BIN: path.join(tmp, 'nope.exe') } }) });
     const r3 = await missing.run({ agentId: 'a3', runId: 'rm', messages: [{ role: 'user', content: 'hi' }], cwd: tmp, sessionKey: 'k', emit: () => {} });

@@ -138,9 +138,14 @@ function makeAgyRunner(opts) {
     return s;
   }
 
-  async function pickModel(s, model) {
+  async function pickModel(key, s, model) {
     const want = String(model || '').trim();
     if (!want || want === s.facts.currentModelId) return s.facts.currentModelId;
+    // No list at all is agy without internet, never a missing model. The session stays that way, so it is not kept: the next message opens a new one.
+    if (!s.facts.models.length) {
+      end(key);
+      throw Object.assign(new Error('it could not load its models. Check your internet connection, then send this again.'), { code: 'agy_failed' });
+    }
     if (!s.facts.models.some(m => m.id === want)) {
       throw Object.assign(new Error('Antigravity does not offer the model "' + want + '" on this sign-in. It offers: ' + s.facts.models.map(m => m.id).join(', ')), { code: 'agy_model_unavailable' });
     }
@@ -229,7 +234,7 @@ function makeAgyRunner(opts) {
       s = await open(key, o.fence, o.cwd, o.mcpServers, crew, o.streamId, o.crewProfile);
       if (signal.aborted) { reason = 'cancelled'; return finish(); }
       if (s.idle) { clearTimer(s.idle); s.idle = null; }
-      model = await pickModel(s, model);
+      model = await pickModel(key, s, model);
       if (signal.aborted) { reason = 'cancelled'; return finish(); }
       const handlers = {
         update(u) {
@@ -292,12 +297,15 @@ function makeAgyRunner(opts) {
         reason = 'error';
         const msg = String((e && e.message) || e);
         const said = (s && s.stderr) ? ' ' + s.stderr.trim().split(/\r?\n/).slice(-1)[0] : '';   // what it said beside an answer of its own (a closed program's is in msg)
-        const code = (e && e.code === 'agy_not_installed') ? 'agy_not_installed'
-          : (e && ['agy_model_unavailable', 'agy_attachment', 'agy_empty_reply'].includes(e.code)) ? e.code
-            : SIGNED_OUT_RE.test(msg + said) ? 'auth'
+        const why = (e && e.code === 'agy_not_installed') ? 'agy_not_installed'
+          : (e && ['agy_model_unavailable', 'agy_attachment', 'agy_empty_reply', 'agy_failed'].includes(e.code)) ? e.code
+            : SIGNED_OUT_RE.test(msg + said) ? 'agy_no_sign_in'
               : QUOTA_RE.test(msg + said) ? 'quota_exhausted' : 'agy_failed';
+        // agy answers "Authentication required" when it is signed out AND when it has no internet to renew its sign-in (1.6.1, 2026-12-26): StarNet
+        // cannot tell which, so it names both, and a schedule may try again
+        const code = why === 'agy_no_sign_in' ? 'agy_failed' : why;
         const words = code === 'agy_not_installed' ? 'Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then sign in on the ANTIGRAVITY card.'
-          : code === 'auth' ? 'Antigravity is not signed in. Press SIGN IN on the ANTIGRAVITY card (Settings), then send this again.'
+          : why === 'agy_no_sign_in' ? 'Antigravity stopped: it has no internet or is signed out. Check your connection and send this again, or press SIGN IN on its Settings card.'
             : code === 'quota_exhausted' ? 'Antigravity says this Google plan is out of quota for now: ' + msg
               : (/^Antigravity\b/.test(msg) ? '' : 'Antigravity stopped: ') + msg;
         // The real reason, then what a second go may repeat (steps.js), in one message every reader of a failed run shows whole:

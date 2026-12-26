@@ -3646,7 +3646,7 @@ function providerHasCredential(provider, key, baseUrl, explicitPool) {
   if (registryProviderUsesCodex(id)) return (!!(codexTokens && codexTokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id);
   if (registryProviderUsesDeviceOAuth(id)) { const e = oauthProviders[id]; return (!!(e && e.tokens && e.tokens.access_token) && accountLive(id, '')) || anyExtraAccountLive(id); }
   if (id === 'claude-cli') return accountLive(id, '') || anyExtraAccountLive(id);
-  if (getProviderProfile(id) && getProviderProfile(id).externalHarness) { const s = AgyCrew.peekLatest(); return !s || !!s.signedIn; }   // ANTIGRAVITY: not while the user's own agy SAYS it is signed out or missing; before its first answer a run is admitted and agy's own run says why if it can't (sidecar/agy/crew.js)
+  if (getProviderProfile(id) && getProviderProfile(id).externalHarness) { const s = AgyCrew.peekLatest(); return !s || s.signedIn !== false; }   // ANTIGRAVITY: not while the user's own agy SAYS it is signed out or missing; before its first answer, or when the check itself failed (null: no internet), a run is admitted and agy's own run says why if it can't (sidecar/agy/crew.js)
   if (providerRequiresBaseUrl(id) && !String(baseUrl || '').trim()) return false;
   if (providerRequiresKey(id) && !String(key || '').trim()) return false;
   return credStore.accepted(id, key, baseUrl, explicitPool);

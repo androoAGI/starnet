@@ -19,6 +19,7 @@
      anything else  one agent_message_chunk echoing the prompt, stopReason end_turn
    Subcommands: `--version`, `usage --json` (FAKE_AGY_SIGNED_OUT=1 answers signed out), `acp [--login]`.
    Every argv it was started with is appended to FAKE_AGY_ARGV_LOG when set (one JSON line per start).
+   FAKE_AGY_STATE_FILE holds the sign-in: `in`, `out`, `broken` (no readable answer) or `offline` (usage fails, a session has no models).
    FAKE_AGY_NO_START=1: `acp` says why on stderr and exits before it answers anything.
    FAKE_AGY_DID_LOG, when set, gets one JSON line per message it was asked ({asked}) and per command it ran ({ran}). It runs nothing. */
 'use strict';
@@ -33,6 +34,7 @@ const did = row => { if (process.env.FAKE_AGY_DID_LOG) fs.appendFileSync(process
 const heard = [];   // the messages this session was sent
 if (argv[0] === 'usage') {
   const state = authState ? fs.readFileSync(authState, 'utf8') : '';
+  if (state === 'offline') { process.stderr.write('Error: retrieving quota summary: failed to get load code assist response: dial tcp: no such host\n'); process.exit(1); }
   if (state === 'broken') { process.stdout.write('invalid response'); process.exit(1); }
   if (state === 'out' || process.env.FAKE_AGY_SIGNED_OUT === '1') { process.stdout.write(JSON.stringify({ status: 'ERROR', error: 'authentication required' }) + '\n'); process.exit(1); }
   process.stdout.write(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
@@ -171,6 +173,8 @@ function onMessage(m) {
     session = 'sess-' + (Math.floor(Math.random() * 1e9)).toString(36);
     mcpServers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
     if (process.env.FAKE_AGY_ARGV_LOG) fs.appendFileSync(process.env.FAKE_AGY_ARGV_LOG, JSON.stringify({ mcpServers: mcpServers.map(x => ({ name: x.name, command: x.command, args: x.args, env: (x.env || []).map(e => e.name), values: Object.fromEntries((x.env || []).map(e => [e.name, e.value])) })) }) + '\n');
+    // no internet: the real agy (1.6.1, 2026-12-26) still opens the session, without a model list
+    if (authState && fs.readFileSync(authState, 'utf8') === 'offline') return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: session, modes: { currentModeId: 'default', availableModes: [{ id: 'default' }] } } });
     return send({ jsonrpc: '2.0', id: m.id, result: { sessionId: session, models: { availableModels: MODELS, currentModelId: current }, modes: { currentModeId: 'default', availableModes: [{ id: 'default' }, { id: 'accept-edits' }, { id: 'auto' }, { id: 'plan' }] }, _meta: { antigravity: { tier: { name: 'Google AI Ultra', id: 'g1-ultra-lite-tier' } } } } });
   }
   if (m.method === 'session/set_model') { current = p.modelId; return send({ jsonrpc: '2.0', id: m.id, result: {} }); }

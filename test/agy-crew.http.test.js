@@ -162,12 +162,28 @@ async function readStream(res, onEvent) {
     // Exercise the real sign-in routes and the provider row. Only the CLI is simulated.
     const auth = (name, verb = 'POST') => fx.json(verb, '/api/auth/antigravity/' + name, verb === 'GET' ? undefined : {}).then(r => r.body);
     const loginStarts = () => starts().filter(s => s.argv && s.argv.includes('--login')).length;
+    // 0.17.0, 12-26: the internet dropped while StarNet asked agy, and every message sent until a later check finished was refused.
+    // A check that FAILED says nothing about the sign-in: the message goes to agy, which answers or says why it cannot.
+    const sendUnsure = async text => { const r = await run(text, { streamId: 's-agy-unsure' }); return r.status === 200 ? readStream(r) : [{ name: 'refused', payload: { message: await r.text() } }]; };
+    const saidIn = evs => evs.filter(e => e.name === 'agent.token').map(e => e.payload.delta).join('');
+    fs.writeFileSync(authState, 'offline');
+    A.eq((await auth('start')).code, 'agy_check_failed', 'no internet: the sign-in check fails');
+    const offline = await sendUnsure('sent with no internet'), offErr = offline.find(e => e.name === 'agent.run.error');
+    A.eq(offline.filter(e => e.name === 'refused').map(e => e.payload.message), [], 'a failed sign-in check does not refuse the message');
+    A.ok(offErr && /could not load its models.*internet connection/.test(offErr.payload.message) && !/does not offer|not signed in/.test(offErr.payload.message), 'agy without internet: the reason is the connection, never the model or the sign-in: ' + (offErr && offErr.payload.message));
+    A.eq(offErr && [offErr.payload.failureCode, offErr.payload.transient], ['agy_failed', true], 'nothing was handed over, so a schedule may try again');
+    A.eq((await auth('status', 'GET')).signedIn, null, 'the newest check on file is still a failed one');
+    fs.writeFileSync(authState, 'in');
+    const back = await sendUnsure('sent once the internet is back');
+    A.ok(/^agy heard: [\s\S]*sent once the internet is back/.test(saidIn(back)), 'the next message in the same chat is answered at once: ' + JSON.stringify(back.filter(e => /refused|error/.test(e.name))));
     fs.writeFileSync(authState, 'broken');
     A.eq((await auth('start')).code, 'agy_check_failed', 'an unreadable usage check refuses to launch login');
     const row = (await fx.json('GET', '/api/providers')).body.providers.find(p => p.id === 'antigravity');
     A.eq([row.credential.status, row.configured, loginStarts()], ['unavailable', false, 0], 'no false sign-out, readiness or browser launch');
     fs.writeFileSync(authState, 'out');
     A.eq((await auth('status', 'GET')).signedIn, false, 'a retry can recover to confirmed signed out');
+    const refused = await run('sent while signed out', { streamId: 's-agy-out' });
+    A.eq([refused.status, /Antigravity is not signed in/.test(await refused.text())], [400, true], 'a sign-out agy itself confirmed still refuses, in its own words');
     A.eq((await auth('start')).status, 'pending', 'a real login child starts');
     let result;
     for (let i = 0; i < 60; i++) {
