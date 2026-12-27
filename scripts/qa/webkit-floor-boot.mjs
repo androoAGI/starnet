@@ -187,7 +187,9 @@ export async function checkWakeRecovery(page, timeout, reopen) {
       && el('screen-connect').classList.contains('active') && !el('screen-connect').classList.contains('recovery')
       && el('in-name').value === 'Pioneer' && el('in-model').value === 'claude-opus-5-5'
       && !!document.querySelector('.provider-row .prov.sel[data-prov="claude-cli"]')
-      && el('connect-msg').textContent.includes('macOS') && !localStorage.getItem('starnet.wakeDraft.v1');
+      && el('connect-msg').textContent.includes('macOS')
+      // the setup stays kept, counted as its first return: the page can be stopped again before the next WAKE (app.js restoreWakeDraft)
+      && JSON.parse(localStorage.getItem('starnet.wakeDraft.v1') || 'null')?.back === 1;
   });
   if (!restored) throw new Error('interrupted WAKE lost the setup, model, or recovery explanation');
   await page.locator('#connect-msg').waitFor({ state: 'visible', timeout });
