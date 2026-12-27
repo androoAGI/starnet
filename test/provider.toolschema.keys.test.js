@@ -222,6 +222,19 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
     A.eq(res.reason, 'done', 'loop: the run completes');
   }
 
+  // A local reference and its required-only sibling constrain the same object, even after inlining.
+  {
+    const { declared, wire } = toolschema.nestedChoice({
+      $defs: { base: { type: 'object', properties: { 'account id': {} }, additionalProperties: false } },
+      oneOf: [{ $ref: '#/$defs/base', required: ['account id'] }, { properties: { account_id: {} }, required: ['account_id'] }]
+    });
+    const parts = wire.oneOf[0].allOf;
+    A.eq(parts[1].required, Object.keys(parts[0].properties), 'the required key matches the closed object');
+    A.eq(parts[1].required, ['account_id_2'], 'the other branch reserves its literal key');
+    A.eq(toolschema.restoreArgumentKeys(declared, { account_id_2: 7 }), { 'account id': 7 }, 'decode the branch alias');
+    A.eq(toolschema.wireArgumentKeys(declared, { 'account id': 7 }), { account_id_2: 7 }, 'replay the same alias');
+    A.eq(toolschema.restoreArgumentKeys(declared, { account_id: 8 }), { account_id: 8 }, 'leave the literal key alone');
+  }
   // #236. An Anthropic-only wrapper carries the whole choice. The loop, registry and stored history still
   // see the original flat arguments, including a real parameter which is itself named "arguments".
   for (const schema of [

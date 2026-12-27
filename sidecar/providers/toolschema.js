@@ -215,6 +215,22 @@
     return hit;
   }
 
+  // All branches constrain the same argument object. Reserve literal names across branches, including
+  // a required-only sibling of a $ref. A nested property or array item starts its own namespace.
+  const choiceAliases = new WeakMap();
+  function choiceNames(node) {
+    const keys = Object.create(null);
+    (function collect(part) {
+      if (!isPlainObject(part)) return;
+      if (isPlainObject(part.properties)) for (const k of Object.keys(part.properties)) keys[k] = true;
+      if (Array.isArray(part.required)) for (const k of part.required) if (typeof k === 'string' && PROP_KEY_RE.test(k)) keys[k] = true;
+      for (const op of ['oneOf', 'anyOf', 'allOf']) if (Array.isArray(part[op])) part[op].forEach(collect);
+      for (const op of ['not', 'if', 'then', 'else']) if (isPlainObject(part[op])) collect(part[op]);
+    })(node);
+    const names = propertyRenames(keys);
+    choiceAliases.set(node, names);
+    return names;
+  }
   const freshNames = new Map();
   function nestedChoice(schema) {
     // Inline before renaming so a required-only branch can see the aliases of the object it constrains.
@@ -347,8 +363,7 @@
       return changed ? arr : node;
     }
     if (!isPlainObject(node)) return node;
-    const renames = propertyRenames(node.properties);
-    const names = parentNames && parentNames.size ? new Map([...parentNames, ...renames]) : renames;
+    const names = parentNames === freshNames ? choiceNames(node) : parentNames || propertyRenames(node.properties);
     const childNames = parentNames && freshNames;
     let out = null;   // copy-on-write: untouched nodes keep their identity
     const put = (key, val) => { if (val === node[key]) return; if (!out) out = Object.assign({}, node); setOwn(out, key, val); };
@@ -356,7 +371,7 @@
       const val = node[key];
       if (KEY_MAP_KEYS.indexOf(key) >= 0 && isPlainObject(val)) {
         // patternProperties keys are regexes, not names — only `properties` keys are renamed
-        const rn = key === 'properties' ? renames : null;
+        const rn = key === 'properties' ? names : null;
         let changed = false;
         const map = {};
         for (const p of Object.keys(val)) {
@@ -415,12 +430,14 @@
     if (!isPlainObject(value)) return value;
     // The object's declared properties — its own plus every union/intersection branch's.
     const reverse = new Map();   // wire alias -> declared name
+    const aliases = choiceAliases.get(node);
+    if (aliases) for (const [orig, safe] of aliases) reverse.set(safe, orig);
     const subs = new Map();      // declared name -> its schema
     (function collect(n, d) {
       n = deref(n, rootDoc);
       if (!isPlainObject(n) || d > 4) return;
       if (isPlainObject(n.properties)) {
-        for (const [orig, safe] of propertyRenames(n.properties)) if (!reverse.has(safe)) reverse.set(safe, orig);
+        if (!aliases) for (const [orig, safe] of propertyRenames(n.properties)) if (!reverse.has(safe)) reverse.set(safe, orig);
         for (const k of Object.keys(n.properties)) if (!subs.has(k)) subs.set(k, n.properties[k]);
       }
       for (const lk of ['anyOf', 'oneOf', 'allOf']) if (Array.isArray(n[lk])) for (const b of n[lk]) collect(b, d + 1);
