@@ -1985,7 +1985,7 @@
   ],
   "releaseSurface": {
     "algorithm": "sha256",
-    "sourceCommit": "506c6a8d4ebd8b6c205ee1c396c803756e166a5c",
+    "sourceCommit": "91dcf893de9b128a14e923f2c39ac5c006359bed",
     "pathSetSha256": "daf406d942175cab78e05d050da8bcb3d1790522b61a1aeb8801e3100ff45efa",
     "files": [
       {
@@ -2000,13 +2000,13 @@
       },
       {
         "path": "README.md",
-        "bytes": 10982,
-        "sha256": "b22bd9e02c7af4aafc98cf9a50754d359130dc2a7426fff940833be0252f41bc"
+        "bytes": 11446,
+        "sha256": "8bb0cdc20e5a041ddac1269a9619abb3c0f66bf82e4ff5d029ca59185af3ecd8"
       },
       {
         "path": "RELEASE_NOTES.md",
-        "bytes": 21620,
-        "sha256": "3fba32b8af10637156e2281d660fe51512345c002facc18a47838d4996c9988b"
+        "bytes": 25501,
+        "sha256": "1e697be96b70f100c9d301a5575dfad8a8d52d7ba48c05b7acb8cdb730435f5d"
       },
       {
         "path": "TERMS.md",
@@ -2485,8 +2485,8 @@
       },
       {
         "path": "frontend/app/easy-play.js",
-        "bytes": 35668,
-        "sha256": "bc7c1e735d8b917c2a29df508bfaf72515d511ff63c23952731d7df24a44ada4"
+        "bytes": 35663,
+        "sha256": "be250b6970096556b05bc0614a7a692466b4bb5d0adf901836f2fa1f82f2b4cc"
       },
       {
         "path": "frontend/app/easy-usage.js",
@@ -3560,8 +3560,8 @@
       },
       {
         "path": "frontend/app/tutorial.js",
-        "bytes": 109158,
-        "sha256": "3616863199f58cb6e5a15ff81903a1eb7cfc9da040b8f1b655ccfb866fa6eadd"
+        "bytes": 109240,
+        "sha256": "6874c38c182624ee143c2554f27b0fe5f7e6bd95f2b0d94cf342e1e20248ad7e"
       },
       {
         "path": "frontend/app/typefloor.js",
