@@ -29,6 +29,10 @@ on:
         description: "Release tag to prove (draft or published), e.g. v0.10.7. Blank = latest published release."
         required: false
         default: ""
+      build_run_id:
+        description: "Optional release-train run: take the installers and latest.json from its artifacts instead of the release (proves them before or without a draft)"
+        required: false
+        default: ""
       cases:
         description: "Comma list of Windows cases to run (default all): idle-close,close-to-tray,updater-smoke,kill-relaunch,cli-app-closed"
         required: false
@@ -56,7 +60,7 @@ jobs:
     permissions:
       contents: read
     env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       RELEASE_REPO: androoAGI/starnet-releases
       TARGET_TAG: ${{ inputs.tag }}
       BASELINE_TAG: ${{ inputs.baseline_tag }}
@@ -109,6 +113,9 @@ jobs:
   lifecycle:
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     # GH_TOKEN is given ONLY to the steps that call `gh`: the matrix runs the installed app, its sidecar and (cli-app-closed)
     # an agent prompt through the installed CLI, and a job-level token would reach every one of them.
     env:
@@ -123,7 +130,7 @@ jobs:
       - name: Resolve tag (blank = latest published) and whether it IS the published latest
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $latest = gh release view --repo $env:REPO --json tagName -q .tagName
@@ -138,11 +145,24 @@ jobs:
       - name: Download the installer and the tag's own latest.json
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force dist | Out-Null
-          gh release download $env:TAG --repo $env:REPO --pattern '*-setup.exe' --pattern 'latest.json' --dir dist
+          $run = '${{ inputs.build_run_id }}'.Trim()
+          if ($run) {
+            if ($run -notmatch '^\d+$') { throw 'Invalid build run ID' }
+            $from = Join-Path $env:RUNNER_TEMP 'starnet-run'
+            foreach ($name in @('starnet-win-x64', 'release-manifest')) {
+              gh run download $run --repo $env:GITHUB_REPOSITORY --name $name --dir (Join-Path $from $name)
+              if ($LASTEXITCODE -ne 0) { throw "artifact $name of run $run did not download" }
+            }
+            $files = @(Get-ChildItem -LiteralPath $from -Recurse -Include '*-setup.exe', 'latest.json')
+            if ($files.Count -ne 2) { throw "expected one installer and one latest.json, found $($files.Count)" }
+            $files | Move-Item -Destination dist
+          } else {
+            gh release download $env:TAG --repo $env:REPO --pattern '*-setup.exe' --pattern 'latest.json' --dir dist
+          }
           $installer = Get-ChildItem dist -Filter '*-setup.exe' | Select-Object -First 1
           if ($null -eq $installer) { throw "no installer asset on $env:TAG" }
           if (-not (Test-Path dist/latest.json)) { throw "no latest.json asset on $env:TAG" }
@@ -212,6 +232,9 @@ jobs:
     if: contains(inputs.cases, 'kill-relaunch') || contains(inputs.cases, 'cli-app-closed') || inputs.mac_seal
     runs-on: macos-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     env:
       REPO: androoAGI/starnet-releases
       CASES: ${{ inputs.cases }}
@@ -225,7 +248,7 @@ jobs:
       - name: Resolve tag (blank = latest published)
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="${{ inputs.tag }}"
@@ -236,11 +259,19 @@ jobs:
       - name: Install the tag's own .dmg into /Applications and locate the shell
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh release download "$TAG" --repo "$REPO" --pattern '*.dmg' --dir dist
+          run='${{ inputs.build_run_id }}'
+          if [ -n "$run" ]; then
+            [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::invalid build run ID"; exit 1; }
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name starnet-darwin-arm64 --dir "$RUNNER_TEMP/starnet-run"
+            find "$RUNNER_TEMP/starnet-run" -name '*.dmg' -exec mv {} dist/ \;
+          else
+            gh release download "$TAG" --repo "$REPO" --pattern '*.dmg' --dir dist
+          fi
+          shasum -a 256 dist/*.dmg
           dmg=$(ls dist/*aarch64*.dmg 2>/dev/null | head -1 || true)
           [ -n "$dmg" ] || { echo "::error::the tag has no Apple Silicon DMG"; exit 1; }
           mnt=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)
