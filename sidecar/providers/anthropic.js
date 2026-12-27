@@ -448,6 +448,30 @@
     }
     return { system: picked.system, messages: out };
   }
+  // #236. Only wrap a choice that survives normalization at the root. A nested choice is valid
+  // on the Messages wire and preserves constraints that flattening into one property bag loses.
+  const toolShapes = new WeakMap();
+  function toolShape(schema) {
+    if (!schema || typeof schema !== 'object') return { input: { type: 'object', properties: {} } };
+    const hit = toolShapes.get(schema);
+    if (hit) return hit;
+    const safe = toolschema.sanitizeKeys(schema);
+    const normalized = toolschema.normalize(safe);
+    const choice = Array.isArray(normalized.anyOf) ? toolschema.nestedChoice(schema) : null;
+    const input = choice ? { type: 'object', properties: { arguments: choice.wire },
+      required: ['arguments'], additionalProperties: false } : normalized;
+    const shape = { input, wrappedSchema: choice && choice.declared, renamed: safe !== schema };
+    toolShapes.set(schema, shape);
+    return shape;
+  }
+  function unpackArgs(schema, text) {
+    const input = safeJson(text, null);
+    // Never silently drop a sibling or run an empty call for a malformed envelope. MCP tool inputs
+    // are object-typed, so null fails the registry's normal argument validation.
+    if (!input || Object.keys(input).length !== 1 || !input.arguments ||
+        typeof input.arguments !== 'object' || Array.isArray(input.arguments)) return 'null';
+    return JSON.stringify(toolschema.restoreArgumentKeys(schema, input.arguments));
+  }
   function toAnthropicTools(tools) {
     if (!tools || !tools.length) return null;
     const out = [];
@@ -455,16 +479,12 @@
       const fn = (item && item.function) || {};
       const name = String(fn.name || '').trim();
       if (!name) continue;
-      // Anthropic tolerates extra JSON-Schema keywords, so this is normalize() not the Gemini prune:
-      // it only repairs shapes the wire genuinely rejects — chiefly a `{anyOf:[X,{type:'null'}]}`
-      // null-union at the root of input_schema, the standard zod/Pydantic optional-field shape that
-      // arrives with third-party MCP connector tools.
       out.push({
         name,
         description: fn.description || '',
         // sanitizeKeys first: a property key outside ^[a-zA-Z0-9_.-]{1,64}$ 400s the WHOLE request here (the
         // model's args are mapped back to the declared names on the way in — see stream()).
-        input_schema: toolschema.normalize(toolschema.sanitizeKeys(fn.parameters || { type: 'object', properties: {} }))
+        input_schema: toolShape(fn.parameters).input
       });
     }
     return out.length ? out : null;
@@ -806,6 +826,15 @@
       applyThinking(body, req, wire);   // must run BEFORE the breakpoints: it can add top-level keys, never blocks
       const tools = plan ? deferredTools(plan, placed) : toAnthropicTools(req.tools);
       if (tools) body.tools = tools;
+      // The loop records declared arguments. Rebuild only these tool_use blocks on the fresh wire
+      // projection so subsequent turns (including signed thinking) see the same input again.
+      if (wire && wire.wrapped && wire.wrapped.size) for (const msg of converted.messages) {
+        if (msg.role !== 'assistant') continue;
+        for (const block of msg.content) {
+          if (block.type !== 'tool_use' || !wire.wrapped.has(block.name)) continue;
+          block.input = { arguments: toolschema.wireArgumentKeys(wire.wrapped.get(block.name), block.input) };
+        }
+      }
       // A disposable, toolless extraction is never read again. Avoid a cache-write premium without
       // changing any model input or generation setting. Tool loops always retain their reusable cache.
       const stamping = !(req.neverReread === true && !tools);
@@ -917,14 +946,27 @@
       return null;
     }
 
-    // A tool advertised under sanitized property keys gets its args mapped back to the declared names before
-    // the loop sees them; with no such tool this is the raw stream itself.
-    function stream(req) { return toolschema.withRestoredArgKeys(wireStream(req), req && req.tools); }
+    function stream(req) {
+      const plan = deferPlan(req);
+      const tools = plan ? plan.core.concat(plan.deferred) : req && req.tools;
+      const wrapped = new Map(), aliases = new Map();
+      for (const def of tools || []) {
+        const name = toolNameOf(def);
+        if (!name) continue;
+        const schema = def.function.parameters;
+        const shape = toolShape(schema);
+        if (shape.wrappedSchema) wrapped.set(name, shape.wrappedSchema);
+        else if (shape.renamed) aliases.set(name, schema);
+      }
+      const raw = wireStream(req, wrapped);
+      const unpacked = wrapped.size ? toolschema.restoreToolArgKeys(raw, wrapped, unpackArgs) : raw;
+      return aliases.size ? toolschema.restoreToolArgKeys(unpacked, aliases) : unpacked;
+    }
 
-    async function* wireStream(req) {
+    async function* wireStream(req, wrapped) {
       req = req || {};
       maybeRewarmCatalog();
-      const normalWire = { noBinding: bindingRefused, skipReasoning: isStripped };
+      const normalWire = { noBinding: bindingRefused, skipReasoning: isStripped, wrapped };
       let body = buildBody(req, normalWire);
       let res, failed = null;
       try { res = await requestWithRetry(body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
@@ -961,7 +1003,7 @@
         if (kind === 'beta') bindingRefused = true;
         markStripped(req.messages);
         failNote('providers.anthropic.thinking_rescue', 'http 400 (' + kind + ') on ' + String(body.model || '') + ': resending once with replayed thinking blocks stripped' + (kind === 'beta' ? ' and block_binding off' : ''));
-        body = buildBody(req, { noBinding: bindingRefused, skipReasoning: () => true });
+        body = buildBody(req, { noBinding: bindingRefused, skipReasoning: () => true, wrapped });
         try { res = await requestWithRetry(body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length)); }
         catch (e2) { if (isAbort(e2, req.signal)) return; throw e2; }
       }

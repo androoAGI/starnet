@@ -3063,13 +3063,13 @@
               acc.toolCalls[ev.index] = { id: ev.id, name: ev.name, args: '' }; waiting.resume('streaming');
               argsStream.set(ev.index, { name: String(ev.name || 'tool'), chars: 0, startedAt: hasClock ? waitClock() : null, noted: 0, local: localEndpoint() });
             }
-            else if (ev.type === 'tool_args') {
+            else if (ev.type === 'tool_args' || ev.type === 'tool_args_progress') {
               const chunk = String(ev.chunk || '');
               if (acc.toolCalls[ev.index]) acc.toolCalls[ev.index].args += chunk;
               waiting.resume('streaming');
               const call = acc.toolCalls[ev.index] ? argsStream.get(ev.index) : null;
               if (call) {
-                call.chars += chunk.length;
+                call.chars = Math.max(call.chars, ev.type === 'tool_args_progress' ? ev.chars : acc.toolCalls[ev.index].args.length);
                 const tookMs = call.startedAt != null ? Math.max(0, waitClock() - call.startedAt) : 0;
                 const timed = call.startedAt != null && !call.local;
                 if (call.chars > TOOL_ARGS_MAX_CHARS || (timed && tookMs > TOOL_ARGS_MAX_MS)) {

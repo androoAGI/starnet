@@ -82,7 +82,7 @@
     return { branches: nonNull, nullable: true };
   }
 
-  function walk(node, rootDoc, depth, refPath) {
+  function walk(node, rootDoc, depth, refPath, keepShape) {
     if (depth > MAX_DEPTH) return Object.assign({}, PERMISSIVE);
     if (!isPlainObject(node)) return Object.assign({}, PERMISSIVE);   // e.g. additionalProperties:"object"
 
@@ -93,7 +93,14 @@
       const target = pointerLookup(rootDoc, ref);
       if (!target) {
         const rest = Object.assign({}, node); delete rest.$ref;
-        return Object.keys(rest).length ? walk(rest, rootDoc, depth + 1, refPath) : Object.assign({}, PERMISSIVE);
+        return Object.keys(rest).length ? walk(rest, rootDoc, depth + 1, refPath, keepShape) : Object.assign({}, PERMISSIVE);
+      }
+      if (keepShape) {
+        const resolved = walk(target, rootDoc, depth + 1, refPath.concat([ref]), true);
+        const rest = { ...node }; delete rest.$ref;
+        // A sibling required/properties list must not overwrite the target's, or vice versa.
+        const siblings = walk(rest, rootDoc, depth + 1, refPath, true);
+        return Object.keys(siblings).length ? { allOf: [resolved, siblings] } : resolved;
       }
       // Sibling keywords next to $ref (the `{"$ref":…, "default":null}` shape strict validators
       // reject) are merged onto the resolved target, with the target's own fields winning.
@@ -102,6 +109,22 @@
     }
 
     const out = {};
+    // When a whole document moves under an object property its local pointers would point at the
+    // wrong root. Inline them there too, but keep the original combinators and branch constraints.
+    if (keepShape) {
+      const visit = v => isPlainObject(v) ? walk(v, rootDoc, depth + 1, refPath, true) : v;
+      for (const key of Object.keys(node)) {
+        if (key === '$defs' || key === 'definitions') continue;
+        const v = node[key];
+        if ((KEY_MAP_KEYS.includes(key) || key === 'dependentSchemas') && isPlainObject(v)) {
+          const map = {};
+          for (const k of Object.keys(v)) setOwn(map, k, visit(v[k]));
+          setOwn(out, key, map);
+        } else if ((KEY_LIST_KEYS.includes(key) || key === 'items') && Array.isArray(v)) setOwn(out, key, v.map(visit));
+        else setOwn(out, key, KEY_NODE_KEYS.includes(key) ? visit(v) : v);
+      }
+      return out;
+    }
     let nullable = node.nullable === true;
 
     for (const key of Object.keys(node)) {
@@ -190,6 +213,30 @@
     hit = walk(schema, schema, 0, []);
     _normCache.set(schema, hit);
     return hit;
+  }
+
+  // All branches constrain the same argument object. Reserve literal names across branches, including
+  // a required-only sibling of a $ref. A nested property or array item starts its own namespace.
+  const choiceAliases = new WeakMap();
+  function choiceNames(node) {
+    const keys = Object.create(null);
+    (function collect(part) {
+      if (!isPlainObject(part)) return;
+      if (isPlainObject(part.properties)) for (const k of Object.keys(part.properties)) keys[k] = true;
+      if (Array.isArray(part.required)) for (const k of part.required) if (typeof k === 'string' && PROP_KEY_RE.test(k)) keys[k] = true;
+      for (const op of ['oneOf', 'anyOf', 'allOf']) if (Array.isArray(part[op])) part[op].forEach(collect);
+      for (const op of ['not', 'if', 'then', 'else']) if (isPlainObject(part[op])) collect(part[op]);
+    })(node);
+    const names = propertyRenames(keys);
+    choiceAliases.set(node, names);
+    return names;
+  }
+  const freshNames = new Map();
+  function nestedChoice(schema) {
+    // Inline before renaming so a required-only branch can see the aliases of the object it constrains.
+    // Use that same expansion for calls and replay: following a bare $ref would skip its siblings.
+    const declared = walk(schema, schema, 0, [], true);
+    return { declared, wire: sanitizeNode(declared, 0, freshNames) };
   }
 
   function prune(node, depth) {
@@ -308,37 +355,39 @@
     return renames;
   }
 
-  function sanitizeNode(node, depth) {
+  function sanitizeNode(node, depth, parentNames) {
     if (depth > MAX_DEPTH) return node;
     if (Array.isArray(node)) {
       let changed = false;
-      const arr = node.map(n => { const s = sanitizeNode(n, depth + 1); if (s !== n) changed = true; return s; });
+      const arr = node.map(n => { const s = sanitizeNode(n, depth + 1, parentNames); if (s !== n) changed = true; return s; });
       return changed ? arr : node;
     }
     if (!isPlainObject(node)) return node;
-    const renames = propertyRenames(node.properties);
+    const names = parentNames === freshNames ? choiceNames(node) : parentNames || propertyRenames(node.properties);
+    const childNames = parentNames && freshNames;
     let out = null;   // copy-on-write: untouched nodes keep their identity
     const put = (key, val) => { if (val === node[key]) return; if (!out) out = Object.assign({}, node); setOwn(out, key, val); };
     for (const key of Object.keys(node)) {
       const val = node[key];
       if (KEY_MAP_KEYS.indexOf(key) >= 0 && isPlainObject(val)) {
         // patternProperties keys are regexes, not names — only `properties` keys are renamed
-        const rn = key === 'properties' ? renames : null;
+        const rn = key === 'properties' ? names : null;
         let changed = false;
         const map = {};
         for (const p of Object.keys(val)) {
-          const sub = sanitizeNode(val[p], depth + 1);
+          const sub = sanitizeNode(val[p], depth + 1, childNames);
           const name = (rn && rn.get(p)) || p;
           if (sub !== val[p] || name !== p) changed = true;
           setOwn(map, name, sub);
         }
         if (changed) put(key, map);
-      } else if ((key === 'required' || key === 'propertyOrdering') && Array.isArray(val) && renames.size) {
-        put(key, val.map(r => (typeof r === 'string' && renames.get(r)) || r));
+      } else if ((key === 'required' || key === 'propertyOrdering') && Array.isArray(val) && names.size) {
+        put(key, val.map(r => (typeof r === 'string' && names.get(r)) || r));
       } else if (KEY_LIST_KEYS.indexOf(key) >= 0 && Array.isArray(val)) {
-        put(key, sanitizeNode(val, depth));
+        put(key, sanitizeNode(val, depth, key === 'prefixItems' ? childNames : parentNames && names));
       } else if (KEY_NODE_KEYS.indexOf(key) >= 0 && (isPlainObject(val) || (key === 'items' && Array.isArray(val)))) {
-        put(key, sanitizeNode(val, depth + 1));
+        const sameObject = key === 'not' || key === 'if' || key === 'then' || key === 'else';
+        put(key, sanitizeNode(val, depth + 1, sameObject ? parentNames && names : childNames));
       }
     }
     return out || node;
@@ -362,7 +411,7 @@
     }
     return n;
   }
-  function restoreNode(schema, value, rootDoc, depth) {
+  function restoreNode(schema, value, rootDoc, depth, toWire) {
     if (depth > MAX_DEPTH) return value;
     const node = deref(schema, rootDoc);
     if (!isPlainObject(node)) return value;
@@ -372,7 +421,7 @@
       let changed = false;
       const arr = value.map((v, i) => {
         const sub = Array.isArray(items) ? items[i] : items;
-        const r = sub ? restoreNode(sub, v, rootDoc, depth + 1) : v;
+        const r = sub ? restoreNode(sub, v, rootDoc, depth + 1, toWire) : v;
         if (r !== v) changed = true;
         return r;
       });
@@ -381,26 +430,29 @@
     if (!isPlainObject(value)) return value;
     // The object's declared properties — its own plus every union/intersection branch's.
     const reverse = new Map();   // wire alias -> declared name
+    const aliases = choiceAliases.get(node);
+    if (aliases) for (const [orig, safe] of aliases) reverse.set(safe, orig);
     const subs = new Map();      // declared name -> its schema
     (function collect(n, d) {
       n = deref(n, rootDoc);
       if (!isPlainObject(n) || d > 4) return;
       if (isPlainObject(n.properties)) {
-        for (const [orig, safe] of propertyRenames(n.properties)) if (!reverse.has(safe)) reverse.set(safe, orig);
+        if (!aliases) for (const [orig, safe] of propertyRenames(n.properties)) if (!reverse.has(safe)) reverse.set(safe, orig);
         for (const k of Object.keys(n.properties)) if (!subs.has(k)) subs.set(k, n.properties[k]);
       }
       for (const lk of ['anyOf', 'oneOf', 'allOf']) if (Array.isArray(n[lk])) for (const b of n[lk]) collect(b, d + 1);
     })(node, 0);
     // an alias that is ALSO a declared name in some branch is ambiguous: leave that key alone
     for (const alias of Array.from(reverse.keys())) if (subs.has(alias)) reverse.delete(alias);
+    const names = toWire ? new Map(Array.from(reverse, ([alias, name]) => [name, alias])) : reverse;
     let changed = false;
     const out = {};
     for (const key of Object.keys(value)) {
-      const declared = reverse.get(key);
+      const mapped = names.get(key);
       // never clobber: if the model ALSO sent the declared name itself, the alias stays as it came
-      const name = (declared != null && !Object.prototype.hasOwnProperty.call(value, declared)) ? declared : key;
-      const sub = subs.get(name);
-      const v = sub ? restoreNode(sub, value[key], rootDoc, depth + 1) : value[key];
+      const name = (mapped != null && !Object.prototype.hasOwnProperty.call(value, mapped)) ? mapped : key;
+      const sub = subs.get(toWire ? key : name);
+      const v = sub ? restoreNode(sub, value[key], rootDoc, depth + 1, toWire) : value[key];
       if (name !== key || v !== value[key]) changed = true;
       setOwn(out, name, v);
     }
@@ -412,6 +464,9 @@
   function restoreArgumentKeys(schema, args) {
     if (!isPlainObject(schema)) return args;
     return restoreNode(schema, args, schema, 0);
+  }
+  function wireArgumentKeys(schema, args) {
+    return sanitizeKeys(schema) === schema ? args : restoreNode(schema, args, schema, 0, true);
   }
 
   /* Which tools need their arguments restored: tool name -> ORIGINAL parameters, or null when every advertised
@@ -445,20 +500,24 @@
      are held and released as ONE chunk carrying the declared keys — at that call's tool_done, or before the
      stream's `done` for adapters whose wire has no per-call stop (Chat Completions), or at stream end. Every
      other event, and every other tool's args, passes through in order and unbuffered. */
-  async function* restoreToolArgKeys(events, plan) {
+  async function* restoreToolArgKeys(events, plan, decode) {
     const held = new Map();   // harness tool index -> { name, text }
     function release(index) {
       const h = held.get(index);
       held.delete(index);
-      if (!h || !h.text) return null;
-      return { type: 'tool_args', index: index, chunk: restoreArgsText(plan.get(h.name), h.text) };
+      if (!h || (!h.text && !decode)) return null;
+      return { type: 'tool_args', index: index, chunk: (decode || restoreArgsText)(plan.get(h.name), h.text) };
     }
     for await (const ev of events) {
       const type = ev && ev.type;
       if (type === 'tool_start' && plan.has(String(ev.name || '').trim())) {
         held.set(ev.index, { name: String(ev.name).trim(), text: '' });
       } else if (type === 'tool_args' && held.has(ev.index)) {
-        held.get(ev.index).text += String(ev.chunk == null ? '' : ev.chunk);
+        const call = held.get(ev.index);
+        call.text += String(ev.chunk == null ? '' : ev.chunk);
+        // A wrapped call may never finish. Keep the loop's size and time limits live while decoding waits.
+        // Send a cumulative count so releasing the decoded arguments cannot count the same characters twice.
+        if (decode) yield { type: 'tool_args_progress', index: ev.index, chars: call.text.length };
         continue;
       } else if (type === 'tool_done' && held.has(ev.index)) {
         const r = release(ev.index);
@@ -601,7 +660,7 @@
     return changed ? out : tools;
   }
 
-  return { normalize, forGemini, isEmptyObjectSchema,
+  return { normalize, forGemini, isEmptyObjectSchema, nestedChoice, wireArgumentKeys,
     sanitizeKeys, restoreArgumentKeys, argKeyPlan, restoreToolArgKeys, withRestoredArgKeys,
     forMoonshot, isMoonshotModel, isMoonshotRoute, wireTools, arrayItems,
     _internals: { pointerLookup, collapseNullUnion, prune, GEMINI_FIELDS, propertyRenames, PROP_KEY_RE, restoreArgsText } };

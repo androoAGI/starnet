@@ -142,5 +142,41 @@ function findKeys(node, bad, path, hits) {
     A.eq(s.additionalProperties, false, 'anthropic KEEPS standard keywords it accepts');
   }
 
+  // #236. A newly revealed MCP tool must not put a combinator at the root of input_schema.
+  {
+    const onWire = parameters => AN.toAnthropicTools([{ function: { name: 'render', parameters } }])[0].input_schema;
+    const simple = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+    for (const schema of [{ allOf: [simple] }, { anyOf: [simple, { type: 'null' }] }, ZOD_SHAPE]) {
+      A.eq(onWire(schema), TS.normalize(schema), 'already accepted schemas keep their wire shape');
+    }
+    const choice = {
+      type: 'object', properties: { mode: { type: 'string' } }, required: ['mode'],
+      $defs: { numeric: { properties: { x: { type: 'integer' } }, required: ['x'] } },
+      oneOf: [simple, { $ref: '#/$defs/numeric' }]
+    };
+    const aliases = onWire({ type: 'object', properties: { 'account id': {}, 'image id': {} }, additionalProperties: false,
+      oneOf: [{ required: ['account id'] }, { required: ['image id'] }] });
+    const variants = aliases.properties && aliases.properties.arguments;
+    A.eq(variants && variants.oneOf, [{ required: ['account_id'] }, { required: ['image_id'] }],
+      'required-only alternatives use the parent object aliases');
+    const child = { properties: { 'task name': {} }, anyOf: [{ required: ['task name'] }, { required: ['account id'] }] };
+    const nested = onWire({ properties: { 'account id': {}, child }, oneOf: [simple, child] }).properties.arguments;
+    A.eq(nested.properties.child.anyOf, [{ required: ['task_name'] }, { required: ['account id'] }],
+      'a child object starts a new name scope');
+    const before = JSON.stringify(choice);
+    const schema = onWire(choice);
+    A.ok(schema.type === 'object' && !schema.anyOf && !schema.oneOf && !schema.allOf, 'no forbidden root keyword');
+    A.eq(schema.required, ['arguments'], 'the wire requires the complete argument object');
+    A.eq(schema.additionalProperties, false, 'no extra envelope fields');
+    const inner = schema.properties && schema.properties.arguments;
+    A.eq(inner && inner.required, ['mode'], 'outer requirements survive');
+    A.eq(inner && inner.oneOf, [simple, choice.$defs.numeric], 'exclusive branches keep both types for x and the local reference resolves');
+    const composed = { allOf: [{ required: ['other'] }, { anyOf: [simple, { required: ['y'] }] }] };
+    const s = onWire(composed);
+    A.eq(s.properties && s.properties.arguments, composed, 'a union exposed by allOf keeps every requirement');
+    A.eq(TS.normalize(choice).anyOf.length, 2, 'shared normalization is unchanged');
+    A.eq(JSON.stringify(choice), before, 'no mutation of the source tool');
+  }
+
   A.report('provider.toolschema.test');
 })().catch(e => { console.log('FAIL: provider.toolschema.test threw -- ' + (e && e.stack || e)); process.exit(1); });
